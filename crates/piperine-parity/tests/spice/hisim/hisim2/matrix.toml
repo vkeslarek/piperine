@@ -399,7 +399,7 @@ quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the forward junctions with js0 = 1e-2, js0sw = 1e-9, njsw = 2, xti = 5, vdiffj = 1e-5 and nj moved: vbs from 0 to 0.8 V"
+condition = "nmos, the forward junctions with js0 = 1e-2, js0sw = 1e-9, njsw = 2, xti = 5, vdiffj = 1e-5 and nj moved: vbs from 0 to 0.8 V; at rest here (njsw, xti)"
 analysis = "dc"
 case = "nmos_body_diode_junction_params"
 quantities = ["i(vb)", "i(vd)"]
@@ -427,28 +427,28 @@ quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V"
+condition = "nmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V; at rest here (cisb, ctemp, cvb, divx, js0sw, vdiffj, xti2)"
 analysis = "dc"
 case = "nmos_body_diode_reverse_room"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V"
+condition = "pmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V; at rest here (cisb, ctemp, cvb, divx, js0sw, vdiffj, xti2)"
 analysis = "dc"
 case = "pmos_body_diode_reverse_room"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V at 150 C"
+condition = "nmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V at 150 C; at rest here (vdiffj)"
 analysis = "dc"
 case = "nmos_body_diode_reverse_hot"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V at 150 C"
+condition = "pmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V at 150 C; at rest here (vdiffj)"
 analysis = "dc"
 case = "pmos_body_diode_reverse_hot"
 quantities = ["i(vd)", "i(vb)"]
@@ -483,14 +483,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, corsrd = 2 with rs, rd, rsh moved and nrd = 2, nrs = 1.5 (the analytical form): id-vds at vgs = 1.2 V"
+condition = "nmos, corsrd = 2 with rs, rd, rsh moved and nrd = 2, nrs = 1.5 (the analytical form): id-vds at vgs = 1.2 V; at rest here (nrs, rs)"
 analysis = "dc"
 case = "nmos_series_resistances_corsrd2"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, corsrd = 2 with rs, rd, rsh moved and nrd = 2, nrs = 1.5 (the analytical form): id-vds at vgs = 1.2 V"
+condition = "pmos, corsrd = 2 with rs, rd, rsh moved and nrd = 2, nrs = 1.5 (the analytical form): id-vds at vgs = 1.2 V; at rest here (nrs, rs)"
 analysis = "dc"
 case = "pmos_series_resistances_corsrd2"
 quantities = ["i(vd)"]
@@ -518,7 +518,7 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the impact-ionization induced bulk potential change (coisub 1 with the substrate current of substrate_current, ibpc1 = 1e4, ibpc2 = 4): id-vds at vgs = 1.2 V, vbs = -0.5 V"
+condition = "pmos, the impact-ionization induced bulk potential change (coisub 1 with the substrate current of substrate_current, ibpc1 = 1e4, ibpc2 = 4): id-vds at vgs = 1.2 V, vbs = -0.5 V; at rest here (ibpc2)"
 analysis = "dc"
 case = "pmos_bulk_potential_change"
 quantities = ["i(vd)", "i(vb)"]
@@ -553,28 +553,28 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V"
+condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V; at rest here (glkb1, igtemp2)"
 analysis = "dc"
 case = "nmos_gate_current_room"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V"
+condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V; at rest here (glkb1)"
 analysis = "dc"
 case = "pmos_gate_current_room"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V at 150 C"
+condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V at 150 C; at rest here (glkb1)"
 analysis = "dc"
 case = "nmos_gate_current_hot"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V at 150 C"
+condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V at 150 C; at rest here (glkb1)"
 analysis = "dc"
 case = "pmos_gate_current_hot"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
@@ -609,6 +609,20 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, the length the STI width reads, on a device 2 um wide (coisti 1, sa = 0.2 um, sb = 0.3 um): the exponents muesti3 = 1.5 and wl1p = 0.8 with wl1 = 5e-8: id-vgs at vds = 1.5 V"
+analysis = "dc"
+case = "nmos_coverage_sti_length"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the length the STI width reads, on a device 2 um wide (coisti 1, sa = 0.2 um, sb = 0.3 um): the exponents muesti3 = 1.5 and wl1p = 0.8 with wl1 = 5e-8: id-vgs at vds = 1.5 V"
+analysis = "dc"
+case = "pmos_coverage_sti_length"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, the DFM model (codfm 1, nsubcdfm = 1e17, mphdfm moved): id-vds at vgs = 1.2 V"
 analysis = "dc"
 case = "nmos_dfm"
@@ -637,14 +651,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the well proximity of the extension density (npextwpe = 5e16 with lpext, npext of threshold_extension_params; sca, scb, scc on the instance) at L = 500 nm: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V"
+condition = "nmos, the well proximity of the extension density (npextwpe = 5e16 with lpext, npext of threshold_extension_params; sca, scb, scc on the instance) at L = 500 nm: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V; at rest here (scb, scc)"
 analysis = "dc"
 case = "nmos_wpe_extension"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the well proximity of the extension density (npextwpe = 5e16 with lpext, npext of threshold_extension_params; sca, scb, scc on the instance) at L = 500 nm: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V"
+condition = "pmos, the well proximity of the extension density (npextwpe = 5e16 with lpext, npext of threshold_extension_params; sca, scb, scc on the instance) at L = 500 nm: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V; at rest here (scb, scc)"
 analysis = "dc"
 case = "pmos_wpe_extension"
 quantities = ["i(vd)"]
@@ -665,14 +679,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, corecip 0 (the short-channel terms sc2, scp2, sc4 kept, the pocket charge terms bs1, bs2, and sc3 = 1e-5 held at its bound from sc3vbs = -0.5 V, hsm2temp.c 705-803): id-vds at vgs = 1.2 V, vbs = -0.5 V"
+condition = "nmos, corecip 0 (the short-channel terms sc2, scp2, sc4 kept, the pocket charge terms bs1, bs2, and sc3 = 1e-5 held at its bound from sc3vbs = -0.5 V, hsm2temp.c 705-803): id-vds at vgs = 1.2 V, vbs = -0.5 V; at rest here (scp2)"
 analysis = "dc"
 case = "nmos_reciprocity_off"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, corecip 0 (the short-channel terms sc2, scp2, sc4 kept, the pocket charge terms bs1, bs2, and sc3 = 1e-5 held at its bound from sc3vbs = -0.5 V, hsm2temp.c 705-803): id-vds at vgs = 1.2 V, vbs = -0.5 V"
+condition = "pmos, corecip 0 (the short-channel terms sc2, scp2, sc4 kept, the pocket charge terms bs1, bs2, and sc3 = 1e-5 held at its bound from sc3vbs = -0.5 V, hsm2temp.c 705-803): id-vds at vgs = 1.2 V, vbs = -0.5 V; at rest here (scp2)"
 analysis = "dc"
 case = "pmos_reciprocity_off"
 quantities = ["i(vd)"]
@@ -812,7 +826,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the depletion-mode device (codep 1) with depleak = 2, depleakl = 0.05, depleaklp = 1.5 (hsm2temp.c lines 614-616; depleak inside the RANGECHECK bound 10 of hsm2set.c 777): id-vgs from -1.5 V to 1.8 V at vds = 1.0 V"
+condition = "pmos, the depletion-mode device (codep 1) with depleak = 2, depleakl = 0.05, depleaklp = 1.5 (hsm2temp.c lines 614-616; depleak inside the RANGECHECK bound 10 of hsm2set.c 777): id-vgs from -1.5 V to 1.8 V at vds = 1.0 V; at rest here (depleaklp)"
 analysis = "dc"
 case = "pmos_depletion_leak"
 quantities = ["i(vd)"]
@@ -847,56 +861,56 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V"
+condition = "nmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V; at rest here (depeta, depmuetmp)"
 analysis = "dc"
 case = "nmos_depletion_params_room"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V"
+condition = "pmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V; at rest here (depeta, depmuetmp)"
 analysis = "dc"
 case = "pmos_depletion_params_room"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V at 150 C"
+condition = "nmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V at 150 C; at rest here (depeta)"
 analysis = "dc"
 case = "nmos_depletion_params_hot"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V at 150 C"
+condition = "pmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V at 150 C; at rest here (depeta)"
 analysis = "dc"
 case = "pmos_depletion_params_hot"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V at -55 C"
+condition = "nmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V at -55 C; held as well (ndepml, ndepmlp); at rest here (depeta)"
 analysis = "dc"
 case = "nmos_depletion_params_cold"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V at -55 C"
+condition = "pmos, the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V at -55 C; at rest here (depeta)"
 analysis = "dc"
 case = "pmos_depletion_params_cold"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the depletion-mode device with the dep* parameters moved: id-vgs at vds = 1.0 V"
+condition = "nmos, the depletion-mode device with the dep* parameters moved: id-vgs at vds = 1.0 V; at rest here (depmuetmp)"
 analysis = "dc"
 case = "nmos_depletion_params_idvg"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the depletion-mode device with the dep* parameters moved: id-vgs at vds = 1.0 V"
+condition = "pmos, the depletion-mode device with the dep* parameters moved: id-vgs at vds = 1.0 V; at rest here (depmuetmp)"
 analysis = "dc"
 case = "pmos_depletion_params_idvg"
 quantities = ["i(vd)"]
@@ -1099,14 +1113,14 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the overlap and outer charges moved (vfbover, nover, lover, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = 0.3 V, vds = 1 V"
+condition = "nmos, the overlap and outer charges moved (vfbover, nover, lover, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = 0.3 V, vds = 1 V; at rest here (cgbo)"
 analysis = "ac"
 case = "nmos_ac_overlap_params_vg3"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the overlap and outer charges moved (vfbover, nover, lover, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = 0.3 V, vds = 1 V"
+condition = "pmos, the overlap and outer charges moved (vfbover, nover, lover, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = 0.3 V, vds = 1 V; at rest here (cgbo)"
 analysis = "ac"
 case = "pmos_ac_overlap_params_vg3"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
@@ -1225,7 +1239,7 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, corecip 0 with sc2 = 2, scp2 = 3, sc4 = 2 (the short-channel terms corecip 1 zeroes; corecip alone moves no admittance here): the admittances from the gate at vgs = 1.2 V, vds = 1 V"
+condition = "nmos, corecip 0 with sc2 = 2, scp2 = 3, sc4 = 2 (the short-channel terms corecip 1 zeroes; corecip alone moves no admittance here): the admittances from the gate at vgs = 1.2 V, vds = 1 V; at rest here (sc2, sc4, scp2)"
 analysis = "ac"
 case = "nmos_ac_reciprocity_off"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
@@ -1295,7 +1309,7 @@ quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = 1.2 V, vds = 1.0 V"
+condition = "nmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = 1.2 V, vds = 1.0 V; at rest here (dly1)"
 analysis = "ac"
 case = "nmos_ac_nqs_vg12_vd10"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
@@ -1309,7 +1323,7 @@ quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = 1.2 V, vds = 0.0 V"
+condition = "nmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = 1.2 V, vds = 0.0 V; at rest here (dly1)"
 analysis = "ac"
 case = "nmos_ac_nqs_vg12_vd0"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
@@ -1344,7 +1358,7 @@ quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "pmos, the non-quasi-static model in a transient (conqs 1, dly1, dly2, dly3 moved): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V"
+condition = "pmos, the non-quasi-static model in a transient (conqs 1, dly1, dly2, dly3 moved): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V; at rest here (dly1, dly3)"
 analysis = "tran"
 case = "pmos_transient_nqs"
 quantities = ["v(d)"]
@@ -1379,14 +1393,14 @@ quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "nmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk, so both junctions show, at vgs = 0 V, vds = 1 V"
+condition = "nmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk, so both junctions show, at vgs = 0 V, vds = 1 V; at rest here (tcjbd, tcjbdsw, tcjbdswg, tcjbs, tcjbssw, tcjbsswg)"
 analysis = "ac"
 case = "nmos_ac_junction_capacitance_room"
 quantities = ["i(vd)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk, so both junctions show, at vgs = 0 V, vds = 1 V"
+condition = "pmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk, so both junctions show, at vgs = 0 V, vds = 1 V; at rest here (tcjbd, tcjbs, tcjbssw, tcjbsswg)"
 analysis = "ac"
 case = "pmos_ac_junction_capacitance_room"
 quantities = ["i(vd)", "i(vb)"]
@@ -1519,7 +1533,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, cothrml 1, coflick 1 with nftrp, nfalp moved and noise = 0 on the card (hsm2set.c 130 sets it to 1 whatever the card gives), vgs = 1.0 V"
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, cothrml 1, coflick 1 with nftrp, nfalp moved and noise = 0 on the card (hsm2set.c 130 sets it to 1 whatever the card gives), vgs = 1.0 V; at rest here (noise)"
 analysis = "noise"
 case = "nmos_noise_noise_selector"
 quantities = ["onoise", "onoise_total"]
@@ -1596,7 +1610,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 100 kOhm from 1.5 V, cothrml 1, coiigs 1 (the shot noise of igs, igd, igb)"
+condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 100 kOhm from 1.5 V, cothrml 1, coiigs 1 (the shot noise of igs, igd, igb); held as well (igtemp3)"
 analysis = "noise"
 case = "pmos_noise_gate_shot"
 quantities = ["onoise", "onoise_total"]
@@ -1743,28 +1757,28 @@ quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the temperature parameters moved (bgtmp1, bgtmp2, eg0, vtmp, muetmp, xti) at -55 C: id-vds at vgs = 1.2 V"
+condition = "nmos, the temperature parameters moved (bgtmp1, bgtmp2, eg0, vtmp, muetmp, xti) at -55 C: id-vds at vgs = 1.2 V; at rest here (xti)"
 analysis = "dc"
 case = "nmos_temperature_params_cold"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the temperature parameters moved (bgtmp1, bgtmp2, eg0, vtmp, muetmp, xti) at -55 C: id-vds at vgs = 1.2 V"
+condition = "pmos, the temperature parameters moved (bgtmp1, bgtmp2, eg0, vtmp, muetmp, xti) at -55 C: id-vds at vgs = 1.2 V; at rest here (xti)"
 analysis = "dc"
 case = "pmos_temperature_params_cold"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the temperature parameters moved (bgtmp1, bgtmp2, eg0, vtmp, muetmp, xti) at 150 C: id-vds at vgs = 1.2 V"
+condition = "nmos, the temperature parameters moved (bgtmp1, bgtmp2, eg0, vtmp, muetmp, xti) at 150 C: id-vds at vgs = 1.2 V; at rest here (xti)"
 analysis = "dc"
 case = "nmos_temperature_params_hot"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the temperature parameters moved (bgtmp1, bgtmp2, eg0, vtmp, muetmp, xti) at 150 C: id-vds at vgs = 1.2 V"
+condition = "pmos, the temperature parameters moved (bgtmp1, bgtmp2, eg0, vtmp, muetmp, xti) at 150 C: id-vds at vgs = 1.2 V; at rest here (xti)"
 analysis = "dc"
 case = "pmos_temperature_params_hot"
 quantities = ["i(vd)"]
@@ -1855,28 +1869,28 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V"
+condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V; at rest here (ninvd, ninvdl, ninvdlp)"
 analysis = "dc"
 case = "nmos_threshold_params_low_vd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V"
+condition = "pmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V; at rest here (ninvd, ninvdl, ninvdlp)"
 analysis = "dc"
 case = "pmos_threshold_params_low_vd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 1.5 V, vbs = -0.5 V"
+condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 1.5 V, vbs = -0.5 V; at rest here (pzadd0)"
 analysis = "dc"
 case = "nmos_threshold_params_high_vd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 1.5 V, vbs = -0.5 V"
+condition = "pmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 1.5 V, vbs = -0.5 V; at rest here (pzadd0)"
 analysis = "dc"
 case = "pmos_threshold_params_high_vd"
 quantities = ["i(vd)"]
@@ -1890,7 +1904,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the width dependences of the substrate, pocket and depletion densities moved (wl2, wl2p, nsubcw, nsubcwp, nsubcw2, nsubcwp2, nsubpw, nsubpwp, ndepw, ndepwp) at W = 0.5 um: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V"
+condition = "pmos, the width dependences of the substrate, pocket and depletion densities moved (wl2, wl2p, nsubcw, nsubcwp, nsubcw2, nsubcwp2, nsubpw, nsubpwp, ndepw, ndepwp) at W = 0.5 um: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V; at rest here (nsubcw2, nsubcwp2)"
 analysis = "dc"
 case = "pmos_threshold_width_params"
 quantities = ["i(vd)"]
@@ -1939,14 +1953,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the mobility and velocity parameters moved (muecb0-1 and their length exponents, mueph0-1 with their width, length and size dependences, muesr0-1, muesrl, muesrw, bb, vmax, vover, voverp, vovers, voversp): id-vds at vgs = 1.2 V"
+condition = "nmos, the mobility and velocity parameters moved (muecb0-1 and their length exponents, mueph0-1 with their width, length and size dependences, muesr0-1, muesrl, muesrw, bb, vmax, vover, voverp, vovers, voversp): id-vds at vgs = 1.2 V; held as well (muecb0lp, muecb1lp, muepwd); at rest here (vovers)"
 analysis = "dc"
 case = "nmos_mobility_params_idvd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the mobility and velocity parameters moved (muecb0-1 and their length exponents, mueph0-1 with their width, length and size dependences, muesr0-1, muesrl, muesrw, bb, vmax, vover, voverp, vovers, voversp): id-vds at vgs = 1.2 V"
+condition = "pmos, the mobility and velocity parameters moved (muecb0-1 and their length exponents, mueph0-1 with their width, length and size dependences, muesr0-1, muesrl, muesrw, bb, vmax, vover, voverp, vovers, voversp): id-vds at vgs = 1.2 V; at rest here (muesrw, voversp)"
 analysis = "dc"
 case = "pmos_mobility_params_idvd"
 quantities = ["i(vd)"]
@@ -1974,7 +1988,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the width and size terms of the mobility and the velocity overshoot moved (muepsp, muephw2, muepwp2, muesrw, mueswp, vovers, voversp) at L = 60 nm, W = 0.5 um: id-vds at vgs = 1.2 V"
+condition = "pmos, the width and size terms of the mobility and the velocity overshoot moved (muepsp, muephw2, muepwp2, muesrw, mueswp, vovers, voversp) at L = 60 nm, W = 0.5 um: id-vds at vgs = 1.2 V; at rest here (muepsp)"
 analysis = "dc"
 case = "pmos_mobility_width_params"
 quantities = ["i(vd)"]
@@ -2219,14 +2233,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the instance: m = 2, nf = 2, ad, as, pd, ps, nrd = 2, nrs = 1.5 with rsh = 10 (corsrd -1): id-vds at vgs = 1.2 V"
+condition = "nmos, the instance: m = 2, nf = 2, ad, as, pd, ps, nrd = 2, nrs = 1.5 with rsh = 10 (corsrd -1): id-vds at vgs = 1.2 V; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_instance_multiplier_fingers"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the instance: m = 2, nf = 2, ad, as, pd, ps, nrd = 2, nrs = 1.5 with rsh = 10 (corsrd -1): id-vds at vgs = 1.2 V"
+condition = "pmos, the instance: m = 2, nf = 2, ad, as, pd, ps, nrd = 2, nrs = 1.5 with rsh = 10 (corsrd -1): id-vds at vgs = 1.2 V; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "pmos_instance_multiplier_fingers"
 quantities = ["i(vd)", "i(vb)"]
@@ -2324,7 +2338,7 @@ quantities = ["i(vd)", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print, check or guess only (info, show, coiprv, copprv, coerrrep, byptol, the safe-operating-area limits, lmin-wmax)"
+condition = "nmos, the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print, check or guess only (info, show, coiprv, copprv, coerrrep, byptol, the safe-operating-area limits, lmin-wmax); at rest here (coerrrep, coiprv, copprv, info, lmax, show, vbd_max, vbdr_max, vbs_max, vbsr_max, vds_max, vgb_max, vgbr_max, vgd_max, vgdr_max, vgs_max, vgsr_max, wmin)"
 analysis = "op"
 case = "nmos_instance_flags_op"
 quantities = ["i(vd)", "i(vg)", "i(vb)"]
@@ -2352,21 +2366,21 @@ quantities = ["v(d)", "v(g)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "nmos, a binned card (the l, w, p parameters of the threshold, mobility and channel-length-modulation bases, each 20 % of its base at L = 100 nm, W = 10 um, with clm1 = 0.5, sc3 = 1e-8, scp1 = 0.5, muecb1 = 30): id-vds at vgs = 1.2 V"
+condition = "nmos, a binned card (the l, w, p parameters of the threshold, mobility and channel-length-modulation bases, each 20 % of its base at L = 100 nm, W = 10 um, with clm1 = 0.5, sc3 = 1e-8, scp1 = 0.5, muecb1 = 30): id-vds at vgs = 1.2 V; at rest here (sc3, scp1)"
 analysis = "dc"
 case = "nmos_binned_idvd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, a binned card (the l, w, p parameters of the threshold, mobility and channel-length-modulation bases, each 20 % of its base at L = 100 nm, W = 10 um, with clm1 = 0.5, sc3 = 1e-8, scp1 = 0.5, muecb1 = 30): id-vds at vgs = 1.2 V"
+condition = "pmos, a binned card (the l, w, p parameters of the threshold, mobility and channel-length-modulation bases, each 20 % of its base at L = 100 nm, W = 10 um, with clm1 = 0.5, sc3 = 1e-8, scp1 = 0.5, muecb1 = 30): id-vds at vgs = 1.2 V; at rest here (muecb1, sc3, scp1)"
 analysis = "dc"
 case = "pmos_binned_idvd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned card: id-vgs at vds = 1.5 V, vbs = -0.5 V"
+condition = "nmos, the binned card: id-vgs at vds = 1.5 V, vbs = -0.5 V; held as well (lmuecb0, lmuecb1, lnsubc, lsc3, lscp1, lscp3, lwfc, lwl2, lwvth0, pmuecb0, pmuecb1, pnsubc, psc3, pscp1, pscp3, pwfc, pwl2, pwvth0, wmuecb0, wmuecb1, wnsubc, wsc3, wscp1, wscp3, wwfc, wwl2, wwvth0)"
 analysis = "dc"
 case = "nmos_binned_idvg"
 quantities = ["i(vd)"]
@@ -2394,7 +2408,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned card of binned_idvd with lbinn = 1.1, wbinn = 0.9 (each l, w, p term divided by LG^1.1, WG^0.9 in um, hsm2set.c 1017-1020): id-vds at vgs = 1.2 V"
+condition = "nmos, the binned card of binned_idvd with lbinn = 1.1, wbinn = 0.9 (each l, w, p term divided by LG^1.1, WG^0.9 in um, hsm2set.c 1017-1020): id-vds at vgs = 1.2 V; held as well (clm3, lclm1, lclm2, lclm3, lmueph1, lmuesr1, lndep, lninv, lnsubp, lsc1, lvfbc, lvmax, pclm1, pclm2, pclm3, pmueph1, pmuesr1, pndep, pninv, pnsubp, psc1, pvfbc, pvmax, wclm1, wclm2, wclm3, wmueph1, wmuesr1, wndep, wninv, wnsubp, wsc1, wvfbc, wvmax)"
 analysis = "dc"
 case = "nmos_binned_exponents"
 quantities = ["i(vd)"]
@@ -2408,7 +2422,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned card with corecip 0 and sc2 = 2, scp2 = 3, sc4 = 2 with their binned parameters (which corecip 1 zeroes in hsm2set.c 805-807): id-vds at vgs = 1.2 V"
+condition = "nmos, the binned card with corecip 0 and sc2 = 2, scp2 = 3, sc4 = 2 with their binned parameters (which corecip 1 zeroes in hsm2set.c 805-807): id-vds at vgs = 1.2 V; held as well (lsc2, lsc4, lscp2, psc2, psc4, pscp2, wsc2, wsc4, wscp2)"
 analysis = "dc"
 case = "nmos_binned_reciprocity_off"
 quantities = ["i(vd)"]
@@ -2422,21 +2436,21 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned sub1, sub2, svbs, svds, svgs, ibpc1, ibpc2 with the substrate current of substrate_current and the bulk potential change (ibpc1 = 1e5, ibpc2 = 20): id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents"
+condition = "nmos, the binned sub1, sub2, svbs, svds, svgs, ibpc1, ibpc2 with the substrate current of substrate_current and the bulk potential change (ibpc1 = 1e5, ibpc2 = 20): id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents; held as well (libpc1, libpc2, lsub1, lsub2, lsvbs, lsvds, lsvgs, pibpc1, pibpc2, psub1, psub2, psvbs, psvds, psvgs, slgl, slglp, sub1lp, sub2l, svbsl, svbslp, svgsl, svgslp, svgsw, svgswp, wibpc1, wibpc2, wsub1, wsub2, wsvbs, wsvds, wsvgs)"
 analysis = "dc"
 case = "nmos_binned_substrate"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the binned sub1, sub2, svbs, svds, svgs, ibpc1, ibpc2 with the substrate current of substrate_current and the bulk potential change (ibpc1 = 1e5, ibpc2 = 20): id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents"
+condition = "pmos, the binned sub1, sub2, svbs, svds, svgs, ibpc1, ibpc2 with the substrate current of substrate_current and the bulk potential change (ibpc1 = 1e5, ibpc2 = 20): id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents; at rest here (ibpc1, ibpc2)"
 analysis = "dc"
 case = "pmos_binned_substrate"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned gleak1-3, gleak6, glkb1-2, glksd1-2 with the gate currents of gate_current_room: vgs from -1.5 V to 1.8 V at vds = 0.05 V, gate, drain and bulk currents"
+condition = "nmos, the binned gleak1-3, gleak6, glkb1-2, glksd1-2 with the gate currents of gate_current_room: vgs from -1.5 V to 1.8 V at vds = 0.05 V, gate, drain and bulk currents; held as well (gleak2, gleak3, gleak4, gleak5, gleak7, glkb2, glkb3, glksd2, glksd3, lgleak1, lgleak2, lgleak3, lgleak6, lglkb1, lglkb2, lglksd1, lglksd2, pgleak1, pgleak2, pgleak3, pgleak6, pglkb1, pglkb2, pglksd1, pglksd2, wgleak1, wgleak2, wgleak3, wgleak6, wglkb1, wglkb2, wglksd1, wglksd2)"
 analysis = "dc"
 case = "nmos_binned_gate_current"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
@@ -2450,7 +2464,7 @@ quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned gidl1, gidl2 with GIDL on (cogidl 1, gidl1-7 of gidl_idvd): vds to 1.8 V at vgs = 0 V, drain and bulk currents"
+condition = "nmos, the binned gidl1, gidl2 with GIDL on (cogidl 1, gidl1-7 of gidl_idvd): vds to 1.8 V at vgs = 0 V, drain and bulk currents; held as well (gidl3, gidl4, gidl5, lgidl1, lgidl2, pgidl1, pgidl2, wgidl1, wgidl2)"
 analysis = "dc"
 case = "nmos_binned_gidl"
 quantities = ["i(vd)", "i(vb)"]
@@ -2464,21 +2478,21 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): id-vgs from 0.03 V at vds = 1.5 V, lnsubcsti2 three times its 15 %"
+condition = "nmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): id-vgs from 0.03 V at vds = 1.5 V, lnsubcsti2 three times its 15 %; held as well (clm2, level, lmuesti1, lmuesti2, lmuesti3, lnsti, lnsubcsti1, lnsubcsti3, lnsubpsti1, lnsubpsti2, lnsubpsti3, lscsti1, lscsti2, lvthsti, lwsti, mueph1, muephl, muephl2, muephs, muephw, mueplp, mueplp2, muepwp, mueslp, muesr1, muesti1, muesti2, nsti, nsubcsti1, nsubcsti2, nsubcsti3, nsubpsti2, pmuesti1, pmuesti2, pmuesti3, pnsti, pnsubcsti1, pnsubcsti2, pnsubcsti3, pnsubpsti1, pnsubpsti2, pnsubpsti3, pscsti1, pscsti2, pvthsti, pwsti, qme3, saref, sbref, scp22, vdsti, vthsti, wmuesti1, wmuesti2, wmuesti3, wnsti, wnsubcsti1, wnsubcsti2, wnsubcsti3, wnsubpsti1, wnsubpsti2, wnsubpsti3, wscsti1, wscsti2, wstil, wstilp, wstiw, wstiwp, wvthsti, wwsti)"
 analysis = "dc"
 case = "nmos_binned_sti"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): id-vgs from 0.03 V at vds = 1.5 V, lnsubcsti2 three times its 15 %"
+condition = "pmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): id-vgs from 0.03 V at vds = 1.5 V, lnsubcsti2 three times its 15 %; at rest here (lnsubcsti2)"
 analysis = "dc"
 case = "pmos_binned_sti"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned js0, js0sw, nj, cisbk, vdiffj with the junctions of body_diode_junction_params, cisbk = 1e-9 A with cvbk = 0.05 (the reverse term cisbk (exp(-vbd cvbk / (nj vt)) - 1) of hsm2eval.c 6695-6713 is 0 at the card value of cvbk) and the junction areas: vbs from -1.5 V to 1.1 V at vds = 0.05 V (the binned nj moves the knee of vdiffj near 0.9 V), bulk and drain currents"
+condition = "nmos, the binned js0, js0sw, nj, cisbk, vdiffj with the junctions of body_diode_junction_params, cisbk = 1e-9 A with cvbk = 0.05 (the reverse term cisbk (exp(-vbd cvbk / (nj vt)) - 1) of hsm2eval.c 6695-6713 is 0 at the card value of cvbk) and the junction areas: vbs from -1.5 V to 1.1 V at vds = 0.05 V (the binned nj moves the knee of vdiffj near 0.9 V), bulk and drain currents; held as well (lcisbk, ljs0, ljs0sw, lnj, lvdiffj, pcisbk, pjs0, pjs0sw, pnj, pvdiffj, qme2, wcisbk, wjs0, wjs0sw, wnj, wvdiffj)"
 analysis = "dc"
 case = "nmos_binned_junctions"
 quantities = ["i(vb)", "i(vd)"]
@@ -2492,7 +2506,7 @@ quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned cgso, cgdo, given with nover = 0 (so they act): the admittances from the gate at vgs = 1.2 V, vds = 1 V"
+condition = "nmos, the binned cgso, cgdo, given with nover = 0 (so they act): the admittances from the gate at vgs = 1.2 V, vds = 1 V; held as well (lcgdo, lcgso, pcgdo, pcgso, wcgdo, wcgso)"
 analysis = "ac"
 case = "nmos_ac_binned"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
@@ -2506,7 +2520,7 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the binned lover, nover, vfbover, pgd1 with the overlap charge model: the admittances from the gate at vgs = 0.3 V, vds = 1 V"
+condition = "nmos, the binned lover, nover, vfbover, pgd1 with the overlap charge model: the admittances from the gate at vgs = 0.3 V, vds = 1 V; held as well (llover, lnover, lpgd1, lvfbover, plover, pnover, ppgd1, pvfbover, wlover, wnover, wpgd1, wvfbover)"
 analysis = "ac"
 case = "nmos_ac_binned_overlap"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
@@ -2520,7 +2534,7 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the output noise with the binned nftrp, nfalp, cothrml 1, coflick 1, vgs = 1 V"
+condition = "nmos, the output noise with the binned nftrp, nfalp, cothrml 1, coflick 1, vgs = 1 V; held as well (lnfalp, lnftrp, pnfalp, pnftrp, wnfalp, wnftrp)"
 analysis = "noise"
 case = "nmos_noise_binned"
 quantities = ["onoise", "onoise_total"]
@@ -2534,7 +2548,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the binned card with the binned temperature bases (bgtmp1, bgtmp2, eg0, muetmp, vtmp) at 150 C: id-vds at vgs = 1.2 V"
+condition = "nmos, the binned card with the binned temperature bases (bgtmp1, bgtmp2, eg0, muetmp, vtmp) at 150 C: id-vds at vgs = 1.2 V; held as well (lbgtmp1, lbgtmp2, leg0, lmuetmp, lvtmp, pbgtmp1, pbgtmp2, peg0, pmuetmp, pvtmp, wbgtmp1, wbgtmp2, weg0, wmuetmp, wvtmp)"
 analysis = "dc"
 case = "nmos_binned_hot"
 quantities = ["i(vd)"]
@@ -2576,28 +2590,28 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; at rest here (glkb1, igtemp2)"
 analysis = "dc"
 case = "nmos_turned_gate_current_room"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; at rest here (glkb1)"
 analysis = "dc"
 case = "pmos_turned_gate_current_room"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+condition = "nmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; at rest here (cisb, ctemp, cvb, divx, js0sw, vdiffj, xti2)"
 analysis = "dc"
 case = "nmos_turned_body_diode_reverse_room"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+condition = "pmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; at rest here (cisb, ctemp, cvb, divx, js0sw, vdiffj, xti2)"
 analysis = "dc"
 case = "pmos_turned_body_diode_reverse_room"
 quantities = ["i(vd)", "i(vb)"]
@@ -2618,7 +2632,7 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = 1.2 V, vds = 1.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+condition = "nmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = 1.2 V, vds = 1.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; at rest here (dly1)"
 analysis = "ac"
 case = "nmos_turned_ac_nqs_vg12_vd10"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
@@ -2709,35 +2723,35 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (rsh)"
 analysis = "dc"
 case = "nmos_qa_2_dcsweep_corsrd_1_gdld_vg0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (rsh)"
 analysis = "dc"
 case = "nmos_qa_2_dcsweep_corsrd_1_gdld_vg0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (rsh)"
 analysis = "dc"
 case = "nmos_qa_2_dcsweep_corsrd_1_gdld_vg0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (rsh)"
 analysis = "dc"
 case = "nmos_qa_2_dcsweep_corsrd_1_gdld_vg1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (rsh)"
 analysis = "dc"
 case = "nmos_qa_2_dcsweep_corsrd_1_gdld_vg1p2_t27"
 quantities = ["i(vd)"]
@@ -2758,77 +2772,77 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (rsh)"
 analysis = "dc"
 case = "nmos_qa_2_dcsweep_corsrd_1_gdld_vg1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "nmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from 0.2 to 1.8 V at V(b) = -1.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (rsh)"
 analysis = "dc"
 case = "nmos_qa_2_dcsweep_corsrd_1_gdld_vg1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "nmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.5, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (pd, ps)"
 analysis = "dc"
 case = "nmos_qa_3_dcsweep_corsrd_1_pt_vg1_t150"
 quantities = ["i(vd)"]
@@ -2961,70 +2975,70 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 6_dcSweep_COISUB=0: I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 0, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 6_dcSweep_COISUB=0: I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 0, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (slg, sub1, sub1l, sub2l, svbs, svds, svgs)"
 analysis = "dc"
 case = "nmos_qa_6_dcsweep_coisub_0_vg1_t27"
 quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg0p4_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg0p6_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg0p8_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg1_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg1p2_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg1p5_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg1p8_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg1_tm55"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg1_t150"
 quantities = ["i(vd)", "i(vb)"]
@@ -3290,301 +3304,301 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "nmos_qa_13_dcsweep_coisti_0_vg1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "nmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "nmos_qa_14_dcsweep_coisti_1_nsubc_vg1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "nmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "nmos_qa_15_dcsweep_coisti_1_nsubp_vg1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "nmos_qa_16_dcsweep_wpe_vg0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "nmos_qa_16_dcsweep_wpe_vg0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "nmos_qa_16_dcsweep_wpe_vg0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "nmos_qa_16_dcsweep_wpe_vg1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "nmos_qa_16_dcsweep_wpe_vg1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "nmos_qa_16_dcsweep_wpe_vg1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "nmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "nmos_qa_16_dcsweep_wpe_vg1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "nmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "nmos_qa_20_dcsweep_corg_1_vg1_t150"
 quantities = ["i(vd)"]
@@ -3654,7 +3668,7 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisim 23_dcSweep_CODFM=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nsubcdfm = 1e+17; codfm = 0"
+condition = "nmos, tests/hisim 23_dcSweep_CODFM=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nsubcdfm = 1e+17; codfm = 0; at rest here (nsubcdfm)"
 analysis = "dc"
 case = "nmos_qa_23_dcsweep_codfm_0_vg1_t27"
 quantities = ["i(vd)"]
@@ -3997,70 +4011,70 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd0p2_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd0p2_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd1_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd1_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd1p8_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd1p8_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd1_tm55_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd1_tm55_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd1_t150_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "nmos_qa_38_acvd_wpe_vd1_t150_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
@@ -4158,21 +4172,21 @@ quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "ac"
 case = "nmos_qa_47_acfreq_coisub_1_t27"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, -55 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, -55 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "ac"
 case = "nmos_qa_47_acfreq_coisub_1_tm55"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 150 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "nmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 150 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "ac"
 case = "nmos_qa_47_acfreq_coisub_1_t150"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
@@ -4221,7 +4235,7 @@ quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisim 58_acFreq_CORG=0: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 0, rshg = 10.0"
+condition = "nmos, tests/hisim 58_acFreq_CORG=0: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 0, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "ac"
 case = "nmos_qa_58_acfreq_corg_0_t27"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
@@ -4312,42 +4326,42 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, tests/hisim 78_noise_COIGN=0_T27: N(g) over dec 10 1e3 1e11 at V(g) = 0.5 V, V(d) = 1.0 V, 27 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "nmos, tests/hisim 78_noise_COIGN=0_T27: N(g) over dec 10 1e3 1e11 at V(g) = 0.5 V, V(d) = 1.0 V, 27 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "nmos_qa_78_noise_coign_0_t27_vg0p5_t27"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, tests/hisim 78_noise_COIGN=0_T27: N(g) over dec 10 1e3 1e11 at V(g) = 1.0 V, V(d) = 1.0 V, 27 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "nmos, tests/hisim 78_noise_COIGN=0_T27: N(g) over dec 10 1e3 1e11 at V(g) = 1.0 V, V(d) = 1.0 V, 27 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "nmos_qa_78_noise_coign_0_t27_vg1_t27"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, tests/hisim 79_noise_COIGN=0_T-55: N(g) over dec 10 1e3 1e11 at V(g) = 0.5 V, V(d) = 1.0 V, -55 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "nmos, tests/hisim 79_noise_COIGN=0_T-55: N(g) over dec 10 1e3 1e11 at V(g) = 0.5 V, V(d) = 1.0 V, -55 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "nmos_qa_79_noise_coign_0_t_55_vg0p5_tm55"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, tests/hisim 79_noise_COIGN=0_T-55: N(g) over dec 10 1e3 1e11 at V(g) = 1.0 V, V(d) = 1.0 V, -55 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "nmos, tests/hisim 79_noise_COIGN=0_T-55: N(g) over dec 10 1e3 1e11 at V(g) = 1.0 V, V(d) = 1.0 V, -55 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "nmos_qa_79_noise_coign_0_t_55_vg1_tm55"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, tests/hisim 80_noise_COIGN=0_T150: N(g) over dec 10 1e3 1e11 at V(g) = 0.5 V, V(d) = 1.0 V, 150 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "nmos, tests/hisim 80_noise_COIGN=0_T150: N(g) over dec 10 1e3 1e11 at V(g) = 0.5 V, V(d) = 1.0 V, 150 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "nmos_qa_80_noise_coign_0_t150_vg0p5_t150"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, tests/hisim 80_noise_COIGN=0_T150: N(g) over dec 10 1e3 1e11 at V(g) = 1.0 V, V(d) = 1.0 V, 150 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "nmos, tests/hisim 80_noise_COIGN=0_T150: N(g) over dec 10 1e3 1e11 at V(g) = 1.0 V, V(d) = 1.0 V, 150 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "nmos_qa_80_noise_coign_0_t150_vg1_t150"
 quantities = ["onoise", "onoise_total"]
@@ -4417,126 +4431,126 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001"
+condition = "pmos, tests/hisim 2_dcSweep_CORSRD=-1_GDLD: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 1.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, nrd = 0.1, nrs = 0.01; corsrd = -1, rsh = 1.0, gdld = 0.0001; at rest here (nrd, nrs, rsh)"
 analysis = "dc"
 case = "pmos_qa_2_dcsweep_corsrd_1_gdld_vgm1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (ad, as, nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1"
+condition = "pmos, tests/hisim 3_dcSweep_CORSRD=-1_PT: I(d) over V(d) from -0.2 to -1.8 V at V(b) = -0.5, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, nrd = 0.01, nrs = 0.1, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 10.0, pt4p = 0.1; at rest here (nrd, pd, ps)"
 analysis = "dc"
 case = "pmos_qa_3_dcsweep_corsrd_1_pt_vgm1_t150"
 quantities = ["i(vd)"]
@@ -4669,70 +4683,70 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 6_dcSweep_COISUB=0: I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 0, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 6_dcSweep_COISUB=0: I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 0, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (slg, sub1, sub1l, sub2l, svbs, svds, svgs)"
 analysis = "dc"
 case = "pmos_qa_6_dcsweep_coisub_0_vgm1_t27"
 quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm0p4_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm0p6_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm0p8_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm1_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm1p2_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm1p5_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm1p8_t27"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm1_tm55"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "dc"
 case = "pmos_qa_7_dcsweep_coisub_1_vgm1_t150"
 quantities = ["i(vd)", "i(vb)"]
@@ -4991,308 +5005,308 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 13_dcSweep_COISTI=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 0, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2, wsti)"
 analysis = "dc"
 case = "pmos_qa_13_dcsweep_coisti_0_vgm1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4"
+condition = "pmos, tests/hisim 14_dcSweep_COISTI=1_NSUBC: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 5.0; coisti = 1, wsti = 1e-05, nsubcsti1 = 2e-06, nsubcsti2 = 1e-06, nsubcsti3 = 1.4; at rest here (nsubcsti1, nsubcsti2, nsubcsti3, sa, sb, sd)"
 analysis = "dc"
 case = "pmos_qa_14_dcsweep_coisti_1_nsubc_vgm1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
+condition = "pmos, tests/hisim 15_dcSweep_COISTI=1_NSUBP: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5; at rest here (nsubpsti2)"
 analysis = "dc"
 case = "pmos_qa_15_dcsweep_coisti_1_nsubp_vgm1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "pmos_qa_16_dcsweep_wpe_vgm0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "pmos_qa_16_dcsweep_wpe_vgm0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "pmos_qa_16_dcsweep_wpe_vgm0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "pmos_qa_16_dcsweep_wpe_vgm1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "pmos_qa_16_dcsweep_wpe_vgm1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "pmos_qa_16_dcsweep_wpe_vgm1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "pmos_qa_16_dcsweep_wpe_vgm1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16"
+condition = "pmos, tests/hisim 16_dcSweep_WPE: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, sca = 0.4244122, scb = 2.561023e-09, scc = 3.215142e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 1e+16, npextwpe = 1e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "dc"
 case = "pmos_qa_16_dcsweep_wpe_vgm1_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm0p4_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.6, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm0p6_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm0p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm1_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.2, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm1p2_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.5, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm1p5_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.8, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm1p8_t27"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, -55 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm1_tm55"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
+condition = "pmos, tests/hisim 20_dcSweep_CORG=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 150 C; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "dc"
 case = "pmos_qa_20_dcsweep_corg_1_vgm1_t150"
 quantities = ["i(vd)"]
@@ -5362,7 +5376,7 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisim 23_dcSweep_CODFM=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nsubcdfm = 1e+17; codfm = 0"
+condition = "pmos, tests/hisim 23_dcSweep_CODFM=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nsubcdfm = 1e+17; codfm = 0; at rest here (nsubcdfm)"
 analysis = "dc"
 case = "pmos_qa_23_dcsweep_codfm_0_vgm1_t27"
 quantities = ["i(vd)"]
@@ -5509,7 +5523,7 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 35_acVd_CORSRD=0: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm; corsrd = 0, gdld = 0.001"
+condition = "pmos, tests/hisim 35_acVd_CORSRD=0: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm; corsrd = 0, gdld = 0.001; at rest here (gdld)"
 analysis = "ac"
 case = "pmos_qa_35_acvd_corsrd_0_vdm1_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
@@ -5705,70 +5719,70 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm0p2_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm0p2_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm1_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm1_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm1p8_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm1p8_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm1_tm55_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm1_tm55_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, nsubpwpe, sca, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm1_t150_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
+condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16; at rest here (npextwpe, nsubcwpe, scb, scc, web, wec)"
 analysis = "ac"
 case = "pmos_qa_38_acvd_wpe_vdm1_t150_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
@@ -5866,21 +5880,21 @@ quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "ac"
 case = "pmos_qa_47_acfreq_coisub_1_t27"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, -55 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, -55 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "ac"
 case = "pmos_qa_47_acfreq_coisub_1_tm55"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 150 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+condition = "pmos, tests/hisim 47_acFreq_COISUB=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 150 C, as the admittances from the gate; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0; at rest here (sub2l, svbs, svgs)"
 analysis = "ac"
 case = "pmos_qa_47_acfreq_coisub_1_t150"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
@@ -5929,7 +5943,7 @@ quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisim 58_acFreq_CORG=0: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 0, rshg = 10.0"
+condition = "pmos, tests/hisim 58_acFreq_CORG=0: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 0, rshg = 10.0; at rest here (ngcon, rshg)"
 analysis = "ac"
 case = "pmos_qa_58_acfreq_corg_0_t27"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
@@ -6020,49 +6034,49 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, tests/hisim 78_noise_COIGN=0_T27: N(g) over dec 10 1e3 1e11 at V(g) = -0.5 V, V(d) = -1.0 V, 27 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "pmos, tests/hisim 78_noise_COIGN=0_T27: N(g) over dec 10 1e3 1e11 at V(g) = -0.5 V, V(d) = -1.0 V, 27 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "pmos_qa_78_noise_coign_0_t27_vgm0p5_t27"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, tests/hisim 78_noise_COIGN=0_T27: N(g) over dec 10 1e3 1e11 at V(g) = -1.0 V, V(d) = -1.0 V, 27 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "pmos, tests/hisim 78_noise_COIGN=0_T27: N(g) over dec 10 1e3 1e11 at V(g) = -1.0 V, V(d) = -1.0 V, 27 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "pmos_qa_78_noise_coign_0_t27_vgm1_t27"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, tests/hisim 79_noise_COIGN=0_T-55: N(g) over dec 10 1e3 1e11 at V(g) = -0.5 V, V(d) = -1.0 V, -55 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "pmos, tests/hisim 79_noise_COIGN=0_T-55: N(g) over dec 10 1e3 1e11 at V(g) = -0.5 V, V(d) = -1.0 V, -55 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "pmos_qa_79_noise_coign_0_t_55_vgm0p5_tm55"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, tests/hisim 79_noise_COIGN=0_T-55: N(g) over dec 10 1e3 1e11 at V(g) = -1.0 V, V(d) = -1.0 V, -55 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "pmos, tests/hisim 79_noise_COIGN=0_T-55: N(g) over dec 10 1e3 1e11 at V(g) = -1.0 V, V(d) = -1.0 V, -55 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "pmos_qa_79_noise_coign_0_t_55_vgm1_tm55"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, tests/hisim 80_noise_COIGN=0_T150: N(g) over dec 10 1e3 1e11 at V(g) = -0.5 V, V(d) = -1.0 V, 150 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "pmos, tests/hisim 80_noise_COIGN=0_T150: N(g) over dec 10 1e3 1e11 at V(g) = -0.5 V, V(d) = -1.0 V, 150 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "pmos_qa_80_noise_coign_0_t150_vgm0p5_t150"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, tests/hisim 80_noise_COIGN=0_T150: N(g) over dec 10 1e3 1e11 at V(g) = -1.0 V, V(d) = -1.0 V, 150 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0"
+condition = "pmos, tests/hisim 80_noise_COIGN=0_T150: N(g) over dec 10 1e3 1e11 at V(g) = -1.0 V, V(d) = -1.0 V, 150 C, the gate fed through 1 kOhm and its noise voltage read (the QA deck reads the gate noise current); W = 10 um, L = 100 nm; coiigs = 0, cothrml = 1, coign = 0, coflick = 1, falph = 1.0; at rest here (falph)"
 analysis = "noise"
 case = "pmos_qa_80_noise_coign_0_t150_vgm1_t150"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an inverter driving an inverter at 1.8 V (nmos and pmos, L = 100 nm, W = 1 um and 2 um): a pulse at the input, 2e-14 F at each output"
+condition = "an inverter driving an inverter at 1.8 V (nmos and pmos, L = 100 nm, W = 1 um and 2 um): a pulse at the input, 2e-14 F at each output; held as well (muepld)"
 analysis = "tran"
 case = "inverter_chain"
 quantities = ["v(a)", "v(z)"]
