@@ -30,4 +30,5 @@ pub mod sensitivity_fallback;
 pub mod settled_value;
 pub mod solver_entry;
 pub mod temperature;
+pub mod term_rates;
 pub mod truncation;

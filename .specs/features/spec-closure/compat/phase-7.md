@@ -30,3 +30,12 @@ explicit node (§6 rule 19) that reads as a `let` of its module would, so the IR
 statements and the sites it had: a contribution that defines an explicit node leaves no statement, and a placement whose `analog`
 blocks hold nothing else is not listed among the hoisted ones. Pinned by
 `library::hist02_ac6_declare_charge_flux_tracked_operators_keep_operands`.
+
+**T496, the rate of a term at an accepted point: finding.** A reaction reads no term (ABI §7.3: `TERM_VALUE` is written by an analog
+function and read by none), and it needs none: the producer gives the derivative a private continuous pin whose equation is
+`rate - d/dt(x) = 0` (one `DIRECT` and one `TIME_DERIVATIVE` term), and `CONTINUOUS_PIN_VALUE` is an aspect a reaction reads. The pin
+is part of the solution, so it is written at acceptance, restored with it at a rejected step and never left by the TR stage, with no
+runtime area of its own. The plan already lays a derivative site so (`d<k>.rate`), so the read exists and `docs/abi/` does not change.
+Its cost is one unknown per derivative a reaction reads, the cost of the same read on `main`. Pinned by
+`contract::a_reaction_reads_the_rate_of_a_term_at_the_accepted_point` and
+`term_rates::a_rejected_step_and_a_tr_stage_leave_the_rate_of_the_accepted_point`.

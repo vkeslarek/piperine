@@ -7,6 +7,10 @@
 
 use core::mem::{align_of, size_of};
 use piperine_abi::raw::*;
+use piperine_abi::shape::builder::ShapeBuilder;
+use piperine_abi::shape::specification::{
+    ContinuousPinSpecification, EventPinSpecification, FunctionSpecification, Linkage, Read, ReactionSpecification, TermEnd, TermOperator, TermSpecification, Write,
+};
 
 #[test]
 fn every_constant_has_its_pinned_value() {
@@ -45,6 +49,35 @@ fn the_commit_queue_has_one_commit() {
     assert_eq!(size_of::<RawCommitQueue>(), 16);
     assert_eq!(core::mem::offset_of!(RawCommitQueue, commit), 8);
     assert_eq!(MINOR, 0);
+}
+
+#[test]
+fn a_reaction_reads_the_rate_of_a_term_at_the_accepted_point() {
+    // ABI §6.1, §7.3: no reaction reads a term, and none needs to. The rate of a TIME_DERIVATIVE term is the solution of the
+    // equation `rate - d/dt(x) = 0` of a private pin, and CONTINUOUS_PIN_VALUE is an aspect a reaction reads: the shape freezes
+    // with the read as its producer wrote it.
+    let mut builder = ShapeBuilder::new();
+    let input = builder.continuous_pin(ContinuousPinSpecification::new("input", Linkage::port(0)));
+    let rate = builder.continuous_pin(ContinuousPinSpecification::new("d0.rate", Linkage::private()));
+    let settle = builder.event_pin(EventPinSpecification::new("settle", Linkage::settle()));
+    let held = builder.term(TermSpecification::new("d0.rate", TermOperator::Direct, TermEnd::Pin(rate), TermEnd::Ground));
+    let state = builder.term(TermSpecification::new("d0.state", TermOperator::TimeDerivative, TermEnd::Pin(rate), TermEnd::Ground));
+    let mut derivative = FunctionSpecification::new("derivative");
+    let (read_input, read_rate) = (derivative.read::<f64>(Read::continuous_pin_value(input)), derivative.read::<f64>(Read::continuous_pin_value(rate)));
+    let (write_held, write_state) = (derivative.write::<f64>(Write::term_value(held)), derivative.write::<f64>(Write::term_value(state)));
+    derivative.partial(write_held, read_rate);
+    derivative.partial(write_state, read_input);
+    builder.function(derivative);
+    let mut watch = ReactionSpecification::new("watch");
+    watch.triggered_by(settle);
+    watch.read::<f64>(Read::continuous_pin_value(rate));
+    builder.reaction(watch);
+    let shape = builder.freeze().expect("a reaction may read the pin that holds a rate");
+    // SAFETY: the pointer stays valid while `shape` lives, which outlives the borrow.
+    let raw = unsafe { &*shape.as_raw() };
+    assert_eq!((raw.terms.get(1).map(|term| (term.operator, term.positive)), raw.terms.get(0).map(|term| (term.operator, term.positive))), (Some((term_operator::TIME_DERIVATIVE, 1)), Some((term_operator::DIRECT, 1))));
+    let reaction = raw.reactions.get(0).expect("one reaction");
+    assert_eq!(reaction.reads.get(0).map(|read| (read.aspect, read.index)), Some((aspect::CONTINUOUS_PIN_VALUE, 1)));
 }
 
 /// A continuous pin as a newer producer compiled it: 16 more bytes after the fields

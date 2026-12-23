@@ -2,7 +2,7 @@
 //! checkpoint and restore, landing on boundaries, jumps and crossings, the stepper fold, the step observer
 //! and its statistics, the normative failure rules, limiting, settled values, the settle subscriber,
 //! mixed-signal sources, convolution terms, the operating point, temperature, the environment, array windows, the device
-//! lifecycle, last-accepted terms and the device library against analytic values. Each former target is a module of this one.
+//! lifecycle, last-accepted terms, the rate of a term a reaction reads and the device library against analytic values. Each former target is a module of this one.
 
 mod array_windows;
 mod checkpoint_restore;
@@ -26,5 +26,6 @@ mod step_observer;
 mod step_statistics;
 mod step_fold;
 mod temperature;
+mod term_rates;
 mod transient_reentry;
 mod truncation;
