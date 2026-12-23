@@ -134,3 +134,29 @@ module Top() { signal x: Electrical; let m1 = M { r: Some(3.0) }(x, gnd); let m2
     assert_eq!(merges.len(), 2, "one body of `M` per value of its structural param:\n{ir}");
     assert!(merges.contains(&0) && merges.contains(&1), "the `None` body merges one branch, the `Some` body none: {merges:?}\n{ir}");
 }
+
+#[test]
+fn a_selector_through_a_function_that_reads_the_environment_is_not_structural() {
+    // §11 rule 3: a selector through a call depends on the params only when the function reads nothing but its arguments. A
+    // call of `temperature()` reads the environment, in the body itself and in the `impl` of an operator the body runs, so
+    // `r` is not structural and `M` has one body
+    let through_call = "fn hot(k: f64) -> bool { k + temperature().unwrap_or(300.0) > 310.0 }";
+    let through_operator = "\
+struct T { x: f64 }
+impl Add for T { fn add(self, o: T) -> T { T { x: self.x + o.x + temperature().unwrap_or(0.0) } } }
+fn hot(k: f64) -> bool { (T { x: k } + T { x: 1.0 }).x > 320.0 }";
+    for items in [through_call, through_operator] {
+        let source = format!(
+            "{items}
+module M(a: Electrical) {{ r: Option<f64> = None; }}
+analog for M {{
+    if hot(r.unwrap_or(1.0)) {{ v(a) +> 1.0; }} else {{ v(a) +> 0.0; }}
+}}
+module Top() {{ signal x: Electrical; let m = M {{ r: Some(3.0) }}(x); }}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        let params: Vec<bool> = ir.bodies().flat_map(|body| body.params().iter().filter(|param| param.name == "r").map(|param| param.structural)).collect();
+        assert_eq!(params, [false], "`r` is read through a function that reads the environment:\n{ir}");
+    }
+}

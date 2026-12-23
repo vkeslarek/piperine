@@ -44,6 +44,8 @@ pub enum RecordArgument {
 #[derive(Debug, Clone)]
 pub struct Types<'d> {
     pub(super) design: &'d Design,
+    /// The traits and `impl`s of the design (§3.7), the check's own table.
+    pub(super) traits: std::rc::Rc<super::ImplTable<'d>>,
     pub(super) expressions: Vec<Option<CheckedType>>,
     pub(super) locals: BTreeMap<DeclarationId, CheckedType>,
     pub(super) methods: BTreeMap<BodyExpressionId, CalleeMethod>,
@@ -249,9 +251,10 @@ impl Types<'_> {
 
 impl<'d> Types<'d> {
     /// The empty table of a check of `design`, which the check fills as it goes.
-    pub(super) fn empty(design: &'d Design) -> Self {
+    pub(super) fn empty(design: &'d Design, traits: std::rc::Rc<super::ImplTable<'d>>) -> Self {
         Types {
             design,
+            traits,
             expressions: vec![None; design.expression_count()],
             locals: BTreeMap::new(),
             methods: BTreeMap::new(),
@@ -547,6 +550,12 @@ impl<'d> Types<'d> {
     /// `Some` with whether it is the operand of a unary `-`, `None` for a literal the check judged (§1.4.9).
     pub fn generic_width_literal(&self, file: FileId, span: Span) -> Option<bool> {
         self.generic_width_literals.get(&(file, span)).copied()
+    }
+
+    /// What every written `impl` of the trait of the function `item` gives for it: what a call through a bound, or a derived
+    /// operator over a type's parts, may run.
+    pub fn implementations_of(&self, item: DeclarationId) -> Vec<DeclarationId> {
+        self.traits.implementations_of(item)
     }
 
     /// What a call or a placement refers to.
