@@ -6,5 +6,6 @@ R1 vdd d 1k
 M1 d g 0 b card l=1e-6 w=1e-5
 .model card nmos (level=14 version=4.7
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .noise v(d) V2 dec 10 1k 10Meg
 .end

@@ -7,5 +7,6 @@ M1 d g 0 b card as=1e-11 ad=1e-11
 .model card nmos (level=14 version=4.5
 + jss=0.01 ijthsfwd=1e-6 ijthdfwd=1e-6 diomod=0
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .op
 .end

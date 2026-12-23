@@ -10,7 +10,7 @@ module DiomodBreakdown1() {
     signal b: Electrical;
     let v1 = Source { dc: 1.0 }(vdd, gnd);
     let v2 = Source { dc: 1.0 }(g, gnd);
-    let v3 = Source { dc: -3.0 }(b, gnd);
+    let v3 = Source { dc: -2.6 }(b, gnd);
     let r1 = Resistor { r: 1000.0 }(vdd, d);
     let m1 = Bsim4V5 {
         polarity: MosfetPolarity::Nmos,

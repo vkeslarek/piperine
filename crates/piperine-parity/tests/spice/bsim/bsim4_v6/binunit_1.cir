@@ -8,5 +8,6 @@ M1 d g 0 b card
 + lmin=5e-7 lmax=2e-5 wmin=5e-7 wmax=2e-5 lvth0=0.01 wvth0=0.02
 + pvth0=0.001 lu0=0.001 wu0=0.002 binunit=1
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .op
 .end

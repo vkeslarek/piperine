@@ -9,5 +9,6 @@ M1 d g 0 b card l=1e-7 w=1e-6
 + ua1=0.01 at=0.001 prt=50.0 dvtp0=1e-7 igcmod=1 toxe=1.5e-9
 + tempmod=0
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .op
 .end

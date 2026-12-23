@@ -5,7 +5,7 @@ Each version's params are those of its module (`bsim4_v7.msl`, `bsim4_v6.msl`, `
 and default), named for ngspice by the interface page `interface/bsim.md`. The cells are those of `matrix.py` that the
 version has: each selector at each value the version takes, the geometry grid, the gate current, the transient and AC
 NQS, stress and well proximity, a binned card, three temperatures and a `tnom` other than 27 C, a DC sweep and a noise
-run of each polarity, and coverage cells that move every other param off its default. The card carries `version=`, so
+run of each polarity, and the coverage cells of the version's table. The card carries `version=`, so
 ngspice runs the C files of that version.
 
 Usage: python3 versions_matrix.py <interface page> <binned.json> <std/spice/bsim dir> <output dir of the bsim matrices>
@@ -101,8 +101,8 @@ class VersionWriter(Writer):
 class VersionMatrix(Matrix):
     """The cells of one version's matrix: those of `matrix.py` the version has, a DC sweep and a noise run."""
 
-    def __init__(self, page, values, selectors):
-        super().__init__(page, values, None)
+    def __init__(self, page, values, selectors, version):
+        super().__init__(page, values, None, version)
         self.version_selectors = selectors
 
     def selectors(self):
@@ -124,7 +124,7 @@ class VersionMatrix(Matrix):
             cell.card = {name: value for name, value in cell.card.items() if name in self.page.by_name}
             cells.append(cell)
         # an instance rgeomod outside 0 and 1 takes the model's value, 0 (b4v7set.c 2285-2291), where rgeomod 1 would differ
-        cells.append(Cell("rgeomod_outside", "an instance rgeomod 3, which takes the model's 0, with rsh 50 and dmcg 1e-7", "op",
+        cells.append(Cell("rgeomod_outside", "an instance rgeomod 3, which takes the model's 0, with rsh 50 and dmcg 1e-7, which rgeomod 1 would read", "op",
                           {"rgeomod": "3", "rsh": "50.0", "dmcg": "1e-7"}))
         # before 4.8 the base nsd and ngate are read in 1/m^3 only above 1.000001e24 (b4v7mpar.c 286, 292): 5e23 is 1/cm^3 here,
         # 5e17 under 4.8's 1e23
@@ -148,12 +148,6 @@ class VersionMatrix(Matrix):
                     cell.card.setdefault(name, self.values.value(self.page.by_name[name]))
         return cells
 
-    def coverage_deck(self):
-        """The deck of `matrix.py` with the params the version has, `tnoimod` its last value."""
-        deck = {name: value for name, value in super().coverage_deck().items() if name in self.page.by_name}
-        deck["tnoimod"] = str(self.version_selectors["tnoimod"][-1])
-        return deck
-
     def qa(self):
         cells = []
         for polarity in ("nmos", "pmos"):
@@ -175,6 +169,6 @@ if __name__ == "__main__":
     for directory, (module, file, release, selectors) in VERSIONS.items():
         page = VersionPage(bsim4_page, Path(sys.argv[3]) / file, module)
         values = Values(page, [entry for entry in binned if entry[0] in page.by_name])
-        cells = VersionMatrix(page, values, selectors).cells()
+        cells = VersionMatrix(page, values, selectors, directory).cells()
         VersionWriter(page, values, Path(sys.argv[4]) / directory, module, release).write(cells)
         print(f"{directory}: {len(cells)} cells")

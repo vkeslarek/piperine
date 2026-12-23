@@ -7,8 +7,9 @@ The table is the interface page `interface/bsim.md` (each param with its ngspice
 
 The cells: each selector at each value; the geometry grid; the gate current; the transient and AC NQS; the stress and
 well-proximity terms; a binned card; three temperatures and a `tnom` other than 27 C; the CMC QA decks of ngspice's
-`tests/bsim4` (their card and their tests, one bias of each `biasList`); and the coverage cells, which set every param
-that no other cell sets to a value other than its default, so the parameter-coverage gate lists none.
+`tests/bsim4` (their card and their tests, one bias of each `biasList`); and the coverage cells of `coverage/<version>.json`,
+each an operating condition that moves with the params it names: without any one of them its answer is off by more than the
+contract. The params that no answer of a solve reads are set together in `coverage_at_rest`.
 
 Usage: python3 matrix.py <interface page> <binned.json> <ngspice tests/bsim4 dir> <output dir>
 """
@@ -49,7 +50,7 @@ SELECTOR_DECKS = {
     "permod": [("", {**LAYOUT, "nf": "3.0", "ps": "1e-5", "pd": "1.2e-5"}, FORWARD)],
     "diomod": [("forward", {"jss": "1e-2", "ijthsfwd": "1e-6", "ijthdfwd": "1e-6", "as_": "1e-11", "ad": "1e-11"}, {"body": 0.8, "quantities": (["i(v3)"], "DC_CURRENT"), "choices": [0, 1]}),
                ("breakdown", {"bvs": "2.0", "bvd": "2.0", "xjbvs": "1.0", "xjbvd": "1.0", "ijthsrev": "1e-6", "ijthdrev": "1e-6", "as_": "1e-11", "ad": "1e-11"},
-                {"body": -3.0, "quantities": (["i(v3)"], "DC_CURRENT")})],
+                {"body": -2.6, "quantities": (["i(v3)"], "DC_CURRENT")})],
     "rgatemod": [("", {"rshg": "50.0", "xgw": "1e-7", "ngcon": "1.0"}, {"analysis": "ac", "frequency": "dec 2 1Meg 100G"})],
     "rbodymod": [("", {"rbdb": "500.0", "rbsb": "500.0", "rbpb": "500.0", "rbps": "500.0", "rbpd": "500.0", "as_": "1e-11", "ad": "1e-11"},
                   {"analysis": "ac", "frequency": "dec 2 1Meg 100G"})],
@@ -74,14 +75,6 @@ SELECTOR_DECKS = {
                           {"lmin": "1e-7", "lmax": "1e-5", "wmin": "3e-6", "wmax": "1e-5", "vth0": "0.4"}]})],
 }
 
-# the deck of the coverage cells: gate tunnelling, GIDL, the gate, body and bias-dependent resistances, the holistic thermal
-# noise and a reverse body bias (for the trap-assisted tunnelling), under a noise analysis, so most params move the answer
-COVERAGE_DECK = {"igcmod": "1", "igbmod": "1", "toxe": "1.5e-9", "agidl": "1e-6", "rbodymod": "2", "rgatemod": "1", "rdsmod": "1",
-                 "tnoimod": "2", "jtss": "100.0", "jtsd": "100.0", "jtssws": "1e-4", "jtsswd": "1e-4", "jtsswgs": "1e-4", "jtsswgd": "1e-4",
-                 "l": "1.5e-6", "w": "2e-6", "as_": "1e-11", "ad": "1e-11", "ps": "1e-5", "pd": "1e-5", "rsh": "10.0", "nrs": "1.0",
-                 "nrd": "1.0"}
-COVERAGE_FREQUENCY = "dec 5 1k 100G"
-
 # values for params whose default is zero or computed, where a generic nudge would mean nothing
 CHOSEN = {
     "sa": "1e-6", "sb": "1.2e-6", "sd": "2.2e-7", "sca": "5.0", "scb": "0.01", "scc": "0.0001", "sc": "1e-6",
@@ -105,10 +98,6 @@ CHOSEN = {
     "la2": "-0.009", "wa2": "-0.009", "pa2": "-0.009", "lngate": "2e20", "wngate": "2e20", "pngate": "2e20", "ngcon": "2.0",
     "toxp": "1.25e-9", "cgsl": "1e-11", "cgdl": "1e-11",
 }
-
-# params a coverage cell does not mix with the others: k1 or k2 given makes ngspice ignore nsub, xt, vbx, gamma1, gamma2
-# (b4temp.c 1429-1440)
-SEPARATE = ("k1", "k2")
 
 # the internal ngspice fields the page names as computed defaults, by the param that sets them
 FIELDS = {
@@ -263,8 +252,14 @@ class Cell:
         self.quantities = None
         self.contract = None
         self.gate_resistor = None
+        # the drain, gate and body voltages the nodes start a transient from, in the polarity of an n-channel device
+        self.initial = None
         # a set of binned cards `card.1`, `card.2`, ...: the model entries of each bin beside the card's own
         self.bins = None
+
+    def tolerances(self):
+        """The options of ngspice's own solution: tight enough that its tolerance is a small part of the contract."""
+        return ".options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1" if self.analysis == "tran" else ".options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500"
 
     def sign(self):
         return 1.0 if self.polarity == "nmos" else -1.0
@@ -309,11 +304,10 @@ class MobilityMultiplier:
         return (1.0 + rho) / (1.0 + rho_reference)
 
     def proximity(self, card):
-        """`1 + ku0we sceff` of `b4temp.c` 1704-1755 (`ku0we` unbinned), or 1 without `wpemod`."""
-        if self.number(card, "wpemod") == 0.0:
+        """`1 + ku0we sceff` of `b4temp.c` 1704-1755, or 1 without `wpemod` or without a `ku0we`."""
+        ku0we = self.sized_ku0we(card)
+        if self.number(card, "wpemod") == 0.0 or ku0we == 0.0:
             return 1.0
-        if any(name in card for name in ("lku0we", "wku0we", "pku0we")):
-            raise ValueError("a binned ku0we under wpemod: the multiplier is not written for it")
         width = self.number(card, "w") / self.number(card, "nf")
         if "sca" in card or "scb" in card or "scc" in card:
             sca, scb, scc = self.number(card, "sca"), self.number(card, "scb"), self.number(card, "scc")
@@ -322,7 +316,15 @@ class MobilityMultiplier:
         else:
             sca = scb = scc = 0.0
         sceff = max(sca, 0.0) + self.number(card, "web") * max(scb, 0.0) + self.number(card, "wec") * max(scc, 0.0)
-        return max(1.0 + self.number(card, "ku0we") * sceff, 0.0)
+        return max(1.0 + ku0we * sceff, 0.0)
+
+    def sized_ku0we(self, card):
+        """`ku0we` with its length, width and area terms (`b4temp.c` 1171-1174) of a card whose lengths have no offset."""
+        terms = [self.number(card, name) for name in ("lku0we", "wku0we", "pku0we")]
+        if any(terms) and any(self.number(card, name) != 0.0 for name in ("lint", "wint", "xl", "xw", "ll", "lw", "lwl", "wl", "ww", "wwl")):
+            raise ValueError("a binned ku0we with an offset of the length or the width: the multiplier is not written for it")
+        inverse_length, inverse_width = 1.0e-6 / self.number(card, "l"), 1.0e-6 * self.number(card, "nf") / self.number(card, "w")
+        return self.number(card, "ku0we") + terms[0] * inverse_length + terms[1] * inverse_width + terms[2] * inverse_length * inverse_width
 
     def of(self, cell):
         """The `mulu0` of the cell's deck, or `None` when it is the card's own."""
@@ -383,6 +385,8 @@ class Writer:
             lines.append(f"V1 vdd 0 DC {self.volts(sign * cell.drain)}")
         ac = " AC 1" if cell.analysis in ("ac", "noise") else ""
         gate_node = "gin" if cell.gate_resistor else "g"
+        if cell.initial:
+            return "\n".join(lines + self.released(cell, instance, model)) + "\n"
         if cell.analysis == "tran":
             # the gate pulsed from 0 V: the NQS charge lags the step (no uic: the run starts from its operating point)
             lines.append(f"V2 {gate_node} 0 PULSE(0 {self.volts(sign * cell.gate)} 0.5n 1n 1n 8n 20n)")
@@ -399,6 +403,7 @@ class Writer:
             for start in range(0, len(bin_model), 6):
                 lines.append("+ " + " ".join(bin_model[start:start + 6]))
             lines.append("+ )")
+        lines.append(cell.tolerances())
         if cell.analysis == "op":
             lines.append(".op")
         elif cell.analysis == "dc":
@@ -409,13 +414,39 @@ class Writer:
         elif cell.analysis == "noise":
             lines.append(f".noise v(d) V2 {cell.frequency}")
         elif cell.analysis == "tran":
-            lines.append(".tran 0.1n 20n")
+            lines.append(".tran 0.1n 20n 0 100p")
         lines.append(".end")
+        return "\n".join(lines) + "\n"
+
+    def released(self, cell, instance, model):
+        """The rest of the deck of a transient from given node voltages (`uic`, with the same voltages by `.ic`): the gate and the body
+        behind 100 kOhm, the drain behind 10 kOhm, 1 pF on each node."""
+        sign = cell.sign()
+        lines = [f"V2 gin 0 DC {self.volts(sign * cell.gate)}", f"V3 bin 0 DC {self.volts(sign * cell.body)}", "R1 vdd d 10k", "R2 gin g 100k", "R3 bin b 100k"]
+        lines += [f"C{index} {node} 0 1e-12" for index, node in enumerate("dgb", 1)]
+        lines.append(f"M1 d g 0 b card {' '.join(instance)}")
+        lines += [f".model card {cell.polarity} (level=14", "+ " + " ".join(model), "+ )", cell.tolerances()]
+        lines.append(".ic " + " ".join(f"v({node})={self.volts(sign * value)}" for node, value in zip("dgb", cell.initial)))
+        return lines + [".options interp", ".tran 1n 200n 0 0.1n uic", ".end"]
+
+    def released_model(self, cell, polarity, msl):
+        """The twin of `released`."""
+        sign = cell.sign()
+        lines = [f"//! Twin of `{cell.case}.cir`: {cell.condition} ({self.MARK}).", "mod devices;", "use devices::*;",
+                 "use std::spice::bsim::{Bsim4, MosfetPolarity};", "", f"module {self.camel(cell.case)}() {{"]
+        lines += [f"    signal {node}: Electrical;" for node in ("vdd", "d", "gin", "g", "bin", "b")]
+        lines += [f"    let v1 = Source {{ dc: {self.volts(sign * cell.drain)} }}(vdd, gnd);", f"    let v2 = Source {{ dc: {self.volts(sign * cell.gate)} }}(gin, gnd);",
+                  f"    let v3 = Source {{ dc: {self.volts(sign * cell.body)} }}(bin, gnd);", "    let r1 = Resistor { r: 10000.0 }(vdd, d);",
+                  "    let r2 = Resistor { r: 100000.0 }(gin, g);", "    let r3 = Resistor { r: 100000.0 }(bin, b);"]
+        lines += [f"    let c{index} = Capacitor {{ c: 1e-12 }}({node}, gnd);" for index, node in enumerate("dgb", 1)]
+        lines += ["    let m1 = Bsim4 {", f"        polarity: MosfetPolarity::{polarity},"] + [f"        {entry}," for entry in msl] + ["    }(d, g, gnd, b);", "}"]
         return "\n".join(lines) + "\n"
 
     def model(self, cell, msl):
         sign = cell.sign()
         polarity = "Nmos" if cell.polarity == "nmos" else "Pmos"
+        if cell.initial:
+            return self.released_model(cell, polarity, msl)
         lines = [f"//! Twin of `{cell.case}.cir`: {cell.condition} ({self.MARK}).", "mod devices;", "use devices::*;",
                  "use std::spice::bsim::{Bsim4, MosfetPolarity};", "", f"module {self.camel(cell.case)}() {{"]
         if cell.analysis == "tran":
@@ -508,6 +539,8 @@ class Writer:
         devices = ["//! The twins' own sources and resistors: the library's `Resistor` and `VoltageSource` are not placed here until",
                    "//! their phase closes.", "/// An ideal resistor.", "pub module Resistor(p: Electrical, n: Electrical) {",
                    "    r: f64 where r > 0.0;", "}", "analog for Resistor { i(p, n) +> v(p, n) / r; }", "",
+                   "/// An ideal capacitor.", "pub module Capacitor(p: Electrical, n: Electrical) {",
+                   "    c: f64 where c > 0.0;", "}", "analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }", "",
                    "/// A resistor with its thermal noise: a white current of density `4 k T / r` beside its conductance.",
                    "pub module NoisyResistor(p: Electrical, n: Electrical) {", "    r: f64 where r > 0.0;", "}",
                    "analog for NoisyResistor {",
@@ -613,10 +646,11 @@ class Qa:
 class Matrix:
     """The cells of the matrix."""
 
-    def __init__(self, page, values, qa_directory):
+    def __init__(self, page, values, qa_directory, version="bsim4"):
         self.page = page
         self.values = values
         self.qa_directory = qa_directory
+        self.version = version
 
     def probe(self, *names):
         return {name: self.values.value(self.page.by_name[name]) for name in names}
@@ -665,13 +699,24 @@ class Matrix:
         stress = self.probe("sa", "sb", "sd", "saref", "sbref", "wlod", "ku0", "kvsat", "kvth0", "tku0", "llodku0",
                             "wlodku0", "llodvth", "wlodvth", "lku0", "wku0", "pku0", "lkvth0", "wkvth0", "pkvth0", "stk2",
                             "lodk2", "steta0", "lodeta0")
-        cells.append(Cell("stress", "the stress terms of sa, sb, sd", "op", stress))
+        stress["nf"] = "2.0"
+        cells.append(Cell("stress", "the stress terms of sa, sb and, between two fingers, sd", "op", stress))
         proximity = self.probe("sca", "scb", "scc", "sc", "web", "wec", "kvth0we", "k2we", "ku0we", "scref")
         proximity["wpemod"] = "1.0"
         cells.append(Cell("well_proximity", "the well-proximity terms of wpemod 1", "op", proximity))
         binned = {"lmin": "5e-7", "lmax": "2e-6", "wmin": "5e-6", "wmax": "2e-5", "lvth0": "0.01", "wvth0": "0.02",
                   "pvth0": "0.001", "lu0": "0.001", "wu0": "0.002", "pu0": "0.0001", "lk1": "0.01", "wk1": "0.02"}
         cells.append(Cell("binned_card", "a binned card: length, width and area terms inside the bin", "op", binned))
+        for polarity, sign in (("nmos", 1.0), ("pmos", -1.0)):
+            values = (0.5, 0.8, -0.4)
+            held = {name: Values.literal(sign * value) for name, value in zip(("icvds", "icvgs", "icvbs"), values)}
+            cell = Cell(f"initial_conditions_{polarity}", "a transient from node voltages that are not the operating point: the instance ic (icvds, icvgs, icvbs) holds the drain, the gate and the "
+                        "body in the operating point of the transient (uic, with the same node voltages by .ic), released through 10 kOhm and 100 kOhm into 1 pF on each node", "tran",
+                        {"l": "1e-6", "w": "1e-5", **held}, polarity)
+            cell.initial = values
+            cell.quantities, cell.contract = ["v(d)", "v(g)", "v(b)"], "TRAN_VOLTAGE"
+            cells.append(cell)
+        cells.append(Cell("multiplier", "two transistors in parallel by m = 2", "op", {"m": "2.0", "l": "1e-7", "w": "1e-6"}))
         # a shared end of dmcg 0 under rgeomod 3: ngspice divides by zero and the source diffusion opens (b4geo.c 354-359)
         cells.append(Cell("shared_end_open", "geomod 3, rgeomod 3, rsh 50 and dmcg 0: the shared ends open", "op",
                           {"geomod": "3", "rgeomod": "3", "rsh": "50.0"}))
@@ -710,49 +755,27 @@ class Matrix:
                 cells.append(base)
         return cells
 
-    def coverage(self, covered):
-        remaining = []
+    def coverage(self):
+        """The cells of the version's coverage table, and the one that sets the params no table entry names and no other cell sets."""
+        cells = []
+        for entry in json.loads((Path(__file__).parent / "coverage" / f"{self.version}.json").read_text()):
+            condition = f"{entry['text']}: {', '.join(entry['held'])}"
+            cell = Cell(entry["case"], condition, entry["analysis"], {**entry["card"], **entry["held"]})
+            for attribute, value in entry["settings"].items():
+                setattr(cell, attribute, value)
+            cells.append(cell)
+        return cells
+
+    def at_rest(self, covered):
+        """The cell of the params that move no answer of a solve, or no cell where there is none."""
+        card = {}
         for param in self.page.params:
             if param.name in covered or param.name == "polarity" or param.type_name() == "i32":
                 continue
             value = "true" if param.type_name() == "bool" else self.values.value(param)
             if value is not None:
-                remaining.append((param.name, value))
-        deck = self.coverage_deck()
-        reference = Cell("coverage_reference", "the deck of the coverage cells with its own values: the gate and body currents, the "
-                         "resistance networks and the noise on", "noise", deck)
-        reference.body, reference.frequency = -0.5, COVERAGE_FREQUENCY
-        cells = [reference]
-        separate = [(name, value) for name, value in remaining if name in SEPARATE]
-        remaining = [(name, value) for name, value in remaining if name not in SEPARATE]
-        if separate:
-            cell = Cell("coverage_threshold_coefficients", f"{' and '.join(name for name, _ in separate)} given, which makes ngspice "
-                        "ignore nsub, xt, vbx, gamma1 and gamma2: on their own, on the deck of coverage_reference", "noise",
-                        {**deck, **dict(separate)})
-            cell.body, cell.frequency = -0.5, COVERAGE_FREQUENCY
-            cells.append(cell)
-        for index in range(0, len(remaining), 40):
-            chunk = dict(remaining[index:index + 40])
-            names = list(chunk)
-            cell = Cell(f"coverage_{index // 40 + 1:02}", f"the params {names[0]} to {names[-1]} moved off their defaults, on the deck of "
-                        "coverage_reference", "noise", {**deck, **chunk})
-            cell.body, cell.frequency = -0.5, COVERAGE_FREQUENCY
-            cells.append(cell)
-        return cells + [self.currents(cell) for cell in cells]
-
-    @staticmethod
-    def currents(noise):
-        """The operating point of a coverage cell's card: the drain, gate and body currents, where the gate tunnelling and GIDL
-        params move the answer that the noise spectrum hardly sees."""
-        cell = Cell(f"{noise.case}_currents", f"{noise.condition}: the drain, gate and body currents of the operating point", "op",
-                    noise.card)
-        cell.body = noise.body
-        cell.quantities, cell.contract = ["i(v1)", "i(v2)", "i(v3)"], "DC_CURRENT"
-        return cell
-
-    def coverage_deck(self):
-        """The card every coverage cell adds its params to: one where most mechanisms act, so a moved param moves the answer."""
-        return dict(COVERAGE_DECK)
+                card[param.name] = value
+        return [Cell("coverage_at_rest", f"params that move no answer of a solve: {', '.join(card)}", "op", card)] if card else []
 
     @staticmethod
     def moves(param, value):
@@ -766,13 +789,13 @@ class Matrix:
             return default != value
 
     def cells(self):
-        cells = self.selectors() + self.geometry() + self.special() + self.qa()
+        cells = self.selectors() + self.geometry() + self.special() + self.qa() + self.coverage()
         covered = set()
         for cell in cells:
             for name, value in cell.card.items():
                 if self.moves(self.page.by_name[name], value):
                     covered.add(name)
-        return cells + self.coverage(covered)
+        return cells + self.at_rest(covered)
 
 
 if __name__ == "__main__":

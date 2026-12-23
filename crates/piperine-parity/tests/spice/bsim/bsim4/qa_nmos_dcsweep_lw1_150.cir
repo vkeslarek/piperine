@@ -40,5 +40,6 @@ M1 d g 0 b card geomod=1 rbodymod=1 rgatemod=1 acnqsmod=0 trnqsmod=0 xgw=0.0 rbp
 + dmcg=0.0 dmci=0.0 dmdg=0.0 dmcgt=0.0 dwj=0.0 xgl=0.0
 + rshg=0.4 gbmin=1e-10
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc V1 0.1 1.2 0.1
 .end

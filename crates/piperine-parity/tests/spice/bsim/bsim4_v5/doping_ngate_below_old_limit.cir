@@ -7,5 +7,6 @@ M1 d g 0 b card nrs=1.0 nrd=1.0 l=1e-7 w=1e-6
 .model card nmos (level=14 version=4.5
 + ngate=1.1e23 rdsmod=1 rsw=500.0 rdw=500.0 prwg=1.0 rsh=10.0
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .op
 .end

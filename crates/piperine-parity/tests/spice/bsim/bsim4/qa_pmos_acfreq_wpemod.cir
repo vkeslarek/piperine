@@ -42,5 +42,6 @@ M1 d g 0 b card geomod=1 rbodymod=1 rgatemod=1 acnqsmod=0 trnqsmod=0 xgw=0.0 rbp
 + rshg=0.4 gbmin=1e-10 wpemod=1.0 kvth0we=0.00411 lkvth0we=-2.1e-10 wkvth0we=-1.66e-10
 + pkvth0we=1.2e-17 k2we=0.00177 lk2we=1.89e-11 wk2we=-1.5e-10
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 10 1e3 1e8
 .end

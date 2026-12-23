@@ -9,5 +9,6 @@ M1 d g 0 b card sca=5.0 scb=0.01 scc=0.0001 sc=1e-6 mulu0=1.05000101
 + web=0.01 wec=0.01 kvth0we=0.01 k2we=0.01 ku0we=0.01 scref=1.05e-6
 + wpemod=1.0
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .op
 .end

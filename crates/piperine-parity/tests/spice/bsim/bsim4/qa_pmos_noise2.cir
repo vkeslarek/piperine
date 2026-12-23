@@ -41,5 +41,6 @@ M1 d g 0 b card geomod=1 rbodymod=1 rgatemod=1 acnqsmod=0 trnqsmod=0 xgw=0.0 rbp
 + rshg=0.4 gbmin=1e-10 noia=6.188e40 noib=1.5e25 noic=8.75 em=4.1e7
 + ef=1.1
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .noise v(d) V2 dec 10 1e3 1e8
 .end

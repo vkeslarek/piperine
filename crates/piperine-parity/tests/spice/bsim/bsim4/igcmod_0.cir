@@ -7,5 +7,6 @@ M1 d g 0 b card
 .model card nmos (level=14
 + igcmod=0 toxe=1.2e-9
 + )
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .op
 .end

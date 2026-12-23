@@ -521,7 +521,7 @@ quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the stress terms of sa, sb, sd"
+condition = "the stress terms of sa, sb and, between two fingers, sd"
 analysis = "op"
 case = "stress"
 quantities = ["v(d)"]
@@ -538,6 +538,27 @@ contract = "DC_VOLTAGE"
 condition = "a binned card: length, width and area terms inside the bin"
 analysis = "op"
 case = "binned_card"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a transient from node voltages that are not the operating point: the instance ic (icvds, icvgs, icvbs) holds the drain, the gate and the body in the operating point of the transient (uic, with the same node voltages by .ic), released through 10 kOhm and 100 kOhm into 1 pF on each node"
+analysis = "tran"
+case = "initial_conditions_nmos"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a transient from node voltages that are not the operating point: the instance ic (icvds, icvgs, icvbs) holds the drain, the gate and the body in the operating point of the transient (uic, with the same node voltages by .ic), released through 10 kOhm and 100 kOhm into 1 pF on each node"
+analysis = "tran"
+case = "initial_conditions_pmos"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "two transistors in parallel by m = 2"
+analysis = "op"
+case = "multiplier"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
@@ -612,7 +633,7 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "an instance rgeomod 3, which takes the model's 0, with rsh 50 and dmcg 1e-7"
+condition = "an instance rgeomod 3, which takes the model's 0, with rsh 50 and dmcg 1e-7, which rgeomod 1 would read"
 analysis = "op"
 case = "rgeomod_outside"
 quantities = ["v(d)"]
@@ -675,295 +696,708 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the deck of the coverage cells with its own values: the gate and body currents, the resistance networks and the noise on"
-analysis = "noise"
+condition = "a short channel below threshold at 125 C: kt2, luc1, wkt2, pfprout, wfprout, lb0, pdiblcb, ptvoff, puc1, etab, ltvoff, pcdsc, pkt2, tvoff, wcdscb, wpdiblcb, lkt2, pb0, cdscb"
+analysis = "op"
+case = "coverage_subthreshold_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a narrow and short channel: wdwb, dwb, ldwb, wb0, wminv, wuc, pminv, wcdsc, lminv, b0, minv, wub, ppvag, delvto, drout, dsub, dvt0, dvt1, dvt2, k3, keta, la2, ldrout, ldsub, ldvt2, ldvtp0, pdvt1w"
+analysis = "op"
+case = "coverage_narrow"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a short channel below threshold: cdscd, epsrox, eta0, lambda, lcdscb, lcdscd, ldvt0, ldvt1, leta0, letab, lint, lk3, lketa, llpeb, lnfactor, lnsd, lpdiblc1, lpdiblc2, lpdiblcb, lpdits, lpe0, lpeb, lphin, lvoff, lw, lw0, lxj, nsub, pa0, pa2, pcdscb, pcdscd, pcit, pud, wwl"
+analysis = "op"
+case = "coverage_subthreshold"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "gate tunnelling into an inverted channel at 125 C: ub1, bigsd, cigsd, lcigsd, lvfbsdoff, pbigsd, pcigsd, pvfbsdoff, vfbsdoff, wbigsd, wcigsd, aigs, laigbinv, laigc, lbigsd, wpoxedge, ppoxedge"
+analysis = "op"
+case = "coverage_gate_on_hot"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a short channel below threshold at 125 C: lfprout, lkt1, lpclm, lua1, lute, pat, pclm, pdits, pdrout, pdsub, pdvt0, pdvt1, pdvt2, pdvtp0, pdwb, peta0, petab, phin, pk3, pketa, pkt1, plpe0, plpeb, pnfactor, pnsd, pnsub, ppclm, ppdiblc2, ppdiblcb, ppdits, pphin, pu0, pua, pua1, pub1, puc, fprout, kt1"
+analysis = "op"
+case = "coverage_subthreshold_hot_2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body resistance network of rbodymod 2 on four fingers: rbpbxnf, rbpbynf, mjd, rbpbxw, rbpbyw, wcgdl, rbpbx0, rbpbxl, rbpby0, rbpbyl, lndep, pxt"
+analysis = "ac"
+case = "coverage_body_network_fingers"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "large bulk junctions, one of them forward: their charge at 125 C: tpb, tpbsw, pacde, tcj, tcjsw, wacde, wcgsl, mjs, pbd, pnoff, pcgsl, wdwg, lags, pags, pmoin, at, wpvag, cjd"
+analysis = "ac"
+case = "coverage_junction_charge_hot"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the intrinsic charge of cvchargemod 1 near threshold: lminvcv, pminvcv, pvoffcv, wminvcv, wmoin, pub_, wvoffcv"
+analysis = "ac"
+case = "coverage_charge_minvcv_moderate"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the intrinsic charge near threshold: noff"
+analysis = "ac"
+case = "coverage_charge_moderate"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the whole body resistance network at 125 C: lprt, rbpdw, rbdbx0, rbdby0, rbpd0, rbpdl, rbps0, rbsbx0, rbsby0, rbsdbxl, rbsdbxw, rbsdbyl, rbsdbyw, tcjswg, tpbswg, rbpsw, cjs, wclc, a0, ados"
+analysis = "ac"
+case = "coverage_body_network_full_hot"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate resistance of rgatemod 3: xgl, lxrcrg1, dmcgt, bdos, cgbo, cgdl, cgdo, cjswd, cjswgd, dlc, dwc, dwj, gamma1, k1, k2, la0, lacde, lcgdl, ldelta, llpe0, lmoin, lprwg, lrdsw, lua, lub, lud, lvoffcv, lvsat, lwc, lwl, lwlc, wwr"
+analysis = "ac"
+case = "coverage_gate_network"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "gate tunnelling into an inverted channel: pcigbinv, wcigbinv, bigs, cigbinv, cigs, lcigbinv, bigd, cigd, lnigbinv, lnigc, pbigbinv, pcigc, pnigc, wbigbinv, wnigbinv, wnigc, aigbinv, aigc, bigbinv, bigc, aigd"
+analysis = "op"
+case = "coverage_gate_on"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a short channel below threshold at 125 C: pute, pvbm, pvoff, pw0, pxj, uc1, ute, vbm, vfb, voff, w0, wa0, wa2, wat, wcdscd, wcit, wdrout, wdsub, wdvt0, wdvt1, wdvt2, wdvtp0, weta0, wetab, wint, wk3, wketa, wkt1, wl, wlpe0, wlpeb, wndep, wnfactor, wnsd, wnsub, wpclm, wpdiblc1, wpdiblc2, wpdits, wphin"
+analysis = "op"
+case = "coverage_subthreshold_hot_3"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "gate tunnelling of igcmod 2 near threshold at 125 C: nigc, cigc, lbigc, lcigc, paigc, pbigc, waigc, wbigc, wcigc, aigsd, laigsd, lpoxedge, poxedge, pntox, dlcigd, ll, lntox, ntox, toxref, wntox, jswd, jswgd"
+analysis = "op"
+case = "coverage_gate_moderate_hot"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the whole body resistance network on four fingers: lup, pup, rbpdnf, rbpsl, rbpsnf, rbsdbxnf, rbsdbynf, wup, cle, lcle, up"
+analysis = "ac"
+case = "coverage_body_network_full_fingers"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "large junction charges at the gate edge at 125 C: pkt1l, wkt1l"
+analysis = "ac"
+case = "coverage_edge_charge_hot"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the channel delay of acnqsmod 1: lxrcrg2, pxrcrg1, pxrcrg2, wxrcrg1, wxrcrg2, xrcrg1, xrcrg2, ags, llc, moin, pcle, wcle"
+analysis = "ac"
+case = "coverage_delay"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "GIDL of gidlmod 1 at the source, the drain below it at 125 C: agisl"
+analysis = "op"
+case = "coverage_leakage_reversed_hot"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "gate tunnelling, GIDL, the resistance networks and the holistic noise on: jtweff, njts, njtsd, njtssw, njtsswd, njtsswg, njtsswgd, vtsd, vtsswd, jtsd, jtss, lrsw, eigbinv, lbigbinv, leigbinv, nigbinv, paigbinv, peigbinv, pigcd, pnigbinv, waigbinv, weigbinv, dtox, nrd, dlcig, lngate, pngate"
+analysis = "op"
 case = "coverage_reference"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
 
 [[cell]]
-condition = "k1 and k2 given, which makes ngspice ignore nsub, xt, vbx, gamma1 and gamma2: on their own, on the deck of coverage_reference"
+condition = "the intrinsic charge in strong inversion: clc, delta, lcgsl, lclc, lnsub, luc, lvbm, lwr, pcgdl, pndep, rdsw, toxp, ua, vbx, voffcv, vth0, wngate, xj, xpart"
+analysis = "ac"
+case = "coverage_charge_inverted"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the substrate current of impact ionization: beta0, lalpha0, palpha0, pbeta0, walpha0, pvsat, vsat, vtl, wvsat"
+analysis = "op"
+case = "coverage_impact"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the series resistances at their floors at 125 C: rdwmin, rswmin, lrdw, prdw, wrdw, prsw, wrsw"
+analysis = "op"
+case = "coverage_series_minimum_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the overlap charge: ckappad, ckappas, lckappad, lckappas, pckappad, wckappad, cit, cjswgs, cjsws, lcdsc, lcit, mjswd, mjswgd, nfactor, pbswd, pbswgd, toxm, lnoff, wnoff, cdsc, cgsl, cgso"
+analysis = "ac"
+case = "coverage_fringe_charge"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length and width offsets: lln, lwn, wln, wwn, pprwb, ldwg, lpvag, pdelta, pdwg"
+analysis = "op"
+case = "coverage_length_powers"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "reverse bulk junctions with trap-assisted tunnelling at 125 C: tnjtsswg, tnjtsswgd, xtsd, xtss, xtsswd, xtsswgd, xtssws, vtss, vtssws, vtsswgd, lat, tnjts, tnjtssw, njd"
+analysis = "op"
+case = "coverage_junction_reverse_hot"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "GIDL of gidlmod 1 at the drain: legidl, wcgidl, wegidl, bgidl, egidl, cgidl, lcgidl, pbgidl, pcgidl"
+analysis = "op"
+case = "coverage_leakage"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate stack of mtrlmod 1: eot, epsrsub, ni0sub, pprwg, prdsw, pwr, wprwb, wprwg, wrdsw, wwlc"
+analysis = "op"
+case = "coverage_material"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pocket implant: dvtp1, ldvtp1, pdvtp1, wdvtp1, pdiblc1, pdiblc2, ppdiblc1, pvag"
+analysis = "op"
+case = "coverage_pocket"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a short channel below threshold at 125 C: wua, wua1, wub1, wute, wvbm, wvoff, ww"
+analysis = "op"
+case = "coverage_subthreshold_hot_4"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the intrinsic charge of capmod 0 in accumulation: lvfbcv, agidl, lagidl, pagidl, wagidl, mjswgs, mjsws, pbswgs, pbsws"
+analysis = "ac"
+case = "coverage_charge_simple_accumulated"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a well edge near the channel (sca, scb, scc): lk2we, lkvth0we, pk2we, pkvth0we, wk2we, wkvth0we, ku0we, lku0we, pku0we, wku0we, wdelta"
+analysis = "op"
+case = "coverage_proximity"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "one finger under layout stress, its coefficients sized by the length and the width at 125 C: pku0"
+analysis = "op"
+case = "coverage_stress_sized_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate resistance of rgatemod 3: lxt, mulu0, u0, ub, voffl, wlc, xl"
+analysis = "ac"
+case = "coverage_gate_network_2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the output conductance of drain-induced threshold shift at 125 C: lpditsd, pditsd, pditsl, ppditsd, wpditsd, wtvoff, ww0, wxt, xw"
+analysis = "op"
+case = "coverage_output_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the holistic thermal noise of tnoimod 1 at 125 C: noic, rnoia, em, lintnoi, noia, noib, tnoia, ef, lub1"
 analysis = "noise"
-case = "coverage_threshold_coefficients"
+case = "coverage_noise_holistic_hot"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params m to nsub moved off their defaults, on the deck of coverage_reference"
+condition = "the intrinsic charge of cvchargemod 1 in strong inversion: prwb, lprwb, pclc, rdswmin, wr, xt"
+analysis = "ac"
+case = "coverage_charge_minvcv_inverted"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "gate tunnelling at the ends with a shifted flat band at 125 C: ltvfbsdoff, ptvfbsdoff, tvfbsdoff, wtvfbsdoff, pprt, wprt"
+analysis = "op"
+case = "coverage_gate_shifted_hot"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk charge of a narrow channel: b1, lb1, pb1, wags, wb1, dwg"
+analysis = "op"
+case = "coverage_bulk_width"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "one finger under layout stress, its coefficients sized by the length and the width: kvsat, lku0, llodku0, wku0, wlodku0, ku0, lodeta0, lodk2, steta0, wlod"
+analysis = "op"
+case = "coverage_stress_sized"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a narrow channel with its body effect: k3b, lk3b, pk3b, wk3b"
+analysis = "op"
+case = "coverage_narrow_field"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the mobility with its length term: llp, lp, plp, wlp"
+analysis = "op"
+case = "coverage_mobility_length"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "gate tunnelling into an accumulated surface at 125 C: lnigbacc, aigbacc, paigbacc, jtsswgs, jtssws"
+analysis = "op"
+case = "coverage_gate_accumulated_hot"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the substrate current of impact ionization: alpha0, alpha1, lalpha1, lbeta0, palpha1, walpha1, wbeta0, wxj, lpscbe1"
+analysis = "op"
+case = "coverage_impact_2"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "large bulk junctions, one of them forward: their charge at 125 C: cf, lcf, pcf, wcf, wwc, kt1l"
+analysis = "ac"
+case = "coverage_junction_charge_hot_2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate stack of mtrlmod 1: bg0sub, easub, phig, tbgasub, tbgbsub, vddeot"
+analysis = "op"
+case = "coverage_material_2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "bulk junctions near breakdown (diomod 2) at 125 C: xtid, xtis, jsd"
+analysis = "op"
+case = "coverage_junction_breakdown_hot"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "gate tunnelling into an accumulated surface at 125 C: pnigbacc, waigbacc, wbigbacc, wcigbacc, wvfbsdoff, nigbacc, wnigbacc, lbigbacc, lcigbacc, pbigbacc, pcigbacc, jtsswd, jtsswgd, bigbacc, cigbacc, waigsd, laigbacc, paigsd"
+analysis = "op"
+case = "coverage_gate_accumulated_hot_2"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "gate tunnelling at the source and the drain, each with its own coefficients, into accumulated ends: pbigd, pbigs, pcigd, pcigs, waigd, waigs, lbigd, lbigs, lcigd, lcigs, wbigd, wbigs, wcigd, wcigs, laigd, laigs, paigd, paigs"
+analysis = "op"
+case = "coverage_gate_ends_accumulated"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the velocity of thermal injection: lvtl, llambda"
+analysis = "op"
+case = "coverage_ballistic"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "four fingers under layout stress at 125 C: sd, stk2, tku0"
+analysis = "op"
+case = "coverage_stress_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "reverse bulk junctions with trap-assisted tunnelling at 125 C: xtsswgs, vtsswgs, tnjtsd, tnjtsswd, njs"
+analysis = "op"
+case = "coverage_junction_reverse_hot_2"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a well edge at the distance sc: sc, scref"
+analysis = "op"
+case = "coverage_proximity_distance"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the intrinsic charge of mtrlmod 1: leffeot, weffeot, epsrgate"
+analysis = "ac"
+case = "coverage_material_charge"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the intrinsic charge of capmod 0 in accumulation: wvfbcv, vfbcv, pvfbcv"
+analysis = "ac"
+case = "coverage_charge_simple_accumulated_2"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "saturation with the fractions a1 and a2: wa1"
+analysis = "op"
+case = "coverage_fraction"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate tunnelling split between source and drain on a long channel: lpigcd, ppigcd, wpigcd"
+analysis = "op"
+case = "coverage_gate_split"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a well edge near the channel (sca, scb, scc), all its coefficients on: scc, scb, wec, web"
+analysis = "op"
+case = "coverage_proximity_full"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the mobility of mobmod 3 with Coulomb scattering at 125 C: pucs, ucs"
+analysis = "op"
+case = "coverage_mobility_coulomb_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the overlap charge: pckappas, wckappas, gamma2"
+analysis = "ac"
+case = "coverage_fringe_charge_2"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the holistic thermal noise of tnoimod 1 in saturation: rnoib"
 analysis = "noise"
-case = "coverage_01"
+case = "coverage_noise_velocity"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params phin to cgdo moved off their defaults, on the deck of coverage_reference"
+condition = "the flicker noise of fnoimod 0: af, kf"
 analysis = "noise"
-case = "coverage_02"
+case = "coverage_noise_flicker_simple"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params cgbo to mjd moved off their defaults, on the deck of coverage_reference"
+condition = "the gate stack of mtrlmod 1: tempeot"
+analysis = "op"
+case = "coverage_material_3"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "forward bulk junctions: ijthdfwd"
+analysis = "op"
+case = "coverage_junction_forward"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body resistance network over a floor gbmin: gbmin"
+analysis = "ac"
+case = "coverage_body_network_floor"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "large bulk junctions, one of them forward: their charge: pbs"
+analysis = "ac"
+case = "coverage_junction_charge"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a narrow and short channel at 125 C: pud1"
+analysis = "op"
+case = "coverage_narrow_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the unified flicker noise near threshold: ntnoi"
 analysis = "noise"
-case = "coverage_03"
+case = "coverage_noise_flicker"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params pbswd to lwlc moved off their defaults, on the deck of coverage_reference"
+condition = "the velocity of thermal injection: lxn, wvtl, plambda"
+analysis = "op"
+case = "coverage_ballistic_2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a narrow and short channel: pdvt0w, pdvt2w, ldvt0w, ldvt2w, dvt1w, dvt2w, wdvt2w, dvt0w, wdvt1w, ldvt1w, wdvt0w"
+analysis = "op"
+case = "coverage_narrow_2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the substrate current of impact ionization: ppscbe2, pscbe1, wpscbe1, wpscbe2, pscbe2, lpscbe2, ppscbe1"
+analysis = "op"
+case = "coverage_impact_3"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the velocity of thermal injection at 125 C: pvtl, wlambda"
+analysis = "op"
+case = "coverage_ballistic_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "saturation with the fractions a1 and a2: la1, pa1"
+analysis = "op"
+case = "coverage_fraction_2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "GIDL of gidlmod 1 at the source, the drain below it: pbgisl, lagisl, lcgisl, pagisl, wagisl, bgisl, cgisl, egisl, pcgisl, wcgisl, pegidl, lbgidl, wbgidl"
+analysis = "op"
+case = "coverage_leakage_reversed"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the mobility of mobmod 3 at 125 C: wucs, lucste, pucste, wucste, lucs"
+analysis = "op"
+case = "coverage_mobility_3_hot"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the holistic thermal noise of tnoimod 1 in saturation: tnoib"
 analysis = "noise"
-case = "coverage_04"
+case = "coverage_noise_velocity_2"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params wr to bigc moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_05"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params cigc to xtssws moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_06"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params xtsswd to rbsdbyl moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_07"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params rbsdbyw to ldvt0w moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_08"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params ldvt1w to ldwg moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_09"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params ldwb to lnigc moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_10"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params lnigbinv to wngate moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_11"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params wgamma1 to wdelta moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_12"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params wrdsw to wcgisl moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_13"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params wegisl to wvfbsdoff moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_14"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params wtvfbsdoff to pdvt2 moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_15"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params pdvt0w to pwr moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_16"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params pdwg to pcigbinv moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_17"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params pnigc to ntnoi moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_18"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the params em to vbdr_max moved off their defaults, on the deck of coverage_reference"
-analysis = "noise"
-case = "coverage_19"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the deck of the coverage cells with its own values: the gate and body currents, the resistance networks and the noise on: the drain, gate and body currents of the operating point"
+condition = "the threshold from gamma1 and gamma2: wgamma2, wvbx, pvbx, lvbx, lgamma2, pgamma2, lgamma1, pgamma1, wgamma1"
 analysis = "op"
-case = "coverage_reference_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_doping_given"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "k1 and k2 given, which makes ngspice ignore nsub, xt, vbx, gamma1 and gamma2: on their own, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by vth0, k1 and k2 at 125 C: wuc1"
 analysis = "op"
-case = "coverage_threshold_coefficients_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_threshold_given_hot"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params m to nsub moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the mobility of mobmod 3 at 125 C: ucste"
 analysis = "op"
-case = "coverage_01_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_mobility_3_hot_2"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params phin to cgdo moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the velocity of thermal injection: wxn, xn, pxn"
 analysis = "op"
-case = "coverage_02_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_ballistic_3"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params cgbo to mjd moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the intrinsic charge of cvchargemod 1 in accumulation: acde"
+analysis = "ac"
+case = "coverage_charge_minvcv_accumulated"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the velocity of thermal injection: lc"
 analysis = "op"
-case = "coverage_03_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_ballistic_4"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params pbswd to lwlc moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by vth0, k1 and k2 at 125 C: lk1"
 analysis = "op"
-case = "coverage_04_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_threshold_given_hot_2"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params wr to bigc moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by vth0, k1 and k2: lk2"
 analysis = "op"
-case = "coverage_05_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_threshold_given"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params cigc to xtssws moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "GIDL of gidlmod 1 at the source, the drain below it at 125 C: lbgisl"
 analysis = "op"
-case = "coverage_06_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_leakage_reversed_hot_2"
+quantities = ["i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params xtsswd to rbsdbyl moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "GIDL of gidlmod 1 at the source, the drain below it: legisl"
 analysis = "op"
-case = "coverage_07_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_leakage_reversed_2"
+quantities = ["i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params rbsdbyw to ldvt0w moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the mobility of mobmod 3 at 125 C: lud1"
 analysis = "op"
-case = "coverage_08_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_mobility_3_hot_3"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params ldvt1w to ldwg moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by vth0, k1 and k2 at 125 C: wk1"
 analysis = "op"
-case = "coverage_09_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_threshold_given_hot_3"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params ldwb to lnigc moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by the flat-band voltage: lvfb"
 analysis = "op"
-case = "coverage_10_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_flatband_given"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params lnigbinv to wngate moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by vth0, k1 and k2: wk2, wvth0"
 analysis = "op"
-case = "coverage_11_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_threshold_given_2"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params wgamma1 to wdelta moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "large junction charges at the gate edge at 125 C: lkt1l"
+analysis = "ac"
+case = "coverage_edge_charge_hot_2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the mobility of mobmod 3: wud"
 analysis = "op"
-case = "coverage_12_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_mobility_3"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params wrdsw to wcgisl moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by vth0, k1 and k2 at 125 C: lvth0, pk1"
 analysis = "op"
-case = "coverage_13_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_threshold_given_hot_4"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params wegisl to wvfbsdoff moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "GIDL of gidlmod 1 at the source, the drain below it at 125 C: pegisl, wbgisl"
 analysis = "op"
-case = "coverage_14_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_leakage_reversed_hot_3"
+quantities = ["i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params wtvfbsdoff to pdvt2 moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the mobility of mobmod 3 at 125 C: ud1"
 analysis = "op"
-case = "coverage_15_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_mobility_3_hot_4"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params pdvt0w to pwr moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by vth0, k1 and k2 at 125 C: pk2, pvth0"
 analysis = "op"
-case = "coverage_16_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_threshold_given_hot_5"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params pdwg to pcigbinv moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the threshold given by the flat-band voltage: pvfb"
 analysis = "op"
-case = "coverage_17_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_flatband_given_2"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params pnigc to ntnoi moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "GIDL of gidlmod 1 at the source, the drain below it at 125 C: wegisl"
 analysis = "op"
-case = "coverage_18_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_leakage_reversed_hot_4"
+quantities = ["i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the params em to vbdr_max moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+condition = "the mobility of mobmod 3 at 125 C: wud1"
 analysis = "op"
-case = "coverage_19_currents"
-quantities = ["i(v1)", "i(v2)", "i(v3)"]
+case = "coverage_mobility_3_hot_5"
+quantities = ["i(v1)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the threshold given by the flat-band voltage: wvfb"
+analysis = "op"
+case = "coverage_flatband_given_3"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the mobility of mobmod 2: leu, weu, peu"
+analysis = "op"
+case = "coverage_mobility_2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "params that move no answer of a solve: off, dtemp, vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max"
+analysis = "op"
+case = "coverage_at_rest"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
