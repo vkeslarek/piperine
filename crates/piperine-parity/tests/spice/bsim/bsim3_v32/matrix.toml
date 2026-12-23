@@ -178,7 +178,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "mobmod 3 with its own uc and uc1"
+condition = "mobmod 3 with its own uc and uc1, at 125 C"
 analysis = "dc"
 case = "mobility_model_three"
 quantities = ["i(vd)"]

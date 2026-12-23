@@ -1,4 +1,4 @@
-//! Twin of `mobility_model_three.cir`: mobmod 3 with its own uc and uc1.
+//! Twin of `mobility_model_three.cir`: mobmod 3 with its own uc and uc1, at 125 C.
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim3V32, Bsim3V32Version};
@@ -131,6 +131,6 @@ module MobilityModelThree() {
     signal b: Electrical;
     let vd = Source { dc: 1.0 }(d, gnd);
     let vg = Source { dc: 0.0 }(g, gnd);
-    let vb = Source { dc: -0.5 }(b, gnd);
+    let vb = Source { dc: -1.5 }(b, gnd);
     let m1 = QaNmosMobmod3 { l: 3.5e-07, w: 1.0e-05 }(d, g, gnd, b);
 }

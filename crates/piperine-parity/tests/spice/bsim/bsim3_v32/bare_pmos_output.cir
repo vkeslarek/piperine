@@ -1,6 +1,6 @@
 * the output characteristic of a bare p-channel card (tox only): the p-channel defaults of vth0, u0, noia and the like
 VD d 0 DC 0.0
-VG g 0 DC -1.5
+VG g 0 DC -3.5
 VB b 0 DC 0.5
 M1 d g 0 b bare_pmos l=3.5e-07 w=1.0e-05
 .model bare_pmos pmos level=8 version=3.2.4

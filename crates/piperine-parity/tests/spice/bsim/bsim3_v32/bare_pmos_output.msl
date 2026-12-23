@@ -16,7 +16,7 @@ module BarePmosOutput() {
     signal g: Electrical;
     signal b: Electrical;
     let vd = Source { dc: 0.0 }(d, gnd);
-    let vg = Source { dc: -1.5 }(g, gnd);
+    let vg = Source { dc: -3.5 }(g, gnd);
     let vb = Source { dc: 0.5 }(b, gnd);
     let m1 = BarePmos { l: 3.5e-07, w: 1.0e-05 }(d, g, gnd, b);
 }
