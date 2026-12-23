@@ -127,7 +127,7 @@ impl ScatteringRun {
 }
 
 #[test]
-fn an_sp_run_gives_freq_and_a_magnitude_and_phase_per_entry() {
+fn an_sp_run_gives_a_frequency_and_a_magnitude_and_phase_per_entry() {
     let table = ScatteringRun::twin(&ScatteringRun::overrides(&["in", "out"])).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns, ["freq", "mag(S11)", "phase(S11)", "mag(S12)", "phase(S12)", "mag(S21)", "phase(S21)", "mag(S22)", "phase(S22)"]);
     assert_eq!(table.rows.len(), 7);

@@ -737,7 +737,7 @@ T38
 - [ ] classes of `ToleranceContract` only
 - [ ] discrete values are compared exactly
 
-**Tests**: parity `last_instant::ac_at_the_last_instant_of_tran_rc_is_ngspices`; host `continuation::{a_continued_clock_has_the_edges_of_one_run, a_continued_rc_is_the_run_in_one_go, the_default_step_follows_the_new_stop}`
+**Tests**: parity `last_instant::ac_at_the_last_instant_of_tran_rc_agrees_with_ngspice`; host `continuation::{a_continued_clock_has_the_edges_of_one_run, a_continued_rc_is_the_run_in_one_go, the_default_step_follows_the_new_stop}`
 **Gate**: lane
 
 **Commit**: `test(parity): the last instant against ngspice`
@@ -1198,7 +1198,7 @@ Proof: run host | test last_instant::ac_linearizes_a_ramped_diode ... ok
 Proof: run host | test last_instant::no_analysis_there_is_static ... ok
 
 **C52** - `ac` at the last instant of `tran_rc` agrees with ngspice. (HIII-12, AC 52)
-Proof: run parity | test last_instant::ac_at_the_last_instant_of_tran_rc_is_ngspices ... ok
+Proof: run parity | test last_instant::ac_at_the_last_instant_of_tran_rc_agrees_with_ngspice ... ok
 
 **C53** - `noise` at the last instant gives `4kT` times the parallel resistance. (HIII-12, AC 53)
 Proof: run host | test last_instant::noise_of_a_divider_is_the_closed_form ... ok

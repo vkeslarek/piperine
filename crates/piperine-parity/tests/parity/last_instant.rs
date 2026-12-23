@@ -45,7 +45,7 @@ impl LastInstantSweep {
 }
 
 #[test]
-fn ac_at_the_last_instant_of_tran_rc_is_ngspices() {
+fn ac_at_the_last_instant_of_tran_rc_agrees_with_ngspice() {
     // HIII-12 AC 50 and 52: `ac` at the last instant of `tran_rc` at five time constants against ngspice's `.ac`, the
     // magnitude under AC_MAGNITUDE and the phase under AC_PHASE, on ngspice's own frequencies
     let reference = LastInstantSweep::reference();
