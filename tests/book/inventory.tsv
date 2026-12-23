@@ -181,7 +181,7 @@ block	mixed#13	e34a5f2d8cee81d3	shown	-	-	-
 block	mixed#14	e79ac838f3352810	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
 block	mixed#15	d9f0417b5399de0c	shown	-	-	-
 block	mixed#16	063828848af5ddc2	shown	-	-	-
-block	mixed#17	986c1c44fd2bb87f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop
+block	mixed#17	103529ec3349b56a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop
 block	mixed#18	4479d1916b290544	run	piperine/book::mixed_design::the_delta_sigma_modulator_averages_its_input_and_starts_held_at_zero	-	-
 block	mixed#19	ea28fe2bc18e8e9d	run	piperine/book::mixed_design::the_sar_adc_runs_with_its_comparator_and_its_field_access	-	-
 block	packages#1	4d5e7db8c23bc8e3	shown	-	-	-
