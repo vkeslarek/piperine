@@ -64,7 +64,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// Whether the function `function` is `extern "intrinsic"`: its body is the engine's operator.
-    fn is_intrinsic_function(&self, function: DeclarationId) -> bool {
+    pub(super) fn is_intrinsic_function(&self, function: DeclarationId) -> bool {
         matches!(&self.design.declaration_data(function).kind, DeclarationKind::Fn(data) if data.is_intrinsic())
     }
 

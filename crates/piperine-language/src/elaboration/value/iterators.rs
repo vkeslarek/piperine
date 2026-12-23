@@ -567,6 +567,11 @@ impl ValueLowering<'_, '_, '_> {
         let own = Place { local: accumulator, path: Vec::new() };
         match consumer {
             Consumer::Sum => {
+                // `+=` adds numbers: a type that adds through its own `impl` is summed in a const only (GAPS L114)
+                if !matches!(ty, ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::UnsignedInteger(_) | ValueType::Integer(_)) {
+                    self.refuse(scope.values.file, span, ValueForm::SumThroughWrittenAdd);
+                    return None;
+                }
                 body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: element }));
             }
             Consumer::Count => {

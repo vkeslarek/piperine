@@ -69,7 +69,7 @@ pub enum ConstFault {
         /// The file access fault.
         fault: FileFault,
     },
-    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the `const`'s type
+    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the type it is read at
     /// (`E0614`) or is not in the format (`E0706`, §22.6.4), `message` naming the source and the row; or an item read through
     /// `Self` that no `impl` writes for the instance's arguments (`E0161`, §3.7.8).
     Coded {
@@ -129,8 +129,10 @@ impl ConstFault {
         ConstFault::Refused { expression: expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
     }
 
-    /// The fault of a value of a type its position does not take, reached at `expr` (`what`): the check let it through, so the
-    /// evaluation says it as the type error it is, `E0180`.
+    /// The fault of a value of a type its position does not take, reached at `expr` (`what`): the program is wrong, the check let
+    /// it through, and the evaluation says it as the type error it is, `E0180`. A form the evaluator cannot do is never this
+    /// fault: it is [`refused`](Self::refused) by name, or [`internal`](Self::internal) when the evaluator lacks what the check
+    /// should have given it.
     pub fn mistyped(expr: BodyExpressionId, what: &str) -> ConstFault {
         let message = format!("{what}: a value of a type its position does not take reaches the evaluation (§1.5)");
         ConstFault::Coded { expression: expr, code: "E0180", message, label: "a value of the wrong type" }

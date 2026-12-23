@@ -1013,21 +1013,27 @@ impl<'a> ExpressionPrinter<'a> {
         })
     }
 
-    /// The function of `NativeFloats` that is `div_euclid` for the Rust float `receiver` is: Rust's own `div_euclid` of
-    /// `f32` and `f64` rounds the quotient before it cuts it, so the exact operation of H.2 rule 14 is called instead.
-    /// `None` for a value that is not a plain Rust float (an `R` of analog code has the method in `RuntimeReal`).
-    fn native_float_division(&self, receiver: ExpressionId) -> Option<&'static str> {
-        match self.ir.expression_type(receiver) {
-            ValueType::F32 => Some("div_euclid_f32"),
-            ValueType::F64 if self.plain => Some("div_euclid_f64"),
+    /// The function of `NativeFloats` that is `method` over `receiver`, where Rust's own method is not what H.2 states (`min` and
+    /// `max` of signed zeros, `div_euclid`): an `f32`, or an `f64` of plain code; in an `R` context an `f64` takes the method of
+    /// `RuntimeReal`, which states the same `min` and `max`.
+    fn native_float_function(&self, method: ValueMethod, receiver: ExpressionId) -> Option<&'static str> {
+        let single = match self.ir.expression_type(receiver) {
+            ValueType::F32 => true,
+            ValueType::F64 if self.plain => false,
+            _ => return None,
+        };
+        match method {
+            ValueMethod::DivEuclid => Some(if single { "div_euclid_f32" } else { "div_euclid_f64" }),
+            ValueMethod::Min => Some(if single { "minimum_f32" } else { "minimum_f64" }),
+            ValueMethod::Max => Some(if single { "maximum_f32" } else { "maximum_f64" }),
             _ => None,
         }
     }
 
     /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
-        if let (ValueMethod::DivEuclid, Some(function), [divisor]) = (method, self.native_float_division(receiver), args) {
-            let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*divisor)?);
+        if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
+            let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
             return Ok(ExpressionPiece::new(call, Precedence::Atom));
         }
         let name = method.name();

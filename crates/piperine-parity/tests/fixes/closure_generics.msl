@@ -1,0 +1,43 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A closure reads the generic arguments of the instance that wrote it, wherever it is called (§1.5.14, T752): one made
+// in `make::<3>` and called in `call::<4>` reads `N = 3`, one a `fn` returns does too.
+// Rows `a<k>` and nets `lv<k>`.
+fn call<const N: usize>(f: fn(f64) -> f64) -> f64 { f(N as f64) }
+// 4 * 10 + 3 = 43
+fn make<const N: usize>() -> f64 { call::<4>(|x: f64| x * 10.0 + N as f64) }
+fn row1() -> f64 { make::<3>() }
+// returned, then called in another instance: 5 * 10 + 2 = 52
+fn adder<const N: usize>() -> fn(f64) -> f64 { |x: f64| x * 10.0 + N as f64 }
+fn row2() -> f64 { call::<5>(adder::<2>()) }
+// the same parameter name in both instances of one `fn`: 100 * 3 + 4 = 304
+fn twice<const N: usize>(f: fn(f64) -> f64, deeper: bool) -> f64 {
+    if deeper { twice::<4>(|x: f64| x + 100.0 * N as f64, false) } else { f(N as f64) }
+}
+fn row3() -> f64 { twice::<3>(|x: f64| x, true) }
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { row1() } else if which == 2 { row2() } else { row3() }; }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> if which == 1 { row1() } else if which == 2 { row2() } else { row3() }; }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- if which == 1 { row1() } else if which == 2 { row2() } else { row3() }; } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+}

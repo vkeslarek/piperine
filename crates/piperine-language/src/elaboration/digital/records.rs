@@ -375,7 +375,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// one): the value the evaluator gives it over the params of the scope's frame (§1.2.9), or its fault. A text that waits for a
     /// run-time value (`if ok { "up" } else { "down" }` over a runtime `ok`) has no value here: it is the reader's own refusal.
     fn evaluated_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Result<String, MissingText> {
-        let environment = EvaluationEnvironment::with_bindings(self.scope_bindings(scope));
+        let environment = EvaluationEnvironment::with_bindings(self.scope_bindings(scope)).substituted(self.state.constants.substitution().clone());
         match Evaluator::over(&mut self.elaboration.state.constants).known_text(expr, &environment) {
             Ok(text) => Ok(text.to_string()),
             Err(ConstFault::Dynamic { .. } | ConstFault::UnboundParam { .. }) => Err(MissingText::NoText),

@@ -63,6 +63,15 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// Types a const expression the check keeps for the elaborator, which evaluates it per set of generic arguments
+    /// (`{two() * N + 1}`): the evaluator reads every node at the type the check gave it. An expression already typed is
+    /// left as it is, so that its faults are said once.
+    pub(in crate::types) fn type_deferred(&mut self, expr: BodyExpressionId) {
+        if self.state.result.value_type(expr).is_none() {
+            self.infer(expr);
+        }
+    }
+
     /// The non-negative integer the const expression `expr` standing at the const `position` evaluates to when the folder
     /// cannot read it off the expression (a call, a block, an `if`), in demand order (P3.2): `expr` is typed, every function
     /// and constant it reaches is checked, then the one evaluator gives its value, building no IR. The caller keeps the value

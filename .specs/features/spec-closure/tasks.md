@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**648 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**650 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -147,7 +147,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T656 | 29 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641, T658, T661, T690, T691 | 16 |
-| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750, T751, T754–T756, T758–T760 | 33 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750–T756, T758–T760 | 35 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**648 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 138, 7: 41, 8: 31, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**650 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 140, 7: 41, 8: 31, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1367,6 +1367,10 @@ T258 -> T716
 T620 -> T750
 T750 -> T751
 T751 -> T265
+T751 -> T752
+T752 -> T265
+T752 -> T753
+T753 -> T265
 T751 -> T754
 T754 -> T755
 T754 -> T756
@@ -1377,7 +1381,7 @@ T759 -> T760
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578, T620, T607, T750, T751 | — |
+| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578, T620, T607, T750, T751, T752, T753 | — |
 | front end: syntax | T254 | T253 |
 | std | T255, T680 | T254 |
 | front end: checker | T257, T594, T596, T700 | T253 |
@@ -1385,7 +1389,7 @@ T759 -> T760
 | piperine-parity | T263 | T262 |
 | front end: `panic` and `str` | T754, T755, T756, T758, T759, T760 | T751 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
-| front end: elaboration | T265 | T263, T264, T594, T595, T596, T597, T620, T607, T751 |
+| front end: elaboration | T265 | T263, T264, T594, T595, T596, T597, T620, T607, T751, T752, T753 |
 
 **Merge point 6c**: after T505, every lane of 6c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -10039,8 +10043,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C175 (EVAL-07 AC 5): `number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation` passes (`lang-elab-values`)
-- [ ] C379 (edge case 3): `number_widths::edge3_shift_amount_equals_n_1_give_ordinary` passes (`lang-elab-values`)
+- [x] C175 (EVAL-07 AC 5): `number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation` passes (`lang-elab-values`)
+- [x] C379 (edge case 3): `number_widths::edge3_shift_amount_equals_n_1_give_ordinary` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/number_widths.rs`
 **Gate**: Build; Run lang-elab-values
@@ -10059,8 +10063,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C377 (edge case 1): `number_widths::edge1_0_0_uint_1_1_9999_uint` passes (`parity-values`)
-- [ ] C378 (edge case 2): `number_widths::edge2_0_0_i8_computed_give_0` passes (`parity-values`)
+- [x] C377 (edge case 1): `number_widths::edge1_0_0_uint_1_1_9999_uint` passes (`parity-values`)
+- [x] C378 (edge case 2): `number_widths::edge2_0_0_i8_computed_give_0` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/number_widths.rs`
 **Gate**: Build; Run parity-values
@@ -10079,7 +10083,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `constants::an_f64_constant_uses_the_runtime_rounding` passes (`lang-elab-values`)
+- [x] `constants::an_f64_constant_uses_the_runtime_rounding` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/constants.rs`
 **Gate**: Build; Run lang-elab-values
@@ -10098,8 +10102,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C185 (EVAL-09 AC 1): `elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over` passes (`parity-values`)
-- [ ] C186 (EVAL-09 AC 2): `text_decisions::eval09_ac2_name_three_exposures_remain_powi_cached_device` passes (`lang-spec`)
+- [x] C185 (EVAL-09 AC 1): `elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over` passes (`parity-values`)
+- [x] C186 (EVAL-09 AC 2): `text_decisions::eval09_ac2_name_three_exposures_remain_powi_cached_device` passes (`lang-spec`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/elaboration_equality.rs`
 **Gate**: Build; Run parity-values; Run lang-spec
@@ -10119,6 +10123,16 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] C314 (REF-01 AC 1): `constants::ref01_ac1_row_constant_family_reached_evaluate_form_type` passes (`lang-elab-values`)
+- [ ] `fixes::rest_stands_for_the_parts_a_pattern_leaves_out` passes: `..` in every pattern, a const as the run (`parity-values`)
+- [ ] `fixes::min_and_max_order_the_signed_zeros_in_every_float` passes: a const as the run for `min` and `max` of signed zeros in the four float types (`parity-values`)
+- [ ] `fixes::a_wide_integer_has_its_layout_in_a_const` passes: `encode` of a wide integer and `decode` with the top bit set, a const as the run (`parity-values`)
+- [ ] `fixes::a_template_value_takes_a_const_expression_argument` passes: `R::<{N + 1}>` as a value (`parity-values`)
+- [ ] `fixes::a_const_takes_the_forms_a_run_takes`, `fixes::a_const_computes_over_wide_ranges_and_written_sums` and `fixes::a_form_no_run_writes_is_refused_by_name` pass (`parity-values`)
+- [ ] `constants::an_expect_of_a_none_says_its_message_at_elaboration` passes (`lang-elab-values`)
+- [ ] `constants::a_str_literal_pattern_is_refused_by_name` passes (`lang-elab-values`)
+- [ ] `constants::a_call_in_a_const_argument_over_a_generic_parameter_is_typed` passes: `R::<{two() * N + 1}>` inside a generic module elaborates with `n = 5` (`lang-elab-values`)
+- [ ] `constants::a_method_in_a_generic_fn_reads_the_caller_under_the_callers_arguments` passes: `encode` of a generic `enum` and of an `Option<[bool; N]>` in a generic `fn` folds (`lang-elab-values`)
+- [ ] `constants::an_encode_of_a_str_or_a_function_is_a_type_error` passes: `E0180`, never `P0004` (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/constants.rs` (one form per sub-family run, one refusal per code)
 **Gate**: Build; Run lang-elab-values
@@ -10130,7 +10144,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **What**: Delete `elaboration/constants/evaluator*` (sixteen files) and `IntegerFolder` (`types/value/lengths.rs:72`); the tests of T109, T113 and T93 pass on the evaluator.
 **Where**: `crates/piperine-language/src/elaboration/constants/evaluator.rs`
-**Depends on**: T264, T263, T594, T595, T596, T597, T620, T751
+**Depends on**: T264, T263, T594, T595, T596, T597, T620, T751, T752, T753
 **Requirement**: EVAL-01
 **Touches**: front end
 **Executor**: Sonnet
@@ -10158,7 +10172,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `constants::a_cast_to_its_own_type_folds_in_a_const` passes (`lang-elab-values`)
+- [x] `constants::a_cast_to_its_own_type_folds_in_a_const` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/`
 **Gate**: Build; Run lang-elab-values; Run lang-spec
@@ -10177,8 +10191,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function` passes: the bound and the operator rows by value in a param value, as in an analog body and a reaction (`parity-values`)
-- [ ] `fixes::an_integer_of_a_generic_function_lifts_through_a_const_width_impl` reads its row in a param value too (`in_param` holds row 1): 3 207 807 in BenchP of `generic_int_lift.msl` and `generic_int_lift_after.msl` (`parity-values`)
+- [x] `fixes::a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function` passes: the bound and the operator rows by value in a param value, as in an analog body and a reaction (`parity-values`)
+- [x] `fixes::an_integer_of_a_generic_function_lifts_through_a_const_width_impl` reads its row in a param value too (`in_param` holds row 1): 3 207 807 in BenchP of `generic_int_lift.msl` and `generic_int_lift_after.msl` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -10218,7 +10232,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_sequence_row_takes_any_function_value` passes: `[1.0, 2.0].map(q)` with `let q = h2`, `.map(s.f)`, `.map(if c { h1 } else { h2 })` and `.fold(0.0, (t.0))` give the values of the closures written in place, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
+- [x] `bound_dispatch::a_sequence_row_takes_any_function_value` passes: `[1.0, 2.0].map(q)` with `let q = h2`, `.map(s.f)`, `.map(if c { h1 } else { h2 })` and `.fold(0.0, (t.0))` give the values of the closures written in place, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10258,7 +10272,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_constant_of_a_function_type_is_called` passes: `G(3.0) + K(2.0) * 10.0` with `const G: fn(f64) -> f64 = h2` and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
+- [x] `bound_dispatch::a_constant_of_a_function_type_is_called` passes: `G(3.0) + K(2.0) * 10.0` with `const G: fn(f64) -> f64 = h2` and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10278,7 +10292,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_const_path_is_read_by_include_str` passes: `include_str(PATH)` with `const PATH: str = "data.txt"` reads the file, in a param value, an analog body and a reaction (`api-session`)
+- [x] `bound_dispatch::a_const_path_is_read_by_include_str` passes: `include_str(PATH)` with `const PATH: str = "data.txt"` reads the file, in a param value, an analog body and a reaction (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10298,7 +10312,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_closure_with_a_unit_result_is_called_in_a_param_value` passes: the design above gives 5 in a param value, an analog body and a reaction, and a panic in the unit closure's body is `E0104` in the param value (`parity-values`)
+- [x] `fixes::a_closure_with_a_unit_result_is_called_in_a_param_value` passes: the design above gives 5 in a param value, an analog body and a reaction, and a panic in the unit closure's body is `E0104` in the param value (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -10318,7 +10332,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_literal_include_str_reads_the_file_anywhere` passes: a literal path reads the file in a param default, a module-body `let`, an analog body and a reaction (`api-session`)
+- [x] `bound_dispatch::a_literal_include_str_reads_the_file_anywhere` passes: a literal path reads the file in a param default, a module-body `let`, an analog body and a reaction (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10338,7 +10352,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_str_returned_by_a_function_is_read` passes: a `str` a function returns, chosen by an `if` or held by a `const`, is read by `parse_hex`, `==` and `include_str` in a param value, an analog body and a reaction (`api-session`)
+- [x] `bound_dispatch::a_str_returned_by_a_function_is_read` passes: a `str` a function returns, chosen by an `if` or held by a `const`, is read by `parse_hex`, `==` and `include_str` in a param value, an analog body and a reaction (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10359,10 +10373,52 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `bound_dispatch::a_parsed_array_is_read_wherever_its_call_stands` passes: `parse_table` and `parse_hex` give their arrays in a param value, an analog body and a reaction (`api-session`)
+- [ ] `fixes::a_parser_through_a_generic_fn_runs_in_a_body` passes: `parse_hex` and `parse_table` in a generic `fn` called from an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
 **Commit**: `fix(lang): parse_table and parse_hex run in any body`
+
+---
+
+#### T752: A closure reads the generic arguments of where it was written
+
+**What**: The evaluator's closure kept only its captured locals, so its body read the generic parameters of the instance that called it: one made in `h::<3>` and called in `h::<4>` read `N = 4` in a const and `3` in the run (a silent wrong value), and one reading `N` passed to another `fn` was `P0001`. It carries the generic arguments and the params of where it was written.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/control.rs`
+**Depends on**: T751
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_closure_reads_the_generics_of_where_it_was_written` passes: a closure called in another instance of the same `fn`, one passed to another `fn` and one a `fn` returns give in a param value the value of an analog body and a reaction (`parity-values`)
+- [ ] `constants::a_return_of_a_function_value_stays_in_its_fn` passes: a panic after a call that returns a function value from a loop is reached (`lang-elab-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): a closure reads its own generic arguments`
+
+---
+
+#### T753: A `sum` through a written `impl Add` and a cast to a const width run
+
+**What**: A `sum` of a type whose `+` is a written `impl` is computed in a const and refused by name at run time (GAPS L114), and `x as UInt<{N + 1}>` is refused by name in a const and in a run (GAPS L115, L86). Both run.
+**Where**: `crates/piperine-language/src/elaboration/value/iterators.rs`, `crates/piperine-language/src/types/value/`
+**Depends on**: T752
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_sum_through_a_written_add_and_a_cast_to_a_const_width_run` passes and closes L114 and L115: each gives in an analog body and a reaction the value a const gives (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): sum and const-width casts run`
 
 ---
 
@@ -16704,7 +16760,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | ELAB-11 | 2 | C141–C142 | T289 | 6f |
 | ELAB-12 | 5 | C416–C420 | T476, T477, T478 | 6f |
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
-| EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716 | 6a, 6b, 6c, 6g, 6h |
+| EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
 | EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754 | 6a, 6b, 6c, 6d |
 | EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715, T750, T751, T755 | 6c, 6h |

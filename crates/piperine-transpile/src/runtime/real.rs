@@ -136,11 +136,11 @@ impl RuntimeReal for f64 {
     }
 
     fn min(self, other: f64) -> f64 {
-        f64::min(self, other)
+        NativeFloats::minimum_f64(self, other)
     }
 
     fn max(self, other: f64) -> f64 {
-        f64::max(self, other)
+        NativeFloats::maximum_f64(self, other)
     }
 
     fn clamp(self, lo: f64, hi: f64) -> f64 {
@@ -395,11 +395,12 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
     }
 
     fn min(self, other: RealDual<N>) -> RealDual<N> {
-        if self.value <= other.value { self } else { other }
+        // `-0.0` is below `+0.0` (H.2 rule 3); the tangent is `self`'s on any other tie
+        if self.value < other.value || (self.value == other.value && (self.value.is_sign_negative() || !other.value.is_sign_negative())) { self } else { other }
     }
 
     fn max(self, other: RealDual<N>) -> RealDual<N> {
-        if self.value >= other.value { self } else { other }
+        if self.value > other.value || (self.value == other.value && (!self.value.is_sign_negative() || other.value.is_sign_negative())) { self } else { other }
     }
 
     fn clamp(self, lo: RealDual<N>, hi: RealDual<N>) -> RealDual<N> {

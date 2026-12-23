@@ -241,3 +241,68 @@ fn ref01_ac1_row_constant_family_reached_evaluate_form_type() {
     let forms = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/refusal/forms.rs")).expect("the refusal table is readable");
     assert!(!forms.contains("ConstantForm"), "the `Constant` family and its rows are deleted");
 }
+
+#[test]
+fn an_expect_of_a_none_says_its_message_at_elaboration() {
+    // H.4 rule 2 (T264): the diagnostic of `expect` carries its message, `E0104` at elaboration
+    let source = "fn o() -> u8? { None }\nconst K: u8 = o().expect(\"no tap\");\nmodule Top() { p: u8 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, message)| code == "E0104" && message.contains("`expect` of a `None`: no tap")), "{found:?}");
+}
+
+#[test]
+fn a_str_literal_pattern_is_refused_by_name() {
+    // REF-01 (T264): a `str` literal pattern over a `str` inside a tuple is `P0001` naming the form, never a type mismatch
+    // of `str` with `str`
+    let source = "const K: i32 = match (\"on\", 2) { (\"on\", 1) => 1, _ => 3 };\nmodule Top() { p: i32 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, message)| code == "P0001" && message.contains("`match` expression over `str`")), "{found:?}");
+    assert!(found.iter().all(|(code, _)| code != "E0180"), "{found:?}");
+}
+
+#[test]
+fn a_return_of_a_function_value_stays_in_its_fn() {
+    // §1.5 (T752): a `return f` inside a loop ends the `fn` that wrote it and no other: the caller goes on to its index past
+    // the array, `E0104`
+    let source = "fn double(x: f64) -> f64 { x * 2.0 }\nfn pick(n: i32) -> fn(f64) -> f64 { for i in 0..n { if i == 2 { return double; } } double }\nfn past() -> usize { 7 }\nfn check() { let f = pick(5); let a = [1, 2]; let b = a[past()]; }\nfn run() -> i32 { check(); 1 }\nconst K: i32 = run();\nmodule Top() { p: i32 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, _)| code == "E0104"), "{found:?}");
+}
+
+#[test]
+fn a_method_in_a_generic_fn_reads_the_caller_under_the_callers_arguments() {
+    // §2, §3.8.5 (T264): a method of a generic `impl` called inside a generic `fn` leaves the arguments of that `fn` bound, so
+    // the receiver `[bool; N]` under a generic enum or an `Option` has the levels of its instance (each was `P0004` "an
+    // `encode` of a type with no layout")
+    let items = "#[derive(Repr)] enum E<const N: usize> { A, B([bool; N]) }\n\
+                 fn local<const N: usize>() -> bool { let e: E<N> = E::B([true; N]); e.encode()[N] }\n\
+                 fn given<const N: usize>(e: E<N>) -> bool { e.encode()[N] }\n\
+                 fn held<const N: usize>() -> bool { let e: Option<[bool; N]> = Some([true; N]); e.encode()[N] }\n";
+    let source = format!("{items}const K: usize = (local::<2>() as usize) + (given(E::B([true; 2])) as usize) * 10 + (held::<2>() as usize) * 100;\nmodule Top() {{ p: usize = K; }}");
+    assert_eq!(WrittenPosition::value_of(&source), Ok("111".to_string()), "{source}");
+}
+
+#[test]
+fn a_call_in_a_const_argument_over_a_generic_parameter_is_typed() {
+    // §3.8.5 (T264): a const argument kept for the elaborator is typed where it is written, so its literals have the types
+    // the evaluator reads them at (`{two() * N + 1}` was `P0004` "an integer literal the check gave no type")
+    let source = "fn two() -> usize { 2 }\nmodule R<const N: usize>(a: Electrical) { n: usize = N; }\n\
+                  module T<const N: usize>(a: Electrical) { let x = R::<{two() * N + 1}>(a); }\n\
+                  module Top() { signal a: Electrical; let t = T::<2>(a); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let held = ir.instance_at("Top.t.x").expect("the instance of R");
+    assert_eq!(held.params().first().expect("the param n").to_string(), "5", "{source}");
+}
+
+#[test]
+fn an_encode_of_a_str_or_a_function_is_a_type_error() {
+    // §2 (T264): a `str` or a function has no levels, the program's fault: `E0180`, not a defect of the compiler
+    for source in [
+        "const K: bool = Some(\"a\").encode()[0];\nmodule Top() { p: bool = K; }",
+        "#[derive(Repr)] struct P<F> { f: F }\nfn g() -> bool { P { f: |x: u8| x }.encode()[0] }\nconst K: bool = g();\nmodule Top() { p: bool = K; }",
+    ] {
+        let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+        assert!(found.iter().any(|(code, _)| code == "E0180"), "{source}: {found:?}");
+        assert!(found.iter().all(|(code, _)| code != "P0004"), "{source}: {found:?}");
+    }
+}

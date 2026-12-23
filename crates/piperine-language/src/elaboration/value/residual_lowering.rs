@@ -35,9 +35,11 @@ impl<'d, 't> ResidualLowering<'d, 't> for ResidualValueLowering<'_, '_, 'd, 't> 
         &mut self.lowering.state.constants
     }
 
-    /// The params of the scope's frame and the indexes of the loops unrolled around it.
+    /// The params of the scope's frame and the indexes of the loops unrolled around it, under the generic arguments of the
+    /// instance being lowered.
     fn environment(&mut self) -> EvaluationEnvironment {
-        EvaluationEnvironment::with_bindings(self.lowering.scope_bindings(self.scope))
+        let substitution = self.lowering.state.constants.substitution().clone();
+        EvaluationEnvironment::with_bindings(self.lowering.scope_bindings(self.scope)).substituted(substitution)
     }
 
     /// The expression lowered form by form.

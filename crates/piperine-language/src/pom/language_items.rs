@@ -153,6 +153,8 @@ pub enum LanguageItem {
     LogicalAndFunction,
     /// `std::traits::Add::add`, the function of `a + b` (H.10).
     AddFunction,
+    /// `std::traits::Zero::ZERO`, the value `sum` starts from (H.7).
+    ZeroConstant,
     /// `std::traits::Sub::sub`, the function of `a - b` (H.10).
     SubFunction,
     /// `std::traits::Mul::mul`, the function of `a * b` (H.10).
@@ -591,6 +593,7 @@ impl LanguageItem {
         (LanguageItem::LogicalOrFunction, "traits::LogicalOr::logical_or", ItemShape::Function),
         (LanguageItem::LogicalAndFunction, "traits::LogicalAnd::logical_and", ItemShape::Function),
         (LanguageItem::AddFunction, "traits::Add::add", ItemShape::Function),
+        (LanguageItem::ZeroConstant, "traits::Zero::ZERO", ItemShape::Const),
         (LanguageItem::SubFunction, "traits::Sub::sub", ItemShape::Function),
         (LanguageItem::MulFunction, "traits::Mul::mul", ItemShape::Function),
         (LanguageItem::DivFunction, "traits::Div::div", ItemShape::Function),
