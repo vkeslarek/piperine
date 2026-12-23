@@ -878,28 +878,27 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     // Weil's excess phase in a transient step: ngspice's second-order filter of `cbe / qb`, stepped by backward Euler over
     // the two accepted points before (`CKTstate1`, `CKTstate2` of `cexbc`) and the two steps (`CKTdelta`, `CKTdeltaOld[1]`);
     // the state reads its own accepted past through `last_accepted` (§14.15.3)
-    let excess_last = last_accepted(excess_state);
-    let excess_previous = excess_last.unwrap_or(cbe / qb);
-    let excess_before = last_accepted(excess_previous);
     let step = match last_accepted(now()) {
         Some(time) => now() - time,
         None => 0.0,
     };
     let step_before = last_accepted(step);
-    let filtered = if excess_phase_factor != 0.0 {
-        match (excess_last, excess_before, step_before) {
-            (Some(last), Some(before), Some(previous_step)) => Some(
+    let excess_previous = last_accepted(excess_state).unwrap_or(cbe / qb);
+    let excess_state = if excess_phase_factor != 0.0 {
+        match (last_accepted(excess_state), last_accepted(excess_previous), step_before) {
+            (Some(last), Some(before), Some(previous_step)) =>
                 excess_phase_state(cbe, qb, last, before, step, previous_step, excess_phase_factor),
-            ),
-            _ => None,
+            _ => cbe / qb,
         }
     } else {
-        None
+        cbe / qb
     };
-    let excess_state = filtered.unwrap_or(cbe / qb);
-    let transport = match filtered {
-        Some(state) => state - cbc / qb,
-        None => (cbe - cbc) / qb,
+    // `false` without excess phase and where no accepted point precedes: nothing is filtered there
+    let excess_filtered = excess_phase_factor != 0.0 && step_before.is_some();
+    let transport = if excess_filtered {
+        excess_state - cbc / qb
+    } else {
+        (cbe - cbc) / qb
     };
     let cc = transport - cbc / beta_reverse - cbcn;
     let cb = cbe / beta_forward + cben + cbc / beta_reverse + cbcn;
@@ -1118,9 +1117,10 @@ analog for Bjt {
     } else {
         multiplier * substrate_charge_current
     };
-    let cexbc = multiplier * match filtered {
-        Some(state) => state,
-        None => polarity_sign * ddx(base_emitter_charge, v(bp, cp)),
+    let cexbc = multiplier * if excess_filtered {
+        excess_state
+    } else {
+        polarity_sign * ddx(base_emitter_charge, v(bp, cp))
     };
     // the reported quantity that shares its name with the param `is` comes last, since a local shadows the param from its
     // `let` on (§3.4.15): the substrate current of `bjtask.c`, `-subs type (cqsub + cdsub)` times the multiplicity, the
