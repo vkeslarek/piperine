@@ -208,3 +208,60 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
     assert!((RealCell::real(&table.rows[3][1]) - 2.0).abs() < 1e-9, "tap 1 is held at 2 V: {:?}", table.rows[3][1]);
     assert!((RealCell::real(&table.rows[4][1]) - 1.0).abs() < 1e-9, "tap 0 is held at 1 V: {:?}", table.rows[4][1]);
 }
+
+/// Two devices `g1` and `g2` of a module whose body binds `on` and whose `analog` block binds `id`.
+const VARIABLES: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let on: bool = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
+
+/// A device whose `analog` block binds a `let` with the name of one of its params.
+const SHADOWED: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { gm: f64 = 1e-3; }\nanalog for G { let gm = 2.0 * v(d, s); i(d, s) +> gm * 1e-3; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g = G(a, gnd);\n}\n";
+
+/// A diode of the standard library behind a source.
+const DIODE: &str = "use std::spice::diode::Diode;\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 0.6 };\n    let d1 = Diode(a, gnd);\n}\n";
+
+/// The operating-point variables a session of a design lists.
+struct ListedVariables;
+
+impl ListedVariables {
+    /// The path and type of each variable `text` lists, in the order listed.
+    fn of(text: &str) -> Vec<(String, String)> {
+        let session = MetadataRun::opened(text, MetadataRun::op(&[]));
+        session.metadata().operating_point_variables.into_iter().map(|variable| (variable.path, variable.value_type)).collect()
+    }
+}
+
+#[test]
+fn operating_point_variables_are_listed_in_instance_order_with_their_types() {
+    // HAN-10 AC 1: instance order, then the order the body lists them: its body `let`s, then those of `analog`
+    let want = [("Top.g1.on", "bool"), ("Top.g1.id", "f64"), ("Top.g2.on", "bool"), ("Top.g2.id", "f64")];
+    assert_eq!(ListedVariables::of(VARIABLES), want.map(|(path, ty)| (path.to_string(), ty.to_string())));
+}
+
+#[test]
+fn a_shadowing_analog_let_is_listed_under_analog() {
+    // HAN-10 AC 2: `Top.g.gm` is the param, so the `let` is `Top.g.analog.gm`
+    assert_eq!(ListedVariables::of(SHADOWED), [("Top.g.analog.gm".to_string(), "f64".to_string())]);
+}
+
+#[test]
+fn every_listed_operating_point_variable_prints() {
+    // HAN-10 AC 4: each listed path, named by `print`, is a row of the operating point
+    for design in [VARIABLES, SHADOWED, DIODE] {
+        let paths: Vec<String> = ListedVariables::of(design).into_iter().map(|(path, _)| path).collect();
+        assert!(!paths.is_empty(), "{design}");
+        let print: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let table = MetadataRun::run_text(design, MetadataRun::op(&print)).unwrap_or_else(|f| panic!("{f}"));
+        let printed: Vec<TableCell> = table.rows.iter().map(|row| row[0].clone()).collect();
+        assert_eq!(printed, paths.iter().cloned().map(TableCell::Text).collect::<Vec<_>>(), "{design}");
+    }
+}
+
+#[test]
+fn a_design_without_variables_lists_none() {
+    // HAN-10 AC 5: the parts of `tran_rc` bind no `let` in their bodies or their `analog` blocks
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("TranRc".into()), ..MetadataRun::op(&[]) };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(session.metadata().operating_point_variables, []);
+}
