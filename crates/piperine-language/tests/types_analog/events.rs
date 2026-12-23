@@ -381,6 +381,35 @@ fn a_placement_in_a_reaction_is_e0350() {
 }
 
 #[test]
+fn a_call_of_a_function_that_places_an_event_source_in_a_reaction_is_e0350() {
+    // §13 rule 10: a `fn` whose result is an `Event` places its `at` where it is called, and a reaction body admits no placement: at
+    // the call, through another `fn`, as an operand and in a condition; an `at` that is an operand is no other. A `fn` that gives a
+    // `cross` places nothing and is read as the `bool` of its event (rule 2), as one of an edge is, and a head and an `analog` block
+    // admit both.
+    let items = "fn timed(x: Electrical) -> Event { at(1u) }\nfn through(x: Electrical) -> Event { timed(x) }\nfn crossed(x: Electrical) -> Event { cross(x) }\nfn risen(c: Bit, e: Bit) -> Event { c.rise() && e }\nmodule Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit = false) { }\n";
+    for (body, at) in [
+        ("q <- timed(p);", "timed(p)"),
+        ("let c = through(p); q <- c;", "through(p)"),
+        ("if clk.rise() || timed(p) { q <- true; }", "timed(p)"),
+        ("if clk.rise() || at(1u) { q <- true; }", "at(1u)"),
+    ] {
+        let src = format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}");
+        let d = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&d), ["E0350"], "{body}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{body}");
+    }
+    for body in [
+        "digital for Top { on clk.rise() { q <- risen(clk, en); } }",
+        "digital for Top { on clk.rise() { q <- crossed(p); } }",
+        "digital for Top { on clk.rise() { if clk.rise() || cross(p) { q <- true; } } }",
+        "digital for Top { on through(p) { q <- true; } }",
+        "analog for Top { let c = through(p); crossed(p); }",
+    ] {
+        CheckedSource::assert_standard_top_clean(&format!("{items}{body}"), "Top");
+    }
+}
+
+#[test]
 fn emit_is_typed_in_a_reaction() {
     // DIG-05 AC 11 (§19 rules 10 and 11): `emit("conv", code: q, ok: true)` in a reaction has the
     // fields of a value type; `log` and `require` of the stdlib type-check when a reaction calls

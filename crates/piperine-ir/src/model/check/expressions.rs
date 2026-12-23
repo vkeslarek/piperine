@@ -81,6 +81,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Continue => self.leave_loop(walk, &visit.origin, visit.position, None, false),
             Expression::Return(value) => self.return_form(walk, visit, *value),
             Expression::Panic { message, shown } => self.panic_form(walk, visit, *message, *shown),
+            Expression::Ddx { value, .. } => self.derivative_left(walk, visit, *value),
             Expression::FunctionRef(function) => self.function_reference(walk, visit, *function),
             Expression::CallValue { callee, arguments: args } => self.call_value(walk, visit, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => self.aggregate_form(walk, visit),
@@ -93,6 +94,14 @@ impl<'a> TypeCheck<'a> {
         if visit.first {
             self.own(walk, &visit.origin, visit.recorded_type, form_type);
         }
+    }
+
+    /// `ddx(value, ..)`: a finished IR holds none, the tangent pass of the body put an expression in its place.
+    fn derivative_left(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId) {
+        if visit.first {
+            self.wrong(walk, visit.origin.clone(), "a `ddx` the tangent pass did not resolve".to_string());
+        }
+        walk.pending.push(WalkStep::Expression(value, visit.position));
     }
 
     /// A read of local `i`: a local of the owner, of its type, bound in this scope (reported once).
@@ -847,15 +856,9 @@ impl<'a> TypeCheck<'a> {
         // top has none (analog-structure, "Guarded core sites"). A site read at the top runs whatever
         // the conditions its result is read again under, so a read under one is judged at the end of the walk.
         if kind == "limit" && walk.owner.analog && position.closure.is_none() {
-            if !position.conditional {
-                walk.limits_read_always.insert(site);
-            }
-            match (position.conditional, walk.owner.limit_guards[site as usize]) {
-                (true, false) => {
-                    walk.limits_read_conditionally.entry(site).or_insert_with(|| origin.clone());
-                }
-                (false, true) => self.wrong(walk, origin.clone(), format!("limit site {site} has an `enabled` but is read outside every condition")),
-                (true, true) | (false, false) => {}
+            // a site under a condition is written at the top of the block with an `enabled` that says when it is on
+            if position.conditional && !walk.owner.limit_guards[site as usize] {
+                self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`"));
             }
         }
         let users = if kind == "limit" { &mut walk.limit_users } else { &mut walk.stimulus_users };

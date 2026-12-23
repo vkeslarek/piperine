@@ -4,13 +4,14 @@
 //! `white_noise` and `flicker_noise` are modules with a result, hoisted into the body, so they
 //! run through this lowering with no rule of their own.
 //!
-//! `psd` is lowered *standalone*, as a derivative state is (§14 rule 9): the assembly evaluates
+//! `psd` is lowered where the call stands, as a derivative state is (§14 rule 9): the assembly evaluates
 //! it in a noise sweep at the operating point and the point's frequency. `name` groups the
 //! sources of a report; it is a literal found after inlining (an `Option<str>` input of a hoisted
 //! module is the caller's), anything else is `P0001` naming it. Two sources with one name stay
 //! two inputs: their powers add.
 
 use super::AnalogLowering;
+use super::site_shadow::MarkedSite;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, NoiseSource, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -24,28 +25,14 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(source) = self.state.structure.frames[scope.values.frame].noise_sources.get(&call).copied() {
             return Some(self.emit(Expression::Noise(source), ValueType::F64, origin));
         }
-        let span = self.state.design.expression_node(call).span;
         let [density, rest @ ..] = args else { return None };
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.at_solution = true;
-        standalone.analog.value_input = true;
-        // the locals the density binds (the chains of `let`s it reads) take the ids after the table's own
-        standalone.values.locals = scope.values.locals.clone();
-        let (density, read_at) = (*density, self.expression_origin(*density));
-        let density = self.values().lower_standalone_value(&mut standalone, read_at, density)?;
-        scope.adopt_standalone(&mut standalone);
-        // a local that no block of the density binds has nowhere to stand
-        if standalone.values.locals.len() != scope.values.locals.len() + standalone.values.named.block_bound() {
-            self.refuse(scope.values.file, span, AnalogForm::ClosureOrOptionBindingInsideNoiseDensity);
-            return None;
-        }
-        scope.values.locals = standalone.values.locals;
+        let density = self.lower_site_inputs(scope, |this, scope| this.lower_site_value(scope, *density))?;
         let density = self.density_over_copies(scope, density)?;
         let group = self.noise_group(scope, rest.first().copied())?;
         let source = self.state.digital.structure.noise_sources.len() as u32;
         self.state.digital.structure.noise_sources.push(NoiseSource { name: format!("noise{source}"), group, density, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].noise_sources.insert(call, source);
-        Some(self.emit(Expression::Noise(source), ValueType::F64, origin))
+        Some(self.site_call(scope, MarkedSite::Noise(source), vec![density], Expression::Noise(source), origin))
     }
 
     /// The group name `arg` of a `noise` call stands for: `Some(None)` for one left out or `None`,

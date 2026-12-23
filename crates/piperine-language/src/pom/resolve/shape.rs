@@ -359,8 +359,8 @@ impl<'design> BundleShape<'design> {
         out.push((file, Diagnostic::new("E0262", message, self.design.type_node(ty).span, "not a bundle")));
     }
 
-    /// §7 rule 9 and rule 10: a bundle is not a value, so it is no param type (`E0321`), no function result
-    /// and has no initial value as a signal or a port (`E0264`).
+    /// §7 rule 9 and rule 10: a bundle is not a value, so it is no param type (`E0321`) and has no initial value as a signal or a
+    /// port (`E0264`). A function takes and returns one as a reference.
     fn check_value_position(&self, decl: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
         let data = self.design.declaration_data(decl);
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
@@ -368,10 +368,6 @@ impl<'design> BundleShape<'design> {
             // a param of bundle type is a bound param value of T1 row 8, whose content stage must be at most `param` (§7 rule 9)
             DeclarationKind::Param(p) if self.shape_of(p.value_type) == TypeShape::Bundle => {
                 ("E0321", data.name.as_ref().map_or(data.span, |n| n.span), format!("the param `{name}` is a bundle, which is no param value: a bundle is passed by a port (§7 rule 9)"))
-            }
-            DeclarationKind::Fn(f) if f.return_type.is_some_and(|ret| self.shape_of(ret) == TypeShape::Bundle) => {
-                let ret = f.return_type.map_or(data.span, |ret| self.design.type_node(ret).span);
-                ("E0264", ret, format!("the function `{name}` returns a bundle, which is not a value (§7 rule 9)"))
             }
             DeclarationKind::Signal(s) if s.initial_value.is_some() && self.shape_of(s.value_type) == TypeShape::Bundle => {
                 let init = s.initial_value.map_or(data.span, |init| self.design.expression_node(init).span);

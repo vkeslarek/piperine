@@ -1193,6 +1193,16 @@ fn a_generic_function_is_held_as_a_function_value() {
 }
 
 #[test]
+fn the_width_of_an_option_of_a_repr_enum_is_read_through_a_bound() {
+    // T582 (§2 rules 2 to 6): the tag bit of `Option` and the three bits of `E`
+    for node in ["a", "b"] {
+        let found = FixesReadings::node_op("option_widths.msl", "OptionWidthBench", node);
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("option width", &format!("v({node})"), Coordinate::OperatingPoint), 4.0, found);
+    }
+    assert_eq!(FixesReadings::first_commit("option_widths.msl", "OptionWidthBench", "OptionWidthBench.hit"), [(2_500_000, vec![4])]);
+}
+
+#[test]
 fn rest_stands_for_the_parts_a_pattern_leaves_out() {
     // §8.3 (T264): `..` in a tuple (first, middle, last), a tuple struct, a variant, an array (with and without a name) and an
     // `Option`, in a param value as in an analog body and a reaction

@@ -2,7 +2,7 @@
 //! binding, and an `analog` `let` that shadows a param, a port, a signal or a body `let`
 //! is listed under `analog.<name>` alone (D-14). Each test builds a body by hand and reads its table.
 
-use piperine_ir::{BodyId, BodySpec, BodyNode, BodyParam, Ir, IrBuilder, IrOrigin, Expression, Observable, ObservableScope, NodeRole, ValueType};
+use piperine_ir::{BodyId, BodySpec, BodyNode, BodyParam, Ir, InstanceSpec, IrBuilder, IrOrigin, NodeRef, TypeConstant, Expression, Observable, ObservableScope, NodeRole, Local, Statement, ValueType};
 use piperine_ir_fixtures::devices::Devices;
 
 /// One body `Shape(p)` with a param `gain`, a port `p`, and the means to list `let`s.
@@ -20,11 +20,16 @@ impl Shape {
 
     /// A body with a param `gain` and a port `p`.
     fn new() -> Shape {
+        Shape::over(vec![])
+    }
+
+    /// The body with the locals `locals`.
+    fn over(locals: Vec<Local>) -> Shape {
         let mut builder = IrBuilder::new();
         let electrical = Devices::electrical(&mut builder);
         let params = vec![BodyParam { name: "gain".into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, origin: Self::origin() }];
         let nodes = vec![BodyNode { name: "p".into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: Self::origin() }];
-        let body = builder.body(BodySpec { name: "Shape".into(), origin: Self::origin(), params, nodes, branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+        let body = builder.body(BodySpec { name: "Shape".into(), origin: Self::origin(), params, nodes, branches: vec![], limits: vec![], stimuli: vec![], locals, analog: None, children: vec![] });
         Shape { builder, body }
     }
 
@@ -99,4 +104,63 @@ fn an_observable_reads_what_its_expression_reads() {
     let ir: Ir = shape.builder.finish(top);
     let body = ir.bodies().next().expect("body");
     assert_eq!(body.dependencies(piperine_ir::DependencyTarget::Observable(0)).params, vec![0]);
+}
+
+#[test]
+fn the_statements_of_the_observation_bind_what_two_observables_read() {
+    // T777: `let half = gain * 0.5;` that two operating-point variables read runs once, after the `analog` block, and is no statement of it
+    let mut shape = Shape::over(vec![Local { name: "half".into(), value_type: ValueType::F64, mutable: false }]);
+    let gain = shape.builder.expression(Expression::Param(0), ValueType::F64, Shape::origin());
+    let one_half = shape.real(0.5);
+    let half = shape.builder.expression(Expression::Binary { operator: piperine_ir::BinaryOp::Mul, left: gain, right: one_half }, ValueType::F64, Shape::origin());
+    let bind = shape.builder.statement(Statement::Let { local: 0, initial_value: half });
+    shape.builder.observation(shape.body, vec![bind]).expect("body in range");
+    for name in ["half", "again"] {
+        let expression = shape.builder.expression(Expression::Local(0), ValueType::F64, Shape::origin());
+        let observable = Observable { name: name.into(), scope: ObservableScope::Body, expression, origin: Shape::origin(), observed: false, shadowed: false };
+        assert!(shape.builder.observable(shape.body, observable).expect("body in range"));
+    }
+    let top = shape.builder.instance(InstanceSpec {
+        path: "Shape".into(),
+        name: "Shape".into(),
+        body: shape.body,
+        parent: None,
+        nodes: vec![NodeRef::Ground],
+        params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))],
+        origin: Shape::origin(),
+    });
+    let ir: Ir = shape.builder.finish(top);
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let body = ir.bodies().next().expect("body");
+    assert_eq!((body.analog(), body.observation()), (None, &[bind][..]));
+    for index in [0, 1] {
+        assert_eq!(body.dependencies(piperine_ir::DependencyTarget::Observable(index)).params, vec![0]);
+    }
+    assert!(ir.to_string().contains("observation"), "{ir}");
+}
+
+#[test]
+fn listing_a_let_reads_only_the_entries_of_its_own_name() {
+    // 4000 `let`s: a new name reads no entry, and a name listed again reads the one entry it replaces or moves under `analog`,
+    // whatever the body already lists
+    const LETS: usize = 4000;
+    let mut shape = Shape::new();
+    for (scope, value, read, shown) in [
+        (ObservableScope::Analog, 1.0, 0, true),
+        // the same names again: each replaces its entry
+        (ObservableScope::Analog, 2.0, LETS, true),
+        // a body `let` of each name: each moves the `analog` entry under `analog.<name>` and takes the name
+        (ObservableScope::Body, 3.0, 2 * LETS, true),
+        // the `analog` names once more: each replaces the entry under `analog.<name>`
+        (ObservableScope::Analog, 4.0, 3 * LETS, false),
+    ] {
+        for k in 0..LETS {
+            assert_eq!(shape.list(&format!("x{k}"), scope, value), shown, "x{k} {scope:?}");
+        }
+        assert_eq!(shape.builder.observable_entries_read(), read, "{scope:?} {value}");
+    }
+    let listed = shape.listed();
+    assert_eq!(listed.len(), 2 * LETS);
+    assert_eq!(listed[0], ("analog.x0".to_string(), 4.0));
+    assert_eq!(listed[LETS], ("x0".to_string(), 3.0));
 }

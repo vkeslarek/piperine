@@ -8,6 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyE
 use super::check;
 use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee};
+use super::carrier::event_sources::EventSources;
 use crate::pom::CalleeMethod;
 use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
 
@@ -256,6 +257,11 @@ impl Types<'_> {
 }
 
 impl<'d> Types<'d> {
+    /// The traits and `impl`s of the design, read once for the check, the evaluator and the elaborator alike.
+    pub(crate) fn impl_table(&self) -> std::rc::Rc<super::ImplTable<'d>> {
+        std::rc::Rc::clone(&self.traits)
+    }
+
     /// The empty table of a check of `design`, which the check fills as it goes.
     pub(super) fn empty(design: &'d Design, traits: std::rc::Rc<super::ImplTable<'d>>) -> Self {
         Types {
@@ -438,22 +444,15 @@ impl<'d> Types<'d> {
     }
 
     /// The fields of `owner` (a generic struct, or one of its variants) as the instance `nominal` has them: the
-    /// declared field types with the instance's arguments put in the place of the parameters.
+    /// declared field types with the instance's arguments put in the place of the parameters, and what they decide folded.
     pub fn instance_fields(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<super::FieldType> {
         let substitution = super::Substitution::of(&super::GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.apply(&field.value_type), ..field.clone() }).collect()
+        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.instantiate(self.design, &field.value_type), ..field.clone() }).collect()
     }
 
     /// The typed fields of the struct or enum variant `owner`, in declaration order.
     pub fn fields(&self, owner: DeclarationId) -> Option<&[super::FieldType]> {
         self.layouts.get(&owner).map(Vec::as_slice)
-    }
-
-    /// The value of the const expression `expr` of an array length or a range bound: a non-negative
-    /// integer built of literals, `const` names and integer arithmetic (§1.2.5). The elaborator's
-    /// own constant evaluator needs a typed literal, which a length does not have.
-    pub fn integer_constant(&self, expr: BodyExpressionId) -> Option<u128> {
-        super::value::lengths::IntegerFolder::of(self.design).fold(expr, 16)
     }
 
     /// The tag of the enum `decl`.
@@ -599,6 +598,11 @@ impl<'d> Types<'d> {
     /// What a call or a placement refers to.
     pub fn callee(&self, expr: BodyExpressionId) -> Option<Callee> {
         self.callees.get(&expr).copied()
+    }
+
+    /// The calls of the checked design that place a `cross` or an `at` (Part IV §13 rule 10).
+    pub(crate) fn event_sources(&self) -> EventSources<'_, 'd> {
+        EventSources::new(self.design, &self.callees)
     }
 
     /// The language item of the core module or core function of `std/core.msl` (§14) the call or placement `expr` calls; `None`

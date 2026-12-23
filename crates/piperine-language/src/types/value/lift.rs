@@ -33,6 +33,16 @@ impl ExpressionTyping<'_, '_> {
         self.lifts_into(ty).into_iter().map(|candidate| candidate.accepts).collect()
     }
 
+    /// The reference `expr`, read as a `value`, passed to an optional reference parameter: `Some` of what it reads, by the
+    /// `impl` of `Lift` `std` writes for an optional (§3.2.3, §3.2.8).
+    pub(in crate::types) fn lift_read_reference(&mut self, expr: BodyExpressionId, value: &CheckedType) {
+        let Some(optional) = CheckedType::optional(self.state.design, value.clone()) else { return };
+        let candidates = self.lifts_into(&optional);
+        if let Some(wrapping) = candidates.iter().find(|candidate| self.state.design.is_declared_in_std(candidate.lift.item)) {
+            self.lift_by(expr, &optional, value, wrapping);
+        }
+    }
+
     /// The impls `ty: Lift<U>` that apply to the parameter type `ty`, each with its `lift` function and its `U` read for
     /// `ty`: none for a bare type parameter, which an argument binds (§3.2.3).
     fn lifts_into(&mut self, ty: &CheckedType) -> Vec<LiftCandidate> {
@@ -230,14 +240,6 @@ impl ExpressionTyping<'_, '_> {
         let taking: Vec<&LiftCandidate> = choice.impls.iter().filter_map(|index| candidates.get(*index)).collect();
         let by_default = LiteralVariables::by_the_integer_default(self, std::slice::from_ref(found), taking, |this, defaulted, candidate| this.state.literals.takes_as(&defaulted[0], &candidate.accepts));
         by_default.len() == 1
-    }
-
-    /// The expression whose value is the value of `block`: its last statement, an expression with no `;`.
-    fn block_value(&self, block: &crate::pom::BlockNode) -> Option<BodyExpressionId> {
-        match &self.state.design.statement_node(*block.statements.last()?).kind {
-            crate::pom::BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
-            _ => None,
-        }
     }
 
     /// `typed_at_lift_site` of a form whose type is read from its parts: the form is inferred, each of its value parts

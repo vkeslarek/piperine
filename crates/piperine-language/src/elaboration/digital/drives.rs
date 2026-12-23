@@ -4,7 +4,7 @@
 //! parent named `<instance>.<port>`, its drive, and the child's port bound to it.
 
 use super::DigitalLowering;
-use piperine_ir::{Carrier, CarrierRole, Drive, Expression, ExpressionId as LoweredExpr, Local, ValueType};
+use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};
 
 use super::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use super::element_commits::PlaceTarget;
@@ -12,30 +12,6 @@ use crate::elaboration::structure::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
-
-/// The table of locals the drives of a body share (`piperine_ir::Body::drive_locals`): it starts with the locals reserved for the
-/// body's `let`s (`reserve_let_slots`), at the same indexes as in the body's own table, and each drive adds the locals it binds.
-/// It is a table apart because a placement hoisted while the `analog` block is lowered makes drives, when the body's own table is
-/// still growing.
-#[derive(Default)]
-pub(in crate::elaboration) struct DriveLocals {
-    /// The table, in index order.
-    pub(in crate::elaboration) table: Vec<Local>,
-    /// How many of the first locals are the reserved ones.
-    reserved: usize,
-}
-
-impl DriveLocals {
-    /// The table that starts with the locals `reserved`.
-    pub(in crate::elaboration) fn after(reserved: &[Local]) -> DriveLocals {
-        DriveLocals { table: reserved.to_vec(), reserved: reserved.len() }
-    }
-
-    /// The table, when some drive bound a local of its own; `None` when the drives read the body's.
-    pub(super) fn bound(self) -> Option<Vec<Local>> {
-        (self.table.len() > self.reserved).then_some(self.table)
-    }
-}
 
 impl DigitalLowering<'_, '_, '_> {
     /// The definitions of the module of the active frame, in source order, as drives of the body; read in `scope`. A definition written in
@@ -131,13 +107,13 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The value and the delay of a drive, each lowered in a scope of its own: a `let` is read as the value it holds and a
     /// `match` reads its scrutinee at each test, and what must be bound (the variable and the assigned `let`s of a loop, the
-    /// parameter of a closure) takes a local of the drives' table (`DriveLocals`). `None` after a diagnostic.
+    /// parameter of a closure) takes a local of the drives' table (`Structure::drive_locals`). `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_drive_value(&mut self, scope: &ElaboratorScope, value: BodyExpressionId, after: Option<BodyExpressionId>) -> Option<(LoweredExpr, Option<LoweredExpr>)> {
         loop {
-            let first = self.state.digital.structure.drive_locals.table.len();
+            let first = self.state.digital.structure.drive_locals.len();
             let mut sub = ElaboratorScope::sub_scope(scope);
             sub.values.position = crate::types::PositionRow::numbered(12);
-            sub.values.locals = self.state.digital.structure.drive_locals.table.clone();
+            sub.values.locals = self.state.digital.structure.drive_locals.clone();
             let lowered = self.lower_drive_part(&mut sub, value);
             let delay = after.map(|after| self.lower_drive_part(&mut sub, after));
             if lowered.is_none() {
@@ -152,30 +128,19 @@ impl DigitalLowering<'_, '_, '_> {
             }
             // a placement in the value was hoisted while it was lowered, and its own drives took the indexes this value's locals
             // have: the placement stands now, so the value is lowered again after them
-            if self.state.digital.structure.drive_locals.table.len() == first {
-                self.state.digital.structure.drive_locals.table = sub.values.locals;
+            if self.state.digital.structure.drive_locals.len() == first {
+                self.state.digital.structure.drive_locals = sub.values.locals;
                 return Some((value, after));
             }
         }
     }
 
-    /// The value or the delay `part` of a drive, lowered in `scope` as a root value: the statements its lowering left to run
-    /// before it are its own block. `None` after a diagnostic.
+    /// The value or the delay `part` of a drive, lowered in `scope` as a root value of its own. `None` after a diagnostic.
     pub(super) fn lower_drive_part(&mut self, scope: &mut ElaboratorScope, part: BodyExpressionId) -> Option<LoweredExpr> {
         // a loop runs over its locals; elsewhere a `let` is its source at each read, as in every value that stands alone
         scope.digital.no_locals = !self.holds_a_loop(part);
         scope.values.inline_lets = scope.digital.no_locals;
-        let origin = self.expression_origin(part);
-        self.values().lower_from_root(scope, origin.clone(), |values, scope| {
-            let lowered = values.lower_expression(scope, part);
-            let before = std::mem::take(&mut scope.values.pending);
-            let lowered = lowered?;
-            if before.is_empty() {
-                return Some(lowered);
-            }
-            let value_type = values.type_of(lowered);
-            Some(values.emit(Expression::Block { statements: before, value: Some(lowered) }, value_type, origin))
-        })
+        self.analog().lower_differentiated_root(scope, |values, scope| values.lower_expression(scope, part))
     }
 
     /// Whether `expression` holds a loop, at any depth.
@@ -188,7 +153,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// An expression at the `in` carrier port `port` of the placement named `instance`: the
     /// signal carrier `<instance>.<port>` of the parent and its undelayed drive. The carrier's
     /// index, or `None` after a diagnostic.
-    pub(in crate::elaboration) fn anonymous_definition(&mut self, scope: &ElaboratorScope, instance: &str, port: DeclarationId, value: BodyExpressionId) -> Option<u32> {
+    pub(in crate::elaboration) fn anonymous_definition(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, value: BodyExpressionId) -> Option<u32> {
         let ty = self.carried_type(port)?;
         let port_name = self.state.design.declaration_data(port).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let origin = self.expression_origin(value);

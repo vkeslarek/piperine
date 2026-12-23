@@ -14,7 +14,9 @@ use piperine_ir::{Event, Expression, ExpressionId as LoweredExpr, IrOrigin, Valu
 use super::elements::ElementLookup;
 use super::events::Disjunct;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
+use crate::refusal::forms::AnalogForm;
 use crate::types::Builtin;
 
 impl DigitalLowering<'_, '_, '_> {
@@ -22,6 +24,14 @@ impl DigitalLowering<'_, '_, '_> {
     /// disjunction, over the disjuncts of its event form, of `fired(k) && c` for each disjunct's
     /// event `k` and the continuous conjuncts `c` of its guard. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_event_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        // `r.changed()` of a reference the run chose reads the change of the carrier it stands for (`references.rs`)
+        if let BodyExpressionKind::MethodCall { receiver, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind
+            && self.state.types.builtin(self.peel_parentheses(expr)) == Some(Builtin::Changed)
+            && let Some(reference) = self.chosen_reference(scope, *receiver)
+        {
+            let origin = self.expression_origin(expr);
+            return self.change_of_reference(scope, &reference, origin);
+        }
         // `x[i].changed()` at an index only run time knows is not an event: it reads the element's change (CV-24)
         if let BodyExpressionKind::MethodCall { receiver: recv, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind.clone()
             && self.state.types.builtin(self.peel_parentheses(expr)) == Some(Builtin::Changed)
@@ -31,13 +41,43 @@ impl DigitalLowering<'_, '_, '_> {
             let origin = self.expression_origin(expr);
             return Some(self.element_changed(scope, element, origin));
         }
-        let disjuncts = self.disjuncts(scope, expr)?;
+        // an `analog` block reads no event: one written there is a placement, held by a name or alone (§13 rules 8 and 10)
+        if scope.analog.in_analog_block {
+            let span = self.state.design.expression_node(expr).span;
+            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            return None;
+        }
+        if scope.digital.in_reaction && !self.judge_reaction_placement(expr) {
+            return None;
+        }
+        // the event is read whole: the parts still to be taken are of the aggregate this read stands in the guard of
+        let parts = std::mem::take(&mut scope.digital.event_parts);
+        // an event is no code of the root that reads it: a body `let` in its guard or its argument is bound by none
+        let root = std::mem::take(&mut scope.values.named);
+        let disjuncts = self.disjuncts(scope, expr);
+        scope.values.named = root;
+        scope.digital.event_parts = parts;
+        let disjuncts = disjuncts?;
         let mut arms = Vec::with_capacity(disjuncts.len());
         for disjunct in disjuncts {
             let event = self.read_event(&disjunct);
             arms.push(self.fired_arm(event, disjunct.continuous, disjunct.origin)?);
         }
         self.disjunction(&arms)
+    }
+
+    /// Judges the event `expr`, read or bound in a reaction body: a call of it that places an `at` in this instance is
+    /// `E0350` (§13 rule 10, Appendix B.2.1, row 22). The check judges the calls that name their function; one the instance dispatches
+    /// is judged here. Whether it stands.
+    pub(super) fn judge_reaction_placement(&mut self, expr: BodyExpressionId) -> bool {
+        let mut inside = vec![expr];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
+        let Some(placed) = inside.into_iter().find(|call| self.functions().places_at(*call)) else { return true };
+        let node = self.state.design.expression_node(placed);
+        let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+        let message = "this call places an `at` in a reaction body, which admits no instance (§13 rule 10, Appendix B.2.1, row 22)".to_string();
+        self.report(file, Diagnostic::new("E0350", message, span, "an instance where none may be placed"));
+        false
     }
 
     /// `fired(event) && c₁ && c₂ …`: the event fired and the continuous conjuncts of its guard

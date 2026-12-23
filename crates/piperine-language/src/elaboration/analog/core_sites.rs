@@ -32,13 +32,6 @@ impl CoreSite {
         CoreSite::ALL.into_iter().find(|site| site.item() == item)
     }
 
-    /// Whether a loop that holds the site needs a copy of it per iteration: a `ddt` and a `last_accepted` read the history of
-    /// their carrier and place nothing (§14 rule 3a), so they are read in a loop as a probe is; every other site has inputs of its
-    /// own, which each iteration gives.
-    pub(crate) fn is_per_iteration(self) -> bool {
-        !matches!(self, CoreSite::Derivative | CoreSite::LastAccepted)
-    }
-
     /// The core primitive of `std/core.msl` that makes the site.
     fn item(self) -> LanguageItem {
         match self {

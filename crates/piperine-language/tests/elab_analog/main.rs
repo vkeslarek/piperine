@@ -3,6 +3,7 @@
 
 mod analog;
 mod branch_flows;
+mod closure_params;
 mod convolve;
 mod explicit_nodes;
 mod ground;

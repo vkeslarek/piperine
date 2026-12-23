@@ -56,10 +56,10 @@ impl DigitalLowering<'_, '_, '_> {
         let Some((signal, condition)) = self.signal_where(scope.values.frame, carrier) else { return Some(value) };
         // lowered as the value of a drive is: its locals are the drives' table's, and it is one block
         let mut sub = ElaboratorScope::sub_scope(scope);
-        sub.values.locals = self.state.digital.structure.drive_locals.table.clone();
+        sub.values.locals = self.state.digital.structure.drive_locals.clone();
         sub.values.committed_value = Some((signal, value));
         let holds = self.lower_drive_part(&mut sub, condition);
-        self.state.digital.structure.drive_locals.table = sub.values.locals;
+        self.state.digital.structure.drive_locals = sub.values.locals;
         let holds = holds?;
         let ty = self.type_of(value);
         let fault = self.signal_where_fault(carrier, ("the definition", origin), value, &ty);

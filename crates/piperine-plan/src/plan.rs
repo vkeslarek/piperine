@@ -150,6 +150,12 @@ impl PlanMode {
     pub fn is_digital(self) -> bool {
         matches!(self, PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. })
     }
+
+    /// Whether a function of this mode is evaluated at a solution alone, never in a Newton iteration: a `limit` read there
+    /// is its input (§14.7.4, §18), so the function reads no `limit` site and evaluates the input in its place.
+    pub fn is_at_solution(self) -> bool {
+        matches!(self, PlanMode::Noise(_) | PlanMode::OperatingPoint)
+    }
 }
 
 /// Where a read of a function comes from.

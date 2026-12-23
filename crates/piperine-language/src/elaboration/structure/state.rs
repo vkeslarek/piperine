@@ -13,7 +13,8 @@ use crate::elaboration::constants::Bindings;
 use super::generation::GeneratedItems;
 use super::hoist::PlacementKey;
 use crate::elaboration::functions::instances::FunctionInstance;
-use super::reach::demands::{NestedDemand, NestedDemands};
+use super::reach::block_dependencies::BlockTables;
+use super::reach::demands::{ItemNames, NestedDemand, NestedDemands};
 use super::structural::{BodyKey, BodyVariants, KeyParams};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -72,6 +73,10 @@ pub(in crate::elaboration) struct StructureTables {
     pub(in crate::elaboration) explicit_signals: BTreeMap<DeclarationId, std::rc::Rc<Vec<crate::elaboration::analog::explicit_nodes::ExplicitSignal>>>,
     /// What the field reads of the design name, gathered once (`explicit_nodes.rs`).
     pub(in crate::elaboration) reached_items: Option<std::rc::Rc<crate::elaboration::analog::explicit_nodes::ReachedItems>>,
+    /// The def-use table and the slices of each `analog` block a parent reads `let`s of (`reach/block_dependencies.rs`).
+    pub(in crate::elaboration) blocks: BlockTables,
+    /// The items of each module by name, indexed at the first name asked of it (`reach/demands.rs`).
+    pub(super) item_names: ItemNames,
 }
 
 impl StructureTables {
@@ -102,6 +107,8 @@ impl StructureTables {
             deferred_conditions: Vec::new(),
             explicit_signals: BTreeMap::new(),
             reached_items: None,
+            blocks: BlockTables::default(),
+            item_names: ItemNames::default(),
         }
     }
 }

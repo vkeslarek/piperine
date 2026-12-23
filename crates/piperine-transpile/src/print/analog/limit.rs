@@ -107,10 +107,7 @@ impl<'a> AnalogPrinter<'a> {
         let returns = if site.seed.is_some() { "(R, impl Fn(R, R) -> R, R)" } else { "(R, impl Fn(R, R) -> R)" };
         t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", self.body.name()), site_origin);
         t.line(&format!("fn {name}_limit_block<R: RuntimeReal>({}) -> {returns} {{", params));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
+        let mut lines = self.slice_lines(mode, &slice)?;
         let mut tuple = vec![self.values.expression(site.input)?, self.values.limiter(site.function)?];
         if let Some(seed) = site.seed {
             tuple.push(self.values.expression(seed)?);
@@ -304,7 +301,7 @@ mod tests {
         let diode = "\
 // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
 fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
-    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
         OptionGf64E::<R>::Some_(temperature_)
     } else {
         OptionGf64E::<R>::None_

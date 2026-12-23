@@ -29,7 +29,7 @@ struct CircuitDesigns;
 
 impl CircuitDesigns {
     fn at() -> IrOrigin {
-        IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 }
+        IrOrigin { file: "top.msl".into(), line: 1, column: 1 }
     }
 
     /// The oscillator and the flip-flop under one top, wired by two design nets:

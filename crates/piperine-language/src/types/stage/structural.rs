@@ -105,18 +105,22 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
                 tags.insert(input, known.clone());
                 continue;
             }
-            let mut given: Vec<Result<bool, ConstFault>> = Vec::new();
+            let mut given: Vec<GivenInput> = Vec::new();
             for argument in arguments.get(&input).into_iter().flatten() {
                 given.push(match argument {
-                    None => Ok(false),
+                    None => GivenInput::left_out(),
                     Some(argument) => {
                         let callers = self.input_tags(engine, *argument, arguments, settled, depth + 1);
-                        crate::evaluation::Presence::over(engine).settled(*argument, &crate::elaboration::Bindings::new(), &callers).tag
+                        crate::evaluation::Presence::over(engine).settled(*argument, &crate::elaboration::Bindings::new(), &callers).as_given()
                     }
                 });
             }
             let Some(first) = given.first().cloned() else { continue };
-            let agreed = if given.iter().all(|tag| *tag == first) { first } else { Err(ConstFault::Dynamic { expression, what: "a value input its callers give different tags".to_string() }) };
+            let agreed = match given.iter().all(|other| other.tag == first.tag) {
+                // the payload its callers give, when they all give one
+                true => GivenInput { payload: first.payload.filter(|payload| given.iter().all(|other| other.payload.as_ref() == Some(payload))), tag: first.tag },
+                false => GivenInput::unsettled(ConstFault::Dynamic { expression, what: "a value input its callers give different tags".to_string() }),
+            };
             settled.insert(input, agreed.clone());
             tags.insert(input, agreed);
         }

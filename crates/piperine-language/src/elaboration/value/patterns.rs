@@ -17,9 +17,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOr
 
 use super::compound::EnumLayout;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::PatternForm;
-use crate::msl::Span;
+use crate::msl::{Diagnostic, Span};
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId};
 
 /// The scrutinee of a `match`, as each test reads it.
@@ -81,7 +79,7 @@ impl ValueLowering<'_, '_, '_> {
                     ValueType::Enum(_) => self.test_variant_pattern(scope, subject, pat, &base, origin),
                     ValueType::Tuple(_) | ValueType::Struct(_) => self.test_aggregate_pattern(scope, subject, pat, &base, origin),
                     _ => {
-                        self.refuse(scope.values.file, node.span, PatternForm::PatternWithFieldsOverValueThatIs);
+                        self.report(scope.values.file, Diagnostic::new("E0180", "mismatched types: a pattern with fields over a value that has none".to_string(), node.span, "not a pattern of this type"));
                         None
                     }
                 }
@@ -111,7 +109,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyPatternKind::Identifier { resolution: res @ (PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground), sub: None, .. } => self.test_named_value(scope, subject, *res, origin),
             _ => {
-                self.refuse(scope.values.file, node.span, PatternForm::ThisPattern);
+                self.report(scope.values.file, Diagnostic::new("E0180", "mismatched types: a pattern that tests no value of this type".to_string(), node.span, "not a pattern of this type"));
                 None
             }
         }
@@ -119,6 +117,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `subject == the value the path names`: a unit variant or a `const`.
     fn test_named_value(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, res: PomResolution, origin: IrOrigin) -> Option<PatternTest> {
+        // a unit struct has one value, so its name matches every one
+        if let PomResolution::Declaration(declaration) = res && matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Struct(_)) {
+            return Some(PatternTest::everything());
+        }
         let read = self.read_subject(scope, subject, origin.clone())?;
         let base = self.type_of(read);
         // An enum value is tested for its variant.
@@ -243,9 +245,8 @@ impl ValueLowering<'_, '_, '_> {
         scope.values.local_index.insert(binding, copy);
         let origin = self.state.locator.origin(scope.values.file, self.state.design.declaration_data(binding).span);
         let init = self.emit(Expression::Local(variable), held.value_type, origin);
-        let span = self.state.design.declaration_data(binding).span;
         let mut bound = Vec::new();
-        self.bind_let(scope, &mut bound, copy, init, span);
+        self.bind_let(&mut bound, copy, init);
         Some(bound)
     }
 
@@ -261,23 +262,16 @@ impl ValueLowering<'_, '_, '_> {
         for (decl, value) in bindings {
             let local = self.bind_local(scope, *decl)?;
             scope.values.locals[local as usize].value_type = self.type_of(*value);
-            // where a scope holds no locals (a `ddx` value, a `noise` density) the name is read as its value, which binds again the
-            // locals that value reads; once assigned, it reads what the assignments left (`assignments.rs`)
-            let span = self.state.design.declaration_data(*decl).span;
-            if let Some(standing) = self.analog().standing_value(scope, *value, span) {
-                scope.values.pattern_values.insert(*decl, standing);
-            }
             names.push((local, *value));
         }
         Some(names)
     }
 
-    /// `let name = value;` for each name, each with its tangent twin in a loop that has them (`bind_let`; `span` is where the
-    /// pattern stands): a fresh statement each time, so a guard and an arm's body (two blocks) both bind them.
-    pub(super) fn binding_lets(&mut self, scope: &mut ElaboratorScope, names: &[(u32, LoweredExpr)], span: Span) -> Vec<LoweredStmt> {
+    /// `let name = value;` for each name: a fresh statement each time, so a guard and an arm's body (two blocks) both bind them.
+    pub(super) fn binding_lets(&mut self, names: &[(u32, LoweredExpr)]) -> Vec<LoweredStmt> {
         let mut lets = Vec::with_capacity(names.len());
         for (local, init) in names {
-            self.bind_let(scope, &mut lets, *local, *init, span);
+            self.bind_let(&mut lets, *local, *init);
         }
         lets
     }
@@ -296,9 +290,8 @@ impl ValueLowering<'_, '_, '_> {
         let index = scope.values.locals.len() as u32;
         let name = format!("match${}", scope.values.locals.iter().filter(|l| l.name.starts_with("match$")).count());
         scope.values.locals.push(Local { name, value_type: ty.clone(), mutable: false });
-        let span = self.state.design.expression_node(scrutinee).span;
         let mut bound = Vec::new();
-        self.bind_let(scope, &mut bound, index, lowered, span);
+        self.bind_let(&mut bound, index, lowered);
         Some((PatternSubject::Local(index, ty), bound))
     }
 
@@ -330,19 +323,14 @@ impl ValueLowering<'_, '_, '_> {
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, &origin);
         let arm = AnalogLowering::enter_arm(scope, Some(test), true);
-        scope.analog.guards.push(ArmCondition::IfLet);
-        let span = self.state.design.pattern_node(pat).span;
-        let lets = self.binding_lets(scope, &names, span);
+        let lets = self.binding_lets(&names);
         let taken = self.bound_block(scope, lets, &then.statements, then.span);
-        scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         let arm = AnalogLowering::enter_arm(scope, Some(test), false);
-        scope.analog.guards.push(ArmCondition::IfLet);
         let otherwise = match else_ {
-            Some(else_) => self.lower_expression(scope, else_),
+            Some(else_) => self.lower_in_block(scope, |values, scope| values.lower_expression(scope, else_)),
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),
         };
-        scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         let (taken, otherwise) = (taken?, otherwise?);
         let (taken, otherwise) = (self.fit_to(taken, &base), self.fit_to(otherwise, &base));
@@ -357,15 +345,9 @@ impl ValueLowering<'_, '_, '_> {
     /// `while let p = e { body }` as `loop { let s = e; if test(s, p) { let names; body } else { break } }`,
     /// `e` read again at each iteration.
     pub(super) fn lower_while_let(&mut self, scope: &mut ElaboratorScope, pat: PatternId, scrutinee: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
-        let outermost = scope.values.loops.is_empty();
-        self.analog().open_loop_tangents(scope, body);
-        self.refuse_loop_carried_reads(scope, body);
         scope.values.loops.push(super::control::ValueLoopFrame);
         let looped = self.lower_while_let_body(scope, pat, scrutinee, body, &origin);
         scope.values.loops.pop();
-        if outermost {
-            self.analog().close_loop_tangents(scope);
-        }
         let body = looped?;
         Some(self.emit(Expression::Loop { body }, ValueType::Unit, origin))
     }
@@ -377,8 +359,7 @@ impl ValueLowering<'_, '_, '_> {
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, origin);
-        let span = self.state.design.pattern_node(pat).span;
-        let lets = self.binding_lets(scope, &names, span);
+        let lets = self.binding_lets(&names);
         let taken = self.bound_block(scope, lets, &body.statements, body.span)?;
         let taken = self.fit_to(taken, &ValueType::Unit);
         let leave = self.emit_exit(Expression::Break(None), origin.clone());
@@ -404,8 +385,7 @@ impl ValueLowering<'_, '_, '_> {
             let guard = self.emit(Expression::If { condition: failed, then: leave, otherwise: nothing }, ValueType::Unit, origin);
             out.push(self.statement(Statement::Expression(guard)));
         }
-        let span = self.state.design.pattern_node(pat).span;
-        let lets = self.binding_lets(scope, &names, span);
+        let lets = self.binding_lets(&names);
         out.extend(lets);
         true
     }

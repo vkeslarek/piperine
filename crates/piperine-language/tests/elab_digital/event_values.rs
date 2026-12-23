@@ -1,5 +1,7 @@
-//! Scope: events held by a name and `cross`/`at` placed in an `analog` block, elaborated (part IV §13 rules 3 and 10).
+//! Scope: events as values, elaborated: held by a name, passed, returned, assigned, stored in an aggregate and chosen (part IV §13
+//! rule 8), and `cross`/`at` placed in an `analog` block (rules 3 and 10).
 
+use super::digital::Head;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The structural print of the elaboration of `src`, with no diagnostic.
@@ -36,9 +38,107 @@ fn elab06_ac3_let_c_cross_x_written_body_c() {
 #[test]
 fn elab06_ac4_cross_placed_analog_block_accept_e0443_retired() {
     // ELAB-06 AC 4 (§13 rule 10): placed in an `analog` block they are accepted, watched by no reaction
-    for placed in ["let c = cross(p);", "let c = at(1.0);", "let c = (cross(p));"] {
+    for placed in ["let c = cross(p);", "let c = at(1.0);", "let c = (cross(p));", "cross(p);", "at(1u);", "(cross(p));"] {
         let src = format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {placed} i(p) +> v(p); }}\n");
         let printed = EventValueSource::printed(&src);
         assert_eq!(EventValueSource::events(&printed), Vec::<&str>::new(), "{placed}: {printed}");
     }
+}
+
+#[test]
+fn an_event_placed_in_an_analog_block_is_judged_where_it_is_placed() {
+    // §13 rule 10, §17.3: a tolerance known to be out of range is `E0510` though no reaction watches the event, in an `analog` block and
+    // in a module body; a `cross` in a loop with no trip count is `E0416` (Appendix B.2.1, row 18), and in a `for` it is placed once per
+    // iteration. A `fn` places its `cross` where it is called, which is judged alike.
+    let source = |module: &str, analog: &str| format!("fn crossed(x: Electrical) -> Event {{ cross(x) }}\nfn wrong(x: Electrical) -> Event {{ cross(x, ttol: -1.0) }}\nmodule Top(p: Electrical) {{ {module} }}\nanalog for Top {{ {analog} i(p) +> v(p); }}\n");
+    for (module, analog, codes) in [
+        ("", "let c = cross(p, ttol: -1.0);", vec!["E0510"]),
+        ("", "cross(p, ttol: 1n, etol: 0.0);", vec!["E0510"]),
+        ("let c = cross(p, ttol: -1.0);", "", vec!["E0510"]),
+        ("", "let c = wrong(p);", vec!["E0510"]),
+        ("", "let n = 0; while n < 2 { let c = cross(p); n += 1; }", vec!["E0416"]),
+        ("", "let n = 0; while n < 2 { at(1u); n += 1; }", vec!["E0416"]),
+        ("", "let n = 0; while n < 2 { crossed(p); n += 1; }", vec!["E0416"]),
+        ("let c = cross(p, ttol: 1n);", "let d = crossed(p); crossed(p); for k in 0..2 { let e = cross(p); }", vec![]),
+    ] {
+        let found = SourceElaboration::run(&source(module, analog), "Top").err().unwrap_or_default();
+        assert_eq!(SourceElaboration::codes(&found), codes, "{module} {analog}: {found:?}");
+    }
+}
+
+#[test]
+fn an_event_placed_through_a_trait_bound_is_judged_as_the_function_of_the_instance() {
+    // §13 rule 10, §3.7.8: a call through a bound places what the function of the instance places. `Placing` places an `at`: `E0350`
+    // where a reaction body calls it, through a bound, through two of them and as a method, and accepted in an `analog` block. `Still`
+    // places none: read in a reaction as the `bool` of its event, and out of place in an `analog` block (rule 8).
+    let items = "trait Watched { fn watched(self, x: f64, c: Bit) -> Event; }\n#[derive(Repr)] struct Placing { k: f64 }\n#[derive(Repr)] struct Still { k: f64 }\n\
+        impl Watched for Placing { fn watched(self, x: f64, c: Bit) -> Event { at(1u) } }\nimpl Watched for Still { fn watched(self, x: f64, c: Bit) -> Event { c.rise() } }\n\
+        fn watch<W: Watched>(w: W, x: f64, c: Bit) -> Event { w.watched(x, c) }\nfn twice<W: Watched>(w: W, x: f64, c: Bit) -> Event { watch(w, x, c) }\n\
+        module Top(p: Electrical) { signal clk: Bit = false; signal q: Bit = false; }\n";
+    for called in ["watch(W { k: 0.5 }, v(p), clk)", "twice(W { k: 0.5 }, v(p), clk)", "(W { k: 0.5 }).watched(v(p), clk)"] {
+        for (structure, reaction, analog) in [("Placing", vec!["E0350"], vec![]), ("Still", vec![], vec!["E0441"])] {
+            let called = called.replace('W', structure);
+            for (body, codes) in [
+                (format!("digital for Top {{ on clk.rise() {{ q <- {called}; }} }}"), &reaction),
+                (format!("digital for Top {{ on clk.rise() {{ if {called} {{ q <- true; }} }} }}"), &reaction),
+                (format!("analog for Top {{ let e = {called}; i(p) +> v(p); }}"), &analog),
+                (format!("analog for Top {{ {called}; i(p) +> v(p); }}"), &analog),
+            ] {
+                let found = SourceElaboration::run(&format!("{items}{body}"), "Top").err().unwrap_or_default();
+                assert_eq!(&SourceElaboration::codes(&found), codes, "{body}: {found:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is() {
+    // §13 rule 8: an `Event` is bound, assigned, passed, returned and stored like any value; the reaction is the one of the event
+    // written in the head
+    let items = "struct Pair { a: Event, b: Event }\n\
+        fn same(e: Event) -> Event { e }\n\
+        fn second(p: Pair) -> Event { p.b }\n\
+        fn both(c: Bit) -> (Event, Event) { (c.rise(), c.fall()) }\n\
+        fn paired(c: Bit) -> Pair { Pair { a: c.rise(), b: c.fall() } }\n\
+        fn renamed(e: Event, f: Event) -> Event { let held = e; let e = f; e || held }\n\
+        fn last(c: Bit) -> Event { let e = c.rise(); e = c.fall(); e }\n\
+        fn picked(all: [Event; 2]) -> Event { all[1] }\n";
+    let (rise, fall) = (Head::reaction("", "clk.rise()"), Head::reaction("", "clk.fall()"));
+    for head in ["same(clk.rise())", "same(same(clk.rise()))", "both(clk).0", "paired(clk).a", "same(both(clk).0)"] {
+        assert_eq!(Head::reaction(items, head), rise, "{head}");
+    }
+    for head in ["second(Pair { a: clk.rise(), b: clk.fall() })", "second(paired(clk))", "both(clk).1", "last(clk)", "picked([clk.rise(), clk.fall()])"] {
+        assert_eq!(Head::reaction(items, head), fall, "{head}");
+    }
+    assert_eq!(Head::reaction(items, "renamed(clk.rise(), en.rise())"), Head::reaction("", "en.rise() || clk.rise()"), "a name keeps the event it was bound to");
+    assert_eq!(Head::reaction(items, "same(clk.rise() && en)"), Head::reaction("", "clk.rise() && en"), "an event is passed with its guard");
+}
+
+#[test]
+fn an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one() {
+    // §13 rule 8: the selector of an `Event` the run chooses is read in the microstep the event fires in, so each arm's event is
+    // guarded by what selects the arm; a choice that folds is its arm
+    let items = "fn same(e: Event) -> Event { e }\nfn pick(c: Bit, s: Bit) -> Event { match s { true => c.rise(), false => c.fall() } }\n";
+    let written = Head::reaction("", "(clk.rise() && en) || (clk.fall() && !en)");
+    for head in ["(if en { clk.rise() } else { clk.fall() })", "same(if en { clk.rise() } else { clk.fall() })", "(if en { (clk.rise(), clk.fall()) } else { (clk.fall(), clk.rise()) }).0"] {
+        assert_eq!(Head::reaction(items, head), written, "{head}");
+    }
+    assert_eq!(Head::reaction(items, "(match en { true => clk.rise(), false => clk.fall() })"), Head::reaction(items, "pick(clk, en)"));
+    assert_eq!(Head::reaction(items, "(if true { clk.rise() } else { clk.fall() })"), Head::reaction("", "clk.rise()"));
+    // held by a module-body `let`
+    let held = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { let e = if en { clk.rise() } else { clk.fall() }; }\ndigital for Top { on e { q <- true; } }\n";
+    let direct = "module Top(in clk: Bit, in en: Bit, out q: Bit = false) { }\ndigital for Top { on (clk.rise() && en) || (clk.fall() && !en) { q <- true; } }\n";
+    let (held, direct) = (EventValueSource::printed(held), EventValueSource::printed(direct));
+    assert_eq!(EventValueSource::events(&held), EventValueSource::events(&direct));
+}
+
+#[test]
+fn an_event_held_in_a_reaction_is_whether_it_fired() {
+    // §13 rule 2: in a reaction body an `Event` reads as a `bool`, so one stored in a struct there is that `bool`, read once
+    let source = "struct Pair { a: Event, b: Event }\n\
+        module Top(in clk: Bit, out q: Bit = false) { }\n\
+        digital for Top { on clk.changed() { let p = Pair { a: clk.rise(), b: clk.fall() }; if p.b { q <- true; } } }\n";
+    let printed = EventValueSource::printed(source);
+    assert_eq!(EventValueSource::events(&printed).len(), 3, "the head and the two events read: {printed}");
+    assert_eq!(printed.matches("fired(").count(), 2, "each is read once, where it is stored: {printed}");
 }

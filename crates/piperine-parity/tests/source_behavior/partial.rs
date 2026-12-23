@@ -274,3 +274,13 @@ fn ddx_reads_a_let_assigned_in_an_unrolled_loop_and_through_a_field() {
     assert!(Partial::within(8.0, read("o"), 1e-12), "o = {}", read("o"));
     assert!(Partial::within(3.0, read("p"), 1e-12), "p = {}", read("p"));
 }
+
+#[test]
+fn ddx_through_a_closure_whose_loop_assigns_a_local_is_its_slope() {
+    // §14.2.3 (T580): a closure's locals are bound again by each call, and a loop that assigns one is differentiated as a
+    // function's is: at 0.4 the slopes are 4 (`for`), 6 a = 2.4 (`while`) and 4 a = 1.6 (a counting `loop`)
+    for (bench, wanted) in [("ForClosureBench", 4.0), ("WhileClosureBench", 2.4), ("CountingClosureBench", 1.6)] {
+        let actual = Partial::output(bench);
+        assert!(Partial::within(wanted, actual, 1e-12), "{bench}: {actual}, closed form {wanted}");
+    }
+}

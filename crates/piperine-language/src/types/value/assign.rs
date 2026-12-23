@@ -101,6 +101,10 @@ impl ExpressionTyping<'_, '_> {
         match (op, place) {
             // `total = k`: the value meets the place, so an integer literal's open type the local holds is fixed by it (§1.4.4)
             (None, Some(place)) => self.check(rhs, &place),
+            // `let g; g = idf;` of a generic function waits for its first call, as `let g = idf;` does (§1.4.4)
+            (None, None) if let Some(root) = &target && self.generic_function_named(rhs).is_some() => {
+                self.state.values.pending_functions.entry(root.local).or_default().push(rhs);
+            }
             (None, None) => {
                 // `let x;` takes the type of its first assignment, where the values assigned to it meet (§1.2.11).
                 if let (Some(found), Some(root)) = (self.infer(rhs), &target) {

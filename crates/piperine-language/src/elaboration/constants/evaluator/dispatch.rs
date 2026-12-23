@@ -71,8 +71,9 @@ impl ConstEval<'_, '_> {
                 Ok(self.make(CompositeKind::Tuple, parts))
             }
             CheckedType::Array(element, Length::Fixed(count)) => {
+                let count = Self::array_count(expr, u128::from(*count))?;
                 let part = self.default_of_type(expr, element, bindings)?;
-                Ok(self.make(CompositeKind::Array, vec![part; *count as usize]))
+                Ok(self.make(CompositeKind::Array, vec![part; count]))
             }
             CheckedType::Struct(nominal) if self.types.derives(nominal.declaration, LanguageItem::Default) => {
                 let fields = self.types.instance_fields(nominal.declaration, nominal);

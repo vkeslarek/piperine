@@ -823,19 +823,19 @@ fn an_event_function_call_lowers_to_its_body_event() {
 }
 
 /// The reaction of `module M(clk, en, q)` on a head, over functions written before it.
-struct Head;
+pub(super) struct Head;
 
 impl Head {
     /// The module the reaction is of.
     const MODULE: &'static str = "module M(in clk: Bit, in en: Bit, out q: Bit = false) { }\n";
 
     /// The source of `module M` reacting on `head`, with `functions` written before it.
-    fn source(functions: &str, head: &str) -> String {
+    pub(super) fn source(functions: &str, head: &str) -> String {
         format!("{functions}{}digital for M {{ on {head} {{ q <- true; }} }}", Head::MODULE)
     }
 
     /// The elaborated IR of `module M` reacting on `head`, with `functions` written before it.
-    fn reaction(functions: &str, head: &str) -> String {
+    pub(super) fn reaction(functions: &str, head: &str) -> String {
         SourceElaboration::ir(&Head::source(functions, head), "M").print_structural()
     }
 
@@ -946,19 +946,6 @@ fn an_event_function_chooses_between_events_by_a_value_decided_at_the_instant() 
 }
 
 #[test]
-fn an_event_function_with_an_arm_it_cannot_guard_is_refused_by_name() {
-    // an arm with a guard of its own, or a name bound by its pattern, has no disjunct of this form (GAPS §4 L76)
-    let guarded = "fn g(c: Bit, s: Bit) -> Event { match s { true if c => c.rise(), _ => c.fall() } }\n";
-    let refused = Head::refusal(guarded, "g(clk, en)");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
-    assert!(refused[0].diagnostic.message.contains("a `match` arm with a guard in a function that returns an `Event`"), "{}", refused[0].diagnostic.message);
-    let binding = "fn b(c: Bit, s: Bit) -> Event { match s { x => c.rise() } }\n";
-    let refused = Head::refusal(binding, "b(clk, en)");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
-    assert!(refused[0].diagnostic.message.contains("a `match` arm whose pattern binds a name, in a function that returns an `Event`"), "{}", refused[0].diagnostic.message);
-}
-
-#[test]
 fn an_event_function_that_emits_or_loops_without_end_is_refused_by_name() {
     // §3 rule 5 with §19 rule 10: a `fn` that calls `emit` is callable only in a reaction or `analog`, and an event
     // function is called in an event position, so the checker refuses it with `E0601`, the effect *emits* (Appendix B.2.1; re-pinned by
@@ -997,19 +984,21 @@ fn a_carrier_method_called_by_its_path_lowers_as_the_method_call_does() {
 }
 
 #[test]
-fn an_event_passed_as_self_to_a_method_is_refused_by_its_own_row() {
+fn an_event_passed_as_self_to_a_method_runs_the_method_of_its_impl() {
     // §3.7.8 with C64: an `Event`'s own ranks come before those of the `bool` it reads as, so with `impl Tr for Event` and
-    // `impl Low for bool` both giving `g`, `c.rise().g()` calls `Event`'s; an `Event` has no value in the IR until T279, so
-    // its passing as `self` is `P0001` by its own row, not the row of an expression the checker left untyped
+    // `impl Low for bool` both giving `g`, `c.rise().g()` calls `Event`'s; the event passed as `self` in a reaction body is whether
+    // it fired (§13 rule 2), a `bool`
     let source = "trait Tr { fn g(self) -> bool; }\n\
                   impl Tr for Event { fn g(self) -> bool { false } }\n\
                   trait Low { fn g(self) -> bool; }\n\
                   impl Low for bool { fn g(self) -> bool { true } }\n\
                   module Top() { signal c: Bit = false; signal d: Bit = false; }\n\
                   digital for Top { on c.changed() { d <- c.rise().g(); } }\n";
-    let refused = SourceElaboration::run(source, "Top").expect_err("an `Event` passed as `self` is refused");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
-    assert!(refused[0].diagnostic.message.contains("an `Event` passed as `self` to a method of an `impl` for `Event`"), "{}", refused[0].diagnostic.message);
+    let ir = SourceElaboration::ir(source, "Top");
+    let called: Vec<_> = ir.functions().filter(|function| function.name().ends_with(".g")).collect();
+    let [method] = called.as_slice() else { panic!("one `g` is called: {}", ir.print_structural()) };
+    assert!(method.name().contains("Event"), "the `g` of `impl Tr for Event`: {}", method.name());
+    assert_eq!(method.params().iter().map(|parameter| parameter.value_type.clone()).collect::<Vec<_>>(), [ValueType::Bool]);
 }
 
 #[test]
@@ -1100,4 +1089,11 @@ fn two_fitting_resolver_impls_are_e0181() {
     assert!(text.contains("carrier n: u8 resolved\n"), "{text}");
     let resolution = ir.nets().find(|net| net.path() == "Top.n").and_then(|net| net.resolution()).unwrap_or_else(|| panic!("`Top.n` is resolved:\n{text}"));
     assert_eq!(resolution.driven, ValueType::Bool, "the only `impl` gives the net its `X`");
+}
+
+#[test]
+fn a_guard_with_a_match_runs() {
+    let source = "module Top(in clk: Bit, in sel: Bit<u8>, out q: Bit = false) { }\n\
+        digital for Top { on clk.rise() && match sel { 0u8 => false, _ => true } { q <- true; } }\n";
+    SourceElaboration::ir(source, "Top");
 }

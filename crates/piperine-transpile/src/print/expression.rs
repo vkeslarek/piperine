@@ -161,6 +161,8 @@ pub struct ExpressionReads {
     /// By body carrier: the variable holding whether the drive net its pin reads is present (the `driving` byte, read
     /// by a `resolve` of the carriers it gathers).
     pub driving: Vec<String>,
+    /// Whether the code is evaluated at a solution alone (`PlanMode::is_at_solution`): a `limit` prints as its input.
+    pub at_solution: bool,
 }
 
 /// Which part of the interpolant of a `table_model` a printed piece reads.
@@ -607,7 +609,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::LevelCast { expression: expr, .. } => out.push(*expr),
             Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
             Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
-            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
+            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
             Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
             Expression::Block { statements: stmts, value } => {
                 for s in stmts {
@@ -892,6 +894,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "the previous value of a carrier")),
             },
+            Expression::Limit { unlimited, .. } if self.analog.as_ref().is_some_and(|reads| reads.at_solution) => self.piece(*unlimited),
             Expression::Limit { site, .. } => match self.analog.as_ref().and_then(|r| r.limits.get(*site as usize)) {
                 Some(name) => atom(name.clone()),
                 None => Err(self.unsupported(e, "limit")),
@@ -907,6 +910,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
             Expression::Panic { message, shown } => self.panic_with(e, *message, *shown),
+            Expression::Ddx { .. } => Err(self.unsupported(e, "a `ddx` the tangent pass did not resolve")),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),

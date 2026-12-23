@@ -25,10 +25,10 @@ fn sm18_ac5_ddx_taken_expression_reads_last_accepted_x() {
     let ir = SourceElaboration::ir(&product, "Top");
     assert!(ir.check().is_empty(), "{ir}");
     // `d(l · v)/dv` is `l`: the read itself, `Some` only in a transient step (§14.15.6), the default 0 elsewhere. Re-pinned by
-    // T250 (C148): the read is the `Option<f64>` enum and `unwrap_or` the `std` method, inlined where the derivative is taken
-    // (`e8` is the read's own node, tested then read)
+    // T250 (C148): the read is the `Option<f64>` enum and `unwrap_or` the `std` method, and by T292: a value the tangent reads is
+    // bound before it
     let read = "if (analysis(Transient) && (!static())) { \"Option<f64>\"::Some(last_accepted0.value) } else { \"Option<f64>\"::None() }";
-    assert!(ir.to_string().contains(&format!("potential +> direct if matches!({read}, \"Option<f64>\"::Some) {{ e8 as variant 1 .0 }} else {{ 0.0 }}")), "{ir}");
+    assert!(ir.to_string().contains(&format!("let value$ = \"std::option::Option<T>.unwrap_or::<f64>\"({read}, 0.0)")) && ir.to_string().contains("potential +> direct value$"), "{ir}");
     // no direct dependence on its input (§8.3.5): a quantity defined from its own last value is legal feedback
     let feedback = LastAcceptedDesign::design("v(o, gnd) +> last_accepted(o, gnd).unwrap_or(0.0) + v(a, gnd);");
     let ir = SourceElaboration::ir(&feedback, "Top");

@@ -17,6 +17,7 @@ use crate::build::{BuildFunctionSpec, IrBuilder};
 use crate::ids::{ExpressionId, IrTypeId};
 use crate::model::{DispatchArm, Expression, IrOrigin, Local, ModelTypeKind, ValueType};
 
+use super::statements::TangentFrame;
 use super::{Differentiation, NotDifferentiable};
 
 /// The tangent of a value against the leaf of a `ddx`.
@@ -78,6 +79,27 @@ impl TangentShape {
         }
     }
 
+    /// Whether a value of `value_type` is a function value or has one in it.
+    pub(crate) fn holds_function(builder: &IrBuilder, value_type: &ValueType) -> bool {
+        Self::holds_function_within(builder, value_type, &mut Vec::new())
+    }
+
+    /// [`TangentShape::holds_function`], with the nominal types `inside` already being asked about.
+    fn holds_function_within(builder: &IrBuilder, value_type: &ValueType, inside: &mut Vec<IrTypeId>) -> bool {
+        match value_type {
+            ValueType::Fn(..) => true,
+            ValueType::Tuple(parts) => parts.iter().any(|part| Self::holds_function_within(builder, part, inside)),
+            ValueType::Array(element, _) => Self::holds_function_within(builder, element, inside),
+            ValueType::Struct(id) | ValueType::Enum(id) if !inside.contains(id) => {
+                inside.push(*id);
+                let holds = builder.type_entry(*id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| Self::holds_function_within(builder, field, inside)));
+                inside.pop();
+                holds
+            }
+            _ => false,
+        }
+    }
+
     /// Whether a value of `value_type` may hold a value of a type it is part of, whose tangent would be rebuilt without end.
     pub(crate) fn is_recursive(builder: &IrBuilder, value_type: &ValueType) -> bool {
         Self::recurs(builder, value_type, &mut Vec::new())
@@ -99,11 +121,6 @@ impl TangentShape {
             }
             _ => false,
         }
-    }
-
-    /// Whether a variant of the enum `id` holds a function value in a field.
-    fn holds_function_field(builder: &IrBuilder, id: IrTypeId) -> bool {
-        builder.type_entry(id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| matches!(field, ValueType::Fn(..))))
     }
 
     /// The type of the part `part` of a value of `value_type`; `None` where the type has no such part.
@@ -187,6 +204,8 @@ impl Differentiation<'_> {
             Tangent::Of(expression) => expression,
             Tangent::Zero => {
                 let value_type = self.type_of(value);
+                // a zero that reads nothing of the value makes no read of it
+                let value = if value_type == ValueType::F64 { value } else { self.again(value) };
                 self.rebuild_by_parts(&[value], &value_type, origin, &mut |this, _, origin| this.zero(origin))
             }
         }
@@ -198,18 +217,19 @@ impl Differentiation<'_> {
     }
 
     /// `values[0]` rebuilt part by part over `value_type`: each `f64` part is `leaf` of the parts of every value at that
-    /// place, every other part is `values[0]`'s own, and an enum is rebuilt in the variant `values[0]` is.
+    /// place, every other part is `values[0]`'s own, and an enum is rebuilt in the variant `values[0]` is. The values are
+    /// reads made for it.
     pub(crate) fn rebuild_by_parts(&mut self, values: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {
         if !self.carries(value_type) {
             return values[0];
         }
-        // an enum that holds a value of itself is rebuilt by a function that calls itself. Only the zero tangent is written
-        // over one value of such a type (no arithmetic reaches a function value), so two values, or a field that is itself a
-        // function, refuse the differentiation (`written`)
+        // an enum that holds a value of itself is rebuilt by a function that calls itself. Only the zero tangent is written,
+        // over one value: two values are the operands of arithmetic, which no value of such a type is, so that arm only keeps
+        // the rebuilding from never ending (`written` reports it)
         if let ValueType::Enum(id) = value_type
             && TangentShape::is_recursive(self.builder, value_type)
         {
-            if values.len() == 1 && !TangentShape::holds_function_field(self.builder, *id) {
+            if values.len() == 1 {
                 return self.zero_by_function(values[0], *id, origin, leaf);
             }
             self.unwritable = Some(origin.clone());
@@ -244,15 +264,29 @@ impl Differentiation<'_> {
         let placeholder = self.add_expression(Expression::Unit, ValueType::Unit, origin);
         let spec = BuildFunctionSpec { name: format!("zero$tangent{}", id.index()), origin: origin.clone(), params: vec![param.clone()], return_type: value_type.clone(), locals: vec![param.clone()], body: placeholder };
         let function = self.builder.begin_zero_tangent(id, spec);
-        let mut locals = vec![param];
+        // the function has a frame of its own, so a function value it holds binds its arguments there
+        let frame = TangentFrame::of_function(self.builder, vec![param], placeholder);
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None };
+        let (locals, body) = inner.zero_body(id, &value_type, origin, leaf);
+        let unwritable = inner.unwritable.take();
+        self.unwritable = unwritable.or_else(|| self.unwritable.take());
+        self.builder.define_tangent(function, locals, body);
+        self.add_expression(Expression::Call { function, arguments: vec![value] }, value_type, origin)
+    }
+
+    /// The locals and the body of the zero-tangent function of the enum `id`, written in its frame: a dispatch over the
+    /// variants that rebuilds each with the zero tangent of every field.
+    fn zero_body(&mut self, id: IrTypeId, value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> (Vec<Local>, ExpressionId) {
         let mut arms = Vec::new();
-        for variant in 0..TangentShape::variant_count(self.builder, &value_type) {
+        for variant in 0..TangentShape::variant_count(self.builder, value_type) {
             let mut environment = Vec::new();
             let mut fields = Vec::new();
-            for (_, part_type) in TangentShape::variant_parts(self.builder, &value_type, variant) {
-                environment.push(locals.len() as u32);
-                locals.push(Local { name: "held".into(), value_type: part_type.clone(), mutable: false });
-                let held = self.add_expression(Expression::Local(locals.len() as u32 - 1), part_type.clone(), origin);
+            for (_, part_type) in TangentShape::variant_parts(self.builder, value_type, variant) {
+                let Some(frame) = self.frame.as_mut() else { break };
+                let slot = frame.locals.len() as u32;
+                frame.locals.push(Local { name: "held".into(), value_type: part_type.clone(), mutable: false });
+                environment.push(slot);
+                let held = self.add_expression(Expression::Local(slot), part_type.clone(), origin);
                 fields.push(self.rebuild_by_parts(&[held], &part_type, origin, leaf));
             }
             let body = self.add_expression(Expression::VariantOf { value_type: id, variant, fields }, value_type.clone(), origin);
@@ -260,8 +294,7 @@ impl Differentiation<'_> {
         }
         let read = self.add_expression(Expression::Local(0), value_type.clone(), origin);
         let body = self.add_expression(Expression::Dispatch { value: read, arms }, value_type.clone(), origin);
-        self.builder.define_tangent(function, locals, body);
-        self.add_expression(Expression::Call { function, arguments: vec![value] }, value_type, origin)
+        (self.frame.take().map(|frame| frame.locals).unwrap_or_default(), body)
     }
 
     /// The function values `values` of the type `(params, result)` rebuilt as one function of that type: a closure whose
@@ -278,7 +311,8 @@ impl Differentiation<'_> {
         let mut called = Vec::with_capacity(values.len());
         for value in values {
             let arguments = bound.iter().zip(params).map(|(local, param)| self.add_expression(Expression::Local(*local), param.clone(), origin)).collect();
-            called.push(self.add_expression(Expression::CallValue { callee: *value, arguments }, result.clone(), origin));
+            let callee = self.again(*value);
+            called.push(self.add_expression(Expression::CallValue { callee, arguments }, result.clone(), origin));
         }
         let body = self.rebuild_by_parts(&called, result, origin, leaf);
         self.add_expression(Expression::Closure { params: bound, body }, ValueType::Fn(params.to_vec(), Box::new(result.clone())), origin)
@@ -288,7 +322,11 @@ impl Differentiation<'_> {
     fn rebuild_parts(&mut self, values: &[ExpressionId], parts: &[(Part, ValueType)], origin: &IrOrigin, leaf: LeafRule<'_>) -> Vec<ExpressionId> {
         let mut rebuilt = Vec::with_capacity(parts.len());
         for (part, part_type) in parts {
-            let projected: Vec<ExpressionId> = values.iter().map(|value| self.part_of(*value, *part, part_type, origin)).collect();
+            let mut projected = Vec::with_capacity(values.len());
+            for value in values {
+                let value = self.again(*value);
+                projected.push(self.part_of(value, *part, part_type, origin));
+            }
             rebuilt.push(self.rebuild_by_parts(&projected, part_type, origin, leaf));
         }
         rebuilt
@@ -308,7 +346,8 @@ impl Differentiation<'_> {
                 continue;
             }
             let rebuilt = self.rebuild_variant(values, value_type, variant, origin, leaf);
-            let condition = self.add_expression(Expression::IsVariant { expression: values[0], variant }, ValueType::Bool, origin);
+            let read = self.again(values[0]);
+            let condition = self.add_expression(Expression::IsVariant { expression: read, variant }, ValueType::Bool, origin);
             otherwise = self.add_expression(Expression::If { condition, then: rebuilt, otherwise }, ValueType::Enum(*id), origin);
         }
         otherwise
@@ -354,7 +393,10 @@ impl Differentiation<'_> {
                 Tangent::Zero => Tangent::Zero,
                 Tangent::Of(element) => Tangent::Of(self.add_expression(Expression::ArrayRepeat { element, count: *count }, value_type.clone(), origin)),
             }),
-            Expression::Field { expression: base, index } => self.part_tangent(*base, Part::Field(*index), &value_type, origin),
+            Expression::Field { expression: base, index } => match self.pair_part_tangent(*base, *index, &value_type, origin) {
+                Some(tangent) => Ok(tangent),
+                None => self.part_tangent(*base, Part::Field(*index), &value_type, origin),
+            },
             Expression::VariantField { expression: base, variant, field } => self.part_tangent(*base, Part::VariantField { variant: *variant, field: *field }, &value_type, origin),
             Expression::Index { expression: base, index } => self.element_tangent(*base, *index, &value_type, origin),
             // the tangent of the field is that field of the tangent of the value, which is in the value's variant
@@ -376,7 +418,7 @@ impl Differentiation<'_> {
         if tangents.iter().all(|tangent| *tangent == Tangent::Zero) {
             return Ok(Tangent::Zero);
         }
-        let parts: Vec<ExpressionId> = parts.iter().zip(tangents).map(|(part, tangent)| if self.carries(&self.type_of(*part)) { self.written_tangent(tangent, *part, origin) } else { *part }).collect();
+        let parts: Vec<ExpressionId> = parts.iter().zip(tangents).map(|(part, tangent)| if self.carries(&self.type_of(*part)) { self.written_tangent(tangent, *part, origin) } else { self.again(*part) }).collect();
         let kind = match kind {
             Expression::Tuple(_) => Expression::Tuple(parts),
             Expression::Array(_) => Expression::Array(parts),
@@ -407,7 +449,10 @@ impl Differentiation<'_> {
         }
         Ok(match self.tangent(base)? {
             Tangent::Zero => Tangent::Zero,
-            Tangent::Of(tangent) => Tangent::Of(self.add_expression(Expression::Index { expression: tangent, index }, element_type.clone(), origin)),
+            Tangent::Of(tangent) => {
+                let index = self.again(index);
+                Tangent::Of(self.add_expression(Expression::Index { expression: tangent, index }, element_type.clone(), origin))
+            }
         })
     }
 }

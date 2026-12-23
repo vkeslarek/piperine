@@ -93,8 +93,8 @@ fn a_param_value_with_a_let_is_computed_by_a_function_of_the_params_it_reads() {
 
 #[test]
 fn a_param_of_a_type_that_is_no_value_type_is_e0180() {
-    // §8.1.15 (T326): a node, a carrier and a function type (each was `P0001`)
-    for written in ["Electrical", "Bit", "fn(f64) -> f64"] {
+    // §8.1.15: a node, a carrier and a composite that holds a function type
+    for written in ["Electrical", "Bit", "[fn(f64) -> f64; 2]"] {
         let found = CellSources::refused(&format!("module Top() {{ p: {written}; }}\n"));
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{written}: {found:?}");
         assert!(found[0].1.contains("a value type a param may hold"), "{written}: {found:?}");

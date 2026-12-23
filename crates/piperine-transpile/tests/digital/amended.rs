@@ -411,6 +411,13 @@ fn hoisted_names_print_as_rust_identifiers() {
     }
     assert!(seen.series_of("Top.h.gate_dx").is_empty(), "no pin is named by its Rust spelling");
 
+    // MSL tells names apart by letter case: a signal of the frame `gate` that differs from `gate.x` only there prints as its own name
+    let mut w = TopDesign::new();
+    let body = AmendedBodies::hoisted(&mut w.builder, "Cased", Some("gate.X"));
+    w.place("h", body, vec![], &[("clk", BIT), ("h.gate.x", BIT), ("h.above#[0].init#[0].up", BIT), ("q", BIT), ("h.gate.X", BIT)]);
+    let transpiler = Transpiler::new(std::sync::Arc::new(w.finish())).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(transpiler.source().err(), None);
+
     // a name that spells like a hoisted one is refused, not shadowed
     let mut w = TopDesign::new();
     let body = AmendedBodies::hoisted(&mut w.builder, "Clash", Some("gate_dx"));

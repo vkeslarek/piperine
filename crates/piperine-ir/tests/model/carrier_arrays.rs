@@ -122,7 +122,8 @@ fn element_forms_are_checked_against_the_array() {
     let ok = CarrierArrayDesign::with_reads(|b| {
         let at = CarrierArrayDesign::expression(b, Expression::Integer(3), ValueType::UnsignedInteger(8), 6);
         let read = CarrierArrayDesign::expression(b, Expression::CarrierElement { carrier: 0, index: at }, ValueType::UnsignedInteger(8), 6);
-        let previous = CarrierArrayDesign::expression(b, Expression::ElementPrevious { carrier: 0, index: at }, ValueType::UnsignedInteger(8), 7);
+        let index = piperine_ir_fixtures::devices::ExpressionBuilder::copy(b, at);
+        let previous = CarrierArrayDesign::expression(b, Expression::ElementPrevious { carrier: 0, index }, ValueType::UnsignedInteger(8), 7);
         vec![read, previous]
     });
     assert_eq!(ok, vec![], "the element forms of an array carrier are well formed");

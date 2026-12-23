@@ -13,8 +13,6 @@ pub enum ValueForm {
     ArrayOf,
     /// an array of carriers as a function parameter
     ArrayOfCarriersAsFunctionParameter,
-    /// an array of carriers as a `let` type
-    ArrayOfCarriersAsLetType,
     /// array repeat expression
     ArrayRepeatExpression,
     /// an array that is not an array value
@@ -93,8 +91,6 @@ pub enum ValueForm {
     EnumOfOneVariantWhoseTagHas,
     /// an enum whose tag has more than 64 levels, which no device lays out
     EnumWhoseTagHasMoreThan64Levels,
-    /// an `Event` passed as `self` to a method of an `impl` for `Event`
-    EventPassedAsSelf,
     /// expression statement
     ExpressionStatement,
     /// a cast to an integer width written as a const expression, in a const
@@ -113,18 +109,12 @@ pub enum ValueForm {
     FlipType,
     /// `for` loop
     ForLoop,
-    /// a `for` over anything but an array, a range or an iterator chain
-    ForOverAnythingButArrayRangeOr,
-    /// a `for` pattern that is not a name
-    ForPatternThatIsNotName,
     /// function type
     FunctionType,
     /// function without a body
     FunctionWithoutBody,
     /// generic arguments on `{}`, which has no generic parameter
     GenericArgumentsOnWhichHasNoGeneric,
-    /// generic function
-    GenericFunction,
     /// a generic parameter read as a value
     GenericParameterReadAsValue,
     /// `if` expression
@@ -151,16 +141,9 @@ pub enum ValueForm {
     IntegerType,
     /// `is_empty` of a range with a missing bound
     IsEmptyOfRangeWithMissingBound,
-    /// item inside a block
-    ItemInsideBlock,
     /// an iterator consumer with other arguments than the row takes
     IteratorConsumerWithOtherArgumentsThanRow,
-    /// an iterator method outside Appendix H.7
-    IteratorMethodOutsideAppendix,
-    /// an iterator that is not a chain written where it is used or bound by a `let`
-    IteratorThatIsNotChainWrittenWhere,
     /// `Iterator<T>` written as a type in a model
-    IteratorTypeWrittenInModel,
     /// a length or a bound that is not an integer constant
     LengthOrBoundThatIsNotInteger,
     /// `let ... else`
@@ -195,8 +178,6 @@ pub enum ValueForm {
     NameAsValue,
     /// the name of {}, which has fields, used as a value: build it with a call or a struct expression
     NameOfWhichHasFieldsUsedAs,
-    /// a name whose type is not a value type
-    NameWhoseTypeIsNotValueType,
     /// a name with no value here
     NameWithNoValueHere,
     /// a node of a child read as a value
@@ -245,20 +226,13 @@ pub enum ValueForm {
     ParenthesizedExpression,
     /// path expression
     PathExpression,
-    /// a pattern other than a name, `_` or a tuple of them here
-    PatternOtherThanNameOrTupleOf,
     /// a pattern with fields that names no variant
     PatternWithFieldsThatNamesNoVariant,
-    /// whether an `Option` is given, read through {}
-    PresenceReadThroughFormProbeDoesNotFollow,
     /// range expression
     RangeExpression,
     /// a range of anything but integers
     RangeOfAnythingButIntegers,
-    /// a range that is not written where it is used or bound by a `let`
-    RangeThatIsNotWrittenWhereIt,
     /// `Range<T>` written as a type in a model
-    RangeTypeWrittenInModel,
     /// the range `..` without a bound
     RangeWithoutBound,
     /// a reference bound to a value whose carriers are not known where it is bound
@@ -269,8 +243,6 @@ pub enum ValueForm {
     Return,
     /// a `return` outside a function that returns early
     ReturnOutsideFunctionThatReturnsEarly,
-    /// a `rev` of an iterator that was filtered
-    RevOfIteratorThatWasFiltered,
     /// `self` parameter
     SelfParameter,
     /// `signal` statement
@@ -317,12 +289,6 @@ pub enum ValueForm {
     TypeThatHasNoValueInIr,
     /// unary expression
     UnaryExpression,
-    /// {} under a condition that binds a local
-    UnderConditionThatBindsLocal,
-    /// {} after a `break` or `continue` whose condition reads an assigned `let`
-    UnderExitThatSetsFlag,
-    /// {} under an `if let`
-    UnderIfLet,
     /// unit type
     UnitType,
     /// {} used as a type
@@ -339,10 +305,6 @@ pub enum ValueForm {
     WhereThatIsNotBool,
     /// `while` loop
     WhileLoop,
-    /// `{}` with a width that is not an integer literal
-    WithWidthThatIsNotIntegerLiteral,
-    /// a `zip` of an iterator that was filtered
-    ZipOfIteratorThatWasFiltered,
 }
 
 impl ValueForm {
@@ -351,7 +313,6 @@ impl ValueForm {
         ValueForm::ArrayExpression,
         ValueForm::ArrayOf,
         ValueForm::ArrayOfCarriersAsFunctionParameter,
-        ValueForm::ArrayOfCarriersAsLetType,
         ValueForm::ArrayRepeatExpression,
         ValueForm::ArrayThatIsNotArrayValue,
         ValueForm::ArrayType,
@@ -391,7 +352,6 @@ impl ValueForm {
         ValueForm::EmptyStatement,
         ValueForm::EnumOfOneVariantWhoseTagHas,
         ValueForm::EnumWhoseTagHasMoreThan64Levels,
-        ValueForm::EventPassedAsSelf,
         ValueForm::ExpressionStatement,
         ValueForm::CastToWidthWrittenAsExpression,
         ValueForm::SumThroughWrittenAdd,
@@ -401,12 +361,9 @@ impl ValueForm {
         ValueForm::FieldOfTypeInValueType,
         ValueForm::FlipType,
         ValueForm::ForLoop,
-        ValueForm::ForOverAnythingButArrayRangeOr,
-        ValueForm::ForPatternThatIsNotName,
         ValueForm::FunctionType,
         ValueForm::FunctionWithoutBody,
         ValueForm::GenericArgumentsOnWhichHasNoGeneric,
-        ValueForm::GenericFunction,
         ValueForm::GenericParameterReadAsValue,
         ValueForm::IfExpression,
         ValueForm::IfLetCondition,
@@ -420,11 +377,7 @@ impl ValueForm {
         ValueForm::InsideTupleType,
         ValueForm::IntegerType,
         ValueForm::IsEmptyOfRangeWithMissingBound,
-        ValueForm::ItemInsideBlock,
         ValueForm::IteratorConsumerWithOtherArgumentsThanRow,
-        ValueForm::IteratorMethodOutsideAppendix,
-        ValueForm::IteratorThatIsNotChainWrittenWhere,
-        ValueForm::IteratorTypeWrittenInModel,
         ValueForm::LengthOrBoundThatIsNotInteger,
         ValueForm::LetElse,
         ValueForm::LetPatternThatIsNotName,
@@ -442,7 +395,6 @@ impl ValueForm {
         ValueForm::MethodOutsideCatalogue,
         ValueForm::NameAsValue,
         ValueForm::NameOfWhichHasFieldsUsedAs,
-        ValueForm::NameWhoseTypeIsNotValueType,
         ValueForm::NameWithNoValueHere,
         ValueForm::NodeOfChildReadAsValue,
         ValueForm::NodeOrPortReadAsValue,
@@ -467,19 +419,14 @@ impl ValueForm {
         ValueForm::ParamBlockOnCall,
         ValueForm::ParenthesizedExpression,
         ValueForm::PathExpression,
-        ValueForm::PatternOtherThanNameOrTupleOf,
         ValueForm::PatternWithFieldsThatNamesNoVariant,
-        ValueForm::PresenceReadThroughFormProbeDoesNotFollow,
         ValueForm::RangeExpression,
         ValueForm::RangeOfAnythingButIntegers,
-        ValueForm::RangeThatIsNotWrittenWhereIt,
-        ValueForm::RangeTypeWrittenInModel,
         ValueForm::RangeWithoutBound,
         ValueForm::ReferenceOfUnknownCarriers,
         ValueForm::ResolvedCarrierWhoseDriveTypeHasNo,
         ValueForm::Return,
         ValueForm::ReturnOutsideFunctionThatReturnsEarly,
-        ValueForm::RevOfIteratorThatWasFiltered,
         ValueForm::SelfParameter,
         ValueForm::SignalStatement,
         ValueForm::SimparamNameThatIsNotTextLiteral,
@@ -503,9 +450,6 @@ impl ValueForm {
         ValueForm::TypeName,
         ValueForm::TypeThatHasNoValueInIr,
         ValueForm::UnaryExpression,
-        ValueForm::UnderConditionThatBindsLocal,
-        ValueForm::UnderExitThatSetsFlag,
-        ValueForm::UnderIfLet,
         ValueForm::UnitType,
         ValueForm::UsedAsType,
         ValueForm::UsedAsValue,
@@ -514,8 +458,6 @@ impl ValueForm {
         ValueForm::VariantOutsideItsEnum,
         ValueForm::WhereThatIsNotBool,
         ValueForm::WhileLoop,
-        ValueForm::WithWidthThatIsNotIntegerLiteral,
-        ValueForm::ZipOfIteratorThatWasFiltered,
     ];
 
     /// The rows of the family, one per form in declaration order.
@@ -523,7 +465,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayExpression), text: "array expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayOf), text: "an array of `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayOfCarriersAsFunctionParameter), text: "an array of carriers as a function parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ArrayOfCarriersAsLetType), text: "an array of carriers as a `let` type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayRepeatExpression), text: "array repeat expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayThatIsNotArrayValue), text: "an array that is not an array value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayType), text: "array type", owner: RefusalOwner::Unswept },
@@ -563,7 +504,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::EmptyStatement), text: "empty statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumOfOneVariantWhoseTagHas), text: "an enum of one variant, whose tag has no level,", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumWhoseTagHasMoreThan64Levels), text: "an enum whose tag has more than 64 levels, which no device lays out", owner: RefusalOwner::Gap("L110") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::EventPassedAsSelf), text: "an `Event` passed as `self` to a method of an `impl` for `Event`", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionStatement), text: "expression statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CastToWidthWrittenAsExpression), text: "a cast to an integer width written as a const expression", owner: RefusalOwner::Gap("L115") },
         RefusalRow { form: RefusedForm::Value(ValueForm::SumThroughWrittenAdd), text: "`sum` at run time of a type whose `+` is a written `impl`", owner: RefusalOwner::Gap("L114") },
@@ -573,12 +513,9 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfTypeInValueType), text: "a field of type `{}` in a value type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FlipType), text: "`flip` type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ForLoop), text: "`for` loop", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ForOverAnythingButArrayRangeOr), text: "a `for` over anything but an array, a range or an iterator chain", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ForPatternThatIsNotName), text: "a `for` pattern that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionType), text: "function type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionWithoutBody), text: "function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericArgumentsOnWhichHasNoGeneric), text: "generic arguments on `{}`, which has no generic parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::GenericFunction), text: "generic function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericParameterReadAsValue), text: "a generic parameter read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IfExpression), text: "`if` expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IfLetCondition), text: "`if let` condition", owner: RefusalOwner::Unswept },
@@ -592,11 +529,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::InsideTupleType), text: "a `{}` inside a tuple type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IntegerType), text: "integer type `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IsEmptyOfRangeWithMissingBound), text: "`is_empty` of a range with a missing bound", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ItemInsideBlock), text: "item inside a block", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorConsumerWithOtherArgumentsThanRow), text: "an iterator consumer with other arguments than the row takes", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::IteratorMethodOutsideAppendix), text: "an iterator method outside Appendix H.7", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::IteratorThatIsNotChainWrittenWhere), text: "an iterator that is not a chain written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::IteratorTypeWrittenInModel), text: "`Iterator<T>` written as a type in a model (H.9)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LengthOrBoundThatIsNotInteger), text: "a length or a bound that is not an integer constant", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LetElse), text: "`let ... else`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LetPatternThatIsNotName), text: "a `let` pattern that is not a name", owner: RefusalOwner::Unswept },
@@ -614,7 +547,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOutsideCatalogue), text: "a method outside the catalogue", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameAsValue), text: "this name as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameOfWhichHasFieldsUsedAs), text: "the name of {}, which has fields, used as a value: build it with a call or a struct expression", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsNotValueType), text: "a name whose type is not a value type", owner: RefusalOwner::Task("T582") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOrPortReadAsValue), text: "a node or a port read as a value", owner: RefusalOwner::Unswept },
@@ -639,19 +571,14 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamBlockOnCall), text: "param block on a call", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParenthesizedExpression), text: "parenthesized expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PathExpression), text: "path expression", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::PatternOtherThanNameOrTupleOf), text: "a pattern other than a name, `_` or a tuple of them here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PatternWithFieldsThatNamesNoVariant), text: "a pattern with fields that names no variant", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::PresenceReadThroughFormProbeDoesNotFollow), text: "whether an `Option` is given, read through {}", owner: RefusalOwner::Gap("L111") },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeExpression), text: "range expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeOfAnythingButIntegers), text: "a range of anything but integers", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::RangeThatIsNotWrittenWhereIt), text: "a range that is not written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::RangeTypeWrittenInModel), text: "`Range<T>` written as a type in a model (H.9)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeWithoutBound), text: "the range `..` without a bound", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReferenceOfUnknownCarriers), text: "a reference bound to a value whose carriers are not known where it is bound", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ResolvedCarrierWhoseDriveTypeHasNo), text: "a resolved carrier whose drive type has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Return), text: "`return`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReturnOutsideFunctionThatReturnsEarly), text: "a `return` outside a function that returns early", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::RevOfIteratorThatWasFiltered), text: "a `rev` of an iterator that was filtered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SelfParameter), text: "`self` parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SignalStatement), text: "`signal` statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SimparamNameThatIsNotTextLiteral), text: "a `simparam` name that is not a text literal", owner: RefusalOwner::Unswept },
@@ -675,9 +602,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::TypeName), text: "type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::TypeThatHasNoValueInIr), text: "a type that has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnaryExpression), text: "unary expression", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::UnderConditionThatBindsLocal), text: "{} under a condition that binds a local", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::UnderExitThatSetsFlag), text: "{} after a `break` or `continue` whose condition reads a `let` the loop assigns", owner: RefusalOwner::Task("T278") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::UnderIfLet), text: "{} under an `if let`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnitType), text: "unit type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UsedAsType), text: "{} used as a type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UsedAsValue), text: "{} used as a value", owner: RefusalOwner::Unswept },
@@ -686,8 +610,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::VariantOutsideItsEnum), text: "a variant outside its enum", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WhereThatIsNotBool), text: "a `where` that is not a `bool`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WhileLoop), text: "`while` loop", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::WithWidthThatIsNotIntegerLiteral), text: "`{}` with a width that is not an integer literal", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ZipOfIteratorThatWasFiltered), text: "a `zip` of an iterator that was filtered", owner: RefusalOwner::Unswept },
     ];
 
     /// The row of the form: its words and its owner.
@@ -699,104 +621,6 @@ impl ValueForm {
 impl From<ValueForm> for RefusedForm {
     fn from(form: ValueForm) -> RefusedForm {
         RefusedForm::Value(form)
-    }
-}
-
-/// The pattern forms the front end refuses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PatternForm {
-    /// array pattern
-    ArrayPattern,
-    /// {} as a pattern
-    AsPattern,
-    /// binding
-    BindingPattern,
-    /// a `let` with a pattern and no value
-    LetWithPatternAndNoValue,
-    /// literal pattern
-    LiteralPattern,
-    /// this name as a pattern
-    NameAsPattern,
-    /// or-pattern
-    OrPattern,
-    /// path pattern
-    PathPattern,
-    /// `@` pattern
-    Pattern,
-    /// a pattern naming something that is no struct or variant
-    PatternNamingSomethingThatIsNoStruct,
-    /// a pattern with fields over a value that is not a struct, a tuple or an enum
-    PatternWithFieldsOverValueThatIs,
-    /// range pattern
-    RangePattern,
-    /// rest pattern
-    RestPattern,
-    /// struct pattern
-    StructPattern,
-    /// this pattern
-    ThisPattern,
-    /// tuple pattern
-    TuplePattern,
-    /// tuple-struct pattern
-    TupleStructPattern,
-    /// wildcard pattern
-    WildcardPattern,
-}
-
-impl PatternForm {
-    /// Every form of the family, in declaration order.
-    pub const ALL: &[PatternForm] = &[
-        PatternForm::ArrayPattern,
-        PatternForm::AsPattern,
-        PatternForm::BindingPattern,
-        PatternForm::LetWithPatternAndNoValue,
-        PatternForm::LiteralPattern,
-        PatternForm::NameAsPattern,
-        PatternForm::OrPattern,
-        PatternForm::PathPattern,
-        PatternForm::Pattern,
-        PatternForm::PatternNamingSomethingThatIsNoStruct,
-        PatternForm::PatternWithFieldsOverValueThatIs,
-        PatternForm::RangePattern,
-        PatternForm::RestPattern,
-        PatternForm::StructPattern,
-        PatternForm::ThisPattern,
-        PatternForm::TuplePattern,
-        PatternForm::TupleStructPattern,
-        PatternForm::WildcardPattern,
-    ];
-
-    /// The rows of the family, one per form in declaration order.
-    const ROWS: &[RefusalRow] = &[
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::ArrayPattern), text: "array pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::AsPattern), text: "{} as a pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::BindingPattern), text: "binding", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::LetWithPatternAndNoValue), text: "a `let` with a pattern and no value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::LiteralPattern), text: "literal pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::NameAsPattern), text: "this name as a pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::OrPattern), text: "or-pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::PathPattern), text: "path pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::Pattern), text: "`@` pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::PatternNamingSomethingThatIsNoStruct), text: "a pattern naming something that is no struct or variant", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::PatternWithFieldsOverValueThatIs), text: "a pattern with fields over a value that is not a struct, a tuple or an enum", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::RangePattern), text: "range pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::RestPattern), text: "rest pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::StructPattern), text: "struct pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::ThisPattern), text: "this pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::TuplePattern), text: "tuple pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::TupleStructPattern), text: "tuple-struct pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::WildcardPattern), text: "wildcard pattern", owner: RefusalOwner::Unswept },
-    ];
-
-    /// The row of the form: its words and its owner.
-    pub fn row(self) -> &'static RefusalRow {
-        &Self::ROWS[self as usize]
-    }
-}
-
-impl From<PatternForm> for RefusedForm {
-    fn from(form: PatternForm) -> RefusedForm {
-        RefusedForm::Pattern(form)
     }
 }
 
@@ -815,20 +639,12 @@ pub enum AnalogForm {
     AssignmentToSomethingThatIsNoName,
     /// a `bound_step` inside a closure or an `Option` method
     BoundStepInsideClosureOrOptionMethod,
-    /// a contribution to a flow a primitive's input reads that binds a local
-    FlowSumContributionThatBindsLocal,
-    /// a function or a closure that holds `ac_stim`, `bound_step` or a function over a carrier used as a value
+    /// a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value
     SiteFunctionUsedAsValue,
-    /// a `bound_step` under a condition whose step binds a local
-    BoundStepUnderConditionWhoseStepBinds,
     /// a `break`, a `continue` or a nested `while` in a loop of {}
     BreakContinueOrNestedWhileInLoop,
     /// this call as an event
     CallAsEvent,
-    /// a closure or an `Option` binding inside a `ddt` state
-    ClosureOrOptionBindingInsideDdtState,
-    /// a closure or an `Option` binding inside a `noise` density
-    ClosureOrOptionBindingInsideNoiseDensity,
     /// commit `<-` outside a reaction body
     CommitOutsideReactionBody,
     /// a compound assignment through an operator of a type, in {}
@@ -865,18 +681,14 @@ pub enum AnalogForm {
     FunctionOfCalledWithWrongNumberOf,
     /// a generated node outside the generation that declares it, without an index
     GeneratedNodeOutsideGenerationThatDeclaresIt,
-    /// a guarded `ac_stim` whose input binds a local
-    GuardedAcStimWhoseInputBindsLocal,
-    /// a guarded `limit` whose input binds a local
-    GuardedLimitWhoseInputBindsLocal,
     /// an index of a value that is no array of nodes
     IndexOfValueThatIsNoArray,
     /// a `{}` inside an `Option` method
     InsideOptionMethod,
+    /// a `ddx` in a closure held as a value that reads a local of the code around it
+    DdxInClosureValueThatCapturesLocal,
     /// a `let` in the argument of an event
     LetInArgumentOfEvent,
-    /// a `let` in the discrete part of a guard
-    LetInDiscretePartOfGuard,
     /// a `let` in the guard of a head split per disjunct
     LetInGuardOfHeadSplitPer,
     /// a `let` of a pattern that is no name in {}
@@ -926,13 +738,9 @@ impl AnalogForm {
         AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant,
         AnalogForm::AssignmentToSomethingThatIsNoName,
         AnalogForm::BoundStepInsideClosureOrOptionMethod,
-        AnalogForm::FlowSumContributionThatBindsLocal,
         AnalogForm::SiteFunctionUsedAsValue,
-        AnalogForm::BoundStepUnderConditionWhoseStepBinds,
         AnalogForm::BreakContinueOrNestedWhileInLoop,
         AnalogForm::CallAsEvent,
-        AnalogForm::ClosureOrOptionBindingInsideDdtState,
-        AnalogForm::ClosureOrOptionBindingInsideNoiseDensity,
         AnalogForm::CommitOutsideReactionBody,
         AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn,
         AnalogForm::ContributionOutsideAnalogBlock,
@@ -951,12 +759,10 @@ impl AnalogForm {
         AnalogForm::FormOfEvent,
         AnalogForm::FunctionOfCalledWithWrongNumberOf,
         AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt,
-        AnalogForm::GuardedAcStimWhoseInputBindsLocal,
-        AnalogForm::GuardedLimitWhoseInputBindsLocal,
         AnalogForm::IndexOfValueThatIsNoArray,
         AnalogForm::InsideOptionMethod,
+        AnalogForm::DdxInClosureValueThatCapturesLocal,
         AnalogForm::LetInArgumentOfEvent,
-        AnalogForm::LetInDiscretePartOfGuard,
         AnalogForm::LetInGuardOfHeadSplitPer,
         AnalogForm::LetOfPatternThatIsNoName,
         AnalogForm::LevelCastToTypeThatHasNo,
@@ -986,13 +792,9 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant), text: "`analysis` of something other than a variant of `Analysis`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AssignmentToSomethingThatIsNoName), text: "an assignment to something that is no name of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowSumContributionThatBindsLocal), text: "the flow of a branch is read in the input of a primitive, and a contribution to it binds a local that input has nowhere to hold", owner: RefusalOwner::Gap("L108") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `ac_stim`, `bound_step` or a function over a carrier used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepUnderConditionWhoseStepBinds), text: "a `bound_step` under a condition whose step binds a local", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDdtState), text: "a closure or an `Option` binding inside a `ddt` state", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideNoiseDensity), text: "a closure or an `Option` binding inside a `noise` density", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CommitOutsideReactionBody), text: "commit `<-` outside a reaction body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn), text: "a compound assignment through an operator of a type, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionOutsideAnalogBlock), text: "contribution outside an `analog` block", owner: RefusalOwner::Unswept },
@@ -1011,12 +813,10 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FormOfEvent), text: "this form of an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FunctionOfCalledWithWrongNumberOf), text: "a function of §22.1 called with the wrong number of arguments", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt), text: "a generated node outside the generation that declares it, without an index", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::GuardedAcStimWhoseInputBindsLocal), text: "a guarded `ac_stim` whose input binds a local", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::GuardedLimitWhoseInputBindsLocal), text: "a guarded `limit` whose input binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::IndexOfValueThatIsNoArray), text: "an index of a value that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::InsideOptionMethod), text: "a `{}` inside an `Option` method", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxInClosureValueThatCapturesLocal), text: "a `ddx` in a closure held as a value that reads a local of the code around it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInArgumentOfEvent), text: "a `let` in the argument of an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInDiscretePartOfGuard), text: "a `let` in the discrete part of a guard", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInGuardOfHeadSplitPer), text: "a `let` in the guard of a head split per disjunct", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetOfPatternThatIsNoName), text: "a `let` of a pattern that is no name in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },
@@ -1211,10 +1011,6 @@ pub enum EventFunctionForm {
     FunctionThatReturnsEventWithEmptyBody,
     /// an `if let` in a function that returns an `Event`
     IfLetInFunctionThatReturnsEvent,
-    /// a `match` arm whose pattern binds a name, in a function that returns an `Event`
-    MatchArmWhosePatternBindsNameIn,
-    /// a `match` arm with a guard in a function that returns an `Event`
-    MatchArmWithGuardInFunctionThat,
     /// a method that returns an `Event` that no impl gives for this type
     MethodThatReturnsEventThatNoImpl,
     /// a statement that is no `let`, assignment, `if`, `match` or `for` before the event of a function that returns an `Event`
@@ -1233,8 +1029,6 @@ impl EventFunctionForm {
         EventFunctionForm::FunctionThatReturnsEventThatDoesNot,
         EventFunctionForm::FunctionThatReturnsEventWithEmptyBody,
         EventFunctionForm::IfLetInFunctionThatReturnsEvent,
-        EventFunctionForm::MatchArmWhosePatternBindsNameIn,
-        EventFunctionForm::MatchArmWithGuardInFunctionThat,
         EventFunctionForm::MethodThatReturnsEventThatNoImpl,
         EventFunctionForm::StatementThatIsNoLetAssignmentIf,
         EventFunctionForm::StatementThatIsNoLetOfNameBefore,
@@ -1248,8 +1042,6 @@ impl EventFunctionForm {
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::FunctionThatReturnsEventThatDoesNot), text: "a function that returns an `Event` that does not end in its event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::FunctionThatReturnsEventWithEmptyBody), text: "a function that returns an `Event` with an empty body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::IfLetInFunctionThatReturnsEvent), text: "an `if let` in a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::MatchArmWhosePatternBindsNameIn), text: "a `match` arm whose pattern binds a name, in a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::MatchArmWithGuardInFunctionThat), text: "a `match` arm with a guard in a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::MethodThatReturnsEventThatNoImpl), text: "a method that returns an `Event` that no impl gives for this type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::StatementThatIsNoLetAssignmentIf), text: "a statement that is no `let`, assignment, `if`, `match` or `for` before the event of a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::StatementThatIsNoLetOfNameBefore), text: "a statement that is no `let` of a name before the event of a function that returns an `Event`", owner: RefusalOwner::Unswept },

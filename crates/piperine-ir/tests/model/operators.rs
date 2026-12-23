@@ -21,9 +21,10 @@ impl RoundTrip {
 use devices::Devices;
 
 use crate::machine::{Machine, Point};
+use crate::tangents::Bench;
 use piperine_ir::{
-    BodySpec, Branch, BranchKind, ConvolutionSite, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, BodyId, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
+    BodySpec, Branch, BranchKind, ConvolutionSite, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, IrReal, Statement, DependencyTarget, Terminal, ValueType,
+    BodyNode, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
 };
 
 #[test]
@@ -256,46 +257,15 @@ fn a_trace_out_of_range_in_a_function_or_mistyped_is_broken() {
 struct Calculus;
 
 impl Calculus {
-    /// The design with `expression` as the value of a contribution, so `ir.check()` reads it, plus the
-    /// evaluator's reading of `expression` at `point`.
-    fn value_of(b: IrBuilder, expression: ExpressionId, point: Point) -> f64 {
-        let ir = Calculus::finished(b, expression);
-        Machine::new(&ir, point).value(expression).real()
-    }
-
-    /// Finishes `b` with one body whose `analog` block contributes `expression`.
-    fn finished(mut b: IrBuilder, expression: ExpressionId) -> Ir {
-        let el = Devices::electrical(&mut b);
-        let origin = Operators::at();
-        let k = BodyParam { name: "k".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.5))), check: None, check_label: None, structural: false, origin: origin.clone() };
-        let contribute = Operators::contribute(&mut b, expression);
-        let node = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: origin.clone() };
-        let body = b.body(BodySpec {
-            name: "Calculus".into(),
-            origin: origin.clone(),
-            params: vec![k],
-            nodes: vec![node("a"), node("b")],
-            branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
-            limits: vec![],
-            stimuli: vec![],
-            locals: vec![],
-            analog: Some(vec![contribute]),
-            children: vec![],
-        });
-        let params = vec![TypeConstant::Real(IrReal::new(1.5))];
-        let top = b.instance(InstanceSpec { path: "Calculus".into(), name: "Calculus".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params, origin });
-        b.finish(top)
-    }
-
     /// `∂(build)/∂v(a, gnd)` evaluated at `point`: the derivative, and `ir.check()` of the design
     /// that contains it.
     fn derivative_at(variable: Variable, point: Point, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
         let mut b = IrBuilder::new();
         let expression = build(&mut b);
-        let derivative = Differentiation::new(&mut b, BodyId(0), variable).of(expression).expect("differentiable");
-        let ir = Calculus::finished(b, derivative);
-        assert_eq!(ir.check(), vec![], "{ir}");
-        Machine::new(&ir, point).value(derivative).real()
+        let (derivative, locals) = Bench::resolved(&mut b, expression, variable).expect("differentiable");
+        let count = locals.len();
+        let ir = Bench::finished_in(b, derivative, locals, vec![]);
+        Machine::new(&ir, point).value_in_block(derivative, count).real()
     }
 
     /// The potential variable of the probe `v(a, gnd)`.
@@ -452,7 +422,7 @@ fn results_of_other_instances_are_held_constant() {
     ] {
         let mut b = IrBuilder::new();
         let read = b.expression(make, ValueType::F64, Operators::at());
-        let derivative = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(read).expect("differentiable");
+        let derivative = Bench::resolved(&mut b, read, Calculus::with_respect_to_a()).expect("differentiable").0;
         assert!(matches!(b.expression_kind(derivative), Some(Expression::Real(r)) if r.get() == 0.0), "{row}");
     }
 }
@@ -487,13 +457,13 @@ fn a_call_a_block_with_lets_and_a_second_derivative_differentiate() {
     });
     Calculus::agree("h(x)", block, 4.0 * 0.7f64.powi(3));
     // a second derivative needs no rule of its own: d²(x³)/dx² = 6x
-    let mut b = IrBuilder::new();
-    let (p, q, r) = (Calculus::variable(&mut b), Calculus::variable(&mut b), Calculus::variable(&mut b));
-    let square = Calculus::binary(&mut b, Op2::Mul, p, q);
-    let cube = Calculus::binary(&mut b, Op2::Mul, square, r);
-    let first = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(cube).expect("first");
-    let second = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(first).expect("second");
-    Calculus::agree("x^3''", Calculus::value_of(b, second, Calculus::at(0.7)), 6.0 * 0.7);
+    let curvature = Calculus::derivative_at(Calculus::with_respect_to_a(), Calculus::at(0.7), |b| {
+        let (p, q, r) = (Calculus::variable(b), Calculus::variable(b), Calculus::variable(b));
+        let square = Calculus::binary(b, Op2::Mul, p, q);
+        let value = Calculus::binary(b, Op2::Mul, square, r);
+        b.expression(Expression::Ddx { value, variable: Calculus::with_respect_to_a() }, ValueType::F64, Operators::at())
+    });
+    Calculus::agree("x^3''", curvature, 6.0 * 0.7);
 }
 
 #[test]
@@ -501,7 +471,7 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     let refused = |build: &dyn Fn(&mut IrBuilder) -> ExpressionId| -> NotDifferentiable {
         let mut b = IrBuilder::new();
         let expression = build(&mut b);
-        Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(expression).expect_err("refused")
+        Bench::resolved(&mut b, expression, Calculus::with_respect_to_a()).expect_err("refused")
     };
     // a call through a `fn` pointer, a value that is neither a named function nor a closure written in the block, whose
     // argument moves with the leaf
@@ -529,14 +499,14 @@ fn a_closure_has_the_tangent_of_what_it_captured_a_function_of_its_own_type() {
     let function_type = ValueType::Fn(Vec::new(), Box::new(ValueType::F64));
     let body = Calculus::variable(&mut b);
     let closure = b.expression(Expression::Closure { params: vec![], body }, function_type.clone(), Operators::at());
-    let tangent = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(closure).expect("a closure differentiates");
+    let tangent = Bench::resolved(&mut b, closure, Calculus::with_respect_to_a()).expect("a closure differentiates").0;
     assert_eq!(b.expression_type(tangent), Some(&function_type));
     let Some(Expression::Closure { params, body }) = b.expression_kind(tangent).cloned() else { panic!("the tangent is not a closure: {:?}", b.expression_kind(tangent)) };
     assert!(params.is_empty());
     assert!(matches!(b.expression_kind(body), Some(Expression::Real(r)) if r.get() == 1.0), "{:?}", b.expression_kind(body));
     let fixed = Calculus::gain(&mut b);
     let still = b.expression(Expression::Closure { params: vec![], body: fixed }, function_type.clone(), Operators::at());
-    let zero = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(still).expect("a closure of a constant");
+    let zero = Bench::resolved(&mut b, still, Calculus::with_respect_to_a()).expect("a closure of a constant").0;
     let Some(Expression::Closure { body, .. }) = b.expression_kind(zero).cloned() else { panic!("the zero tangent is not a closure: {:?}", b.expression_kind(zero)) };
     assert!(matches!(b.expression_kind(body), Some(Expression::Real(r)) if r.get() == 0.0), "{:?}", b.expression_kind(body));
 }
@@ -553,7 +523,7 @@ fn the_derivative_of_a_table_is_its_slope_then_each_next_derivative() {
     let mut current = value;
     let mut orders = Vec::new();
     for _ in 0..3 {
-        current = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(current).expect("a table differentiates");
+        current = Bench::resolved(&mut b, current, Calculus::with_respect_to_a()).expect("a table differentiates").0;
         orders.push(match b.expression_kind(current) {
             Some(Expression::TableSlope { .. }) => 1,
             Some(Expression::TableDerivative { order, .. }) => *order,
@@ -564,7 +534,7 @@ fn the_derivative_of_a_table_is_its_slope_then_each_next_derivative() {
     // the abscissa that does not move with the variable has the derivative 0
     let fixed = Calculus::gain(&mut b);
     let still = b.expression(Expression::Table { abscissa: fixed, table, control }, ValueType::F64, Operators::at());
-    let zero = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(still).expect("a fixed table");
+    let zero = Bench::resolved(&mut b, still, Calculus::with_respect_to_a()).expect("a fixed table").0;
     assert!(matches!(b.expression_kind(zero), Some(Expression::Real(r)) if r.get() == 0.0));
 }
 

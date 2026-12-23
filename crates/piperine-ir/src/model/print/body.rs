@@ -171,11 +171,16 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
+    /// The scope of the code of a site whose table is `own`: the block's, when the site has none.
+    fn site_scope<'s>(scope: PrintScope<'s>, own: &'s [crate::model::Local]) -> PrintScope<'s> {
+        if own.is_empty() { scope } else { PrintScope { locals: own, ..scope } }
+    }
+
     /// The sites of the core operators the code refers to by index: `delay`, `last_accepted` and `convolution`.
     fn operator_sites(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         for (i, site) in body.delays.iter().enumerate() {
-            // the input, the time and the maximum read the site's own locals
-            let own = PrintScope { locals: &site.locals, ..scope };
+            // the input, the time and the maximum read the site's own locals, or the block's
+            let own = Self::site_scope(scope, &site.locals);
             let maximum = site.maximum.map_or(String::new(), |m| format!(", {}", self.render(own, PrintPiece::Expression(m))));
             let order = match site.interpolation {
                 HistoryInterpolation::Linear => String::new(),
@@ -192,8 +197,8 @@ impl<'a> IrPrinter<'a> {
             self.line(1, &text);
         }
         for (i, site) in body.convolutions.iter().enumerate() {
-            // the input, the steady gain and the closures read the site's own locals
-            let closures = PrintScope { locals: &site.locals, ..scope };
+            // the input, the steady gain and the closures read the site's own locals, or the block's
+            let closures = Self::site_scope(scope, &site.locals);
             let roots = [(Some(site.input), closures), (Some(site.second_integral), closures), (Some(site.steady), closures), (Some(site.response), closures), (site.relative_tolerance, scope), (site.absolute_tolerance, scope)];
             let parts: Vec<String> = roots.iter().map(|(root, at)| root.map_or_else(|| "_".to_string(), |id| self.render(*at, PrintPiece::Expression(id)))).collect();
             let mut text = format!("convolution{i}({}) {:?}", parts.join(", "), site.name);
@@ -344,11 +349,18 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// The `analog` block and the reactions.
+    /// The `analog` block, the statements run for the observables and the reactions.
     fn behavior(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         if let Some(analog) = &body.analog {
             self.line(1, "analog");
             for &statement in analog {
+                let text = self.render(scope, PrintPiece::Statement(statement));
+                self.line(2, &text);
+            }
+        }
+        if !body.observation.is_empty() {
+            self.line(1, "observation");
+            for &statement in &body.observation {
                 let text = self.render(scope, PrintPiece::Statement(statement));
                 self.line(2, &text);
             }

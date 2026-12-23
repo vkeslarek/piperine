@@ -5,6 +5,8 @@ mod anonymous_heads;
 pub(super) mod body;
 mod deferred_where;
 mod bundles;
+pub(super) mod bundle_references;
+pub(super) mod callables;
 mod children;
 pub(super) mod choices;
 mod frame_params;

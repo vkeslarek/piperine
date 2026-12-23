@@ -108,7 +108,8 @@ impl HostSourceExpressions<'_> {
         let time = self.emit(Expression::Environment(ValueEnvironment::Time));
         let (t0, t1) = (self.param(HostSourceParam::Time0), self.param(HostSourceParam::Time1));
         let elapsed = self.binary(BinaryOp::Sub, time, t0);
-        let length = self.binary(BinaryOp::Sub, t1, t0);
+        let start = self.param(HostSourceParam::Time0);
+        let length = self.binary(BinaryOp::Sub, t1, start);
         let ratio = self.binary(BinaryOp::Div, elapsed, length);
         let (low, high) = (self.emit(Expression::Real(IrReal::new(0.0))), self.emit(Expression::Real(IrReal::new(1.0))));
         self.emit(Expression::Method { method: ValueMethod::Clamp, receiver: ratio, arguments: vec![low, high] })
@@ -118,7 +119,8 @@ impl HostSourceExpressions<'_> {
     fn potential(&mut self) -> ExpressionId {
         let (v0, v1) = (self.param(HostSourceParam::Potential0), self.param(HostSourceParam::Potential1));
         let fraction = self.fraction();
-        let rise = self.binary(BinaryOp::Sub, v1, v0);
+        let start = self.param(HostSourceParam::Potential0);
+        let rise = self.binary(BinaryOp::Sub, v1, start);
         let travelled = self.binary(BinaryOp::Mul, rise, fraction);
         let segment = self.binary(BinaryOp::Add, v0, travelled);
         let (magnitude, phase) = (self.param(HostSourceParam::Magnitude), self.param(HostSourceParam::Phase));

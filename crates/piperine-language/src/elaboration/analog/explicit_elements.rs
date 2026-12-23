@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use piperine_ir::{ExpressionId as LoweredExpr, IrOrigin, TypeConstant};
+use piperine_ir::{IrOrigin, TypeConstant};
 
 use super::AnalogLowering;
 use super::core_sites::CoreSite;
@@ -23,8 +23,6 @@ use super::loop_passes::LoopPass;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carrier_arrays::ArrayShape;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
-use crate::elaboration::value::bound_lets::HeldSource;
-use crate::elaboration::value::environment::HeldNames;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, LanguageItem, NatureKind, ProbeRole};
 use crate::types::CheckedType;
 
@@ -37,10 +35,6 @@ pub(in crate::elaboration) struct ExplicitElement {
     subscripts: String,
     /// The iteration of the loops around the contribution that defines it.
     pub(super) pass: LoopPass,
-    /// How often the module reads it: a read in a loop once for each iteration, one evaluated more than once twice.
-    pub(in crate::elaboration) reads: u32,
-    /// Whether its value reads another element that is an explicit node.
-    pub(in crate::elaboration) reads_elements: bool,
     /// The calls of its value that have a site for themselves: another element the same contribution defines has its own.
     site_calls: Vec<BodyExpressionId>,
 }
@@ -69,8 +63,6 @@ struct ElementRead {
     pass: LoopPass,
     /// Whether it is evaluated apart from the block it is written in: in the argument of a placement.
     apart: bool,
-    /// How often it is evaluated: 2 in a loop that stays one or a closure.
-    weight: u32,
 }
 
 /// A candidate left: its contribution and the iteration that makes it.
@@ -165,9 +157,8 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
                     match named {
                         NodeUse::Target(target) if elements.end - elements.start == 1 => defined.entry(elements.start).or_default().push((*target, pass)),
                         NodeUse::Read | NodeUse::Passed { .. } if passed || matches!(named, NodeUse::Read) => {
-                            let weight = if self.elaboration.is_evaluated_again(*path) { 2 } else { 1 };
                             for element in elements {
-                                reads.entry(element).or_default().push(ElementRead { path: *path, pass: pass.clone(), apart: passed || uses.placed.contains(path), weight });
+                                reads.entry(element).or_default().push(ElementRead { path: *path, pass: pass.clone(), apart: passed || uses.placed.contains(path) });
                             }
                         }
                         _ => nodes.extend(elements),
@@ -251,14 +242,10 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         let (declaration, index) = name;
         let shape = self.shapes.get(&declaration)?.as_ref()?;
         let Definition { target, value, .. } = definition.written;
-        let read = self.reads.get(&name).map(Vec::as_slice).unwrap_or_default();
-        let reads: u32 = read.iter().map(|read| read.weight).sum();
+        let holding = if in_block { Holding::Block } else { Holding::Body };
         let inside = self.elaboration.expressions_in(value);
-        let assigned = || inside.iter().filter_map(|expression| self.elaboration.declaration_of_path(*expression)).any(|named| self.elaboration.state.types.is_assigned(named));
-        let holding = if in_block { Holding::Block { local: reads >= 2 || assigned() } } else { Holding::Body };
-        let site_calls = inside.iter().copied().filter(|expression| CoreSite::of(self.elaboration.state.types.core_item(*expression)).is_some_and(CoreSite::is_per_iteration)).collect();
-        let reads_elements = definition.named.iter().any(|named| self.definitions.contains_key(named));
-        let element = ExplicitElement { index, subscripts: shape.subscripts(index), pass: definition.pass.clone(), reads, reads_elements, site_calls };
+        let site_calls = inside.into_iter().filter(|expression| CoreSite::of(self.elaboration.state.types.core_item(*expression)).is_some()).collect();
+        let element = ExplicitElement { index, subscripts: shape.subscripts(index), pass: definition.pass.clone(), site_calls };
         Some(ExplicitSignal { declaration, target, value, holding, element: Some(Rc::new(element)) })
     }
 
@@ -499,21 +486,6 @@ impl Elaboration<'_, '_> {
         (at, indexes)
     }
 
-    /// Whether one iteration of the loops over a range around `expression` evaluates it more than once: it stands in another loop or in
-    /// a closure.
-    fn is_evaluated_again(&self, expression: BodyExpressionId) -> bool {
-        let design = self.state.design;
-        let mut at = expression;
-        while let Some(around) = design.parent_expression(at) {
-            match &design.expression_node(around).kind {
-                BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Closure { .. } => return true,
-                BodyExpressionKind::For { iter, .. } if *iter != at && self.for_range(around).is_none() => return true,
-                _ => at = around,
-            }
-        }
-        false
-    }
-
     /// The contributions of the `analog` blocks of `module` that every iteration of the loops around them makes, by their left side: at
     /// the top level of the block, or in a `for` over a range there that nothing leaves early.
     fn contributions_of_each_iteration(&self, module: DeclarationId) -> BTreeMap<BodyExpressionId, Definition> {
@@ -640,21 +612,6 @@ impl AnalogLowering<'_, '_, '_> {
         design.declaration_data(module).children.iter().copied().filter(is_candidate).collect()
     }
 
-    /// The right side of each contribution of `module` to an element of an array of signal-flow signals, with the array: what a read of
-    /// an element that is an explicit node reads.
-    pub(super) fn contributed_elements(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
-        let arrays = self.signal_flow_arrays(module);
-        if arrays.is_empty() {
-            return Vec::new();
-        }
-        let contributions = self.contributions_of_each_iteration(module).into_values();
-        let array_of = |definition: &Definition| {
-            let node = self.call_arguments(definition.target).first().copied()?;
-            self.declaration_of_path(self.array_path(node).0).filter(|array| arrays.contains(array))
-        };
-        contributions.filter_map(|definition| Some((array_of(&definition)?, definition.value))).collect()
-    }
-
     /// What `lower` gives where the loop variables are those of the iteration that contributes the element `node` is, and the calls of
     /// its value read the sites they made for it: an element read outside its iteration is still its own expression. `lower` as it is
     /// for a signal that is one node.
@@ -677,24 +634,5 @@ impl AnalogLowering<'_, '_, '_> {
             let made = self.state.structure.frames[node.frame].sites_of(&element.site_calls);
             self.state.digital.structure.explicit_nodes.sites.insert(node.key, made);
         }
-    }
-
-    /// Keeps what the names of the block stand for where the element `node` is contributed, for the code that stands alone and reads it
-    /// (`read_element_source`).
-    pub(super) fn hold_names(&mut self, scope: &mut ElaboratorScope, node: &ExplicitNode) {
-        let names = Rc::new(HeldNames::of(scope));
-        scope.values.element_names.insert(node.key, names);
-    }
-
-    /// The value of the element `node`, held in its block, in a scope that stands alone: its expression among the names of its
-    /// contribution, bound once by a root that binds the `let`s it reads.
-    pub(super) fn read_element_source(&mut self, scope: &mut ElaboratorScope, node: &ExplicitNode, origin: IrOrigin) -> Option<LoweredExpr> {
-        let names = scope.values.element_names.get(&node.key)?.clone();
-        let value = node.signal.value;
-        let source = HeldSource { binding: node.key, source: value, environment: Some(names.environment.clone()) };
-        let shares = scope.values.named.shares_elements();
-        self.values().read_held_source(scope, source, shares, origin, |values, scope| {
-            values.analog().within_element(scope, node, |analog, scope| names.during(scope, |scope| analog.values().lower_expression(scope, value)))
-        })
     }
 }

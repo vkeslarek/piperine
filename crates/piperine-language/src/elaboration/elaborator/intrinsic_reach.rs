@@ -23,6 +23,27 @@ pub(in crate::elaboration) struct IntrinsicReach {
 }
 
 impl IntrinsicReach {
+    /// Notes the call of `item`, when it is one of them.
+    pub(in crate::elaboration) fn note(&mut self, item: Option<LanguageItem>) {
+        match item {
+            Some(LanguageItem::Ddx) => self.differentiates = true,
+            Some(LanguageItem::AcStim) => self.holds_stimulus = true,
+            Some(LanguageItem::BoundStep) => self.bounds = true,
+            Some(LanguageItem::Limit) => self.limits = true,
+            Some(item) if item.reads_a_carrier_history() => self.reads_history = true,
+            _ => {}
+        }
+    }
+
+    /// Adds what `other` reaches.
+    pub(in crate::elaboration) fn join(&mut self, other: IntrinsicReach) {
+        self.differentiates |= other.differentiates;
+        self.holds_stimulus |= other.holds_stimulus;
+        self.bounds |= other.bounds;
+        self.limits |= other.limits;
+        self.reads_history |= other.reads_history;
+    }
+
     /// Whether any of them is reached.
     pub(in crate::elaboration) fn any(self) -> bool {
         self.differentiates || self.holds_site()
@@ -64,9 +85,14 @@ impl Elaboration<'_, '_> {
     pub(in crate::elaboration) fn expression_reach(&self, expression: BodyExpressionId) -> IntrinsicReach {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
+        self.code_reach(&inside)
+    }
+
+    /// The intrinsics the expressions `expressions` reach.
+    pub(in crate::elaboration) fn code_reach(&self, expressions: &[BodyExpressionId]) -> IntrinsicReach {
         let mut reach = IntrinsicReach::default();
         let mut called = Vec::new();
-        self.note_reach(&inside, &mut reach, &mut called);
+        self.note_reach(expressions, &mut reach, &mut called);
         for function in called {
             let further = self.function_reach(function);
             reach.differentiates |= further.differentiates;
@@ -81,14 +107,7 @@ impl Elaboration<'_, '_> {
     /// Notes in `reach` the intrinsics `expressions` call, and pushes on `called` the functions they call or name.
     fn note_reach(&self, expressions: &[BodyExpressionId], reach: &mut IntrinsicReach, called: &mut Vec<DeclarationId>) {
         for expression in expressions {
-            match self.state.types.core_item(*expression) {
-                Some(LanguageItem::Ddx) => reach.differentiates = true,
-                Some(LanguageItem::AcStim) => reach.holds_stimulus = true,
-                Some(LanguageItem::BoundStep) => reach.bounds = true,
-                Some(LanguageItem::Limit) => reach.limits = true,
-                Some(item) if item.reads_a_carrier_history() => reach.reads_history = true,
-                _ => {}
-            }
+            reach.note(self.state.types.core_item(*expression));
             if let Some(Callee::Function(function) | Callee::Method(function)) = self.state.types.callee(*expression) {
                 called.push(function);
             }

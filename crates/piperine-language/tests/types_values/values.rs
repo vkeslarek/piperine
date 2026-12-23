@@ -749,3 +749,35 @@ fn elab07_ac4_written_expression_type_range_full_t_expected_type() {
     let found = CheckedSource::standard_findings(alone);
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["P0001"], "{found:?}");
 }
+
+#[test]
+fn an_array_length_wraps_at_its_operand_type() {
+    // §1 rule 6, §1.5.18 to §1.5.21: integer operators wrap, so `255u8 + 1u8` is 0 and so is the length
+    let (_, found) = CheckedSource::body_diagnostics("", "let a: [f64; 255u8 + 1u8] = [0.0; 256];");
+    assert_eq!(CheckedSource::codes(&found), ["E0180"]);
+}
+
+#[test]
+fn an_array_holds_at_most_two_to_the_thirty_second_elements() {
+    // Appendix C.2.1: 2^32 elements are the limit of every array type and repeat literal, `E0104` past it. The lengths are only
+    // checked here: no value of these arrays is made
+    CheckedSource::assert_clean(&CheckedSource::source("fn first(a: [f64; 4294967296]) -> f64 { a[0] }\nfn made() -> f64 { let a = [0.0; 4294967296]; a[0] }", ""));
+    for (length, count) in [("4294967297", "4294967297"), ("0usize - 1usize", "18446744073709551615")] {
+        for item in [format!("fn first(a: [f64; {length}]) -> f64 {{ 1.0 }}"), format!("fn made() -> f64 {{ let a = [0.0; {length}]; 1.0 }}")] {
+            CheckedSource::assert_refused(&CheckedSource::source(&item, ""), "E0104", &format!("an array of {count} elements"));
+        }
+    }
+}
+
+/// A model writes `Range<T>` and `Iterator<T>` on a `let`, a parameter, a result and a struct field (H.9).
+#[test]
+fn elab06_ac2_range_t_iterator_t_written_type_model() {
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn count_of(i: Iterator<u32>) -> usize { i.count() }\n\
+                 fn span() -> Range<u8> { 0u8..4u8 }\nstruct Span { r: Range<u8> }";
+    let body = "let r: Range<u8> = 0u8..4u8; let i: Iterator<u32> = (0u32..4u32).map(|x| x + 1); let a = total(0u32..4u32); \
+                let b = count_of((0u32..4u32).map(|x| x)); let c = span(); let d = Span { r: 0u8..4u8 }.r;";
+    let found = CheckedSource::standard_local_types(items, body, &["r", "i", "a", "b", "c", "d"]);
+    let bytes = CheckedType::Range { element: Box::new(CheckedType::UnsignedInteger(8)), iterable: true };
+    let words = CheckedType::Iterator { element: Box::new(CheckedType::UnsignedInteger(32)), reversible: false };
+    assert_eq!(found, [bytes.clone(), words, CheckedType::UnsignedInteger(32), CheckedType::UnsignedInteger(64), bytes.clone(), bytes]);
+}

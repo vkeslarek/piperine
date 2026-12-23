@@ -24,6 +24,7 @@ use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carriers::CallSites;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
 use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
+use crate::elaboration::structure::reach::block_dependencies::BlockDependencies;
 use crate::msl::Span;
 use crate::pom::{BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, Design, DeclarationKind, LanguageItem, NatureKind, PomResolution, ProbeRole};
 use crate::types::{Callee, CheckedType};
@@ -34,10 +35,7 @@ pub(in crate::elaboration) enum Holding {
     /// The expression reads no `let` of the block: the node reads as a module-body `let` of its name does.
     Body,
     /// The expression reads a `let` of its `analog` block: the node reads as a `let` of the block, bound where it is contributed.
-    Block {
-        /// Whether a local holds the value; without one the single read is the expression itself.
-        local: bool,
-    },
+    Block,
 }
 
 /// A signal of a module, or an element of an array of them, that is an explicit node.
@@ -76,8 +74,6 @@ pub(in crate::elaboration) struct ExplicitNodes {
     keys: BTreeMap<DeclarationId, usize>,
     /// The nodes the contribution to each target defines, by frame: one, or one for each iteration of the loops around it.
     definitions: BTreeMap<(usize, BodyExpressionId), Vec<usize>>,
-    /// The targets of the contributions that define a node.
-    targets: BTreeSet<BodyExpressionId>,
     /// The terminal of each element of an array of signals, by frame, array and index in flat order.
     elements: BTreeMap<(usize, DeclarationId, u64), Terminal>,
     /// The sites the calls in the value of each element made (`explicit_elements.rs`).
@@ -102,7 +98,6 @@ impl ExplicitNodes {
         };
         self.keys.entry(key).or_insert(index);
         self.definitions.entry((frame, signal.target)).or_default().push(index);
-        self.targets.insert(signal.target);
         self.nodes.push(ExplicitNode { signal, frame, key });
         terminal
     }
@@ -131,34 +126,14 @@ impl ExplicitNodes {
         defined.iter().map(|index| &self.nodes[*index]).find(|node| node.signal.element.as_ref().is_none_or(|element| element.pass.holds_in(unrolled)))
     }
 
-    /// Whether the contribution to `target` defines a node.
-    pub(in crate::elaboration) fn defines(&self, target: BodyExpressionId) -> bool {
-        self.targets.contains(&target)
-    }
-
     /// The first node of the key `key`.
     pub(super) fn keyed(&self, key: DeclarationId) -> Option<&ExplicitNode> {
         self.keys.get(&key).map(|index| &self.nodes[*index])
     }
 
-    /// The value of the explicit node of the key `key` when it reads as a module-body `let` does.
-    pub(in crate::elaboration) fn body_value(&self, key: DeclarationId) -> Option<BodyExpressionId> {
-        self.keyed(key).filter(|node| node.signal.holding == Holding::Body).map(|node| node.signal.value)
-    }
-
-    /// The explicit nodes of the body's own module that read as module-body `let`s do.
-    pub(in crate::elaboration) fn of_the_body(&self) -> impl Iterator<Item = &ExplicitNode> {
-        self.of_frame(0)
-    }
-
     /// The explicit nodes of the frame `frame` that read as module-body `let`s do.
     pub(in crate::elaboration) fn of_frame(&self, frame: usize) -> impl Iterator<Item = &ExplicitNode> {
         self.nodes.iter().filter(move |node| node.frame == frame && node.signal.holding == Holding::Body)
-    }
-
-    /// The values of the nodes of the body's own module that read as module-body `let`s do.
-    pub(in crate::elaboration) fn body_values(&self) -> Vec<BodyExpressionId> {
-        self.of_the_body().map(|node| node.signal.value).collect()
     }
 }
 
@@ -200,8 +175,6 @@ pub(super) enum NodeUse {
 pub(super) struct NodeUses {
     /// The uses of each port and signal, each with the expression that names it.
     pub(super) uses: BTreeMap<DeclarationId, Vec<(BodyExpressionId, NodeUse)>>,
-    /// The expressions evaluated more than once for one evaluation of what holds them: those in a loop or a closure.
-    repeated: BTreeSet<BodyExpressionId>,
     /// The expressions in the arguments of a hoisted placement, which are read where the placed module reads its input.
     pub(super) placed: BTreeSet<BodyExpressionId>,
 }
@@ -245,6 +218,8 @@ pub(super) struct ExplicitSearch<'s, 'd, 't> {
     module: DeclarationId,
     /// Its `analog` blocks.
     pub(super) blocks: Vec<DeclarationId>,
+    /// The def-use table of each of them, made for a search (`ExplicitSearch::run`).
+    tables: BTreeMap<DeclarationId, Rc<BlockDependencies>>,
     /// Where it names each node.
     uses: NodeUses,
     /// The candidates left, each with its contribution.
@@ -260,12 +235,18 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             DeclarationKind::Module(data) => data.behaviors.iter().copied().filter(is_analog).collect(),
             _ => Vec::new(),
         };
-        ExplicitSearch { elaboration, module, blocks, uses, definitions: BTreeMap::new() }
+        ExplicitSearch { elaboration, module, blocks, tables: BTreeMap::new(), uses, definitions: BTreeMap::new() }
     }
 
     /// The explicit nodes of `module` among its signals `candidates`, in declaration order.
     fn run(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, candidates: &[DeclarationId], reached: &ReachedItems) -> Vec<ExplicitSignal> {
         let mut search = ExplicitSearch::over(elaboration, module, NodeUses::of(elaboration, module));
+        let design = elaboration.state.design;
+        for block in &search.blocks {
+            if let DeclarationKind::Behavior(behavior) = &design.declaration_data(*block).kind {
+                search.tables.insert(*block, Rc::new(BlockDependencies::of(design, &behavior.body)));
+            }
+        }
         for candidate in candidates {
             if let Some(definition) = search.definition_of(*candidate) {
                 search.definitions.insert(*candidate, definition);
@@ -369,9 +350,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// The expressions of the `analog` block `block` that compute its `let`s `bound`.
     fn sliced(&self, block: DeclarationId, bound: &BTreeSet<DeclarationId>) -> Vec<BodyExpressionId> {
-        let design = self.elaboration.state.design;
-        let DeclarationKind::Behavior(behavior) = &design.declaration_data(block).kind else { return Vec::new() };
-        AnalogSlice::of(design, &behavior.body, bound).kept_expressions().to_vec()
+        let Some(table) = self.tables.get(&block) else { return Vec::new() };
+        AnalogSlice::of(Rc::clone(table), bound).kept_expressions().to_vec()
     }
 
     /// Everything the solve reads to evaluate `values`: through the `let`s they name, and through the value of each candidate.
@@ -488,7 +468,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             let Some(unreachable) = in_block.iter().copied().find(|signal| !self.reads_follow_the_binding(*signal)) else {
                 return candidates.iter().filter_map(|signal| {
                     let definition = self.definitions.get(signal)?;
-                    let holding = if in_block.contains(signal) { Holding::Block { local: self.needs_a_local(*signal, definition.value) } } else { Holding::Body };
+                    let holding = if in_block.contains(signal) { Holding::Block } else { Holding::Body };
                     Some(ExplicitSignal { declaration: *signal, target: definition.target, value: definition.value, holding, element: None })
                 }).collect();
             };
@@ -540,20 +520,12 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             NodeUse::Passed { .. } | NodeUse::Node => false,
         })
     }
-
-    /// Whether the value of `signal`, bound in its block, needs a local: it is read twice or more, or reads a `let` the block
-    /// assigns, which may hold another value where the node is read.
-    fn needs_a_local(&self, signal: DeclarationId, value: BodyExpressionId) -> bool {
-        let reads = self.uses.uses.get(&signal).into_iter().flatten().filter(|(_, named)| matches!(named, NodeUse::Read));
-        let count: usize = reads.map(|(expression, _)| if self.uses.repeated.contains(expression) { 2 } else { 1 }).sum();
-        count >= 2 || self.inside(value).into_iter().filter_map(|expression| self.elaboration.declaration_of_path(expression)).any(|name| self.elaboration.state.types.is_assigned(name))
-    }
 }
 
 impl NodeUses {
     /// No use.
     pub(super) fn none() -> NodeUses {
-        NodeUses { uses: BTreeMap::new(), repeated: BTreeSet::new(), placed: BTreeSet::new() }
+        NodeUses { uses: BTreeMap::new(), placed: BTreeSet::new() }
     }
 
     /// Every place where `module` names a node; an element of an array is named by the whole expression `q[j][k]`, and its use is the
@@ -571,11 +543,6 @@ impl NodeUses {
         let mut found = NodeUses::none();
         for expression in &expressions {
             let kind = &design.expression_node(*expression).kind;
-            if matches!(kind, BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Closure { .. }) {
-                let mut inside = Vec::new();
-                walk.descendants_depth_first(*expression, &mut inside);
-                found.repeated.extend(inside);
-            }
             let BodyExpressionKind::Call { callee, arguments, .. } = kind else { continue };
             if let Some(role) = elaboration.quantity_role(*callee) {
                 let named = match role {
@@ -775,35 +742,21 @@ impl AnalogLowering<'_, '_, '_> {
     /// The contribution to `target` when it defines an explicit node: nothing for the solver. A node held in its block is bound
     /// here, as a `let` is; any other is read where its readers stand. `None` for a contribution to a branch, `Some(false)` after
     /// a diagnostic.
-    pub(super) fn lower_explicit_definition(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, target: BodyExpressionId, span: Span) -> Option<bool> {
+    pub(super) fn lower_explicit_definition(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, target: BodyExpressionId) -> Option<bool> {
         let node = self.state.digital.structure.explicit_nodes.defined_by(scope.values.frame, target, &scope.values.unrolled)?.clone();
-        let Holding::Block { local } = node.signal.holding else { return Some(true) };
-        let (key, value) = (node.key, node.signal.value);
-        match &node.signal.element {
-            Some(_) => self.hold_names(scope, &node),
-            None => self.values().bind_source(scope, key, value),
+        if node.signal.holding == Holding::Body {
+            return Some(true);
         }
-        // the local is numbered before those the value binds, as that of a `let` is
-        let held = local.then(|| {
-            let name = self.name_of_value(key);
-            scope.values.locals.push(Local { name, value_type: ValueType::F64, mutable: false });
-            scope.values.locals.len() as u32 - 1
-        });
-        let Some(lowered) = self.values().lower_expression(scope, value) else { return Some(false) };
+        // the local is numbered, and stands for the node, before its value is lowered: a value that reads its own past reads it there
+        let local = scope.values.locals.len() as u32;
+        scope.values.locals.push(Local { name: self.name_of_value(node.key), value_type: ValueType::F64, mutable: false });
+        scope.values.local_index.insert(node.key, local);
+        let Some(lowered) = self.values().lower_expression(scope, node.signal.value) else { return Some(false) };
         self.keep_sites(&node);
+        scope.values.local_initializers.insert(local, lowered);
+        self.values().bind_let(out, local, lowered);
         let origin = self.state.locator.declaration(node.signal.declaration);
-        let expression = match held {
-            Some(local) => {
-                scope.values.local_index.insert(key, local);
-                scope.values.local_initializers.insert(local, lowered);
-                self.values().bind_let(scope, out, local, lowered, span);
-                self.emit(Expression::Local(local), ValueType::F64, origin)
-            }
-            None => {
-                scope.values.node_values.insert(key, lowered);
-                lowered
-            }
-        };
+        let expression = self.emit(Expression::Local(local), ValueType::F64, origin);
         self.note_explicit_node(scope, &node, expression);
         Some(true)
     }
@@ -842,13 +795,10 @@ impl AnalogLowering<'_, '_, '_> {
         let (key, value) = (node.key, node.signal.value);
         let lowered = match node.signal.holding {
             Holding::Body => self.within_element(scope, &node, |analog, scope| analog.values().lower_named_value(scope, key, value, origin)),
-            Holding::Block { .. } => match (scope.values.local_index.get(&key).copied(), scope.values.node_values.get(&key).copied()) {
-                (Some(local), _) => Some(self.emit(Expression::Local(local), ValueType::F64, origin)),
-                (None, Some(held)) => Some(held),
-                (None, None) if scope.values.let_sources.contains_key(&key) => self.values().read_let_source(scope, key, origin),
-                (None, None) if scope.values.element_names.contains_key(&key) => self.read_element_source(scope, &node, origin),
+            Holding::Block => match scope.values.local_index.get(&key).copied() {
+                Some(local) => Some(self.emit(Expression::Local(local), ValueType::F64, origin)),
                 // the search admits a read only after the contribution, in its block
-                (None, None) => {
+                None => {
                     self.internal_error("an explicit node held in its `analog` block is read where the block does not reach");
                     None
                 }

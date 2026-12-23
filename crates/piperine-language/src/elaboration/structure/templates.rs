@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 
 use super::StructureLowering;
+use super::callables::CallableValue;
 use piperine_ir::{AggregateData, AggregateId, TypeConstant, ValueType};
 
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
@@ -79,26 +80,68 @@ impl HeldTrees {
     }
 }
 
-/// The templates interned so far, by number.
+/// A value of a param that fixes structure, held by its number.
+#[derive(Debug)]
+enum InternedValue {
+    /// A template of a module.
+    Template(TemplateValue),
+    /// A closure or a function (`callables.rs`).
+    Callable(CallableValue),
+}
+
+/// The templates and the function values interned so far, by number: a param of type `F: Fn(..)` holds either.
 #[derive(Debug, Default)]
 pub(in crate::elaboration) struct Templates {
-    values: Vec<TemplateValue>,
+    /// Each value, by its number.
+    values: Vec<InternedValue>,
 }
 
 impl Templates {
-    /// The templates, in the order of their numbers.
-    pub(in crate::elaboration) fn values(&self) -> &[TemplateValue] {
-        &self.values
+    /// The templates among the values, each with its number.
+    pub(in crate::elaboration) fn numbered(&self) -> impl Iterator<Item = (usize, &TemplateValue)> {
+        self.values.iter().enumerate().filter_map(|(number, value)| match value {
+            InternedValue::Template(template) => Some((number, template)),
+            InternedValue::Callable(_) => None,
+        })
     }
 
-    /// The number of the new template `value`: the caller found no equal one among [`Self::values`].
-    pub(in crate::elaboration) fn add(&mut self, value: TemplateValue) -> TypeConstant {
+    /// The number of the new template `value`: the caller found no equal one among [`Self::numbered`].
+    pub(in crate::elaboration) fn add_template(&mut self, value: TemplateValue) -> TypeConstant {
+        self.add(InternedValue::Template(value))
+    }
+
+    /// The number of the function value `value`: the one it was given before, else the next.
+    pub(in crate::elaboration) fn intern_callable(&mut self, value: CallableValue) -> TypeConstant {
+        match self.values.iter().position(|known| matches!(known, InternedValue::Callable(known) if *known == value)) {
+            Some(number) => TypeConstant::Integer(number as i128),
+            None => self.add(InternedValue::Callable(value)),
+        }
+    }
+
+    /// Adds `value`: the number it is given.
+    fn add(&mut self, value: InternedValue) -> TypeConstant {
         self.values.push(value);
         TypeConstant::Integer((self.values.len() - 1) as i128)
     }
 
-    /// The template `number` names, `None` for a number that was never handed out.
+    /// The template `number` names, `None` for a number that names no template.
     pub(in crate::elaboration) fn get(&self, number: TypeConstant) -> Option<&TemplateValue> {
+        match self.interned(number)? {
+            InternedValue::Template(value) => Some(value),
+            InternedValue::Callable(_) => None,
+        }
+    }
+
+    /// The function value `number` names, `None` for a number that names none.
+    pub(in crate::elaboration) fn callable(&self, number: TypeConstant) -> Option<&CallableValue> {
+        match self.interned(number)? {
+            InternedValue::Callable(value) => Some(value),
+            InternedValue::Template(_) => None,
+        }
+    }
+
+    /// The value of number `number`, `None` for a number that was never handed out.
+    fn interned(&self, number: TypeConstant) -> Option<&InternedValue> {
         match number {
             TypeConstant::Integer(n) => usize::try_from(n).ok().and_then(|n| self.values.get(n)),
             _ => None,
@@ -129,7 +172,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The tree `tree`, the value of the expression `expr` of a template's block, as a constant of the IR's arena. The value of a
     /// bare `T` bound to an `Option<T>` param is held as its `Some` (`fold_param_value`, `template_literal`), so it has that type.
-    fn template_field_constant(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
+    pub(in crate::elaboration) fn template_field_constant(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
         // an array of templates: the aggregate of the numbers of its elements (`fold_param_value`)
         if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
             && matches!(*element, crate::types::CheckedType::Module(_))
@@ -212,6 +255,10 @@ impl StructureLowering<'_, '_, '_> {
             return self.fold_held_value(expr, bindings);
         }
         let BodyExpressionKind::Struct { fields: written, class: StructClass::Template(module), .. } = self.state.design.expression_node(expr).kind.clone() else {
+            // a closure or a function: the number of the function value it is (`callables.rs`)
+            if matches!(self.typed(expr), Some(crate::types::CheckedType::Fn(..))) {
+                return self.state.constants.callable_value(expr, bindings);
+            }
             // an array of templates: the numbers of its elements (a param declared `[Cell; 2]`)
             if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
                 && matches!(*element, crate::types::CheckedType::Module(_))
@@ -286,6 +333,7 @@ impl StructureLowering<'_, '_, '_> {
         for field in fields {
             let PomResolution::Declaration(param) = field.resolution else { continue };
             let value = self.fold_param_value(field.value, bindings)?;
+            self.state.constants.known_callable(param, value)?;
             folded.push((param, self.imported_tree(value), field.value));
         }
         Ok(folded)

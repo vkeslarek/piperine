@@ -163,17 +163,30 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
         Some(value)
     }
 
-    /// Whether the constant `term` is an expression that reads a free parameter bound to no value yet: some value of it may
-    /// make the expression equal to anything.
+    /// Whether the constant `term` is an expression that reads a free parameter bound to no value yet, one it is given among
+    /// them: some value of it may make the expression equal to anything.
     fn reads_open(&self, term: &ConstTerm) -> bool {
-        matches!(term, ConstTerm::Expression(expression) if self.expression_reads_open(*expression))
+        match term {
+            ConstTerm::Expression(expression) => self.expression_reads_open(*expression),
+            ConstTerm::Given(given) => given.arguments().any(|argument| match argument {
+                GenericValue::Const(ConstTerm::Param(parameter)) => self.is_open(*parameter),
+                GenericValue::Const(held) => self.reads_open(held),
+                _ => false,
+            }),
+            _ => false,
+        }
+    }
+
+    /// Whether `parameter` is a free parameter bound to no value.
+    fn is_open(&self, parameter: DeclarationId) -> bool {
+        self.free.contains(&parameter) && !matches!(self.bound.folded_term(self.design, &ConstTerm::Param(parameter)), ConstTerm::Value(_) | ConstTerm::Bool(_))
     }
 
     /// Whether the const expression `expression` names a free parameter bound to no value anywhere in it.
     fn expression_reads_open(&self, expression: BodyExpressionId) -> bool {
         match &self.design.expression_node(expression).kind {
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(PomResolution::Declaration(parameter)) => self.free.contains(&parameter) && !matches!(self.bound.folded_term(self.design, &ConstTerm::Param(parameter)), ConstTerm::Value(_) | ConstTerm::Bool(_)),
+                Some(PomResolution::Declaration(parameter)) => self.is_open(parameter),
                 _ => false,
             },
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.expression_reads_open(*inner),

@@ -1,23 +1,11 @@
-
 # front-end-scaling (approved 2026-12-10, not started): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
 front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can judge
 # interpreter-removal (refined 2026-12-10, not started): its proofs name tests its tasks write or rename; each row is deleted as its test lands (the stale check enforces it).
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C109	run lang-elab-digital names no test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal
-spec-closure	C110	run lang-elab-digital names no test commits::elab02_ac3_index_dispatched_commit_read_out_range_run
-spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc
-spec-closure	C112	run lang-elab-digital names no test commits::elab02_ac5_commit_s_selector_not_const_drive_checks
-spec-closure	C123	run lang-elab-values names no test elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator
-spec-closure	C124	run lang-types-values names no test values::elab06_ac2_range_t_iterator_t_written_type_model
-spec-closure	C127	run lang-elab-values names no test elaboration_values::elab06_ac5_closure_map_value_no_closure_literal_accept
 spec-closure	C136	run lang-elab-structure names no test value_params::elab09_ac2_value_bound_such_param_has_content_stage
 spec-closure	C143	run lang-elab-values names no test evaluation::eval01_ac1_evaluate_value_language_expressions_statements_patterns_calls
-spec-closure	C162	run lang-elab-digital names no test definitions::eval05_ac1_let_pattern_let_guard_match_loop_break
-spec-closure	C163	run lang-types-patterns names no test patterns::eval05_ac2_pattern_b_3_literal_string_literal_unit
-spec-closure	C166	run lang-elab-values names no test values::eval05_ac5_item_declared_inside_block_literal_has_suffix
-spec-closure	C167	run lang-elab-digital names no test results::eval05_ac6_result_limit_read_reaction_give_x_unlimited
 spec-closure	C270	run api-records names no test streams::strm01_ac5_simulator_writes_record_own_force_record_run
 spec-closure	C307	run lang-spec names no test codes::code01_ac1_not_raise_e0122_e0131_e0132_e0134_e0361
 spec-closure	C308	run lang-spec names no test new_codes::code01_ac2_raise_new_code_source_test_e0106_e0164
@@ -25,8 +13,6 @@ spec-closure	C309	run lang-spec names no test codes::code01_ac3_raise_source_cod
 spec-closure	C310	run lang-spec names no test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162
 spec-closure	C311	run lang-spec names no test exceptions::exc01_ac1_spec_state_thirteen_exceptions_design_exception_section
 spec-closure	C312	run lang-spec names no test exceptions::exc01_ac2_spec_state_no_rule_own_option_event
-spec-closure	C315	run lang-types-patterns names no test patterns::ref02_ac1_row_pattern_family_reached_match_pattern_pattern
-spec-closure	C316	run lang-elab-digital names no test event_functions::ref03_ac1_function_returning_event_has_guarded_binding_match
 spec-closure	C317	run lang-elab-values names no test value_forms::ref04_ac1_row_value_family_names_form_spec_makes
 spec-closure	C318	run lang-refusals names no test ref04_ac2_keep_exactly_four_rows_family_externfunction_externmodule
 spec-closure	C319	run lang-elab-analog names no test analog_forms::ref05_ac1_row_analog_family_names_form_spec_makes
@@ -51,14 +37,6 @@ spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_r
 spec-closure	C375	run lang-spec names no test compatibility::compat02_ac1_keep_outcome_program_not_change_list_below
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
-spec-closure	C416	run lang-elab-analog names no test closure_params::elab12_ac1_module_calls_param_closure_type_analog_ports
-spec-closure	C417	run lang-elab-analog names no test closure_params::elab12_ac2_ddx_f_v_a_v_a_closure_param
-spec-closure	C418	run api-params names no test closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment
-spec-closure	C419	run lang-types-analog names no test closure_params::elab12_ac4_bound_closure_probes_captured_node_reads_now
-spec-closure	C420	run lang-elab-analog names no test closure_params::elab12_ac5_module_placed_body_closure_e0350
-spec-closure	C421	run lang-types-analog names no test closure_params::elab13_ac1_closure_probes_own_parameters_bound_param_accept
-spec-closure	C422	run lang-types-analog names no test closure_params::elab13_ac2_closure_probes_captured_node_e0321_now_e0323
-spec-closure	C424	run lang-elab-digital names no test closure_params::elab13_ac4_closure_discrete_carrier_parameter_digital_block
 spec-closure	C628	run api-session names no test analog_reach::sm29_ac9_a_read_of_a_branch_flow_gives_the_child_flow
 spec-closure	C629	run api-session names no test analog_reach::sm29_ac10_a_value_that_places_a_module_or_a_source_is_read
 spec-closure	C630	run api-session names no test analog_reach::sm29_ac11_a_read_where_the_reader_stands_alone_binds_what_it_needs

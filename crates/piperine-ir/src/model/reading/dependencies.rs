@@ -27,6 +27,10 @@
 //! - a carrier read is `Constant` in the node potentials and reads the carrier: a discrete value
 //!   holds between events (`Body::carrier_reads` lists them; `Dependencies` keeps its M1 fields).
 //!
+//! The input of a site (a derivative's state, a delay's input, a noise density) and an observable are read where the
+//! `analog` block ends: a local there is what the block bound it to. A noise density and an observable are evaluated at
+//! a solution alone, where a `limit` is its input (§14.7.4, §18): they read what the input reads, not the site.
+//!
 //! A reaction reads every source of every expression its statements evaluate, conditions and
 //! the values and delays of its commits included.
 //!

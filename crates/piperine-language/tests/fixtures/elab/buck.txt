@@ -247,6 +247,8 @@ body Load
   hoisted k_inject: transition
   unlisted "k_step" module "transition"
   unlisted "k_inject" module "transition"
+  local y: f64
+  local y: f64
   drive k_step.x = if step { 1.0 } else { 0.0 }
   drive k_step.xd = k_step.x after "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(0.0), 0.0)
   drive k_inject.x = if inject { 1.0 } else { 0.0 }
@@ -258,21 +260,25 @@ body Load
   event E4 changed k_inject.x
   event E5 changed k_inject.xd
   analog
-    b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } } / r_step))) - (if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } } * i_inject))
+    let y = if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }
+    let y = if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }
+    b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (y / r_step))) - (y * i_inject))
   reaction R0 on (E0)
     k_step.dt <- 0.0
   reaction R1 on (E1)
     if static() { k_step.y0 <- k_step.x; k_step.y1 <- k_step.x } else { () }
   reaction R2 on (E2)
     local to: f64
-    if (!static()) { let to = k_step.xd; k_step.y0 <- if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }; k_step.y1 <- to; k_step.t0 <- time(); k_step.dt <- if (to > if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { if (to < if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { 0.0 } } } else { () }
+    local y: f64
+    if (!static()) { let to = k_step.xd; let y = if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }; k_step.y0 <- y; k_step.y1 <- to; k_step.t0 <- time(); k_step.dt <- if (to > y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { if (to < y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { 0.0 } } } else { () }
   reaction R3 on (E3)
     k_inject.dt <- 0.0
   reaction R4 on (E4)
     if static() { k_inject.y0 <- k_inject.x; k_inject.y1 <- k_inject.x } else { () }
   reaction R5 on (E5)
     local to: f64
-    if (!static()) { let to = k_inject.xd; k_inject.y0 <- if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }; k_inject.y1 <- to; k_inject.t0 <- time(); k_inject.dt <- if (to > if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { if (to < if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { 0.0 } } } else { () }
+    local y: f64
+    if (!static()) { let to = k_inject.xd; let y = if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }; k_inject.y0 <- y; k_inject.y1 <- to; k_inject.t0 <- time(); k_inject.dt <- if (to > y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { if (to < y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { 0.0 } } } else { () }
 body Never
   carrier clk: bool in
   carrier bad: bool in
@@ -357,13 +363,15 @@ body PowerSwitch
   observable "gch" Analog = gch
   unlisted "gate" module "transition"
   local gch: f64
+  local y: f64
   drive gate.x = if g { 1.0 } else { 0.0 }
   drive gate.xd = gate.x after "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(0.0), 0.0)
   event E0 at (gate.t0 + gate.dt) guard (gate.dt > 0.0)
   event E1 changed gate.x
   event E2 changed gate.xd
   analog
-    let gch = ((if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } } / ron) + ((1.0 - if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }) / roff))
+    let y = if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }
+    let gch = ((y / ron) + ((1.0 - y) / roff))
     b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt (coss * probe(d, s))
   reaction R0 on (E0)
     gate.dt <- 0.0
@@ -371,7 +379,8 @@ body PowerSwitch
     if static() { gate.y0 <- gate.x; gate.y1 <- gate.x } else { () }
   reaction R2 on (E2)
     local to: f64
-    if (!static()) { let to = gate.xd; gate.y0 <- if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }; gate.y1 <- to; gate.t0 <- time(); gate.dt <- if (to > if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tsw), 0.0) } else { if (to < if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tsw), 0.0) } else { 0.0 } } } else { () }
+    local y: f64
+    if (!static()) { let to = gate.xd; let y = if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }; gate.y0 <- y; gate.y1 <- to; gate.t0 <- time(); gate.dt <- if (to > y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tsw), 0.0) } else { if (to < y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tsw), 0.0) } else { 0.0 } } } else { () }
 body RefRamp
   carrier tick: bool in
   carrier run: bool in

@@ -29,7 +29,7 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
     /// The params the host bound before the run.
     pub(in crate::elaboration) overrides: StructuralOverrides,
     /// Every trait and `impl` of the design: what a call through a bound resolves against (`methods.rs`).
-    pub(in crate::elaboration) impls: crate::types::ImplTable<'d>,
+    pub(in crate::elaboration) impls: std::rc::Rc<crate::types::ImplTable<'d>>,
     /// What the run has reported so far, in report order.
     pub(in crate::elaboration) diagnostics: Vec<DesignDiagnostic>,
     /// The state of value code (§1.5, §3): the type, continuity and origin of every IR expression, the divergences, the
@@ -44,9 +44,12 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
     /// The state of module bodies and the placed tree (§8): bodies, plans, key params, frames, generated items, reads
     /// through children.
     pub(in crate::elaboration) structure: StructureTables,
-    /// How many free functions outside the standard library have each name, root crate and dependencies alike (`a::f` and
-    /// `b::f` give two), found when first asked.
-    pub(in crate::elaboration) free_function_names: std::cell::OnceCell<std::collections::BTreeMap<String, usize>>,
+    /// What the run has cost so far.
+    pub(in crate::elaboration) statistics: super::RunStatistics,
+    /// The IR name of every function no `impl` and no trait holds, found when first asked.
+    pub(in crate::elaboration) free_function_names: std::cell::OnceCell<super::naming::FreeFunctionNames>,
+    /// The name of every closure of the design, found when first asked.
+    pub(in crate::elaboration) closure_names: std::cell::OnceCell<std::collections::BTreeMap<crate::pom::BodyExpressionId, String>>,
 }
 
 impl<'d, 't> ElaborationState<'d, 't> {
@@ -60,14 +63,16 @@ impl<'d, 't> ElaborationState<'d, 't> {
             builder: IrBuilder::new(),
             locator: Locator::new(design),
             overrides,
-            impls: crate::types::ImplTable::new(design),
+            impls: types.impl_table(),
             diagnostics: Vec::new(),
             values: ExpressionTables::default(),
             functions: FunctionTables::default(),
             analog: AnalogSites::default(),
             digital: DigitalTables::default(),
             structure: StructureTables::new(demands),
+            statistics: super::RunStatistics::default(),
             free_function_names: std::cell::OnceCell::new(),
+            closure_names: std::cell::OnceCell::new(),
         }
     }
 }

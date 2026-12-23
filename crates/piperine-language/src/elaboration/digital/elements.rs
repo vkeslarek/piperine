@@ -92,17 +92,33 @@ pub(in crate::elaboration) enum ElementLookup {
 }
 
 impl DigitalLowering<'_, '_, '_> {
+    /// The name `expr` indexes, and its indexes, the outermost level first: `g` and `r`, `c` of `g[r][c]`. A name bound to an array
+    /// of carriers or of nodes is the array it stands for, whose own indexes come first (`references.rs`).
+    fn indexed_name(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
+        let mut at = self.peel_parentheses(expr);
+        let mut indexes = Vec::new();
+        loop {
+            match &self.state.design.expression_node(at).kind {
+                BodyExpressionKind::Index { expression: inner, index } => {
+                    indexes.push(*index);
+                    at = self.peel_parentheses(*inner);
+                }
+                _ => match self.referenced_array(scope, at).filter(|_| !indexes.is_empty()) {
+                    Some(array) => at = self.peel_parentheses(array),
+                    None => break,
+                },
+            }
+        }
+        indexes.reverse();
+        (at, indexes)
+    }
+
     /// The element `expr` names when it is `x[i]` (or `g[r][c]`) of an array of carriers of this module, or the handle
     /// bound to one.
     pub(in crate::elaboration) fn element_lookup(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> ElementLookup {
-        let mut at = self.peel_parentheses(expr);
-        let mut indexes = Vec::new();
-        while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
-            if matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. }) {
-                return ElementLookup::No;
-            }
-            indexes.push(index);
-            at = self.peel_parentheses(inner);
+        let (at, mut indexes) = self.indexed_name(scope, expr);
+        if indexes.iter().any(|index| matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. })) {
+            return ElementLookup::No;
         }
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = self.generated_carrier_levels(scope, at);
@@ -122,7 +138,6 @@ impl DigitalLowering<'_, '_, '_> {
                 _ => ElementLookup::No,
             };
         }
-        indexes.reverse();
         let span = self.state.design.expression_node(expr).span;
         let (frame, decl) = match bundled {
             Some(place) => {
@@ -221,7 +236,21 @@ impl DigitalLowering<'_, '_, '_> {
                 None => lowered.push(self.values().lower_expression(scope, *index)?),
             }
         }
-        let constants: Vec<Option<u64>> = lowered.iter().map(|e| self.constant_index(*e)).collect();
+        let mut constants: Vec<Option<u64>> = lowered.iter().map(|e| self.constant_index(*e)).collect();
+        for ((index, constant), length) in lowered.iter_mut().zip(&mut constants).zip(&shape.dims) {
+            // a generated array names the iteration it lacks (`stored_run`)
+            let Some(at) = constant.filter(|at| at >= length && shape.generated.is_none()) else { continue };
+            let message = format!("the element {at} is out of range for an array of {length} carriers (§1 rule 11)");
+            // code that runs fails where it is reached, as with an index of the run; anywhere else the element does not exist
+            if !scope.analog.in_analog_block && !scope.digital.in_reaction {
+                self.report(scope.values.file, Diagnostic::new("E0104", message, span, "index out of range"));
+                return None;
+            }
+            let text = self.state.builder.text(&message);
+            let why = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
+            *index = self.values().emit_panic(why, None, &ValueType::UnsignedInteger(64), origin.clone());
+            *constant = None;
+        }
         if let Some(known) = constants.iter().copied().collect::<Option<Vec<u64>>>() {
             let (stored, _) = self.stored_run(scope.values.file, span, shape, &known, " carriers")?;
             let index = match lowered[..] {
@@ -444,13 +473,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// of nodes; `None` after a diagnostic: an index that does not fold after unrolling (QC4, `E0188` naming it), or a
     /// constant past the end (`E0104`).
     fn node_run(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<(Vec<piperine_ir::Terminal>, bool)>> {
-        let mut at = self.peel_parentheses(arg);
-        let mut indexes = Vec::new();
-        while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
-            indexes.push(index);
-            at = self.peel_parentheses(inner);
-        }
-        indexes.reverse();
+        let (at, mut indexes) = self.indexed_name(scope, arg);
         // a name of this module, a field of a bundle of it (at the element of an array of bundles it names, in front of the written
         // indexes: `d[k].p` is the element `k` of the leaf `d.p`), or a `pub` array of nodes of a placed child (`c.tap[k]`)
         let (frame, decl) = match self.state.design.expression_node(at).kind.clone() {
@@ -549,13 +572,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// is no part of an array of carriers; `Some(None)` after a diagnostic (an index that does not fold is `E0188`
     /// naming it, a constant past the end `E0104`).
     pub(in crate::elaboration) fn carrier_window(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<(u32, Option<piperine_ir::CarrierWindow>)>> {
-        let mut at = self.peel_parentheses(arg);
-        let mut indexes = Vec::new();
-        while let BodyExpressionKind::Index { expression: inner, index } = self.state.design.expression_node(at).kind.clone() {
-            indexes.push(index);
-            at = self.peel_parentheses(inner);
-        }
-        indexes.reverse();
+        let (at, mut indexes) = self.indexed_name(scope, arg);
         // a field of an element of an array of bundles (`rx[k].valid`) is that element of its leaf (struct of arrays, `bundles.rs`)
         let decl = match self.structure().bundle_leaf(scope, at) {
             Some(place) => {

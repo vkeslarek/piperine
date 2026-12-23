@@ -63,6 +63,16 @@ impl Commands {
 }
 
 #[test]
+fn a_panic_fails_the_run_with_its_message() {
+    // core-std~dcd47b1a, core-std~a1e1672e: `panic(message)` ends the run with the message it was given; one not reached does nothing
+    let design = |limit: &str| format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ if 2.0 > {limit} {{ panic(\"the supply is over its limit\"); }} }} }}\n");
+    let failure = Model::written("over.msl", &design("1.5")).run(Commands::transient(3e-6, None)).err().expect("the panic is reached");
+    let said = format!("{failure:#}");
+    assert!(said.contains("E0105") && said.contains("the supply is over its limit"), "{said}");
+    Model::written("under.msl", &design("2.5")).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
+}
+
+#[test]
 fn the_tour_module_runs_its_analog_and_digital_blocks() {
     // core-std#1 (run): `Tour`, one module with an `analog` block that contributes zero current and a
     // reaction on `clk.rise()` that emits `seen`; the names it uses (Electrical, Bit, now, emit) need no
@@ -366,13 +376,4 @@ fn a_carrier_port_left_out_is_e0312_as_the_old_register_listing_was() {
     let source = "module Check(in clk: Bit, in d: Bit, out viol: Bit = false) { ts: f64 = 1n; }\nmodule Reg(in clk: Bit, in d: Bit, out q: Bit = false) { let chk = Check(clk, d) { ts: 100p }; }\nmodule Top() { signal clk: Bit; signal d: Bit; signal q: Bit; let r = Reg(clk, d, q); }\n";
     let faulty = Faulty::elaborating("core-std#8", source, "Top");
     faulty.first("E0312");
-}
-
-#[test]
-fn a_panic_fails_the_run_with_its_message() {
-    // core-std~dcd47b1a "In std::core: fails the run with its message."; core-std~a1e1672e "Fails the run with its
-    // message.": a reaction that runs `panic` fails the transient with the text it was given
-    let source = "module Top() {}\ndigital for Top { on at(1u) { panic(\"the run stops here\"); } }\n";
-    let faulty = Faulty::running("core-std~dcd47b1a", source, Commands::transient(2e-6, None));
-    assert!(faulty.given.iter().any(|reported| reported.message.contains("the run stops here")), "{:?}", faulty.given.iter().map(|reported| &reported.message).collect::<Vec<_>>());
 }

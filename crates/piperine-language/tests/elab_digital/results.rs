@@ -460,3 +460,15 @@ fn a_callable_bound_param_of_a_hoisted_module_places_its_template() {
     assert_eq!(SourceElaboration::codes(&refused), ["E0187"]);
     assert!(refused[0].diagnostic.message.contains("`D` does not satisfy the bound `Fn` of `C`"), "{}", refused[0].diagnostic.message);
 }
+
+#[test]
+fn eval05_ac6_result_limit_read_reaction_give_x_unlimited() {
+    // §14.7.5: a reaction reads the value limited, never a limited one, so it holds no limiting site
+    let source = "module Top(in clk: Bit, a: Electrical) { signal seen: Bit = false; let held = limit(a, |n, o| o); }\n\
+        analog for Top { i(a) +> held * 1.0e-3; }\n\
+        digital for Top { on clk.rise() { seen <- held > 0.5; } }\n";
+    let ir = SourceElaboration::ir(source, "Top");
+    let printed = ir.print_structural();
+    let reaction = printed.split("reaction").nth(1).unwrap_or_else(|| panic!("no reaction:\n{printed}"));
+    assert!(!reaction.contains("limit"), "{printed}");
+}

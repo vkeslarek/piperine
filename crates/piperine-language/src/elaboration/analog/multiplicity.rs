@@ -72,9 +72,13 @@ impl AnalogLowering<'_, '_, '_> {
     /// charge is multiplied under its `ddt`. `None` after a diagnostic.
     pub(super) fn flow_of_every_copy(&mut self, scope: &mut ElaboratorScope, addends: Vec<Addend>) -> Option<Vec<Addend>> {
         let frame = scope.values.frame;
-        let Some(copies) = self.multiplicity(scope, frame)? else { return Some(addends) };
         let mut multiplied = Vec::new();
         for addend in addends {
+            // an expression has one parent: each addend is multiplied by a count of its own
+            let Some(copies) = self.multiplicity(scope, frame)? else {
+                multiplied.push(addend);
+                continue;
+            };
             let origin = self.origin_of(addend.value)?;
             let value = self.emit(Expression::Binary { operator: BinaryOp::Mul, left: copies, right: addend.value }, ValueType::F64, origin);
             // a report finds where a `ddt` was written by the value of its addend
@@ -96,25 +100,24 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.emit(Expression::Binary { operator: BinaryOp::Div, left: density, right: copies }, ValueType::F64, origin))
     }
 
-    /// The flow unknown of the branch `branch` read by the module of the frame `frame`. It is the total of the copies until
-    /// [`AnalogLowering::read_flows_of_one_copy`] divides it: a `ddx` against the flow takes the derivative of the read itself. The
+    /// The flow of one copy of the branch `branch`, read by the module of the frame `frame`: the unknown is the total of the copies. The
     /// number of copies is computed in `scope`, whose locals it may bind. `None` after a diagnostic.
     pub(super) fn read_branch_flow(&mut self, scope: &mut ElaboratorScope, frame: usize, branch: u32, origin: IrOrigin) -> Option<LoweredExpr> {
         let copies = self.multiplicity(scope, frame)?;
-        let read = self.emit(Expression::Flow { branch }, ValueType::F64, origin);
-        if let Some(copies) = copies {
-            self.state.analog.branch_flows_read.push((read, copies));
-        }
-        Some(read)
+        let total = self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone());
+        Some(match copies {
+            Some(copies) => self.emit(Expression::Binary { operator: BinaryOp::Div, left: total, right: copies }, ValueType::F64, origin),
+            None => total,
+        })
     }
 
-    /// Makes every read of a flow unknown the body wrote the flow of one copy. Run once all the code of the body is lowered.
-    pub(in crate::elaboration) fn read_flows_of_one_copy(&mut self) {
-        for (read, copies) in std::mem::take(&mut self.state.analog.branch_flows_read) {
-            let (Some(unknown), Some(origin)) = (self.state.builder.expression_kind(read).cloned(), self.origin_of(read)) else { continue };
-            let total = self.emit(unknown, ValueType::F64, origin);
-            self.state.builder.replace_expression(read, Expression::Binary { operator: BinaryOp::Div, left: total, right: copies });
-        }
+    /// `derivative`, taken against the flow unknown of a branch of the module of the frame `scope` reads, against the flow of one copy,
+    /// which is what the module reads: the unknown is `M` times it. `None` after a diagnostic.
+    pub(super) fn against_the_flow_of_one_copy(&mut self, scope: &mut ElaboratorScope, derivative: LoweredExpr) -> Option<LoweredExpr> {
+        let frame = scope.values.frame;
+        let Some(copies) = self.multiplicity(scope, frame)? else { return Some(derivative) };
+        let origin = self.origin_of(derivative)?;
+        Some(self.emit(Expression::Binary { operator: BinaryOp::Mul, left: copies, right: derivative }, ValueType::F64, origin))
     }
 
     /// The statements that end the run when the count of the body's module, or of an operator the body holds, is not finite and positive.
@@ -148,7 +151,7 @@ impl AnalogLowering<'_, '_, '_> {
         let of = if frame == 0 { String::new() } else { format!(" of `{}`", held.prefix.trim_end_matches('.')) };
         let text = self.state.builder.text(&format!("the `count` of `InstanceMultiplicity`{of} is not finite and positive (§8.5.6)"));
         let message = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
-        let refused = self.values().emit_panic(message, &ValueType::Unit, origin.clone());
+        let refused = self.values().emit_panic(message, None, &ValueType::Unit, origin.clone());
         let accepted = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let judged = self.emit(Expression::If { condition: counts, then: accepted, otherwise: refused }, ValueType::Unit, origin);
         out.push(self.statement(Statement::Expression(judged)));

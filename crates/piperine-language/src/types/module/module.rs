@@ -3,8 +3,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::refusal::RefusedForm;
-use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
 
@@ -12,7 +10,6 @@ use crate::types::check::TypeCheckContext;
 use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
-use crate::types::carrier::coverage::ElementCoverage;
 use crate::types::carrier::initial_values::UnstartedPort;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
@@ -80,11 +77,13 @@ impl ModuleTyping<'_, '_> {
         matches!(ty.innermost(), CheckedType::Carrier { nature, value } if NatureRules::of_carrier(self.state.design, *nature, value).resolved)
     }
 
-    /// `name: T = default where cond;`: `T` is a value type a param may hold (§8.1.15), a number, `bool`, an enum, `str`, a module (its value a template `Name { params }`) or a struct, tuple, array or `Option` of them; `where` is `bool` (`E0318`).
+    /// `name: T = default where cond;`: `T` is a value type a param may hold (§8.1.15), a number, `bool`, an enum, `str`, a module (its value a template `Name { params }`) or a struct, tuple, array or `Option` of them, or a function type; `where` is `bool` (`E0318`).
     pub(in crate::types) fn param(&mut self, decl: DeclarationId, param: &ParamData) {
         let ty = self.expressions().lower_type(param.value_type).and_then(|ty| match ty {
             // a `str` param is an elaboration value: its text is fixed at elaboration (§8.1.19)
             CheckedType::F64 | CheckedType::Bool | CheckedType::Str | CheckedType::Module(_) => Some(ty),
+            // a param of a function type (`f: fn(f64) -> f64`) holds a closure or a function, as one bounded by `Fn(..)` does
+            CheckedType::Fn(..) => Some(ty),
             // an array of templates (`pair: [Cell; 2]`, §8.4.1): each element a template, the param structural as one template is
             CheckedType::Array(ref element, _) if matches!(**element, CheckedType::Module(_)) => Some(ty),
             // An integer, enum, `Option` or composite param (PI-01 to PI-03, CV-18).
@@ -97,7 +96,7 @@ impl ModuleTyping<'_, '_> {
                 let node = self.state.design.type_node(param.value_type).clone();
                 let file = self.state.design.declaration_data(node.owner).file;
                 let found = other.name(self.checker.state.design).to_string();
-                self.checker.mismatch_text(file, node.span, "a value type a param may hold, no node, carrier, event, function value, range or iterator (§8.1.15)", &found);
+                self.checker.mismatch_text(file, node.span, "a value type a param may hold, no node, carrier, event, range or iterator and no function value in a part (§8.1.15)", &found);
                 None
             }
         });
@@ -262,12 +261,18 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
-            self.refuse(file, pat.span, RefusedForm::pattern(&pat.kind));
+            self.coded(file, "E0180", pat.span, "a `let` of a module body takes a name or a tuple of names (§8.2.13)".to_string(), "no other pattern here");
             self.carriers().infer_event_position(data.value);
             return;
         };
+        // `let g = idf;` of a generic function waits for its first call, as in a body (§1.4.4)
+        if self.expressions().generic_function_named(data.value).is_some() {
+            self.state.values.wait_for_first_call(*binding, data.value);
+            return;
+        }
         self.state.modules.lets_open.insert(*binding, data.value);
         let reported = self.state.diagnostics.count();
+        self.note_bundle_position(data.value);
         let ty = self.carriers().infer_event_position(data.value);
         self.state.modules.lets_open.remove(binding);
         // a template whose value was refused (a choice of two modules, `E0180`) holds no template to place: its reads and
@@ -284,7 +289,9 @@ impl ModuleTyping<'_, '_> {
             Some(ty) => {
                 self.hold_accepted_feedback(file, pat.span, *binding, &ty);
                 // inside a generation `for` the binding is the array of its element (§8.2.23)
-                let held = self.generated_type(decl, ty);
+                self.note_bundle_binding(*binding, &ty);
+                // a bundle is named inside the iteration that binds it, never held as an array of them
+                let held = if self.is_bundle_type(&ty) { ty } else { self.generated_type(decl, ty) };
                 self.state.result.locals.insert(*binding, held);
             }
             None => {
@@ -623,6 +630,10 @@ impl ModuleTyping<'_, '_> {
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
             return;
         }
+        if self.is_field_of_a_bundle_reference(arg) {
+            self.written_through_a_bundle(arg);
+            return;
+        }
         let named = self.carriers().element_named_by(arg);
         let element = self.carriers().judged_element(arg, decl, named);
         self.state.carriers.hand_over(decl, element, span, file);
@@ -861,7 +872,7 @@ impl ModuleTyping<'_, '_> {
                 self.state.positions.note(field.value, 8, "a bound param value");
             }
             match declared {
-                Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Str | CheckedType::Module(_))) => self.expressions().check(field.value, &ty),
+                Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Str | CheckedType::Module(_) | CheckedType::Fn(..))) => self.expressions().check(field.value, &ty),
                 // a value of the block is an argument of the one rule: one that does not unify is lifted (§3.2.3, §8.1.18, PI-03 AC 2)
                 Some(plain) if self.expressions().is_param_type(&plain) => self.expressions().check_argument(field.value, &plain),
                 _ => {

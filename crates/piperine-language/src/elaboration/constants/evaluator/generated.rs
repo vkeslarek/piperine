@@ -83,7 +83,7 @@ impl ConstEval<'_, '_> {
     /// The value of the `let` of `read` under the generations `levels`, outermost first; `iteration` holds the ordinals taken in
     /// the `for`s around them that the reader is not inside (an arm one skips is then a gap, not an item that does not exist).
     fn fold_level(&mut self, read: &GeneratedRead<'_>, levels: &[GenerationLevel], bindings: &Bindings, iteration: &mut Vec<u64>) -> Result<TypeConstant, ConstFault> {
-        let Some((level, inner)) = levels.split_first() else { return self.fold(read.value, bindings) };
+        let Some((level, inner)) = levels.split_first() else { return self.body_let_part(read.binding, read.value, bindings) };
         match *level {
             // the reader is inside this `for`: what it binds is the iteration's already
             GenerationLevel::For { generation, .. } if bindings.get(generation).is_some() => self.fold_level(read, inner, bindings, iteration),

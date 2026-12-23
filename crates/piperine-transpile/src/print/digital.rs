@@ -42,7 +42,7 @@ impl<'a> DigitalPrinter<'a> {
             limits: Vec::new(),
             stimuli: Vec::new(),
             carriers: self.body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
-            flows: Vec::new(),
+            flows: (0..self.body.branches().len() as u32).map(|b| self.names.read_name(PlanSource::BranchFlow(b))).collect(),
             derivatives: (0..self.body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
             delays: (0..self.body.delays().len() as u32).map(|k| self.names.read_name(PlanSource::Delay(k))).collect(),
             convolutions: (0..self.body.convolutions().len() as u32).map(|k| self.names.read_name(PlanSource::Convolution(k))).collect(),
@@ -53,6 +53,7 @@ impl<'a> DigitalPrinter<'a> {
             previous: (0..self.body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(self.body, c, "previous")).collect(),
             others: (0..self.body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(self.body, c, "others")).collect(),
             driving: (0..self.body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(self.body, c)).collect(),
+            at_solution: false,
         }
     }
 
@@ -136,6 +137,7 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Settle
             | PlanSource::ParamChanged(_) => format!("let {name} = {};", access.flag(i)),
             PlanSource::Node(_)
+            | PlanSource::BranchFlow(_)
             | PlanSource::Derivative(_)
             | PlanSource::Delay(_)
             | PlanSource::Convolution(_)
@@ -168,7 +170,7 @@ impl<'a> DigitalPrinter<'a> {
             },
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
             PlanSource::SessionParameter(_) => format!("let {name} = {};", held(access.decoded(i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))"))?),
-            PlanSource::BranchFlow(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_) | PlanSource::LimitLast(_) | PlanSource::LimitAge(_) => {
+            PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_) | PlanSource::LimitLast(_) | PlanSource::LimitAge(_) => {
                 return Ok(None);
             }
             // the one `CarrierArray` over an array pin, a reaction's read (`print/carrier_array.rs`)

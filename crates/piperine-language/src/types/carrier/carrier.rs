@@ -249,7 +249,7 @@ impl CarrierTyping<'_, '_> {
                 Some((decl, self.modules().generated_read(expr, decl, declared)))
             }
             // a field of a bundle handle: the carrier or node the `struct` field declares (`references.rs`)
-            BodyExpressionKind::Field { .. } if self.modules().bundle_handle_root(expr).is_some() => self.modules().bundle_handle_field(expr).filter(|(_, ty)| !self.modules().is_bundle_type(ty)),
+            BodyExpressionKind::Field { .. } if self.modules().is_field_of_a_bundle_reference(expr) => self.modules().bundle_handle_field(expr).filter(|(_, ty)| !self.modules().is_bundle_type(ty)),
             // a field of a bundle port or signal: the carrier or node its leaf stands for (§7 rule 12), at an element of an array of
             // bundles the element of the leaf (`rx[k].valid`)
             BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => self.modules().bundle_field_type(&place),
@@ -333,18 +333,18 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn prev_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.declared_port(recv) {
-            Some((_, CheckedType::Carrier { value, .. })) => {
+        match self.modules().carrier_named(recv) {
+            Some(CheckedType::Carrier { value, .. }) => {
                 self.expressions().apply(expr, &[], args)?;
                 self.state.result.builtins.insert(expr, Builtin::Prev);
-                self.expressions().infer(recv);
+                self.expressions().receiver_once(recv);
                 Some(*value)
             }
-            Some((_, CheckedType::Node(_))) => {
+            Some(CheckedType::Node(_)) => {
                 self.coded(file, "E0230", span, "`prev()` applies to a discrete carrier: a node has no past (§5.3.2)".to_string(), "`prev()` on a node");
                 None
             }
-            other => self.no_carrier_impl((file, span), "prev", "Changes<V>", "E0230", other.map(|(_, ty)| ty)),
+            other => self.no_carrier_impl((file, span), "prev", "Changes<V>", "E0230", other),
         }
     }
 
@@ -353,14 +353,14 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn others_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.declared_port(recv) {
-            Some((_, CheckedType::Carrier { nature, value })) if NatureRules::of_carrier(self.state.design, nature, &value).resolved => {
+        match self.modules().carrier_named(recv) {
+            Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(self.state.design, nature, &value).resolved => {
                 self.expressions().apply(expr, &[], args)?;
                 self.state.result.builtins.insert(expr, Builtin::Others);
-                self.expressions().infer(recv);
+                self.expressions().receiver_once(recv);
                 Some(*value)
             }
-            other => self.no_carrier_impl((file, span), "others", "Shared<V>", "E0224", other.map(|(_, ty)| ty)),
+            other => self.no_carrier_impl((file, span), "others", "Shared<V>", "E0224", other),
         }
     }
 

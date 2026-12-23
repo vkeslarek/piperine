@@ -22,7 +22,7 @@ struct Design;
 
 impl Design {
     fn origin(file: &str, line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: file.to_string(), line, column }
+        IrOrigin { file: file.into(), line, column }
     }
 
     fn local(name: &str, value_type: ValueType) -> Local {
@@ -809,7 +809,7 @@ fn a_defective_digital_body_gives_one_entry_per_defect() {
     let one = |item: &str, line: u32, what: &str| {
         let hits: Vec<_> = broken.iter().filter(|e| e.what.contains(what)).collect();
         assert_eq!(hits.len(), 1, "{what}: {broken:#?}");
-        assert_eq!((hits[0].item.as_str(), hits[0].origin.file.as_str(), hits[0].origin.line), (item, F, line), "{what}");
+        assert_eq!((hits[0].item.as_str(), &*hits[0].origin.file, hits[0].origin.line), (item, F, line), "{what}");
     };
     one("body Bad drive en", 3, "drives the `in` port en: an input is written outside the body");
     one("body Bad reaction 0", 8, "commits to the `in` port stop: an input is written outside the body");
@@ -846,7 +846,7 @@ fn a_carrier_initial_value_outside_its_type_is_an_entry() {
     let one = |carrier: &str, column: u32, what: &str| {
         let hits: Vec<_> = broken.iter().filter(|e| e.item == format!("body Inits carrier {carrier}")).collect();
         assert_eq!(hits.len(), 1, "{carrier}: {broken:#?}");
-        assert_eq!((hits[0].origin.file.as_str(), hits[0].origin.line, hits[0].origin.column), (F, 1, column), "{carrier}");
+        assert_eq!((&*hits[0].origin.file, hits[0].origin.line, hits[0].origin.column), (F, 1, column), "{carrier}");
         assert!(hits[0].what.contains(what), "{carrier}: {}", hits[0].what);
     };
     one("a", 18, "the initial value 1 of carrier a is not a value of its type bool");

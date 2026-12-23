@@ -504,23 +504,15 @@ fn a_limit_under_a_condition_needs_enabled() {
 }
 
 #[test]
-fn a_limit_read_at_the_top_is_read_again_under_a_condition() {
-    // `i(a, gnd) +> x; if en { i(a, gnd) +> x; }` where `x` is one `limit`: the site runs whatever `en` is, so it has no `enabled`.
-    let ir = Switching::ir_with_sites(BranchKind::Flow, |b| {
-        let read = Switching::limit_read(b);
-        Written { analog: vec![Operators::contribute(b, read), Switching::read_under_a_condition(b, read)], limits: vec![Switching::named("lim", None)], ..Written::default() }
-    });
-    assert_eq!(ir.check(), vec![], "{}", ir);
-}
-
-#[test]
-fn a_top_level_limit_has_no_enabled() {
-    // `i(a, gnd) +> limit(..)` at the top of the block, on a site that claims an `enabled`.
+fn a_top_level_limit_may_have_an_enabled() {
+    // the elaborator writes the `limit` of an arm at the top of the block, where the shadows of the arm stand, enabled by the
+    // condition of the arm: `let l = limit(..);` read outside every condition
     let ir = Switching::ir_with_sites(BranchKind::Flow, |b| {
         let (read, enabled) = (Switching::limit_read(b), Switching::carrier_high(b));
         Written { analog: vec![Operators::contribute(b, read)], limits: vec![Switching::named("lim", Some(enabled))], ..Written::default() }
     });
-    assert!(Switching::names(&ir.check(), "limit site 0 has an `enabled` but is read outside every condition"), "{:?}", ir.check());
+    assert_eq!(ir.check(), vec![], "{ir}");
+    assert_eq!(ir.bodies().next().expect("a body").carrier_reads(DependencyTarget::Limit(0)), vec![0], "the site reads what enables it");
 }
 
 #[test]
@@ -553,6 +545,28 @@ fn a_bound_step_with_when_reads_its_condition() {
         Written { analog: vec![cap, Switching::contribute(b, QuantityRole::Flow, 1.0)], ..Written::default() }
     });
     assert!(Switching::names(&wrong.check(), "the `when` of a `bound_step`"), "{:?}", wrong.check());
+}
+
+#[test]
+fn a_design_being_built_says_what_can_fault() {
+    // T776: what the elaborator may move above the condition it stands under. A real quotient never faults; an integer one, a panic
+    // in a block, and a function not built yet do. A search reads what an earlier one found clean as it stands
+    let mut b = IrBuilder::new();
+    let mut free = piperine_ir::FaultFree::default();
+    let (x, y) = (Switching::expression_builder(&mut b).real(1.0), Switching::expression_builder(&mut b).real(0.0));
+    let quotient = Switching::expression_builder(&mut b).binary(BinaryOp::Div, x, y);
+    assert!(!b.expression_can_fault(&mut free, quotient));
+    let bind = b.statement(Statement::Let { local: 0, initial_value: quotient });
+    assert!(!b.statement_can_fault(&mut free, bind));
+    let parts = [ValueType::UnsignedInteger(32), ValueType::UnsignedInteger(32)].map(|width| b.expression(Expression::Param(0), width, Switching::at()));
+    let [left, right] = parts;
+    let whole = b.expression(Expression::Binary { operator: BinaryOp::Div, left, right }, ValueType::UnsignedInteger(32), Switching::at());
+    assert!(b.expression_can_fault(&mut free, whole), "an integer division by zero");
+    let bind = b.statement(Statement::Let { local: 1, initial_value: whole });
+    let value = Switching::expression_builder(&mut b).real(2.0);
+    let block = Switching::expression_builder(&mut b).block(vec![bind], Some(value), ValueType::F64);
+    assert!(b.expression_can_fault(&mut free, block), "a statement of a block");
+    assert!(b.expression_can_fault(&mut free, whole), "what was found to fault is not taken as clean later");
 }
 
 /// Designs that place children, to merge their nodes or reach into them.

@@ -470,8 +470,8 @@ module LoopedClosureBench() {
 }
 analog for LoopedClosureBench { v(a, gnd) +> 0.7; }
 
-/// `ddx(f(v(a)), v(a))` through a capturing closure chosen at run time: the argument moves with the probe, so it is refused
-/// (`E0459`) as a `fn` pointer of the other arm is.
+/// `ddx(f(v(a)), v(a))` through a capturing closure chosen at run time: the argument moves with the probe, and each leaf has its
+/// own derivative.
 module MovingChosenClosure(a: Electrical, o: Electrical) {}
 analog for MovingChosenClosure {
     let k = v(a, gnd) * v(a, gnd);
@@ -485,6 +485,26 @@ module MovingChosenClosureBench() {
     let c = MovingChosenClosure(a, o);
 }
 analog for MovingChosenClosureBench { v(a, gnd) +> 0.7; }
+
+/// `ddx` through a function that is given a function: an `Option` mapped by a closure, chained by one that captured a value that moves,
+/// and a closure called twice by the function it is given to.
+module GivenClosure(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical) {}
+fn applied_twice<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(f(x)) }
+fn square_above(x: f64, least: f64) -> f64? { if x > least { Some(x * x) } else { None } }
+analog for GivenClosure {
+    let x = v(a, gnd);
+    let square = square_above(x, 0.5);
+    v(o1, gnd) +> ddx(square.map(|q| q * 3.0).unwrap_or(x), v(a, gnd));
+    v(o2, gnd) +> ddx(square.and_then(|q| square_above(q * x, 0.1)).unwrap_or(x), v(a, gnd));
+    v(o3, gnd) +> ddx(applied_twice(|q| q * q * x, x), v(a, gnd));
+}
+
+module GivenClosureBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical;
+    let c = GivenClosure(a, o1, o2, o3);
+}
+analog for GivenClosureBench { v(a, gnd) +> 0.7; }
 
 /// Closures chosen at run time that forward their constant argument to another chosen function value: a closure chosen by an
 /// `if` that calls a chosen closure, one that calls a chosen named `fn`, an element read at a run-time index that calls the
@@ -552,8 +572,8 @@ module LoopAssignedClosureBench() {
 }
 analog for LoopAssignedClosureBench { v(a, gnd) +> 0.7; }
 
-/// `ddx(f(v(a)), v(a))` after a `while` that assigns a capturing closure: the argument moves with the probe and the value the
-/// loop left has no leaf the differentiator can name, so it is refused (`E0459`) as a call through a `fn` pointer is.
+/// `ddx(f(v(a)), v(a))` after a `while` that assigns a capturing closure: the argument moves with the probe, and the value the
+/// loop left is one of the two closures, each with its own derivative.
 module MovingLoopAssignedClosure(a: Electrical, o: Electrical) {}
 analog for MovingLoopAssignedClosure {
     let k = v(a, gnd) * v(a, gnd);
@@ -655,8 +675,8 @@ module RebindAtCallBench() {
 }
 analog for RebindAtCallBench { v(a, gnd) +> 0.7; }
 
-/// A constant argument of a chosen closure assigned in an `if` arm before the call: what the arm leaves is not known at the
-/// call, so the argument may move and the call is refused (`E0459`).
+/// A constant argument of a chosen closure assigned in an `if` arm before the call: the argument holds what the arm that ran left,
+/// with its tangent.
 module ArmBeforeCall(a: Electrical, o: Electrical) {}
 analog for ArmBeforeCall {
     let k = v(a, gnd) * v(a, gnd);
@@ -1023,3 +1043,14 @@ analog for SelfWrapped { let y = v(a, gnd); v(o1, gnd) +> ddx(self_wrapped(y, 2)
 
 module SelfWrappedBench() { signal a: Electrical; signal o1: Electrical; signal o2: Electrical; let c = SelfWrapped(a, o1, o2); }
 analog for SelfWrappedBench { v(a, gnd) +> 0.7; }
+
+/// The same wrapping, where the closure it starts from calls a function value it captured: the value of a group of its own
+/// holds a function value beside itself.
+fn triple(x: f64) -> f64 { 3.0 * x }
+fn self_wrapped_over(y: f64, h: fn(f64) -> f64, n: u8) -> f64 { let g = |x: f64| h(x) * x; let i = 0u8; while i < n { g = |x: f64| g(x) * y; i += 1; } g(y) }
+
+module SelfWrappedOver(a: Electrical, o1: Electrical) {}
+analog for SelfWrappedOver { let y = v(a, gnd); v(o1, gnd) +> ddx(self_wrapped_over(y, triple, 2), v(a, gnd)); }
+
+module SelfWrappedOverBench() { signal a: Electrical; signal o1: Electrical; let c = SelfWrappedOver(a, o1); }
+analog for SelfWrappedOverBench { v(a, gnd) +> 0.7; }

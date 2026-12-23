@@ -16,7 +16,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::patterns::{PatternTest, PatternSubject};
 use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
-use crate::types::{Nominal, CheckedType};
+use crate::types::{Length, Nominal, CheckedType};
 
 /// What a struct expression or a call builds: a struct of the arena, or one variant of an enum.
 #[derive(Clone, Copy)]
@@ -48,6 +48,11 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.constructed_declaration(*inner),
             _ => None,
         }
+    }
+
+    /// Whether `call` is a call of the constructor of a struct or a variant with positional fields.
+    pub(in crate::elaboration) fn is_constructor_call(&self, call: BodyExpressionId) -> bool {
+        matches!(self.state.design.expression_node(call).kind, BodyExpressionKind::Call { callee, .. } if self.constructed_declaration(callee).is_some())
     }
 
     /// What building the struct or variant `owner` as a value of `ty` makes, and the types of its
@@ -248,6 +253,11 @@ impl ValueLowering<'_, '_, '_> {
     /// `[x; N]`: `N` copies of `x`, which is evaluated once; `N` is a constant.
     pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, (element, length): (BodyExpressionId, BodyExpressionId), origin: IrOrigin) -> Option<LoweredExpr> {
         let count = self.const_count(scope, length)?;
+        if let Some(message) = Length::past_limit(u128::from(count)) {
+            let span = self.state.design.expression_node(length).span;
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0104", message, span, "too many elements"));
+            return None;
+        }
         let value = self.lower_expression(scope, element)?;
         let element_type = self.type_of(value);
         Some(self.emit(Expression::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
@@ -458,8 +468,7 @@ impl ValueLowering<'_, '_, '_> {
         let Some(matched) = self.test_pattern(scope, &subject, pat) else { return false };
         let Some(names) = self.bind_names(scope, &matched.bindings) else { return false };
         out.extend(prelude);
-        let span = self.state.design.pattern_node(pat).span;
-        let lets = self.binding_lets(scope, &names, span);
+        let lets = self.binding_lets(&names);
         out.extend(lets);
         true
     }

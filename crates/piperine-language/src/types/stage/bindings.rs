@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution, StructClass};
+use crate::pom::{BlockNode, BodyWalk, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution, StructClass};
 
 use super::held::PartStep;
 
@@ -68,12 +68,13 @@ impl BindingValues {
     }
 
     /// Records, for each assigned binding, the condition of every `if`, `while`, `match` and `for` around one of its
-    /// assignments that does not also hold its declaration.
+    /// assignments that does not also hold its declaration, and, for an assignment in a loop, the conditions around each
+    /// `break` and `continue` of that loop, which decide whether it runs.
     fn reach(&mut self, design: &Design) {
         if self.assigned.is_empty() {
             return;
         }
-        let decisions: Vec<(BodyExpressionId, Vec<BodyExpressionId>)> = (0..design.expression_count() as u32)
+        let mut decisions: Vec<(BodyExpressionId, Vec<BodyExpressionId>)> = (0..design.expression_count() as u32)
             .map(BodyExpressionId)
             .filter_map(|expression| {
                 let conditions = match &design.expression_node(expression).kind {
@@ -85,6 +86,7 @@ impl BindingValues {
                 Some((expression, conditions))
             })
             .collect();
+        decisions.extend(Self::exit_decisions(design, &decisions));
         for (binding, assigned) in &self.assigned {
             let declared = design.declaration_data(*binding).span;
             let mut found = Vec::new();
@@ -108,6 +110,48 @@ impl BindingValues {
                 self.reaching.insert(*binding, found);
             }
         }
+    }
+
+    /// Each loop with a `break` or a `continue` of its own, with the conditions of `decisions` inside it around one of
+    /// them: the loop's later statements and iterations run or not by them.
+    fn exit_decisions(design: &Design, decisions: &[(BodyExpressionId, Vec<BodyExpressionId>)]) -> Vec<(BodyExpressionId, Vec<BodyExpressionId>)> {
+        let within = |outer: BodyExpressionId, inner: BodyExpressionId| {
+            let (outer, inner) = (design.expression_node(outer), design.expression_node(inner));
+            outer.owner == inner.owner && outer.span.start <= inner.span.start && inner.span.end <= outer.span.end
+        };
+        (0..design.expression_count() as u32)
+            .map(BodyExpressionId)
+            .filter_map(|expression| {
+                let body = match &design.expression_node(expression).kind {
+                    BodyExpressionKind::While { body, .. } | BodyExpressionKind::For { body, .. } | BodyExpressionKind::Loop { body } => body,
+                    _ => return None,
+                };
+                let exits = Self::exits_of(design, body);
+                let mut conditions = Vec::new();
+                for (decision, found) in decisions {
+                    if within(expression, *decision) && *decision != expression && exits.iter().any(|exit| within(*decision, *exit)) {
+                        conditions.extend(found.iter().copied());
+                    }
+                }
+                (!conditions.is_empty()).then_some((expression, conditions))
+            })
+            .collect()
+    }
+
+    /// The `break`s and `continue`s of the loop whose body is `body`: those of no loop or closure inside it.
+    fn exits_of(design: &Design, body: &BlockNode) -> Vec<BodyExpressionId> {
+        let walk = BodyWalk::new(design);
+        let mut pending = walk.block_expressions(body);
+        let mut exits = Vec::new();
+        while let Some(expr) = pending.pop() {
+            match &design.expression_node(expr).kind {
+                BodyExpressionKind::Closure { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } => continue,
+                BodyExpressionKind::Break(_) | BodyExpressionKind::Continue => exits.push(expr),
+                _ => {}
+            }
+            pending.extend(walk.expression_children(&design.expression_node(expr).kind));
+        }
+        exits
     }
 
     /// The conditions that decide which of its values `binding` holds.
@@ -140,9 +184,16 @@ impl BindingValues {
         };
         self.placed.insert(module);
         let fields = design.fields_through_alias(design.alias_named_by(head), &written);
+        // the value of each param the placement writes, the first of a param written twice
+        let mut written_for: BTreeMap<DeclarationId, BodyExpressionId> = BTreeMap::new();
+        for field in &fields {
+            if let PomResolution::Declaration(param) = field.resolution {
+                written_for.entry(param).or_insert(field.value);
+            }
+        }
         for param in design.declaration_data(module).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Param(_))) {
-            match fields.iter().find(|field| field.resolution == PomResolution::Declaration(param)) {
-                Some(field) => self.given.entry(param).or_default().push(field.value),
+            match written_for.get(&param) {
+                Some(value) => self.given.entry(param).or_default().push(*value),
                 None => {
                     self.left_out.insert(param);
                 }
@@ -258,5 +309,31 @@ impl BindingValues {
             }
             BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BindingValues;
+    use crate::pom::{DeclarationId, DeclarationKind, Design};
+
+    #[test]
+    fn params_of_one_name_each_take_the_values_given_to_their_own_module() {
+        // two modules with a param `k`: each holds what its own placements write, and a param written twice in one placement
+        // holds the first value
+        const SOURCE: &str = "module First(p: Electrical) { k: f64 = 0.0; }\nmodule Second(p: Electrical) { k: f64 = 0.0; }\n\
+            module Top() { signal s: Electrical; let a = First(s) { k: 1.0 }; let b = Second(s) { k: 2.0 }; let c = First(s) { k: 3.0, k: 4.0 }; }\n";
+        let design = Design::builder().source("top.msl", SOURCE).build();
+        let bindings = BindingValues::new(&design);
+        let given = |module: &str| {
+            let module = (0..design.declaration_count() as u32)
+                .map(DeclarationId)
+                .find(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Module(_)) && design.declaration_data(*decl).name.as_ref().is_some_and(|n| n.text == module))
+                .expect("the module");
+            let param = design.declaration_data(module).children.iter().copied().find(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Param(_))).expect("the param `k`");
+            bindings.given_to(param).iter().map(|value| { let span = design.expression_node(*value).span; &SOURCE[span.start..span.end] }).collect::<Vec<_>>()
+        };
+        assert_eq!(given("First"), ["1.0", "3.0"]);
+        assert_eq!(given("Second"), ["2.0"]);
     }
 }

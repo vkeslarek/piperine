@@ -114,14 +114,14 @@ struct CarriedCandidates<'a, 'd> {
 
 impl CarriedCandidates<'_, '_> {
     /// Whether `function` is lowered as a specialisation of its own: a generic free function with a body that is called, never
-    /// inlined where it stands (it emits nothing, takes no text, node or handle and no named variadic) and gives no `Option`,
+    /// inlined where it stands (it emits nothing, takes no text, node, handle or bundle and no named variadic) and gives no `Option`,
     /// whose two halves are functions of their own.
     fn is_specialised(&self, function: DeclarationId) -> bool {
         let data = self.design.declaration_data(function);
         let DeclarationKind::Fn(signature) = &data.kind else { return false };
         let in_impl = data.parent.is_some_and(|owner| matches!(self.design.declaration_data(owner).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
         let optional = signature.return_type.and_then(|ret| self.types.written(ret)).is_some_and(|ty| ty.is_optional(self.design));
-        let inlined = self.types.emits(function).is_some() || self.design.named_variadic(function).is_some() || self.parameters(function).any(|parameter| matches!(self.types.local(parameter), Some(CheckedType::Str | CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_))));
+        let inlined = self.types.emits(function).is_some() || self.design.named_variadic(function).is_some() || self.parameters(function).any(|parameter| matches!(self.types.local(parameter), Some(CheckedType::Str | CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_))) || matches!(self.types.local(parameter), Some(CheckedType::Struct(nominal)) if self.design.is_bundle_struct(nominal.declaration)));
         signature.body.is_some() && signature.abi.is_none() && data.generics_span.is_some() && !in_impl && !optional && !inlined
     }
 

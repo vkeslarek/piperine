@@ -8,6 +8,7 @@ use crate::msl::{Diagnostic, ForeignLabel};
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::Span;
 use crate::pom::{DesignDiagnostic, FileId};
+use crate::types::CheckedType;
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// The name of the `const` item `fault` sits in and what is wrong with it, when the fault is
@@ -98,6 +99,14 @@ impl<'d, 't> Elaboration<'d, 't> {
     pub(in crate::elaboration) fn call_label(&self, site: OuterCall) -> ForeignLabel {
         let data = self.state.design.file_data(site.file);
         ForeignLabel { name: data.name.clone(), text: data.text.clone(), span: site.span, label: "reached from this call".to_string() }
+    }
+
+    /// Whether `ty`, written or read at `span`, holds an array past the limit of Appendix C.2.1: `E0104` naming its length. The
+    /// checker refuses a length it knows; this is one the generic arguments or the params of the instance give.
+    pub(in crate::elaboration) fn refuse_array_past_limit(&mut self, file: FileId, span: Span, ty: &CheckedType) -> bool {
+        let Some(message) = ty.array_past_limit() else { return false };
+        self.report(file, Diagnostic::new("E0104", message, span, "too many elements"));
+        true
     }
 
     /// What the builder gave back, or `P0004` for a body id it never handed out (a bug of the elaborator, not of the model);

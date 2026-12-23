@@ -2,14 +2,13 @@
 //! reads and sites are lowered here; the contribution to a branch is `contribute.rs`.
 
 use super::AnalogLowering;
+use super::site_shadow::MarkedSite;
 use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
-use super::state::{LimitCall, LimitedBranch};
 use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::value::bound_lets::NamedValues;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind, PathId};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
@@ -24,12 +23,8 @@ impl AnalogLowering<'_, '_, '_> {
         if !sums.is_empty() {
             stmts = Some(sums);
         }
-        // the body `let`s the `analog` blocks read twice or more are bound once, at the top (`bound_lets.rs`)
-        let bodies: Vec<BodyStatementId> = blocks.iter().filter_map(|block| match &self.state.design.declaration_data(*block).kind {
-            DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog => Some(behavior.body.clone()),
-            _ => None,
-        }).flatten().collect();
-        scope.values.named = NamedValues::of_function(self.values().count_named_reads(&bodies));
+        // the body `let`s the `analog` blocks read are bound once for all of them (`bound_lets.rs`)
+        scope.values.named.open_root(scope.values.locals.len());
         for block in blocks {
             let decl = self.state.design.declaration_data(block).clone();
             let DeclarationKind::Behavior(behavior) = &decl.kind else { continue };
@@ -50,25 +45,24 @@ impl AnalogLowering<'_, '_, '_> {
             if let Some(value) = value {
                 lowered.push(self.statement(piperine_ir::Statement::Expression(value)));
             }
-            stmts.get_or_insert_with(Vec::new).extend(lowered);
+            let all = stmts.get_or_insert_with(Vec::new);
+            all.extend(scope.values.named.take_statements());
+            all.extend(lowered);
         }
-        self.patch_flow_reads();
+        // the inputs of the sites go to the top of the block (`site_shadow.rs`)
+        stmts = stmts.map(|statements| self.hoist_sites(scope, statements));
         // The statements that add to a flow sum run ahead of those that read it (`flow_order.rs`).
         if let Some(all) = stmts.take() {
             let span = self.state.design.declaration_data(module).span;
             stmts = self.order_flow_sums(scope, all, opened, span);
         }
-        scope.analog.bound_body_lets = scope.values.named.bound_lets().clone();
-        scope.values.named = NamedValues::default();
+        scope.analog.bound_body_lets.extend(scope.values.named.outermost_lets());
+        scope.values.named.close();
         // the children's `let`s the blocks read are computed ahead of them (`analog_reads.rs`)
         let prelude = std::mem::take(&mut scope.analog.prelude);
         if !prelude.is_empty() {
+            let prelude = self.hoist_sites(scope, prelude);
             stmts.get_or_insert_with(Vec::new).splice(0..0, prelude);
-        }
-        // The `bound_step` calls met under a condition or in a nested block go last, at the top.
-        let steps = std::mem::take(&mut scope.analog.hoisted_steps);
-        if !steps.is_empty() {
-            stmts.get_or_insert_with(Vec::new).extend(steps);
         }
         stmts
     }
@@ -115,37 +109,21 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `i(a, b)` read as a value: the flow of the branch `(a, b)` the module gives a potential
     /// contribution (amendment A5), negated when the read names the branch the other way round.
-    /// A branch with no potential contribution is the sum of the module's flow contributions to it (`flow_sum`), except in
-    /// a value that is differentiated, where it is a leaf (`flow_leaf_branch`).
+    /// A branch with no potential contribution is the sum of the module's flow contributions to it (`flow_sum`).
     fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.state.digital.structure.solved_branches.is_some() {
+            return self.solved_flow(scope, plus, minus, origin);
+        }
         let span = self.state.design.expression_node(expr).span;
         let frame = scope.values.frame;
         let (flow, reversed) = match self.potential_branch(scope, plus, minus) {
             Some((branch, reversed)) => (self.read_branch_flow(scope, frame, branch, origin.clone())?, reversed),
-            None if scope.analog.differentiated => {
-                let (branch, reversed) = self.flow_leaf_branch(scope, plus, minus);
-                (self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone()), reversed)
-            }
             None => return self.flow_sum(scope, frame, (plus, minus), span, &origin),
         };
         if !reversed {
             return Some(flow);
         }
         Some(self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: flow }, ValueType::F64, origin))
-    }
-
-    /// The branch between `plus` and `minus`, whether it is named the other way round, for the flow a `ddx` reads as a
-    /// leaf of its derivative though the module gives the branch no potential contribution: the branch a flow
-    /// contribution made, or a flow branch the read makes. The derivative of the leaf against itself is 1 (§14.2.3),
-    /// and the leaf is recorded in `flow_leaves`, since the value of such a flow is not read anywhere yet.
-    pub(super) fn flow_leaf_branch(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal) -> (u32, bool) {
-        let frame = scope.values.frame;
-        let (branch, reversed) = match scope.analog.branches.between(frame, plus, minus) {
-            Some(found) => (found.index, found.reversed),
-            None => (scope.analog.branches.add(frame, Branch { plus, minus, kind: BranchKind::Flow }), false),
-        };
-        scope.analog.flow_leaves.push(branch);
-        (branch, reversed)
     }
 
     /// The potential branch between `plus` and `minus`, and whether it is named the other way
@@ -288,58 +266,35 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// A `limit` read as a value. Under a condition (an `if` or `match` arm, the right of `&&` or
-    /// `||`, a branch of a function) it carries `enabled`, the conjunction of the enclosing conditions lowered standalone,
-    /// and the potential and its `seed` are lowered standalone too (§14.7.4, §14 rule 9): the solver's `limit`
-    /// function evaluates them whatever control flow surrounds the call. In an `Option` method it is `P0001`.
+    /// A `limit` read as a value: its node where the call stands, over the potential of the branch it names. Below the top of the
+    /// block `site_shadow.rs` moves the node there, `enabled` where the call is reached (§14.7.4, §14 rule 9). Read outside an
+    /// `analog` block, which is at the accepted solution, it is that potential: the limited iterate is the unlimited one (§14.7.5). In
+    /// an `Option` method it is `P0001`.
     fn lower_limit(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        if !scope.analog.in_analog_block {
+            return self.called_branch_potential(scope, expr);
+        }
         if !self.core_site_allowed(scope, span, "limit") {
             return None;
         }
-        let made = scope.analog.limit_calls.get(&Self::limit_call(scope, expr)).copied();
-        // the result of a `limit` is one named value (§14.7.2a): read again where code stands alone, it is its site
-        if scope.analog.read_made_sites
-            && let Some(node) = made
-        {
-            return self.limit_site_read(scope, node);
-        }
-        // read at a converged solution, in a reaction or by an event, it is the potential of the branch: the limited iterate is
-        // the unlimited one (§14.7.4, §14.7.5)
-        if scope.analog.at_solution || !scope.analog.in_analog_code {
-            return self.called_branch_potential(scope, expr);
-        }
-        // a loop that stays a loop reads a site once per iteration, and a site has one result per solve (§14.7.5a, `E0416`)
-        if !scope.values.loops.is_empty() {
+        // a loop that stays a loop reads a site once per iteration, and a site has one result per solve (§14.7.5a, `E0416`);
+        // the loop an inlined call that leaves early runs its body in runs it once
+        if scope.values.loops.len() > scope.values.inline_exits.len() {
             let message = "a `limit` inside a loop that is not unrolled is refused: a site has one result per solve, and the loop would read it once per iteration; give the loop a constant trip count and nothing a `break` leaves (§11 rule 12)".to_string();
             self.report(scope.values.file, crate::msl::Diagnostic::new("E0416", message, span, "a `limit` site in a loop that is not unrolled"));
             return None;
         }
-        // the value a `let` holds after an assignment reads the site the block made, or the potential of a call it did not make
-        if scope.analog.read_limit_sites {
-            return match made {
-                Some(node) => self.limit_site_read(scope, node),
-                None => self.called_branch_potential(scope, expr),
-            };
-        }
         self.lower_limit_site(scope, expr, ty, origin)
     }
 
-    /// The `limit` call `call` as `scope` meets it.
-    fn limit_call(scope: &ElaboratorScope, call: BodyExpressionId) -> LimitCall {
-        LimitCall { within: scope.analog.expanded_calls.clone(), call }
-    }
-
-    /// The site a `limit` makes: `enabled` under a condition, its potential lowered standalone; `None` after a diagnostic.
+    /// The site a `limit` makes; `None` after a diagnostic.
     fn lower_limit_site(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expression_node(expr).span;
         // one slot per parameter: `a`, `f`, `seed`, `b`
         let [_, Some(limiter), seed, _] = self.values().call_slots(expr)[..] else {
             self.internal_error("a `limit` was not bound parameter by parameter");
             return None;
         };
-        let guard = self.standalone_guard(scope, span, "a `limit`")?;
-        let enabled = self.under_branch_conditions(scope, guard, &origin);
         let site = scope.analog.limits.len() as u32;
         let named = match scope.analog.limit_name.take() {
             Some((at, name)) if at == expr => name,
@@ -350,91 +305,42 @@ impl AnalogLowering<'_, '_, '_> {
         while scope.analog.limits.iter().any(|earlier| earlier.name == name) {
             name = if name == named { format!("{named}{site}") } else { format!("{name}_") };
         }
-        scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled });
-        let (x, f, seed) = match enabled {
-            None => {
-                let x = self.called_branch_potential(scope, expr);
-                let f = self.values().lower_expression(scope, limiter);
-                let seed = seed.map(|seed| self.values().lower_payload(scope, seed));
-                (x?, f?, seed.flatten())
-            }
-            Some(_) => {
-                // `f` is a closure whose parameters are locals of the body: it stays where it is.
-                let mut standalone = Self::standalone_scope(scope);
-                standalone.analog.read_made_sites = true;
-                let x = self.called_branch_potential(&mut standalone, expr);
-                let f = self.values().lower_expression(scope, limiter);
-                let seed = seed.map(|seed| self.values().lower_payload(&mut standalone, seed));
-                if !standalone.values.locals.is_empty() {
-                    self.refuse(scope.values.file, span, AnalogForm::GuardedLimitWhoseInputBindsLocal);
-                    return None;
-                }
-                let seed = match seed {
-                    Some(seed) => Some(seed?),
-                    None => None,
-                };
-                (x?, f?, seed)
-            }
+        scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled: None });
+        let unlimited = self.called_branch_potential(scope, expr);
+        let limiter = self.values().lower_expression(scope, limiter);
+        let seed = match seed {
+            Some(seed) => Some(self.values().lower_payload(scope, seed)?),
+            None => None,
         };
-        let operands = self.settled_carriers(scope, expr)?;
-        let node = self.emit(Expression::Limit { site, unlimited: x, limiter: f, seed }, ty, origin);
-        self.state.analog.limited_branches.insert(node, LimitedBranch { call: expr, operands });
-        scope.analog.limit_calls.insert(Self::limit_call(scope, expr), node);
+        let node = self.emit(Expression::Limit { site, unlimited: unlimited?, limiter: limiter?, seed }, ty, origin);
+        self.mark_site(node, MarkedSite::Limit(site));
         Some(node)
     }
 
-    /// The conjunction of `guard` and the conditions of the branches of a function the code of `scope` is being expanded in
-    /// (`symbolic.rs`), `None` for code that runs under none.
-    fn under_branch_conditions(&mut self, scope: &ElaboratorScope, guard: Option<LoweredExpr>, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let mut held = guard;
-        for condition in scope.analog.branch_conditions.clone() {
-            held = Some(match held {
-                Some(before) => self.emit(Expression::Binary { operator: BinaryOp::And, left: before, right: condition }, ValueType::Bool, origin.clone()),
-                None => condition,
-            });
-        }
-        held
-    }
-
-    /// An `ac_stim` read as a value. Under a condition its magnitude and phase are lowered
-    /// standalone; it needs no enable, since a term in an arm not taken does not read the stimulus.
+    /// An `ac_stim` read as a value: its node where the call stands. It needs no enable, since a term in an arm not taken does
+    /// not read the stimulus. Read outside an `analog` block, which is at the accepted solution, a stimulus is its large-signal
+    /// value, 0 (§14.3.1).
     fn lower_stimulus(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         if !self.core_site_allowed(scope, span, "ac_stim") {
             return None;
         }
-        // read by the host at the accepted solution, a stimulus is its large-signal value, 0 (§14.3.1)
-        if scope.analog.observed {
+        if !scope.analog.in_analog_block {
             return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin));
         }
+        let [magnitude, rest @ ..] = args else { return None };
         let site = scope.analog.stimuli.len() as u32;
         // the first site is the analysis `ac`; a later one is numbered, since the transpiler prints a site by its name
         let name = if site == 0 { "ac".to_string() } else { format!("ac{site}") };
         scope.analog.stimuli.push(AnalogSite { name, origin: origin.clone(), enabled: None });
-        let guarded = !scope.analog.guards.is_empty();
-        let mut standalone = Self::standalone_scope(scope);
-        let mut lowered = Vec::new();
+        let magnitude = self.values().lower_expression(scope, *magnitude)?;
         // the phase is the payload of the `Option` input it was given as
-        for (index, arg) in args.iter().enumerate() {
-            let at = if guarded { &mut standalone } else { &mut *scope };
-            let value = if index == 0 { self.values().lower_expression(at, *arg) } else { self.values().lower_payload(at, *arg) };
-            lowered.push(value);
-        }
-        if guarded {
-            scope.adopt_standalone(&mut standalone);
-        }
-        if !standalone.values.locals.is_empty() {
-            self.refuse(scope.values.file, span, AnalogForm::GuardedAcStimWhoseInputBindsLocal);
-            return None;
-        }
-        let mut lowered = lowered.into_iter();
-        let (mag, phase) = (lowered.next()??, lowered.next().flatten());
-        let stimulus = self.emit(Expression::Stimulus { site, magnitude: mag, phase }, ty, origin);
-        if scope.analog.value_input {
-            // the site function is found in a statement of the block: the value input reads the site, this writes it
-            let write = self.statement(piperine_ir::Statement::Expression(stimulus));
-            scope.analog.hoisted_steps.push(write);
-        }
+        let phase = match rest {
+            [phase, ..] => Some(self.values().lower_payload(scope, *phase)?),
+            [] => None,
+        };
+        let stimulus = self.emit(Expression::Stimulus { site, magnitude, phase }, ty, origin);
+        self.mark_site(stimulus, MarkedSite::Stimulus(site));
         Some(stimulus)
     }
 
@@ -448,9 +354,9 @@ impl AnalogLowering<'_, '_, '_> {
         true
     }
 
-    /// When `expr`, a statement of a block, is `bound_step(dt)` (§14.10): a `BoundStep` appended
-    /// to `out`, and `Some(false)` after a diagnostic (a `bound_step` under an `if`, a `match` or
-    /// in a nested block is not lowered). `None` for any other expression.
+    /// When `expr`, a statement of a block, is `bound_step(dt)` (§14.10): the call appended to `out`, marked, so that
+    /// `site_shadow.rs` puts the `BoundStep` at the top of the block, under the conditions the call is reached through
+    /// (§14.10.2). `Some(false)` after a diagnostic, `None` for any other expression.
     pub(in crate::elaboration) fn lower_bound_step(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
         let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
@@ -464,30 +370,15 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let [arg] = &args[..] else { return Some(false) };
         // the value the host reads caps no step
-        if scope.analog.observed {
+        if !scope.analog.in_analog_block {
             return Some(true);
         }
-        // Under a condition or in a nested block the call moves to the top of the analog block with
-        // `when`, the conjunction of its conditions (§14.10.2), its step lowered standalone.
-        let nested = !scope.analog.guards.is_empty() || !scope.analog.branch_conditions.is_empty() || scope.analog.block_depth > 0;
-        let when = if nested { self.standalone_guard(scope, node.span, "a `bound_step`") } else { Some(None) };
-        let Some(guard) = when else { return Some(false) };
-        let origin = self.expression_origin(expr);
-        let when = self.under_branch_conditions(scope, guard, &origin);
-        let mut standalone = Self::standalone_scope(scope);
-        let value = if nested { self.values().lower_expression(&mut standalone, arg.value) } else { self.values().lower_expression(scope, arg.value) }?;
-        if !standalone.values.locals.is_empty() {
-            self.refuse(scope.values.file, node.span, AnalogForm::BoundStepUnderConditionWhoseStepBinds);
-            return Some(false);
-        }
+        let Some(value) = self.values().lower_expression(scope, arg.value) else { return Some(false) };
         let site = scope.analog.bounds;
         scope.analog.bounds += 1;
-        let stmt = self.statement(piperine_ir::Statement::BoundStep { site, value, when });
-        if nested {
-            scope.analog.hoisted_steps.push(stmt);
-        } else {
-            out.push(stmt);
-        }
+        let origin = self.expression_origin(expr);
+        let marked = self.marked_call(MarkedSite::BoundStep(site), vec![value], None, origin);
+        out.push(self.statement(piperine_ir::Statement::Expression(marked)));
         Some(true)
     }
 
@@ -500,10 +391,19 @@ impl AnalogLowering<'_, '_, '_> {
         }
         // `if k > 0.5 { x } else { p }`: the node the choice folds to at elaboration (`node_choice.rs`)
         if let Some(chosen) = self.chosen_node(scope, arg) {
-            return self.lower_terminal(scope, chosen?);
+            let (chosen, span) = (chosen?, self.state.design.expression_node(arg).span);
+            return match chosen.place {
+                Some(place) => self.structure().bundle_terminal(scope, &place, span),
+                None => self.lower_terminal(scope, chosen.expression),
+            };
         }
         let node = self.state.design.expression_node(arg).clone();
         let file = self.state.design.declaration_data(node.owner).file;
+        // what names one node here makes structure, or is read of each bundle the run may choose before (`node_choice.rs`)
+        if matches!(node.kind, BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. }) && self.structure().run_chosen_bundle(scope, arg).is_some() {
+            self.structure().refuse_run_chosen_bundle(scope, arg);
+            return None;
+        }
         if let BodyExpressionKind::Field { .. } = &node.kind {
             // a node field of an element of an array of bundles (`d[k].p`) is that node of its leaf (struct of arrays, `bundles.rs`)
             if self.structure().is_bundle_element_field(scope, arg) {

@@ -4,3 +4,4 @@
 mod aggregates;
 mod compound;
 mod control;
+mod patterns;

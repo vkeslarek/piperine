@@ -49,9 +49,10 @@ impl<'d, 't> ResidualLowering<'d, 't> for ResidualValueLowering<'_, '_, 'd, 't> 
     /// The value as the IR expression of the expression's type.
     fn known(&mut self, expression: BodyExpressionId, value: &KnownValue) -> Option<LoweredExpr> {
         let origin = self.lowering.expression_origin(expression);
-        let Some(ty) = self.lowering.typed(expression).and_then(|ty| self.lowering.value_type(&ty)) else {
+        let checked = self.lowering.typed(expression);
+        let Some(ty) = checked.as_ref().and_then(|ty| self.lowering.value_type(ty)) else {
             let span = self.lowering.state.design.expression_node(expression).span;
-            self.lowering.broken_invariant(self.scope.values.file, span, "an expression the checker gave no value type");
+            self.lowering.refuse_type_with_no_value(self.scope.values.file, span, checked.as_ref());
             return None;
         };
         match value.tree() {

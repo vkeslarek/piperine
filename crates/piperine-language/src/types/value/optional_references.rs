@@ -23,10 +23,25 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.expressions[expr.index()] = Some(expected.clone());
             return true;
         }
-        if matches!(payload, CheckedType::Carrier { .. }) && self.reference_stands(expr, &payload) {
+        if let CheckedType::Carrier { value, .. } = &payload
+            && self.reference_stands(expr, &payload)
+        {
+            self.lift_read_reference(expr, value);
             return true;
         }
         false
+    }
+
+    /// The type a parameter of type `ty` has inside its function (§3.2.8): the optional of a discrete reference is read as the
+    /// optional of the value its carrier holds, since the caller passes what it reads (`lift_read_reference`); every other
+    /// type is itself.
+    pub(super) fn read_in_the_body(&self, ty: CheckedType) -> CheckedType {
+        let design = self.state.design;
+        let read = match ty.optional_payload(design) {
+            Some(CheckedType::Carrier { value, .. }) => CheckedType::optional(design, (**value).clone()),
+            _ => None,
+        };
+        read.unwrap_or(ty)
     }
 
     /// Whether `expr` is written as a variant of `enumeration`, alone or applied to its payload.

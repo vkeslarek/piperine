@@ -408,3 +408,11 @@ fn functions_of_one_name_in_two_owners_print_distinct_rust_names() {
     ];
     assert_eq!(TraitItems::run(&items), ["1", "2", "3", "4", "5", "6"]);
 }
+
+#[test]
+fn functions_whose_names_differ_only_in_letter_case_print_distinct_rust_names() {
+    // T893: MSL names are case-sensitive, so `a::Gain` beside `a::gain`, and one function at `Mode` and at `mode`, are legal; the
+    // Rust items are snake case, and each still runs its own body
+    let items = [("a.Gain", 1.0), ("a.gain", 2.0), ("a.GAIN", 3.0), ("pick::<Mode>", 4.0), ("pick::<mode>", 5.0)].map(|(name, value)| (name.to_string(), value));
+    assert_eq!(TraitItems::run(&items), ["1", "2", "3", "4", "5"]);
+}

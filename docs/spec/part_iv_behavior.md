@@ -593,7 +593,9 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   `E0180` (rule 1).
 - **§13 rule 10** `cross` is an intrinsic function of `std::core` over a carrier with an `Event` result (§14.9); `at` is an
   intrinsic module with an `Event` result, placed where a module is placed (T1; §8.3.4): in a module body, in a `let`, in an
-  expression and in an `analog` block, never in a reaction body or a `fn` (`E0350`). `cross` places nothing, so it stands where a
+  expression, in an `analog` block and in the body of a `fn` whose result is `Event`, which places it where it is called; a call of
+  such a `fn` from a body that admits no placement is `E0350`, as is an `at` written in a reaction body (*PARA REVISÃO, pending user
+  review*). `cross` places nothing, so it stands where a
   probe and an `Event` stand, `a.rise()` of a discrete carrier among them. `E0443` is retired. `settle()` is a core function with an `Event` result (§22.8.1); the
   bare name `settle` is that function, `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a
   core method of the trait `Changes<V>` (P1.5).
@@ -951,7 +953,7 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
 | §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 19; P2.6) | elaboration |
-| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
+| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the order)* | elaboration |
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body, an `at` included (`E0350`) | elaboration |
@@ -1025,11 +1027,15 @@ entering the module at its port `p`.
   - *The one refusal.* A call through a `fn` pointer has no `f'` to name. If any argument's tangent is not identically zero it is
     `E0459`; otherwise its tangent is that of the environment of the function it holds: 0 for a named `fn`, which captures nothing,
     and for a closure the tangent of its body through what it captured. A callee that is an elaboration value is dispatched first
-    (P2.3) and each leaf has its `f'`.
+    (P2.3) and each leaf has its `f'`; so is one chosen at run time among functions of which one at least is a closure, whose leaves are
+    known (P2.2), and a function that a call gives to another function. *(PARA REVISÃO)*
   - *The loop rule.* A `ddx` whose argument reads, through what a loop carries, a value made from that `ddx`'s own result reads a
     tangent one order higher at each iteration, so no tangent of a fixed order holds it. Such a loop has a constant trip count and is
     unrolled, one copy per iteration (§11 rule 12); without one it is `E0416`. This is a rule of the loop, not of the form: the `ddx`
     itself is differentiated as above.
+  - *The highest order.* The order of a `ddx` is one more than the highest order of a `ddx` its argument was made from, written there or
+    read through names, calls and the passes of an unrolled loop. An order above 8 is `E0459` at the first `ddx` that forms it; the message
+    gives the order and, in an unrolled loop, the pass. *(PARA REVISÃO)*
 
   The result of an instance is a named value read any number of times (§8.3.5; P5.4), so the `limit` inside `e` and inside `de` is one
   site. `a % b` has the tangent `da − db · trunc(a / b)` (H.2 rule 11).
@@ -1199,7 +1205,8 @@ Newton moves the potential of the branch from `a` to `b` per iteration. §18 def
 - **§14.7.3** State: the last value returned. A jump leaves it untouched (§15.2.5).
 - **§14.7.4** An active site vetoes convergence (§17.1.3, §18 rule 5). A site whose result is
   not read in an iteration is inactive in it and keeps its state.
-- **§14.7.5** Read in a reaction or an event argument, the result is the potential of the branch from `a` to `b`.
+- **§14.7.5** Read in a reaction or an event argument, the result is the potential of the branch from `a` to `b`, the unlimited value:
+  a reaction or an event argument may read the result of a `limit`, which is no error there.
 - **§14.7.5a** A `limit` inside a loop that is not unrolled is `E0416`, as a contribution is (§11 rule 12): a site has one result per
   solve, and such a loop would read it once per iteration. A `limit` in an unrolled loop is one site per iteration.
 

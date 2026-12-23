@@ -214,8 +214,9 @@ argument, a generation range or condition, an array length, a param default and 
   not model text. `///` documents a param (§21). The rest belongs to the host session (§23).
 - **§8.1.15** A param's type is a value type. A module's name is one (§8.4). A param is never a
   carrier and is never written by a model: there is no assignment form for it. The type is a number, a `bool`, an enum, `str`, a module,
-  or a struct, a tuple, an array or an `Option` of these; any other (a node, a carrier, an event, a function type, a range, an iterator)
-  is `E0180`. A param whose type holds a `str` or a module in any part is an elaboration value like a `str` param (§8.1.19).
+  or a struct, a tuple, an array or an `Option` of these, or a function type (§1.2.10); any other (a node, a carrier, an event, a range, an
+  iterator, a composite that holds a function type) is `E0180`. A param whose type holds a `str` or a module in any part, and one of a
+  function type, is an elaboration value like a `str` param (§8.1.19).
 - **§8.1.16** A default is a const expression over constants, const generics and earlier params.
   It is folded at elaboration for each instance, over the values its earlier params take there;
   reading the param itself or a later one is `E0321`.
@@ -233,8 +234,10 @@ argument, a generation range or condition, an array length, a param default and 
   when what it reads is a function of stage `analysis` (§14.4: `temperature()`, `simparam(..)`). It
   **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result. A bound value
   of an elaboration-value type is legal when its content stage is at most `param`: a text, a
-  template, a closure over params and constants; a closure that probes and a reference are no param
-  values (`E0321`), a reference being passed by a port. The host cannot `set` a param of such a
+  template, a closure over params and constants; a closure that probes a node it captured and a reference are no param
+  values (`E0321`), a reference being passed by a port, and a closure that probes only its own parameters is one
+  ([§3](part_i_values.md#3-functions) rule 7). A bound closure's environment is recomputed at a host `set` of a param it captured
+  (§8.1.23); the leaf is fixed. The host cannot `set` a param of such a
   type: the metadata lists it as not settable, and a `set` of it is `E0803` (§23.1 rule 7).
 - **§8.1.20** Params **MUST** be declared at the top level of the body, never inside generation.
 - **§8.1.21** The environment functions of §14.4 whose stage is `analysis` or later **MUST NOT**
@@ -867,6 +870,24 @@ pub fn nch(l: f64, w: f64) -> Bsim4 {
 ```rust,fragment
 let m1 = nch(0.13u, 2u)(d, g, s, b);                                       // likewise
 ```
+
+```rust
+/// A device takes an expression as a closure param, and calls it with the probes of its own ports.
+pub module Scaled<F: Fn(Electrical, Electrical) -> f64>(p: Electrical, n: Electrical, control: Electrical) {
+    law: F;
+}
+analog<F> for Scaled<F> { i(p, n) +> law(control, gnd); }
+```
+
+```rust,fragment
+let s = Scaled(a, b, c) { law: |x, y| 2.0 * v(x, y) };   // in a parent's body
+```
+
+A port list names carriers only (§8.1.4), so an expression enters a device as a param of closure type. The device calls
+it in its `analog` block with its own ports. The closure's parameters are carriers, and a probe of a parameter is not
+content ([§3](part_i_values.md#3-functions) rule 7), so the closure is a legal param value whose content stage is
+`param`; the call is `continuous`. A closure that probes a node it captured or reads `now()` is `E0321`, and one that reads
+`temperature()` is `E0323`; the device passes such values as arguments. A closure body places nothing (`E0350`).
 
 ```rust
 /// A module with a result is a template that satisfies `Fn` by its port list (§8.4.5): the device's call places it.

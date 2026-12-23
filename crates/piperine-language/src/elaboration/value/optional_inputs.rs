@@ -8,9 +8,9 @@ use piperine_ir::ExpressionId as LoweredExpr;
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::{ConstFault, ProbedTag};
+use crate::elaboration::{ConstFault, GivenInput, ProbedTag};
 use crate::evaluation::InputTags;
-use crate::pom::{BodyExpressionId, BodyExpressionKind};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
 
 /// How the value of an optional input is lowered once it is unwrapped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,8 +31,8 @@ pub(in crate::elaboration) enum OptionalInput {
     /// An `Option` whose presence no fold settles before the run: an `if` whose condition, or a `match` whose scrutinee, reads
     /// what the run gives (`temperature()`, a probe).
     Unsettled(BodyExpressionId),
-    /// An `Option` whose presence the evaluator does not settle for a reason of its own (a form it does not follow, a param the
-    /// instance does not bind): the fault, which names it.
+    /// An `Option` whose presence the evaluator does not settle for a reason of its own (a panic, a param the instance does not
+    /// bind): the fault, which names it.
     Refused(BodyExpressionId, ConstFault),
 }
 
@@ -78,7 +78,7 @@ impl ValueLowering<'_, '_, '_> {
         match probed.tag {
             Ok(false) => Some(OptionalInput::Left),
             // a payload the probe knows over the instance's params is that constant, whichever arm gave it
-            Ok(true) if let Some(payload) = probed.payload => {
+            Ok(true) if let Some(Ok(payload @ piperine_ir::TypeConstant::Real(_))) = probed.payload => {
                 let origin = self.expression_origin(arg);
                 Some(OptionalInput::Given(self.constant_expression(payload, piperine_ir::ValueType::F64, origin)))
             }
@@ -92,9 +92,6 @@ impl ValueLowering<'_, '_, '_> {
     /// input it reads standing for its caller's argument; the fault that leaves it unsettled otherwise (`Dynamic` for one
     /// that reads what the run gives), and its payload when the probe knows it.
     fn presence_tag(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> ProbedTag {
-        if self.state.types.implicit_some(arg) {
-            return ProbedTag { tag: Ok(true), deciding: Default::default(), payload: None };
-        }
         let inputs = self.input_tags(scope, arg);
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         crate::evaluation::Presence::over(&mut self.state.constants).settled(arg, &bindings, &inputs)
@@ -106,13 +103,37 @@ impl ValueLowering<'_, '_, '_> {
         let mut tags = InputTags::new();
         for input in self.state.design.inputs_read_in(arg) {
             let tag = match self.structure().input_of(scope, input) {
-                Some(None) => Some(Ok(false)),
-                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.values().presence_tag(scope, given).tag)),
+                Some(None) => Some(GivenInput::left_out()),
+                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.values().presence_tag(scope, given).as_given())),
                 None => None,
             };
             tags.extend(tag.map(|tag| (input, tag)));
         }
+        // a parameter of a function expanded where it is called (one that returns an `Event`) stands for its argument
+        for param in self.function_params_read_in(arg) {
+            // out of the map while its argument is read: the argument of a call inside the function itself reads the outer one
+            let Some(source) = scope.values.let_sources.remove(&param) else { continue };
+            tags.insert(param, self.presence_tag(scope, source).as_given());
+            scope.values.let_sources.insert(param, source);
+        }
         tags
+    }
+
+    /// The parameters of a function read anywhere in `arg`.
+    fn function_params_read_in(&self, arg: BodyExpressionId) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        let mut below = Vec::new();
+        crate::pom::BodyWalk::new(design).descendants_depth_first(arg, &mut below);
+        below
+            .into_iter()
+            .filter_map(|at| match &design.expression_node(at).kind {
+                BodyExpressionKind::Path(path) => match design.path_node(*path).segments.last()?.resolution {
+                    PomResolution::Declaration(named) if matches!(design.declaration_data(named).kind, DeclarationKind::FnParam(_)) => Some(named),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
     }
 
     /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload of the

@@ -177,18 +177,19 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         self.analog().open_explicit_nodes(0, module);
-        // the params of the instances above that stand for more than one copy (`multipliers.rs`)
+        // the params of the instances above that stand for more than one copy (`multipliers.rs`), then what the function values the
+        // params hold captured (`callables.rs`): the placement gives both
         param_specs.extend(self.inherited_params());
-        self.values().reserve_let_slots(&mut scope, module);
-        self.state.digital.structure.drive_locals = crate::elaboration::digital::drives::DriveLocals::after(&scope.values.locals);
+        param_specs.extend(self.lower_environment_params(&mut scope, module));
         self.lower_nodes(module);
         self.lower_nested_demands(module, &[ReachedKind::Node], false);
         let ammeters = self.analog().lower_ammeters(&mut scope, module);
         scope.analog.merged = self.merged_branches(&scope, module);
         self.digital().lower_carriers(0, module);
         self.lower_nested_demands(module, &[ReachedKind::Carrier], false);
+        self.digital().judge_placed_events(&mut scope, module);
         self.digital().lower_definitions(&scope);
-        self.hoist_placements(&scope);
+        self.hoist_placements(&mut scope);
         // the children of the operators have their frames now (`reach/demands.rs`)
         self.lower_nested_demands(module, &ReachedKind::ALL, true);
         scope.analog.addend_lets = self.analog().addend_only_ddt_lets(&scope, module);
@@ -206,11 +207,17 @@ impl StructureLowering<'_, '_, '_> {
                 analog.get_or_insert_with(Vec::new).splice(0..0, judged);
             }
         }
+        let BodyLets { listed: mut observables, unlisted, observation } = self.analog().body_observables(&mut scope, module);
+        // every `ddx` of the body's code is differentiated by one pass over the whole of it (`partial.rs`)
+        let (analog, observation) = self.analog().differentiate_body(&mut scope, analog, observation);
         self.join_deferred_conditions(&mut scope, module, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
         self.lower_children(&scope, module);
+        // a reaction or a guard reads the flow of a branch from its unknown (`branch_flows.rs`)
+        self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));
         self.digital().lower_digital(&mut scope, module);
+        scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
         self.digital().judge_drive_overlaps(&name);
         self.digital().judge_drive_loops(&name);
@@ -224,11 +231,8 @@ impl StructureLowering<'_, '_, '_> {
         let operator_ports = self.operator_ports();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
-        let BodyLets { listed: mut observables, unlisted } = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
         self.state.digital.structure.hoisted = self.operator_records(&scope.analog.branches);
-        self.analog().read_flows_of_one_copy();
-        self.values().type_let_slots(&mut scope);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
             origin: self.state.locator.declaration(module),
@@ -248,6 +252,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.analog().list_observables(body, observables);
         self.analog().list_unlisted(body, unlisted);
+        let built = self.state.builder.observation(body, observation);
+        self.built(built);
         self.digital().finish_structure(body);
         for (plus, minus) in &merged {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
@@ -256,18 +262,23 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports });
     }
 
-    /// The `where` of `module` lowered over the body's params, with the indices of those it reads, which hold the check, so
-    /// that a `set` that makes it false is refused (§23.1 rule 6) and the run judges it when it starts; `None` for a
-    /// module with no `where` or one that reads no param, which the check and the elaboration judge whole.
-    fn lower_module_condition(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Option<(Vec<u32>, LoweredExpr, String)> {
+    /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`
+    /// that makes it false is refused (§23.1 rule 6) and the run judges it when it starts; empty for a module with no `where` or
+    /// one that reads no param, which the check and the elaboration judge whole.
+    fn lower_module_condition(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Vec<(u32, LoweredExpr, String)> {
         let data = self.state.design.declaration_data(module);
-        let DeclarationKind::Module(declared) = &data.kind else { return None };
-        let condition = declared.where_?;
+        let DeclarationKind::Module(declared) = &data.kind else { return Vec::new() };
+        let Some(condition) = declared.where_ else { return Vec::new() };
         // the label is owned before the condition is lowered, which borrows the elaborator whole
         let label = format!("module {}", data.name.as_ref().map_or("", |name| name.text.as_str()));
-        let lowered = self.values().lower_expression(scope, condition)?;
-        let read: Vec<u32> = self.body_params_read(lowered).into_iter().collect();
-        (!read.is_empty()).then_some((read, lowered, label))
+        let Some(first) = self.values().lower_expression(scope, condition) else { return Vec::new() };
+        let mut checks = Vec::new();
+        for index in self.body_params_read(first) {
+            // each check is code of its own: an expression has one parent
+            let check = if checks.is_empty() { Some(first) } else { self.values().lower_expression(scope, condition) };
+            checks.extend(check.map(|check| (index, check, label.clone())));
+        }
+        checks
     }
 
     /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of
@@ -276,20 +287,18 @@ impl StructureLowering<'_, '_, '_> {
     fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, module: DeclarationId, params: &mut [BodyParam]) {
         let mut conditions = self.lower_deferred_conditions(scope);
         conditions.extend(self.lower_module_condition(scope, module));
-        for (blamed, condition, label) in conditions {
-            for index in blamed {
-                let Some(param) = params.get_mut(index as usize) else { continue };
-                // the check judges the param's own `where` first, then each placed param's: its name says which
-                let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
-                param.check_label = Some(judged.map_or_else(|| label.clone(), |earlier| format!("{earlier}, {label}")));
-                param.check = Some(match param.check {
-                    None => condition,
-                    Some(own) => {
-                        let origin = param.origin.clone();
-                        self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
-                    }
-                });
-            }
+        for (index, condition, label) in conditions {
+            let Some(param) = params.get_mut(index as usize) else { continue };
+            // the check judges the param's own `where` first, then each placed param's: its name says which
+            let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
+            param.check_label = Some(judged.map_or_else(|| label.clone(), |earlier| format!("{earlier}, {label}")));
+            param.check = Some(match param.check {
+                None => condition,
+                Some(own) => {
+                    let origin = param.origin.clone();
+                    self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+                }
+            });
         }
     }
 
@@ -300,7 +309,7 @@ impl StructureLowering<'_, '_, '_> {
         let DeclarationKind::Param(p) = &data.kind else { return None };
         let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.declaration == param)?.clone();
         // A param of module type holds its template's number, one whose parts are texts or templates the constant of its tree
-        // (`templates.rs`).
+        // (`templates.rs`), one of a function type that of its function value.
         let ty = if self.is_held_param(param) {
             HeldTrees::value_type()
         } else if self.is_module_param(param) {
@@ -328,11 +337,17 @@ impl StructureLowering<'_, '_, '_> {
     /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.
     fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
         // a `str` param holds the index of its text in the design's table (`ValueType::Text`)
-        let stored = self.typed_written(ty).and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().value_type(&t) });
+        let written = self.typed_written(ty);
+        let span = self.state.design.type_node(ty).span;
+        if let Some(written) = &written
+            && self.refuse_array_past_limit(file, span, written)
+        {
+            return None;
+        }
+        let stored = written.and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().value_type(&t) });
         if stored.is_none() {
             // a type argument of a generic module that holds what no param does (`where` the checker met a type parameter)
-            let span = self.state.design.type_node(ty).span;
-            let message = "a param of a type that is no value type: a node, a carrier, an event, a function value, a range or an iterator (§8.1.15)".to_string();
+            let message = "a param of a type that is no value type: a node, a carrier, an event, a range, an iterator or a function value in a part (§8.1.15)".to_string();
             self.report(file, crate::msl::Diagnostic::new("E0180", message, span, "not a param type"));
         }
         stored

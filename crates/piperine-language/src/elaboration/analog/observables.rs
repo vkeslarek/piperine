@@ -7,11 +7,11 @@
 
 use super::AnalogLowering;
 use super::explicit_nodes::ExplicitNode;
-use piperine_ir::{BodyId, Expression, IrOrigin, Observable, ObservableScope, UnlistedObservable, UnlistedPlacement, ValueType};
+use piperine_ir::{BodyId, Expression, Observable, ObservableScope, StatementId as LoweredStmt, UnlistedObservable, UnlistedPlacement, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::ValueLowering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::types::{Callee, CheckedType, ImplTarget};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, LanguageItem};
@@ -23,6 +23,8 @@ pub(in crate::elaboration) struct BodyLets {
     pub(in crate::elaboration) listed: Vec<Observable>,
     /// The body `let`s left out, each with what its value places.
     pub(in crate::elaboration) unlisted: Vec<UnlistedObservable>,
+    /// The statements that bind what the listed ones read and no `analog` statement binds.
+    pub(in crate::elaboration) observation: Vec<LoweredStmt>,
 }
 
 impl AnalogLowering<'_, '_, '_> {
@@ -90,19 +92,30 @@ impl AnalogLowering<'_, '_, '_> {
     /// `let`s left out: the body's own `let`s (`list_body_lets`), then, of each operator of the body (§8.3), the params and the `let`s a
     /// host asked for (`StructuralOverrides::with_observed`), named under the operator (`l.r`). A design no host asks an operator's
     /// item of pays nothing for it.
+    ///
+    /// They are one root, whose statements run after the `analog` block (`Body::observation`): a `let` the block holds is read
+    /// from its local, any other is bound there once, however many read it.
     pub(in crate::elaboration) fn body_observables(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> BodyLets {
+        let mut solution = Self::solution_scope(scope);
+        // a variable stands in the body: a local its value binds is one of the body's
+        solution.values.locals = std::mem::take(&mut scope.values.locals);
+        let bound = scope.analog.bound_body_lets.iter().filter_map(|(binding, local)| scope.values.local_initializers.get(local).map(|value| (*binding, *local, *value)));
+        solution.values.named.open_root_over(solution.values.locals.len(), bound);
         let mut lets = BodyLets::default();
-        self.list_body_lets(scope, module, &mut lets);
+        self.list_body_lets(&mut solution, module, &mut lets);
         for frame in 1..self.state.structure.frames.len() {
             if !self.structure().is_operator(frame) || !self.state.overrides.observes_under(&self.state.structure.frames[frame].prefix) {
                 continue;
             }
             let operator = self.state.structure.frames[frame].module;
-            let entry = self.structure().enter_frame(scope, frame);
-            self.list_operator_params(scope, &mut lets);
-            self.list_body_lets(scope, operator, &mut lets);
-            self.structure().leave_frame(scope, entry);
+            let entry = self.structure().enter_frame(&mut solution, frame);
+            self.list_operator_params(&mut solution, &mut lets);
+            self.list_body_lets(&mut solution, operator, &mut lets);
+            self.structure().leave_frame(&mut solution, entry);
         }
+        lets.observation = solution.values.named.close();
+        lets.observation.append(&mut solution.values.pending);
+        scope.values.locals = std::mem::take(&mut solution.values.locals);
         lets
     }
 
@@ -113,8 +126,7 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             let origin = self.state.locator.declaration(param);
-            let read = origin.clone();
-            let lowered = self.observable_value(scope, &name, &checked, read, &mut BTreeMap::new(), |values, standalone| values.structure().lower_operator_param(standalone, param, &checked));
+            let lowered = self.observable_value(scope, &name, &checked, |values, scope| values.structure().lower_operator_param(scope, param, &checked));
             lets.listed.extend(lowered.map(|expression| Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false }));
         }
     }
@@ -129,8 +141,6 @@ impl AnalogLowering<'_, '_, '_> {
         let declared = self.state.design.declaration_data(module).children.clone();
         let bindings: Vec<DeclarationId> = declared.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
         let prefix = self.state.structure.frames[scope.values.frame].prefix.clone();
-        // the body `let`s one variable reads are lowered once for all of them (`shared_lets`)
-        let mut shared = BTreeMap::new();
         for child in bindings {
             // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a type with no `Repr`
             // (a placement of a module with no result among them: its path names the instance) and a binding with no name are no
@@ -148,70 +158,36 @@ impl AnalogLowering<'_, '_, '_> {
                     continue;
                 }
             }
-            let read = self.expression_origin(value);
-            let expression = match self.bound_observable(scope, child, &checked) {
-                Some(expression) => Some(expression),
-                None => self.observable_value(scope, &name, &checked, read, &mut shared, |values, standalone| values.structure().lower_body_let(standalone, value)),
-            };
+            let read = origin.clone();
+            let expression = self.observable_value(scope, &name, &checked, |values, scope| values.lower_body_binding(scope, child, read));
             lets.listed.extend(expression.map(|expression| Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false }));
         }
-        self.list_explicit_nodes(scope, lets, &mut shared);
+        self.list_explicit_nodes(scope, lets);
     }
 
     /// Lists the explicit nodes of the frame `scope.frame`, each read by its name as the node it is written as (§6 rule 19); one held in
     /// its `analog` block was noted there. One of an operator is listed for a host that asks for it, as a `let` of it is.
-    fn list_explicit_nodes(&mut self, scope: &mut ElaboratorScope, lets: &mut BodyLets, shared: &mut BTreeMap<DeclarationId, piperine_ir::ExpressionId>) {
+    fn list_explicit_nodes(&mut self, scope: &mut ElaboratorScope, lets: &mut BodyLets) {
         let nodes: Vec<ExplicitNode> = self.state.digital.structure.explicit_nodes.of_frame(scope.values.frame).cloned().collect();
         for node in nodes.into_iter().filter(|node| self.lists_explicit_node(node)).collect::<Vec<_>>() {
-            let expression = match self.bound_observable(scope, node.key, &CheckedType::F64) {
-                Some(bound) => Some(bound),
-                None => {
-                    let (name, read, value) = (self.name_of_node(&node), self.expression_origin(node.signal.value), node.signal.value);
-                    self.within_element(scope, &node, |analog, scope| analog.observable_value(scope, &name, &CheckedType::F64, read, shared, |values, standalone| values.structure().lower_body_let(standalone, value)))
-                }
-            };
+            let (name, value) = (self.name_of_node(&node), node.signal.value);
+            let read = self.expression_origin(value);
+            let expression = self.within_element(scope, &node, |analog, scope| analog.observable_value(scope, &name, &CheckedType::F64, |values, scope| values.lower_named_value(scope, node.key, value, read)));
             lets.listed.extend(expression.map(|expression| self.observable_of_node(&node, expression)));
         }
     }
 
-    /// The local of the `analog` block that holds the body `let` `binding`, when the block bound it once (`bound_lets.rs`) with
-    /// the stored type of `checked`: at the accepted solution the block's local holds the value the `let` has there, so the
-    /// operating-point variable reads it, and a chain of `let`s each read twice by the next costs one expression a link, not
-    /// its whole expansion.
-    fn bound_observable(&mut self, scope: &ElaboratorScope, binding: DeclarationId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
-        // the table holds the locals of the body's own blocks; a `let` of an operator is lowered in its frame
-        let local = *scope.analog.bound_body_lets.get(&binding).filter(|_| scope.values.frame == 0)?;
-        let value_type = scope.values.locals.get(local as usize)?.value_type.clone();
-        if self.value_type(checked).as_ref() != Some(&value_type) {
-            return None;
-        }
-        let origin = self.origin_of_value(binding);
-        Some(self.emit(Expression::Local(local), value_type, origin))
-    }
-
-    /// The value of the variable `name`, checked as `checked` (a type with `Repr`) and lowered with `lower` where it stands at the
-    /// accepted solution, `read_at` where the source writes it, its locals those of the body of `scope`; `None` after a diagnostic, never silently. A type with `Repr` has a stored value type and lowers to an
-    /// IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken invariant, `P0004`; a lowering
-    /// that gives no value has reported why, and one that has not is `P0004` too. `shared` holds the body `let`s the variables
-    /// lowered so far, which this one reads as they are (`shared_lets`).
-    fn observable_value(&mut self, scope: &mut ElaboratorScope, name: &str, checked: &CheckedType, read_at: IrOrigin, shared: &mut BTreeMap<DeclarationId, piperine_ir::ExpressionId>, lower: impl FnOnce(&mut ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
+    /// The value of the variable `name`, checked as `checked` (a type with `Repr`) and lowered with `lower` in the root `scope` has open:
+    /// a read of the local that holds it, or its value where no local does; `None` after a diagnostic, never silently. A type with
+    /// `Repr` has a stored value type and lowers to an IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either
+    /// is a broken invariant, `P0004`; a lowering that gives no value has reported why, and one that has not is `P0004` too.
+    fn observable_value(&mut self, scope: &mut ElaboratorScope, name: &str, checked: &CheckedType, lower: impl FnOnce(&mut ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
         if self.value_type(checked).is_none() {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
         }
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.at_solution = true;
-        standalone.analog.value_input = true;
-        standalone.analog.observed = true;
-        // an inlined call the value makes binds locals of the body, which the variable reads as the body's own code does
-        standalone.values.shared_lets = Some(std::mem::take(shared));
-        // a variable stands in the body: a local its value binds (the parameter of a closure literal) is one of the body's
-        standalone.values.locals = std::mem::take(&mut scope.values.locals);
         let reported = self.state.diagnostics.len();
-        let lowered = self.values().lower_from_root(&mut standalone, read_at, lower);
-        scope.values.locals = std::mem::take(&mut standalone.values.locals);
-        *shared = standalone.values.shared_lets.take().unwrap_or_default();
-        let Some(expression) = lowered else {
+        let Some(expression) = lower(&mut self.values(), scope) else {
             if self.state.diagnostics.len() == reported {
                 self.internal_error(&format!("the body `let` `{name}` lowered to no value and reported nothing"));
             }
@@ -275,10 +251,10 @@ impl AnalogLowering<'_, '_, '_> {
         written || self.state.types.derives(declaration, LanguageItem::Repr)
     }
 
-    /// The value of `child` when it is a `let` written at the top level of its module and not generated. A `let` bound to a
+    /// What `child` is computed from when it is a `let` written at the top level of its module and not generated. A `let` bound to a
     /// placement of a module with a result (`let l = Load(d);`) is one: its value is the result of that instance.
     fn listed_body_let(&mut self, child: DeclarationId) -> Option<crate::pom::BodyExpressionId> {
-        let value = self.body_let_value(child)?;
+        let value = self.body_let_source(child)?;
         let parent = self.state.design.declaration_data(child).parent?;
         let DeclarationKind::Let(_) = &self.state.design.declaration_data(parent).kind else { return None };
         let generated = self.state.design.declaration_data(parent).parent.is_some_and(|owner| self.state.structure.generated.of(owner).is_some());
@@ -296,7 +272,8 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Lists `observables` on the built `body`, the body's `let`s first so that an `analog` `let` of their name is the shadowing one.
     pub(in crate::elaboration) fn list_observables(&mut self, body: BodyId, observables: Vec<Observable>) {
-        for observable in observables {
+        for mut observable in observables {
+            self.own_each([&mut observable.expression]);
             let listed = self.state.builder.observable(body, observable);
             self.built(listed);
         }

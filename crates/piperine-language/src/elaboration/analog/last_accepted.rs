@@ -1,7 +1,7 @@
 //! `last_accepted(a, b)` (Part IV §14.15, ABI §6.1.2): one site per branch of the body, whose output is the private pin
 //! `last_accepted<k>.value`; every read of a call is `Expr::LastAccepted(k)` paired with whether a time point precedes.
 //!
-//! The potential of the branch is lowered *standalone*, as a delay's input is (§14 rule 9): it is evaluated at every
+//! The potential of the branch is computed at the top of the block, as that of a `ddt` is (`histories.rs`): it is evaluated at every
 //! accepted solution whatever control flow surrounds the call. The result is an `Option<f64>`: `Some` in a transient
 //! analysis of a solve, `None` in every other analysis and in the equilibrium solves of the transient (§14.15). The
 //! front end writes that choice as `analysis(Transient) && !is_static()`; the value the solver keeps is the pin's.
@@ -12,7 +12,6 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, U
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::BodyExpressionId;
-use crate::refusal::forms::AnalogForm;
 use piperine_ir::LastAcceptedSite;
 
 impl AnalogLowering<'_, '_, '_> {
@@ -33,23 +32,14 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(site) = self.state.digital.structure.histories.last_accepted.get(&branch).copied() {
             return Some(self.emit(Expression::LastAccepted(site), ValueType::F64, origin));
         }
-        let span = self.state.design.expression_node(call).span;
         // the site is made before its input is lowered: a potential defined from its own last value (legal feedback by §14.15.3)
         // reads the site, whose value is that of the last accepted point; the input holds the site's own read until it is lowered
         let site = self.state.digital.structure.last_accepted.len() as u32;
         let read = self.emit(Expression::LastAccepted(site), ValueType::F64, origin.clone());
         self.state.digital.structure.last_accepted.push(LastAcceptedSite { name: format!("last_accepted{site}"), input: read, origin: origin.clone() });
         self.state.digital.structure.histories.last_accepted.insert(branch, site);
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.at_solution = true;
-        standalone.analog.value_input = true;
-        let input = self.carrier_potential(&mut standalone, call, branch, origin)?;
-        scope.adopt_standalone(&mut standalone);
-        if !standalone.values.locals.is_empty() {
-            self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`last_accepted` whose input binds a local".to_string()]);
-            return None;
-        }
+        let input = self.lower_site_inputs(scope, |this, scope| this.carrier_potential(scope, call, branch, origin.clone()))?;
         self.state.digital.structure.last_accepted[site as usize].input = input;
-        Some(read)
+        Some(self.emit(Expression::LastAccepted(site), ValueType::F64, origin))
     }
 }

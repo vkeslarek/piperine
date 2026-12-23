@@ -54,7 +54,7 @@ impl ConstEval<'_, '_> {
     /// the call of the operator's `impl` the check chose over the place and `rhs`, or the built-in operator, which wraps as the
     /// place's type does.
     pub(super) fn assigned_value(&mut self, expr: BodyExpressionId, op: Option<BinaryOperator>, target: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(op) = op else { return self.fold(rhs, bindings) };
+        let Some(op) = op else { return self.carried(rhs, bindings) };
         match self.operator_implementation(expr, target) {
             Some(OperatorImplementation::Written) => return self.method(expr, target, &[rhs], bindings),
             Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),

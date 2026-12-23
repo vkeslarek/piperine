@@ -94,7 +94,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The multipliers above the body being lowered.
-    fn inherited_multipliers(&self) -> Vec<Multiplier> {
+    pub(super) fn inherited_multipliers(&self) -> Vec<Multiplier> {
         self.state.structure.lowering.as_ref().map(|key| key.multipliers.clone()).unwrap_or_default()
     }
 
@@ -105,7 +105,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The params of `module` a multiplier hands down: every one that has a value in a run. A `str` and a template exist at elaboration
     /// only, so a `count` that reads one is computed in the body of its own module alone and refused in a body below.
-    fn handed_params(&self, module: DeclarationId) -> Vec<DeclarationId> {
+    pub(super) fn handed_params(&self, module: DeclarationId) -> Vec<DeclarationId> {
         let has_a_value = |param: &DeclarationId| match &self.state.design.declaration_data(*param).kind {
             DeclarationKind::Param(declared) => !self.is_template_param(*param) && !matches!(self.typed_written(declared.value_type), Some(CheckedType::Str)),
             _ => false,

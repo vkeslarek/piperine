@@ -28,8 +28,17 @@ impl<'b> ExpressionBuilder<'b> {
         ExpressionBuilder { builder, file, line, column }
     }
 
+    /// A copy of `expression`, which holds no statement, for a second place that reads the same value: an expression has one
+    /// parent.
+    pub fn copy(builder: &mut IrBuilder, expression: ExpressionId) -> ExpressionId {
+        let form = builder.expression_kind(expression).expect("an expression of the builder").clone();
+        let (value_type, origin) = (builder.expression_type(expression).cloned().expect("typed"), builder.expression_origin(expression).cloned().expect("placed"));
+        let operands: Vec<ExpressionId> = form.operands().into_iter().map(|operand| Self::copy(builder, operand)).collect();
+        builder.expression(form.with_operands(&operands).unwrap_or(form), value_type, origin)
+    }
+
     fn origin(&self) -> IrOrigin {
-        IrOrigin { file: self.file.to_string(), line: self.line, column: self.column }
+        IrOrigin { file: self.file.into(), line: self.line, column: self.column }
     }
 
     /// Moves the position the next nodes are attributed to.
@@ -173,7 +182,7 @@ impl Devices {
     const FILE: &'static str = "devices.msl";
 
     fn origin(line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: Self::FILE.to_string(), line, column }
+        IrOrigin { file: Self::FILE.into(), line, column }
     }
 
     fn param(name: &str, default: Option<f64>, check: Option<ExpressionId>, line: u32) -> BodyParam {

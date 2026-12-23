@@ -1,5 +1,6 @@
 //! Lowering of functions (§3.4): [`FunctionLowering`] and the state it keeps.
 
+mod call_graph;
 mod declarations;
 mod events;
 pub(super) mod instances;

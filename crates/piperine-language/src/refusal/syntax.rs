@@ -2,9 +2,9 @@
 //! operator, a statement, a pattern or a type it does not type. Every `match` is exhaustive with no wildcard arm, so a
 //! new kind fails to compile until it is classified.
 
-use super::forms::{ItemForm, PatternForm, ValueForm};
+use super::forms::{ItemForm, ValueForm};
 use super::RefusedForm;
-use crate::pom::{DeclarationKind, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
+use crate::pom::{DeclarationKind, BodyExpressionKind, BodyStatementKind, BodyTypeKind};
 
 impl RefusedForm {
     /// The form of an expression the checker does not type.
@@ -48,30 +48,11 @@ impl RefusedForm {
             BodyStatementKind::Let { else_: Some(_), .. } => ValueForm::LetElse.into(),
             BodyStatementKind::Let { .. } => ValueForm::LetStatement.into(),
             BodyStatementKind::Expression { .. } => ValueForm::ExpressionStatement.into(),
-            BodyStatementKind::Item(_) => ValueForm::ItemInsideBlock.into(),
             BodyStatementKind::Contribution { .. } => ValueForm::Contribution.into(),
             BodyStatementKind::Commit { .. } => ValueForm::Commit.into(),
-            BodyStatementKind::Empty => ValueForm::EmptyStatement.into(),
+            BodyStatementKind::Empty | BodyStatementKind::Item(_) => ValueForm::EmptyStatement.into(),
             BodyStatementKind::Signal(_) => ValueForm::SignalStatement.into(),
             BodyStatementKind::Reaction(_) => ItemForm::OnReaction.into(),
-        }
-    }
-
-    /// The form of a pattern the checker does not type.
-    pub fn pattern(kind: &BodyPatternKind) -> RefusedForm {
-        match kind {
-            BodyPatternKind::Wild => PatternForm::WildcardPattern.into(),
-            BodyPatternKind::Rest => PatternForm::RestPattern.into(),
-            BodyPatternKind::Identifier { sub: Some(_), .. } => PatternForm::Pattern.into(),
-            BodyPatternKind::Identifier { .. } => PatternForm::BindingPattern.into(),
-            BodyPatternKind::Literal(_) => PatternForm::LiteralPattern.into(),
-            BodyPatternKind::Path(_) => PatternForm::PathPattern.into(),
-            BodyPatternKind::Tuple(_) => PatternForm::TuplePattern.into(),
-            BodyPatternKind::TupleStruct { .. } => PatternForm::TupleStructPattern.into(),
-            BodyPatternKind::Struct { .. } => PatternForm::StructPattern.into(),
-            BodyPatternKind::Or(_) => PatternForm::OrPattern.into(),
-            BodyPatternKind::Range { .. } => PatternForm::RangePattern.into(),
-            BodyPatternKind::Array(_) => PatternForm::ArrayPattern.into(),
         }
     }
 
@@ -114,30 +95,13 @@ impl RefusedForm {
             DeclarationKind::Param(_) => ItemForm::ModuleParam.into(),
             DeclarationKind::Signal(_) => ItemForm::SignalItem.into(),
             DeclarationKind::Let(_) => ItemForm::ModuleBodyLet.into(),
-            DeclarationKind::Binding(_) => PatternForm::BindingPattern.into(),
+            // a name a pattern binds is typed with its pattern and never reached as a declaration
+            DeclarationKind::Binding(_) => ItemForm::MalformedItem.into(),
             DeclarationKind::Definition(_) => ItemForm::Definition.into(),
             DeclarationKind::Generation(_) => ItemForm::GenerationForIf.into(),
             DeclarationKind::Behavior(_) => ItemForm::BehaviorBlock.into(),
             DeclarationKind::Reaction(_) => ItemForm::OnReaction.into(),
             DeclarationKind::Error => ItemForm::MalformedItem.into(),
-        }
-    }
-
-    /// The name of a pattern form.
-    pub fn pattern_name(kind: &BodyPatternKind) -> &'static str {
-        match kind {
-            BodyPatternKind::Wild => "wildcard pattern",
-            BodyPatternKind::Rest => "rest pattern",
-            BodyPatternKind::Identifier { sub: Some(_), .. } => "`@` pattern",
-            BodyPatternKind::Identifier { .. } => "binding",
-            BodyPatternKind::Literal(_) => "literal pattern",
-            BodyPatternKind::Path(_) => "path pattern",
-            BodyPatternKind::Tuple(_) => "tuple pattern",
-            BodyPatternKind::TupleStruct { .. } => "tuple-struct pattern",
-            BodyPatternKind::Struct { .. } => "struct pattern",
-            BodyPatternKind::Or(_) => "or-pattern",
-            BodyPatternKind::Range { .. } => "range pattern",
-            BodyPatternKind::Array(_) => "array pattern",
         }
     }
 

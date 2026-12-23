@@ -163,7 +163,7 @@ fn a_compiler_code_says_what_the_chapter_says() {
     // compiler~79f44fb1 "P0003": the top module asked for does not exist. (compiler~79f44ab1 "P0004" is
     // a bug of Piperine no source raises: a `prose` row.)
     // the example is an `extern` module, valid MSL the compiler refuses by name until `foreign-models` runs it; a param of a function type was
-    // the example until `spec-closure` T326 (it is `E0180`: no value type), a `str` param until T287, an array of module templates
+    // the example until `spec-closure` T853 ran it, a `str` param until T287, an array of module templates
     // until `generics` phase E ran it, a bundle until `resolved-nets-bundles` ran it, a module template as a value (`R { r: 2.0 }`, §8.4) until `generics` phase D ran it, and a generic module until phase C
     let foreign = "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal a: Electrical; let x = X(a); }\n";
     let given = Refusal::of(Model::written("m.msl", foreign).run(Faulty::operating_point_of("Top")), "compiler~79f44db1");

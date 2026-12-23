@@ -1,9 +1,83 @@
 //! The names the elaborator gives what it lowers: the qualified name of an `impl` item, of a closure and of an instance.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericArgumentNode, Reflect};
+use std::collections::BTreeMap;
+
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, GenericArgumentNode, Reflect};
 use crate::types::{GenericSignature, TypeSpelling};
 use piperine_ir::FunctionName;
 use super::Elaboration;
+
+/// The IR name of every function of a design that no `impl` and no trait holds: a function of a file or of a `mod`, and one
+/// written in a block. No two share one, and a name depends on the declarations alone, never on the order files are read in.
+#[derive(Debug)]
+pub(in crate::elaboration) struct FreeFunctionNames {
+    /// The name of each, by its declaration.
+    names: BTreeMap<DeclarationId, String>,
+}
+
+/// How many free functions have one written name.
+#[derive(Debug, Default, Clone, Copy)]
+struct NameUses {
+    /// Those of the root crate and of its dependencies.
+    project: usize,
+    /// Those of the namespaces `std` itself holds (`std::analog`), which a design that reads one knows by a bare name.
+    library: usize,
+}
+
+impl FreeFunctionNames {
+    /// The names of the functions of `design`. A function keeps its written name while no other has it. A function of the
+    /// library yields to one of a project, and one of a namespace inside a namespace of `std` (`std::spice::jfet`) is named by its
+    /// path always, since which of those files a design reads would otherwise decide the name. Two functions of one path (each
+    /// in a block of one body) are told apart by their place among them, `f.scale` and `f.scale$1`.
+    fn of(design: &Design) -> FreeFunctionNames {
+        let functions: Vec<(DeclarationId, &str)> = (0..design.declaration_count() as u32).map(DeclarationId).filter_map(|id| Some((id, Self::written(design, id)?))).collect();
+        let mut uses: BTreeMap<&str, NameUses> = BTreeMap::new();
+        for (id, name) in &functions {
+            let counted = uses.entry(*name).or_default();
+            match (design.declaration(*id).owning_crate().is_std(), Self::is_nested(design, *id)) {
+                (false, _) => counted.project += 1,
+                (true, false) => counted.library += 1,
+                (true, true) => {}
+            }
+        }
+        let mut paths: BTreeMap<String, usize> = BTreeMap::new();
+        let mut names = BTreeMap::new();
+        for (id, name) in functions {
+            let counted = uses.get(name).copied().unwrap_or_default();
+            let bare = if design.declaration(id).owning_crate().is_std() { !Self::is_nested(design, id) && counted.project == 0 && counted.library == 1 } else { counted.project == 1 };
+            if bare {
+                names.insert(id, name.to_string());
+                continue;
+            }
+            let path = TypeSpelling::Path.qualified(design, id);
+            let before = paths.entry(path.clone()).or_insert(0);
+            names.insert(id, if *before == 0 { path } else { format!("{path}${before}") });
+            *before += 1;
+        }
+        FreeFunctionNames { names }
+    }
+
+    /// The written name of `declaration`, `None` for one that is no function, or one an `impl` or a trait holds.
+    fn written(design: &Design, declaration: DeclarationId) -> Option<&str> {
+        let data = design.declaration_data(declaration);
+        let held = data.parent.is_some_and(|parent| matches!(design.declaration_data(parent).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
+        if held || !matches!(data.kind, DeclarationKind::Fn(_)) {
+            return None;
+        }
+        data.name.as_ref().map(|name| name.text.as_str())
+    }
+
+    /// Whether `function` is written below the namespaces its crate's root holds: in a namespace of one of them, or in a block.
+    fn is_nested(design: &Design, function: DeclarationId) -> bool {
+        let mut depth = 0;
+        let mut at = design.declaration_data(function).parent;
+        while let Some(owner) = at {
+            depth += 1;
+            at = design.declaration_data(owner).parent;
+        }
+        depth > 2
+    }
+}
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// Whether `function` is declared in a trait.
@@ -26,10 +100,9 @@ impl<'d, 't> Elaboration<'d, 't> {
         if matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_)) {
             return FunctionName::of(&self.declaration_path(parent), None, &own, "");
         }
-        // a free function is named by its path where its bare name is another's too, so `a::f` and `b::f` stay two functions; one
-        // whose name is its own keeps it
+        // `a::f` and `b::f` stay two functions, and a function whose name is its own keeps it (`FreeFunctionNames`)
         let DeclarationKind::Impl(owner) = &self.state.design.declaration_data(parent).kind else {
-            return if self.shares_its_function_name(function, &own) { self.declaration_path(function) } else { own };
+            return self.state.free_function_names.get_or_init(|| FreeFunctionNames::of(self.state.design)).names.get(&function).cloned().unwrap_or(own);
         };
         // an `impl` is named by its type as the path of each declaration in it spells it, and a trait `impl` also by its trait
         // arguments (`impl BitAnd for Logic<N>` and `impl BitAnd<UInt<N>, Logic<N>> for Logic<N>` give two `bitand`); a generic
@@ -54,49 +127,38 @@ impl<'d, 't> Elaboration<'d, 't> {
         Some(self.declaration_path(entry.trait_declaration?))
     }
 
-    /// Whether the free function `function`, named `name`, is printed by its path because another function has its name: one
-    /// of the project or a dependency where two of them share it, and one of the standard library where any of those has it,
-    /// so a project's `vt` and `std::analog::vt` stay two functions.
-    fn shares_its_function_name(&self, function: DeclarationId, name: &str) -> bool {
-        let written = self.state.free_function_names.get_or_init(|| {
-            let design = self.state.design;
-            let mut written = std::collections::BTreeMap::new();
-            for index in 0..design.declaration_count() {
-                let id = DeclarationId(index as u32);
-                let data = design.declaration_data(id);
-                let free = data.parent.is_some_and(|owner| matches!(design.declaration_data(owner).kind, DeclarationKind::Namespace(_)));
-                if !free || !matches!(data.kind, DeclarationKind::Fn(_)) || design.declaration(id).owning_crate().is_std() {
-                    continue;
-                }
-                if let Some(name) = &data.name {
-                    *written.entry(name.text.clone()).or_insert(0) += 1;
-                }
-            }
-            written
-        });
-        let needed = if self.state.design.declaration(function).owning_crate().is_std() { 1 } else { 2 };
-        written.get(name).is_some_and(|count| *count >= needed)
-    }
-
     /// The path of the declaration `decl` as the arena names it: its qualified name, prefixed with `std::` when the library
     /// declares it, so a project's own `ops::Add` is not the library's `std::ops::Add`.
     fn declaration_path(&self, decl: DeclarationId) -> String {
         TypeSpelling::Path.declaration(self.state.design, decl).unwrap_or_default()
     }
 
-    /// The name of the item a closure is written in: two items each have a `closure$0`, so the instance names the item too.
-    pub(in crate::elaboration) fn closure_owner_name(&self, closure: BodyExpressionId) -> String {
-        let owner = self.state.design.expression_node(closure).owner;
-        self.state.design.declaration_data(owner).name.as_ref().map_or_else(String::new, |name| name.text.clone())
+    /// The name of the closure `closure`, `closure$scaled$0`: the item it is written in, a function by its IR name and any
+    /// other by its path (`analog for a::M`), then its place among the closures of the items of that name, in source order.
+    /// So two closures have two names, whatever files their items are in.
+    pub(in crate::elaboration) fn closure_name(&self, closure: BodyExpressionId) -> String {
+        self.state.closure_names.get_or_init(|| self.closure_names()).get(&closure).cloned().unwrap_or_else(|| "closure".to_string())
     }
 
-    /// The position of the closure `closure` among the closures of the item it is written in, in source order.
-    pub(in crate::elaboration) fn closure_ordinal(&self, closure: BodyExpressionId) -> usize {
-        let owner = self.state.design.expression_node(closure).owner;
-        (0..closure.0).filter(|index| {
-            let node = self.state.design.expression_node(BodyExpressionId(*index));
-            node.owner == owner && matches!(node.kind, crate::pom::BodyExpressionKind::Closure { .. })
-        }).count()
+    /// The name of every closure of the design ([`Elaboration::closure_name`]).
+    fn closure_names(&self) -> BTreeMap<BodyExpressionId, String> {
+        let design = self.state.design;
+        let mut counted: BTreeMap<String, usize> = BTreeMap::new();
+        let mut names = BTreeMap::new();
+        for closure in (0..design.expression_count() as u32).map(BodyExpressionId) {
+            let node = design.expression_node(closure);
+            if !matches!(node.kind, BodyExpressionKind::Closure { .. }) {
+                continue;
+            }
+            let owner = match design.declaration_data(node.owner).kind {
+                DeclarationKind::Fn(_) => self.impl_qualified_name(node.owner),
+                _ => TypeSpelling::Path.qualified(design, node.owner),
+            };
+            let place = counted.entry(owner.clone()).or_insert(0);
+            names.insert(closure, format!("closure${owner}${place}"));
+            *place += 1;
+        }
+        names
     }
 
     /// The name of the nature a trait `impl` is written for (`impl Resolve<f64> for Total`): a nature is no written

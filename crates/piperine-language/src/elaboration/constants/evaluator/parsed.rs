@@ -35,7 +35,7 @@ impl ConstEval<'_, '_> {
         };
         let (source, text) = self.text_of(*text_expr, bindings)?;
         let count = match length {
-            Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::past_bound(expr, "an array too long to parse"))?,
+            Length::Fixed(length) => Self::array_count(expr, u128::from(length))?,
             Length::Generic(_) => return Err(ConstFault::without_row(expr, "a parsed array whose length is a generic argument")),
         };
         let table = |fault: TableFault| ConstFault::Coded { expression: expr, code: fault.code, message: fault.message, label: "the text parsed here" };

@@ -1,10 +1,10 @@
 //! The body `Op(a)` the analog-operator tests of `piperine-ir`, `piperine-plan` and
 //! `piperine-transpile` build by hand: one flow branch `(a, gnd)`, the param `td`, and the sites a test writes
-//! (delays, convolution sites, noise sources, session parameters, trace sites).
+//! (derivative sites, delays, convolution sites, noise sources, `limit` sites, session parameters, trace sites).
 
 use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
-    Addend, BodyNode, BodySpec, Branch, BranchKind, Carrier, ConvolutionSite, Local, TypeConstant, HistoryInterpolation, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
+    Addend, AnalogSite, BinaryOp, BodyNode, Derivative, BodySpec, Branch, BranchKind, Carrier, ConvolutionSite, Local, TypeConstant, HistoryInterpolation, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
     SessionParameter, Statement, StatementId, Stream, StreamField, Terminal, TraceSite, ValueType,
 };
 
@@ -13,6 +13,12 @@ use piperine_ir::{
 pub struct OperatorWrites {
     /// The statements of the `analog` block.
     pub analog: Vec<StatementId>,
+    /// The locals of the `analog` block.
+    pub locals: Vec<Local>,
+    /// The `limit` sites of the body.
+    pub limits: Vec<AnalogSite>,
+    /// The derivative sites of the body.
+    pub derivatives: Vec<Derivative>,
     /// The delay sites of the body.
     pub delays: Vec<DelaySite>,
     /// The convolution sites of the body.
@@ -61,7 +67,7 @@ impl Operators {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
         let origin = IrOrigin { file: Self::FILE.into(), line: 1, column: 1 };
-        let OperatorWrites { analog, delays, convolutions, noise_sources, session_parameters, streams, traces, carriers, events, reactions } = write(&mut b);
+        let OperatorWrites { analog, locals, limits, derivatives, delays, convolutions, noise_sources, session_parameters, streams, traces, carriers, events, reactions } = write(&mut b);
         let delay_time = BodyParam { name: "td".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Op".into(),
@@ -69,12 +75,15 @@ impl Operators {
             params: vec![delay_time],
             nodes: vec![BodyNode { name: "a".into(), nature: el, role: NodeRole::Port, initial_value: None, origin: origin.clone() }],
             branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
-            limits: vec![],
+            limits,
             stimuli: vec![],
-            locals: vec![],
+            locals,
             analog: Some(analog),
             children: vec![],
         });
+        for site in derivatives {
+            b.derivative(body, site).expect("a body this builder handed out");
+        }
         for site in delays {
             b.delay(body, site).expect("a body this builder handed out");
         }
@@ -135,6 +144,64 @@ impl Operators {
     }
 }
 
+/// Sites whose inputs read locals of the block.
+impl Operators {
+    /// A real local named `name`, bound once.
+    fn real_local(name: String) -> Local {
+        Local { name, value_type: ValueType::F64, mutable: false }
+    }
+
+    /// The chain `let x0 = v(a); let x<i> = x<i-1> * x<i-1> + x<i-1>;` of `links` locals, then per site `k` of `sites` the
+    /// local `let d<k>_state = x<links-1> * td;` its state reads, and `i(a, gnd) +> D<k>` for each: the shape the elaborator
+    /// gives `sites` `ddt`s of a value the block computes.
+    pub fn states_over_a_chain(links: u32, sites: u32) -> Ir {
+        Self::ir(|b| {
+            let first = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
+            let mut writes = OperatorWrites { analog: vec![b.statement(Statement::Let { local: 0, initial_value: first })], locals: vec![Self::real_local("x0".into())], ..OperatorWrites::default() };
+            for link in 1..links {
+                let mut e = Self::expression_builder(b);
+                let (left, right, added) = (e.local(link - 1), e.local(link - 1), e.local(link - 1));
+                let product = e.binary(BinaryOp::Mul, left, right);
+                let initial_value = e.binary(BinaryOp::Add, product, added);
+                writes.analog.push(b.statement(Statement::Let { local: link, initial_value }));
+                writes.locals.push(Self::real_local(format!("x{link}")));
+            }
+            for site in 0..sites {
+                let mut e = Self::expression_builder(b);
+                let (last, scale) = (e.local(links - 1), e.param(0));
+                let initial_value = e.binary(BinaryOp::Mul, last, scale);
+                let state = e.local(links + site);
+                writes.analog.push(b.statement(Statement::Let { local: links + site, initial_value }));
+                writes.locals.push(Self::real_local(format!("d{site}_state")));
+                writes.derivatives.push(Derivative { name: format!("d{site}"), state, abstol: None, origin: Self::at() });
+                let rate = b.expression(Expression::Derivative(site), ValueType::F64, Self::at());
+                writes.analog.push(Self::contribute(b, rate));
+            }
+            writes
+        })
+    }
+
+    /// `let vd = limit(v(a), |new, old| old); i(a, gnd) +> noise(vd * vd);`: a density that reads a limited value.
+    pub fn noise_of_a_limited_value() -> Ir {
+        Self::ir(|b| {
+            let mut e = Self::expression_builder(b);
+            let (input, held) = (e.probe(Terminal::Node(0), Terminal::Ground), e.local(2));
+            let limiter = e.closure(vec![1, 2], held);
+            let limited = e.limit(0, input, limiter, None);
+            let (left, right) = (e.local(0), e.local(0));
+            let density = e.binary(BinaryOp::Mul, left, right);
+            let bound = b.statement(Statement::Let { local: 0, initial_value: limited });
+            let source = NoiseSource { name: "n".into(), group: None, density, origin: Self::at() };
+            OperatorWrites {
+                analog: vec![bound, Self::contribute_the_noise(b, 0)],
+                locals: ["vd", "new", "old"].map(|name| Self::real_local(name.into())).to_vec(),
+                limits: vec![AnalogSite { name: "vd".into(), origin: Self::at(), enabled: None }],
+                noise_sources: vec![source],
+                ..OperatorWrites::default()
+            }
+        })
+    }
+}
 
 /// Convolution sites.
 impl Operators {

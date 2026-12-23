@@ -3,7 +3,6 @@
 Value	ArrayExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ArrayOf	types	implemented or the code of the type rule	6
 Value	ArrayOfCarriersAsFunctionParameter	types	implemented or the code of the type rule	6
-Value	ArrayOfCarriersAsLetType	types	implemented or the code of the type rule	6
 Value	ArrayRepeatExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ArrayThatIsNotArrayValue	types	implemented or the code of the type rule	6
 Value	ArrayType	syntax kinds not typed here	unreachable, deleted	6
@@ -45,7 +44,6 @@ Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/
 Value	EnumWhoseTagHasMoreThan64Levels	types	unimplemented; L110	6
 Value	CastToWidthWrittenAsExpression	types	unimplemented; L115 (T753)	6
 Value	SumThroughWrittenAdd	iterators	unimplemented; L114 (T753)	6
-Value	EventPassedAsSelf	elaboration values	implemented (T279)	6
 Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
@@ -53,12 +51,9 @@ Value	FieldAccess	syntax kinds not typed here	unreachable, deleted	6
 Value	FieldOfTypeInValueType	types	implemented or the code of the type rule	6
 Value	FlipType	syntax kinds not typed here	unreachable, deleted	6
 Value	ForLoop	syntax kinds not typed here	unreachable, deleted	6
-Value	ForOverAnythingButArrayRangeOr	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	ForPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	FunctionType	syntax kinds not typed here	unreachable, deleted	6
 Value	FunctionWithoutBody	syntax kinds not typed here	unreachable, deleted	6
 Value	GenericArgumentsOnWhichHasNoGeneric	types	implemented or the code of the type rule	6
-Value	GenericFunction	syntax kinds not typed here	unreachable, deleted	6
 Value	GenericParameterReadAsValue	six rows named with their codes	E0161	6
 Value	IfExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IfLetCondition	syntax kinds not typed here	unreachable, deleted	6
@@ -66,17 +61,13 @@ Value	IndexExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IndexOfValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	InferredType	syntax kinds not typed here	unreachable, deleted	6
 Value	InflowOfPortOfModuleThatIs	types	implemented or the code of the type rule	6
-Value	InsideArray	syntax kinds not typed here	corrected in 3b: reachable; an array of nodes implemented (T515), a carrier or an event inside an array stays refused by name	6
+Value	InsideArray	syntax kinds not typed here	corrected in 3b: reachable; an array of nodes implemented (T515), an array of events (T880); a carrier inside an array stays refused by name	6
 Value	InsideModule	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTuple	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6
 Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
 Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented (T302)	6
-Value	ItemInsideBlock	items in odd positions	implemented	6
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	IteratorThatIsNotChainWrittenWhere	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	IteratorTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	LengthOrBoundThatIsNotInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	LetElse	syntax kinds not typed here	unreachable, deleted	6
 Value	LetPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -94,7 +85,6 @@ Value	MethodCall	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodOutsideCatalogue	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161 (T302)	6
-Value	NameWhoseTypeIsNotValueType	control flow and let forms	implemented; break/continue/return outside its target E0185 (T582)	6
 Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	6
@@ -119,19 +109,14 @@ Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 out
 Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
 Value	ParenthesizedExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161 (T302)	6
-Value	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	RangeTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeWithoutBound	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ReferenceOfUnknownCarriers	elaboration values	implemented (T279)	6
 Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	E0187 (T302)	6
 Value	Return	syntax kinds not typed here	unreachable, deleted	6
 Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	RevOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	SelfParameter	syntax kinds not typed here	unreachable, deleted	6
 Value	SignalStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	SimparamNameThatIsNotTextLiteral	types	implemented or the code of the type rule	6
@@ -155,9 +140,6 @@ Value	Type	syntax kinds not typed here	unreachable, deleted	6
 Value	TypeName	syntax kinds not typed here	unreachable, deleted	6
 Value	TypeThatHasNoValueInIr	types	implemented or the code of the type rule	6
 Value	UnaryExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	UnderConditionThatBindsLocal	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
-Value	UnderExitThatSetsFlag	elaboration values	implemented; a device site after an exit held by a flag (T278)	6
-Value	UnderIfLet	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
 Value	UnitType	syntax kinds not typed here	unreachable, deleted	6
 Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
 Value	UsedAsValue	syntax kinds not typed here	unreachable, deleted	6
@@ -166,35 +148,11 @@ Value	ValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	6
 Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318 (T302)	6
 Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
-Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, deleted	6
-Value	ZipOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Pattern	ArrayPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	AsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	BindingPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	LetWithPatternAndNoValue	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	LiteralPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	NameAsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	OrPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PathPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	Pattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PatternNamingSomethingThatIsNoStruct	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PatternWithFieldsOverValueThatIs	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	RangePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	RestPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	StructPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	ThisPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	TuplePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	TupleStructPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	WildcardPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Analog	AnalysisOfSomethingOtherThanAnAnalysisVariant	event forms	implemented	6
 Analog	AssignmentToSomethingThatIsNoName	"binds a local" inputs	implemented	6
 Analog	BoundStepInsideClosureOrOptionMethod	"binds a local" inputs	implemented	6
-Analog	FlowSumContributionThatBindsLocal	"binds a local" inputs	unimplemented; L108	6
-Analog	BoundStepUnderConditionWhoseStepBinds	"binds a local" inputs	implemented	6
 Analog	BreakContinueOrNestedWhileInLoop	loops	a run-time loop that makes no structure is lowered as a loop; else E0416 (E0351 retired)	6
 Analog	CallAsEvent	event forms	implemented	6
-Analog	ClosureOrOptionBindingInsideDdtState	"binds a local" inputs	implemented	6
-Analog	ClosureOrOptionBindingInsideNoiseDensity	"binds a local" inputs	implemented	6
 Analog	CommitOutsideReactionBody	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
 Analog	CompoundAssignmentThroughOperatorOfTypeIn	"binds a local" inputs	implemented	6
 Analog	ContributionOutsideAnalogBlock	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
@@ -213,12 +171,10 @@ Analog	ForWhoseVariableIsNoNameIn	loops	a run-time loop that makes no structure 
 Analog	FormOfEvent	event forms	implemented	6
 Analog	FunctionOfCalledWithWrongNumberOf	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
 Analog	GeneratedNodeOutsideGenerationThatDeclaresIt	unnamed by any sub-family (design D-1)	implemented (F7.1) (T303)	6
-Analog	GuardedAcStimWhoseInputBindsLocal	"binds a local" inputs	implemented	6
-Analog	GuardedLimitWhoseInputBindsLocal	"binds a local" inputs	implemented	6
 Analog	IndexOfValueThatIsNoArray	unnamed by any sub-family (design D-1)	E0180 (T303)	6
 Analog	InsideOptionMethod	"binds a local" inputs	implemented	6
+Analog	DdxInClosureValueThatCapturesLocal	under ddx and recursion	refused by name; the pass gives a closure's body no tangent of what it captured; L117	6
 Analog	LetInArgumentOfEvent	"binds a local" inputs	implemented	6
-Analog	LetInDiscretePartOfGuard	"binds a local" inputs	implemented	6
 Analog	LetInGuardOfHeadSplitPer	"binds a local" inputs	implemented	6
 Analog	LetOfPatternThatIsNoName	"binds a local" inputs	implemented	6
 Analog	LevelCastToTypeThatHasNo	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
@@ -271,8 +227,6 @@ EventFunction	FunctionThatReturnsEventAndHasNo	all (L75)	implemented; an on head
 EventFunction	FunctionThatReturnsEventThatDoesNot	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	FunctionThatReturnsEventWithEmptyBody	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	IfLetInFunctionThatReturnsEvent	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
-EventFunction	MatchArmWhosePatternBindsNameIn	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
-EventFunction	MatchArmWithGuardInFunctionThat	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	MethodThatReturnsEventThatNoImpl	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	StatementThatIsNoLetAssignmentIf	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	StatementThatIsNoLetOfNameBefore	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6

@@ -4,9 +4,9 @@
 //! arguments of their own, so each call is a site over the branch.
 //!
 //! What a site keeps the past of is the potential the branch reads as anywhere: a probe, or for an explicit node its
-//! expression (`explicit_nodes.rs`). It is lowered *standalone*, because it is evaluated at every accepted solution whatever control
-//! flow surrounds the call (§14 rule 9). Of a node chosen at run time each arm reads the past of its own node
-//! (`node_choice.rs`).
+//! expression (`explicit_nodes.rs`). It is evaluated at every accepted solution whatever control flow surrounds the call (§14 rule 9),
+//! so it is a value of the top of the block, never one of the arm or of the loop the call stands in. Of a node chosen at run time each
+//! arm reads the past of its own node (`node_choice.rs`).
 
 use std::collections::BTreeMap;
 
@@ -67,26 +67,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// call reads it: what a `cross` watches and a `limit` bounds. `None` after a diagnostic.
     pub(in crate::elaboration) fn called_branch_potential(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<LoweredExpr> {
         let operands = self.carriers_of(call).into_iter().map(NodeOperand::Written).collect();
-        self.branch_potential(scope, call, operands)
-    }
-
-    /// The potential of the branch `operands` name, read by the call `call`. `None` after a diagnostic.
-    pub(super) fn branch_potential(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, operands: Vec<NodeOperand>) -> Option<LoweredExpr> {
         let origin = self.expression_origin(call);
         self.lower_node_probe(scope, NodeProbe { probe: call, operands, purpose: ProbePurpose::Read { flow: false }, value_type: ValueType::F64, origin })
-    }
-
-    /// The nodes of the branch the call `call` names, each one that reads the same wherever it is read again: the terminal a name
-    /// is in `scope`, or the choice the run makes. `None` after a diagnostic.
-    pub(super) fn settled_carriers(&mut self, scope: &ElaboratorScope, call: BodyExpressionId) -> Option<Vec<NodeOperand>> {
-        let mut operands = Vec::new();
-        for carrier in self.carriers_of(call) {
-            operands.push(match self.run_time_choice(scope, carrier) {
-                Some(choice) => NodeOperand::Written(choice.root()),
-                None => NodeOperand::Taken(self.lower_terminal(scope, carrier)?),
-            });
-        }
-        Some(operands)
     }
 
     /// The arguments of the call `call` of a function over a carrier that name its branch, in the order of their parameters.
@@ -97,10 +79,17 @@ impl AnalogLowering<'_, '_, '_> {
         function.map_or_else(Vec::new, |function| design.carrier_parameters(function)).into_iter().filter_map(|slot| slots.get(slot).copied().flatten()).collect()
     }
 
-    /// The potential of `branch`, the quantity the call `call` reads the past of, lowered in `standalone`, a scope that stands
-    /// alone; the chains of block `let`s it reads are bound once. `None` after a diagnostic.
-    pub(super) fn carrier_potential(&mut self, standalone: &mut ElaboratorScope, call: BodyExpressionId, (plus, minus): HistoryBranch, origin: IrOrigin) -> Option<LoweredExpr> {
-        self.values().lower_standalone_reading(standalone, origin.clone(), call, |values, standalone| values.analog().probe_read(standalone, call, &[plus, minus], false, ValueType::F64, origin))
+    /// The potential of `branch`, the quantity the call `call` reads the past of, for the table of its site. In an `analog` block it is
+    /// a value of the top of the block, a probe or the local that holds an explicit node, whatever arm or loop the call stands in: the
+    /// past is the carrier's. Outside one it is a value of its own (`lower_site_inputs`). `None` after a diagnostic.
+    pub(super) fn carrier_potential(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, (plus, minus): HistoryBranch, origin: IrOrigin) -> Option<LoweredExpr> {
+        if !scope.analog.in_analog_block {
+            return self.lower_differentiated_root(scope, |values, scope| values.analog().probe_read(scope, call, &[plus, minus], false, ValueType::F64, origin));
+        }
+        let inner = scope.values.named.leave_to_the_top();
+        let potential = self.probe_read(scope, call, &[plus, minus], false, ValueType::F64, origin);
+        scope.values.named.return_into(inner);
+        potential
     }
 
     /// The tolerance of the state that is the potential of `branch` (§14.5.2): the `ABSTOL` of the nature of its carrier. `None` for the

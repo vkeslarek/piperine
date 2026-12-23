@@ -2,7 +2,9 @@
 
 pub(crate) mod carrier_uses;
 pub(crate) mod dependencies;
-mod fault_reach;
+pub(crate) mod fault_reach;
+
+pub use crate::build::fault_free::FaultFree;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
@@ -351,6 +353,12 @@ impl<'a> Body<'a> {
     /// The statements of the `analog` block; `None` when the body has none.
     pub fn analog(&self) -> Option<&'a [StatementId]> {
         self.data().analog.as_deref()
+    }
+
+    /// The statements run after the `analog` block, at an accepted solution only, for the observables of the body; empty when
+    /// none needs one.
+    pub fn observation(&self) -> &'a [StatementId] {
+        &self.data().observation
     }
 
     /// Every contribution of the `analog` block, nested ones included, each with the conditions

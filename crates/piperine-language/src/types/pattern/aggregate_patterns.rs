@@ -2,7 +2,6 @@
 //! patterns. Each types its names and says what it covers; the fields of a struct, a
 //! variant or a tuple are columns of the coverage judgement (`cover.rs`).
 
-use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, FieldPatternNode, FileId, PatternId, BodyPatternKind, PathId, PomResolution};
 
@@ -259,7 +258,8 @@ impl PatternTyping<'_, '_> {
     /// made: the struct's `Product`, a variant's `Constructor`. The scrutinee must be the type.
     fn constructor_of(&mut self, file: FileId, span: Span, path: PathId, scrut: &CheckedType) -> Option<(DeclarationId, AggregatePatternShape)> {
         let Some(PomResolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
-            self.refuse(file, span, PatternForm::PatternNamingSomethingThatIsNoStruct);
+            let expected = scrut.name(self.state.design);
+            self.coded(file, "E0180", span, format!("mismatched types: expected `{expected}`, found a pattern naming no struct or variant"), "not a pattern of this type");
             return None;
         };
         let (ty, owner) = self.expressions().constructed_type(target, file, span)?;

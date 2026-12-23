@@ -213,7 +213,7 @@ fn e0404_a_commit_belongs_in_a_reaction() {
 fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
     // welcome~63067995: "Parts of the language beyond that are still refused by name with P0001: an extern module, for one."
     // The one item is `P0001` (it belongs to `foreign-models`; a param of type `str` was the item until `spec-closure` T287, and one of a
-    // function type until T326 gave it `E0180`; an array of module templates runs since generics phase E, L88 and L89, and bundles since
+    // function type until T853 ran it; an array of module templates runs since generics phase E, L88 and L89, and bundles since
     // resolved-nets-bundles, so the sentence no longer lists them); a module template (generics phase D, merge of origin/main 66af92aa5) runs, and so do `idt`, the generic modules and generation (a `for`
     // or an `if` around items, in a body and in a `digital` block), which the sentence no longer lists, run (generics T71,
     // T77, T80), as do the math methods such as

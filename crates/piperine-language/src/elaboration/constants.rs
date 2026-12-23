@@ -31,7 +31,7 @@ mod evaluator;
 mod faults;
 
 pub use bindings::Bindings;
-pub use evaluator::{CompositeKind, ConstEval, ConstTree, ProbedTag};
+pub use evaluator::{CompositeKind, ConstEval, ConstTree, GivenInput, ProbedTag};
 pub(in crate::elaboration) use evaluator::ArmValue;
 pub(in crate::elaboration) use evaluator::dispatch::AssociatedItem;
 pub(in crate::elaboration) use evaluator::operator_plan::{EqualityPlan, OperatorImplementation};

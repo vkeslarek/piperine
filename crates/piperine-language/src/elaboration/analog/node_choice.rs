@@ -3,20 +3,25 @@
 //! target, a connection). Its conditions read params, constants, generation indexes and the `let`s of its blocks, which fold
 //! here; the params it reads are structural (`structural.rs`), so each body variant folds it to one node. A choice the run
 //! makes is refused by the checker (`E0133`) where it makes structure, and one that does not fold here (a function that reads
-//! the run) is refused with the same code.
+//! the run) is refused with the same code. A call of a function that returns a node names the node its body gives for the
+//! arguments of the call: its choices, its `let`s and each `return` whose condition folds.
 //!
 //! A probe makes no structure: of a node chosen at run time it is lowered through the choice itself, each arm's node giving
-//! the probe (or the `ddx`) of that node, so the choice's conditions and scrutinees are evaluated once.
+//! the probe (or the `ddx`) of that node, so the choice's conditions and scrutinees are evaluated once. A function that gives the
+//! node is inlined there and gives the probe the same way.
 
 use super::AnalogLowering;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use piperine_ir::{ExpressionId as LoweredExpr, IrOrigin, Terminal, TypeConstant, ValueType};
 
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::structure::bundle_references::BundleStart;
 use crate::msl::Span;
-use crate::pom::{BodyArm, BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PomResolution, BodyStatementKind};
+use crate::pom::{BodyArm, BlockNode, BundlePlace, DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PatternId, PomResolution, BodyStatementKind};
+use crate::types::{Callee, CheckedType};
 
 /// One node argument of a probe.
 #[derive(Clone, Copy)]
@@ -77,6 +82,11 @@ pub(in crate::elaboration) struct ChosenOperand {
 }
 
 impl ChosenOperand {
+    /// The type of what the probe gives: the result of a function that gives the node, inlined for it.
+    pub(in crate::elaboration) fn value_type(&self) -> ValueType {
+        self.probe.value_type.clone()
+    }
+
     /// The type the expression `expr` of the choice is lowered at, what the probe gives; `None` where `expr` is no part of
     /// the choice that gives a node (a condition, a statement of an arm).
     pub(in crate::elaboration) fn value_type_of(&self, expr: BodyExpressionId) -> Option<ValueType> {
@@ -94,19 +104,65 @@ pub(super) struct ChoiceWalk {
     leaves: Vec<BodyExpressionId>,
 }
 
-impl ChoiceWalk {
-    /// The outermost choice, the handles that name it followed.
-    pub(super) fn root(&self) -> BodyExpressionId {
-        self.root
+/// A call a chosen node is followed into.
+#[derive(Default)]
+struct NodeCall {
+    /// The function called; `None` where the probe is written.
+    function: Option<DeclarationId>,
+    /// The argument each parameter takes.
+    given: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The call the arguments are written in.
+    caller: Option<Rc<NodeCall>>,
+}
+
+impl NodeCall {
+    /// Whether `function` is being followed already, here or in a call around this one.
+    fn runs(&self, function: DeclarationId) -> bool {
+        self.function == Some(function) || self.caller.as_ref().is_some_and(|caller| caller.runs(function))
     }
 }
 
+/// The deepest nesting of calls a node is followed through: a recursion whose decisions fold ends before it.
+const DEEPEST_CALL: usize = 64;
+
+/// What a choice, a call or a name of a node or of a bundle folds to.
+#[derive(Debug, Clone)]
+pub(in crate::elaboration) struct FoldedNode {
+    /// The expression that names it, where the choice is written.
+    pub(in crate::elaboration) expression: BodyExpressionId,
+    /// Its place, when `expression` is a field of a parameter or a `let` of a function called, which names nothing outside it.
+    pub(in crate::elaboration) place: Option<BundlePlace>,
+}
+
+impl FoldedNode {
+    /// The node `expression` names where the choice is written.
+    fn named(expression: BodyExpressionId) -> FoldedNode {
+        FoldedNode { expression, place: None }
+    }
+}
+
+/// What a part of a body gives when a node is folded through it.
+enum NodeFlow {
+    /// Its value is this node.
+    Gives(FoldedNode),
+    /// It leaves the function with this node.
+    Leaves(FoldedNode),
+    /// It gives no node: what follows it runs.
+    Continues,
+    /// A decision in it does not fold.
+    Undecided,
+}
+
 /// What folding a choice has bound so far: the constants of the `let`s of its blocks, and the `let`s that name a node.
-struct ChoiceScope {
+struct ChoiceScope<'s> {
+    /// Where the choice is written.
+    scope: &'s ElaboratorScope,
+    /// How many calls the choice being folded stands in.
+    calls: usize,
     /// The params, generation indexes and folded `let`s the conditions read.
     bindings: Bindings,
-    /// Each `let` of a block bound to a node, to its initializer.
-    nodes: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// Each `let` of a block bound to a node or a bundle, to what it folds to, or to its initializer.
+    nodes: BTreeMap<DeclarationId, FoldedNode>,
     /// The `let`s whose value binding was tried already, each once: a `let` that reads itself (`s = !s`), directly or through
     /// others, is not followed again, so the fold ends.
     followed: Vec<DeclarationId>,
@@ -115,7 +171,7 @@ struct ChoiceScope {
 impl AnalogLowering<'_, '_, '_> {
     /// The node expression the choice `expr` folds to in `scope`: the arm its condition or scrutinee selects, the result of a
     /// block, through every choice nested in them. `None` when `expr` is no choice; `Some(None)` after a diagnostic.
-    pub(in crate::elaboration) fn chosen_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<BodyExpressionId>> {
+    pub(in crate::elaboration) fn chosen_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<FoldedNode>> {
         let chosen = self.folded_node(scope, expr)?;
         if chosen.is_none() {
             // a condition that does not fold reads what only the run knows, through a function the checker cannot see into
@@ -131,6 +187,10 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn lower_node_probe(&mut self, scope: &mut ElaboratorScope, probe: NodeProbe) -> Option<LoweredExpr> {
         for (at, operand) in probe.operands.iter().enumerate() {
             let NodeOperand::Written(written) = operand else { continue };
+            // a node field of a bundle the run chose: the probe of that field of each
+            if let Some(name) = self.structure().run_chosen_bundle(scope, *written) {
+                return self.structure().lower_over_bundle(scope, name, |structure, scope| structure.analog().lower_node_probe(scope, probe.clone()));
+            }
             if let Some(walk) = self.run_time_choice(scope, *written) {
                 let chosen = ChosenOperand { probe: probe.clone(), at, nodes: walk.nodes };
                 let outer = scope.values.chosen_operand.replace(chosen);
@@ -156,13 +216,18 @@ impl AnalogLowering<'_, '_, '_> {
     /// An arm of the choice being lowered that names the node `leaf`: the probe of it.
     pub(in crate::elaboration) fn lower_chosen_node(&mut self, scope: &mut ElaboratorScope, leaf: BodyExpressionId) -> Option<LoweredExpr> {
         // the name of a handle stands for the expression it was bound to, which may choose again
-        if let Some(bound) = self.bound_node(scope, leaf) {
+        if let Some(bound) = self.bound_node(scope, leaf)
+            && scope.values.chosen_operand.as_ref().is_some_and(|chosen| chosen.nodes.contains(&bound))
+        {
             return self.values().lower_expression(scope, bound);
         }
-        let terminal = self.lower_terminal(scope, leaf)?;
+        let operand = match self.structure().run_chosen_bundle(scope, leaf) {
+            Some(_) => NodeOperand::Written(leaf),
+            None => NodeOperand::Taken(self.lower_terminal(scope, leaf)?),
+        };
         let chosen = scope.values.chosen_operand.take()?;
         let mut probe = chosen.probe.clone();
-        probe.operands[chosen.at] = NodeOperand::Taken(terminal);
+        probe.operands[chosen.at] = operand;
         let lowered = self.lower_node_probe(scope, probe);
         scope.values.chosen_operand = Some(chosen);
         lowered
@@ -187,57 +252,114 @@ impl AnalogLowering<'_, '_, '_> {
             match &self.state.design.expression_node(at).kind {
                 BodyExpressionKind::Parenthesized(inner) => at = *inner,
                 _ => match self.bound_node(scope, at) {
-                    Some(bound) => at = bound,
-                    None => break at,
+                    Some(bound) if self.chooses_as_bound(bound) => at = bound,
+                    _ => break at,
                 },
             }
         };
-        let chooses = matches!(self.state.design.expression_node(root).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_));
+        let chooses = matches!(self.state.design.expression_node(root).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) || self.node_function(root).is_some();
         if !self.state.types.is_probe_choice(root) && !(chooses && !self.folds(scope, root)) {
             return None;
         }
         // the walk starts again at the root: what led to it is lowered by no one
         let mut walk = ChoiceWalk { root, nodes: BTreeSet::new(), leaves: Vec::new() };
-        let mut open = vec![root];
-        while let Some(at) = open.pop() {
-            if !walk.nodes.insert(at) {
-                continue;
-            }
-            match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Parenthesized(inner) => open.push(*inner),
-                BodyExpressionKind::If { then, else_, .. } => open.extend(self.tail_of(then).into_iter().chain(*else_)),
-                BodyExpressionKind::Match { arms, .. } => open.extend(arms.iter().map(|arm| arm.body)),
-                BodyExpressionKind::Block(block) => open.extend(self.tail_of(block)),
-                _ => match self.bound_node(scope, at) {
-                    Some(bound) => open.push(bound),
-                    None => walk.leaves.push(at),
-                },
-            }
-        }
+        self.walk_node_choice(scope, root, &Rc::default(), &mut walk);
         Some(walk)
+    }
+
+    /// Adds `at`, an expression that gives the node chosen, to `walk`, and those that give it its value: through parentheses,
+    /// blocks, the arms of choices, the functions called, each with what `call` gives its parameters, and the names bound to a node.
+    fn walk_node_choice(&self, scope: &ElaboratorScope, at: BodyExpressionId, call: &Rc<NodeCall>, walk: &mut ChoiceWalk) {
+        // an arm that leaves its function gives no value: the value it leaves with is one of the function's
+        if self.typed(at) == Some(CheckedType::Never) {
+            return;
+        }
+        walk.nodes.insert(at);
+        match &self.state.design.expression_node(at).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.walk_node_choice(scope, *inner, call, walk),
+            BodyExpressionKind::If { then, else_, .. } => {
+                for arm in self.tail_of(then).into_iter().chain(*else_) {
+                    self.walk_node_choice(scope, arm, call, walk);
+                }
+            }
+            BodyExpressionKind::Match { arms, .. } => {
+                for arm in arms {
+                    self.walk_node_choice(scope, arm.body, call, walk);
+                }
+            }
+            BodyExpressionKind::Block(block) => {
+                if let Some(tail) = self.tail_of(block) {
+                    self.walk_node_choice(scope, tail, call, walk);
+                }
+            }
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(function) = self.node_function(at).filter(|function| !call.runs(*function)) => self.walk_returned(scope, (at, function), call, walk),
+            _ => match self.node_name(scope, at, call) {
+                Some((bound, caller)) => self.walk_node_choice(scope, bound, &caller, walk),
+                None => walk.leaves.push(at),
+            },
+        }
+    }
+
+    /// Adds the nodes the body of `function`, which the expression `at` calls, gives to `walk`: its last expression and the value of
+    /// each `return`.
+    fn walk_returned(&self, scope: &ElaboratorScope, (at, function): (BodyExpressionId, DeclarationId), call: &Rc<NodeCall>, walk: &mut ChoiceWalk) {
+        let data = self.state.design.declaration_data(function);
+        let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &data.kind else { return };
+        let parameters = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
+        let slots = self.written_slots(at);
+        let given = parameters.zip(slots).filter_map(|(parameter, slot)| slot.map(|argument| (parameter, argument))).collect();
+        let inside = Rc::new(NodeCall { function: Some(function), given, caller: Some(Rc::clone(call)) });
+        let returned = self.body_expressions(body).into_iter().filter_map(|expression| match self.state.design.expression_node(expression).kind {
+            BodyExpressionKind::Return(Some(value)) if self.names_hardware(self.typed(value).as_ref()) => Some(value),
+            _ => None,
+        });
+        for value in self.tail_of(body).into_iter().chain(returned) {
+            self.walk_node_choice(scope, value, &inside, walk);
+        }
+    }
+
+    /// The arguments of the call `at`, one per parameter of its callee.
+    fn written_slots(&self, at: BodyExpressionId) -> Vec<Option<BodyExpressionId>> {
+        self.state.types.binding(at).map(<[_]>::to_vec).unwrap_or_default()
+    }
+
+    /// The expression the name `at` of a node stands for, and the call it is written in: the argument of a parameter, what a handle
+    /// was bound to, or the initializer of a `let` of a function not entered yet. A `let` whose choice would read another value now
+    /// is not followed ([`Self::chooses_as_bound`]).
+    fn node_name(&self, scope: &ElaboratorScope, at: BodyExpressionId, call: &Rc<NodeCall>) -> Option<(BodyExpressionId, Rc<NodeCall>)> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(at).kind else { return None };
+        let PomResolution::Declaration(name) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        if let Some(argument) = call.given.get(&name) {
+            return Some((*argument, call.caller.clone().unwrap_or_default()));
+        }
+        let bound = match self.bound_node(scope, at) {
+            Some(bound) => bound,
+            None if call.function.is_some() && self.state.types.handle(name) => self.let_initializer(name)?,
+            None => return None,
+        };
+        self.chooses_as_bound(bound).then(|| (bound, Rc::clone(call)))
+    }
+
+    /// Whether the choice or the chain `initializer` of a `let`, lowered where the name is read, chooses as it did at the `let`: no
+    /// local it reads is assigned after it.
+    pub(in crate::elaboration) fn chooses_as_bound(&self, initializer: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let (owner, end) = (design.expression_node(initializer).owner, design.expression_node(initializer).span.end);
+        self.read_bindings(initializer).into_iter().filter(|read| self.state.types.is_assigned(*read)).all(|read| {
+            !(0..design.expression_count() as u32).map(BodyExpressionId).any(|expression| {
+                let node = design.expression_node(expression);
+                node.owner == owner && node.span.start >= end && matches!(&node.kind, BodyExpressionKind::Assign { left, .. } if self.read_bindings(*left).contains(&read))
+            })
+        })
     }
 
     /// Whether the choice `expr` folds to a node at elaboration.
     fn folds(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
-        let mut within = ChoiceScope { bindings: self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled), nodes: BTreeMap::new(), followed: Vec::new() };
+        let mut within = ChoiceScope { scope, calls: 0, bindings: self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled), nodes: BTreeMap::new(), followed: Vec::new() };
         let reported = self.state.diagnostics.len();
         let folded = self.fold_choice(&mut within, expr).is_some();
         self.state.diagnostics.truncate(reported);
         folded
-    }
-
-    /// Every list of terminals the node arguments of the probe `probe` can name, one for each node each choice can take.
-    pub(super) fn probe_terminals(&mut self, scope: &ElaboratorScope, probe: BodyExpressionId) -> Vec<Vec<Terminal>> {
-        let mut lists: Vec<Vec<Terminal>> = vec![Vec::new()];
-        for operand in self.probe_nodes(probe).unwrap_or_default() {
-            let leaves = match self.run_time_choice(scope, operand) {
-                Some(walk) => walk.leaves,
-                None => vec![operand],
-            };
-            let terminals: Vec<Terminal> = leaves.into_iter().filter_map(|leaf| self.lower_terminal(scope, leaf)).collect();
-            lists = lists.iter().flat_map(|list| terminals.iter().map(|terminal| list.iter().copied().chain([*terminal]).collect())).collect();
-        }
-        lists
     }
 
     /// The value `block` ends with.
@@ -249,58 +371,192 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// [`Self::chosen_node`] with no diagnostic: `Some(None)` for a choice that does not fold.
-    pub(super) fn folded_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<BodyExpressionId>> {
-        if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) {
+    pub(in crate::elaboration) fn folded_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<FoldedNode>> {
+        let chooses = matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_));
+        if !chooses && self.node_function(expr).is_none() {
             return None;
         }
-        let mut within = ChoiceScope { bindings: self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled), nodes: BTreeMap::new(), followed: Vec::new() };
+        let mut within = ChoiceScope { scope, calls: 0, bindings: self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled), nodes: BTreeMap::new(), followed: Vec::new() };
         Some(self.fold_choice(&mut within, expr))
     }
 
+    /// Whether a name of type `ty` is one of hardware chosen as a node is: a node or a bundle.
+    fn names_hardware(&self, ty: Option<&CheckedType>) -> bool {
+        matches!(ty, Some(CheckedType::Node(_) | CheckedType::AnyNode)) || self.is_bundle(ty)
+    }
+
+    /// The function with a body the call `expr` calls, when its result is a node or a bundle.
+    pub(in crate::elaboration) fn node_function(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let Some(Callee::Function(function) | Callee::Method(function)) = self.state.types.callee(expr) else { return None };
+        if !self.names_hardware(self.typed(expr).as_ref()) {
+            return None;
+        }
+        matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(written) if written.body.is_some()).then_some(function)
+    }
+
     /// The node expression `expr` names once every choice in it is folded: itself when it is no choice.
-    fn fold_choice(&mut self, within: &mut ChoiceScope, expr: BodyExpressionId) -> Option<BodyExpressionId> {
-        let expr = self.peel_parentheses(expr);
-        match self.state.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::If { condition: cond, then, else_ } => match self.choice_value(within, cond) {
-                Ok(TypeConstant::Bool(true)) => self.fold_block(within, &then),
-                Ok(TypeConstant::Bool(false)) => self.fold_choice(within, else_?),
-                _ => None,
-            },
-            BodyExpressionKind::Match { scrutinee, arms } => {
-                let body = self.selected_arm(within, scrutinee, &arms)?;
-                self.fold_choice(within, body)
-            }
-            BodyExpressionKind::Block(block) => self.fold_block(within, &block),
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(local)) if let Some(init) = within.nodes.get(&local).copied() => self.fold_choice(within, init),
-                _ => Some(expr),
-            },
-            _ => Some(expr),
+    fn fold_choice(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) -> Option<FoldedNode> {
+        match self.fold_flow(within, expr) {
+            NodeFlow::Gives(node) | NodeFlow::Leaves(node) => Some(node),
+            NodeFlow::Continues | NodeFlow::Undecided => None,
         }
     }
 
-    /// The node the block `block` results in: its `let`s bound first (a node to its initializer, a value to its constant).
-    fn fold_block(&mut self, within: &mut ChoiceScope, block: &BlockNode) -> Option<BodyExpressionId> {
-        let (last, statements) = block.statements.split_last()?;
-        for statement in statements {
-            let BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } = &self.state.design.statement_node(*statement).kind else { continue };
-            let BodyPatternKind::Identifier { binding, sub: None, .. } = &self.state.design.pattern_node(*pat).kind else { continue };
-            let (binding, init) = (*binding, *init);
-            if matches!(self.typed_local(binding), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
-                within.nodes.insert(binding, init);
-            } else if let Ok(value) = self.state.constants.value(init, &within.bindings) {
-                within.bindings.bind(binding, value);
+    /// What `expr` gives once every choice in it is folded: a node, itself when it is no choice, or the leaving of its function.
+    fn fold_flow(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) -> NodeFlow {
+        let expr = self.peel_parentheses(expr);
+        match self.state.design.expression_node(expr).kind.clone() {
+            BodyExpressionKind::If { condition: cond, then, else_ } => match (self.choice_value(within, cond), else_) {
+                (Ok(TypeConstant::Bool(true)), _) => self.fold_block(within, &then),
+                (Ok(TypeConstant::Bool(false)), Some(else_)) => self.fold_flow(within, else_),
+                (Ok(TypeConstant::Bool(false)), None) => NodeFlow::Continues,
+                _ => NodeFlow::Undecided,
+            },
+            BodyExpressionKind::Match { scrutinee, arms } => match self.selected_arm(within, scrutinee, &arms) {
+                Some(body) => self.fold_flow(within, body),
+                None => NodeFlow::Undecided,
+            },
+            BodyExpressionKind::Block(block) => self.fold_block(within, &block),
+            BodyExpressionKind::Return(Some(value)) => match self.fold_flow(within, value) {
+                NodeFlow::Gives(node) | NodeFlow::Leaves(node) => NodeFlow::Leaves(node),
+                other => other,
+            },
+            // what a loop does before it leaves the function is not followed
+            BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } => NodeFlow::Undecided,
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
+                Some(PomResolution::Declaration(local)) if let Some(bound) = within.nodes.get(&local).cloned().filter(|bound| bound.expression != expr) => match bound.place {
+                    Some(_) => NodeFlow::Gives(bound),
+                    None => self.fold_flow(within, bound.expression),
+                },
+                _ => NodeFlow::Gives(FoldedNode::named(expr)),
+            },
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(function) = self.node_function(expr) => self.fold_returned_node(within, expr, function),
+            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } => self.fold_field(within, expr),
+            _ => NodeFlow::Gives(FoldedNode::named(expr)),
+        }
+    }
+
+    /// What the field or element `expr` folds to: itself, but where the bundle it is read of is a name of the function followed or
+    /// what a choice or a call gives, whose place is found where it stands: a later call of the same function binds its names again.
+    fn fold_field(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) -> NodeFlow {
+        let start = self.state.design.bundle_chain_start(expr);
+        let bound = match &self.state.design.expression_node(start).kind {
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                Some(PomResolution::Declaration(local)) => within.nodes.get(&local).cloned(),
+                _ => None,
+            },
+            _ if self.is_bundle(self.typed(start).as_ref()) => match self.fold_choice(within, start) {
+                Some(folded) => Some(folded),
+                None => return NodeFlow::Undecided,
+            },
+            _ => None,
+        };
+        let Some(bound) = bound else { return NodeFlow::Gives(FoldedNode::named(expr)) };
+        let place = match bound.place {
+            Some(place) => BundleStart::Place(place),
+            None => self.structure().bundle_start(within.scope, bound.expression),
+        };
+        match place {
+            BundleStart::Place(place) => NodeFlow::Gives(FoldedNode { expression: expr, place: self.state.design.bundle_place_through(expr, place) }),
+            BundleStart::Chosen(_) => NodeFlow::Undecided,
+            BundleStart::NoBundle => NodeFlow::Gives(FoldedNode::named(expr)),
+        }
+    }
+
+    /// The node the call `call` of `function` gives: its body folded with each parameter bound to its argument, a node to the
+    /// node it names and a value to its constant. The arguments are all read before any parameter is bound, so a call given as
+    /// an argument of the same function changes none of them.
+    fn fold_returned_node(&mut self, within: &mut ChoiceScope<'_>, call: BodyExpressionId, function: DeclarationId) -> NodeFlow {
+        let data = self.state.design.declaration_data(function).clone();
+        let DeclarationKind::Fn(FnData { body: Some(body), .. }) = &data.kind else { return NodeFlow::Undecided };
+        if within.calls >= DEEPEST_CALL {
+            return NodeFlow::Undecided;
+        }
+        let parameters: Vec<DeclarationId> = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect();
+        let slots = self.values().call_slots(call);
+        let (mut nodes, mut values) = (Vec::new(), Vec::new());
+        for (parameter, slot) in parameters.into_iter().zip(slots) {
+            match slot {
+                Some(argument) if self.state.types.handle(parameter) => match self.fold_choice(within, argument) {
+                    Some(node) => nodes.push((parameter, node)),
+                    None => return NodeFlow::Undecided,
+                },
+                Some(argument) => values.push((parameter, self.choice_value(within, argument).ok())),
+                None => values.push((parameter, None)),
             }
         }
-        match &self.state.design.statement_node(*last).kind {
-            BodyStatementKind::Expression { expression: expr, semi: false } => self.fold_choice(within, *expr),
-            _ => None,
+        within.nodes.extend(nodes);
+        for (parameter, value) in values {
+            within.bindings.unbind(parameter);
+            if let Some(value) = value {
+                within.bindings.bind(parameter, value);
+            }
         }
+        within.calls += 1;
+        let flow = self.fold_block(within, body);
+        within.calls -= 1;
+        match flow {
+            NodeFlow::Leaves(node) => NodeFlow::Gives(node),
+            other => other,
+        }
+    }
+
+    /// What the block `block` gives: its `let`s bound first (a node to its initializer, a value to its constant), each statement
+    /// that may leave the function followed.
+    fn fold_block(&mut self, within: &mut ChoiceScope<'_>, block: &BlockNode) -> NodeFlow {
+        let count = block.statements.len();
+        for (index, statement) in block.statements.iter().enumerate() {
+            let flow = match self.state.design.statement_node(*statement).kind.clone() {
+                BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } => {
+                    let BodyPatternKind::Identifier { binding, sub: None, .. } = self.state.design.pattern_node(pat).kind.clone() else { continue };
+                    self.fold_let(within, binding, init)
+                }
+                BodyStatementKind::Expression { expression, semi } if index + 1 == count && !semi => return self.fold_flow(within, expression),
+                BodyStatementKind::Expression { expression, .. } if self.values().leaves_early(expression) => match self.fold_flow(within, expression) {
+                    NodeFlow::Gives(_) => NodeFlow::Continues,
+                    other => other,
+                },
+                _ => NodeFlow::Continues,
+            };
+            if !matches!(flow, NodeFlow::Continues) {
+                return flow;
+            }
+        }
+        NodeFlow::Continues
+    }
+
+    /// Binds the `let` `binding` of `init`: a node to what gives it, a value to its constant when it folds. What it gives when its
+    /// initializer leaves the function.
+    fn fold_let(&mut self, within: &mut ChoiceScope<'_>, binding: DeclarationId, init: BodyExpressionId) -> NodeFlow {
+        if self.names_hardware(self.typed_local(binding).as_ref()) {
+            // folded where it stands: a later call of the same function binds its parameters again
+            return match self.fold_flow(within, init) {
+                NodeFlow::Gives(node) => {
+                    within.nodes.insert(binding, node);
+                    NodeFlow::Continues
+                }
+                // a node no read of the result asks for may stay undecided
+                NodeFlow::Undecided if !self.values().leaves_early(init) => {
+                    within.nodes.insert(binding, FoldedNode::named(init));
+                    NodeFlow::Continues
+                }
+                other => other,
+            };
+        }
+        // bound again by each call of the function that holds it; one the body assigns is run to where it is read (`value_where_read`)
+        within.bindings.unbind(binding);
+        within.followed.retain(|followed| *followed != binding);
+        if !self.state.types.is_assigned(binding)
+            && let Ok(value) = self.state.constants.value(init, &within.bindings)
+        {
+            within.bindings.bind(binding, value);
+        }
+        NodeFlow::Continues
     }
 
     /// The constant `expr` folds to, the `let`s it reads bound first to the constants of their initializers (§1.4.7: a `let` of
     /// params and constants is one).
-    fn choice_value(&mut self, within: &mut ChoiceScope, expr: BodyExpressionId) -> Result<TypeConstant, crate::elaboration::constants::ConstFault> {
+    fn choice_value(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) -> Result<TypeConstant, crate::elaboration::constants::ConstFault> {
         self.bind_read_lets(within, expr);
         self.state.constants.value_in_a_scope_of_its_own(expr, &within.bindings)
     }
@@ -308,7 +564,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// Binds every `let` `expr` reads that is not bound yet to the constant of its initializer, the `let`s that initializer reads
     /// first, or, for one a body assigns, to the value its statements leave it where `expr` reads it (`value_where_read`); one
     /// that does not fold stays unbound, so what reads it does not fold either.
-    fn bind_read_lets(&mut self, within: &mut ChoiceScope, expr: BodyExpressionId) {
+    fn bind_read_lets(&mut self, within: &mut ChoiceScope<'_>, expr: BodyExpressionId) {
         for local in self.read_bindings(expr) {
             if within.bindings.get(local).is_some() || within.followed.contains(&local) {
                 continue;
@@ -332,7 +588,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// every value assigned to it and the conditions around those constant): the statements of its block from its `let` to the
     /// one that holds `at` run at elaboration, the `let`s they read from outside bound first. `None` when they do not fold, or
     /// when the statement that holds `at` assigns `local` before it (a choice nested in a block with an assignment).
-    fn value_where_read(&mut self, within: &mut ChoiceScope, local: DeclarationId, at: BodyExpressionId) -> Option<TypeConstant> {
+    fn value_where_read(&mut self, within: &mut ChoiceScope<'_>, local: DeclarationId, at: BodyExpressionId) -> Option<TypeConstant> {
         let (stmts, from) = self.block_declaring(local)?;
         let read = self.state.design.expression_node(at).span;
         let holds = |span: crate::msl::Span| span.start <= read.start && read.end <= span.end;
@@ -358,13 +614,26 @@ impl AnalogLowering<'_, '_, '_> {
         self.state.constants.local_after(at, &stmts[from..to], local, &within.bindings)
     }
 
+    /// The name the pattern `pattern` binds to the whole value it is given, when it is only a name and no constant's.
+    fn bound_whole(&self, pattern: PatternId) -> Option<DeclarationId> {
+        match self.state.design.pattern_node(pattern).kind {
+            BodyPatternKind::Identifier { binding, resolution: PomResolution::Unresolved, sub: None, .. } => Some(binding),
+            _ => None,
+        }
+    }
+
     /// The body of the arm of a `match` over `scrutinee` that its constant selects: the first whose pattern holds and whose guard
     /// is true. `None` when the scrutinee or a guard does not fold, or no arm matches.
-    fn selected_arm(&mut self, within: &mut ChoiceScope, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<BodyExpressionId> {
+    fn selected_arm(&mut self, within: &mut ChoiceScope<'_>, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<BodyExpressionId> {
         let subject = self.choice_value(within, scrutinee).ok()?;
         for arm in arms {
-            if !self.structure().constant_pattern_holds(&within.bindings, arm.pattern, subject)? {
-                continue;
+            match self.bound_whole(arm.pattern) {
+                Some(binding) => {
+                    within.bindings.unbind(binding);
+                    within.bindings.bind(binding, subject);
+                }
+                None if self.structure().constant_pattern_holds(&within.bindings, arm.pattern, subject)? => {}
+                None => continue,
             }
             let guarded = match arm.guard {
                 Some(guard) => match self.choice_value(within, guard) {

@@ -7,7 +7,6 @@ use piperine_ir::{ExpressionId as LoweredExpr, Expression, IrOrigin};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::pom::{BodyExpressionId, DeclarationId};
-use crate::refusal::forms::ValueForm;
 use crate::types::{Capture, CheckedType};
 
 impl ValueLowering<'_, '_, '_> {
@@ -16,15 +15,13 @@ impl ValueLowering<'_, '_, '_> {
     /// captures where it is written, so the right operand runs only where the `impl` calls it. `None` after a diagnostic.
     pub(super) fn lower_logical_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, operands: (BodyExpressionId, BodyExpressionId), origin: IrOrigin) -> Option<LoweredExpr> {
         let (lhs, rhs) = operands;
-        let span = self.state.design.expression_node(expr).span;
-        // a value that is differentiated expands a call where it stands, which has no place for a closure argument
-        if scope.analog.differentiated {
-            self.refuse(scope.values.file, span, ValueForm::LoweredMethodCall);
-            return None;
-        }
         let mut instance = if self.is_generic_impl_item(function) { self.method_impl_arguments(scope, expr, function, lhs)? } else { Vec::new() };
         let result = self.typed(rhs)?;
         instance.push(ConcreteValue::Type(CheckedType::Fn(Vec::new(), Box::new(result), Capture::nothing())));
+        let under = self.instance_substitution(function, &instance);
+        if let Some(inlined) = self.digital().inline_logical_call(scope, (function, &under), operands, &origin) {
+            return inlined;
+        }
         let receiver = self.lower_expression(scope, lhs)?;
         let closure = self.lower_closure(scope, expr, &[], rhs, origin.clone())?;
         let (id, ret) = self.functions().request_instance(function, instance)?;

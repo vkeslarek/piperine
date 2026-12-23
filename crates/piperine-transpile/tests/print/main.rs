@@ -8,5 +8,6 @@ mod generics;
 mod param_only;
 mod number_widths;
 mod probe;
+mod site_inputs;
 mod tables;
 mod type_items;

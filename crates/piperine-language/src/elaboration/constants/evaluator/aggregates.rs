@@ -7,7 +7,7 @@ use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
-use crate::types::{Nominal, CheckedType};
+use crate::types::{Length, Nominal, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `(a, b, ..)`: its operands evaluated in the order written.
@@ -33,12 +33,20 @@ impl ConstEval<'_, '_> {
     /// its own, so it is read as written before it is evaluated.
     pub(in crate::elaboration) fn repeat_count(&mut self, expr: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<u64, ConstFault> {
         if let Some(count) = self.integer(length) {
-            return Ok(count as u64);
+            return Self::array_count(expr, count).map(|count| count as u64);
         }
         match self.fold(length, bindings)? {
-            TypeConstant::Integer(count) if count >= 0 => Ok(count as u64),
+            TypeConstant::Integer(count) if count >= 0 => Self::array_count(expr, count.unsigned_abs()).map(|count| count as u64),
             _ => Err(ConstFault::panicked(expr, "an array length below zero")),
         }
+    }
+
+    /// `count` as the number of elements of the array `expr` makes, the panic `E0104` past the limit of Appendix C.2.1.
+    pub(in crate::elaboration) fn array_count(expr: BodyExpressionId, count: u128) -> Result<usize, ConstFault> {
+        if let Some(message) = Length::past_limit(count) {
+            return Err(ConstFault::panicked(expr, &message));
+        }
+        usize::try_from(count).map_err(|_| ConstFault::past_bound(expr, "an array longer than this machine addresses"))
     }
 
     /// `Name { field: value, .. }` of a struct or an enum variant: its fields in declaration order,

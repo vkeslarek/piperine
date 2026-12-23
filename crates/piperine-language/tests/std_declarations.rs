@@ -368,12 +368,10 @@ fn option_range_and_iterator_are_std_declarations() {
     assert!(range.len() == 1 && range[0].0 == "E0180" && range[0].1.contains("Range<u8>"), "{range:?}");
     let iterator = typed("let i = [1.0, 2.0].iter(); let x: f64 = i;");
     assert!(iterator.len() == 1 && iterator[0].0 == "E0180" && iterator[0].1.contains("Iterator<f64>"), "{iterator:?}");
-    // naming the type gives it no new position: a parameter of either type is refused by the form of the written type (also on a `let`, which binds an iterator itself), and no struct
-    // expression makes either (§3 rule 10)
-    for (written, name, rule) in [("Range<u8>", "Range", "`Range<T>` written as a type in a model"), ("Iterator<f64>", "Iterator", "`Iterator<T>` written as a type in a model")] {
-        let parameter = CheckedSource::standard_findings(&CheckedSource::source(&format!("fn first(s: {written}) -> u8 {{ 0 }}"), "let x = first(0u8..4u8);"));
-        assert_eq!(parameter.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>()[0], "P0001", "{parameter:?}");
-        assert!(parameter[0].1.contains(rule), "{parameter:?}");
+    // a model may name either type (H.9), here as a parameter; no struct expression makes either (§3 rule 10)
+    for (written, name, argument) in [("Range<u8>", "Range", "0u8..4u8"), ("Iterator<f64>", "Iterator", "[1.0].iter()")] {
+        let parameter = CheckedSource::standard_findings(&CheckedSource::source(&format!("fn first(s: {written}) -> u8 {{ 0 }}"), &format!("let x = first({argument});")));
+        assert!(parameter.is_empty(), "{parameter:?}");
         let constructed = typed(&format!("let s = {name} {{}};"));
         assert_eq!(constructed.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0186"], "{constructed:?}");
         assert!(constructed[0].1.contains(&format!("`{name}` is an `extern \"intrinsic\"` struct")), "{constructed:?}");

@@ -391,7 +391,8 @@ impl LibraryPrinter {
     }
 
     /// No two Rust functions of a body print as one name: an MSL name and a variant name
-    /// (`rev3~1` prints as `rev3_v1`) may spell alike, and that is refused, not shadowed.
+    /// (`rev3~1` prints as `rev3_v1`) may spell alike, and that is refused, not shadowed. Two names that differ
+    /// only in letter case never do ([`Text::identifier`]).
     fn distinct(body: &piperine_ir::Body<'_>, names: &[String]) -> Result<(), TranspileError> {
         let mut seen = BTreeSet::new();
         for (k, name) in names.iter().enumerate() {
@@ -466,7 +467,11 @@ impl LibraryPrinter {
             exprs.extend(body.last_accepted().iter().map(|site| site.input));
             exprs.extend(body.limits().iter().chain(body.stimuli()).filter_map(|site| site.enabled));
             // the value of an operating-point variable the plan carries may call a function nothing else of the body calls
-            exprs.extend(piperine_plan::BodyPlan::carried_observables(body).into_iter().map(|k| body.observables()[k as usize].expression));
+            let carried = piperine_plan::BodyPlan::carried_observables(body);
+            if !carried.is_empty() {
+                exprs.extend(Self::statement_expressions(ir, body.observation()));
+            }
+            exprs.extend(carried.into_iter().map(|k| body.observables()[k as usize].expression));
         }
         exprs
     }

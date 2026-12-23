@@ -1,0 +1,24 @@
+//! Exits of an unrolled loop under a condition that reads a local declared inside the loop (a `let` of the body, the
+//! scrutinee of a `match`): the exit is held in a flag of its own, which the later iterations test. Each module starts `w`
+//! at `v(x)`.
+
+module Src(p: Electrical, n: Electrical) { e: f64 = 1.0; }
+analog for Src { v(p, n) +> e; }
+
+module LetBreakU(o: Electrical, d: Electrical, x: Electrical) {}
+analog for LetBreakU { let y = v(x); let w = y; for i in 0..4 { let z = w; if z > 4.0 - (i as f64) * 1.0 { w = w * 0.5; break; } w = w + 0.9; } v(o) +> w; v(d) +> ddx(w, v(x)); }
+module LetBreakUBench() { signal x: Electrical; signal o: Electrical; signal d: Electrical; let s = Src { e: 0.5 }(x, gnd); let r = LetBreakU(o, d, x); }
+
+module MatchBreakU(o: Electrical, x: Electrical) {}
+analog for MatchBreakU { let y = v(x); let w = y; for i in 0..3 { match y > 1.0 { true => { w = w + 1.0; break; } false => { w = w + 5.0; } } } v(o) +> w + 0.0 * ddx(w, v(x)); }
+module MatchBreakUBench() { signal x: Electrical; signal o: Electrical; let s = Src { e: 1.3 }(x, gnd); let r = MatchBreakU(o, x); }
+
+// a counter a loop only increments, in the loop that is the value of an assignment
+module Counted(o: Electrical, x: Electrical) {}
+analog for Counted { let y = v(x); let w = y; let i = 0u8; w = loop { i += 1; if w > 3.0 { w = 0.5; break w + y * y; } w = w * 2.0; }; v(o) +> w; }
+module CountedBench() { signal x: Electrical; signal o: Electrical; let s = Src { e: 0.5 }(x, gnd); let r = Counted(o, x); }
+
+// a `break` and assignments under an `if let` in an unrolled loop
+module IfLetBreakU(o: Electrical, d: Electrical, x: Electrical) {}
+analog for IfLetBreakU { let y = v(x); let w = y; for i in 0..4 { let held: f64? = if w > 2.0 { Some(w) } else { None }; if let Some(q) = held { w = q * 0.2; held = None; break; } w = w * 2.0; } v(o) +> w; v(d) +> ddx(w, v(x)); }
+module IfLetBreakUBench() { signal x: Electrical; signal o: Electrical; signal d: Electrical; let s = Src { e: 0.5 }(x, gnd); let r = IfLetBreakU(o, d, x); }

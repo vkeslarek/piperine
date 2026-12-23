@@ -2,28 +2,19 @@
 //!
 //! A site's state is the argument of a core module, evaluated at every accepted solution whatever
 //! control flow surrounds the `ddt` (§14 rule 9). So `terms_block` binds the state of every site
-//! first, as `d<k>_state_`, before the block and outside every condition. The site's two terms
+//! as `d<k>_state_`, outside every condition: before the block, or after it when the state reads a
+//! local the block binds (`InputBindings`). The site's two terms
 //! write the pin `d<k>.rate` (its own value `u`, read as `d<k>_rate_`) and `-d<k>_state_`; every
 //! `rate(D<k>)` in the code prints as the rate pin's variable, wherever it stands: `terms`, a
 //! `cross` watch or a reaction. A site whose tolerance is written has the function `d<k>.abstol`, a block
 //! over the params that writes its pin.
 
-use std::collections::BTreeSet;
-
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
 use crate::print::frame::FrameAccess;
 use crate::TranspileError;
+use crate::print::analog::inputs::InputBindings;
 use crate::print::{AnalogPrinter, Text};
-
-/// The state bindings of a body's derivative sites: the lines, and the reads they use.
-#[derive(Debug, Default)]
-pub struct States {
-    /// One `let d<k>_state_ = …;` per site, in site order.
-    pub lines: Vec<String>,
-    /// The reads the states use.
-    pub sources: BTreeSet<PlanSource>,
-}
 
 /// Prints the derivative sites of one body from its plan.
 #[derive(Debug)]
@@ -42,19 +33,11 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
         Text::generated(&format!("d{k}_state"))
     }
 
-    /// The `let` of each site's state, in site order, and what they read. A state reads no local:
-    /// the elaborator inlines every block-local `let` it reads (design mechanism 3).
-    pub fn states(&self) -> Result<States, TranspileError> {
-        let body = self.printer.body;
-        let mut states = States::default();
-        for (k, site) in body.derivatives().iter().enumerate() {
-            let mut locals = BTreeSet::new();
-            self.printer.reads(site.state, PlanMode::Terms, &mut locals, &mut states.sources);
-            if !locals.is_empty() {
-                return Err(self.printer.unsupported(&format!("the state of derivative site {k}, which reads a local")));
-            }
-            let value = self.printer.values.expression(site.state)?;
-            states.lines.push(format!("let {} = {value};", Self::state_name(k as u32)));
+    /// The `let` of each site's state, in site order, and what they read.
+    pub fn states(&self) -> Result<InputBindings, TranspileError> {
+        let mut states = InputBindings::default();
+        for (k, site) in self.printer.body.derivatives().iter().enumerate() {
+            states.bind(self.printer, &Self::state_name(k as u32), &[], site.state)?;
         }
         Ok(states)
     }
@@ -79,8 +62,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
         let mut t = Text::new();
         t.comment(&format!("{}.derivative {site}: its abstol", printer.body.name()), &derivative.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&reads)?));
-        let expression = printer.values.expression(value)?;
-        t.indented(|t| t.line(&expression));
+        printer.input_block(&mut t, f.mode, &[value], printer.values.expression(value)?)?;
         t.line("}");
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();

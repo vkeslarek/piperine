@@ -494,9 +494,13 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } = &node.kind else { return None };
+        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
         if self.refuse_forward(file, *recv, args) {
             return None;
+        }
+        // a call that returns a reference is known for one once it is typed, so a receiver of a carrier method is typed first
+        if self.is_call(*recv) && self.carrier_trait_declaring(expr, method.text.as_str()).is_some() {
+            self.receiver_once(*recv)?;
         }
         // §3.7.8: the carrier methods are trait functions of `std`, found by the one lookup beside every other candidate; the
         // engine that reads one is chosen by the identity of the declaration the lookup gave
@@ -727,6 +731,9 @@ impl ExpressionTyping<'_, '_> {
     /// The type of the receiver `recv` of a method call. An `Event` where events are read (a guard, a reaction body) stays
     /// an `Event` here, so the lookup tries its own ranks before those of the `bool` it reads as (§3.7.8, §13 rule 2).
     fn method_receiver(&mut self, recv: BodyExpressionId) -> Option<CheckedType> {
+        if let Some(found) = self.typed_reference_call(recv) {
+            return Some(found);
+        }
         if !self.carriers().reads_events() {
             return self.infer(recv);
         }
@@ -735,6 +742,28 @@ impl ExpressionTyping<'_, '_> {
         let found = self.infer(recv);
         self.state.values.event_slot = saved;
         found
+    }
+
+    /// The type of `recv`, typed here unless it is a call that returns a reference and was typed already: a call is typed once.
+    pub(in crate::types) fn receiver_once(&mut self, recv: BodyExpressionId) -> Option<CheckedType> {
+        self.typed_reference_call(recv).or_else(|| self.infer(recv))
+    }
+
+    /// The type a read of `recv` gives, when it is a call, through parentheses, that returns a reference and has been typed.
+    fn typed_reference_call(&self, recv: BodyExpressionId) -> Option<CheckedType> {
+        match self.state.design.expression_node(recv).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.typed_reference_call(inner),
+            _ if self.state.values.reference_calls.contains_key(&recv) => self.state.result.expressions[recv.index()].clone(),
+            _ => None,
+        }
+    }
+
+    /// Whether `expr`, through parentheses, is a call.
+    fn is_call(&self, expr: BodyExpressionId) -> bool {
+        match self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.is_call(inner),
+            ref kind => matches!(kind, BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }),
+        }
     }
 
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method
@@ -828,6 +857,7 @@ impl ExpressionTyping<'_, '_> {
             let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
                 // §1.6.11: a closure parameter takes an irrefutable pattern
                 self.patterns().irrefutable_pattern(file, param.pattern, ty, "a closure parameter");
+                self.note_closure_handles(param.pattern);
                 continue;
             };
             if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
@@ -838,6 +868,7 @@ impl ExpressionTyping<'_, '_> {
             }
             let ty = self.resolved(ty);
             self.state.result.locals.insert(*binding, ty);
+            self.note_closure_handles(param.pattern);
         }
         let written = self.written_closure_type(*ret, result);
         if let (Some(result), Some((annotation, written))) = (result, &written)
@@ -867,6 +898,16 @@ impl ExpressionTyping<'_, '_> {
         let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
         self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone()), Capture::of_closure(captures)));
         Some(found)
+    }
+
+    /// Records each name the closure parameter `pattern` binds to a node or a carrier as a handle, as a function's parameter is
+    /// (§3 rule 7).
+    fn note_closure_handles(&mut self, pattern: crate::pom::PatternId) {
+        for binding in self.state.design.pattern_bindings(pattern) {
+            if let Some(ty) = self.state.result.locals.get(&binding).cloned() {
+                self.modules().note_handle(binding, &ty);
+            }
+        }
     }
 
     /// The result type of a closure whose body gave `body`, settled from its exit `frame` (`settle_result`), with each `?` the

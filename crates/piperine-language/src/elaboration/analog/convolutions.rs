@@ -2,16 +2,16 @@
 //! call and branch, as a `delay` is, whose output is the private pin `convolution<k>.value`; every read of the call is
 //! `Expr::Convolution(k)`, as a `delay`'s is `Expr::Delay(k)`.
 //!
-//! The potential of the branch, `steady` and the two closures are lowered *standalone*, as a delay's input is (§14 rule 9), their
-//! parameters, `let`s and bindings locals of the site's own table, as a reaction's are; the backends call them with the lag and the frequency. What `steady` and the closures read besides
+//! The potential of the branch is computed at the top of the block (`histories.rs`), `steady` and the two closures are lowered where
+//! the call stands, as a delay's `td` is (§14 rule 9), their
+//! parameters, `let`s and bindings locals of the body; the backends call the closures with the lag and the frequency. What `steady` and the closures read besides
 //! their own parameters and `let`s must be constant during an analysis (§14.14.1), and `reltol` and `abstol` are pins of the
 //! analysis, as a `delay`'s `max` is (§14.14.2): the checker judges all five as row 19 of T1 by their content stage, through a
 //! value input at the caller's argument (`types/stage/input_positions.rs`), so what it let stand is lowered here.
 
-use std::collections::BTreeSet;
-
 use super::AnalogLowering;
 use super::histories::HistoryBranch;
+use super::site_shadow::MarkedSite;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use piperine_ir::{ConvolutionSite, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
@@ -47,6 +47,29 @@ impl ConvolveArguments {
     }
 }
 
+/// The lowered inputs of one `convolve` call.
+struct ConvolutionInputs {
+    /// The convolved quantity.
+    input: LoweredExpr,
+    /// The kernel's integral.
+    steady: LoweredExpr,
+    /// The kernel's second integral, a closure.
+    second_integral: LoweredExpr,
+    /// The kernel's frequency response, a closure.
+    response: LoweredExpr,
+    /// The relative compaction tolerance, where one is given.
+    relative: Option<LoweredExpr>,
+    /// The absolute compaction tolerance, where one is given.
+    absolute: Option<LoweredExpr>,
+}
+
+impl ConvolutionInputs {
+    /// The inputs in the order the mark of the call holds them (`MarkedSite::Convolution`).
+    fn in_order(&self) -> Vec<LoweredExpr> {
+        [self.input, self.steady, self.second_integral, self.response].into_iter().chain(self.relative).chain(self.absolute).collect()
+    }
+}
+
 impl AnalogLowering<'_, '_, '_> {
     /// A `convolve` call over the branch `branch` read as a value: `Expr::Convolution(k)`. The site is made the first time the
     /// call is read in the frame; `None` after a diagnostic.
@@ -54,47 +77,31 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].convolutions.get(&(call, branch)).copied() {
             return Some(self.emit(Expression::Convolution(site), ValueType::F64, origin));
         }
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.at_solution = true;
-        standalone.analog.value_input = true;
-        let input = self.carrier_potential(&mut standalone, call, branch, origin.clone())?;
-        let steady = self.values().lower_expression(&mut standalone, args.steady)?;
-        let relative_tolerance = self.values().optional_input(&mut standalone, args.relative_tolerance, OptionalInputRead::Expression)?;
-        let absolute_tolerance = self.values().optional_input(&mut standalone, args.absolute_tolerance, OptionalInputRead::Expression)?;
-        // the closures are lowered in the same standalone scope: what the input, the `steady` and the closures bind is kept
-        // with the site in one table, wherever the call is read (a `ddx`, a delay's input), and a `Local` indexes it
-        let second_integral = self.values().lower_expression(&mut standalone, args.second_integral)?;
-        let response = self.values().lower_expression(&mut standalone, args.response)?;
-        scope.adopt_standalone(&mut standalone);
-        let locals = std::mem::take(&mut standalone.values.locals);
+        let inputs = self.lower_site_inputs(scope, |this, scope| {
+            let input = this.carrier_potential(scope, call, branch, origin.clone())?;
+            let steady = this.lower_site_value(scope, args.steady)?;
+            let relative = this.values().optional_input(scope, args.relative_tolerance, OptionalInputRead::Expression)?;
+            let absolute = this.values().optional_input(scope, args.absolute_tolerance, OptionalInputRead::Expression)?;
+            let second_integral = this.values().lower_expression(scope, args.second_integral)?;
+            let response = this.values().lower_expression(scope, args.response)?;
+            Some(ConvolutionInputs { input, steady, second_integral, response, relative, absolute })
+        })?;
         let site = self.state.digital.structure.convolutions.len() as u32;
         let name = format!("convolution{site}");
-        self.state.digital.structure.convolutions.push(ConvolutionSite { name, input, second_integral, steady, response, relative_tolerance, absolute_tolerance, locals, origin: origin.clone() });
+        self.state.digital.structure.convolutions.push(ConvolutionSite {
+            name,
+            input: inputs.input,
+            second_integral: inputs.second_integral,
+            steady: inputs.steady,
+            response: inputs.response,
+            relative_tolerance: inputs.relative,
+            absolute_tolerance: inputs.absolute,
+            locals: Vec::new(),
+            origin: origin.clone(),
+        });
         if !self.is_written_in_a_function(call) {
             self.state.structure.frames[scope.values.frame].convolutions.insert((call, branch), site);
         }
-        Some(self.emit(Expression::Convolution(site), ValueType::F64, origin))
-    }
-
-    /// Every expression and statement `expr` reaches through operands and the statements of its blocks and loops.
-    pub(super) fn reached(&self, expr: LoweredExpr) -> (Vec<LoweredExpr>, Vec<piperine_ir::StatementId>) {
-        let (mut expressions, mut statements) = (Vec::new(), Vec::new());
-        let mut open = vec![expr];
-        let mut seen = BTreeSet::new();
-        while let Some(e) = open.pop() {
-            if !seen.insert(e) {
-                continue;
-            }
-            expressions.push(e);
-            let Some(kind) = self.state.builder.expression_kind(e) else { continue };
-            open.extend(kind.operands());
-            for s in kind.statements() {
-                statements.push(*s);
-                if let Some(statement) = self.state.builder.statement_kind(*s) {
-                    open.extend(statement.operands());
-                }
-            }
-        }
-        (expressions, statements)
+        Some(self.site_call(scope, MarkedSite::Convolution(site), inputs.in_order(), Expression::Convolution(site), origin))
     }
 }

@@ -5,13 +5,11 @@
 //! discharges it when it instantiates the item, naming the item and its arguments in the
 //! error. A call substitutes the arguments it infers and folds the lengths they decide.
 
-use std::collections::BTreeMap;
-
 use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 
 use super::GenericsSolver;
-use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal, Substitution};
+use crate::types::{CheckedType, ConstTerm, Length, Substitution};
 
 /// One check a generic item owes at each instantiation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,48 +93,9 @@ impl GenericsSolver<'_, '_> {
         self.defer(Obligation::Constant { expression: expr, file, span, under });
     }
 
-    /// `ty` with the arguments of `substitution` replaced, and each array length, integer width and const
-    /// argument that is an expression over const parameters folded now that their values are known (§3.8.3):
-    /// `Int<{ N + M }>` of a call with `N = 16` and `M = 8` is `Int<24>`.
+    /// `ty` with the arguments of `substitution` replaced, and each const term that is an expression over const parameters
+    /// folded now that their values are known ([`Substitution::instantiate`]).
     pub(in crate::types) fn substitute(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
-        self.fold_expressions(&substitution.apply(ty), &substitution.const_values())
-    }
-
-    /// The value of the const expression `expr` over the const parameters in `values`, `None` when it does not fold.
-    fn folded(&self, expr: BodyExpressionId, values: &BTreeMap<DeclarationId, u128>) -> Option<u128> {
-        crate::types::value::lengths::IntegerFolder::with_values(self.state.design, values.clone()).fold(expr, 16)
-    }
-
-    /// `nominal` with its arguments folded, as [`Self::fold_expressions`] does for any type.
-    fn fold_nominal(&self, nominal: &Nominal, values: &BTreeMap<DeclarationId, u128>) -> Nominal {
-        let arguments = nominal.arguments.iter().map(|argument| match argument {
-            GenericValue::Type(held) => GenericValue::Type(self.fold_expressions(held, values)),
-            GenericValue::Const(ConstTerm::Expression(expr)) => GenericValue::Const(self.folded(*expr, values).and_then(|n| i128::try_from(n).ok()).map_or(ConstTerm::Expression(*expr), ConstTerm::Value)),
-            other => other.clone(),
-        });
-        Nominal { declaration: nominal.declaration, arguments: arguments.collect() }
-    }
-
-    /// Folds the lengths, widths and const arguments of `ty` that are expressions, with the const parameters in `values`.
-    fn fold_expressions(&self, ty: &CheckedType, values: &BTreeMap<DeclarationId, u128>) -> CheckedType {
-        match ty {
-            CheckedType::Array(element, length) => {
-                let folded = match length {
-                    Length::Generic(ConstTerm::Expression(expr)) => self.folded(*expr, values).and_then(|n| u64::try_from(n).ok()).map_or_else(|| length.clone(), Length::Fixed),
-                    other => other.clone(),
-                };
-                CheckedType::Array(Box::new(self.fold_expressions(element, values)), folded)
-            }
-            CheckedType::Struct(nominal) => CheckedType::Struct(self.fold_nominal(nominal, values)),
-            CheckedType::Enum(nominal) => CheckedType::Enum(self.fold_nominal(nominal, values)),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.fold_expressions(item, values)).collect()),
-            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.fold_expressions(param, values)).collect(), Box::new(self.fold_expressions(ret, values)), capture.clone()),
-            CheckedType::GenericInteger { signed, width: ConstTerm::Expression(expr) } => match self.folded(*expr, values).and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0) {
-                Some(width) if *signed => CheckedType::Integer(width),
-                Some(width) => CheckedType::UnsignedInteger(width),
-                None => ty.clone(),
-            },
-            other => other.clone(),
-        }
+        substitution.instantiate(self.state.design, ty)
     }
 }

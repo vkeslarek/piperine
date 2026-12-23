@@ -58,8 +58,17 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// The parts of `own` compared one by one, over operands computed once.
+    fn equal_parts(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, (left, right): (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
+        let mut statements = Vec::new();
+        let left = self.read_once(scope, &mut statements, "left", left, origin);
+        let right = self.read_once(scope, &mut statements, "right", right, origin);
+        let equal = self.equal_parts_of(scope, expr, own, (left, right), origin)?;
+        Some(self.after(statements, equal, origin))
+    }
+
     /// The parts of `own` compared one by one: the fields of a struct or of a tuple, the elements of an array, the variants of an enum.
-    fn equal_parts(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, operands: (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
+    fn equal_parts_of(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, operands: (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
         match own {
             CheckedType::Struct(_) | CheckedType::Tuple(_) => {
                 let parts = self.state.constants.equality_parts(own);
@@ -93,6 +102,7 @@ impl ValueLowering<'_, '_, '_> {
                     this.emit(Expression::Index { expression: whole, index: at }, stored.clone(), origin.clone())
                 }
             };
+            let (left, right) = (self.read_again(left), self.read_again(right));
             let (first, second) = (read(self, left), read(self, right));
             let equal = self.equal_values(scope, expr, part, (first, second), origin)?;
             joined = Some(match joined {
@@ -112,10 +122,11 @@ impl ValueLowering<'_, '_, '_> {
             let position = EnumLayout::variant_tag(self.state.design, *variant)? as u32;
             let types: Vec<CheckedType> = self.state.types.instance_fields(*variant, nominal).into_iter().map(|field| field.value_type).collect();
             let fields = self.equal_fields(scope, expr, &types, operands, PartRead::Variant(position), origin)?;
-            let same = self.emit(Expression::IsVariant { expression: operands.1, variant: position }, ValueType::Bool, origin.clone());
+            let (left, right) = (self.read_again(operands.0), self.read_again(operands.1));
+            let same = self.emit(Expression::IsVariant { expression: right, variant: position }, ValueType::Bool, origin.clone());
             let falls = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
             let held = self.emit(Expression::If { condition: same, then: fields, otherwise: falls }, ValueType::Bool, origin.clone());
-            let this = self.emit(Expression::IsVariant { expression: operands.0, variant: position }, ValueType::Bool, origin.clone());
+            let this = self.emit(Expression::IsVariant { expression: left, variant: position }, ValueType::Bool, origin.clone());
             chosen = self.emit(Expression::If { condition: this, then: held, otherwise: chosen }, ValueType::Bool, origin.clone());
         }
         Some(chosen)

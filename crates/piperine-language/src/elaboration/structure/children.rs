@@ -10,11 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{BuildFunctionSpec, Child, ChildValue, Expression, ExpressionId, Local, TypeConstant, NodeRole, Terminal};
 
 use super::anonymous::WrittenPlacements;
+use super::body::ParamPlan;
 use super::bundles::PortBindings;
 use super::frame_params::FrameParams;
 use super::hoist::PlacementKey;
 use super::multipliers::{Multiplier, MultiplierSource};
-use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::constants::{Bindings, ConstFault};
 use super::generation::Iteration;
 use crate::elaboration::functions::instances::FunctionInstance;
@@ -22,7 +22,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::templates::TemplateValue;
 use crate::msl::Diagnostic;
 use crate::pom::{BehaviorKind, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, StructClass};
-use crate::types::CheckedType;
+use crate::types::{CheckedType, Substitution};
 
 /// A placement, as instance placement needs it.
 #[derive(Clone)]
@@ -40,6 +40,9 @@ pub(in crate::elaboration) struct ChildPlan {
     /// The param values written, as (index in the child's params, the value when it folds alone,
     /// the value's expression): one that reads the parent's params is evaluated per instance.
     pub(in crate::elaboration) given: Vec<(u32, Option<TypeConstant>, BodyExpressionId)>,
+    /// What a function value the parent passes on captured (`callables.rs`), as (index in the child's params, index in the parent's,
+    /// the read of the captured name): each instance of the child takes the value its parent holds.
+    pub(in crate::elaboration) passed: Vec<(u32, u32, BodyExpressionId)>,
     /// The call expression of the placement.
     pub(in crate::elaboration) call: BodyExpressionId,
     /// The loop variables of the generation the placement is written in, each the iteration's constant: what a value of `given`
@@ -161,7 +164,7 @@ impl StructureLowering<'_, '_, '_> {
                 placing.values.unrolled = placing.values.unrolled.overlaid(&names);
                 let loops = iteration.ordinals.iter().map(|(_, ordinal)| u64::from(*ordinal)).collect();
                 let name = self.instance_name(module, call, loops);
-                self.place_child_at(&placing, (call, child_module), &name, index);
+                self.place_child_at(&mut placing, (call, child_module), &name, index);
                 placing.digital.ordinals.clear();
                 placing.values.unrolled = outside;
             }
@@ -181,7 +184,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Lowers the placement `call` of `module` as the child `index` of the body, named `name` in the frame `scope.frame`. A failure
     /// reported why, and leaves the index to no child (`take_children`).
-    fn place_child_at(&mut self, scope: &ElaboratorScope, (call, module): (BodyExpressionId, DeclarationId), name: &str, index: u32) {
+    fn place_child_at(&mut self, scope: &mut ElaboratorScope, (call, module): (BodyExpressionId, DeclarationId), name: &str, index: u32) {
         let name = format!("{}{name}", self.state.structure.frames[scope.values.frame].prefix);
         if let Some(lowered) = self.lower_child(scope, (call, module), name, index) {
             self.state.structure.placed_children.insert(index, lowered);
@@ -207,12 +210,18 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.structure.frames[frame].is_reached() || !self.state.structure.frames[frame].block_placements.insert(call) {
             return true;
         }
-        // a node a `let` of the block names is the node, and a constant one names its value (`standalone_scope`)
-        let placing = self.placing_scope(AnalogLowering::standalone_scope(scope));
+        // the child is no code of the block: it reads no local of it, and a node, a carrier or an iterator a `let` of the block names
+        // is what the name stands for
+        let mut named = ElaboratorScope::sub_scope(scope);
+        (named.digital.no_locals, named.values.inline_lets) = (true, true);
+        named.values.let_sources = scope.values.let_sources.clone();
+        named.digital.handles = scope.digital.handles.clone();
+        named.digital.references = scope.digital.references.clone();
+        let mut placing = self.placing_scope(named);
         let Some(module) = self.placed_module(call, self.state.constants.frame_params()) else { return false };
         let index = self.next_child_index();
         let name = self.instance_name(self.state.structure.frames[frame].module, call, scope.values.loop_ordinals.clone());
-        self.place_child_at(&placing, (call, module), &name, index);
+        self.place_child_at(&mut placing, (call, module), &name, index);
         self.state.structure.placed_children.contains_key(&index)
     }
 
@@ -284,7 +293,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let plan = self.plans_of(module, instance).and_then(|plans| plans.iter().find(|p| p.declaration == key)).cloned();
         let default = match (written, plan) {
-            (None, Some(plan)) => match self.default_at(&plan, earlier) {
+            (None, Some(plan)) => match self.default_of_instance(instance, &plan, earlier) {
                 Ok(default) => default,
                 Err(fault) => {
                     self.const_fault(&fault, "a param default");
@@ -301,6 +310,16 @@ impl StructureLowering<'_, '_, '_> {
                 None
             }
         }
+    }
+
+    /// The default of `plan`, a param of a module placed as `instance`, folded over the params before it (`earlier`) under the
+    /// generic arguments of the instance, not those of the body that places it.
+    fn default_of_instance(&mut self, instance: Option<&FunctionInstance>, plan: &ParamPlan, earlier: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+        let own = instance.map_or_else(Substitution::new, |instance| self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.elaboration.state.constants.set_substitution(own);
+        let folded = self.default_at(plan, earlier);
+        self.state.constants.set_substitution(outer);
+        folded
     }
 
     /// Whether the placement `call` is written through an expression that is no name (`(if c { .. } else { .. })(x)`): a choice of
@@ -407,7 +426,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Lowers a module placement to a child named `name` in the body and its plan, recording carrier bindings and windows.
     /// Returns `None` when the placement or its bindings cannot be lowered.
-    fn lower_child(&mut self, scope: &ElaboratorScope, (call, module): (BodyExpressionId, DeclarationId), name: String, index: u32) -> Option<(Child, ChildPlan)> {
+    fn lower_child(&mut self, scope: &mut ElaboratorScope, (call, module): (BodyExpressionId, DeclarationId), name: String, index: u32) -> Option<(Child, ChildPlan)> {
         let node = self.state.design.expression_node(call).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
@@ -421,11 +440,12 @@ impl StructureLowering<'_, '_, '_> {
         let (bound, ok) = self.bind_child_ports(scope, &name, &ports, args);
         let PortBindings { terminals, carriers, windows } = bound;
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
-        let (given, key_values) = self.child_given_and_keys(scope, (module, instance.as_ref()), (through, &fields, ok), index, (file, node.span))?;
+        let (mut given, key_values) = self.child_given_and_keys(scope, (module, instance.as_ref()), (through, &fields, ok), index, (file, node.span))?;
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
         }
         let multipliers = self.child_multipliers(scope)?;
+        let passed = self.lower_given_environment(scope, (module, index), &multipliers, &key_values, &mut given)?;
         let above: Vec<Multiplier> = multipliers.iter().map(|(multiplier, _)| multiplier.clone()).collect();
         let (_, body) = self.request_body(module, instance.as_ref(), &key_values, &above)?;
         let mut params: Vec<(u32, TypeConstant)> = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
@@ -442,7 +462,7 @@ impl StructureLowering<'_, '_, '_> {
         if windows.iter().any(Option::is_some) {
             self.state.digital.structure.child_windows.push((index, windows));
         }
-        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, call, unrolled: scope.values.unrolled.clone(), frames: self.operator_params(scope.values.frame), multipliers }))
+        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled: scope.values.unrolled.clone(), frames: self.operator_params(scope.values.frame), multipliers }))
     }
 
     /// Whether the call class `class` places `module` itself, or a module-valued parameter (a placement through a template value).
@@ -462,7 +482,11 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn array_port_terminals(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Vec<Terminal>> {
         let peeled = self.peel_parentheses(arg);
         if let Some(chosen) = self.analog().chosen_node(scope, peeled) {
-            return self.array_port_terminals(scope, chosen?);
+            let (chosen, span) = (chosen?, self.state.design.expression_node(peeled).span);
+            return match chosen.place {
+                Some(place) => self.leaf_node_run(scope, &place, span),
+                None => self.array_port_terminals(scope, chosen.expression),
+            };
         }
         match self.state.design.expression_node(peeled).kind.clone() {
             BodyExpressionKind::Array(items) => {
@@ -500,7 +524,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a diagnostic).
-    fn bind_child_ports(&mut self, scope: &ElaboratorScope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
+    fn bind_child_ports(&mut self, scope: &mut ElaboratorScope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
         let mut ok = true;
         let mut bound = PortBindings { terminals: Vec::new(), carriers: Vec::new(), windows: Vec::new() };
         for (port, arg) in ports.iter().zip(args) {
@@ -603,7 +627,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The carrier of the parent an argument at the carrier port `port` of the placement
     /// `instance` is bound to: the carrier it names, or for an expression at an `in` port the
     /// carrier of its anonymous definition (§8.2.9). `None` after a diagnostic.
-    pub(super) fn lower_carrier_argument(&mut self, scope: &ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
+    pub(super) fn lower_carrier_argument(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
         let node = self.state.design.expression_node(arg).clone();
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = !self.digital().generated_carrier_levels(scope, arg).is_empty();
@@ -679,7 +703,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The value `expr` gives the param at `index` of the placement `child`: folded over `bindings` when it reads no param of the
     /// parent; one that does is lowered over the parent's params and kept beside the child as a `ChildValue::Expression`.
     /// `None` after a diagnostic.
-    fn lower_given_value(&mut self, scope: &ElaboratorScope, child: u32, (index, expr): (u32, BodyExpressionId), bindings: &Bindings) -> Option<(u32, Option<TypeConstant>, BodyExpressionId)> {
+    pub(super) fn lower_given_value(&mut self, scope: &ElaboratorScope, child: u32, (index, expr): (u32, BodyExpressionId), bindings: &Bindings) -> Option<(u32, Option<TypeConstant>, BodyExpressionId)> {
         match self.fold_param_value(expr, bindings) {
             Ok(value) => Some((index, Some(value), expr)),
             // A value over the parent's params (`{ r: r_top }`, `{ l }`): the authored child

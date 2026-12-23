@@ -20,6 +20,7 @@ use crate::elaboration::digital::resolvers::{DeclaredNet, ResolvedUse};
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId};
+use crate::types::Substitution;
 use piperine_ir::NodeRole;
 
 /// One placement about to become an instance.
@@ -69,6 +70,17 @@ struct Parent<'a> {
     bindings: &'a Bindings,
     /// The values it took from the instances above it that stand for more than one copy.
     inherited: &'a [TypeConstant],
+    /// The value of each param of its body, in order: what a function value it passes on to a child captured is among them.
+    params: &'a [TypeConstant],
+}
+
+impl Placing {
+    /// The values of what the function values the instance is given captured, its params from the index `first` on (`callables.rs`).
+    fn environment(&self, first: usize) -> Vec<TypeConstant> {
+        let mut captured: Vec<(u32, TypeConstant)> = self.given.iter().filter(|(index, _, _)| *index as usize >= first).map(|(index, value, _)| (*index, *value)).collect();
+        captured.sort_by_key(|(index, _)| *index);
+        captured.into_iter().map(|(_, value)| value).collect()
+    }
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -85,16 +97,24 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Place `placing`, then its children. `stack` holds the modules being placed above it; a chain of generic module
-    /// instances may be a thousand deep, so each level runs on a stack segment of its own when the stack runs low.
+    /// instances may be a thousand deep, so each level runs on a stack segment of its own when the stack runs low. What is
+    /// written in the module (a default, a `where`, a param value of a child) reads the generic arguments of the instance.
     fn place(&mut self, placing: Placing, stack: &mut Vec<BodyKey>) -> Option<Placed> {
-        crate::stack::Stack::wide(|| self.place_instance(placing, stack))
+        let own = placing.instance.as_ref().map_or_else(Substitution::new, |instance| self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.elaboration.state.constants.set_substitution(own);
+        let placed = crate::stack::Stack::wide(|| self.place_instance(placing, stack));
+        self.state.constants.set_substitution(outer);
+        placed
     }
 
     /// [`StructureLowering::place`] on the stack it runs on.
     fn place_instance(&mut self, placing: Placing, stack: &mut Vec<BodyKey>) -> Option<Placed> {
         let param_plans = self.plans_of(placing.module, placing.instance.as_ref())?.clone();
         let (mut params, bindings) = self.bind_params(&placing, &param_plans)?;
+        // the params of the body: its own, those of the instances above it, then what its function values captured
+        let first_captured = param_plans.len() + placing.inherited.len();
         params.extend(placing.inherited.iter().copied());
+        params.extend(placing.environment(first_captured));
         // a module that places itself with the params it was placed with never ends; with others it is a recursion by
         // generation that the params bring to an end (§8.2.7), bounded by the depth of D7
         let key = self.body_key(placing.module, placing.instance.as_ref(), &bindings, &placing.multipliers)?;
@@ -136,10 +156,10 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.merge_instance_nodes(&plan, &nodes);
         let nets = self.nets(&placing, &plan, declared_by);
-        let mut origins = self.param_origins(&placing, param_plans.len());
-        origins.extend(placing.inherited.iter().map(|_| ParamOrigin::Placement));
+        let mut origins = self.param_origins(&placing, params.len());
+        origins[param_plans.len()..first_captured].fill(ParamOrigin::Placement);
         let alias_path = placing.alias.map(|alias| crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, alias)));
-        let instance = self.state.builder.instance(InstanceSpec { path: placing.path.clone(), name: placing.name, body: plan.body, parent: placing.parent, nodes: nodes.clone(), params, origin: placing.origin });
+        let instance = self.state.builder.instance(InstanceSpec { path: placing.path.clone(), name: placing.name, body: plan.body, parent: placing.parent, nodes: nodes.clone(), params: params.clone(), origin: placing.origin });
         if let Err(error) = self.state.builder.set_param_origins(instance, origins) {
             self.internal_error(&error.to_string());
         }
@@ -164,7 +184,7 @@ impl StructureLowering<'_, '_, '_> {
             self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.of.carrier as usize], plan: resolved.clone(), value: carrier.value_type.clone(), driven: driven.clone(), host_port });
         }
         stack.push(key);
-        let reached = self.place_children(&plan, instance, &placing.path, (&bindings, placing.inherited.as_slice()), (&nodes, &nets), stack);
+        let reached = self.place_children(&plan, instance, &placing.path, (&params, &bindings, placing.inherited.as_slice()), (&nodes, &nets), stack);
         stack.pop();
         // a carrier this instance reaches into a child is that child's net: the parent that reaches it in turn binds to it (§8.2.8)
         let mut nets = nets;
@@ -178,10 +198,10 @@ impl StructureLowering<'_, '_, '_> {
     /// every node this body reaches into a child (`Th(c0.sn)`, `bank.c0.sn`) is a node already, made with the body's own, so a
     /// child connects to it whether the child that owns it is placed before or after, or is the child itself (§8.3.5: a cycle of
     /// node connections holds an unknown, the node).
-    fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, (bindings, inherited): (&Bindings, &[TypeConstant]), (nodes, nets): (&[NodeRef], &[IrNetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, IrNetId)> {
+    fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, (params, bindings, inherited): (&[TypeConstant], &Bindings, &[TypeConstant]), (nodes, nets): (&[NodeRef], &[IrNetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, IrNetId)> {
         let mut reached = Vec::new();
         for (index, child) in plan.children.iter().enumerate() {
-            let parent = Parent { instance, path, nodes, nets, bindings, inherited };
+            let parent = Parent { instance, path, nodes, nets, bindings, params, inherited };
             if let Some(placed) = self.place_child(child, &parent, stack) {
                 reached.extend(self.bind_reaches(plan, path, index as u32, instance, &placed, nodes));
             }
@@ -307,6 +327,9 @@ impl StructureLowering<'_, '_, '_> {
             };
             given.push((*index, value, *expr));
         }
+        for (index, own, read) in &child.passed {
+            given.push((*index, *parent.params.get(*own as usize)?, *read));
+        }
         let inherited = self.multiplier_values(child, parent.bindings, parent.inherited)?;
         let placing = Placing {
             module: child.module,
@@ -362,9 +385,10 @@ impl StructureLowering<'_, '_, '_> {
             let given = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, value, _)| *value);
             let bound = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(given) {
                 Some(value) => Some(value),
-                None => match self.default_of_instance(placing, param, &bindings) {
+                None => match self.default_at(param, &bindings) {
                     Ok(value) => value,
-                    Err(()) => {
+                    Err(fault) => {
+                        self.const_fault(&fault, "a param default");
                         ok = false;
                         continue;
                     }
@@ -432,16 +456,5 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         ok.then_some((values, bindings))
-    }
-
-    /// The default of `param` at `placing`, folded over the values its earlier params take there (`bound`) under the arguments of
-    /// the instance of a generic module it places. `Err` after the diagnostic of a default that does not fold.
-    fn default_of_instance(&mut self, placing: &Placing, param: &ParamPlan, bound: &Bindings) -> Result<Option<TypeConstant>, ()> {
-        let outer = placing.instance.as_ref().map(|instance| self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments)));
-        let folded = self.default_at(param, bound);
-        if let Some(outer) = outer {
-            self.state.constants.set_substitution(outer);
-        }
-        folded.map_err(|fault| self.const_fault(&fault, "a param default"))
     }
 }

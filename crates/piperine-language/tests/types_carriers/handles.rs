@@ -500,6 +500,26 @@ fn elab07_ac2_position_names_reference_type_let_parameter_result() {
 }
 
 #[test]
+fn a_reference_through_a_match_a_method_and_an_early_return_names_its_carriers() {
+    // T881 (C123, P2.8): the carriers a commit through the reference may write are those of each arm, of each `return` and of the
+    // final expression of the function called, a guard and a `let` on the way
+    let items = "fn early(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n > 2 { return x; } let z: Bit<u8> = y; z }\n\
+                 impl Bit<u8> { fn picked(self, n: u8, other: Bit<u8>) -> Bit<u8> { match n { 0 => self, k if k > 2 => other, _ => return self } } }\n";
+    let reacting = |body: &str| format!("{items}module Top(in clk: Bit, in n: Bit<u8>, in a: Bit<u8>, out d: Bit<u8> = 0, out e: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ {body} }} }}\n");
+    for body in [
+        "let c: Bit<u8> = early(n, d, e); c <- 1;",
+        "let c: Bit<u8> = early(n, early(n, d, e), d); c <- 1;",
+        "let c: Bit<u8> = d.picked(n, e); c <- 1;",
+        "let c: Bit<u8> = match n { 0 => d, k if k > 2 => e, _ => d }; c <- 1;",
+    ] {
+        assert_eq!(CheckedSource::standard_findings(&reacting(body)), [], "{body}");
+    }
+    // an `in` port one of them names is refused, once for each place that names it
+    let found = CheckedSource::standard_findings(&reacting("let c: Bit<u8> = early(n, d, a); c <- 1;"));
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0222"], "{found:?}");
+}
+
+#[test]
 fn elab07_ac3_event_read_bool_outside_guard_reaction_body() {
     // ELAB-07 AC 3 (§3.1.6, §13 rule 2): an `Event` is a `bool` in a guard and a reaction body, and `E0441` elsewhere
     let accepted = "module Top(in clk: Bit, in a: Bit, out d: Bit = false) { }\ndigital for Top { on clk.rise() { d <- a.rise(); } }\n";
@@ -526,4 +546,14 @@ fn elab11_ac2_such_parameter_bound_reference_lifted_lift_call() {
         let src = format!("fn held(c: Bit<u8>?) -> u8 {{ 0 }}\nmodule Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- {call}; }} }}\n");
         assert_eq!(CheckedSource::standard_findings(&src), [], "{call}");
     }
+}
+
+#[test]
+fn two_methods_of_one_name_are_each_judged_over_their_own_body() {
+    // §3.1.5: `pick` of `Warm` keeps `self` twice in an array and `pick` of `Cool` once in a tuple: three `E0133`, each for the
+    // body that holds the use
+    let source = "nature Warm;\nimpl Potential<Temperature> for Warm {}\nnature Cool;\nimpl Potential<Temperature> for Cool {}\nimpl Warm { fn pick(self) -> f64 { let h = [self, self]; 1.0 } }\nimpl Cool { fn pick(self) -> f64 { let h = (self, 1.0); 1.0 } }\nmodule Top() { signal t: Warm; signal u: Cool; signal o: Electrical; }\nanalog for Top { v(o) +> t.pick() + u.pick(); }\n";
+    let found = CheckedSource::standard_findings(source);
+    let kept = |how: &str| found.iter().filter(|(code, message)| code == "E0133" && message.contains(how)).count();
+    assert_eq!((kept("stored in an array element"), kept("stored in a tuple element")), (2, 1), "{found:?}");
 }

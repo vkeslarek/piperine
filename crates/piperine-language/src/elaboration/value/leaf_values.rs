@@ -196,12 +196,9 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether code lowered in `scope` holds the enum of a group. An arm of its dispatch binds the environment of its leaf to
-    /// locals, so code that holds no local (a value lowered standalone, where a `ddx` runs the functions it calls
-    /// symbolically, `analog/expansion.rs`) keeps each closure a function value, whose tangent the differentiator carries; so
-    /// does the body of a `fn` expanded inside a differentiated value, where a closure chosen at run time is the value its
-    /// expansion differentiates (§14.2.3).
+    /// locals, so code that holds no local (the argument of an event) keeps each closure a function value.
     fn holds_leaf_enums(scope: &ElaboratorScope) -> bool {
-        !scope.digital.no_locals && (!scope.analog.differentiated || scope.analog.expanding.is_empty())
+        !scope.digital.no_locals
     }
 
     /// The arena entry of the enum of `group` under the substitution being lowered, added on its first use.
@@ -257,17 +254,12 @@ impl ValueLowering<'_, '_, '_> {
         for captured in self.leaf_captures(closure) {
             // the parameter of an expanded `fn` stands for its argument, as a read of its name does (`expressions.rs`)
             if let Some(value) = scope.analog.values.get(&captured).copied() {
-                fields.push(value);
+                fields.push(self.own_copy(value));
                 continue;
             }
             let Some(local) = scope.values.local_index.get(&captured).copied() else {
-                // code standing alone (a replay, §11 rule 12) holds a `let` it does not assign as the value it was bound to
-                let Some(value) = self.value_before(scope, captured) else {
-                    self.internal_error("a name a leaf captures holds no local where the leaf is written");
-                    return None;
-                };
-                fields.push(value);
-                continue;
+                self.internal_error("a name a leaf captures holds no local where the leaf is written");
+                return None;
             };
             let ty = scope.values.locals[local as usize].value_type.clone();
             fields.push(self.emit(Expression::Local(local), ty, origin.clone()));
@@ -354,6 +346,9 @@ impl ValueLowering<'_, '_, '_> {
     fn function_arm(&mut self, scope: &ElaboratorScope, site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(site).kind else { return None };
         let PomResolution::Declaration(function) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        if self.refuse_emitting_leaf(scope, site) {
+            return None;
+        }
         let (function, result) = self.functions().request(function)?;
         let origin = self.expression_origin(site);
         let mut read = Vec::with_capacity(arguments.len());
@@ -365,10 +360,24 @@ impl ValueLowering<'_, '_, '_> {
         Some(DispatchArm { environment: Vec::new(), body })
     }
 
+    /// Refuses the leaf `site` when it writes a record: a function value chosen at run time is called by a function, which writes none.
+    /// Whether it did.
+    fn refuse_emitting_leaf(&mut self, scope: &ElaboratorScope, site: BodyExpressionId) -> bool {
+        let emits = self.functions().expression_emits(scope, site);
+        if emits {
+            let span = self.state.design.expression_node(site).span;
+            self.refuse_site_value(scope, span);
+        }
+        emits
+    }
+
     /// The arm of the leaf `site`: its captures bound to fresh locals, the fields of its variant, its parameters standing for the
     /// argument locals `arguments`, its body lowered as a closure's (a `return` leaves the arm).
     fn leaf_arm(&mut self, scope: &mut ElaboratorScope, (group, id): (usize, IrTypeId), site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return self.function_arm(scope, site, arguments) };
+        if self.refuse_emitting_leaf(scope, site) {
+            return None;
+        }
         let types = LeafValueTypes::concrete(&self.leaf_environment_types(group, site)?, id);
         let mut environment = Vec::new();
         for (captured, value_type) in self.leaf_captures(site).into_iter().zip(types) {

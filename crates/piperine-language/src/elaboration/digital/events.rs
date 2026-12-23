@@ -26,6 +26,7 @@ use super::DigitalLowering;
 use piperine_ir::{BinaryOp, Event, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, DigitalReaction, Statement, ValueType};
 
 use super::elements::ElementLookup;
+use super::event_values::EventPart;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use crate::refusal::forms::AnalogForm;
@@ -58,7 +59,12 @@ impl DigitalLowering<'_, '_, '_> {
                 }
                 // a reaction made by a generation `for` reads its loop variables as the constants of its iteration
                 self.enter_iteration(scope, &iteration);
+                // a site a reaction is the first to read keeps its inputs over the body's locals, not the reaction's
+                self.state.digital.structure.parked_locals = Some(std::mem::take(&mut scope.values.locals));
+                let undifferentiated = std::mem::take(&mut self.state.analog.undifferentiated);
                 self.lower_reaction(scope, child);
+                self.state.analog.undifferentiated = undifferentiated;
+                scope.values.locals = self.state.digital.structure.parked_locals.take().unwrap_or_default();
                 crate::elaboration::elaborator::Elaboration::leave_iteration(scope, &iteration);
             }
         }
@@ -121,7 +127,9 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn conjunction(&mut self, operands: &[LoweredExpr]) -> Option<LoweredExpr> {
         let mut iter = operands.iter().copied();
         let first = iter.next()?;
+        let first = self.own_copy(first);
         Some(iter.fold(first, |acc, next| {
+            let next = self.own_copy(next);
             let origin = self.ir_origin(next);
             self.emit(Expression::Binary { operator: BinaryOp::And, left: acc, right: next }, ValueType::Bool, origin)
         }))
@@ -151,16 +159,54 @@ impl DigitalLowering<'_, '_, '_> {
     /// The body of a reaction in `scope`, under `if cond` when `condition`, run once the body is
     /// lowered, gives one. `None` after a diagnostic.
     fn reaction_body_under(&mut self, scope: &mut ElaboratorScope, stmts: &[BodyStatementId], condition: impl FnOnce(&mut Self) -> Option<LoweredExpr>) -> Option<Vec<piperine_ir::StatementId>> {
-        let (mut lowered, value) = self.values().lower_statements(scope, stmts)?;
+        scope.digital.in_reaction = true;
+        scope.values.named.open_root(scope.values.locals.len());
+        let lowered = self.values().lower_statements(scope, stmts);
+        scope.values.named.close();
+        let (mut lowered, value) = lowered?;
         if let Some(value) = value {
             lowered.push(self.statement(Statement::Expression(value)));
         }
+        let lowered = self.analog().differentiate_statements(scope, lowered)?;
         let Some(cond) = condition(self) else { return Some(lowered) };
         let origin = self.ir_origin(cond);
         let then = self.emit(Expression::Block { statements: lowered, value: None }, ValueType::Unit, origin.clone());
         let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let whole = self.emit(Expression::If { condition: cond, then, otherwise }, ValueType::Unit, origin);
         Some(vec![self.statement(Statement::Expression(whole))])
+    }
+
+    /// Judges the event `placed`, which no reaction watches, as a watched one is judged (§13 rule 10): the tolerances of a `cross`
+    /// (`E0510`), and what a `fn` that places one computes. It leaves nothing in the IR; whether it stands.
+    pub(in crate::elaboration) fn judge_unwatched_event(&mut self, scope: &mut ElaboratorScope, placed: BodyExpressionId) -> bool {
+        let placed = self.peel_parentheses(placed);
+        match self.state.types.core_item(placed) {
+            Some(LanguageItem::Cross) => {
+                let reported = self.state.diagnostics.len();
+                let slots = self.state.types.binding(placed).map_or_else(Vec::new, <[_]>::to_vec);
+                slots.into_iter().skip(2).all(|tolerance| self.tolerance(scope, tolerance).is_some()) && self.state.diagnostics.len() == reported
+            }
+            Some(_) => true,
+            // the check lets a call the instance dispatches stand in `analog` when some instance gives a source: this one may give none
+            None if scope.analog.in_analog_block && !self.functions().gives_event(placed) => {
+                let span = self.state.design.expression_node(placed).span;
+                let message = "an `Event` value outside an event position, a guard or a reaction body: an event is never carried or stored (§13 rule 8)".to_string();
+                self.report(scope.values.file, crate::msl::Diagnostic::new("E0441", message, span, "an `Event` outside an event position"));
+                false
+            }
+            None => self.disjuncts(scope, placed).is_some(),
+        }
+    }
+
+    /// Judges the event sources the `let`s of `module` place, watched or not: the tolerances of each `cross` (`E0510`, §17.3).
+    pub(in crate::elaboration) fn judge_placed_events(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) {
+        for child in self.state.design.declaration_data(module).children.clone() {
+            let DeclarationKind::Let(declared) = &self.state.design.declaration_data(child).kind else { continue };
+            let value = declared.value;
+            if self.state.types.core_item(self.peel_parentheses(value)) == Some(LanguageItem::Cross) {
+                self.judge_unwatched_event(scope, value);
+            }
+        }
     }
 
     /// The disjuncts of the head `expr`. `None` after a diagnostic.
@@ -187,6 +233,16 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { receiver: recv, .. } => self.method_event_disjuncts(scope, expr, *recv, origin, node.span),
             BodyExpressionKind::Call { arguments: args, .. } => self.call_event_disjuncts(scope, expr, args, origin, node.span),
             BodyExpressionKind::Path(path) => self.named_event_disjuncts(scope, *path, node.span),
+            BodyExpressionKind::Field { expression, name, .. } => self.part_event_disjuncts(scope, *expression, EventPart::Field(name.text.clone())),
+            BodyExpressionKind::Index { expression, index } => self.element_event_disjuncts(scope, *expression, *index, node.span),
+            BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => self.positional_event_disjuncts(scope, items, node.span),
+            BodyExpressionKind::ArrayRepeat { element, .. } => self.written_part_disjuncts(scope, Some(*element), node.span),
+            BodyExpressionKind::Struct { fields, .. } => {
+                let written = fields.iter().find(|field| scope.digital.event_parts.last() == Some(&EventPart::Field(field.name.text.clone()))).map(|field| field.value);
+                self.written_part_disjuncts(scope, written, node.span)
+            }
+            // a choice of an event guards the event of each arm by what selects the arm (§13 rule 8, `functions/events.rs`)
+            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) => self.functions().chosen_event_disjuncts(scope, expr),
             _ => {
                 self.refuse(scope.values.file, node.span, AnalogForm::FormOfEvent);
                 None
@@ -212,7 +268,7 @@ impl DigitalLowering<'_, '_, '_> {
                 let carrier = self.carrier_of(scope, recv)?;
                 Some(vec![Disjunct { source: EventSource::Changed(carrier), discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
-            _ if self.functions().is_event_method(expr) => self.functions().event_method_disjuncts(scope, expr),
+            _ if self.functions().is_event_method(expr) || self.functions().gives_event_parts(scope, expr) => self.functions().event_method_disjuncts(scope, expr),
             _ => {
                 self.refuse(scope.values.file, span, AnalogForm::MethodAsEvent);
                 None
@@ -229,9 +285,9 @@ impl DigitalLowering<'_, '_, '_> {
         }
         match self.state.types.callee(expr) {
             // A function that returns `Event` (§13 rule 7): inlined, its body's event standing here (`event_functions.rs`).
-            Some(Callee::Function(function)) if self.functions().is_event_function(function) => self.functions().event_function_disjuncts(scope, expr, function),
+            Some(Callee::Function(function)) if self.state.types.core_item(expr).is_none() && self.functions().has_body(function) => self.functions().event_function_disjuncts(scope, expr, function),
             // The same through a method: `Trait::fires(x)` and a call through a bound.
-            Some(Callee::Method(_) | Callee::Bound { .. }) if self.functions().is_event_method(expr) => self.functions().event_method_disjuncts(scope, expr),
+            Some(Callee::Method(_) | Callee::Bound { .. }) if self.functions().is_event_method(expr) || self.functions().gives_event_parts(scope, expr) => self.functions().event_method_disjuncts(scope, expr),
             // `settle()`, the event of the settle phase (§13 rules 10, 14, 17)
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Settle) => Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }]),
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Cross) => {
@@ -262,6 +318,11 @@ impl DigitalLowering<'_, '_, '_> {
                 self.structure().leave_frame(scope, entry);
                 lowered
             }
+            // `Pair(a, b)`: the part asked for of the aggregate a constructor builds
+            None if !scope.digital.event_parts.is_empty() && self.values().is_constructor_call(expr) => {
+                let parts: Vec<BodyExpressionId> = args.iter().map(|argument| argument.value).collect();
+                self.positional_event_disjuncts(scope, &parts, span)
+            }
             _ => {
                 self.refuse(scope.values.file, span, AnalogForm::CallAsEvent);
                 None
@@ -282,25 +343,21 @@ impl DigitalLowering<'_, '_, '_> {
             _ => {
                 let before = scope.values.locals.len();
                 let lowered = self.values().lower_expression(scope, expr)?;
-                let span = self.state.design.expression_node(expr).span;
-                self.add_conjunct(scope, lowered, before, span, d)
+                self.add_conjunct(scope, lowered, before, d);
+                Some(())
             }
         }
     }
 
-    /// The lowered `bool` `conjunct` joins the guard of `d`: the continuous part when it reads a probe or a local, the
-    /// discrete part otherwise. `locals` is how many locals the scope held before `conjunct` was lowered, and a `let`
-    /// it added to the discrete part is refused. `None` after a diagnostic.
-    pub(in crate::elaboration) fn add_conjunct(&mut self, scope: &mut ElaboratorScope, conjunct: LoweredExpr, locals: usize, span: crate::msl::Span, d: &mut Disjunct) -> Option<()> {
-        if self.continuous(conjunct) || self.reads_local(conjunct) {
+    /// The lowered `bool` `conjunct` joins the guard of `d`: the continuous part when it reads a probe or binds or reads a
+    /// local, which live in the body where that part is tested, the discrete part otherwise. `locals` is how many locals the
+    /// scope held before `conjunct` was lowered.
+    pub(in crate::elaboration) fn add_conjunct(&mut self, scope: &ElaboratorScope, conjunct: LoweredExpr, locals: usize, d: &mut Disjunct) {
+        if self.continuous(conjunct) || scope.values.locals.len() > locals || self.reads_local(conjunct) {
             d.continuous.push(conjunct);
-        } else if scope.values.locals.len() > locals {
-            self.refuse(scope.values.file, span, AnalogForm::LetInDiscretePartOfGuard);
-            return None;
         } else {
             d.discrete.push(conjunct);
         }
-        Some(())
     }
 
     /// Whether the lowered expression `expr` reads a local of the body being lowered: a conjunct that
@@ -384,6 +441,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// The carrier of the body a receiver names, in the frame of `scope`.
     pub(super) fn carrier_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
         let node = self.state.design.expression_node(self.peel_parentheses(expr)).clone();
+        // a call that returns the reference it was given is that carrier
+        if let BodyExpressionKind::Call { .. } = &node.kind
+            && let Some(argument) = self.returned_argument(expr)
+        {
+            return self.carrier_of(scope, argument);
+        }
         if let BodyExpressionKind::Field { .. } = &node.kind {
             let peeled = self.peel_parentheses(expr);
             return self.elaboration.structure().reached_carrier(scope, peeled);
@@ -427,6 +490,7 @@ impl DigitalLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         match builtin {
             Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
+            Builtin::Prev if let Some(reference) = self.chosen_reference(scope, recv) => self.previous_of_reference(scope, &reference, origin),
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,

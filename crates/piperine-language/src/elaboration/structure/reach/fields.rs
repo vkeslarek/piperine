@@ -87,13 +87,13 @@ impl StructureLowering<'_, '_, '_> {
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.in_child(scope, frame, |this, scope| this.values().lower_carrier_path(scope, item, expr, ty, origin)),
             DeclarationKind::Binding(_) if let Some(block) = self.state.design.analog_let_block(item) => self.lower_analog_let(scope, frame, AnalogLetSite { expression: expr, block, binding: item }, ty, origin),
             _ => {
-                let value = self.body_let_value(item)?;
                 let written = self.state.design.declaration_data(item).parent;
                 let generated = written.is_some_and(|written| self.generation_of_frame(frame).of(written).is_some());
-                self.in_child(scope, frame, |this, scope| match generated {
+                self.in_child(scope, frame, |this, scope| match (generated, this.body_let_value(item)) {
                     // a `let` written in generation is the array of its values (§8.2.23)
-                    true => this.lower_generated_let(scope, expr, item, ty, origin),
-                    false => this.lower_body_let(scope, value),
+                    (true, _) => this.lower_generated_let(scope, expr, item, ty, origin),
+                    (false, Some(value)) => this.lower_body_let(scope, value),
+                    (false, None) => this.values().lower_body_binding(scope, item, origin),
                 })
             }
         }
@@ -341,7 +341,7 @@ impl StructureLowering<'_, '_, '_> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&within.values.unrolled);
         let names = self.reduced_choices(self.state.structure.frames[scope.values.frame].module, &bindings).names;
         within.values.unrolled = within.values.unrolled.overlaid(&names);
-        let frame = self.frame_of(&within, call);
+        let frame = self.frame_of(&mut within, call);
         self.leave_frame(&mut within, entry);
         frame
     }
@@ -672,7 +672,7 @@ impl StructureLowering<'_, '_, '_> {
             match &self.state.design.declaration_data(*item).kind {
                 DeclarationKind::Param(_) => found.push((module, *item)),
                 DeclarationKind::Binding(_) => {
-                    if let Some(params) = self.body_let_value(*item).or_else(|| self.state.design.analog_let_initializer(*item)).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
+                    if let Some(params) = self.body_let_source(*item).or_else(|| self.state.design.analog_let_initializer(*item)).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
                         found.extend(params.into_iter().map(|p| (module, p)));
                     }
                 }

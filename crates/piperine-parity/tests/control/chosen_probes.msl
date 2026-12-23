@@ -1,0 +1,10 @@
+//! References chosen at run time (C108, §1.6): a probe chosen by `match` and by `if`, a probe as the leaf of a `ddx`, a branch
+//! `v(r, c)` of a chosen node. At `v(c)` = 2 the choice is `a` (3 V), at 0.5 V it is `b` (7 V).
+
+module Src(p: Electrical, n: Electrical) { e: f64 = 1.0; } analog for Src { v(p, n) +> e; }
+module P(o: Electrical, d: Electrical, e: Electrical, a: Electrical, b: Electrical, c: Electrical) { q: f64 = 1.0; }
+analog for P { v(o) +> v(match v(c) > 1.0 { true => a, false => b }) + 10.0 * v(if q > 0.0 { a } else { b }); v(d) +> ddx(v(a) * v(a) + 5.0 * v(b), v(if v(c) > 1.0 { a } else { b }));
+ v(e) +> v(if v(c) > 1.0 { a } else { b }, c) + ddx(v(a, b) * 3.0, v(if v(c) > 1.0 { a } else { b })); }
+module ProbeBench() { signal a: Electrical; signal b: Electrical; let s0 = Src { e: 3.0 }(a, gnd); let s1 = Src { e: 7.0 }(b, gnd);
+ signal c: Electrical; let s2 = Src { e: 2.0 }(c, gnd); signal f: Electrical; let s3 = Src { e: 0.5 }(f, gnd);
+ signal o1: Electrical; signal d1: Electrical; signal e1: Electrical; let p1 = P(o1, d1, e1, a, b, c); signal o2: Electrical; signal d2: Electrical; signal e2: Electrical; let p2 = P(o2, d2, e2, a, b, f); }

@@ -21,7 +21,7 @@ impl ModuleTyping<'_, '_> {
         // a field of a bundle port or signal is the carrier or node its leaf stands for (§7 rule 12); the bundle is no value to read
         if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) {
             if self.state.design.is_bundle_group(place.declaration) {
-                return self.bundle_as_value(expr);
+                return self.bundle_read(expr);
             }
             // at an element of an array of bundles (`rx[k].valid`) the read is the element of the leaf's array (struct of arrays)
             self.element_indexes(&place);
@@ -39,7 +39,7 @@ impl ModuleTyping<'_, '_> {
         }
         // a field of a bundle handle (`self.p`): read through the handle (`references.rs`)
         if let Some((_, ty)) = self.bundle_handle_field(expr) {
-            return if self.is_bundle_type(&ty) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) { self.bundle_as_value(expr) } else { Some(Self::handle_read_type(&ty)) };
+            return if self.is_bundle_type(&ty) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) { self.bundle_read(expr) } else { Some(Self::handle_read_type(&ty)) };
         }
         // the `analog` `let` of a child, at the host's path `inst.analog.name` (§8.2.8): typed as the `let` of its block
         if let Some(read) = self.state.design.analog_let_read(expr) {

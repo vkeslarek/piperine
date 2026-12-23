@@ -2,7 +2,7 @@
 
 use crate::elaboration::constants::{Bindings};
 use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
-use crate::types::{Callee};
+use crate::types::{Callee, CheckedType};
 use super::{Elaboration, ElaboratorScope};
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -12,6 +12,11 @@ impl<'d, 't> Elaboration<'d, 't> {
             expr = *inner;
         }
         expr
+    }
+
+    /// Whether `ty` is the type of a bundle.
+    pub(in crate::elaboration) fn is_bundle(&self, ty: Option<&CheckedType>) -> bool {
+        matches!(ty, Some(CheckedType::Struct(nominal)) if self.state.design.is_bundle_struct(nominal.declaration))
     }
 
     /// Whether `function` takes a handle: a parameter the checker found to be one.
@@ -185,6 +190,11 @@ impl<'d, 't> Elaboration<'d, 't> {
         crate::elaboration::constants::ConstEval::body_let_value(self.state.design, binding)
     }
 
+    /// The expression a module-body `let` name is computed from: its value, or the whole its pattern takes it out of.
+    pub(in crate::elaboration) fn body_let_source(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        crate::elaboration::constants::ConstEval::body_let_source(self.state.design, binding)
+    }
+
     /// The generation `for`s around `decl`, outermost first.
     pub(in crate::elaboration) fn generation_loops(&self, decl: DeclarationId) -> Vec<DeclarationId> {
         let mut loops = Vec::new();
@@ -217,16 +227,32 @@ impl<'d, 't> Elaboration<'d, 't> {
         keys.get(*via).and_then(|number| self.state.constants.templates().get(number)).map(|template| template.module)
     }
 
+    /// The function value the name `name` holds where `scope` reads it: a param of a type parameter bounded by `Fn(..)`, bound to one by
+    /// the placement, or a name the closure being lowered captured one under. `None` for a name that holds none.
+    pub(in crate::elaboration) fn bound_callable(&self, scope: &ElaboratorScope, name: DeclarationId) -> Option<&crate::elaboration::structure::callables::CallableValue> {
+        let held = scope.values.callables.get(&name).copied().or_else(|| match scope.values.frame {
+            _ if !self.is_module_param(name) => None,
+            0 => scope.values.keys.get(name),
+            frame => self.state.structure.frames.get(frame).and_then(|frame| frame.params.get(&name).copied()),
+        })?;
+        self.state.constants.callable(held)
+    }
+
     /// Whether a placement of `module` is an operator, its code lowered in the body that places it (Appendix C.1.1): the
     /// module declares a result. Every other module has a body of its own.
     pub(in crate::elaboration) fn is_hoisted(&self, module: DeclarationId) -> bool {
         matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some())
     }
 
-    /// Whether `param` is declared with a module type, or with a type parameter bounded by `Fn(..)`: its value is a template.
+    /// Whether `param` is declared with a module type, with a type parameter bounded by `Fn(..)` or with a function type: its value is a
+    /// template or a function value.
     pub(in crate::elaboration) fn is_module_param(&self, param: DeclarationId) -> bool {
-        self.template_array_length(param).is_none()
-            && matches!(&self.state.design.declaration_data(param).kind, DeclarationKind::Param(p) if matches!(self.state.design.type_resolution(p.value_type), PomResolution::Declaration(m) if matches!(self.state.design.declaration_data(m).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, m)))
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return false };
+        let named = match self.state.design.type_resolution(declared.value_type) {
+            PomResolution::Declaration(named) => matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, named),
+            _ => false,
+        };
+        (named || matches!(self.state.types.written(declared.value_type), Some(CheckedType::Fn(..)))) && self.template_array_length(param).is_none()
     }
 
     /// Whether `param` is declared with a type that holds a template or a `str` in a part ([`Self::is_held_type`]): it is structural,

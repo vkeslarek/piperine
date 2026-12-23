@@ -102,6 +102,23 @@ impl Text {
         Text::default()
     }
 
+    /// Whether the declaration `line` (`let mut <name> = ..`) declares a name one of `statements` uses.
+    pub(crate) fn declares_one_of(line: &str, statements: &[String]) -> bool {
+        let Some(rest) = line.split("let mut ").nth(1) else { return true };
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        statements.iter().any(|statement| Self::names(statement, &name))
+    }
+
+    /// Whether `text` holds the identifier `name` as a whole word, not as part of a longer identifier.
+    pub(crate) fn names(text: &str, name: &str) -> bool {
+        let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        text.match_indices(name).any(|(at, _)| {
+            let before = text[..at].chars().next_back().is_none_or(|c| !identifier(c));
+            let after = text[at + name.len()..].chars().next().is_none_or(|c| !identifier(c));
+            before && after
+        })
+    }
+
     /// One line at the current depth; an empty `text` is an empty line, with no indentation. A
     /// `text` of several lines (an `if` or a block) has each of its lines placed at that depth.
     pub fn line(&mut self, text: &str) {
@@ -188,11 +205,25 @@ impl Text {
     /// and `Pair<Pair<f64, u8>>` is `Pair_gPair_gf64_cu8_e_e`, so nested argument lists spell apart. Two names of one owner that
     /// spell alike are refused where the owner is printed, never shadowed. A front-end name is also
     /// lowercased: an unnamed placement is `<module>#[<k>]`, with the module's own capital (`Lag#[0].y`,
-    /// analog-structure design 5), which prints `lag_s0_j_dy`, never `Lag_s0_j_dy` (a non-snake-case
-    /// variable, a rustc warning).
+    /// analog-structure design 5), which prints `lag_s0_j_dy_k0`, never `Lag_s0_j_dy` (a non-snake-case
+    /// variable, a rustc warning). MSL tells names apart by letter case, so a lowercased name ends in `_k` and the place of
+    /// each capital it had, in hex: `Lag#[0].y` is `lag_s0_j_dy_k0` and `lag#[0].y` is `lag_s0_j_dy`.
     fn spelled(name: &str) -> String {
-        let spelled = Self::spelled_cased(name);
-        if name.contains(['~', '.', '$', '#']) || name.contains("::<") { spelled.to_ascii_lowercase() } else { spelled }
+        let cased = Self::spelled_cased(name);
+        if !(name.contains(['~', '.', '$', '#']) || name.contains("::<")) {
+            return cased;
+        }
+        let capitals: Vec<String> = cased.char_indices().filter(|(_, letter)| letter.is_ascii_uppercase()).map(|(place, _)| format!("{place:x}")).collect();
+        if capitals.is_empty() {
+            return cased;
+        }
+        let mut spelled = cased.to_ascii_lowercase();
+        // no `__` inside a Rust name (`spelled_cased`)
+        if spelled.ends_with('_') {
+            spelled.pop();
+            spelled.push_str("_u5f");
+        }
+        format!("{spelled}_k{}", capitals.join("_"))
     }
 
     /// The Rust name of an instance of a generic type, `Pair<f64>`: spelled as a generic instance and in upper camel
@@ -268,7 +299,22 @@ mod tests {
         // `spelled` lowercases a front-end name (a snake-case item); a type name keeps its capitals, so a
         // body variant `StartedBench~v0=0.6` is `StartedBench_vv0_q0_d6`, not a lowercase type.
         assert_eq!(Text::spelled_cased("StartedBench~v0=0.6"), "StartedBench_vv0_q0_d6");
-        assert_eq!(Text::identifier("StartedBench~v0=0.6"), "startedbench_vv0_q0_d6");
+        assert_eq!(Text::identifier("StartedBench~v0=0.6"), "startedbench_vv0_q0_d6_k0_7");
+    }
+
+    #[test]
+    fn names_that_differ_only_in_letter_case_spell_apart() {
+        // MSL names are case-sensitive and a Rust item is snake case: a lowercased name says where its capitals were
+        assert_eq!(Text::identifier("a.gain"), "a_dgain");
+        assert_eq!(Text::identifier("a.Gain"), "a_dgain_k3");
+        assert_eq!(Text::identifier("a.GaIn"), "a_dgain_k3_5");
+        assert_eq!(Text::identifier("Lag#[0].y"), "lag_s0_j_dy_k0");
+        assert_eq!(Text::generated("Lag#[0].y_changed"), "lag_s0_j_dy_changed_k0_");
+        assert_ne!(Text::identifier("pick::<Mode>"), Text::identifier("pick::<mode>"));
+        // a name that ends in `_` still holds no `__`
+        assert_eq!(Text::identifier("a.Gain_"), "a_dgain_u5f_k3");
+        // a name the author wrote prints as written, whatever its case
+        assert_eq!((Text::identifier("Gain"), Text::identifier("gain")), ("Gain".to_string(), "gain".to_string()));
     }
 
     #[test]

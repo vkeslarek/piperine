@@ -321,3 +321,30 @@ fn an_in_field_default_is_the_initial_value_of_the_consumers_leaf() {
     let ir = SourceElaboration::ir(&format!("{pipe}module Top(tx: Pipe) {{ }}"), "Top");
     assert_eq!(init(&ir, "Top", "tx.d"), None, "the producer's `d` is an input");
 }
+
+#[test]
+fn a_bundle_is_bound_returned_and_chosen_as_a_reference() {
+    // T883 (§7 rule 9, P2.8): a name bound to a bundle, a choice elaboration makes and a call that returns one all stand for the
+    // bundle, so a field read of any of them elaborates to the read of the carrier itself
+    let items = "struct Stream { out valid: Bit, out data: Bit<u8> }\nstruct Link { up: Stream }\nconst FIRST: bool = true;\n\
+                 fn pick(first: bool, a: Stream, b: Stream) -> Stream { if first { return a; } let other = b; other }\n\
+                 fn inner(l: Link) -> Stream { l.up }\n";
+    let elaborated = |body: &str| SourceElaboration::ir(&format!("{items}module Top(in s: Stream, in t: Stream, in l: Link, out q: Bit<u8>) {{ {body} }}"), "Top").print_structural();
+    let direct = elaborated("q = t.data;");
+    for named in ["let c = t; q = c.data;", "let c = if FIRST { t } else { s }; q = c.data;", "q = pick(FIRST, t, s).data;", "q = pick(!FIRST, s, t).data;", "let c = s; let d = pick(false, c, t); q = d.data;"] {
+        assert_eq!(elaborated(named), direct, "{named}");
+    }
+    assert_eq!(elaborated("q = inner(l).data;"), elaborated("q = l.up.data;"));
+}
+
+#[test]
+fn a_bundle_bound_by_a_name_connects_as_the_bundle() {
+    // T883 (§7 rules 9 and 14): a connection takes the bundle a name, a choice made at elaboration or a call stands for
+    let items = "struct Stream { out valid: Bit }\nconst FIRST: bool = true;\nfn same(s: Stream) -> Stream { s }\n\
+                 module Source(tx: Stream) { tx.valid = true; }\n";
+    let elaborated = |bound: &str, given: &str| SourceElaboration::ir(&format!("{items}module Top() {{ signal a: Stream; signal b: Stream; {bound} let u = Source({given}); }}"), "Top").print_structural();
+    let direct = elaborated("", "a");
+    for (bound, given) in [("let c = a;", "c"), ("", "same(a)")] {
+        assert_eq!(elaborated(bound, given), direct, "{bound} {given}");
+    }
+}

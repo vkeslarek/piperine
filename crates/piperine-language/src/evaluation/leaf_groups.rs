@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{CarriedParameters, ElaborationTypes, LeafKind, LeafSet, LeafSets};
-use crate::pom::{BehaviorKind, BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, LanguageItem, PomResolution};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{Callee, CheckedType, Types};
 
 /// The groups of a design and where they stand.
@@ -169,20 +169,10 @@ impl LeafQualification<'_, '_> {
             let data = self.design.declaration_data(*owner);
             match data.kind {
                 DeclarationKind::Fn(_) => !(crosses && data.generics_span.is_some() && self.names_a_parameter(*owner)),
-                // an `analog` block with a `ddx` holds its function values as such: they stand in `ddx` values, which hold no
-                // local, and the differentiator carries the tangent of what each captured
-                DeclarationKind::Behavior(ref behavior) => !crosses && (matches!(behavior.kind, BehaviorKind::Digital) || !self.writes_a_derivative(*owner)),
-                DeclarationKind::Reaction(_) => !crosses,
+                DeclarationKind::Behavior(_) | DeclarationKind::Reaction(_) => !crosses,
                 _ => false,
             }
         })
-    }
-
-    /// Whether a `ddx` is written in `owner`.
-    fn writes_a_derivative(&self, owner: DeclarationId) -> bool {
-        (0..self.design.expression_count() as u32)
-            .map(BodyExpressionId)
-            .any(|expression| self.design.expression_node(expression).owner == owner && self.types.core_item(expression) == Some(LanguageItem::Ddx))
     }
 
     /// Whether a leaf written in `owner` has a type, its own or that of a name it captures, that names a generic parameter.

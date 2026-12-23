@@ -114,12 +114,11 @@ fn a_literal_field_of_another_nature_is_e0263() {
 
 #[test]
 fn a_literal_outside_a_connection_or_a_bundle_operand_is_e0264() {
-    // §7 rules 8 and 9: a literal is written only as a connection, and a bundle is no operand, argument or value
+    // §7 rules 8 and 9: a literal is written only as a connection, and a bundle is no operand; a `let` binds it as a reference
     let cell = "struct Cell { in wl: Bit, bl: Electrical }\n";
     let refused = BundleSource::refused(&format!("{cell}module Top(in w: Bit, b: Electrical) {{ let c = Cell {{ wl: w, bl: b }}; }}"));
     assert_eq!(refused, [("E0264".to_string(), "Cell { wl: w, bl: b }".to_string())]);
-    let refused = BundleSource::refused(&format!("{}module Top(in s: Stream) {{ let x = s; }}", BundleSource::STREAM));
-    assert_eq!(refused, [("E0264".to_string(), "s".to_string())]);
+    BundleSource::accepted(&format!("{}module Top(in s: Stream) {{ let x = s; }}", BundleSource::STREAM));
     let refused = BundleSource::refused(&format!("{}module Top(in s: Stream) {{ let x = s == s; }}", BundleSource::STREAM));
     assert_eq!(refused.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["E0264", "E0264"], "both operands: {refused:?}");
     // a field is a carrier, not a bundle: reading it is fine
@@ -143,9 +142,8 @@ fn self_on_a_bundle_is_a_read_only_handle() {
     // the receiver is a bundle port, a flipped one, an observer's, or a signal; a field of a discrete nature is read as its value
     let stream = format!("{}impl Stream {{ fn taken(self) -> bool {{ self.valid && self.ready }} }}\n", BundleSource::STREAM);
     BundleSource::accepted(&format!("{stream}module Top(rx: flip Stream, in s: Stream) {{ signal ok: Bit; rx.ready = true; ok = rx.taken() && s.taken(); }}"));
-    // a bundle handle is no value (§7 rule 9)
-    let refused = BundleSource::refused(&format!("{stream}impl Stream {{ fn whole(self) -> bool {{ let k = self; true }} }}\nmodule Top(rx: flip Stream) {{ rx.ready = rx.whole(); }}"));
-    assert_eq!(refused.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"], "the handle is not kept (E0133, §3.1.5): {refused:?}");
+    // a bundle handle is bound by a `let` as any reference is (§7 rule 9)
+    BundleSource::accepted(&format!("{stream}impl Stream {{ fn whole(self) -> bool {{ let k = self; true }} }}\nmodule Top(rx: flip Stream) {{ rx.ready = rx.whole(); }}"));
 }
 
 #[test]
@@ -158,6 +156,18 @@ fn a_write_through_a_bundle_handle_is_e0133() {
     assert_eq!(summary.len(), 1, "{summary:?}");
     assert_eq!(summary[0].0, "E0133");
     assert!(summary[0].1.contains("`self.ready`"), "names the field: {}", summary[0].1);
+    // the name a `let` binds is such a handle
+    let refused = BundleSource::refused(&format!("{}module Top(rx: flip Stream) {{ let k = rx; rx.ready = true; k.ready = true; }}", BundleSource::STREAM));
+    assert_eq!(refused, [("E0133".to_string(), "k.ready".to_string())]);
+}
+
+#[test]
+fn a_bundle_the_run_chooses_makes_no_structure() {
+    // §7 rule 9, §1.4.7: in a module body a bundle is hardware chosen at elaboration; a signal chooses none there
+    let two = format!("{}module Top(in s: Stream, in t: Stream, in go: Bit) {{ let k = if ", BundleSource::STREAM);
+    let refused = BundleSource::refused(&format!("{two}go {{ s }} else {{ t }}; }}"));
+    assert_eq!(refused, [("E0133".to_string(), "if go { s } else { t }".to_string())]);
+    BundleSource::accepted(&format!("{two}true {{ s }} else {{ t }}; let x = k.valid; }}"));
 }
 
 #[test]

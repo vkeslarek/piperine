@@ -109,3 +109,19 @@ fn a_laplace_denominator_that_ends_in_zero_is_refused() {
     let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("line.c", "0")]), "line.c");
     assert!(text.contains("where condition Top.line.laplace_nd#[0].den is false") && !text.contains("where condition Top.line.r "), "{text}");
 }
+
+#[test]
+fn a_denominator_two_params_give_through_functions_is_checked_for_each() {
+    // the `where` of `den` reads `l` and `c`, so the check of each holds it as code of its own; `1 + pole s` at 0 is 1
+    let design = "struct Term { pub poles: f64, }\n\
+        fn first(term: Term, l: f64) -> f64 { -l / term.poles }\n\
+        fn none(constant: f64) -> Term { Term { poles: constant } }\n\
+        module Line(p: Electrical) { l: f64 = 1n; c: f64 = 1p; let line = none(c); let pole = first(line, l); }\n\
+        analog for Line { i(p) +> laplace_nd::<1, 2>(v(p)) { num: [1.0], den: [1.0, pole] }; }\n\
+        module Top() { signal y: Electrical; let line = Line(y); }\n\
+        analog for Top { i(y) +> v(y) - 3.0; }\n";
+    let table = ScaleDesign::run(design, &[]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ScaleDesign::output(&table) - 1.5).abs() < 1e-9, "{table:?}");
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(design, &[("line.l", "0")]), "line.l");
+    assert!(text.contains("check:laplace_nd$0.den"), "{text}");
+}

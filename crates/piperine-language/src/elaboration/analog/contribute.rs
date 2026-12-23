@@ -32,7 +32,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// A contribution statement `lhs +> rhs`, appended to `out`; `false` after a diagnostic.
     pub(in crate::elaboration) fn lower_contribution(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, lhs: BodyExpressionId, rhs: BodyExpressionId, span: Span) -> bool {
         // the contribution that defines an explicit node gives the solver nothing (`explicit_nodes.rs`)
-        if let Some(lowered) = self.lower_explicit_definition(scope, out, lhs, span) {
+        if let Some(lowered) = self.lower_explicit_definition(scope, out, lhs) {
             return lowered;
         }
         let Some((role, plus, minus)) = self.contribution_target(scope, lhs) else { return false };
@@ -60,16 +60,16 @@ impl AnalogLowering<'_, '_, '_> {
         // A potential contribution is split like a flow one: its `ddt` leaves are `Ddt` addends
         // (amendment A5; ABI §6.1 hoists them onto the branch's equation row).
         let mut leaves = Vec::new();
-        let summed = role == QuantityRole::Flow && self.sums_flow(scope, frame, (plus, minus));
+        let summed = role == QuantityRole::Flow && Self::sum_of(scope, frame, (plus, minus)).is_some();
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty() && !summed, lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
         for leaf in &mut leaves {
             leaf.ddt = leaf.ddt && !self.reads_a_chosen_carrier(scope, leaf.expression);
         }
-        let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
+        let Some(mut addends) = self.addends(scope, &leaves, reversed) else { return false };
         if summed {
+            self.hold_addends(scope, out, &mut addends);
             self.accumulate_flow(scope, out, branch, &addends, span);
-            self.record_flow_term(scope, rhs, plus, minus, span);
         }
         // the potential of joined copies is that of one, their flow the sum of theirs (`multiplicity.rs`)
         let joined = match role {
@@ -79,6 +79,15 @@ impl AnalogLowering<'_, '_, '_> {
         let Some(addends) = joined else { return false };
         out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true
+    }
+
+    /// Makes the value of each of `addends` one that is computed once, by a `let` of `out` when it computes anything: the
+    /// contribution and the sum of the flow of its branch both read it.
+    fn hold_addends(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, addends: &mut [Addend]) {
+        for addend in addends {
+            let origin = self.state.values.expression_origins[addend.value.index()].clone();
+            addend.value = self.values().read_once(scope, out, "term", addend.value, &origin);
+        }
     }
 
     /// The quantity and the terminals the left side names: `i(a, b)`, `v(a)`, `flow(a, b)`.

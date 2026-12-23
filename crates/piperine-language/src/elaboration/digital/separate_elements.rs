@@ -14,7 +14,6 @@ use super::carrier_arrays::ArrayShape;
 use super::element_commits::PlaceTarget;
 use super::elements::{ArrayBase, DigitalElementPart, ElementRef};
 use super::events::Disjunct;
-use super::references::BoundReference;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::reach::demands::ReachedKind;
 use crate::elaboration::structure::reach::slots::ReachedSlot;
@@ -303,17 +302,6 @@ impl DigitalLowering<'_, '_, '_> {
     fn is_position(&mut self, index: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
         let at = self.wide_integer(at, origin);
         self.emit(Expression::Binary { operator: BinaryOp::Eq, left: index, right: at }, ValueType::Bool, origin.clone())
-    }
-
-    /// The reference to the carrier the position `index`, in range, chooses among the `count` from `first` on.
-    pub(super) fn chosen_carrier(&mut self, (first, count): (u32, u64), index: LoweredExpr, origin: &IrOrigin) -> BoundReference {
-        let place = |at: u64| BoundReference::Place(PlaceTarget::of_carrier(first + at as u32));
-        let mut chosen = place(count.saturating_sub(1));
-        for at in (0..count.saturating_sub(1)).rev() {
-            let condition = self.is_position(index, at, origin);
-            chosen = BoundReference::Choice { condition, then: Box::new(place(at)), otherwise: Box::new(chosen) };
-        }
-        chosen
     }
 
     /// The commit of `value` after `after` to the elements `target` names of an array of `count` resolved carriers, appended to

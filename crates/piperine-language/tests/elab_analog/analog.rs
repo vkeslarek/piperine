@@ -62,7 +62,7 @@ fn a_lowered_expression_carries_its_type_and_the_origin_of_its_construct() {
     let piperine_ir::Statement::Let { initial_value: init, .. } = ir.statement(first) else { panic!("a `let`") };
     let call_col = src.lines().nth(1).unwrap().find("pnjlim").unwrap() as u32 + 1;
     let origin = ir.expression_origin(*init);
-    assert_eq!((origin.file.as_str(), origin.line, origin.column), ("top.msl", 2, call_col), "the start of the call");
+    assert_eq!((&*origin.file, origin.line, origin.column), ("top.msl", 2, call_col), "the start of the call");
     assert_eq!(ir.expression_type(*init), &piperine_ir::ValueType::F64);
 }
 
@@ -457,15 +457,52 @@ fn a_non_positive_abstol_is_e0204() {
 
 #[test]
 fn last_accepted_lowers_to_its_term() {
-    // §14.15, ABI §6.1.2: one call is one site, whose input is lowered standalone and whose value is the pin
+    // §14.15, ABI §6.1.2: one call is one site, whose input the block computes where the call stands and whose value is the pin
     // `last_accepted<k>.value`; the `Option` is present in a transient analysis away from the equilibrium solve
     let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(a, gnd); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.last_accepted().len(), 1);
     let text = ir.to_string();
-    assert!(text.contains("last_accepted0(probe(a, gnd)"), "{text}");
+    assert!(text.contains("last_accepted0(last_accepted0_input)") && text.contains("let last_accepted0_input$raw = probe(a, gnd)"), "{text}");
     assert!(text.contains("last_accepted0.value"), "{text}");
+}
+
+#[test]
+fn an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow() {
+    // §3: a local of type `Option` is assigned as any local is, and the presence of the `max` it holds follows the flow to
+    // the `delay`, which a structural param decides here
+    let source = |k: &str| format!("module Top() {{ k: bool = {k}; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; let lm = Some(1u); if k {{ lm = None; }} v(o) +> delay(a, 1n, lm); }}");
+    let maxima = |k: &str| -> Vec<bool> {
+        let ir = SourceElaboration::ir(&source(k), "Top");
+        let top = ir.top().body();
+        assert!(top.params()[0].structural, "`k` decides whether the `max` is given");
+        top.delays().iter().map(|site| site.maximum.is_some_and(|maximum| matches!(ir.expression(maximum), piperine_ir::Expression::Real(value) if value.get() == 1e-6))).collect()
+    };
+    assert_eq!(maxima("false"), [true]);
+    assert_eq!(maxima("true"), [false]);
+}
+
+#[test]
+fn the_max_a_local_holds_is_what_the_flow_left_where_the_delay_stands() {
+    // §8.1.2: a `delay` reads the local as the statements before it left it: which params are structural, and the `max` of the site
+    let site = |body: &str, k: &str| {
+        let source = format!("module Top() {{ k: bool = {k}; r: f64 = 1.0; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; {body} }}");
+        let ir = SourceElaboration::ir(&source, "Top");
+        let top = ir.top().body();
+        let structural: Vec<bool> = top.params().iter().map(|param| param.structural).collect();
+        let maximum = top.delays()[0].maximum.map(|maximum| match ir.expression(maximum) {
+            piperine_ir::Expression::Real(value) => value.get(),
+            other => panic!("a constant `max`, found {other:?}"),
+        });
+        (structural, maximum)
+    };
+    // the contribution and the `if` over `r` choose nothing of the local, so `r` stays settable
+    let assigned = "let lm = Some(1u); if r > 0.0 { i(a) +> v(a); } if k { lm = Some(2u); } else { lm = None; } v(o) +> delay(a, 1n, lm);";
+    assert_eq!(site(assigned, "true"), (vec![true, false], Some(2e-6)));
+    assert_eq!(site(assigned, "false"), (vec![true, false], None));
+    // an assignment after the `delay` does not reach it
+    assert_eq!(site("let lm = Some(1u); v(o) +> delay(a, 1n, lm); if k { lm = None; }", "true"), (vec![false, false], Some(1e-6)));
 }
 
 #[test]
@@ -478,4 +515,15 @@ fn a_guarded_limit_reading_a_limit_let_makes_one_site_per_call() {
     assert_eq!(names, ["x", "limit1", "y", "y3"], "one site per `limit` written");
     let guarded: Vec<bool> = body.limits().iter().map(|site| site.enabled.is_some()).collect();
     assert_eq!(guarded, [false, false, true, true], "each under a condition carries it");
+}
+
+#[test]
+fn a_device_site_after_an_exit_held_by_a_flag_is_refused_by_name() {
+    // the `break` reads a local the loop assigns, so what follows it stands under a flag of the body, which a site's test,
+    // read on its own, cannot read
+    let src = "module Top() { signal p: Electrical; let d = D(p); }\nmodule D(p: Electrical) {}\n\
+               analog for D { let stop = false; let y = 0.0; for k in 0..2 { if stop { break; } y = y + limit(p, |new: f64, old: f64| new); stop = v(p) > 0.5; } i(p) +> y; }";
+    let refused = SourceElaboration::run(src, "Top").expect_err("a site after a flagged exit");
+    assert!(refused.iter().all(|found| found.diagnostic.code.to_string() == "P0001"), "{refused:?}");
+    assert!(refused.iter().any(|found| found.diagnostic.message.contains("after a `break` or `continue` whose condition reads a `let` the loop assigns")), "{refused:?}");
 }

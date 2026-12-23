@@ -349,6 +349,7 @@ calculation
 calculus
 call
 callable
+callables
 callback
 called
 callee
@@ -1012,6 +1013,7 @@ engine
 engines
 ensure
 enter
+entered
 entries
 entry
 enumerate
@@ -1553,6 +1555,7 @@ interlock
 interlocks
 intermediate
 intern
+interned
 internal
 interned
 interpolated
@@ -2445,6 +2448,7 @@ recipe
 reciprocal
 recognise
 recommended
+recompute
 recomputed
 recomputes
 record
@@ -3615,3 +3619,25 @@ turbofish
 lexicographically
 interpolant
 encodings
+ramped
+retype
+rereads
+unwanted
+enclose
+ever
+demanded
+continued
+widening
+programs
+eighth
+nth
+fork
+bends
+neighbourhood
+callables
+inlines
+entering
+writable
+entered
+undifferentiated
+parked

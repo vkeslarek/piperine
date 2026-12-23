@@ -110,7 +110,9 @@ struct GenerationLoop<'a> {
 /// iterations that reach it gave the `let`.
 #[derive(Clone, Copy)]
 struct GeneratedLet<'a> {
-    /// The value the `let` is bound to.
+    /// The name read.
+    binding: DeclarationId,
+    /// The expression the name is computed from.
     value: BodyExpressionId,
     /// The generation `for`s around the `let`, outermost first.
     loops: &'a [DeclarationId],
@@ -342,7 +344,7 @@ impl StructureLowering<'_, '_, '_> {
     /// is not inside.
     fn lower_generated_let_below(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, binding: DeclarationId, indexes: &[u64], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
-        let value = self.body_let_value(binding)?;
+        let value = self.body_let_source(binding)?;
         let span = self.state.design.expression_node(expr).span;
         let iterations = self.state.structure.generated.of(item)?.clone();
         let loops = self.generation_loops(item);
@@ -355,7 +357,7 @@ impl StructureLowering<'_, '_, '_> {
         self.check_let_run(scope, span, binding, &fixed)?;
         let fixed: Vec<u32> = fixed.into_iter().map(|ordinal| ordinal as u32).collect();
         let reached: Vec<Iteration> = iterations.into_iter().filter(|iteration| GeneratedLevels::new(&loops, iteration).starts_with(&fixed)).collect();
-        self.generated_let_level(scope, &GeneratedLet { value, loops: &loops, origin: &origin }, fixed.len(), &reached, ty)
+        self.generated_let_level(scope, &GeneratedLet { binding, value, loops: &loops, origin: &origin }, fixed.len(), &reached, ty)
     }
 
     /// `E0342` at `span` when an element of the array the `let` binding `binding` is, below the ordinals `fixed`, does not exist.
@@ -428,7 +430,7 @@ impl StructureLowering<'_, '_, '_> {
             BodyExpressionKind::Field { .. } if self.names_child_item(at) => self.reached_item(scope, at)?,
             _ => return None,
         };
-        self.body_let_value(binding)?;
+        self.body_let_source(binding)?;
         let written = self.state.design.declaration_data(binding).parent?;
         self.generation_of_frame(frame).of(written)?;
         Some((frame, binding, indexes))
@@ -438,7 +440,7 @@ impl StructureLowering<'_, '_, '_> {
     /// that exist, read at the place the map gives. A part of the array (fewer indexes than levels) has no value: `E0342`.
     fn gapped_let_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, (frame, binding, indexes): (usize, DeclarationId, &[BodyExpressionId]), places: &GeneratedPlaces, ty: ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
-        let value = self.body_let_value(binding)?;
+        let value = self.body_let_source(binding)?;
         let loops = self.generation_loops(item);
         let reached = frame != self.state.structure.generated.frame;
         let mut lowered = Vec::with_capacity(loops.len());
@@ -456,7 +458,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let iterations = self.generation_of_frame(frame).of(item)?.clone();
-        let site = GeneratedLet { value, loops: &loops, origin };
+        let site = GeneratedLet { binding, value, loops: &loops, origin };
         let mut parts = Vec::with_capacity(iterations.len());
         for iteration in &iterations {
             let level = |this: &mut Self, scope: &mut ElaboratorScope| this.generated_let_level(scope, &site, loops.len(), std::slice::from_ref(iteration), ty.clone());
@@ -476,12 +478,12 @@ impl StructureLowering<'_, '_, '_> {
     /// `loops` on: one value at the innermost level, else the array of the values below each ordinal of this level. Every
     /// iteration below the level exists (`check_let_run`).
     fn generated_let_level(&mut self, scope: &mut ElaboratorScope, site: &GeneratedLet<'_>, level: usize, reached: &[Iteration], ty: ValueType) -> Option<LoweredExpr> {
-        let GeneratedLet { value, loops, origin } = *site;
+        let GeneratedLet { binding, value, loops, origin } = *site;
         if level == loops.len() {
             let iteration = reached.first()?;
             let outer = (scope.values.unrolled.clone(), std::mem::take(&mut scope.digital.ordinals));
             self.enter_iteration(scope, iteration);
-            let lowered = self.lower_body_let(scope, value);
+            let lowered = self.lower_body_let(scope, value).and_then(|whole| self.values().part_taken(scope, binding, whole));
             (scope.values.unrolled, scope.digital.ordinals) = outer;
             return lowered;
         }

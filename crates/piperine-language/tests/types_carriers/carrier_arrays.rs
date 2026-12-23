@@ -64,7 +64,26 @@ fn an_array_initial_value_of_another_type_is_e0210() {
 fn an_array_of_carriers_as_a_function_parameter_is_refused_by_name() {
     // QC3: §3 rule 7 makes a nature parameter a handle and is silent on an array of them: P0001 naming the form
     StandardTopCheck::assert_one("fn f(a: [Bit; 8]) {}\nmodule Top() { }\nanalog for Top { let h = f; }", "P0001", "an array of carriers as a function parameter");
-    StandardTopCheck::assert_one("fn g() { let x: [Bit; 2] = [0; 2]; }\nmodule Top() { }\nanalog for Top { g(); }", "P0001", "an array of carriers as a `let` type");
+}
+
+#[test]
+fn a_let_of_an_array_of_carriers_stands_for_the_array_it_names() {
+    // T881 (C123, §3.1.6, §5.1.3): the name reads as the array of the values, its element reads, has carrier methods and is the
+    // target of a commit, which keeps the rules of the array it stands for; an array of values names no carrier
+    let reacting = |body: &str| format!("module Top(in clk: Bit, in x: [Bit<u8>; 2], out y: [Bit<u8>; 2] = [0; 2]) {{ signal g: [[Bit<u8>; 2]; 2] = [[0, 0], [0, 0]]; }}\ndigital for Top {{ on clk.rise() {{ {body} }} }}");
+    for body in [
+        "let r: [Bit<u8>; 2] = x; y[0] <- r[1];",
+        "let r: [Bit<u8>; 2] = x; let w = r; y[0] <- w[0] + r[0].prev();",
+        "let r: [Bit<u8>; 2] = y; r[0] <- 1; r[1] <- 2;",
+        "let r: [Bit<u8>; 2] = g[1]; let c: Bit<u8> = r[0]; c <- 3;",
+        "let r: [[Bit<u8>; 2]; 2] = g; let q: [Bit<u8>; 2] = r[0]; q[1] <- 3;",
+    ] {
+        StandardTopCheck::assert_clean(&reacting(body));
+    }
+    StandardTopCheck::assert_one(&reacting("let r: [Bit<u8>; 2] = x; r[0] <- 1;"), "E0222", "`in` port");
+    StandardTopCheck::assert_one(&reacting("let r: [Bit<u8>; 2] = y; r[0] = 1;"), "E0133", "a bound reference is not assigned");
+    StandardTopCheck::assert_one(&reacting("let r: [Bit<u8>; 2]; y[0] <- 1;"), "E0133", "binds its reference where it is declared");
+    StandardTopCheck::assert_one(&reacting("let v = [1u8, 2u8]; let r: [Bit<u8>; 2] = v; y[0] <- 1;"), "E0180", "");
 }
 
 #[test]
