@@ -95,16 +95,12 @@ Session	Session.__exit__	test_a_session_is_a_context_manager	the context manager
 Session	Session.close	test_records_remain_after_close	close is idempotent
 Session	Session.closed	test_records_remain_after_close	closed is true after close
 Session::built	Session.built	test_built_reports_the_compiled_source	the build provenance
-Session::drive	Session.drive	test_a_drive_and_a_set_at_at_zero_mix_before_the_analysis	a drive at 0 sets the input
-Session::drive_pattern	Session.drive_pattern	test_drive_pattern_drives_a_four_state_port	the pattern is the port value
+Session::drive	Session.drive	test_a_text_drives_a_four_state_port	a str is a four-state pattern
 Session::metadata	Session.metadata	test_metadata_keeps_parameter_order_where_text_and_structural_flags	metadata before a run
 Session::open	Session.__init__	test_session_path_is_the_project_session_alias	Session(path, ...) opens
-Session::run	Session.records	test_a_record_snapshot_never_consumes_the_records	records are snapshots
+RunSink	Session.records	test_a_record_snapshot_never_consumes_the_records	records are snapshots
 Session::run	Session.run	test_records_keep_delivery_order_and_source_fields	run returns a Table
-Session::set_at	Session.set_at	test_a_timed_set_applies_after_the_step_to_its_time	the timed set applies after its step
-Session::set_text	Session.set_text	test_set_text_writes_a_logic_param	the text is read by the type
 Session::source	Session.source	test_a_dc_source_sets_the_operating_point	the source sets the port
-Session::source_at	Session.source_at	test_a_timed_source_change_is_a_jump	the jump lands at its time
 Session::subscribe	Session.subscribe	test_subscribe_narrows_the_streams	subscription narrows the streams
 Session::top	Session.top	test_a_named_run_is_selected	the top name
 SessionBuilt	Built	test_built_reports_the_compiled_source	built is compiled or cached
@@ -191,3 +187,41 @@ OperatingPointVariableInfo	OperatingPointVariableInfo	test_metadata_lists_the_op
 OperatingPointVariableInfo	OperatingPointVariableInfo.path	test_metadata_lists_the_operating_point_variables	the path a print names
 OperatingPointVariableInfo	OperatingPointVariableInfo.value_type	test_metadata_lists_the_operating_point_variables	the type as written
 Session::outcome	Session.outcome	test_statistics_are_none_before_the_run_and_after_an_operating_point	its sections are empty before the run
+Session::set	Session.set	test_a_timed_set_applies_after_the_step_to_its_time	the timed set applies after its step
+CancelToken::reset	CancelToken.reset	test_a_cancel_is_a_stop_the_run_goes_on_from_after_a_reset	the run goes on
+Failure::code	Failure.code	test_continue_and_analyze_here	P0012 before the run
+At	START	test_the_times_an_action_names	the word of the start
+At	NOW	test_the_times_an_action_names	the word of now
+Instant	Instant	test_a_crossing_stops_where_the_rust_host_stops	the instant of a stop
+Instant	Instant.time	test_a_crossing_stops_where_the_rust_host_stops	the crossing time
+Instant	Instant.microstep	test_a_crossing_stops_where_the_rust_host_stops	the microstep there
+Progress	Progress	test_a_sink_sees_the_rows_records_and_progress_of_the_run	a sink gets one a step
+Progress	Progress.at	test_a_sink_sees_the_rows_records_and_progress_of_the_run	the instant of the step
+Progress	Progress.stop	test_a_sink_sees_the_rows_records_and_progress_of_the_run	the stop of the run
+Progress	Progress.steps	test_a_sink_sees_the_rows_records_and_progress_of_the_run	the steps grow
+SessionState	SessionState	test_a_crossing_stops_where_the_rust_host_stops	ready, then suspended
+SessionState	SessionState.kind	test_continue_and_analyze_here	finished
+SessionState	SessionState.at	test_continue_and_analyze_here	the instant of the stop
+Stop	Stop	test_a_crossing_stops_where_the_rust_host_stops	run_until returns one
+Stop	Stop.at	test_a_crossing_stops_where_the_rust_host_stops	the instant
+Stop	Stop.reason	test_a_crossing_stops_where_the_rust_host_stops	the wait fired
+StopReason	Stop.reason	test_a_cancel_is_a_stop_the_run_goes_on_from_after_a_reset	cancelled, then stop
+StopReason	Stop.index	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	the place of the wait
+StopReason	Stop.record	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	the record waited for
+Wait	Wait	test_the_times_an_action_names	waits compare by value
+Wait	Wait.change	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires on a change
+Wait	Wait.rise	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires on a rise
+Wait	Wait.fall	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires on a fall
+Wait	Wait.equals	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires at the value
+Wait	Wait.record	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires at the record
+Wait	Wait.time	test_every_wait_of_a_discrete_run_fires_where_its_carrier_does	fires at the time
+Wait	Wait.cross	test_a_crossing_stops_where_the_rust_host_stops	fires at the crossing
+Session::state	Session.state	test_a_crossing_stops_where_the_rust_host_stops	the state
+Session::table	Session.table	test_continue_and_analyze_here	the rows so far
+Session::read	Session.read	test_force_release_and_read	the value now
+Session::forceable	Session.forceable	test_a_forced_node_holds_its_voltage_and_lets_go	the node may be forced
+Session::force	Session.force	test_force_release_and_read	the forced value is read
+Session::release	Session.release	test_force_release_and_read	the drives' value is back
+Session::run_until	Session.run_until	test_a_crossing_stops_where_the_rust_host_stops	suspended at the crossing
+Session::continue_to	Session.continue_to	test_continue_and_analyze_here	the stop moves
+Session::analyze_here	Session.analyze_here	test_continue_and_analyze_here	ac at the last instant

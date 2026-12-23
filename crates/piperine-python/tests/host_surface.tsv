@@ -111,7 +111,7 @@ FloatFormat::bytes	-	exception	the float format is carried by the converted valu
 FloatFormat::of	-	exception	the float format is carried by the converted value
 LeafInput	-	exception	leaf input text and numbers are internal to a host param write
 LeafInput::shown	-	exception	leaf input text and numbers are internal to a host param write
-LogicPattern	-	exception	four-state patterns are text on drive_pattern
+LogicPattern	-	exception	four-state patterns are text on drive
 Metadata	Metadata	bound	the declared metadata
 Metadata	Metadata.aliases	bound	a field of the declared metadata
 Metadata	Metadata.operating_point_variables	bound	a field of the declared metadata
@@ -185,9 +185,9 @@ ParamTarget	-	exception	resolved param targets are internal to a host param writ
 ParamTarget::label	-	exception	resolved param targets are internal to a host param write
 ParamTarget::resolve	-	exception	resolved param targets are internal to a host param write
 ParamTarget::resolve_text	-	exception	resolved param targets are internal to a host param write
-ParamText	-	exception	param text is read by the request and set_text
-ParamText::leaves	-	exception	param text is read by the request and set_text
-ParamText::read	-	exception	param text is read by the request and set_text
+ParamText	-	exception	param text is read by the request and set
+ParamText::leaves	-	exception	param text is read by the request and set
+ParamText::read	-	exception	param text is read by the request and set
 ParamValue	-	exception	drive accepts a Python bool, integer or real
 Params	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::absorbs	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
@@ -233,8 +233,7 @@ Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
 Record::is_passing_check	-	exception	verdict judging is internal to Verdict
-RunSink	-	exception	Python sinks are the callables of `python-host`; a session keeps its records and `Session.records` reads them
-Unobserved	-	exception	a Python run always keeps its records
+RunSink	Session.records	bound	a sink is any object with `row`, `record` or `progress`; the records it is handed are kept here too
 RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
 RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
 RequestAnalysis::name	-	exception	the analysis name is a request keyword
@@ -267,12 +266,9 @@ Session	Session.__exit__	bound	the context manager exit closes
 Session	Session.close	bound	the idempotent close
 Session	Session.closed	bound	the idempotent lifecycle property
 Session::built	Session.built	bound	a property of type Built
-Session::circuit	-	exception	the bound circuit is internal
 Session::context	-	exception	the solver analysis context is internal
 Session::describe	-	exception	metadata without a session is the CLI info path
-Session::drive	Session.drive	bound	the discrete drive action
-Session::drive_pattern	Session.drive_pattern	bound	the four-state pattern action
-Session::ir	-	exception	the elaborated IR is internal
+Session::drive	Session.drive	bound	a drive of a top input or a sourced node port; a str is a four-state pattern
 Session::metadata	Session.metadata	bound	the Metadata view
 Session::noise_probe	-	exception	the probe is resolved by the run; Python reads the report
 Session::open	Session.__init__	bound	the Session(path, ...) shorthand
@@ -280,12 +276,8 @@ Session::outcome	Session.outcome	bound	a property: the sections before the run a
 Session::open_announced	-	exception	the compiling callback is CLI announcement plumbing
 Session::plot	-	exception	CLI SVG presentation; Python plots with Matplotlib (MD-89)
 Session::probes	-	exception	resolved probes are internal to the run
-Session::run	Session.records	bound	the delivered records as a snapshot
-Session::run	Session.run	bound	the one-shot run returning a Table
-Session::set_at	Session.set_at	bound	the timed param set
-Session::set_text	Session.set_text	bound	the text param set
+Session::run	Session.run	bound	the run to the end, returning a Table
 Session::source	Session.source	bound	the node source action
-Session::source_at	Session.source_at	bound	the timed node source jump
 Session::spec	-	exception	the validated request is internal to the session
 Session::table_file_rows	-	exception	the table of a run that wrote its rows to the `table_file` keyword's file holds none; the file is the Python host's to read
 Session::subscribe	Session.subscribe	bound	the stream subscription
@@ -416,3 +408,48 @@ Objective	-	exception	a keyword value: `objective=`
 DrawOutcome::passed	-	exception	`MonteCarloReport.yield_share` counts the draws that passed
 RunSpec::with_values	-	exception	a point's request is made by the batch engine
 RunSpec::point	-	exception	a point's request is made by the batch engine
+Session::set	Session.set	bound	the param set at a time
+CancelToken::reset	CancelToken.reset	bound	takes the cancel back
+Failure::code	Failure.code	bound	the code as an attribute
+Code	-	exception	a code is the text `Failure.code`
+Code::as_str	-	exception	a code is the text `Failure.code`
+Advanced	-	exception	infrastructure: the bound circuit and the IR, for a Rust host that runs an analysis of its own
+Advanced::circuit	-	exception	infrastructure: the bound circuit, for a Rust host that runs an analysis of its own
+Advanced::ir	-	exception	infrastructure: the elaborated IR
+CrossDirection	-	exception	the direction is a word of `Wait.cross`
+Unobserved	-	exception	a Python run with no sink passes none
+At	START	bound	a time word; a number of seconds is `At::Time`
+At	NOW	bound	a time word
+Instant	Instant	bound	the dataclass
+Instant	Instant.time	bound	a field
+Instant	Instant.microstep	bound	a field
+Progress	Progress	bound	the dataclass
+Progress	Progress.at	bound	a field
+Progress	Progress.stop	bound	a field
+Progress	Progress.steps	bound	a field
+SessionState	SessionState	bound	the dataclass
+SessionState	SessionState.kind	bound	the variant as its name
+SessionState	SessionState.at	bound	the instant of the variants that have one
+Stop	Stop	bound	the dataclass
+Stop	Stop.at	bound	a field
+Stop	Stop.reason	bound	a field
+StopReason	Stop.reason	bound	the variant as its name
+StopReason	Stop.index	bound	the index of `StopReason::Wait`
+StopReason	Stop.record	bound	the record of `Wait` and `Finished`
+Wait	Wait	bound	the wait class
+Wait	Wait.change	bound	`Wait::Change`
+Wait	Wait.rise	bound	`Wait::Rise`
+Wait	Wait.fall	bound	`Wait::Fall`
+Wait	Wait.equals	bound	`Wait::Equals`
+Wait	Wait.record	bound	`Wait::Record`
+Wait	Wait.time	bound	`Wait::Time`
+Wait	Wait.cross	bound	`Wait::Cross`
+Session::state	Session.state	bound	a property
+Session::table	Session.table	bound	the rows so far
+Session::read	Session.read	bound	the value of a path now
+Session::forceable	Session.forceable	bound	names a node before the run
+Session::force	Session.force	bound	the host force
+Session::release	Session.release	bound	ends a force
+Session::run_until	Session.run_until	bound	runs to a wait or a stop
+Session::continue_to	Session.continue_to	bound	moves the stop
+Session::analyze_here	Session.analyze_here	bound	an analysis at the last instant
