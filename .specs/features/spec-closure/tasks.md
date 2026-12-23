@@ -10232,6 +10232,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `fixes::a_closure_reads_the_generics_of_where_it_was_written` passes: a closure called in another instance of the same `fn`, one passed to another `fn` and one a `fn` returns give in a param value the value of an analog body and a reaction (`parity-values`)
+- [ ] `constants::a_return_of_a_function_value_stays_in_its_fn` passes: a panic after a call that returns a function value from a loop is reached (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

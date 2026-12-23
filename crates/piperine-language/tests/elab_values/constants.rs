@@ -259,3 +259,12 @@ fn a_str_literal_pattern_is_refused_by_name() {
     assert!(found.iter().any(|(code, message)| code == "P0001" && message.contains("`match` expression over `str`")), "{found:?}");
     assert!(found.iter().all(|(code, _)| code != "E0180"), "{found:?}");
 }
+
+#[test]
+fn a_return_of_a_function_value_stays_in_its_fn() {
+    // §1.5 (T752): a `return f` inside a loop ends the `fn` that wrote it and no other: the caller goes on to its index past
+    // the array, `E0104`
+    let source = "fn double(x: f64) -> f64 { x * 2.0 }\nfn pick(n: i32) -> fn(f64) -> f64 { for i in 0..n { if i == 2 { return double; } } double }\nfn past() -> usize { 7 }\nfn check() { let f = pick(5); let a = [1, 2]; let b = a[past()]; }\nfn run() -> i32 { check(); 1 }\nconst K: i32 = run();\nmodule Top() { p: i32 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, _)| code == "E0104"), "{found:?}");
+}
