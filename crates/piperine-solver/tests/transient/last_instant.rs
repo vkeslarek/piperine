@@ -16,7 +16,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design::{self, MixedParts, SettleTime};
 use piperine_solver::prelude::{
-    AcAnalysisResult, AcSweepAnalysisOptions, ActAt, AnalogError, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, InstantAnalysis, InstantResult,
+    AcAnalysisResult, AcSweepAnalysisOptions, ActAt, AnalogError, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, FlowTerm, HostHands, HostPlace, HostWait, InstantAnalysis, InstantResult,
     InstantWrite, LiveAction, LiveOptions, LiveReason, LiveTransient, NetId, NodeIdentifier, NoiseAnalysisOptions, ParamValue, Policy, Result, Sink, StepObserver, StepView,
     Tolerances, TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
@@ -448,6 +448,33 @@ fn ac_linearizes_around_the_last_solution() {
         let (re, im) = (conductance / squared, -susceptance / squared);
         let error = (got.re - re).hypot(got.im - im) * squared.sqrt();
         assert!(error < 1.0e-6, "at {} Hz: {got} against {re} + {im}j", step.frequency);
+    }
+    assert!(run.bytes() == before);
+}
+
+#[test]
+fn ac_at_an_instant_gives_the_phasor_of_a_flow_term() {
+    // the current of r1 is no unknown: 1 A of small signal into `d`, which r1 and r2 join to ground (the source holds
+    // `top`), so v(d) = 750 V and i(r1), from `top` to `d`, is -0.75 A at every frequency
+    let mut b = CircuitBuilder::new("term");
+    let gnd = b.ground();
+    let (top, d) = (b.node("top"), b.node("d"));
+    CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
+    CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &d);
+    CircuitBuilding::add_resistor(&mut b, "r2", 3.0e3, &d, &gnd);
+    b.device(circuit::AcCurrentSource::module(), "i1", &[("i", ParamValue::Real(1.0))], &[BindPort::Node(d)]);
+    let mut run = InstantBench::over(b.build().expect("build"), 1.0e-6, AnalysisContext::default());
+    run.advance(None);
+    let before = run.bytes();
+    let term = FlowTerm { instance: "r1".into(), term: "i".into() };
+    let analysis = InstantAnalysis::AcWithTerms { options: InstantBench::frequencies(), terms: vec![term.clone()] };
+    let InstantResult::Ac(result) = run.analyze(&analysis, &HandLog::default()).expect("a small-signal sweep") else {
+        panic!("a small-signal sweep gives one");
+    };
+    let steps: Vec<_> = result.iter().map(|step| step.term_phasor(&term).expect("the term asked for")).collect();
+    assert_eq!(steps.len(), 3);
+    for current in steps {
+        assert!((current.re + 0.75).abs() < 1.0e-9 && current.im.abs() < 1.0e-9, "i(r1) = {current}");
     }
     assert!(run.bytes() == before);
 }

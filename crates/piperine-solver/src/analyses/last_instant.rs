@@ -24,7 +24,7 @@ use crate::analyses::noise::{NoiseAnalysisOptions, NoiseSolver};
 use crate::analyses::transient::{HostHands, LiveInstant, LiveTransient, RunParts};
 use crate::circuit::bind::{BindBound, ParamValue, Recipe};
 use crate::circuit::instance::CircuitInstance;
-use crate::circuit::result::{AcAnalysisResult, DcAnalysisResult, NoiseAnalysisResult, Result};
+use crate::circuit::result::{AcAnalysisResult, DcAnalysisResult, FlowTerm, NoiseAnalysisResult, Result};
 
 /// An analysis at the last instant of a transient.
 pub enum InstantAnalysis {
@@ -47,6 +47,14 @@ pub enum InstantAnalysis {
     },
     /// A small-signal sweep around the instant's solution.
     Ac(AcSweepAnalysisOptions),
+    /// An `Ac` sweep whose steps also give the phasor of each flow term asked for (`AcAnalysisStep::term_phasor`): the
+    /// current of a branch with no potential contribution is no unknown of the circuit.
+    AcWithTerms {
+        /// The sweep.
+        options: AcSweepAnalysisOptions,
+        /// The terms whose phasors the steps give.
+        terms: Vec<FlowTerm>,
+    },
     /// A noise run around the instant's solution.
     Noise(NoiseAnalysisOptions),
 }
@@ -56,7 +64,7 @@ impl InstantAnalysis {
     fn linkage(&self) -> LinkageKind {
         match self {
             InstantAnalysis::OperatingPoint | InstantAnalysis::Dc { .. } | InstantAnalysis::Sweep { .. } => LinkageKind::AnalysisDc,
-            InstantAnalysis::Ac(_) => LinkageKind::AnalysisAc,
+            InstantAnalysis::Ac(_) | InstantAnalysis::AcWithTerms { .. } => LinkageKind::AnalysisAc,
             InstantAnalysis::Noise(_) => LinkageKind::AnalysisNoise,
         }
     }
@@ -68,7 +76,7 @@ impl InstantAnalysis {
 
     /// Whether the analysis runs an instant, in which reactions run. A small-signal sweep has none (§16.2).
     fn runs_an_instant(&self) -> bool {
-        !matches!(self, InstantAnalysis::Ac(_) | InstantAnalysis::Noise(_))
+        !matches!(self, InstantAnalysis::Ac(_) | InstantAnalysis::AcWithTerms { .. } | InstantAnalysis::Noise(_))
     }
 }
 
@@ -174,7 +182,8 @@ impl LiveTransient {
                 run.sweep(&points).map(InstantResult::Dc)
             }
             InstantAnalysis::Sweep { points } => run.sweep(points).map(InstantResult::Dc),
-            InstantAnalysis::Ac(options) => run.small_signal(options).map(InstantResult::Ac),
+            InstantAnalysis::Ac(options) => run.small_signal(options, &[]).map(InstantResult::Ac),
+            InstantAnalysis::AcWithTerms { options, terms } => run.small_signal(options, terms).map(InstantResult::Ac),
             InstantAnalysis::Noise(options) => run.noise(options).map(InstantResult::Noise),
         }
     }
@@ -208,11 +217,11 @@ impl InstantRun<'_> {
     }
 
     /// A small-signal sweep around the transient's solution, at the instant (§16.2 rule 3).
-    fn small_signal(&mut self, options: &AcSweepAnalysisOptions) -> Result<AcAnalysisResult> {
+    fn small_signal(&mut self, options: &AcSweepAnalysisOptions, terms: &[FlowTerm]) -> Result<AcAnalysisResult> {
         let solved = self.point.solved(self.circuit);
         let mut ac = AcSolver::at_point(self.circuit, self.context.clone(), solved, self.point.time)?;
         ac.policy = self.policy.clone();
-        ac.solve_sweep(options.clone())
+        ac.with_terms(terms.to_vec()).solve_sweep(options.clone())
     }
 
     /// The noise around the transient's solution, at the instant.

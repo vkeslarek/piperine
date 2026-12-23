@@ -53,7 +53,7 @@ fn ac_at_the_last_instant_of_tran_rc_is_ngspices() {
     session.run(&mut Ignore).unwrap_or_else(|failure| panic!("tran_rc: {failure}"));
     assert!(matches!(session.state(), SessionState::Finished(_)), "{:?}", session.state());
     let analysis = RequestAnalysis::Ac { from: 1e3, to: 10e6, grid: RequestGrid::PerDecade(10) };
-    let table = session.analyze_here(analysis, &mut Ignore).unwrap_or_else(|failure| panic!("tran_rc: ac at the last instant: {failure}"));
+    let table = session.analyze_here(analysis, &[], &mut Ignore).unwrap_or_else(|failure| panic!("tran_rc: ac at the last instant: {failure}"));
     assert_eq!(table.columns, ["freq", "mag(TranRc.out)", "phase(TranRc.out)"]);
     assert_eq!(table.rows.len(), LastInstantSweep::ROWS);
     let NgspiceReference::Golden(golden) = &reference else { return };

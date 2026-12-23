@@ -63,7 +63,7 @@ impl Session {
     pub fn set(&mut self, path: &str, value: HostValue, at: At) -> Result<(), Failure>;     // was set_at, set_text
     pub fn drive(&mut self, port: &str, value: HostValue, at: At) -> Result<(), Failure>;   // was drive, drive_pattern, source_at
     pub fn continue_to(&mut self, stop: f64) -> Result<(), Failure>;                        // moves the stop, runs nothing
-    pub fn analyze_here(&mut self, analysis: RequestAnalysis, sink: &mut dyn RunSink) -> Result<Table, Failure>;
+    pub fn analyze_here(&mut self, analysis: RequestAnalysis, print: &[String], sink: &mut dyn RunSink) -> Result<Table, Failure>; // empty print: the run's entries the analysis can give
     pub fn table(&self) -> &Table;                                                          // the rows so far
 }
 // removed: set_at, set_text, drive_pattern, source_at; circuit and ir become pub(crate)
