@@ -540,6 +540,28 @@ impl Assembly {
         state.valid.then(|| state.f64(w))
     }
 
+    /// The flow of term `term` of instance `instance` at the last accepted solution, an equilibrium when
+    /// `equilibrium`: what the term adds to its equation there. A `FLOW` term gives its value, linearized through its
+    /// limits as the solve reads it; a `DDT` term the companion current of its last stage, and 0 at an equilibrium
+    /// ([`term_value`](Self::term_value) gives its argument, the charge). `None` for an unknown name, a term not yet
+    /// evaluated, and a term of any other operator: those form a state on a pin of their own, never the flow of a
+    /// branch.
+    pub fn accepted_flow(&self, instance: &str, term: &str, equilibrium: bool) -> Option<f64> {
+        let (index, at) = self.term_index(instance, term).ok()?;
+        let (plan, state) = (&self.plan.instances[index], &self.state[index]);
+        let term = &plan.terms[at];
+        let (writer, _) = term.value?;
+        if !state.functions[writer].valid {
+            return None;
+        }
+        match term.operator {
+            TermOperator::Direct => Some(Limits::new(plan).linear(term, state).value),
+            TermOperator::TimeDerivative if equilibrium => Some(0.0),
+            TermOperator::TimeDerivative => Some(state.ddt[at].current_back(1)),
+            TermOperator::Delay | TermOperator::LastAccepted | TermOperator::Convolution => None,
+        }
+    }
+
     /// The `(t, x)` samples a `CONVOLUTION` term of instance `path` keeps after compaction, oldest
     /// first; `None` for an unknown instance or a term that is no convolution.
     pub fn convolution_history(&self, path: &str, name: &str) -> Option<&[(f64, f64)]> {
