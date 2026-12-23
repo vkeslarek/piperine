@@ -229,7 +229,7 @@ impl AnalogLowering<'_, '_, '_> {
             [plus] => (plus, Terminal::Ground),
             [plus, minus] => (plus, minus),
             _ => {
-                self.refuse(scope.values.file, node.span, AnalogForm::ProbeOfMoreThanTwoNodes);
+                self.broken_invariant(scope.values.file, node.span, "a probe of more than two nodes reached lowering");
                 return None;
             }
         };

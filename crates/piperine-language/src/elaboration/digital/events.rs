@@ -30,7 +30,6 @@ use super::event_values::EventPart;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyWalk};
 use crate::types::{Builtin, Callee};
 
@@ -248,7 +247,7 @@ impl DigitalLowering<'_, '_, '_> {
             // a choice of an event guards the event of each arm by what selects the arm (§13 rule 8, `functions/events.rs`)
             BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } => self.functions().chosen_event_disjuncts(scope, expr),
             _ => {
-                self.refuse(scope.values.file, node.span, AnalogForm::FormOfEvent);
+                self.broken_invariant(scope.values.file, node.span, "a form that gives no event reached lowering as one");
                 None
             }
         }
@@ -274,7 +273,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             _ if self.functions().is_event_method(expr) || self.functions().gives_event_parts(scope, expr) => self.functions().event_method_disjuncts(scope, expr),
             _ => {
-                self.refuse(scope.values.file, span, AnalogForm::MethodAsEvent);
+                self.broken_invariant(scope.values.file, span, "this method as an event reached lowering");
                 None
             }
         }
@@ -331,7 +330,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.positional_event_disjuncts(scope, &parts, span)
             }
             _ => {
-                self.refuse(scope.values.file, span, AnalogForm::CallAsEvent);
+                self.broken_invariant(scope.values.file, span, "this call as an event reached lowering");
                 None
             }
         }
@@ -504,7 +503,7 @@ impl DigitalLowering<'_, '_, '_> {
         {
             return self.whole_array(scope.values.frame, decl, scope.values.file, node.span).map(|()| index);
         }
-        self.refuse(scope.values.file, node.span, AnalogForm::ReceiverThatIsNotCarrierOfThis);
+        self.broken_invariant(scope.values.file, node.span, "a receiver that is not a carrier of this module reached lowering");
         None
     }
 
@@ -563,7 +562,7 @@ impl DigitalLowering<'_, '_, '_> {
             // An event read is `fired(k)` (`event_reads.rs`, §13 rule 2) before it gets here; an
             // edge that reaches this arm stands where no event read does.
             Builtin::Changed => {
-                self.refuse(scope.values.file, span, AnalogForm::EventThatIsNotEventRead);
+                self.broken_invariant(scope.values.file, span, "an event that is not an event read reached lowering");
                 None
             }
         }

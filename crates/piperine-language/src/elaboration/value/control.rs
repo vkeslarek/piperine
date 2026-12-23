@@ -11,7 +11,6 @@ use crate::elaboration::analog::expansion::Environment;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PatternId, BodyPatternKind, PomResolution};
 use crate::types::Callee;
 
@@ -26,14 +25,14 @@ impl ValueLowering<'_, '_, '_> {
     /// read, so the IR local starts as the zero of its type and is assignable. `false` after a diagnostic.
     pub(super) fn lower_deferred_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: PatternId, file: FileId, span: crate::msl::Span) -> bool {
         let BodyPatternKind::Identifier { binding, sub: None, .. } = self.state.design.pattern_node(pat).kind.clone() else {
-            self.refuse(file, span, ValueForm::DeferredLetWhosePatternIsNotName);
+            self.broken_invariant(file, span, "a deferred `let` whose pattern is not a name reached lowering");
             return false;
         };
         let Some(local) = self.bind_local(scope, binding) else { return false };
         let ty = scope.values.locals[local as usize].value_type.clone();
         let origin = self.state.locator.origin(file, span);
         let Some(init) = self.zero(&ty, origin) else {
-            self.refuse(file, span, ValueForm::DeferredLetOfTypeWithNoZero);
+            self.broken_invariant(file, span, "a deferred `let` of a type with no zero in the IR reached lowering");
             return false;
         };
         let slot = &mut scope.values.locals[local as usize];
@@ -49,7 +48,7 @@ impl ValueLowering<'_, '_, '_> {
         let BodyExpressionKind::Assign { op, left: lhs, right: rhs } = node.kind else { return false };
         let Some(place) = self.place_of(scope, lhs) else { return false };
         if self.place_type(scope, &place).is_none() {
-            self.refuse(scope.values.file, node.span, ValueForm::AssignmentToPlaceWhoseTypeHasNo);
+            self.broken_invariant(scope.values.file, node.span, "an assignment to a place whose type has no value in the IR reached lowering");
             return false;
         }
         // `a &= b` on a library type is `a = a & b`: the call of the operator's `impl` function (Appendix H.10 rule 4)
@@ -129,17 +128,17 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn assigned_local(&mut self, scope: &ElaboratorScope, target: BodyExpressionId) -> Option<u32> {
         let node = self.state.design.expression_node(self.peel_parentheses(target)).clone();
         let BodyExpressionKind::Path(path) = &node.kind else {
-            self.refuse(scope.values.file, node.span, ValueForm::AssignmentToFieldOrElement);
+            self.broken_invariant(scope.values.file, node.span, "an assignment to a field or an element reached lowering");
             return None;
         };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else {
-            self.refuse(scope.values.file, node.span, ValueForm::AssignmentToNameThatIsNotLocal);
+            self.broken_invariant(scope.values.file, node.span, "an assignment to a name that is not a local reached lowering");
             return None;
         };
         match scope.values.local_index.get(&decl) {
             Some(index) if scope.values.locals[*index as usize].mutable => Some(*index),
             _ => {
-                self.refuse(scope.values.file, node.span, ValueForm::AssignmentToLocalThatIsNotMutable);
+                self.broken_invariant(scope.values.file, node.span, "an assignment to a local that is not mutable here reached lowering");
                 None
             }
         }
@@ -261,7 +260,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_unrolled_exit(scope, UnrolledExit::Break, origin);
         }
         if scope.values.loops.is_empty() {
-            self.refuse(scope.values.file, span, ValueForm::BreakOutsideLoop);
+            self.broken_invariant(scope.values.file, span, "a `break` outside a loop reached lowering");
             return None;
         }
         let value = match value {

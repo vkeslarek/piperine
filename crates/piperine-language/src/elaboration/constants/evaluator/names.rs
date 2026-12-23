@@ -4,7 +4,6 @@ use super::generated::GeneratedRead;
 use super::{Bindings, ConstEval, ConstFault};
 use crate::elaboration::constants::HeldConstant;
 use piperine_ir::TypeConstant;
-use crate::refusal::forms::{ValueForm};
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 use crate::elaboration::value::compound::EnumLayout;
@@ -51,7 +50,7 @@ impl ConstEval<'_, '_> {
             // A unit struct, and a unit variant of an enum with fields, are held with their parts (`composite.rs`).
             DeclarationKind::Struct(_) | DeclarationKind::Variant(_) if let Some(value) = self.unit_value(decl) => Ok(value),
             // A unit variant is its tag (§2 rule 5).
-            DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
+            DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::internal(expr, "a variant outside its enum reached lowering")),
             DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_name(expr, decl, bindings),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.port_or_signal_name(expr, decl, bindings),
             _ => Err(ConstFault::mistyped(expr, "this name in a const expression")),

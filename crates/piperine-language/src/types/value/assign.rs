@@ -77,6 +77,11 @@ impl Places {
 }
 
 impl ExpressionTyping<'_, '_> {
+    /// Whether the local `local` was bound to a node or an array of nodes: it names that hardware and holds no value (§1.4.7).
+    fn names_a_node(&self, local: DeclarationId) -> bool {
+        self.state.result.locals.get(&local).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Node(_) | CheckedType::AnyNode))
+    }
+
     /// `place = value` or `place op= value`: the type `()` (§1.5.12). The value is typed before
     /// the place is marked assigned, so `x = x + 1` reads an unassigned `x` as the error it is.
     pub(super) fn assignment(&mut self, expr: BodyExpressionId, op: Option<BinaryOperator>, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
@@ -85,7 +90,7 @@ impl ExpressionTyping<'_, '_> {
         // a reference stands for the carrier it was bound to: it is committed through, never assigned (§3.1.5)
         if let Some(root) = &target
             && self.modules().is_binding(root.local)
-            && self.state.result.handles.contains(&root.local)
+            && (self.state.result.handles.contains(&root.local) || self.names_a_node(root.local))
         {
             let span = self.state.design.expression_node(lhs).span;
             self.coded(file, "E0133", span, "a bound reference is not assigned: a commit writes the carrier it stands for".to_string(), "an assignment to a reference");
@@ -108,6 +113,12 @@ impl ExpressionTyping<'_, '_> {
             (None, None) => {
                 // `let x;` takes the type of its first assignment, where the values assigned to it meet (§1.2.11).
                 if let (Some(found), Some(root)) = (self.infer(rhs), &target) {
+                    if matches!(found.innermost(), CheckedType::Node(_) | CheckedType::AnyNode) {
+                        let span = self.state.design.expression_node(lhs).span;
+                        self.coded(file, "E0133", span, "a `let` of a reference type binds its reference where it is declared".to_string(), "a reference with no initializer");
+                        self.state.values.poisoned.insert(root.local);
+                        return Some(CheckedType::Unit);
+                    }
                     let opened = self.opened(&found);
                     self.state.result.locals.insert(root.local, opened);
                 }

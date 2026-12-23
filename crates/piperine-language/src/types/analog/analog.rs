@@ -2,7 +2,6 @@
 //! `std/core.msl` declares (the core modules `limit`, `noise`, `cross`, .., the functions `ac_stim`, `bound_step` and the
 //! environment functions of §14.4).
 
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyTypeId, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
@@ -18,7 +17,7 @@ impl AnalogTyping<'_, '_> {
     /// (`E0417`).
     pub(in crate::types) fn contribution(&mut self, file: crate::pom::FileId, span: crate::msl::Span, lhs: BodyExpressionId, rhs: BodyExpressionId) {
         if self.state.values.context() != TypeCheckContext::Analog {
-            self.refuse(file, span, AnalogForm::ContributionOutsideAnalogBlock);
+            self.broken_invariant(file, span, "a contribution outside an `analog` block passed the placement check");
             return;
         }
         let target = self.state.design.expression_node(lhs).clone();
@@ -178,16 +177,11 @@ impl AnalogTyping<'_, '_> {
     fn probe_access(&mut self, callee: BodyExpressionId, span: crate::msl::Span, file: crate::pom::FileId) -> Option<ProbeRole> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-        let form = match res {
-            PomResolution::Declaration(_) => match self.state.design.probe_role(res) {
-                Some(role) => return Some(role),
-                None => AnalogForm::ProbeThroughThisName,
-            },
-            PomResolution::PreludeFamily { .. } | PomResolution::Ground => AnalogForm::ProbeThroughThisName,
-            PomResolution::Deferred(_) | PomResolution::Unresolved => AnalogForm::ProbeThroughUnresolvedName,
-        };
-        self.refuse(file, span, form);
-        None
+        let role = self.state.design.probe_role(res);
+        if role.is_none() {
+            self.broken_invariant(file, span, "a probe through a name that is no probe function reached the checker");
+        }
+        role
     }
 
     /// Whether the placement `expr` of the core module `module` stands where none goes, once recorded for the judge (`E0350`,
@@ -248,7 +242,7 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// `analysis(kind)` (§14.4): a `bool`. `Analysis::Dc`, `Analysis::Transient`, `Analysis::Ac` and `Analysis::Noise`
-    /// tell which analysis runs (`is_static()` tells an equilibrium solve). Any other argument is `P0001` naming `analysis`.
+    /// tell which analysis runs (`is_static()` tells an equilibrium solve). Any other argument is `E0180`.
     pub(in crate::types) fn analysis_call(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         self.state.result.callees.insert(expr, Callee::Core(LanguageItem::AnalysisFunction));
         let file = self.file_of_expression(expr);
@@ -270,7 +264,8 @@ impl AnalogTyping<'_, '_> {
             _ => false,
         };
         if !kind {
-            self.refuse(file, span, AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant);
+            let at = self.state.design.expression_node(arg.value).span;
+            self.mismatch_text(file, at, "a variant of `Analysis`, written by its name (§14.4)", "another expression");
             return None;
         }
         Some(CheckedType::Bool)

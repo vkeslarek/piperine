@@ -16,7 +16,6 @@ use super::events::Disjunct;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
-use crate::refusal::forms::AnalogForm;
 use crate::types::Builtin;
 
 impl DigitalLowering<'_, '_, '_> {
@@ -44,7 +43,8 @@ impl DigitalLowering<'_, '_, '_> {
         // an `analog` block reads no event: one written there is a placement, held by a name or alone (§13 rules 8 and 10)
         if scope.analog.in_analog_block {
             let span = self.state.design.expression_node(expr).span;
-            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            let message = "an `Event` read in an `analog` block: a block reads no event, and a `cross` or an `at` in it is a placement, held by a name or alone (§13 rules 8 and 10)".to_string();
+            self.report(scope.values.file, Diagnostic::new("E0441", message, span, "read where no reaction waits"));
             return None;
         }
         if scope.digital.in_reaction && !self.judge_reaction_placement(expr) {

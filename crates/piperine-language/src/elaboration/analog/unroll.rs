@@ -233,9 +233,11 @@ impl AnalogLowering<'_, '_, '_> {
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
         for (ordinal, value) in (0u64..).zip(first..end) {
             scope.values.loop_ordinals.push(ordinal);
-            for variable in variables {
-                scope.values.unrolled.bind(*variable, TypeConstant::Integer(value));
-            }
+            let Some(mut opening) = self.bind_iteration(scope, variables, value) else {
+                scope.values.loop_ordinals.pop();
+                ok = false;
+                break;
+            };
             let frame = &mut self.state.structure.frames[scope.values.frame];
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
@@ -250,6 +252,10 @@ impl AnalogLowering<'_, '_, '_> {
             if let Some(unrolled) = scope.values.unrolled_loops.last_mut() {
                 out.append(&mut unrolled.flags);
                 unrolled.skipped = None;
+            }
+            if !opening.is_empty() {
+                opening.append(&mut stmts);
+                stmts = opening;
             }
             // the tail of the body is its last statement, guarded as the others are
             if let Some(tail) = tail {
@@ -279,6 +285,24 @@ impl AnalogLowering<'_, '_, '_> {
             scope.values.unrolled.unbind(*variable);
         }
         ok
+    }
+
+    /// Binds each of `variables` to the integer `value` of one iteration: a name the body only reads to the constant, and one it
+    /// assigns (§1.5.12) to a local of the iteration that starts at it, whose `let` is given back. `None` after a diagnostic.
+    fn bind_iteration(&mut self, scope: &mut ElaboratorScope, variables: &[DeclarationId], value: i128) -> Option<Vec<LoweredStmt>> {
+        let mut opening = Vec::new();
+        for variable in variables {
+            if !self.state.types.is_assigned(*variable) {
+                scope.values.unrolled.bind(*variable, TypeConstant::Integer(value));
+                continue;
+            }
+            let local = self.values().bind_local(scope, *variable)?;
+            let held = scope.values.locals[local as usize].value_type.clone();
+            let origin = self.state.locator.origin(scope.values.file, self.state.design.declaration_data(*variable).span);
+            let first = self.values().constant_expression(TypeConstant::Integer(value), held, origin);
+            self.values().bind_let(&mut opening, local, first);
+        }
+        Some(opening)
     }
 
     // ---- folds over the bindings of an unrolling ---------------------------------------------

@@ -237,7 +237,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// `tree` with each `str` in it the index of its text in the design's table, as a `str` param holds one: equal texts are one
     /// constant.
-    fn with_interned_texts(&mut self, tree: &ConstTree) -> ConstTree {
+    pub(super) fn with_interned_texts(&mut self, tree: &ConstTree) -> ConstTree {
         match tree {
             ConstTree::Scalar(value) => ConstTree::Scalar(*value),
             ConstTree::Composite { kind: CompositeKind::Text(held), .. } => {
@@ -251,7 +251,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The value `expr` gives a param of a type that holds a template or a `str` in a part, as its constant. The value of a bare
     /// `T` given to a param of `Option<T>` is `Some` of it (§3.2.3).
     fn fold_held_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let mut tree = self.state.constants.elaboration_tree(expr, bindings)?;
+        let mut tree = self.state.constants.tree(expr, bindings)?;
         if self.state.types.implicit_some(expr) {
             tree = ConstTree::Composite { kind: CompositeKind::Option, parts: vec![tree] };
         }

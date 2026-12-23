@@ -44,6 +44,6 @@ impl<'e, 'd, 't> Presence<'e, 'd, 't> {
     /// The params that decide whether `expression` is given, every param unknown and each value input of `inputs` as given.
     pub fn deciding(&mut self, expression: BodyExpressionId, inputs: &InputTags) -> Deciding {
         let probed = self.engine.probe_tag(expression, &Bindings::new(), inputs);
-        Deciding { params: probed.deciding, refused: matches!(probed.tag, Err(ConstFault::Refused { .. })) }
+        Deciding { params: probed.deciding, refused: matches!(probed.tag, Err(ConstFault::Internal { .. })) }
     }
 }

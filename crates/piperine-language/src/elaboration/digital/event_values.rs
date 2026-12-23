@@ -17,9 +17,8 @@ use super::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::operand_exits::HeldOperand;
-use crate::msl::Span;
+use crate::msl::{Diagnostic, Span};
 use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, PathId, PatternId, PomResolution};
-use crate::refusal::forms::AnalogForm;
 use crate::types::{Builtin, CheckedType, Nominal};
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, ValueType};
 
@@ -185,19 +184,26 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
+    /// `E0188` at `span` for an element of an array of events at an index only the run knows: an event head is of stage `const`
+    /// (row 4 of Appendix B.2.1).
+    fn refuse_run_time_element(&mut self, scope: &ElaboratorScope, span: Span) {
+        let message = "the index of an array of events is not known at elaboration: which event a guard waits for is structure, of stage `const` (Appendix B.2.1, row 4)".to_string();
+        self.report(scope.values.file, Diagnostic::new("E0188", message, span, "not a const expression"));
+    }
+
     /// The disjuncts of the name `path` standing as an event, or as the aggregate a part of which is one: those of what it was
     /// bound to, in the environment of that point, or of the value its module-body `let` holds. `None` after a diagnostic.
     pub(super) fn named_event_disjuncts(&mut self, scope: &mut ElaboratorScope, path: PathId, span: Span) -> Option<Vec<Disjunct>> {
         let resolved = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution);
         let Some(PomResolution::Declaration(declaration)) = resolved else {
-            self.refuse(scope.values.file, span, AnalogForm::NameAsEvent);
+            self.broken_invariant(scope.values.file, span, "this name as an event reached lowering");
             return None;
         };
         if let Some(binding) = scope.digital.event_sources.get(&declaration).cloned() {
             return self.bound_event_disjuncts(scope, &binding);
         }
         let Some(value) = self.body_let_value(declaration) else {
-            self.refuse(scope.values.file, span, AnalogForm::NameAsEvent);
+            self.broken_invariant(scope.values.file, span, "this name as an event reached lowering");
             return None;
         };
         self.disjuncts(scope, value)
@@ -250,14 +256,14 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let Some(path) = path.into_iter().rev().collect::<Option<Vec<EventPart>>>() else {
             let span = self.state.design.expression_node(target).span;
-            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            self.refuse_run_time_element(scope, span);
             return Some(None);
         };
         let held = match op {
             None => EventSourceBinding::here(scope, value),
             Some(_) if self.typed(target).is_some_and(|part| self.holds_event(&part)) => {
                 let span = self.state.design.expression_node(target).span;
-                self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+                self.broken_invariant(scope.values.file, span, "an operator over a part that holds an event reached lowering");
                 return Some(None);
             }
             // the part as it was here, under the operator: the environment kept is the one before this assignment
@@ -384,7 +390,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The disjuncts of the element `index` of the array `whole`, at an index that folds. `None` after a diagnostic.
     pub(super) fn element_event_disjuncts(&mut self, scope: &mut ElaboratorScope, whole: BodyExpressionId, index: BodyExpressionId, span: Span) -> Option<Vec<Disjunct>> {
         let Some(position) = self.event_element(scope, index) else {
-            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            self.refuse_run_time_element(scope, span);
             return None;
         };
         self.part_event_disjuncts(scope, whole, EventPart::Element(position))
@@ -400,7 +406,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// made here when the aggregate writes no such part.
     pub(super) fn written_part_disjuncts(&mut self, scope: &mut ElaboratorScope, written: Option<BodyExpressionId>, span: Span) -> Option<Vec<Disjunct>> {
         let (Some(written), Some(part)) = (written, scope.digital.event_parts.pop()) else {
-            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            self.broken_invariant(scope.values.file, span, "an aggregate of events that writes no such part reached lowering");
             return None;
         };
         let found = self.disjuncts(scope, written);

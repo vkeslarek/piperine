@@ -13,7 +13,6 @@ use crate::elaboration::digital::DigitalLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::ValueForm;
 use crate::types::CheckedType;
 use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 
@@ -236,7 +235,7 @@ impl ValueLowering<'_, '_, '_> {
         let index = scope.values.local_index[&decl];
         let callee_ty = scope.values.locals[index as usize].value_type.clone();
         let ValueType::Fn(_, ret) = &callee_ty else {
-            self.refuse(scope.values.file, span, ValueForm::CallOfValueThatIsNotFunction);
+            self.broken_invariant(scope.values.file, span, "a call of a value that is not a function reached lowering");
             return None;
         };
         let ret = (**ret).clone();
@@ -399,7 +398,7 @@ impl ValueLowering<'_, '_, '_> {
         let function = self.lower_expression(scope, callee)?;
         let callee_ty = self.state.values.expression_types[function.index()].clone();
         let ValueType::Fn(_, ret) = &callee_ty else {
-            self.refuse(scope.values.file, span, ValueForm::CalleeWhoseFunctionValueHasNoFunction);
+            self.broken_invariant(scope.values.file, span, "a callee whose function value has no function type once lowered reached lowering");
             return None;
         };
         let ret = (**ret).clone();

@@ -8,7 +8,6 @@ use piperine_ir::{Carrier, CarrierRole, ValueType};
 use super::DigitalLowering;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind};
-use crate::refusal::forms::ValueForm;
 use crate::types::{CheckedType, ResolveImpl};
 
 /// One resolved carrier of the body being lowered.
@@ -118,7 +117,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
-        self.refuse(file, span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
+        self.broken_invariant(file, span, "a resolved carrier whose drive type has no value in the IR reached lowering");
         None
     }
 

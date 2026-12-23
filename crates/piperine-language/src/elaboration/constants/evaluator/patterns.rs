@@ -12,6 +12,8 @@ impl ConstEval<'_, '_> {
     pub(super) fn matches_composite(&mut self, pat: PatternId, value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Option<Result<bool, ConstFault>> {
         let kind = self.design.pattern_node(pat).kind.clone();
         match &kind {
+            // `()` has one value
+            BodyPatternKind::Tuple(pats) if pats.is_empty() => Some(Ok(true)),
             BodyPatternKind::Tuple(pats) => Some(self.matches_parts(pats, value, at, bindings)),
             BodyPatternKind::Array(pats) => Some(self.matches_array(pats, value, at, bindings)),
             BodyPatternKind::TupleStruct { path, patterns: pats } => {

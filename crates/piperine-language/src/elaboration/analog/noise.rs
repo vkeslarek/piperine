@@ -15,7 +15,6 @@ use super::site_shadow::MarkedSite;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, NoiseSource, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
 
 impl AnalogLowering<'_, '_, '_> {
@@ -58,7 +57,7 @@ impl AnalogLowering<'_, '_, '_> {
         match self.digital().text_of(scope, arg) {
             Some(text) => Some(Some(text)),
             None => {
-                self.refuse(scope.values.file, node.span, AnalogForm::NoiseNameThatIsNotTextLiteral);
+                self.broken_invariant(scope.values.file, node.span, "a `noise` name that is not a text literal reached lowering");
                 None
             }
         }

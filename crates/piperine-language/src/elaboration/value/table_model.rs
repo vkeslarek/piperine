@@ -7,7 +7,6 @@ use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, ValueEx
 
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::AnalogForm;
 use crate::msl::Diagnostic;
 use crate::pom::BodyExpressionId;
 
@@ -97,7 +96,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `Expr::Table` over `x` and the samples. `None` after a diagnostic (`E0703`, `E0704`).
     pub(super) fn lower_table_model(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let [x, table, control] = args else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::TableModelCalledWithOtherThanThree);
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a `table_model` called with other than three arguments reached lowering");
             return None;
         };
         let (control_span, table_span) = (self.state.design.expression_node(*control).span, self.state.design.expression_node(*table).span);
@@ -137,7 +136,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         let samples = Samples::of_tree(&tree);
         if samples.is_none() {
-            self.refuse(scope.values.file, span, AnalogForm::TableModelTableThatIsNotArray);
+            self.broken_invariant(scope.values.file, span, "a `table_model` table that is not an array of `(f64, f64)` pairs known at elaboration reached lowering");
         }
         samples
     }

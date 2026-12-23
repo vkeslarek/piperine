@@ -18,7 +18,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::StructureLowering;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, LanguageItem, PomResolution, ProbeRole};
-use crate::refusal::forms::{AnalogForm, ValueForm};
+use crate::refusal::forms::AnalogForm;
 use crate::types::{Builtin, Callee};
 
 use super::analog_slice::AnalogSlice;
@@ -53,7 +53,7 @@ impl StructureLowering<'_, '_, '_> {
         let held = held.map(|local| self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin));
         if held.is_none() {
             let span = self.state.design.expression_node(site.expression).span;
-            self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
+            self.broken_invariant(scope.values.file, span, "a name with no value here reached lowering");
         }
         held
     }

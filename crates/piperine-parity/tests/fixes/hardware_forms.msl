@@ -25,3 +25,24 @@ digital for TimeBench {
     on at({ let t = 0.0; for k in 0..3 { t += 1n; } t }) { s <- 1.0; }
     on at({ let t = 1n; t = 2n; t }) { t <- 1.0; }
 }
+// A trait implemented for a bundle (§3.1.9): its function reads the fields through the handle
+struct Couple { p: Electrical, n: Electrical }
+trait Gap { fn gap(self) -> f64; }
+impl Gap for Couple { fn gap(self) -> f64 { v(self.p, self.n) } }
+module Hold(c: Couple) { }
+analog for Hold { v(c.p, c.n) +> 3.0; i(c.n, gnd) +> v(c.n); }
+module GapReader(c: Couple, o: Electrical) { }
+analog for GapReader { v(o, gnd) +> 2.0 * c.gap(); }
+module GapBench() { signal pair: Couple; signal a: Electrical; let h = Hold(pair); let g = GapReader(pair, a); }
+// The variable of an unrolled loop is a local of its pass (§1.5.12): 1 and 2 into 1 ohm
+module LoopBench() { signal a: Electrical; }
+analog for LoopBench { for k in 0..2 { k += 1; i(gnd, a) +> k as f64; } i(a, gnd) +> v(a); }
+// A `str` in a part of a constant is the index of its text where the code runs (§1.2.9, §22.9.1 rule 3)
+const CORNERS: [(str, f64); 2] = [("slow", 4.0), ("fast", 9.0)];
+fn corner(name: str) -> f64 { let found = 0.0; for row in CORNERS { if row.0 == name { found = row.1; } } found }
+module TextBench() { signal a: Electrical; }
+analog for TextBench { v(a, gnd) +> corner("fast") + corner("slow") * 10.0; }
+// A closure given to a param reads the `str` it captured
+module Tagged<W: Fn(f64) -> f64>(p: Electrical) { x: W; }
+analog<W> for Tagged<W> { v(p, gnd) +> x(1.0); }
+module CaptureBench() { signal a: Electrical; let tag = "cube"; let s = Tagged { x: |y: f64| if tag == "cube" { y * 8.0 } else { 0.0 } }(a); }

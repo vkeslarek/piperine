@@ -12,7 +12,6 @@ use crate::elaboration::digital::emitting_callables::CapturedNames;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::callables::{CallableBody, CallableValue, ClosureEnvironment, EnvironmentEntry, EnvironmentRead, EnvironmentSource};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, FileId, PatternId, PomResolution};
-use crate::refusal::forms::ValueForm;
 use crate::types::Substitution;
 
 /// How many `let`s that name one another a callee is followed through (`let g = f;`).
@@ -99,7 +98,7 @@ impl ValueLowering<'_, '_, '_> {
         let ValueType::Fn(_, result) = self.type_of(made) else {
             let node = self.state.design.expression_node(site);
             let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-            self.refuse(file, span, ValueForm::CalleeWhoseFunctionValueHasNoFunction);
+            self.broken_invariant(file, span, "a callee whose function value has no function type once lowered reached lowering");
             return None;
         };
         Some(self.emit(Expression::CallValue { callee: made, arguments: lowered }, *result, origin))

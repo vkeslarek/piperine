@@ -20,7 +20,6 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, BodyPatternKind};
 use crate::types::{CalleeMethod, CheckedType};
@@ -303,7 +302,7 @@ impl ValueLowering<'_, '_, '_> {
             IteratorSource::Array(array) => {
                 let value = self.lower_expression(scope, *array)?;
                 let ValueType::Array(element, count) = self.type_of(value) else {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*array).span, ValueForm::ArrayThatIsNotArrayValue);
+                    self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(*array).span, "an array that is not an array value reached lowering");
                     return None;
                 };
                 let local = self.hold(scope, prelude, "array", value);
@@ -313,7 +312,7 @@ impl ValueLowering<'_, '_, '_> {
                 let (low, high) = (self.lower_expression(scope, *lo)?, self.lower_expression(scope, *hi)?);
                 let element = self.type_of(low);
                 if !element.is_integer() {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*lo).span, ValueForm::RangeOfAnythingButIntegers);
+                    self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(*lo).span, "a range of anything but integers reached lowering");
                     return None;
                 }
                 let most = self.known_count(low, high, *inclusive);
@@ -539,7 +538,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.call_function_value(scope, closure, values, origin);
         };
         if params.len() != values.len() {
-            self.refuse(scope.values.file, node.span, ValueForm::ClosureWithAnotherNumberOfParametersThan);
+            self.broken_invariant(scope.values.file, node.span, "a closure with another number of parameters than the row gives it reached lowering");
             return None;
         }
         for (param, value) in params.iter().zip(values) {
@@ -565,7 +564,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyPatternKind::Wild => Some(()),
             // one pattern per component; with a `..` the positions are those `test_pattern` gives
-            BodyPatternKind::Tuple(pats) if !pats.iter().any(|pat| self.is_rest(*pat)) => {
+            BodyPatternKind::Tuple(pats) if !pats.is_empty() && !pats.iter().any(|pat| self.is_rest(*pat)) => {
                 let ValueType::Tuple(parts) = self.type_of(value) else {
                     self.internal_error("a tuple pattern over a value that is not a tuple reached lowering");
                     return None;
@@ -677,7 +676,7 @@ impl ValueLowering<'_, '_, '_> {
                     (CalleeMethod::IteratorAny, [f]) => Consumer::Any(*f),
                     (CalleeMethod::IteratorAll, [f]) => Consumer::All(*f),
                     _ => {
-                        self.refuse(scope.values.file, span, ValueForm::IteratorConsumerWithOtherArgumentsThanRow);
+                        self.broken_invariant(scope.values.file, span, "an iterator consumer with other arguments than the row takes reached lowering");
                         return None;
                     }
                 };
@@ -865,7 +864,7 @@ impl ValueLowering<'_, '_, '_> {
         let usize_ty = ValueType::UnsignedInteger(64);
         let array = self.lower_expression(scope, recv)?;
         let ValueType::Array(element, count) = self.type_of(array) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::ValueThatIsNotArray);
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(recv).span, "a value that is not an array reached lowering");
             return None;
         };
         let at = match (method, count, args) {

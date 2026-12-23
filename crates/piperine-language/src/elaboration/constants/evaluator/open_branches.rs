@@ -26,7 +26,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// Whether `fault`, met at a branch, is a read the probe explores past: of an unbound param, of the run, or of a form the
     /// probe does not follow, while the probe has branches left to explore.
     pub(super) fn opens_branch(&self, fault: &ConstFault) -> bool {
-        let reads_unknown = matches!(fault, ConstFault::UnboundParam { .. } | ConstFault::Dynamic { .. } | ConstFault::Refused { .. });
+        let reads_unknown = matches!(fault, ConstFault::UnboundParam { .. } | ConstFault::Dynamic { .. } | ConstFault::Internal { .. });
         reads_unknown && self.probe.as_ref().is_some_and(|probe| probe.branches_opened < Self::MOST_BRANCHES_OPENED)
     }
 

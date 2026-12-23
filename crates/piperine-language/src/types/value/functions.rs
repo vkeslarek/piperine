@@ -106,11 +106,8 @@ impl ExpressionTyping<'_, '_> {
                     let written = self.lower_type(*ty);
                     self.named_variadic_type(decl, child, written)
                 }
-                FnParamData::Error => {
-                    let d = self.state.design.declaration_data(child);
-                    self.refuse(d.file, d.span, ValueForm::SelfParameter);
-                    None
-                }
+                // a malformed parameter has the parser's diagnostic
+                FnParamData::Error => None,
             };
             ok &= ty.is_some();
             params.push((child, ty));
@@ -180,7 +177,8 @@ impl ExpressionTyping<'_, '_> {
             (None, _) if data.parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_))) => {}
             // an `extern` function is implemented outside the language: its signature is all there is to check
             (None, _) if f.abi.is_some() => {}
-            (None, _) => self.refuse(data.file, data.span, ValueForm::FunctionWithoutBody),
+            // the resolver refused any other function that has none (`E0125`, §3 rule 2)
+            (None, _) => {}
         }
         self.state.values.set_context(TypeCheckContext::Module);
     }

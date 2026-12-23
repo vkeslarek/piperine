@@ -700,6 +700,14 @@ fn a_closure_exit_runs_in_every_position() {
 }
 
 #[test]
+fn table_model_reads_the_table_a_param_of_its_instance_holds() {
+    // §22.2.15 (T303): the line of the default table gives 1 at 0.5 and that of the table one instance is given 2
+    for (node, value) in [("a", 1.0), ("b", 2.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchT", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("table_models.msl", "BenchT", node));
+    }
+}
+
+#[test]
 fn table_model_runs_in_a_param_value_and_a_reaction() {
     // §22.2.15: `table_model` reads the one interpolant in a param value, an analog body and a reaction: a line at 0.5 gives 1, the
     // not-a-knot cubic through the squares gives 6.25 at 2.5 and a constant end gives 1 below the table, so 1 + 10 * 6.25 + 1000 =
@@ -1298,6 +1306,21 @@ fn a_break_after_a_continue_of_the_run_leaves_the_runs_that_reach_it() {
     for (node, value) in [("a1", 1.0), ("a2", 2.0), ("a3", 3.0), ("a4", 0.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_break_after_continue.msl", "Bench", node));
     }
+}
+
+#[test]
+fn an_assigned_loop_variable_and_a_text_in_a_constant_run() {
+    // §1.5.12: the variable of an unrolled loop is a local of its pass, 1 + 2 into 1 ohm; §1.2.9: a constant that holds a `str`
+    // read in a function, 9 + 4 * 10, and a closure that captured one, 8 (T298, T301)
+    for (top, value) in [("LoopBench", 3.0), ("TextBench", 49.0), ("CaptureBench", 8.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
+fn a_trait_implemented_for_a_bundle_is_called_on_a_carrier_of_it() {
+    // §3.1.9 (T300): twice the 3 V the pair is held at
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("GapBench", "v(a)", Coordinate::OperatingPoint), 6.0, FixesReadings::source_op("hardware_forms.msl", "GapBench"));
 }
 
 #[test]

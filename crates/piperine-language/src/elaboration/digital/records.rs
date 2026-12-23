@@ -652,10 +652,13 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn refuse_optional_references(&mut self, function: DeclarationId) -> Option<()> {
         let design = self.state.design;
         for param in &design.declaration_data(function).children {
-            let referred = matches!(design.declaration_data(*param).kind, DeclarationKind::FnParam(_)) && self.typed_local(*param).is_some_and(|ty| matches!(ty.optional_payload(design), Some(CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode)));
-            if referred {
+            if !matches!(design.declaration_data(*param).kind, DeclarationKind::FnParam(_)) {
+                continue;
+            }
+            let taken = self.typed_local(*param);
+            if taken.as_ref().is_some_and(|ty| matches!(ty.optional_payload(design), Some(CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode))) {
                 let declared = design.declaration_data(*param);
-                self.refuse(declared.file, declared.span, ValueForm::TypeThatHasNoValueInIr);
+                self.refuse_type_with_no_value(declared.file, declared.span, taken.as_ref());
                 return None;
             }
         }

@@ -3,7 +3,7 @@
 //! definition (`E0222`, `E0220`), the value type of its target (`E0432`) and an `f64` delay
 //! (`E0433`); a carrier is driven by definitions or by commits of a module, never both (`E0221`).
 
-use crate::refusal::forms::{AnalogForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyExpressionId, FileId, ReactionData};
 
 use crate::types::check::TypeCheckContext;
@@ -37,7 +37,7 @@ impl CarrierTyping<'_, '_> {
     /// `place <- value [after delay];`
     pub(in crate::types) fn commit(&mut self, file: FileId, span: crate::msl::Span, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) {
         if self.state.values.context() != TypeCheckContext::Reaction {
-            self.refuse(file, span, AnalogForm::CommitOutsideReactionBody);
+            self.broken_invariant(file, span, "a commit outside a reaction body passed the placement check");
             return;
         }
         // a commit through a bound reference writes the carriers the reference may stand for (§3.1.6, P2.8), and one to an element

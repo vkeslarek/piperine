@@ -24,7 +24,6 @@ use super::{Bindings, CompositeKind, ConstEval, ConstFault, FaultExit};
 use super::arena_marks::ArenaMark;
 use super::open_branches::OpenArm;
 use super::kept_region::KeptRegion;
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
 /// The arm that an `if let` or a `match` over a value known at elaboration takes.
@@ -297,7 +296,7 @@ impl<'d, 't> ConstEval<'d, 't> {
                 if self.typed_local(name) == Some(CheckedType::Str) {
                     return self.held_text(at, value).ok().map(|(_, text)| (name, ArmValue::Text(text)));
                 }
-                (!self.holds_function(value) && !self.holds_text(value)).then(|| (name, ArmValue::Constant(self.export(value))))
+                (!self.holds_function(value)).then(|| (name, ArmValue::Constant(self.export(value))))
             })
             .collect()
     }
@@ -594,7 +593,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             return Err(ConstFault::mistyped(expr, "an assignment to something that is not a local, a field or an element"));
         };
         let Some(PomResolution::Declaration(local)) = self.design.path_node(*path).segments.last().map(|s| s.resolution) else {
-            return Err(ConstFault::refused(expr, ValueForm::AssignmentToNameThatIsNotLocal));
+            return Err(ConstFault::internal(expr, "an assignment to a name that is not a local reached lowering"));
         };
         let assigned = self.assigned_value(expr, op, target, rhs, bindings)?;
         self.locals.insert(local, assigned);
@@ -930,7 +929,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             if let Some(levels) = self.engine_repr_call(expr, function, &arguments) {
                 return levels;
             }
-            return Err(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody));
+            return Err(ConstFault::internal(expr, "a function without a body reached lowering"));
         };
         self.enter(expr)?;
         let mark = self.arena_mark();
