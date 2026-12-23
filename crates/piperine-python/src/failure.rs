@@ -117,20 +117,25 @@ impl MappedFailure {
                 );
                 ("RequestError", failure.to_string(), Some(diagnostic.code.to_string()), vec![mapped])
             }
-            Failure::NoRun { .. } => ("NoRunError", failure.to_string(), None, Vec::new()),
+            Failure::NoRun { .. } => ("NoRunError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
             Failure::Host { code, message } => ("HostError", message.clone(), Some((*code).to_string()), Vec::new()),
-            Failure::Backend(message) => ("BackendError", message.clone(), None, Vec::new()),
-            Failure::Solver { .. } => ("SolverError", failure.to_string(), None, Vec::new()),
-            Failure::Io { .. } => ("IoError", failure.to_string(), None, Vec::new()),
-            Failure::Cancelled => ("CancelledError", failure.to_string(), None, Vec::new()),
+            Failure::Backend(message) => ("BackendError", message.clone(), MappedFailure::code_of(failure), Vec::new()),
+            Failure::Solver { .. } => ("SolverError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
+            Failure::Io { .. } => ("IoError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
+            Failure::Cancelled => ("CancelledError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
             // the cause is what a caller acts on: its code and its diagnostics, under the message that names the values
             Failure::Structure { cause, .. } => {
                 let mapped = MappedFailure::of(cause);
                 ("StructureError", failure.to_string(), mapped.code, mapped.diagnostics)
             }
-            Failure::Infeasible { .. } => ("InfeasibleError", failure.to_string(), None, Vec::new()),
+            Failure::Infeasible { .. } => ("InfeasibleError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
         };
         MappedFailure { class_name: exception.to_string(), stage, message, code, diagnostics, report }
+    }
+
+    /// The code the Rust failure gives, as text.
+    fn code_of(failure: &Failure) -> Option<String> {
+        failure.code().map(|code| code.as_str().to_string())
     }
 
     /// A host state refusal, such as a closed session or a verdict before a completed run: the

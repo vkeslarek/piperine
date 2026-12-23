@@ -1,7 +1,8 @@
 """Cancelling a run: the token another thread sets.
 
-A run given a token as ``cancel=`` ends between two solves once the token is cancelled, and raises
-:class:`piperine.CancelledError`.
+A run given a token as ``cancel=`` ends between two solves once the token is cancelled: ``run`` raises
+:class:`piperine.CancelledError`, and ``run_until`` returns a ``Stop`` whose reason is ``"cancelled"``. ``reset`` lets a
+suspended transient go on.
 """
 
 from __future__ import annotations
@@ -16,8 +17,12 @@ class CancelToken:
         self._native = _piperine._CancelToken()
 
     def cancel(self) -> None:
-        """Ask every run that holds this token to stop; a cancelled token stays so."""
+        """Ask every run that holds this token to stop; a cancelled token stays so until ``reset``."""
         self._native.cancel()
+
+    def reset(self) -> None:
+        """Take the request back, so that a run it suspended can go on."""
+        self._native.reset()
 
     @property
     def cancelled(self) -> bool:

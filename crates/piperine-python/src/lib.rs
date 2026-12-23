@@ -9,8 +9,10 @@
 //! - `design`: a design built once that opens sessions, and the token that cancels a run.
 //! - `session`: opening a selected run over the host's settings.
 //! - `batch`: a sweep, a Monte Carlo run and an optimization over one compiled design, and their reports.
+//! - `control`: the arguments and answers of a run in pieces.
+//! - `sink`: what a run shows a Python sink, between the worker and the calling thread.
 //! - `signal_wait`: the wait of the calling thread on a running analysis, which `KeyboardInterrupt` cancels.
-//! - `record`: the collector and the Python mirror of one delivered record.
+//! - `record`: the Python mirror of one delivered record.
 //! - `table`: the typed result table as columns of cells.
 //! - `value`: one typed cell or record field as its Python value.
 //! - `verdict`: the Rust verdict of a completed run.
@@ -43,6 +45,14 @@ mod design;
 #[cfg(feature = "python")]
 mod session;
 
+/// The arguments and answers of a run in pieces.
+#[cfg(feature = "python")]
+mod control;
+
+/// The sink of a run, relayed to the calling thread.
+#[cfg(feature = "python")]
+mod sink;
+
 /// The wait that reads signals while an analysis runs.
 #[cfg(feature = "python")]
 mod signal_wait;
@@ -51,7 +61,7 @@ mod signal_wait;
 #[cfg(feature = "python")]
 mod batch;
 
-/// The record collector and the native record mirror.
+/// The native record mirror.
 #[cfg(feature = "python")]
 mod record;
 

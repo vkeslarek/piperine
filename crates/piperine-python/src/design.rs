@@ -103,6 +103,11 @@ impl NativeCancelToken {
         self.token.cancel();
     }
 
+    /// Takes the request back, so that a run it suspended can go on.
+    fn reset(&self) {
+        self.token.reset();
+    }
+
     /// Whether the token was cancelled.
     #[getter]
     fn cancelled(&self) -> bool {
