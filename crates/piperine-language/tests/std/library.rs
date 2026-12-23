@@ -1224,6 +1224,28 @@ fn hist01_ac1_declare_ddt_delay_last_accepted_convolve_functions_over_carrier() 
 }
 
 #[test]
+fn hist01_ac6_declare_cross_limit_functions_and_above_absdelta_last_crossing_modules() {
+    // HIST-01 AC 6 (§13 rule 22, §14.7, §22.2.5 to §22.2.7): `cross` and `limit` are intrinsic functions over a carrier, `b` the second
+    // node of the branch; the three operators built on them are modules whose first parameter is one carrier
+    let design = StdDesign::embedded();
+    let cross = CarrierFunction::pairs(&[("a", "N"), ("b", "Option<N>"), ("ttol", "Option<f64>"), ("etol", "Option<f64>")]);
+    assert_eq!(CarrierFunction::declared(&design, "cross"), ("Event".to_string(), Some(Stage::Continuous), cross));
+    let limit = CarrierFunction::pairs(&[("a", "N"), ("f", "F"), ("seed", "Option<f64>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "limit"), ("f64".to_string(), Some(Stage::Continuous), limit));
+    for item in [LanguageItem::Cross, LanguageItem::Limit] {
+        assert!(item.is_core_function() && !item.is_core_module() && item.reads_a_carrier() && !item.reads_a_carrier_history(), "{item:?}");
+    }
+    let core: Vec<LanguageItem> = LanguageItem::all().filter(|item| item.is_core_module()).collect();
+    assert_eq!(core, [LanguageItem::At, LanguageItem::Noise], "the two core modules left");
+    for (operator, result) in [("above", "Event"), ("absdelta", "Event"), ("last_crossing", "f64")] {
+        let module = design.std_crate().find(&format!("analog::{operator}")).and_then(|found| found.as_module()).unwrap_or_else(|| panic!("std declares the module {operator}"));
+        let first = module.ports().into_iter().next().unwrap_or_else(|| panic!("{operator} has a first port"));
+        assert_eq!((first.name(), first.value_type().text()), (Some("a"), "N"), "{operator}");
+        assert_eq!(module.result_type().map(|ty| ty.text()), Some(result), "{operator}");
+    }
+}
+
+#[test]
 fn sm18_ac1_declare_std_core_function_last_accepted_over_carrier() {
     // SM-18 AC 1 (§14.15): `#[stage(solve)] fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>`
     let design = StdDesign::embedded();

@@ -122,3 +122,10 @@ explicit, so the body holds the four nodes of its ports (`the_six_signals_of_the
 law that calls `ddt` of its control net follows ngspice-47's `ddt(v(a))` on a pulse whose sides are straight: every difference formula is
 exact there, so the reference is 25 mV, 0 and -50 mV and holds the operator, not the formula of either integrator. The closure form needs a
 closure as the value of a param (T476 to T478, T481); the module form (`behavioral_rate_module.msl`) needs nothing of theirs.
+
+**T501, sub-phase 7d closed.** Each row of `compat_ledger.tsv` marked `7d` names a test, but the row of an edge of a discrete carrier, which
+holds what does not change. No refusal row names `E0350` for one of the nine; the only row whose words moved is `SiteFunctionUsedAsValue`
+(`L113`), which now names a function over a carrier too. The number of `Unswept` rows stays 338: no form came or went. Of the nine,
+`LanguageItem::PATHS` holds the six that are core items (`ddt`, `delay`, `convolve`, `last_accepted`, `cross`, `limit`) as functions;
+`above`, `absdelta` and `last_crossing` are modules of `std::analog` written in MSL, which no language item names. `at` and `noise` are the
+core modules left (`library::hist01_ac6_declare_cross_limit_functions_and_above_absdelta_last_crossing_modules`).
