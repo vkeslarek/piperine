@@ -80,6 +80,8 @@ pub struct DcAnalysisResult {
     values: HashMap<Arc<AnalogVariable>, f64>,
     /// Convergence and performance diagnostics for the operating point.
     pub stats: SolverStats,
+    /// Whether a reaction's `finish` ended the analysis at this point.
+    finished: bool,
 }
 
 impl DcAnalysisResult {
@@ -90,6 +92,7 @@ impl DcAnalysisResult {
         Self {
             values,
             stats: SolverStats::default(),
+            finished: false,
         }
     }
 
@@ -97,6 +100,18 @@ impl DcAnalysisResult {
     pub fn set_stats(&mut self, stats: SolverStats) {
         self.stats = stats;
     }
+
+    /// This point as the one a reaction's `finish` ended the analysis at, when `finished`.
+    pub(crate) fn ended_by_finish(mut self, finished: bool) -> Self {
+        self.finished = finished;
+        self
+    }
+
+    /// Whether a reaction's `finish` ended the analysis at this point: no sweep is performed from it (§19 rule 5).
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
     /// The solved value of an analog variable, if present.
     pub fn get(&self, variable: impl Into<Arc<AnalogVariable>>) -> Option<f64> {
         self.values.get(&variable.into()).cloned()

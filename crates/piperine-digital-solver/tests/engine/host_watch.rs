@@ -199,6 +199,21 @@ fn a_suspended_instant_resumed_gives_the_same_commits() {
 }
 
 #[test]
+fn a_suspended_instant_says_the_microstep_it_stopped_after() {
+    // the clock rises at microstep 0 and the count follows at 1: at each stop the engine names the microstep that ran last, and
+    // the instant resumed with nothing to do keeps it
+    let mut e = WatchedEngine::started(EngineBinding::engine(vec![("count", Counter::handle(), vec![("clk", "clk"), ("n", "n")])]));
+    e.watch(&[("clk", WatchCondition::Change), ("n", WatchCondition::Change)], None);
+    e.commit("clk", &HIGH, 5);
+    for microstep in [0, 1] {
+        let stop = e.part(5, EngineMode::default()).expect("a watch fires");
+        assert_eq!((stop.microstep, e.0.last_microstep()), (microstep, microstep));
+    }
+    assert_eq!(e.part(5, EngineMode::default()), None);
+    assert_eq!(e.0.last_microstep(), 1);
+}
+
+#[test]
 fn a_stop_tick_suspends_after_microstep_0_once() {
     let mut e = WatchedEngine::started(EngineBinding::engine(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
     e.watch(&[], Some(20));

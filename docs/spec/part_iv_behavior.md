@@ -739,7 +739,6 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180`, naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`) (§13 rule 1); the check stays until it is removed (phase 4g) | elaboration |
 | `E0441` | an `Event` read as a `bool` outside a guard or a reaction body (`cross(a)` included); an `Event` committed where the type is not `bool`, or carried (§13 rule 8) | elaboration |
 | `E0442` | the argument of `at` is later than `discrete`, written there or reached through a function, a `let` or an operand (§13 rule 11) | elaboration |
 | `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param`: a carrier, a probe or an `analysis`-stage read (§13 rule 21) | elaboration |

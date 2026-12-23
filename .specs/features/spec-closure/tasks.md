@@ -15445,7 +15445,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Done when**:
 
 - [x] `every_cited_abi_section_exists` passes (`guards-documentation`)
-- [x] `is_static::the_abi_reads_is_static` passes (`guards-documentation`)
+- [x] `text02_ac1_feature_merges_docs_abi_state_cd_112` passes (`guards-documentation`): `docs/abi/` writes `is_static()`
 
 **Tests**: the ABI document's guards
 **Gate**: Build; Run guards-documentation

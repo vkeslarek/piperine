@@ -40,7 +40,10 @@ periodic steady state.
 and runs the digital functions once. The analog solver solves the equilibrium; while it does, every
 continuous pin that has a hold is tied to its hold potential. Crossings that fired are committed
 to their events; the digital solver runs the instant; changed discrete pins that analog functions
-read are delivered, and the round repeats, at most 20 times.
+read are delivered, and the round repeats, at most 20 times. The rounds are one instant: each goes on
+at the microstep after the last one run, and the settle phase that follows them runs at the last. What
+the settle phase changes is delivered only when a time point or a sweep point follows, so an analysis
+that linearizes the operating point reads the state its last round was solved with.
 
 **A transient step.** The owner takes a checkpoint of both sub-solvers and of the observation buffer.
 The analog solver proposes the end of the step (step control, step bounds, the stop time, the next due

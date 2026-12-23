@@ -6,20 +6,12 @@ ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
 spec-closure	C136	run lang-elab-structure names no test value_params::elab09_ac2_value_bound_such_param_has_content_stage
 spec-closure	C143	run lang-elab-values names no test evaluation::eval01_ac1_evaluate_value_language_expressions_statements_patterns_calls
-spec-closure	C307	run lang-spec names no test codes::code01_ac1_not_raise_e0122_e0131_e0132_e0134_e0361
-spec-closure	C308	run lang-spec names no test new_codes::code01_ac2_raise_new_code_source_test_e0106_e0164
-spec-closure	C309	run lang-spec names no test codes::code01_ac3_raise_source_code_spec_lists_except_e0123
-spec-closure	C310	run lang-spec names no test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162
-spec-closure	C311	run lang-spec names no test exceptions::exc01_ac1_spec_state_thirteen_exceptions_design_exception_section
-spec-closure	C312	run lang-spec names no test exceptions::exc01_ac2_spec_state_no_rule_own_option_event
 spec-closure	C317	run lang-elab-values names no test value_forms::ref04_ac1_row_value_family_names_form_spec_makes
 spec-closure	C318	run lang-refusals names no test ref04_ac2_keep_exactly_four_rows_family_externfunction_externmodule
 spec-closure	C319	run lang-elab-analog names no test analog_forms::ref05_ac1_row_analog_family_names_form_spec_makes
-spec-closure	C323	run lang-msl names no test errors::ref09_ac1_item_stands_where_grammar_does_not_place
 spec-closure	C324	run lang-refusals names no test ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner
 spec-closure	C325	run lang-refusals names no test ref10_ac2_pin_guard_count_owner_rows_stay_four
 spec-closure	C326	run lang-refusals names no test ref10_ac3_phase_empties_row_table_same_commits_delete
-spec-closure	C346	run solver-transient names no test crossing_rules::core05_ac1_cross_e_has_no_etol_default_abstol
 spec-closure	C358	run book names no test inventory_guard::text03_ac1_feature_merges_book_state_cd_121_cd
 spec-closure	C368	run lang-spec names no test text_decisions::proof03_ac4_feature_merges_appendix_c_2_3_g
 spec-closure	C369	run guards-suite names no test repository_records::proof04_ac1_feature_merges_gaps_md_list_no_row

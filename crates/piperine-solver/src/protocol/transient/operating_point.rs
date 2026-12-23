@@ -2,6 +2,10 @@
 //! side, settle its definitions, solve the equilibrium, run the instant; while the instant changed a
 //! value the analog side reads, deliver it and solve again (a round, bounded:
 //! `E0506` names the nets still changing); then fire `SETTLE` once.
+//!
+//! The rounds and the settle phase are one instant: each goes on at the microstep after the last (§16 O2), and the settle
+//! phase at the last itself (§19 rule 1). What the settle phase changed stays out of the analog side until a time point
+//! follows: a small-signal analysis linearizes the state the last round was solved with (§16.1 rule 4).
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
@@ -22,10 +26,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
 
     /// Solves the operating point at the current time (ABI Annex D).
     /// A reaction that returns `FINISH` there ends the run: the result is
-    /// `Ended::Finish` and a later `transient` does nothing. In a run a host pauses, what it waits for is judged once,
-    /// after the last round, and reported by the first `advance_until` after it: between two rounds a node voltage, and
-    /// a net made from one, is an iterate, not a value.
+    /// `Ended::Finish` and a later `transient` does nothing. The time point completes first (§19 rule 5): its rounds
+    /// go on until nothing `analog` reads changes, and its settle phase runs. In a run a host pauses, what it waits for is
+    /// judged once, after the last round, and reported by the first `advance_until` after it: between two rounds a node
+    /// voltage, and a net made from one, is an iterate, not a value.
     pub fn operating_point(&mut self) -> Result<Ended> {
+        self.deliver_held_settle();
         let at = self.now_tick;
         let analysis = SideAnalysisKind::OperatingPoint;
         let unknowns = self.analog.has_unknowns();
@@ -51,6 +57,10 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
                 self.keep_analog_warnings(analysis);
                 let analog = &mut self.analog;
                 self.delivery.keep_traces(analysis, |out| analog.drain_traces(out));
+                if rounds > 1 {
+                    // §16 O2: a crossing between two rounds fires at the microstep after the one that caused the second
+                    self.discrete.reopen(at, true);
+                }
                 for net in &accepted.fired {
                     self.discrete.fire(*net, at)?;
                 }
@@ -59,7 +69,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             let outcome = self.run_whole_instant(at, bound, quiet)?;
             finish |= outcome.finish;
             self.collect(analysis);
-            if !unknowns || outcome.boundary.is_empty() || finish {
+            if !unknowns || outcome.boundary.is_empty() {
                 break;
             }
             if rounds >= self.options.max_rounds {
@@ -69,18 +79,15 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             }
             self.analog.deliver(&outcome.boundary, Restart::None);
         }
+        // the settle phase follows the instant's last microstep: its records are stamped `(t, last)`
+        self.discrete.reopen(at, false);
         let settled = self.run_whole_instant(at, bound, InstantMode { is_static: true, settle: true })?;
-        if unknowns && !settled.boundary.is_empty() {
-            // A settle commit is read by the solve that arrives next (ABI Annex D).
-            self.analog.deliver(&settled.boundary, Restart::None);
-        }
-        self.deliver_settle_boundary(unknowns, &settled);
-        self.jump = JumpRetake::new(self.settle_delivered);
         if let Some(host) = &mut self.host {
             let discrete = &self.discrete;
             host.settled(at, |place, bytes| discrete.holds(place, bytes));
         }
         finish |= settled.finish;
+        self.held_settle = Some(settled);
         self.collect(analysis);
         self.delivery.flush_all();
         if finish {
@@ -104,6 +111,18 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         Ok(())
     }
 
+    /// Delivers what the settle phase of the last operating point changed and committed: a time point follows it, whose
+    /// solve reads both (§15 S2, S3; §16 O4), and the commits as a jump.
+    pub(super) fn deliver_held_settle(&mut self) {
+        let Some(settled) = self.held_settle.take() else { return };
+        let unknowns = self.analog.has_unknowns();
+        if unknowns && !settled.boundary.is_empty() {
+            self.analog.deliver(&settled.boundary, Restart::None);
+        }
+        self.deliver_settle_boundary(unknowns, &settled);
+        self.jump = JumpRetake::new(self.settle_delivered);
+    }
+
     /// This protocol's operating point is the next point of a sweep whose discrete side already started.
     pub fn continue_sweep(mut self) -> Self {
         self.started = true;
@@ -119,9 +138,10 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// §15 S6: the settle commits of the last point of a sweep (or of an analysis that is not
-    /// followed by another point or a transient) are dropped.
+    /// followed by another point or a transient) are dropped: neither side reads them.
     pub fn end_sweep(&mut self) {
         self.discrete.drop_settle_commits();
+        self.held_settle = None;
         self.settle_delivered = false;
     }
 }

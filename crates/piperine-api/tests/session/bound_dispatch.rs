@@ -1603,6 +1603,24 @@ fn a_function_takes_a_range_or_an_iterator_in_every_position() {
     }
 }
 
+/// A function value a generic `fn` takes as its `Fn` parameter and gives to an iterator adaptor (H.7) runs once per element, in
+/// every position and both orders of the items: of 0 to 4, 3 and 4 are above 2.
+#[test]
+fn a_forwarded_fn_parameter_reaches_an_adaptor_at_run_time() {
+    let items = "fn c<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { (0..n).into_iter().filter(f).count() }\n\
+                 fn held<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { let g = f; [0u8, 1, 2, 3, 4].into_iter().filter(g).count() }\n\
+                 fn passed<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { c(n, f) }\n\
+                 fn anyof<F: Fn(u8) -> bool>(n: u8, f: F) -> bool { (0..n).into_iter().map(|x: u8| x).into_iter().any(f) }";
+    for (expression, wanted) in [
+        ("c(5, |x: u8| x > 2) as f64", 2.0),
+        ("held(5, |x: u8| x > 2) as f64", 2.0),
+        ("passed(5, |x: u8| x > 2) as f64", 2.0),
+        ("if anyof(5, |x: u8| x > 3) { 1.0 } else { 0.0 }", 1.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
 /// A `str` pattern and the name of a unit struct as a pattern (§1.6.3, §1.6.6) match in every position.
 #[test]
 fn a_str_and_a_unit_struct_pattern_match_in_every_position() {

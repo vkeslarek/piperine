@@ -303,9 +303,15 @@ impl EngineDigital {
         }
     }
 
-    /// The last microstep of the last instant entered: 0 for one passed over, and for one a look-ahead ran.
+    /// The last microstep of the last instant entered: 0 for one passed over, and for one a look-ahead ran. In an instant
+    /// suspended for the host it is the one before the microstep it goes on at.
     pub fn last_microstep(&self) -> u32 {
-        self.last_run.filter(|(tick, _)| *tick == self.now).map_or(0, |(_, last)| last)
+        let last = self.last_run.filter(|(tick, _)| *tick == self.now).map(|(_, last)| last);
+        match self.suspended {
+            // reopened for its settle phase, an instant goes on at the last microstep itself
+            Some((tick, next)) if tick == self.now && last != Some(next) => next.saturating_sub(1),
+            _ => last.unwrap_or(0),
+        }
     }
 
     /// The rule that decides which scheduled instants a look-ahead lands on.
@@ -576,6 +582,7 @@ impl EngineDigital {
     /// the microstep after the last one it ran (`next_microstep`, for a crossing the owner fires there,
     /// §15.2 rule 4) or at the last one (for the settle phase, whose records are stamped `(at, last)`,
     /// §19 Resolution). A host commit or `fire` made meanwhile is due at the microstep it resumes at.
+    /// With nothing due at the next microstep the instant runs none: its last one stays the last (§15 step 3.4).
     /// An instant `at` that did not just run to its end is left alone.
     pub fn reopen(&mut self, at: DigitalTick, next_microstep: bool) {
         if let Some((tick, last)) = self.last_run

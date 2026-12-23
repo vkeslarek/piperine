@@ -224,6 +224,24 @@ fn a_fatal_record_ends_the_run() {
 }
 
 #[test]
+fn a_stream_filter_never_hides_a_fatal() {
+    // §22.6.2 rule 3: `fatal` marks the run as failed. The run keeps `trip` alone, and the `fatal` at 2 us is still delivered,
+    // so a verdict fails; a plain `finish` in its place stays filtered, as every other record of `sim`
+    let source = |end: &str| {
+        let modules = format!("module M() {{}}\ndigital for M {{ on at(1u) {{ emit(\"trip\", x: 1u8); emit(\"other\", x: 1u8); }} on at(2u) {{ {end} }} }}\n");
+        RecordSource::design(&modules, "    let m = M();\n")
+    };
+    let failed = RecordRun::kept_records(&source("fatal(\"boom\");"), &["trip"]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(failed.iter().map(|record| record.stream.as_str()).collect::<Vec<_>>(), ["trip", "sim"], "{failed:?}");
+    let verdict = Verdict::judge(&failed);
+    let fatal = verdict.fatal().expect("the fatal record");
+    assert_eq!(fatal.fields.last(), Some(&("msg".to_string(), RecordField::Text("boom".into()))));
+    assert!(!verdict.passed());
+    let ended = RecordRun::kept_records(&source("finish();"), &["trip"]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(ended.iter().map(|record| record.stream.as_str()).collect::<Vec<_>>(), ["trip"], "{ended:?}");
+}
+
+#[test]
 fn records_arrive_in_time_order() {
     // CLI-06 AC 3: timers written at 3 us, 1 us, 2 us arrive at 1, 2, 3 us
     let m = "module M() {}\ndigital for M {\n    on at(3u) { emit(\"s\", k: 3); }\n    on at(1u) { emit(\"s\", k: 1); }\n    on at(2u) { emit(\"s\", k: 2); }\n}\n";

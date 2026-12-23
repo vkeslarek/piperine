@@ -468,7 +468,6 @@ impl StructureLowering<'_, '_, '_> {
         let above: Vec<Multiplier> = multipliers.iter().map(|(multiplier, _)| multiplier.clone()).collect();
         let (_, body) = self.request_body(module, instance.as_ref(), &key_values, &above)?;
         let mut params: Vec<(u32, TypeConstant)> = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
-        self.check_placed_initial_values((module, instance.as_ref()), &params, &name, (file, node.span));
         self.give_multipliers(scope, (index, self.params_of(module).len()), &multipliers, &mut params)?;
         let origin = self.state.locator.origin(file, node.span);
         // The slots of the child's own nodes are added once every body is built (`pad_child_nodes`).

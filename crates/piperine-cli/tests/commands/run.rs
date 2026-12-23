@@ -454,6 +454,21 @@ fn a_fatal_run_prints_its_message_and_exits_1() {
 }
 
 #[test]
+fn a_stream_filter_never_changes_the_exit_status() {
+    // §22.6.2 rule 3: `fatal` marks the run as failed whatever `--stream` shows. The run keeps `trip` alone, and it still
+    // prints the fatal line last on standard error and exits 1; `other` stays hidden
+    let design = "module Top() { signal a: Bit = false; }\ndigital for Top { on at(1u) { emit(\"trip\", x: 1u8); emit(\"other\", x: 1u8); } on at(2u) { fatal(\"boom\"); } }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("trip.msl"), design).expect("trip.msl");
+    let args = ["run", "trip.msl", "--analysis", "transient", "--stop", "5e-6", "--stream", "trip"];
+    let out = PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &args);
+    let (stdout, stderr) = (PiperineProcess::text(&out.stdout), PiperineProcess::text(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{stdout}\n{stderr}");
+    assert_eq!(stderr.lines().last(), Some("fatal at 2.000000e-6: boom"), "{stderr}");
+    assert!(stdout.contains(" trip ") && !stdout.contains(" other "), "{stdout}");
+}
+
+#[test]
 fn a_guarded_record_prints_when_its_guard_holds_and_no_record_carries_a_maybe() {
     // US-05 AC 1, 2 (explicit-unknowns T29): `d` starts false and is never driven, so `if d { emit(..) }` does
     // not run and writes no record; the `emit` outside the guard is a plain record: no line prints `maybe`

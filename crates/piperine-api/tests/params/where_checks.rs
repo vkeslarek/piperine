@@ -204,3 +204,29 @@ fn a_second_set_of_one_stop_is_judged_after_the_first() {
     }
     assert_eq!(host.seen()[..2], Reals::of(&[("low", 5.0), ("high", 10.0)]));
 }
+
+/// A signal whose `where` reads a param of the top: its initial value holds over the default, 200.
+const STARTED: &str = "module Top(in clk: Bit) { max: u8 = 200; signal code: Bit<u8> = 100 where code <= max; }\n\
+digital for Top {\n    on clk.rise() { emit(\"seen\", code: code); }\n}\n";
+
+#[test]
+fn chk01_ac3_host_value_that_an_initial_value_fails_ends_the_run() {
+    // §5.1.11, §23.1 rule 6: the initial value is the first commit of an analysis, judged over the value the host gave
+    let failure = |mut host: WhereHost| match host.session.run(&mut Kept::default()) {
+        Ok(_) => panic!("the initial value 100 is above 50"),
+        Err(failure) => failure.to_string(),
+    };
+    let set_after = {
+        let mut host = WhereHost::open(STARTED);
+        host.session.set("Top.max", HostValue::Real(50.0), At::Start).expect("no `where` of a param reads `max`");
+        host
+    };
+    for text in [failure(WhereHost::given(STARTED, &[("Top.max", 50.0)]).unwrap_or_else(|f| panic!("{f}"))), failure(set_after)] {
+        for part in ["E0231", "code` is false at the initial value", "for the value 100"] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+    }
+    // a value it holds for runs
+    let mut host = WhereHost::given(STARTED, &[("Top.max", 100.0)]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(host.seen(), [("code".to_string(), RecordField::Integer(100))]);
+}

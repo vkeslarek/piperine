@@ -31,6 +31,13 @@ pub(in crate::elaboration) struct FrameParams {
     own: Substitution,
 }
 
+impl FrameParams {
+    /// The generic arguments what is written in the operator is read under.
+    pub(super) fn substitution(&self) -> &Substitution {
+        &self.own
+    }
+}
+
 impl StructureLowering<'_, '_, '_> {
     /// The params of the operators the frame `frame` sits in, outermost first, itself last; empty for the body's own module.
     pub(super) fn operator_params(&self, frame: usize) -> Vec<FrameParams> {
