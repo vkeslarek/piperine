@@ -193,5 +193,16 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
 - T582: a `P0001` for a value the checker gave no value type, or a name of such a type, reads "a type that has no value in the IR".
 - T659, accepted-after: a recursion that emits or takes a `str` runs in a reaction, under a `ddx` and at any depth in `analog`,
   where it was `E0126`; one with no end stops the run at the depth limit (`E0105`), where it was `E0126` (PARA REVISAO). Re-pinned:
-  `bound_dispatch::a_recursion_that_emits_in_analog_is_unrolled_or_e0126`, which keeps the name its task gives. `E0126` stays for a
-  recursion through a handle, a session parameter, a site or a named variadic, and for a closure of a recursion that emits.
+  `bound_dispatch::a_recursion_that_emits_is_a_residual_function` (renamed from `.._in_analog_is_unrolled_or_e0126`). `E0126`
+  stays for a recursion through a handle, a session parameter, a site or a named variadic.
+- T851, refused-after: a call through a trait bound that places a `cross` or an `at` in a reaction body is `E0350`, and a reserved
+  stream written from `analog` through a method or a bound is `E0603`; both were accepted. Accepted-after: such a call in an
+  `analog` block, which was `E0441`; it stays `E0441` in an instance that places none. A recursion that emits through a bound or a
+  method alone delivers its records.
+- T852, accepted-after: `emit` in a closure of a recursion that emits, which was `E0126`. An emitting closure or function chosen at
+  run time, stored or returned in `analog` or in such a recursion is `P0001` (L113). `E0126` (PARA REVISAO): a recursion given a
+  function value that emits, outside an `analog` block.
+- T853, accepted-after: a param that holds a closure read as a value, and a param of the type `fn(f64) -> f64`, which was `P0001`.
+  Re-pinned to `[fn(f64) -> f64; 2]`, still `P0001`: `tests/book/welcome.rs`, `tests/book/compiler.rs`,
+  `elab_values/entry_points.rs`, the Book's status sentence and its inventory row. The `E0803` of a host `set` names "a param of a
+  module or a function type".

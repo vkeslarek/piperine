@@ -1311,7 +1311,7 @@ impl EmittingRecursion {
 }
 
 #[test]
-fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
+fn a_recursion_that_emits_is_a_residual_function() {
     // §3 rule 12 (T659): `emit` is no structure, so a recursion that emits is a residual function whatever decides its depth, a
     // constant, a param or a value of the run. `emit` in `analog` runs at every evaluation (§19 rule 3, §11 rule 20), so it records
     // exactly as often as `note(1.0)` written directly, each record 1, and once in a reaction. Under a `ddx` its value is the one the
