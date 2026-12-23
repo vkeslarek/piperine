@@ -28,7 +28,9 @@ pub module CurrentSource<W: Waveform + Fn() -> f64 = no_waveform>(p: Electrical,
 }
 
 impl<W: Waveform + Fn() -> f64> InstanceMultiplicity for CurrentSource<W> {
-    fn count(self) -> f64 { parallel_count(self.m) }
+    fn count(self) -> f64 {
+        parallel_count(self.m)
+    }
 }
 
 analog<W> for CurrentSource<W> {

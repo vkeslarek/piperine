@@ -165,6 +165,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Nature`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
 | `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
+| `InstanceMultiplicity` | trait | §22.8.1 | §8.5.6 |
 | `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
 | `EnumWithoutFields` | intrinsic trait | §22.8.1 | §1.3.7, §1.4.5 |
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |

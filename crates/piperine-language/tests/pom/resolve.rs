@@ -171,7 +171,7 @@ fn name01_ac2_item_provided_engine_std_declare_extern_intrinsic() {
         assert!(is_intrinsic, "`{}` is `extern \"intrinsic\"`", item.path());
         count += 1;
     }
-    assert_eq!(count, 12 + 15 + 8, "the primitives and bounds, the 15 core functions and the 8 core modules");
+    assert_eq!(count, 12 + 16 + 8, "the primitives and bounds, the 16 core functions, `panic` among them, and the 8 core modules");
     // the methods of the carrier traits are the trait's own, implemented `extern "intrinsic"` by the impls of `std/core.msl`
     for item in [LanguageItem::ChangesChanged, LanguageItem::ChangesPrevious, LanguageItem::SharedOthers, LanguageItem::ConservedInflow] {
         let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`{}` is declared", item.path()));
@@ -385,6 +385,9 @@ impl LibraryCatalogue {
             })
             .collect()
     }
+
+    /// The one trait of H.8 that `std::core` declares: the simulator reads it (§8.5.6).
+    const CORE_TRAIT: &str = "InstanceMultiplicity";
 
     /// The first cell of every row of the table under the heading starting `heading` in Appendix H,
     /// without its backticks and generic arguments (`UInt<N>` gives `UInt`).
@@ -1127,7 +1130,12 @@ const OPERATOR_TRAITS: [&str; 6] = ["BitAnd", "BitOr", "BitXor", "Not", "Shl", "
 
 #[test]
 fn catalogue_traits_and_types_resolve() {
-    let traits = LibraryCatalogue::appendix_methods_names("## H.8");
+    let mut traits = LibraryCatalogue::appendix_methods_names("## H.8");
+    // `InstanceMultiplicity` is a trait of `std::core`, resolved over the whole core
+    traits.retain(|name| name != LibraryCatalogue::CORE_TRAIT);
+    let over_core = PomSource::with_core(&format!("fn t<T: {}>(a: T) {{}}\n", LibraryCatalogue::CORE_TRAIT));
+    let declared = over_core.std_crate().find(&format!("core::{}", LibraryCatalogue::CORE_TRAIT)).expect("the trait is declared in `std::core`").id();
+    assert_eq!(NameResolutions::resolutions(&over_core, LibraryCatalogue::CORE_TRAIT).last().map(|segments| segments.to_vec()), Some(vec![PomResolution::Declaration(declared)]));
     let types = LibraryCatalogue::appendix_methods_names("## H.9");
     assert!(traits.len() >= 7 && types.len() >= 6, "{traits:?} {types:?}");
     // A derive name resolves like a bound: to the trait it names, a library trait of `std/traits.msl` or the model's own (D2).
@@ -1188,6 +1196,9 @@ fn the_library_traits_and_types_match_the_appendix() {
         assert_eq!(design.language_items().item(found.id()), Some(item), "{name}");
     }
     let mut declared: BTreeSet<String> = LibraryCatalogue::appendix_methods_names("## H.8").into_iter().collect();
+    assert!(declared.remove(LibraryCatalogue::CORE_TRAIT), "H.8 has the trait of `std::core`");
+    let core = PomSource::with_core("");
+    assert!(core.std_crate().find(&format!("core::{}", LibraryCatalogue::CORE_TRAIT)).is_some_and(|found| found.as_trait().is_some()), "a trait of `std::core`");
     declared.extend(own(&["Repr", "Resolve"]));
     declared.extend(own(&OPERATOR_TRAITS));
     for name in &declared {

@@ -44,7 +44,9 @@ pub module Capacitor(p: Electrical, n: Electrical) {
 }
 
 impl InstanceMultiplicity for Capacitor {
-    fn count(self) -> f64 { parallel_count(self.m) }
+    fn count(self) -> f64 {
+        parallel_count(self.m)
+    }
 }
 
 analog for Capacitor {
@@ -110,7 +112,9 @@ pub module SemiconductorCapacitor(p: Electrical, n: Electrical) {
 }
 
 impl InstanceMultiplicity for SemiconductorCapacitor {
-    fn count(self) -> f64 { parallel_count(self.m) }
+    fn count(self) -> f64 {
+        parallel_count(self.m)
+    }
 }
 
 analog for SemiconductorCapacitor {

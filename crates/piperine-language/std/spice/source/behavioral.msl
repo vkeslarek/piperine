@@ -125,7 +125,13 @@ analog<V, F> for BehavioralCurrentSource<V, F> {
 /// [`BehavioralVoltageSource`] with branch currents for its law: each pair `(sense_p[k], sense_n[k])` is a branch the
 /// device owns, a short (0 V) whose flow the law reads as `i(sense_p[k], sense_n[k])`.
 /// From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
-pub module SensingBehavioralVoltageSource<const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64>(p: Electrical, n: Electrical, controls: [Electrical; V], sense_p: [Electrical; I], sense_n: [Electrical; I]) {
+pub module SensingBehavioralVoltageSource<const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64>(
+    p: Electrical,
+    n: Electrical,
+    controls: [Electrical; V],
+    sense_p: [Electrical; I],
+    sense_n: [Electrical; I],
+) {
     /// The law: a function, closure or module with a result over the controls, the two ends of each sensed branch and the
     /// environment, called in `analog`.
     value: F;
@@ -166,7 +172,13 @@ analog<V, I, F> for SensingBehavioralVoltageSource<V, I, F> {
 /// [`BehavioralCurrentSource`] with branch currents for its law: each pair `(sense_p[k], sense_n[k])` is a branch the
 /// device owns, a short (0 V) whose flow the law reads as `i(sense_p[k], sense_n[k])`.
 /// From ngspice-47 `src/spicelib/devices/asrc/asrcacld.c, src/spicelib/devices/asrc/asrcload.c, src/spicelib/devices/asrc/asrcpar.c, src/spicelib/devices/asrc/asrctemp.c`; see `std/spice/NOTICE`.
-pub module SensingBehavioralCurrentSource<const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64>(p: Electrical, n: Electrical, controls: [Electrical; V], sense_p: [Electrical; I], sense_n: [Electrical; I]) {
+pub module SensingBehavioralCurrentSource<const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64>(
+    p: Electrical,
+    n: Electrical,
+    controls: [Electrical; V],
+    sense_p: [Electrical; I],
+    sense_n: [Electrical; I],
+) {
     /// The law: a function, closure or module with a result over the controls, the two ends of each sensed branch and the
     /// environment, called in `analog`.
     value: F;

@@ -15,7 +15,9 @@ pub module VoltageControlledCurrentSource(p: Electrical, n: Electrical, cp: Elec
 }
 
 impl InstanceMultiplicity for VoltageControlledCurrentSource {
-    fn count(self) -> f64 { parallel_count(self.m) }
+    fn count(self) -> f64 {
+        parallel_count(self.m)
+    }
 }
 
 analog for VoltageControlledCurrentSource {

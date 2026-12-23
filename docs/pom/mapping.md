@@ -107,7 +107,7 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 52 | bundle | `StructData::bundle`; `Struct::is_bundle`, `PortKind::Bundle` |
 | 53 | template | `StructClass::Template`, `CallClass::Instance`; `ReflectedInstance::via_template`, `ReflectedInstance::via` |
 | 54 | `Fn(P)` bound on modules | `GenericArgumentsNode::Parenthesized`; `ReflectedPath::segments` |
-| 55 | value inputs and a result | `PortKind::ValueInput`, `ModuleData::result`; `ReflectedModule::result`, `ReflectedPort::kind` |
+| 55 | operands and a result | `PortKind::ValueInput`, `ModuleData::result`; `ReflectedModule::result`, `ReflectedPort::kind` |
 | 56 | `impl` on a nature or bundle | `ImplData`; `Impl`, `ReflectedNature::impls`, `Struct::impls` |
 | 57 | `pub` on body items | `DeclarationData::public`; `Reflect::is_pub` |
 | 58 | `where` over const generics | `FnData::where_`, `ModuleData::where_`; `ReflectedFunction::where_clause`, `ReflectedModule::where_clause` |

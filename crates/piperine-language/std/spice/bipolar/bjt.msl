@@ -431,7 +431,9 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
 }
 
 impl InstanceMultiplicity for Bjt {
-    fn count(self) -> f64 { parallel_count(self.m) }
+    fn count(self) -> f64 {
+        parallel_count(self.m)
+    }
 }
 
 analog for Bjt {

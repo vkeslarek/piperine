@@ -291,7 +291,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 20,
-        position: "body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5)",
+        position: "body `let`; operand of a module with a result; result expression; event head of `on`; the other operands of the core modules, the operand of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5)",
         structural: false,
         admits: Admits::Stage(Stage::Linearized),
         emits: Emits::No,
