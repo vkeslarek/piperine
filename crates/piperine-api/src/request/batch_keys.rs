@@ -200,7 +200,7 @@ impl<'a> BatchEntry<'a> {
         let (param, rest) = text.split_once('=').filter(|(param, _)| !param.is_empty()).ok_or_else(wrong)?;
         if rest.contains(':') {
             let numbers: Option<Vec<f64>> =
-                rest.split(':').map(|number| number.parse().ok().filter(|n: &f64| n.is_finite())).collect();
+                rest.split(':').map(|number| number.parse::<f64>().ok().filter(|n: &f64| n.is_finite())).collect();
             return match numbers.as_deref() {
                 Some(&[from, to, step]) => Ok(SweepAxis::Linear { param: param.to_string(), from, to, step }),
                 _ => Err(wrong()),

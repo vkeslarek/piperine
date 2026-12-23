@@ -3,9 +3,10 @@
 use std::path::Path;
 
 use piperine_api::{
-    Combine, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, Objective, Optimize, Project, RequestOverrides,
-    RunSpec, Spread, Sweep, SweepAxis, Vary,
+    Batch, BatchOptions, BatchReport, BatchSink, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method,
+    MonteCarlo, Objective, Optimize, PointResult, Project, RequestOverrides, RunSpec, Spread, Sweep, SweepAxis, Vary,
 };
+use piperine_parity::compile_cache::CompileCache;
 
 /// The manifests these tests write.
 struct BatchManifest;
@@ -180,4 +181,100 @@ fn smo02_the_flag_texts_are_read() {
             other => panic!("{flag}: P0010, found {other:?}"),
         }
     }
+}
+
+/// A batch sink that keeps each point's number and values.
+#[derive(Default)]
+struct Numbered {
+    points: Vec<(u32, Vec<(String, HostValue)>)>,
+}
+
+impl BatchSink for Numbered {
+    fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        assert!(result.is_ok(), "point {index}: {result:?}");
+        self.points.push((index, values.to_vec()));
+    }
+}
+
+#[test]
+fn smo04_edge_a_swept_monte_carlo_uses_the_same_deviates_at_every_point() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_divider.msl");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let flags = RequestOverrides {
+        analysis: Some("transient".into()),
+        stop: Some(2e-6),
+        sweeps: vec!["r2.r=1e3,2e3".into()],
+        mc: Some("draws=3,seed=7".into()),
+        vary: vec!["r1.r=normal,rel=0.01".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &flags).unwrap_or_else(|f| panic!("{f}"));
+    let batch = Batch::of(&spec).unwrap_or_else(|f| panic!("{f}")).expect("a batch");
+    assert!(matches!(batch, Batch::SweptMonteCarlo { .. }), "{batch:?}");
+    let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let mut seen = Numbered::default();
+    let report = batch.run(&design, &spec, &BatchOptions::default(), &mut seen).unwrap_or_else(|f| panic!("{f}"));
+    let BatchReport::SweptMonteCarlo(reports) = report else { panic!("a swept report, found {report:?}") };
+
+    assert_eq!(reports.len(), 2);
+    for (swept, r2) in reports.iter().zip([1e3, 2e3]) {
+        assert!(
+            matches!(&swept.values[..], [(path, value)] if path.ends_with("r2.r") && *value == HostValue::Real(r2)),
+            "{:?}",
+            swept.values
+        );
+        assert_eq!(swept.report.draws.len(), 3);
+    }
+    let drawn = |point: usize, draw: usize| -> u64 {
+        match &reports[point].report.draws[draw].values[..] {
+            [(path, value)] if path.ends_with("r1.r") => value.to_bits(),
+            other => panic!("one drawn value of `r1.r`, found {other:?}"),
+        }
+    };
+    for draw in 0..3 {
+        assert_eq!(drawn(0, draw), drawn(1, draw), "draw {draw}");
+    }
+    assert_ne!(drawn(0, 0), drawn(0, 1), "each draw has its own deviate");
+    assert_eq!(seen.points.iter().map(|(index, _)| *index).collect::<Vec<_>>(), [0, 1, 2, 3, 4, 5]);
+    for (index, values) in &seen.points {
+        assert!(
+            matches!(&values[..], [(first, _), (second, _)] if first.ends_with("r2.r") && second.ends_with("r1.r")),
+            "{index}: {values:?}"
+        );
+    }
+}
+
+#[test]
+fn smo11_edge_optimize_with_sweeps_or_plain_mc_is_p0010() {
+    const OPTIMIZE: &str = "optimize = { vary = [\"r\"], objectives = [\"m\"] }";
+    const YIELD: &str = "optimize = { vary = [\"r\"], objective = \"yield\" }";
+    const SWEEPS: &str = "sweeps = [{ param = \"r\", values = [1.0] }]";
+    const DRAWS: &str = "mc = { draws = 2 }\nvary = [{ param = \"r\", dist = \"normal\", rel = 0.1 }]";
+    let read = |keys: &str| {
+        let text = format!("{}[run.a]\nanalysis = \"transient\"\nstop = 1e-3\n{keys}\n", BatchManifest::PACKAGE);
+        let mut specs = RunSpec::read(&text, Path::new("Piperine.toml")).unwrap_or_else(|f| panic!("{keys}: {f:?}"));
+        Batch::of(&specs.remove(0))
+    };
+    let refused: [(String, [&str; 2]); 6] = [
+        (format!("{OPTIMIZE}\n{SWEEPS}"), ["`optimize`", "`sweeps`"]),
+        (format!("{OPTIMIZE}\n{DRAWS}"), ["`optimize`", "`mc`"]),
+        (YIELD.to_string(), ["yield", "`mc`"]),
+        (format!("{DRAWS}\nplot = \"a.svg\""), ["`plot`", "`mc`"]),
+        (format!("{DRAWS}\nrecords = \"a.jsonl\""), ["`records`", "`mc`"]),
+        (format!("{OPTIMIZE}\ncsv = \"a.csv\""), ["`csv`", "`optimize`"]),
+    ];
+    for (keys, named) in refused {
+        match read(&keys) {
+            Err(Failure::Host { code: "P0010", message }) => {
+                assert!(named.iter().all(|key| message.contains(key)), "{keys}: {message} names {named:?}");
+            }
+            other => panic!("{keys}: P0010, found {other:?}"),
+        }
+    }
+    let of = |keys: &str| read(keys).unwrap_or_else(|f| panic!("{keys}: {f}"));
+    assert_eq!(of(""), None);
+    assert!(matches!(of(&format!("{SWEEPS}\ncsv = \"a.csv\"")), Some(Batch::Sweep(_))), "a sweep's table takes `csv`");
+    assert!(matches!(of(DRAWS), Some(Batch::MonteCarlo(_))));
+    assert!(matches!(of(OPTIMIZE), Some(Batch::Optimize(_))));
+    assert!(matches!(of(&format!("{YIELD}\n{DRAWS}")), Some(Batch::YieldOptimize { .. })));
 }
