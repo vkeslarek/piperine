@@ -28,6 +28,14 @@ impl FixedParam {
         printed.parse().unwrap_or_else(|_| panic!("{expression}: `{printed}` is no integer"))
     }
 
+    /// Refuses the param with `E0180` alone, its message naming both types.
+    fn refused_mismatch(ty: &str, expression: &str) {
+        let refused = FixedParam::value_of(ty, expression).expect_err(expression);
+        assert_eq!(refused.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{expression}: {refused:?}");
+        let message = &refused[0].1;
+        assert!(message.contains("SFix<16, 4>") && message.contains("SFix<16, 6>"), "{expression}: {message}");
+    }
+
     /// The real value of `expression`.
     fn real(expression: &str) -> f64 {
         let printed = FixedParam::value_of("f64", expression).unwrap_or_else(|refused| panic!("{expression}: {refused:?}"));
@@ -64,4 +72,29 @@ fn fix01_ac2_sfix_16_4_2_5_evaluated_value() {
     assert_eq!(FixedParam::integer("i8", "SFix::<8, 4>::from(-100.0).raw"), -128);
     assert_eq!(FixedParam::integer("u8", "UFix::<8, 4>::from(-1.0).raw"), 0);
     assert_eq!(FixedParam::real("UFix::<8, 4>::from(100.0).to_f64()"), 15.9375);
+}
+
+#[test]
+fn fix01_ac3_two_fixed_values_equal_n_f_added() {
+    // FIX-01 AC 3: 40 + -20 = 20, the integers added
+    assert_eq!(FixedParam::integer("i16", "(SFix::<16, 4>::from(2.5) + SFix::<16, 4>::from(-1.25)).raw"), 20);
+    // wrapping as `Int<8>`: 112 + 16 = 128 is -128; as `UInt<8>`: 16 - 32 = -16 is 240
+    assert_eq!(FixedParam::integer("i8", "(SFix::<8, 4>::from(7.0) + SFix::<8, 4>::from(1.0)).raw"), -128);
+    assert_eq!(FixedParam::integer("u8", "(UFix::<8, 4>::from(1.0) - UFix::<8, 4>::from(2.0)).raw"), 240);
+    // the least value is its own negation
+    assert_eq!(FixedParam::integer("i8", "(-SFix::<8, 4>::from(-8.0)).raw"), -128);
+    // the comparisons are those of the integers, signed for `SFix`
+    assert_eq!(FixedParam::value_of("bool", "SFix::<16, 4>::from(-1.0) < SFix::<16, 4>::from(1.0)"), Ok("true".to_string()));
+    assert_eq!(FixedParam::value_of("bool", "SFix::<16, 4>::from(2.5) == SFix::<16, 4>::from(2.53)"), Ok("true".to_string()));
+}
+
+#[test]
+fn fix01_ac4_two_fixed_values_different_f_added_compared() {
+    // FIX-01 AC 4: no `impl` adds, subtracts or compares two values of different `F`
+    for operator in ["+", "-"] {
+        FixedParam::refused_mismatch("i16", &format!("(SFix::<16, 4>::from(1.0) {operator} SFix::<16, 6>::from(1.0)).raw"));
+    }
+    for operator in ["<", "=="] {
+        FixedParam::refused_mismatch("bool", &format!("SFix::<16, 4>::from(1.0) {operator} SFix::<16, 6>::from(1.0)"));
+    }
 }
