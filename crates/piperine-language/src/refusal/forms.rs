@@ -367,8 +367,6 @@ pub enum ValueForm {
     UnderConditionThatBindsLocal,
     /// {} under an `if let`
     UnderIfLet,
-    /// {} under a `match` arm with a guard
-    UnderMatchArmWithGuard,
     /// unit type
     UnitType,
     /// an unresolved name
@@ -576,7 +574,6 @@ impl ValueForm {
         ValueForm::UnaryExpression,
         ValueForm::UnderConditionThatBindsLocal,
         ValueForm::UnderIfLet,
-        ValueForm::UnderMatchArmWithGuard,
         ValueForm::UnitType,
         ValueForm::UnresolvedName,
         ValueForm::UsedAsType,
@@ -772,7 +769,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::UnaryExpression), text: "unary expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnderConditionThatBindsLocal), text: "{} under a condition that binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnderIfLet), text: "{} under an `if let`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::UnderMatchArmWithGuard), text: "{} under a `match` arm with a guard", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnitType), text: "unit type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnresolvedName), text: "an unresolved name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UsedAsType), text: "{} used as a type", owner: RefusalOwner::Unswept },

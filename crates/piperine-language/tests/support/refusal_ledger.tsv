@@ -37,7 +37,6 @@ Value	CalleeWhoseFunctionValueHasNoFunction	control flow and let forms	implement
 Value	CarrierOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	Closure	syntax kinds not typed here	unreachable, deleted	6
 Value	ClosureParameterThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	ClosureThatCapturesWhereFunctionPointerFn	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	Commit	syntax kinds not typed here	unreachable, deleted	6
 Value	ComparisonOfValuesThatAreNeitherFloatBoolNorInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
@@ -181,7 +180,6 @@ Value	TypeThatHasNoValueInIr	types	implemented or the code of the type rule	6
 Value	UnaryExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	UnderConditionThatBindsLocal	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
 Value	UnderIfLet	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
-Value	UnderMatchArmWithGuard	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
 Value	UnitType	syntax kinds not typed here	unreachable, deleted	6
 Value	UnresolvedName	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
