@@ -578,8 +578,9 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   second rank of the lookup: `on d.changed() && en && !en.changed()`. Elsewhere `!` on an `Event` and `bool && Event` are
   `E0180` (rule 1).
 - **§13 rule 10** `cross` and `at` are intrinsic modules of `std::core` with an `Event` result (§14.9). They are placed where
-  a module is placed (T1; §8.3.4): in a module body, in a `let`, in an expression and in an `analog` block, never in a
-  reaction body or a `fn` (`E0350`). `E0443` is retired. `settle()` is a core function with an `Event` result (§22.8.1); the
+  a module is placed (T1; §8.3.4): in a module body, in a `let`, in an expression, in an `analog` block and in the body of a
+  `fn` whose result is `Event`, which places them where it is called; a call of such a `fn` from a body that admits no
+  placement is `E0350`, as is one written in a reaction body (*PARA REVISÃO, pending user review*). `E0443` is retired. `settle()` is a core function with an `Event` result (§22.8.1); the
   bare name `settle` is that function, `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a
   core method of the trait `Changes<V>` (P1.5).
 - **§13 rule 11** The argument of `at` has stage at most `discrete` (Appendix B.2.1, row 14): no probe, no `now()`, no

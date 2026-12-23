@@ -10532,7 +10532,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T280: `let c = cross(x);` and `cross`/`at` in `analog`
 
-**What**: `let c = cross(x);` in a body and `on c { .. }` run the reaction at the crossing; a `cross` or `at` placed in `analog` is legal (`E0443` retired), in a reaction body or a `fn` `E0350`.
+**What**: `let c = cross(x);` in a body and `on c { .. }` run the reaction at the crossing; a `cross` or `at` placed in `analog` or in a `fn` whose result is `Event` is legal (`E0443` retired), in a reaction body `E0350` (PARA REVISAO).
 **Where**: `crates/piperine-language/src/elaboration/digital/event_values.rs`
 **Depends on**: T279
 **Requirement**: ELAB-06, CODE-01
@@ -10892,9 +10892,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T659: A recursion that emits in `analog` elaborates unrolled, and an unbounded one is `E0126`
+#### T659: A recursion that emits elaborates, whatever decides its depth
 
-**What**: `a(n) = if n == 0 { note(1.0) } else { b(n - 1) }` and `b(n) = a(n)`, called as `v(o) +> b(2.0)` with `note` emitting, overflow the stack in `inline_emitting` (the v6a-check verification, later item L4; pre-existing); the same recursion without `emit` elaborates. §3 rule 12 says a recursion whose depth constants decide **MUST** be unrolled where it is called, so this one elaborates, unrolled and emitting, with no stack overflow; a recursion with no base case, or whose depth no constant decides, is `E0126` (Part I, E0126 row), never an abort of the process.
+**What**: `a(n) = if n == 0 { note(1.0) } else { b(n - 1) }` and `b(n) = a(n)`, called as `v(o) +> b(2.0)` with `note` emitting, overflow the stack in `inline_emitting` (the v6a-check verification, later item L4; pre-existing). `emit` is no structure (§3 rule 12), so a recursion that emits is legal in `analog`, under `ddx` and in a reaction, whether constants, a param or a run value decide its depth: it is a residual recursive function that emits, and an endless one is answered by the run-time depth limit, never by an abort of the process (PARA REVISAO).
 **Where**: `crates/piperine-language/src/elaboration/analog/`
 **Depends on**: T230
 **Requirement**: EVAL-01
@@ -10904,11 +10904,11 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_recursion_that_emits_in_analog_is_unrolled_or_e0126` passes: the constant-depth pair above, called in an analog body in both orders of the items, elaborates and records `note` once, with no stack overflow, and the same pair with no base case is one `E0126` at the call (`api-session`)
+- [ ] `bound_dispatch::a_recursion_that_emits_in_analog_is_unrolled_or_e0126` passes: the pair above, called in both orders of the items in an analog body (constant depth and param depth, with and without `ddx`) and in a reaction, records `note` once per call that reaches it, with no stack overflow, and the same pair with no base case stops at the depth limit (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
-**Commit**: `fix(lang): a recursion that emits in analog is unrolled or refused`
+**Commit**: `fix(lang): a recursion that emits is a residual function`
 
 ---
 
@@ -11092,9 +11092,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T593: A recursion through a function value in `analog` is refused by its code
+#### T593: A recursion through a function value in `analog` gives its value
 
-**What**: a recursion reached through a function value from an `analog` block (`fn rf(n: f64) -> f64 { fact(rf, n) }` with `fact` calling the `fn` it is passed, or `down` passing itself to `app`) is `P0004` "ill-formed IR" in an analog body, while a param value and a reaction give its value (120, 7) (`v4h-elab4` round 4, pre-existing, the same at 8723cc22f). §3 rule 12 expands a recursion reached from `analog` where it is called; one whose callee is a function value that the expansion cannot name is refused by the check with the code of rule 1, never an internal error.
+**What**: a recursion reached through a function value from an `analog` block (`fn rf(n: f64) -> f64 { fact(rf, n) }` with `fact` calling the `fn` it is passed, or `down` passing itself to `app`) is `P0004` "ill-formed IR" in an analog body, while a param value and a reaction give its value (120, 7) (`v4h-elab4` round 4, pre-existing, the same at 8723cc22f). §3 rule 12 expands a recursion reached from `analog` where it is called; one reached through a function value elaborates there too and gives its value, never an internal error (PARA REVISAO).
 **Where**: `crates/piperine-language/src/elaboration/analog/unroll.rs`, `crates/piperine-language/src/types/value/`
 **Depends on**: T290
 **Requirement**: EVAL-01
@@ -11104,7 +11104,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_recursion_through_a_function_value_in_analog_is_refused_by_code` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value and a reaction and a code, never `P0004`, in an analog body, both orders of the items (`api-session`)
+- [ ] `bound_dispatch::a_recursion_through_a_function_value_in_analog_is_refused_by_code` passes: `recursion_through_fn_value` and `recursion_param_passes_self` of `v4h-elab4`'s `fv.txt` give their values (120, 7) in a param value, a reaction and an analog body, never `P0004`, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
