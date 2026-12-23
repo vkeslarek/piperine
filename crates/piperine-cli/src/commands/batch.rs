@@ -1,16 +1,18 @@
 //! `BatchCommand`: a request with a batch key, under `piperine run` and `piperine test`. The design is compiled once, the
 //! library runs the batch (`Batch::run`), and this command writes each point as it arrives and the report at the end. Which
 //! points exist, their order, what a draw passes and the yield are `piperine-api`'s. Under `test` it writes the `PASS` or
-//! `FAIL` of the run in place of its tables.
+//! `FAIL` of the run in place of its tables. The records of a point are written under its line as `run` writes a run's, or
+//! to the file `records` names; a sweep's `plot` is the family of its points (`Plot::family`).
 
 use std::collections::BTreeSet;
+use std::fs::File;
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 use std::path::Path;
 
 use piperine_api::{
-    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, MonteCarloReport, OptimizeReport,
-    PointResult, Project, RunSpec, Settings, SweptReport, Table,
+    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, JsonRecord, MonteCarloReport,
+    OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweptReport, Table,
 };
 
 use crate::cli::Out;
@@ -19,6 +21,7 @@ use crate::exit::CliExit;
 use crate::render::batch::{BatchLines, CandidateState};
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
+use crate::render::svg::SvgPlot;
 use crate::render::table::TextTable;
 
 /// A batch of one run of a project.
@@ -61,13 +64,22 @@ impl BatchCommand<'_> {
 
     /// Builds the design, runs the batch and writes what it gives.
     fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
-        self.refuse_outputs()?;
         let design = CompiledDesign::build_announced(self.project, self.spec, self.settings, &mut |top| RunCommand::announce(err, &self.spec.name, top))?;
         if !self.judge {
             let header = self.header(&design)?;
             Self::print(out, &format!("{header}\n"))?;
         }
         let mut printer = BatchPrinter::of(self.batch, self.judge, out.clone());
+        printer.all_checks = self.spec.all_checks;
+        if !self.judge {
+            if let Some(path) = &self.spec.records {
+                let file = File::create(self.base.join(path)).map_err(|error| Failure::Io { path: path.clone(), error })?;
+                printer.file = Some(io::BufWriter::new(file));
+            }
+            // the rows of each point are kept for the plot alone
+            printer.family = self.spec.plot.as_ref().map(|_| Vec::new());
+            printer.summaries = self.spec.csv.is_none();
+        }
         let options = BatchOptions { jobs: self.spec.jobs, cancel: None };
         let report = self.batch.run(&design, self.spec, &options, &mut printer);
         for cause in &printer.causes {
@@ -77,6 +89,7 @@ impl BatchCommand<'_> {
         if let Some(error) = printer.closed.take() {
             return Err(error.into());
         }
+        self.finish_records(&mut printer)?;
         let report = match report {
             Ok(report) => report,
             Err(failure) => {
@@ -92,15 +105,24 @@ impl BatchCommand<'_> {
         }
     }
 
-    /// `P0010` for a key that names a file a family of points cannot fill: a plot has one abscissa, and the records of the
-    /// points do not reach a host. A judged run writes no file, so it has neither.
-    fn refuse_outputs(&self) -> Result<(), Failure> {
-        let why = match (&self.spec.plot, &self.spec.records) {
-            (Some(_), _) => "`plot` does not go with a batch: the rows of its points are no single curve",
-            (None, Some(_)) => "`records` does not go with a batch: the records of its points are not written",
-            (None, None) => return Ok(()),
-        };
-        Err(Failure::Host { code: "P0010", message: format!("run `{}`: {why}", self.spec.name) })
+    /// Writes out what the records file has buffered; the error of a failed write, whenever it happened, is the command's.
+    fn finish_records(&self, printer: &mut BatchPrinter) -> Result<(), Failure> {
+        let (Some(path), Some(file)) = (&self.spec.records, &mut printer.file) else { return Ok(()) };
+        let flushed = file.flush();
+        match printer.file_error.take().map_or(flushed, Err) {
+            Ok(()) => Ok(()),
+            Err(error) => Err(Failure::Io { path: path.clone(), error }),
+        }
+    }
+
+    /// The plot of the family of `points` written to the file `plot` names, and the line that says so.
+    fn plot(&self, points: &[(Vec<(String, HostValue)>, Table)], out: &Out) -> Result<(), CommandRunStop> {
+        let Some(file) = &self.spec.plot else { return Ok(()) };
+        let mut svg = Vec::new();
+        SvgPlot::write(&Plot::family(points, &self.spec.analysis)?, &mut svg)?;
+        RunCommand::replace(self.base, file, &svg)?;
+        Self::print(out, &format!("wrote {}\n", file.display()))?;
+        Ok(())
     }
 
     /// The first line of a shown batch.
@@ -152,6 +174,9 @@ impl BatchCommand<'_> {
             BatchLines::placed(&Self::laid_out(table)?, &printer.held)
         };
         Self::print(out, &text)?;
+        if let Some(points) = &printer.family {
+            self.plot(points, out)?;
+        }
         Ok(if printer.failed == 0 { CliExit::Done } else { CliExit::Failed })
     }
 
@@ -263,8 +288,18 @@ struct BatchPrinter {
     causes: Vec<String>,
     /// The values of those structures.
     seen: BTreeSet<String>,
-    /// The first write that failed.
+    /// The first write to standard output that failed.
     closed: Option<io::Error>,
+    /// Whether the terminal shows the passing checks too.
+    all_checks: bool,
+    /// Where the records go in place of the terminal.
+    file: Option<io::BufWriter<File>>,
+    /// The first write to that file that failed.
+    file_error: Option<io::Error>,
+    /// Whether the summary of a noise point is written, as `run` writes a run's under its text table.
+    summaries: bool,
+    /// The values and rows of each point that ran, kept when the run plots them.
+    family: Option<Vec<(Vec<(String, HostValue)>, Table)>>,
 }
 
 impl BatchPrinter {
@@ -278,7 +313,25 @@ impl BatchPrinter {
                 (PointKind::Candidates, optimize.constraints.clone(), shown)
             }
         };
-        BatchPrinter { kind, judge, out, constraints, shown, points: 0, failed: 0, rows: 0, held: Vec::new(), causes: Vec::new(), seen: BTreeSet::new(), closed: None }
+        BatchPrinter {
+            kind,
+            judge,
+            out,
+            constraints,
+            shown,
+            points: 0,
+            failed: 0,
+            rows: 0,
+            held: Vec::new(),
+            causes: Vec::new(),
+            seen: BTreeSet::new(),
+            closed: None,
+            all_checks: false,
+            file: None,
+            file_error: None,
+            summaries: false,
+            family: None,
+        }
     }
 
     /// The held lines, one after the other.
@@ -290,10 +343,46 @@ impl BatchPrinter {
     fn say(&mut self, line: String) {
         if self.kind == PointKind::Sweep || self.judge {
             self.held.push((self.rows, line));
-        } else if self.closed.is_none()
-            && let Err(error) = BatchCommand::print(&self.out, &format!("{line}\n"))
+        } else {
+            self.write(&format!("{line}\n"));
+        }
+    }
+
+    /// `text` written now, unless standard output has already refused a write.
+    fn write(&mut self, text: &str) {
+        if self.closed.is_none()
+            && let Err(error) = BatchCommand::print(&self.out, text)
         {
             self.closed = Some(error);
+        }
+    }
+
+    /// What a shown point carries beside its rows: its records, to the file when one is named and else under `header` on
+    /// the terminal, and the summary of a noise run under them.
+    fn attached(&mut self, header: Option<String>, point: &PointResult) {
+        if self.judge {
+            return;
+        }
+        let mut text = Vec::new();
+        for record in &point.records {
+            match &mut self.file {
+                Some(file) => {
+                    if self.file_error.is_none() {
+                        self.file_error = JsonRecord::write(record, file).err();
+                    }
+                }
+                None if !self.all_checks && record.is_passing_check() => {}
+                // a vector takes every write
+                None => _ = RecordLine::write(record, &mut text),
+            }
+        }
+        if let (true, Some(report)) = (self.summaries, &point.outcome.noise) {
+            // a vector takes every write
+            let _ = TextTable::write_summary(&Table::summary(report), &mut text);
+        }
+        if !text.is_empty() {
+            let header = header.map(|line| format!("{line}\n")).unwrap_or_default();
+            self.write(&format!("{header}{}", String::from_utf8_lossy(&text)));
         }
     }
 
@@ -374,8 +463,18 @@ impl BatchSink for BatchPrinter {
     fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
         self.points += 1;
         match (self.kind, result) {
-            (PointKind::Candidates, _) => self.candidate(index, values, result),
+            (PointKind::Candidates, _) => {
+                // the candidate's line is the header of its records
+                self.candidate(index, values, result);
+                if let Ok(point) = result {
+                    self.attached(None, point);
+                }
+            }
             (_, Ok(point)) => {
+                self.attached(Some(BatchLines::point_header(index, values)), point);
+                if let Some(family) = &mut self.family {
+                    family.push((values.to_vec(), point.table.clone()));
+                }
                 self.rows += point.table.rows.len();
                 self.ran(index, values, point);
             }

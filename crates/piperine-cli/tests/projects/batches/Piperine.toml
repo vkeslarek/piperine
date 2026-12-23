@@ -35,3 +35,10 @@ top = "SizeRc"
 analysis = "transient"
 stop = 2e-6
 optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area_margin"], combine = "worst", method = "nelder-mead", max_iterations = 400 }
+
+[run.swept_divider]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "r1.r", values = [1e3, 2e3] }]

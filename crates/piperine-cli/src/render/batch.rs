@@ -49,6 +49,11 @@ impl BatchLines {
         format!("point {index} ({}): {why}", BatchLines::assignments(values))
     }
 
+    /// The line over the records of a point: `point <index> (<path> = <value>, ..):`.
+    pub fn point_header(index: u32, values: &[(String, HostValue)]) -> String {
+        format!("point {index} ({}):", BatchLines::assignments(values))
+    }
+
     /// The line over the report of one point of a swept Monte Carlo run.
     pub fn swept_point(values: &[(String, HostValue)]) -> String {
         format!("at {}:", BatchLines::assignments(values))
@@ -170,6 +175,7 @@ mod tests {
             BatchLines::failed_point(2, &values, "E0802: r must be positive"),
             "point 2 (Top.r1.r = 4000): E0802: r must be positive"
         );
+        assert_eq!(BatchLines::point_header(2, &values), "point 2 (Top.r1.r = 4000):");
     }
 
     #[test]

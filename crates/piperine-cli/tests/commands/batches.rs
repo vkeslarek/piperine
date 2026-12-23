@@ -87,3 +87,39 @@ fn smo13_ac11_one_line_per_candidate() {
     let stopped = out.lines().last().unwrap_or("");
     assert_eq!(stopped, format!("stopped: converged after {} candidates", candidates.len()), "{out}");
 }
+
+#[test]
+fn the_records_of_a_point_stand_under_its_header() {
+    // the divider at r1 = 1 kOhm and 2 kOhm writes a `target` and a `require` at 1 us: at 2 kOhm `out` is 1/3 V, so the
+    // check fails and shows; `run` does not fail for it, as a run alone does not
+    let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "swept_divider", "--jobs", "1"]));
+    let lines: Vec<&str> = out.lines().collect();
+    for header in ["point 0 (", "point 1 ("] {
+        let at = lines.iter().position(|line| line.starts_with(header) && line.ends_with("):")).unwrap_or_else(|| panic!("no `{header}` in\n{out}"));
+        assert!(lines[at + 1].starts_with('@'), "a record under its header:\n{out}");
+    }
+}
+
+#[test]
+fn the_records_of_a_batch_go_to_the_file_named() {
+    let (_tmp, dir) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("batches"), "batches");
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_shared(&dir, &["run", "swept_divider", "--records", "points.jsonl"]));
+    assert!(!out.lines().any(|line| line.starts_with('@') || line.starts_with("point ")), "no record on the terminal:\n{out}");
+    // each of the two points writes its target and its require, a passing check included
+    let written = ProjectDirectory::read(&dir.join("points.jsonl"));
+    assert_eq!(written.lines().filter(|line| line.contains("vout_window")).count(), 2, "{written}");
+    assert_eq!(written.lines().filter(|line| line.contains("vout_margin")).count(), 2, "{written}");
+}
+
+#[test]
+fn a_sweep_plots_one_curve_for_each_point() {
+    // three points of an AC run: three curves in the magnitude panel and three in the phase panel, each named by its value
+    let (_tmp, dir) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("batches"), "batches");
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_shared(&dir, &["run", "family", "--plot", "family.svg"]));
+    assert_eq!(out.lines().last(), Some("wrote family.svg"), "{out}");
+    let svg = ProjectDirectory::read(&dir.join("family.svg"));
+    assert_eq!(svg.matches("<path class=\"series\"").count(), 6, "{svg}");
+    for value in ["r1.r = 1000)", "r1.r = 2000)", "r1.r = 4000)"] {
+        assert!(svg.contains(value), "`{value}` in\n{svg}");
+    }
+}
