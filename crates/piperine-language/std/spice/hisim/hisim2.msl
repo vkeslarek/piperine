@@ -1392,7 +1392,7 @@ fn drain_current(c: Hisim2Instance, b: Biases, ox: Oxide, th: Threshold, p: Pote
             let t6 = psdl - psl;
             let t5 = idd / (p.qn0 * c.beta);
             let t10 = c.qnsub / SILICON_PERMITTIVITY;
-            let t11 = (t5 * 2.0 + t10 * 2.0 * t6 * t4 + t4 * FIELD_SCALE_SQUARED) / c.leff;
+            let t11 = (t5 * 2.0 + t6 * (t10 * 2.0) * t4 + t4 * FIELD_SCALE_SQUARED) / c.leff;
             let t7 = t11 * t4;
             let t8 = (t6 * (2.0 * t10) + FIELD_SCALE_SQUARED) * 4.0 * t4 * t4;
             let t9 = (t7 * t7 + t8).sqrt();
