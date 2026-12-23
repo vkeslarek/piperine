@@ -7,7 +7,7 @@ import os, re
 
 # ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
 # at the corners of a pulse: every transient deck solves each step to these
-TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1'
+TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1'
 # the same for an operating point, a point of a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to
 # 0.99 of the bound from the solution; the iteration limits let it end from its own Newton where it would step the sources
 POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
@@ -93,6 +93,7 @@ class Case:
         self.uses = set()
         self.options = []
         self.point_options = POINT_OPTIONS
+        self.transient_options = TRANSIENT_OPTIONS
         self.analysis = None
         self.cells = []
         self.notes = []
@@ -171,7 +172,7 @@ class Case:
         for helper_cir, _ in self.helpers:
             cir += helper_cir
         cir += self.options
-        cir.append(TRANSIENT_OPTIONS if self.analysis.startswith('.tran') else self.point_options)
+        cir.append(self.transient_options if self.analysis.startswith('.tran') else self.point_options)
         cir.append(self.analysis)
         cir.append('.end')
         open(os.path.join(directory, self.name + '.cir'), 'w').write('\n'.join(cir) + '\n')

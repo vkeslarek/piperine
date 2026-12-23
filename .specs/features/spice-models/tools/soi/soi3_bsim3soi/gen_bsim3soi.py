@@ -384,6 +384,7 @@ class Bench:
         c.pulse('vdd', 'dd', '0', 0.0, 0.0, 2.0, 0.0, 1e-09, 1.0, 1.0, 1.0)
         self.ring(c)
         c.analysis = '.tran 0.05n 5.5n 3n 5p'
+        c.transient_options = c.transient_options.replace('reltol=1e-6', 'reltol=1e-7')
         c.cell('tran', ['v(buf)'], 'TRAN_VOLTAGE', 'the output of the buffer after the ring')
         if self.m.key == 'pd':
             c = self.new('ring51_dc', "ngspice's tests/bsim3soipd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage ring oscillator, its supply swept from 0 to 2 V")
@@ -648,7 +649,8 @@ class Bench:
             self.place(c, 'm1', self.card(c, 'nmos', 'floating', dict(thermal, cth0=on_card)), 'floating', 'd', 'g', 's', 'e', instance=dict({'w': '1e-05', 'l': '2.5e-07'}, **on_instance))
             # B3SOIDD conducts before the pulse: v(d) jumps by 4 mV at the second point, whatever the step, where phi takes the
             # temperature (b3soiddld.c 462-467; 1.9 times the bound), so the comparison starts at 50 ps
-            c.analysis = '.tran 50p 4n 50p 5p' if m.key == 'dd' else '.tran 50p 4n 0 5p'
+            c.analysis = '.tran 50p 4n 50p 2.5p' if m.key == 'dd' else '.tran 50p 4n 0 2.5p'
+            c.transient_options = c.transient_options.replace('reltol=1e-6', 'reltol=1e-7')
             c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         # the junctions of the body
         for name, sweep, what in (('junction_forward', '.dc vp 0 0.9 0.02', 'forward'), ('junction_reverse', '.dc vp -2 0 0.05', 'reverse')):

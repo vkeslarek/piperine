@@ -160,6 +160,7 @@ class Soi3Bench:
         self.place(c, 'm1', self.card(c, 'nsoi', 'heating'), 'heating', 'd', 'g', 's', 'gb', b='b', t='t',
                    instance={'rt': '5000.0', 'ct': '2e-13', 'rt1': '2000.0', 'ct1': '1e-12', 'rt2': '1000.0', 'ct2': '4e-12', 'rt3': '1000.0', 'ct3': '1.6e-11', 'rt4': '1000.0', 'ct4': '6.4e-11'})
         c.analysis = '.tran 0.5n 40n 0 50p'
+        c.transient_options = '.options reltol=1e-7 abstol=1e-10 vntol=1e-9 trtol=1'
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         self.output('self_heating_area', 'an nsoi with its body floating (%s, rta 5e-8 and cta 1e-3 scaling the thermal area, kox 1.2, shsi 750, dsi 2400), vgf 2 V' % base, vg=2.0, changes={'rta': '5e-08', 'cta': '0.001', 'kox': '1.2', 'shsi': '750.0', 'dsi': '2400.0'})
         c = self.new('self_heating_transient', 'an nsoi with its body floating and its default thermal network (%s, kox 1.2, shsi 750, dsi 2400) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant' % base)
@@ -168,6 +169,7 @@ class Soi3Bench:
         c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0)
         self.place(c, 'm1', self.card(c, 'nsoi', 'floating', {'kox': '1.2', 'shsi': '750.0', 'dsi': '2400.0'}), 'floating', 'd', 'g', 's', 'gb')
         c.analysis = '.tran 0.5n 40n 0 50p'
+        c.transient_options = '.options reltol=1e-7 abstol=1e-10 vntol=1e-9 trtol=1'
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         c = self.new('self_heating_area_transient', 'an nsoi with its body floating (%s, rta 5e-8 and cta 1e-2 scaling the thermal area) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant' % base)
         c.source('vdd', 'dd', '0', 3.0); c.resistor('rd', 'dd', 'd', 1000.0)
@@ -175,6 +177,7 @@ class Soi3Bench:
         c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0)
         self.place(c, 'm1', self.card(c, 'nsoi', 'floating', {'rta': '5e-08', 'cta': '0.01'}), 'floating', 'd', 'g', 's', 'gb')
         c.analysis = '.tran 0.5n 40n 0 50p'
+        c.transient_options = '.options reltol=1e-7 abstol=1e-10 vntol=1e-9 trtol=1'
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         self.output('self_heating_junctions', 'an nsoi with its body held at 0.7 V (%s with js 1e-6, js1 1e-5, etad1 1.8, chid 1.6e4, chid1 2.1e4, dvt 0.2), vgf 2 V: the junction currents at the temperature the channel heats to' % base, variant='body', vg=2.0, vb=0.7,
                     changes={'js': '1e-06', 'js1': '1e-05', 'etad1': '1.8', 'chid': '16000.0', 'chid1': '21000.0', 'dvt': '0.2'}, currents=['i(vd)', 'i(vb)'])
@@ -263,7 +266,7 @@ class Soi3Bench:
         c.pulse('vg', 'g', '0', 0.0, 0.0, 2.0, 1e-09, 1e-10, 1e-10, 5e-09, 1.0)
         c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0)
         self.place(c, 'm1', self.card(c, 'nsoi', 'floating', {'alpha0': '1000000.0', 'lm': '1e-07', 'betabjt': '10.0', 'tauf': '1e-11', 'taur': '1e-10', 'tauexp': '0.5'}), 'floating', 'd', 'g', 's', 'gb')
-        c.analysis = '.tran 0.05n 10n 0 5p'
+        c.analysis = '.tran 0.05n 10n 0 1p'
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         self.output('sheet_resistance', 'an nsoi with its body floating (%s without rd and rs: rsh 50 Ohm/sq, nrd 2 and nrs 3 squares), vgf 1.5 V' % base, drop=('rd', 'rs'), changes={'rsh': '50.0'}, instance={'nrd': '2.0', 'nrs': '3.0'})
         self.output('width_resistance', 'an nsoi with its body floating (%s without rd and rs: rdw 100 and rsw 150 Ohm µm), vgf 1.5 V' % base, drop=('rd', 'rs'), changes={'rdw': '100.0', 'rsw': '150.0'})
@@ -310,7 +313,7 @@ class Soi3Bench:
         for node in ('n1', 'n2', 'n3'):
             c.capacitor('c' + node, node, '0', 1e-12)
         self.inverter(c, 'n1', 'n2', '1'); self.inverter(c, 'n2', 'n3', '2'); self.inverter(c, 'n3', 'n1', '3')
-        c.analysis = '.tran 0.1n 20n 0 10p'
+        c.analysis = '.tran 0.1n 20n 0 2.5p'
         c.cell('tran', ['v(n1)', 'v(n2)', 'v(n3)'], 'TRAN_VOLTAGE', 'the three node voltages')
         # the mechanisms the C exchanges when the drain is below the source
         self.turned('impact_ionisation', 'parasitic_bipolar', 'ac_overlaps', 'noise_nlev2')

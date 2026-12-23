@@ -253,6 +253,6 @@ xinv3 dd ss sub 2 3 inv5
 xinv4 dd ss sub 3 4 inv5
 xinv5 dd ss sub 4 out inv5
 .ends inv25
-.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.options reltol=1e-7 abstol=1e-12 vntol=1e-9 trtol=1
 .tran 0.05n 5.5n 3n 5p
 .end

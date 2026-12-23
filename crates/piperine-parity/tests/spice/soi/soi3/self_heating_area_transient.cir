@@ -19,6 +19,6 @@ M1 d g s gb m1_b m1_t NS l=1e-06 w=1e-05
 + js=1e-10
 + rta=5e-08
 + cta=0.01
-.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.options reltol=1e-7 abstol=1e-10 vntol=1e-9 trtol=1
 .tran 0.5n 40n 0 50p
 .end
