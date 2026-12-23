@@ -356,3 +356,4 @@ WideCell::to_bytes	-	exception	wide integers are converted to exact Python ints
 SideAnalysisKind	-	exception	the record's analysis arrives as the name `op` or `transient`; the enum is matched in the binding
 TypeFieldsForm	-	exception	a struct or variant's field form is matched in the binding: tuple or mapping
 Plot::family	-	exception	CLI SVG geometry is presentation; Python plots with Matplotlib (MD-89)
+Sweep::point_count	-	exception	the header of the command line reads it; the Python batch calls are not written yet
