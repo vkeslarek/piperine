@@ -527,10 +527,10 @@ pub enum LanguageItem {
     SharedOthers,
     /// `std::core::Conserved::inflow`, the flow into a port (§14.1).
     ConservedInflow,
-    /// `std::sequences::Iterator`, the type of an iterator (H.7).
-    Iterator,
     /// `std::core::InstanceMultiplicity::count`, the number of copies an instance stands for (§8.5.6).
     InstanceMultiplicityCount,
+    /// `std::sequences::Iterator`, the type of an iterator (H.7).
+    Iterator,
 }
 
 impl LanguageItem {
@@ -792,8 +792,8 @@ impl LanguageItem {
         (LanguageItem::ChangesPrevious, "core::Changes::prev", ItemShape::Function),
         (LanguageItem::SharedOthers, "core::Shared::others", ItemShape::Function),
         (LanguageItem::ConservedInflow, "core::Conserved::inflow", ItemShape::Function),
-        (LanguageItem::Iterator, "sequences::Iterator", ItemShape::Struct),
         (LanguageItem::InstanceMultiplicityCount, "core::InstanceMultiplicity::count", ItemShape::Function),
+        (LanguageItem::Iterator, "sequences::Iterator", ItemShape::Struct),
     ];
 
     /// Compile-time proof that [`LanguageItem::PATHS`] holds the items in declaration order, so that `path` indexes it by

@@ -10,7 +10,7 @@
 //! sees it: its flow is read.
 
 use super::AnalogLowering;
-use piperine_ir::{Addend, Branch, BranchKind, BodyNode, TypeConstant, Expression, ExpressionId as LoweredExpr, Inflow, Operator, IrOrigin, QuantityRole, IrReal, Statement, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{Addend, Branch, BranchKind, BodyNode, TypeConstant, ExpressionId as LoweredExpr, Inflow, Operator, IrOrigin, QuantityRole, IrReal, Statement, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::elaborator::ElaboratorScope;

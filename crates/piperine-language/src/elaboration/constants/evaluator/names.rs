@@ -1,7 +1,7 @@
 //! Names in a const expression: a path read as a param, a `const` item, a `let` of the body or a variant, and the trait items it reaches (§3.9).
 
 use super::generated::GeneratedRead;
-use super::{Bindings, ConstEval, ConstFault, ConstTree};
+use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
 use crate::refusal::forms::{ValueForm};
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};

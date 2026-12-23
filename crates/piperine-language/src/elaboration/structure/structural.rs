@@ -17,6 +17,7 @@
 //!   that reads only key params and constants folds (`lower.rs`).
 
 use super::StructureLowering;
+use super::multipliers::Multiplier;
 use super::choices::ReducedArm;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 

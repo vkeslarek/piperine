@@ -36,13 +36,6 @@ pub(in crate::elaboration) struct Iteration {
     pub(in crate::elaboration) ordinals: Vec<(DeclarationId, u32)>,
 }
 
-impl Iteration {
-    /// The subscripts that name the item's element in its array: `[1]`, or `[0][2]` for nested loops; empty for an `if`.
-    pub(in crate::elaboration) fn subscripts(&self) -> String {
-        self.ordinals.iter().map(|(_, ordinal)| format!("[{ordinal}]")).collect()
-    }
-}
-
 impl Elaboration<'_, '_> {
     /// Binds in `bindings` what `iteration` fixes: the names of its loops, and each `for` itself to the ordinal of the iteration in it,
     /// which tells a reader inside the loop from one that sees its array (`constants/evaluator/generated.rs`).
