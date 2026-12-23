@@ -60,6 +60,18 @@ module Top() {
 }
 ";
 
+/// A source of `acmag` 1 behind 50 ohms, seen from `a`.
+const STIMULATED: &str = "use std::spice::source::VoltageSource;
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    let v1 = VoltageSource { acmag: Some(1.0) }(s, gnd);
+    let r1 = Resistor { r: 50.0 }(s, a);
+}
+";
+
 /// The `sp` runs of the tests and their readings.
 struct ScatteringRun;
 
@@ -224,5 +236,32 @@ fn a_z0_per_port_sets_each_port_reference() {
     let table = ScatteringRun::twin(&overrides).unwrap_or_else(|f| panic!("{f}"));
     for (entry, magnitude) in [("S11", 0.5555555555555556), ("S22", 0.3333333333333333), ("S21", 0.5443310539518174), ("S12", 0.5443310539518174)] {
         ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, entry, 1.0, magnitude, ScatteringRun::real(&table, 0, &format!("mag({entry})")));
+    }
+}
+
+#[test]
+fn the_design_s_own_stimulus_is_no_part_of_the_matrix() {
+    // §14.3.3, §16.3: the ports are the only stimulus, so the source is a short and `a` sees 50 ohms to ground: S11 = 0
+    let table = ScatteringRun::text(STIMULATED, ScatteringRun::overrides(&["a"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 7);
+    for row in 0..table.rows.len() {
+        let frequency = ScatteringRun::real(&table, row, "freq");
+        ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "mag(S11)", frequency, 0.0, ScatteringRun::real(&table, row, "mag(S11)"));
+    }
+}
+
+#[test]
+fn a_driven_twin_gives_the_reflection_of_its_passive_network() {
+    // `ac_rc.msl` drives `vin` with `ac: 1.0`, a short here: `out` sees R || C, R = 1 kohm, so
+    // S11 = (Z - 50) / (Z + 50) with Z = R / (1 + j w R C)
+    let project = Project::file(&Bench::twin_path("ac_rc")).unwrap_or_else(|f| panic!("{f}"));
+    let table = ScatteringRun::run(&project, &ScatteringRun::overrides(&["out"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 7);
+    for row in 0..table.rows.len() {
+        let frequency = ScatteringRun::real(&table, row, "freq");
+        let product = 2.0 * std::f64::consts::PI * frequency * 1000.0 * 1.5915494309189535e-9;
+        let (real, imaginary) = (1000.0 / (1.0 + product * product), -1000.0 * product / (1.0 + product * product));
+        let magnitude = (real - 50.0).hypot(imaginary) / (real + 50.0).hypot(imaginary);
+        ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "mag(S11)", frequency, magnitude, ScatteringRun::real(&table, row, "mag(S11)"));
     }
 }

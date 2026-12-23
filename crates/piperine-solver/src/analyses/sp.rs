@@ -14,7 +14,8 @@
 //! **Per-frequency algorithm.** For every driven port `j` (all others left
 //! matched by their own `z0` termination):
 //! 1. Assemble `Y(jω)` from every device's `load_ac` stamp, plus a `1/z0`
-//!    conductance stamp at each port's node (the termination).
+//!    conductance stamp at each port's node (the termination). The devices'
+//!    `ac_stim` is left out: the port is the only stimulus (§14.3.3).
 //! 2. Drive port `j` with a 1V Thévenin source behind `z0_j`. Its Norton
 //!    equivalent — a `1/z0_j` current injection at the port's node — needs
 //!    no new branch unknown, so this reuses the plain AC complex solve
@@ -111,9 +112,9 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for SpSystem<'a> {
             source_scale: 1.0,
         };
         let bound = &mut self.circuit.abi;
-        let (matrix, rhs) = bound.analog.assemble_ac(&op, amb)?;
+        // the right-hand side holds the design's own `ac_stim`: the ports are the only stimulus here (§14.3.3, §16.3)
+        let (matrix, _) = bound.analog.assemble_ac(&op, amb)?;
         stamps.extend(matrix);
-        stamps.extend(rhs);
         for (i, reference) in self.ports.iter().enumerate() {
             let g0 = Complex::new(1.0 / self.reference_impedance[i], 0.0);
             stamps.push(Stamp::Matrix(reference.clone(), reference.clone(), g0));
