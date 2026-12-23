@@ -4303,11 +4303,12 @@ module HisimHv2Device(d: Electrical, g: Electrical, s: Electrical, b: Electrical
     /// The fifth terminal `sub` is the substrate (ngspice: five or six nodes with `cosubnode` 1); with `cosubnode` 0 and
     /// self-heating on, ngspice takes a fifth node as the temperature node (`hsmhv2set.c` 1163-1167), so that list is
     /// the `thermal_port` one.
-    substrate_port: bool = false where !substrate_port || cosubnode != 0 || coselfheat <= 0 || thermal_port;
+    substrate_port: bool = false;
     /// The terminal `t` is the temperature node (ngspice: five nodes with `cosubnode` 0, or six nodes); with
     /// `substrate_port` it needs `cosubnode` 1 (six nodes, `hsmhv2set.c` 1150-1162), and alone it needs `cosubnode` 0 (a
-    /// fifth node is the substrate with 1, `hsmhv2set.c` 1163-1167).
-    thermal_port: bool = false where !thermal_port || (substrate_port && cosubnode != 0) || (!substrate_port && cosubnode == 0);
+    /// fifth node is the substrate with 1, `hsmhv2set.c` 1163-1167). The rule of `substrate_port` stands here because it
+    /// reads this param.
+    thermal_port: bool = false where (!thermal_port || (substrate_port && cosubnode != 0) || (!substrate_port && cosubnode == 0)) && (!substrate_port || cosubnode != 0 || coselfheat <= 0 || thermal_port);
     /// The drain behind its series resistance (ngspice: `drain`); tied to `d` when ngspice makes no node.
     signal drain: Electrical;
     /// The source behind its series resistance (ngspice: `source`); tied to `s` when ngspice makes no node.

@@ -1615,11 +1615,11 @@ pub module Bsim4(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Body resistance RBSBX scaling [Ω].
     rbsbx0: Option<f64>;
     /// Body resistance RBSBY scaling [Ω].
-    rbsby0: Option<f64> where paramchk != 1 || (rbps0.unwrap_or(50.0) > 0.0 && rbpd0.unwrap_or(50.0) > 0.0 && rbpbx0 > 0.0 && rbpby0 > 0.0 && rbdbx0.unwrap_or(100.0) > 0.0 && rbdby0.unwrap_or(100.0) > 0.0 && rbsbx0.unwrap_or(100.0) > 0.0 && rbsby0.unwrap_or(100.0) > 0.0);
+    rbsby0: Option<f64>;
     /// Body resistance RBDBX scaling [Ω].
     rbdbx0: Option<f64>;
     /// Body resistance RBDBY scaling [Ω].
-    rbdby0: Option<f64>;
+    rbdby0: Option<f64> where paramchk != 1 || (rbps0.unwrap_or(50.0) > 0.0 && rbpd0.unwrap_or(50.0) > 0.0 && rbpbx0 > 0.0 && rbpby0 > 0.0 && rbdbx0.unwrap_or(100.0) > 0.0 && rbdby0.unwrap_or(100.0) > 0.0 && rbsbx0.unwrap_or(100.0) > 0.0 && rbsby0.unwrap_or(100.0) > 0.0);
     /// Body resistance RBSDBX L scaling.
     rbsdbxl: f64 = 0.0;
     /// Body resistance RBSDBX W scaling.

@@ -1286,9 +1286,9 @@ ngspice: element `M`, `.model ... nmos|pmos level=14` or `level=54` with no `ver
 | `rbpbyw` | `rbpbyw` | `f64 = 0.0` | — | Body resistance RBPBY W scaling. | default | none |
 | `rbpbynf` | `rbpbynf` | `f64 = 0.0` | — | Body resistance RBPBY NF scaling. | default | none |
 | `rbsbx0` | `rbsbx0` | `Option<f64>` | Ω | Body resistance RBSBX scaling. | option: the setup or the temperature update reads whether it is given; left out, `100.0` | none |
-| `rbsby0` | `rbsby0` | `Option<f64>` | Ω | Body resistance RBSBY scaling. | option: the setup or the temperature update reads whether it is given; left out, `100.0` | with `paramchk` 1, `rbps0`, `rbpd0`, `rbpbx0`, `rbpby0`, `rbdbx0`, `rbdby0`, `rbsbx0`, `rbsby0` are positive (`b4check.c` 640-679: fatal); written on `rbsby0`, the last of them |
+| `rbsby0` | `rbsby0` | `Option<f64>` | Ω | Body resistance RBSBY scaling. | option: the setup or the temperature update reads whether it is given; left out, `100.0` | none |
 | `rbdbx0` | `rbdbx0` | `Option<f64>` | Ω | Body resistance RBDBX scaling. | option: the setup or the temperature update reads whether it is given; left out, `100.0` | none |
-| `rbdby0` | `rbdby0` | `Option<f64>` | Ω | Body resistance RBDBY scaling. | option: the setup or the temperature update reads whether it is given; left out, `100.0` | none |
+| `rbdby0` | `rbdby0` | `Option<f64>` | Ω | Body resistance RBDBY scaling. | option: the setup or the temperature update reads whether it is given; left out, `100.0` | with `paramchk` 1, `rbps0`, `rbpd0`, `rbpbx0`, `rbpby0`, `rbdbx0`, `rbdby0`, `rbsbx0`, `rbsby0` are positive (`b4check.c` 640-679: fatal); written on `rbdby0`, the last of them |
 | `rbsdbxl` | `rbsdbxl` | `f64 = 0.0` | — | Body resistance RBSDBX L scaling. | default | none |
 | `rbsdbxw` | `rbsdbxw` | `f64 = 0.0` | — | Body resistance RBSDBX W scaling. | default | none |
 | `rbsdbxnf` | `rbsdbxnf` | `f64 = 0.0` | — | Body resistance RBSDBX NF scaling. | default | none |
@@ -1843,7 +1843,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=14` or `level=54` with no `ver
 
 ### Fatal checks of `Bsim4`
 
-The checks of `b4check.c` and `b4temp.c` that stop ngspice are the `where`s of the table: the one-param checks on their param, the body resistances on `rbsby0`, and the size-dependent checks (the binned values, the effective dimensions, the oxide thicknesses after their defaulting) on `vbdr_max`, the last param (design 3.5 rule 3). The other checks of `b4check.c` are warnings, and the model continues with the value (design 3.5 rule 2). Two fatal checks read the temperature of the run and so are no `where`: `u0temp <= 0` and `vsattemp <= 0` (`b4check.c` 223, 236); decision 9 below says how the module refuses them.
+The checks of `b4check.c` and `b4temp.c` that stop ngspice are the `where`s of the table: the one-param checks on their param, the body resistances on `rbdby0`, and the size-dependent checks (the binned values, the effective dimensions, the oxide thicknesses after their defaulting) on `vbdr_max`, the last param (design 3.5 rule 3). The other checks of `b4check.c` are warnings, and the model continues with the value (design 3.5 rule 2). Two fatal checks read the temperature of the run and so are no `where`: `u0temp <= 0` and `vsattemp <= 0` (`b4check.c` 223, 236); decision 9 below says how the module refuses them.
 
 ## `Bsim4V7(d, g, s, b)`
 

@@ -135,7 +135,7 @@ def before_eight(version, mobility_models):
     for name in ["lk1", "lk2", "wk1", "wk2", "pk1", "pk2"]:
         version.declare(name, "Option<f64>")
     version.declare("tempeot", "f64 = 300.15")
-    version.declare("rbsby0", "Option<f64>")
+    version.declare("rbdby0", "Option<f64>")
     version.edit("let mobility_model = if mobmod >= 0 && mobmod <= 6 { mobmod } else { 0 };",
                  f"// mobmod 0 to {mobility_models}, any other value 0 ({prefix}set.c)\n"
                  f"    let mobility_model = if mobmod >= 0 && mobmod <= {mobility_models} {{ mobmod }} else {{ 0 }};\n"
