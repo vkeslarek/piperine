@@ -1221,7 +1221,9 @@ forbid
 forbidden
 forbids
 force
+forceable
 forced
+forces
 foreign
 forget
 forgets

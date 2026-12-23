@@ -10,6 +10,8 @@
 //! the scale of its tolerance are those of the circuit without the row. The positions are the same on and off, so one
 //! symbolic analysis serves the whole run.
 
+use crate::math::linear::Stamp;
+use crate::math::number::NumberScalar;
 use crate::netlist::AnalogReference;
 
 use super::cell::RealCell;
@@ -50,5 +52,111 @@ impl ForceRow {
     pub(crate) fn positions(&self) -> [(AnalogReference, AnalogReference); 3] {
         let (node, current) = (&self.node, &self.current);
         [(node.clone(), current.clone()), (current.clone(), node.clone()), (current.clone(), current.clone())]
+    }
+
+    /// Adds the row to a real solve: the voltage of the slot in `slots`, scaled as an independent source is by the
+    /// continuation's `source_scale` (1 in every last solve of a sequence).
+    pub(crate) fn stamp(&self, slots: &[Vec<u8>], source_scale: f64, out: &mut Vec<Stamp<AnalogReference, f64>>) {
+        let held = Self::held(&slots[self.slot]);
+        self.stamp_matrix(held.is_some(), out);
+        out.push(Stamp::RightHandSide(self.current.clone(), held.map_or(0.0, |voltage| voltage * source_scale)));
+    }
+
+    /// Adds the row to a small-signal system: a node held at a voltage has no small signal, `v(node) = 0`; one that is
+    /// not held has the row `i = 0`. Neither has a right side.
+    pub(crate) fn stamp_small_signal<E: NumberScalar>(&self, slots: &[Vec<u8>], matrix: &mut Vec<Stamp<AnalogReference, E>>) {
+        self.stamp_matrix(Self::held(&slots[self.slot]).is_some(), matrix);
+    }
+
+    /// Adds the matrix part. All three positions are stamped, a zero included, so the pattern never moves.
+    fn stamp_matrix<E: NumberScalar>(&self, on: bool, out: &mut Vec<Stamp<AnalogReference, E>>) {
+        let (one, zero) = (num_traits::one::<E>(), num_traits::zero::<E>());
+        let (coupling, own) = if on { (one, zero) } else { (zero, one) };
+        let [in_node, in_row, of_current] = self.positions();
+        for ((row, column), value) in [(in_node, coupling), (in_row, coupling), (of_current, own)] {
+            out.push(Stamp::Matrix(row, column, value));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::netlist::{AnalogNetlist, BranchIdentifier, NodeIdentifier};
+    use num_complex::Complex64;
+
+    /// The unknowns of the rows under test.
+    const NODE: usize = 0;
+    const CURRENT: usize = 1;
+
+    /// One row over a netlist of a node and its force.
+    struct OneRow;
+
+    impl OneRow {
+        /// The row, read from slot 0.
+        fn row() -> ForceRow {
+            let mut netlist = AnalogNetlist::new();
+            let node = netlist.connect_node(NodeIdentifier::Anonymous(0));
+            let current = netlist.connect_branch(BranchIdentifier::from("force(out)"));
+            ForceRow::new(node, current, 0)
+        }
+
+        /// The slot that holds the node at `voltage`, or does not (`on`).
+        fn slots(voltage: f64, on: bool) -> Vec<Vec<u8>> {
+            let mut bytes = vec![0; ForceRow::SLOT_SIZE];
+            bytes[..RealCell::WIDTH].copy_from_slice(&voltage.to_le_bytes());
+            bytes[ForceRow::ON] = u8::from(on);
+            vec![bytes]
+        }
+
+        /// The matrix entries and the right side `stamps` add, in order.
+        fn entries<E: NumberScalar>(stamps: &[Stamp<AnalogReference, E>]) -> (Vec<(usize, usize, E)>, Vec<(usize, E)>) {
+            let (mut matrix, mut right) = (Vec::new(), Vec::new());
+            for stamp in stamps {
+                match stamp {
+                    Stamp::Matrix(row, column, value) => matrix.push((row.index().expect("a row"), column.index().expect("a column"), *value)),
+                    Stamp::RightHandSide(row, value) => right.push((row.index().expect("a row"), *value)),
+                }
+            }
+            (matrix, right)
+        }
+    }
+
+    #[test]
+    fn a_held_node_is_at_the_voltage_through_the_current() {
+        let mut stamps = Vec::new();
+        OneRow::row().stamp(&OneRow::slots(2.5, true), 1.0, &mut stamps);
+        let (matrix, right) = OneRow::entries(&stamps);
+        assert_eq!(matrix, [(NODE, CURRENT, 1.0), (CURRENT, NODE, 1.0), (CURRENT, CURRENT, 0.0)]);
+        assert_eq!(right, [(CURRENT, 2.5)]);
+    }
+
+    #[test]
+    fn a_node_not_held_shares_no_value_with_the_row() {
+        let mut stamps = Vec::new();
+        // the voltage of the last force is still in the slot
+        OneRow::row().stamp(&OneRow::slots(2.5, false), 1.0, &mut stamps);
+        let (matrix, right) = OneRow::entries(&stamps);
+        assert_eq!(matrix, [(NODE, CURRENT, 0.0), (CURRENT, NODE, 0.0), (CURRENT, CURRENT, 1.0)]);
+        assert_eq!(right, [(CURRENT, 0.0)]);
+    }
+
+    #[test]
+    fn the_voltage_follows_the_continuation_of_the_sources() {
+        let mut stamps = Vec::new();
+        OneRow::row().stamp(&OneRow::slots(2.0, true), 0.25, &mut stamps);
+        assert_eq!(OneRow::entries(&stamps).1, [(CURRENT, 0.5)]);
+    }
+
+    #[test]
+    fn a_small_signal_system_holds_the_node_at_zero_or_the_current_at_zero() {
+        let (one, zero) = (Complex64::new(1.0, 0.0), Complex64::new(0.0, 0.0));
+        for (on, coupling, own) in [(true, one, zero), (false, zero, one)] {
+            let mut matrix: Vec<Stamp<AnalogReference, Complex64>> = Vec::new();
+            OneRow::row().stamp_small_signal(&OneRow::slots(2.5, on), &mut matrix);
+            let (entries, right) = OneRow::entries(&matrix);
+            assert_eq!(entries, [(NODE, CURRENT, coupling), (CURRENT, NODE, coupling), (CURRENT, CURRENT, own)]);
+            assert!(right.is_empty(), "a held node has no small signal");
+        }
     }
 }
