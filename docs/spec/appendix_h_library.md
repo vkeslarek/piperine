@@ -290,6 +290,7 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
 | `From<T>` | `impl From<A> for B`, `B: From<A>` | `B::from(a)`; a total conversion |
 | `Zero` | `trait Zero { const ZERO: Self; }`, `T: Zero` | implemented for the integer and float types; the start of `sum` |
 | `IntoIterator<T>` | `trait IntoIterator<T> { fn into_iter(self) -> Iterator<T>; }` | implemented for `Iterator<T>`, for integer `Range<T>` and for `[T; N]`; `zip` takes any |
+| `InstanceMultiplicity` | `impl InstanceMultiplicity for M { fn count(self) -> f64 { … } }` | the instance of `M` stands for `count` copies side by side (§8.5.6); a module opts in |
 
 **Static semantics**
 

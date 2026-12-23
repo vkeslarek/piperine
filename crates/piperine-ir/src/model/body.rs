@@ -214,6 +214,17 @@ pub struct Branch {
 }
 
 impl BodyParam {
+    /// The name of the param number `param` a body takes from the instance number `above` of those above it that stand for more than one
+    /// copy (§8.5.6). It holds a `$`, which no name of MSL has.
+    pub fn inherited_name(above: usize, param: usize) -> String {
+        format!("copies{above}$param{param}")
+    }
+
+    /// Whether the body takes the param from an instance above it, to count its copies: no param of the module, so no host sees it.
+    pub fn is_inherited(&self) -> bool {
+        self.name.contains('$')
+    }
+
     /// The name of the check pin and function of this param's `where`: `check:` and what the check judges, the param's own name
     /// unless a placed module's `where` is joined into it (`check_label`).
     pub fn check_name(&self) -> String {

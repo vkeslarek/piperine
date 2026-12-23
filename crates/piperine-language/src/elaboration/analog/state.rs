@@ -36,6 +36,9 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) flow_terms: Vec<FlowTerm>,
     /// The branches whose flow the module reads inside the input of a primitive that evaluates it where code stands alone.
     pub(in crate::elaboration) standalone_flows: Vec<(Terminal, Terminal)>,
+    /// The reads of a flow unknown the body being lowered wrote in an instance that stands for several copies, each with their
+    /// number: the read is the flow of one copy once the body is whole (`multiplicity.rs`).
+    pub(in crate::elaboration) branch_flows_read: Vec<(LoweredExpr, LoweredExpr)>,
 }
 
 /// A read of a flow sum where code stands alone: the pending expression and the branch it reads.

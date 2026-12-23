@@ -276,7 +276,10 @@ A **path** is the hierarchical name of an item of the elaborated design:
    `Dc`, of the operating point in `Ac` and `Noise`.
 7. A **gradient param** is an `f64` param that reaches a contribution, a probe-reading
    expression or an event time. The set is found by dependency analysis at elaboration.
-8. The run's temperature and multiplicity (§8.5) are no params of an instance: a model's own `m` is listed like any param.
+8. The settings of a run (`temperature`, `multiplicity`) are no params of any instance and are not listed with them: a
+   model reads them through `temperature()` and `multiplicity()` (§8.5.2). `m` is a param where a model declares it
+   (§8.5.1), and a model that implements `InstanceMultiplicity` makes the simulator apply its `count` (§8.5.6); the metadata
+   lists `m` as any other param.
 9. An `extern "osdi"` module's params, operating-point variables, noise sources and internal
    nodes appear under the descriptor's names (§8.5).
 10. A param that only selects, or only feeds discrete values that are not real, is listed as

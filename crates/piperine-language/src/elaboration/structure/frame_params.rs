@@ -56,16 +56,23 @@ impl StructureLowering<'_, '_, '_> {
     /// of the body whose params hold `parent`: over the params of that operator, or over `parent` when `frames` is empty.
     /// `None` after a diagnostic.
     pub(super) fn value_in_frames(&mut self, expression: BodyExpressionId, parent: &Bindings, frames: &[FrameParams], unrolled: &Bindings) -> Option<TypeConstant> {
-        let mut read = parent.clone();
-        for frame in frames {
-            read = self.frame_values(frame, &read)?;
-        }
+        let read = self.values_in_frames(parent, frames)?;
         let outer = frames.last().map(|frame| self.elaboration.state.constants.set_substitution(frame.own.clone()));
         let folded = self.fold_param_value(expression, &read.overlaid(unrolled));
         if let Some(outer) = outer {
             self.state.constants.set_substitution(outer);
         }
         folded.map_err(|fault| self.const_fault(&fault, "a param value")).ok()
+    }
+
+    /// The value of every param of the innermost operator of `frames` for an instance of the body whose params hold `parent`; `parent`
+    /// when `frames` is empty. `None` after a diagnostic.
+    pub(super) fn values_in_frames(&mut self, parent: &Bindings, frames: &[FrameParams]) -> Option<Bindings> {
+        let mut read = parent.clone();
+        for frame in frames {
+            read = self.frame_values(frame, &read)?;
+        }
+        Some(read)
     }
 
     /// The value of every param of `frame`, those the placement gives read over `caller`, the params of its placer. `None` after a

@@ -295,6 +295,9 @@ impl ValueLowering<'_, '_, '_> {
             });
         }
         // a method of a module type (`fet.gain()`, `N: Mosfet`) runs at elaboration on the template the param holds (§3.1.4, §8.4.5)
+        if let Some(called) = self.lower_receiver_method(scope, expr, origin) {
+            return Some(called);
+        }
         if self.is_template_method(expr) {
             let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
             return Some(match self.state.constants.value(expr, &bindings) {
@@ -427,6 +430,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A field read: of a struct or tuple value, of one element of an array of bundles, or of a node of a bundle.
     fn lower_field_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // `self.m` in the `count` of an `InstanceMultiplicity`: the param of the instance, a value of the run (`multipliers.rs`)
+        if let Some(instance) = self.analog().instance_receiver(scope, recv) {
+            return self.structure().lower_receiver_param(scope, instance, (expr, name), ty, origin);
+        }
         if matches!(self.typed(recv), Some(CheckedType::Struct(_) | CheckedType::Tuple(_))) && self.structure().bundle_leaf(scope, expr).is_none() {
             return self.lower_field_value(scope, recv, name, ty, origin);
         }

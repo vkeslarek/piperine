@@ -527,6 +527,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// Binds the parameter `param` of the inlined function `function_name` to the argument `arg`: a handle to its target,
     /// a `str` to its text, any other to a local holding it, whose `let` is appended to `out`. `false` after a diagnostic.
     fn bind_inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function_name: &str, param: DeclarationId, arg: BodyExpressionId) -> bool {
+        // the instance a `count` is of, given to a method of its module: the parameter stands for the same instance
+        if let Some(instance) = self.analog().instance_receiver(scope, arg) {
+            scope.values.receivers.insert(param, instance);
+            return true;
+        }
         if self.state.types.handle(param) {
             scope.digital.handles.insert(param, self.functions().handle_argument_target(scope, arg));
             return true;

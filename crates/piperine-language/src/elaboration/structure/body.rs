@@ -205,6 +205,8 @@ impl StructureLowering<'_, '_, '_> {
                 param_specs.push(spec);
             }
         }
+        // the params of the instances above that stand for more than one copy (`multipliers.rs`)
+        param_specs.extend(self.inherited_params());
         self.values().reserve_let_slots(&mut scope, module);
         self.lower_nodes(module);
         self.lower_nested_demands(&scope, module);
@@ -221,6 +223,13 @@ impl StructureLowering<'_, '_, '_> {
         }
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
+        }
+        // a count that is no number of copies ends the run before anything it multiplies is read; a body that multiplies nothing has none
+        if analog.is_some() || matches!(&data.kind, DeclarationKind::Module(module) if !module.instances.is_empty()) {
+            let judged = self.analog().judge_counts(&mut scope);
+            if !judged.is_empty() {
+                analog.get_or_insert_with(Vec::new).splice(0..0, judged);
+            }
         }
         self.join_deferred_conditions(&mut scope, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
@@ -240,6 +249,7 @@ impl StructureLowering<'_, '_, '_> {
         let BodyLets { listed: mut observables, unlisted } = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
         self.state.digital.structure.hoisted = self.operator_records(&scope.analog.branches);
+        self.analog().read_flows_of_one_copy();
         self.values().type_let_slots(&mut scope);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,

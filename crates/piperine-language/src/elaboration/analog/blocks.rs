@@ -115,12 +115,14 @@ impl AnalogLowering<'_, '_, '_> {
     fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let frame = scope.values.frame;
-        let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
-            Some(found) => found,
-            None if scope.analog.differentiated => self.flow_leaf_branch(scope, plus, minus),
+        let (flow, reversed) = match self.potential_branch(scope, plus, minus) {
+            Some((branch, reversed)) => (self.read_branch_flow(scope, frame, branch, origin.clone())?, reversed),
+            None if scope.analog.differentiated => {
+                let (branch, reversed) = self.flow_leaf_branch(scope, plus, minus);
+                (self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone()), reversed)
+            }
             None => return self.flow_sum(scope, frame, (plus, minus), span, &origin),
         };
-        let flow = self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone());
         if !reversed {
             return Some(flow);
         }

@@ -162,7 +162,7 @@ impl ParamPath {
             let operator = paths.iter().find_map(|p| ir.operator_at(p)).ok_or_else(|| nothing("no instance of that path"))?;
             return Err(ParamPath::refuse_operator(&operator, param));
         };
-        if !instance.body().params().iter().any(|p| p.name == param) {
+        if !instance.body().params().iter().any(|p| p.name == param && !p.is_inherited()) {
             return Err(nothing(&format!("the instance `{}` has no param `{param}`", instance.path())));
         }
         Ok(ParamPath { instance: instance.path().to_string(), param: param.to_string() })
@@ -222,7 +222,7 @@ impl ParamPath {
     }
 
     /// The params of the children of this param's instance whose placement derives them from it
-    /// (`ChildValue::Expression` reading this param), each as `<child>.<param>`; empty when none does.
+    /// (`ChildValue::Expression` reading this param), each as `<child>.<param>`, or as the number of copies of the child it counts in; empty when none does.
     pub fn derived(&self, ir: &Ir) -> Vec<String> {
         let Some(instance) = ir.instance_at(&self.instance) else { return Vec::new() };
         let body = instance.body();
@@ -232,8 +232,12 @@ impl ParamPath {
             for (param, value) in body.child_params(at) {
                 let ChildValue::Expression(expr) = value else { continue };
                 if DeriveParamReads::reads(ir, *expr, index as u32) {
-                    let name = ir.body(child.body).params().get(*param as usize).map_or("?", |p| p.name.as_str()).to_string();
-                    derived.push(format!("{}.{name}", child.name));
+                    let given = ir.body(child.body).params().get(*param as usize);
+                    derived.push(match given {
+                        // the param an instance above gives to count its copies (§8.5.6) has no name of the source
+                        Some(given) if given.is_inherited() => format!("the number of copies of `{}`", child.name),
+                        given => format!("{}.{}", child.name, given.map_or("?", |p| p.name.as_str())),
+                    });
                 }
             }
         }

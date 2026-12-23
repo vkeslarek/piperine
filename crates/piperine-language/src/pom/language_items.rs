@@ -529,12 +529,14 @@ pub enum LanguageItem {
     ConservedInflow,
     /// `std::sequences::Iterator`, the type of an iterator (H.7).
     Iterator,
+    /// `std::core::InstanceMultiplicity::count`, the number of copies an instance stands for (§8.5.6).
+    InstanceMultiplicityCount,
 }
 
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 256] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 257] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -791,6 +793,7 @@ impl LanguageItem {
         (LanguageItem::SharedOthers, "core::Shared::others", ItemShape::Function),
         (LanguageItem::ConservedInflow, "core::Conserved::inflow", ItemShape::Function),
         (LanguageItem::Iterator, "sequences::Iterator", ItemShape::Struct),
+        (LanguageItem::InstanceMultiplicityCount, "core::InstanceMultiplicity::count", ItemShape::Function),
     ];
 
     /// Compile-time proof that [`LanguageItem::PATHS`] holds the items in declaration order, so that `path` indexes it by

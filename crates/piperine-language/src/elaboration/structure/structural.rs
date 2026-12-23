@@ -39,12 +39,14 @@ pub(in crate::elaboration) struct BodyKey {
     /// The generic arguments of the instance of a generic module the body lowers; `None` for a module as written.
     pub(in crate::elaboration) instance: Option<FunctionInstance>,
     pub(in crate::elaboration) values: Vec<String>,
+    /// The instances above the body that stand for more than one copy (`multipliers.rs`), the outermost first; empty for most.
+    pub(in crate::elaboration) multipliers: Vec<Multiplier>,
 }
 
 impl BodyKey {
     /// The key of the one body of a module with no key param.
     pub(in crate::elaboration) fn unkeyed(module: DeclarationId) -> BodyKey {
-        BodyKey { module, instance: None, values: Vec::new() }
+        BodyKey { module, instance: None, values: Vec::new(), multipliers: Vec::new() }
     }
 }
 
@@ -908,21 +910,21 @@ impl StructureLowering<'_, '_, '_> {
 }
 
 impl StructureLowering<'_, '_, '_> {
-    /// The key of the body `module` gets when its params hold `values`, and the id of that body:
+    /// The key of the body `module` gets under `multipliers` when its params hold `values`, and the id of that body:
     /// a module with no key param has its one body; a variant takes the next id the first time its
     /// values are asked for and is lowered by `lower_pending_bodies`. `None` when a key param has
     /// no value in `values`.
-    pub(super) fn request_body(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings) -> Option<(BodyKey, BodyId)> {
+    pub(super) fn request_body(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<(BodyKey, BodyId)> {
         let keys = self.state.structure.keys.of(module).to_vec();
         // a module with a result has no body of its own until it is asked for as the top of a design (`hoist.rs`)
-        if keys.is_empty() && instance.is_none() && !self.is_hoisted(module) {
+        if keys.is_empty() && instance.is_none() && multipliers.is_empty() && !self.is_hoisted(module) {
             return Some((BodyKey::unkeyed(module), self.state.structure.body_ids.get(&module).copied()?));
         }
         let mut keyed = Bindings::new();
         for key in &keys {
             self.bind_param(&mut keyed, *key, values.get(*key)?);
         }
-        let key = self.body_key(module, instance, values)?;
+        let key = self.body_key(module, instance, values, multipliers)?;
         if let Some(id) = self.state.structure.body_variants.ids.get(&key) {
             return Some((key.clone(), *id));
         }
@@ -934,10 +936,10 @@ impl StructureLowering<'_, '_, '_> {
         Some((key, id))
     }
 
-    /// The key of the body `module` gets when its params hold `values`. `None` when a key param has no value in `values`.
-    pub(super) fn body_key(&self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings) -> Option<BodyKey> {
+    /// The key of the body `module` gets under `multipliers` when its params hold `values`. `None` when a key param has no value in `values`.
+    pub(super) fn body_key(&self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<BodyKey> {
         let texts = self.state.structure.keys.of(module).iter().map(|key| values.get(*key).map(|value| self.key_text(value))).collect::<Option<Vec<_>>>()?;
-        Some(BodyKey { module, instance: instance.cloned(), values: texts })
+        Some(BodyKey { module, instance: instance.cloned(), values: texts, multipliers: multipliers.to_vec() })
     }
 
     /// Lowers every variant requested and not yet lowered, in id order; a variant may request
@@ -948,24 +950,29 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The plan of the body that `module` gets when its params hold `values`, lowering the
+    /// The plan of the body that `module` gets under `multipliers` when its params hold `values`, lowering the
     /// variant if nothing asked for it before (the top, or a binding of the host).
-    pub(super) fn body_plan(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings) -> Option<ModulePlan> {
-        let (key, _) = self.request_body(module, instance, values)?;
+    pub(super) fn body_plan(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<ModulePlan> {
+        let (key, _) = self.request_body(module, instance, values, multipliers)?;
         self.lower_pending_bodies();
         self.state.structure.plans.get(&key).cloned()
     }
 
-    /// The name of the body of `key`: the module's, then `~param=value` for each key param.
+    /// The name of the body of `key`: the module's, then `~param=value` for each key param and `~copies=module` for each instance above
+    /// it that stands for more than one copy.
     pub(super) fn body_name(&self, key: &BodyKey) -> String {
         let name = match &key.instance {
             Some(instance) => instance.name(self),
             None => self.state.design.declaration_data(key.module).name.as_ref().map_or_else(String::new, |n| n.text.clone()),
         };
-        if key.values.is_empty() {
+        if key.values.is_empty() && key.multipliers.is_empty() {
             return name;
         }
-        let pairs: Vec<String> = self.state.structure.keys.of(key.module).iter().zip(&key.values).map(|(param, value)| format!("{}={value}", self.state.design.declaration_data(*param).name.as_ref().map_or("", |n| n.text.as_str()))).collect();
+        let mut pairs: Vec<String> = self.state.structure.keys.of(key.module).iter().zip(&key.values).map(|(param, value)| format!("{}={value}", self.state.design.declaration_data(*param).name.as_ref().map_or("", |n| n.text.as_str()))).collect();
+        pairs.extend(key.multipliers.iter().map(|above| {
+            let module = above.instance.as_ref().map_or_else(|| self.written_name(above.module), |instance| instance.name(self));
+            format!("copies={module}")
+        }));
         format!("{name}~{}", pairs.join(","))
     }
 }

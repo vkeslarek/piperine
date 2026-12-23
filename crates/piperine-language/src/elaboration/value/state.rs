@@ -183,6 +183,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The argument being lowered as the payload of the `Option` input of an intrinsic (`optional_inputs.rs`): the value written,
     /// never the `Some` the checker lifted it into (§3.2.3). `None` elsewhere.
     pub(in crate::elaboration) payload: Option<BodyExpressionId>,
+    /// The instance each parameter of a module type stands for in the `count` of an `InstanceMultiplicity` being lowered
+    /// (`analog/multiplicity.rs`): its `self`, whose params the body holds as values of the run.
+    pub(in crate::elaboration) receivers: BTreeMap<DeclarationId, crate::elaboration::structure::multipliers::InstanceReceiver>,
 }
 
 impl ValueScope {
@@ -225,6 +228,7 @@ impl ValueScope {
             named: NamedValues::default(),
             shared_lets: None,
             payload: None,
+            receivers: BTreeMap::new(),
         }
     }
 }

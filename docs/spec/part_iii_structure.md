@@ -261,7 +261,7 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0318` | `where` is not `bool`, or reads a later param or anything later than `param`; the `where` of a signal is included | elaboration |
 | `E0319` | a required param is not bound (§8.1.17) | elaboration |
 | `E0320` | a param block names no param of the module, or names one twice | elaboration |
-| `E0321` | a bound param value or a default is not an expression over params and constants | elaboration |
+| `E0321` | a bound param value or a default is not an expression over params and constants; the `count` of an `impl InstanceMultiplicity` reads the solution or emits (§8.5.6) | elaboration |
 | `E0322` | a param declared inside generation | elaboration |
 | `E0323` | a function of stage `analysis` where the position's row of Appendix B.2.1 gives `E0323` (the default of a param, a bound param value, an initial value: rows 7, 8, 10; §8.1.21); rows 1 and 9 give `E0188` and `E0318` | elaboration |
 | `E0324` | a parameter of a value type in the port list of a module with no result | elaboration |
@@ -844,7 +844,8 @@ events, such as a waveform, is a template param likewise (§22.13 rule 15).
 ### 8.5 Run settings and extern modules
 
 An instance has no implicit params: `m` and `dtemp` are ordinary names. The run sets a temperature and a
-multiplicity, and a model reads them. An **extern module** is implemented outside the language.
+multiplicity, and a model reads them. A module that implements `InstanceMultiplicity` is scaled by the simulator. An
+**extern module** is implemented outside the language.
 
 **Static semantics: run settings**
 
@@ -854,20 +855,45 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   `None` otherwise. `multiplicity() -> Option<f64>` is a function of the standard library (§22.2.2),
   `simparam("multiplicity")`: `Some(m)` when the run sets the session parameter `multiplicity` and `None`
   otherwise. Neither is per instance: one value serves every instance of the run.
-- **§8.5.3** Nothing scales or offsets a model. The model decides whether to use the value as its temperature all
-  along, as an initial temperature, or to ignore it. The recommended fallbacks are
-  `temperature().unwrap_or(AMBIENT_TEMPERATURE)` and `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)` (the constants of `std::constants`, §22).
+- **§8.5.3** A module that implements `InstanceMultiplicity` ([§22.8](part_vii_stdlib.md#228-core-primitives)) stands
+  for `count` copies of itself side by side, with matching nodes joined; the simulator applies it (§8.5.6), and the model
+  does not. A module that does not implement it is not scaled: nothing scales or offsets it, and the model decides
+  whether to use `temperature()` as its temperature all along, as an initial temperature, or to ignore it. The
+  recommended fallbacks are `temperature().unwrap_or(AMBIENT_TEMPERATURE)` and
+  `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)` (the constants of `std::constants`, §22). The temperature has no
+  trait: `temperature()` is the run's in every instance (§8.5.2).
 - **§8.5.4** The run sets the temperature and the `multiplicity` session parameter before it starts, and they hold
   for the whole run. Neither has a placement or a `set` spelling. The multiplicity is a `simparam` entry
   (`simparam = { multiplicity = 4.0 }`, `--simparam multiplicity=4.0`, §23), not a key of its own.
 - **§8.5.5** A model that wants its own multiplicity declares an ordinary param, `m: Option<f64>`, and combines it
-  in a body `let`: `let count = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);`. A param default is a const
+  in a body `let`: `let count = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);`. A model that implements the
+  trait says so beside the `let`: `impl InstanceMultiplicity for Bjt { fn count(self) -> f64 { parallel_count(self.m) } }`
+  (§22.13 rule 11). A param default is a const
   context (§8.1.16): `multiplicity()` there is `E0323`, an `analysis`-stage read where the position admits `const`
   (Appendix B.2.1, row 7).
+- **§8.5.6** **Applied by the simulator.** The effective multiplicity `M` of an instance is the product of `count`
+  over itself and every ancestor that implements the trait. It is an `analysis`-stage value, and a param it reads stays
+  settable. The instance then behaves as `M` copies with matching nodes joined:
+
+  | On | The simulator |
+  | --- | --- |
+  | a flow contribution `i(a, b) +> x` of the instance or of anything under it | contributes `M · x` |
+  | a charge | does nothing of its own: `ddt(q)` in a flow contribution is scaled with the contribution |
+  | a `noise(psd, …)` | takes the density `psd / M` where it is read. A flow contribution, scaled by `M`, then has the density `M · psd` (uncorrelated copies add in power), and a potential contribution, which is not scaled, has `psd / M` (the mean of `M` uncorrelated copies) |
+  | a potential contribution `v(a, b) +> x` | leaves it: the branch's flow unknown is the total |
+  | a flow probe of the instance's own potential branch | reads the flow of one copy, the unknown over `M` |
+  | `p.inflow()` at a port of the instance | reads the flow into one copy, the total over `M` |
+  | a named `let` | is per copy, as written |
+  | what the host reads at a port (`i(d1)`) | is the total |
+
+  `count` that is not finite or not positive in a run fails the analysis with `E0105`, naming the instance. A `count` that
+  reads the solution or emits is `E0321`: the number of copies is constant during an analysis. *(The row of `noise` and
+  `E0321` for a `count` are PARA REVISÃO, spec-closure T479.)*
 
 > **Resolution.** User decision of 2026-11-23 (generics phase D): `m` and `dtemp` as implicit params, their
 > effective products and sums and the automatic scaling are withdrawn (G.54 is superseded). The run's
-> settings are read by the model, and the model alone decides what they mean.
+> settings are read by the model, and the model alone decides what they mean. A4 (2026-12-11) brings the scaling back
+> as a trait a module implements; the implicit params stay withdrawn.
 
 **Static semantics: extern modules**
 

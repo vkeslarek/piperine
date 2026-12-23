@@ -12,6 +12,7 @@ use piperine_ir::{Child, ChildValue, TypeConstant, NodeRole, Terminal};
 use super::bundles::PortBindings;
 use super::frame_params::FrameParams;
 use super::hoist::PlacementKey;
+use super::multipliers::{Multiplier, MultiplierSource};
 use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::constants::{Bindings, ConstFault};
 use super::generation::Iteration;
@@ -47,6 +48,9 @@ pub(in crate::elaboration) struct ChildPlan {
     /// The params of the operators the child is placed in, outermost first (`frame_params.rs`): what a value of `given` reads in
     /// place of the parent's params; empty for a child the parent's own module places.
     pub(in crate::elaboration) frames: Vec<FrameParams>,
+    /// The instances around the child that stand for more than one copy, the outermost first, each with where the body reads its params
+    /// (`multipliers.rs`): the child's body takes them after its own.
+    pub(super) multipliers: Vec<(Multiplier, MultiplierSource)>,
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -422,8 +426,11 @@ impl StructureLowering<'_, '_, '_> {
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
         }
-        let (_, body) = self.request_body(module, instance.as_ref(), &key_values)?;
-        let params = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
+        let multipliers = self.child_multipliers(scope)?;
+        let above: Vec<Multiplier> = multipliers.iter().map(|(multiplier, _)| multiplier.clone()).collect();
+        let (_, body) = self.request_body(module, instance.as_ref(), &key_values, &above)?;
+        let mut params = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
+        self.give_multipliers(scope, (index, self.params_of(module).len()), &multipliers, &mut params)?;
         let origin = self.state.locator.origin(file, node.span);
         // The slots of the child's own nodes are added once every body is built (`pad_child_nodes`).
         let child = Child { name: name.clone(), body, nodes: terminals.clone(), params, origin };
@@ -435,7 +442,7 @@ impl StructureLowering<'_, '_, '_> {
         if windows.iter().any(Option::is_some) {
             self.state.digital.structure.child_windows.push((index, windows));
         }
-        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, call, unrolled: scope.values.unrolled.clone(), frames: self.operator_params(scope.values.frame) }))
+        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, call, unrolled: scope.values.unrolled.clone(), frames: self.operator_params(scope.values.frame), multipliers }))
     }
 
     /// Whether the call class `class` places `module` itself, or a module-valued parameter (a placement through a template value).

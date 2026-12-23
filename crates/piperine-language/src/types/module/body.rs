@@ -1,7 +1,7 @@
 //! The pass over one module: its items in three phases, its behaviors, its placements.
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, LanguageItem};
 
 use super::ModuleTyping;
 use crate::types::check::TypeCheckContext;
@@ -61,7 +61,19 @@ impl ModuleTyping<'_, '_> {
         let generic_item = self.state.design.declaration_data(decl).generics_span.map(|_| decl);
         let outer = self.state.generics.replace_generic_item(generic_item);
         self.module_of(decl);
+        self.instance_multiplicity(decl);
         self.state.generics.replace_generic_item(outer);
+    }
+
+    /// Checks the `count` of the `impl InstanceMultiplicity` of the module `decl`, when it has one: the simulator calls it at each
+    /// placement, with no call written (§8.5.6).
+    fn instance_multiplicity(&mut self, decl: DeclarationId) {
+        for count in self.state.traits.library_functions(LanguageItem::InstanceMultiplicityCount, &CheckedType::module(decl)) {
+            self.reach(count);
+            let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |name| name.text.as_str());
+            let head = format!("impl InstanceMultiplicity for {name}");
+            self.state.positions.note_count(count, &head);
+        }
     }
 
     /// [`ModuleTyping::module`] with the generic item set: a generic module is typed once at its definition, its type and

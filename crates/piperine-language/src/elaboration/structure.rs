@@ -9,6 +9,7 @@ mod frame_params;
 pub(super) mod generation;
 mod generic_bodies;
 pub(super) mod hoist;
+pub(super) mod multipliers;
 mod operators;
 pub(super) mod override_text;
 mod placement;

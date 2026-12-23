@@ -15,6 +15,7 @@ mod inflow;
 pub(super) mod intrinsic_reach;
 mod last_accepted;
 pub(super) mod loop_tangents;
+mod multiplicity;
 mod nature;
 pub(super) mod node_choice;
 pub(crate) mod probe_choices;

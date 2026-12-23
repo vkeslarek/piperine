@@ -250,7 +250,7 @@ impl Probe {
         if let Some((instance, param)) = entry.rsplit_once('.') {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
-                if let Some(declared) = found.body().params().iter().find(|p| p.name == param) {
+                if let Some(declared) = found.body().params().iter().find(|p| p.name == param && !p.is_inherited()) {
                     let path = format!("{}.{param}", found.path());
                     if declared.value_type == ValueType::Text {
                         return Probe::text_param(ir, &found, param, path);

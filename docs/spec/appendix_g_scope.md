@@ -315,7 +315,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.51 | §8.2.21 | an undelayed definition forbids an initial value on the levels it defines | a new static error; no model of this specification is hit |
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
 | G.53 | §8.4.4 | a placement takes connections and a param block whatever its head, a module, an alias or a template value (§8.6.6, §8.6.10, G.73); `X(conns) { block }` is `X { block }(conns)` | `cell(c) { m: 2.0 }` is `cell { m: 2.0 }(c)`; `E0361` is retired |
-| G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return | the design had implicit params |
+| G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return. **2026-12-11, A4: the scaling returns as a trait a module implements (`InstanceMultiplicity`, §8.5.6); the implicit params stay withdrawn and the temperature stays the run's** | the design had implicit params |
 | G.56 | §8.3.6 | every core result has a direct dependence on its value inputs | `let y = delay(f(y), td);` is an error |
 | G.58 | §11 rule 3 | the selector rule also binds the flow contributions of a potential-capable branch; a probed short is not merged | extends the rule, with one exception clause |
 | G.59 | §6 rule 5 | `p.inflow()` includes the branches of child instances that end on `p` | the design says "this module's branches" |

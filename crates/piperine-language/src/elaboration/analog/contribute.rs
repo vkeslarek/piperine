@@ -64,6 +64,12 @@ impl AnalogLowering<'_, '_, '_> {
             self.accumulate_flow(scope, out, branch, &addends, span);
             self.record_flow_term(scope, rhs, plus, minus, span);
         }
+        // the potential of joined copies is that of one, their flow the sum of theirs (`multiplicity.rs`)
+        let joined = match role {
+            QuantityRole::Flow => self.flow_of_every_copy(scope, addends),
+            QuantityRole::Potential => Some(addends),
+        };
+        let Some(addends) = joined else { return false };
         out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true
     }
