@@ -29,6 +29,7 @@ use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
 mod force;
 mod fourier_window;
 mod frequency;
+mod host_carrier;
 mod host_write;
 mod last_instant;
 mod link_failure;
@@ -46,6 +47,7 @@ mod sweep;
 mod transient;
 mod waits;
 
+use force::ForceMark;
 use frequency::FrequencyRunner;
 pub(crate) use link_failure::LinkFailure;
 use live::RunStage;
@@ -128,13 +130,17 @@ pub struct Session {
     noise: Option<NoiseProbe>,
     /// The params a `sens` run differentiates by, resolved against the design, in the order given.
     with_respect_to: Vec<ParamPath>,
-    /// The host's drives due after the start of the transient, in the order given.
+    /// The host's drives due after the start of the transient, and its forces and releases, in the order given.
     pub(crate) actions: Vec<ScheduledAction>,
     /// The `set`s the host scheduled after the start, as given: their changes are derived in time
     /// order, against the table as of each one's time, when a call adds one and when the run starts.
     pub(crate) timed_sets: Vec<TimedSet>,
     /// What the running transient was given for them: a param's last write at each time.
     pub(crate) timed_sent: Vec<TimedChange>,
+    /// The nodes the host named `forceable`, by path.
+    pub(crate) forceable_nodes: Vec<String>,
+    /// The forces and releases accepted, in the order given.
+    pub(crate) force_marks: Vec<ForceMark>,
     /// The node ports of the top the host has given a source (§23.1 rule 1).
     pub(crate) sources: NodeSources,
     /// The value of every param of every instance, which a `set` keeps with what derives from it.
@@ -528,7 +534,7 @@ impl Session {
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(ir, &params, &texts, compiled, &mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
-        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), step_stamps: None, compile_timing, table_rows: None })
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), step_stamps: None, compile_timing, table_rows: None })
     }
 
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.

@@ -12,6 +12,7 @@
 
 use piperine_ir::{CarrierRole, ValueType};
 use piperine_solver::device_authoring::IntrospectValue;
+use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
 use crate::composite::CellShape;
@@ -23,6 +24,7 @@ use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::RequestAnalysis;
 use crate::run_control::{At, SessionCall};
+use crate::session::host_carrier::HostCarrier;
 use crate::session::host_write::CarrierWrite;
 use crate::session::live::RunStage;
 use crate::session::source::NodeSources;
@@ -93,11 +95,40 @@ pub(crate) enum HostAction {
     Set { path: ParamPath, value: IntrospectValue, at: f64 },
 }
 
+/// An action a host gave, its checks passed. A carrier is a name until the action is given to a run, whose circuit may be bound
+/// another way than the one the session opened with.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum SessionAction {
+    /// The discrete net `net` takes `value`.
+    Drive { net: String, value: ParamValue },
+    /// The carrier is forced to the value of `bytes`.
+    Force { carrier: HostCarrier, bytes: Vec<u8> },
+    /// The carrier is released.
+    Release { carrier: HostCarrier },
+    /// The node is held at `value` volts.
+    ForceNode { node: String, value: f64 },
+    /// The node is let go.
+    ReleaseNode { node: String },
+}
+
+impl SessionAction {
+    /// The action on a transient whose digital plan is `plan`.
+    fn live(&self, plan: &DigitalPlan) -> Result<LiveAction, Failure> {
+        Ok(match self {
+            SessionAction::Drive { net, value } => LiveAction::Write { net: net.clone(), value: value.clone() },
+            SessionAction::Force { carrier, bytes } => LiveAction::Force { place: carrier.place(plan)?, bytes: bytes.clone() },
+            SessionAction::Release { carrier } => LiveAction::Release { place: carrier.place(plan)? },
+            SessionAction::ForceNode { node, value } => LiveAction::ForceNode { node: node.clone(), value: *value },
+            SessionAction::ReleaseNode { node } => LiveAction::ReleaseNode { node: node.clone() },
+        })
+    }
+}
+
 /// An action given before the run and due in it, with the name a refusal gives it.
 #[derive(Debug, Clone)]
 pub(crate) struct ScheduledAction {
     /// The action.
-    pub action: LiveAction,
+    pub action: SessionAction,
     /// When.
     pub at: ActAt,
     /// The action as a refusal names it: ``the drive of `clk` ``.
@@ -108,7 +139,7 @@ impl ScheduledAction {
     /// The action for a transient that runs in one call; `P0001` for a force or a release, which it does not take.
     fn whole_run(&self) -> Result<HostAction, Failure> {
         match (&self.action, self.at) {
-            (LiveAction::Write { net, value }, ActAt::Time(at)) => Ok(HostAction::Drive { net: net.clone(), value: value.clone(), at }),
+            (SessionAction::Drive { net, value }, ActAt::Time(at)) => Ok(HostAction::Drive { net: net.clone(), value: value.clone(), at }),
             _ => Err(Failure::Host { code: "P0001", message: format!("{} is not given to a run yet: host-iii T21 writes it", self.named) }),
         }
     }
@@ -205,14 +236,17 @@ impl Session {
             let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
             return circuit.write_net(&net, value).map_err(|error| Failure::Backend(format!("{named} is refused: {error}")));
         }
-        self.act(LiveAction::Write { net, value }, time, named)
+        self.act(SessionAction::Drive { net, value }, time, named)
     }
 
     /// Does `action`, whose checks passed, at `time`: a running transient takes it now, one that has not begun when it begins.
-    pub(crate) fn act(&mut self, action: LiveAction, time: ActionTime, named: String) -> Result<(), Failure> {
+    pub(crate) fn act(&mut self, action: SessionAction, time: ActionTime, named: String) -> Result<(), Failure> {
         let at = time.act_at();
         match self.transient_mut() {
-            Some(transient) => Session::given(transient, &action, at, &named),
+            Some(transient) => {
+                let action = action.live(transient.digital_plan())?;
+                Session::given(transient, &action, at, &named)
+            }
             None => {
                 self.actions.push(ScheduledAction { action, at, named });
                 Ok(())
@@ -237,7 +271,8 @@ impl Session {
     pub(crate) fn hand_actions(&mut self, transient: &mut LiveTransient) -> Result<Vec<TimedChange>, Failure> {
         let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &*transient, &self.timed_sets)?;
         for scheduled in std::mem::take(&mut self.actions) {
-            Session::given(transient, &scheduled.action, scheduled.at, &scheduled.named)?;
+            let action = scheduled.action.live(transient.digital_plan())?;
+            Session::given(transient, &action, scheduled.at, &scheduled.named)?;
         }
         self.timed_sent = Session::send(transient, &changes, &[], &self.params)?;
         Ok(changes)
