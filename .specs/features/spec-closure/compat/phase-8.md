@@ -56,3 +56,9 @@ A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the p
 2. The transients of the twins and examples named under the first row with no test keep their results: `E0503` for a contradicted
    initial value is raised for none of them.
 3. The generated source of a design with no array commit or definition is byte-equal to that of the base (the compile cache hits).
+
+## Part VIII before T348 (T335)
+
+Read at the head of this lane: `docs/spec/part_viii_host.md` holds one row `E0802`, the one of `main` ("a `set` gives a value of
+the wrong type, or one that fails the param's `where`"). It does not hold the sentence the amendment writes for §23.1 rule 6 (a
+`set` re-checks every `where` it reaches, the leaf of a composite param and the `where` of a module included), which lands with T348, the task that raises it. The only text of Part VIII that lands in 8a is §23.1 rule 9, with T340.
