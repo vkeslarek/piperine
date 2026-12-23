@@ -296,6 +296,7 @@ Session::source	Session.source	bound	the node source action
 Session::spec	-	exception	the validated request is internal to the session
 Session::table_file_rows	-	exception	the table of a run that wrote its rows to the `table_file` keyword's file holds none; the file is the Python host's to read
 Session::subscribe	Session.subscribe	bound	the stream subscription
+Session::verdict	Session.verdict	bound	the verdict of the completed run, whatever streams it keeps
 Session::warnings	-	exception	the command line prints the warnings of a session; a Python host reads them from `Project.check`
 Session::top	Session.top	bound	a property
 SessionBuilt	Built	bound	the build-provenance dataclass

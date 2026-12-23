@@ -109,6 +109,8 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    does not hold, and a param that is not set (one a placement gives), is an error of the request,
    given before any point runs; so is the param a `Dc` sweep of the same run steps, given again as
    an axis, a draw or a searched param. A judged batch that simulated nothing does not pass.
+   A point is judged on all the records of its run: the streams the request keeps choose what
+   the host is shown, never what a check, a target or a `fatal` says.
 6. A `set` is checked against every `where` it reaches: the `where` of the param, the `where`
    of every param that reads it, and the `where` of the module whose params it reads (§8.1.1),
    for a scalar and for each leaf of a composite alike, immediate or scheduled. A `set` that

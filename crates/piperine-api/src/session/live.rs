@@ -212,7 +212,7 @@ impl Session {
             }
         }
         let until = Until { waits: self.host_waits(waits)?, stop: pause };
-        let call = TransientCall { until, watched: self.watched_external(waits)?, streams: self.streams.clone(), design: self.design.ir().clone(), deny_warnings: self.design.denies_warnings() };
+        let call = TransientCall { until, watched: self.watched_external(waits)?, streams: self.streams.clone(), design: self.design.ir().clone(), deny_warnings: self.design.denies_warnings(), verdict: self.verdict.clone() };
         let report = match self.take_run().and_then(|run| run.advance(call, sink)) {
             Ok(report) => report,
             Err(failure) => return Err(self.failed(failure)),

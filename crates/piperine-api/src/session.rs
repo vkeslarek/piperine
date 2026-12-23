@@ -97,6 +97,7 @@ use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::outcome::RunOutcome;
+use crate::verdict::Verdict;
 
 /// How the design of a session was built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,6 +161,8 @@ pub struct Session {
     compile_timing: CompileTiming,
     /// How many rows of the table the run's `table_file` holds, once the run has written it.
     table_rows: Option<u64>,
+    /// What the checks and the `fatal`s of the run so far say, which its sink reads as it delivers the records.
+    pub(crate) verdict: Rc<RefCell<Verdict>>,
 }
 
 /// What the front end made of a run: the elaborated design and what it warned about.
@@ -558,7 +561,7 @@ impl Session {
             _ => Vec::new(),
         };
         let rows = Table { columns, rows: Default::default() };
-        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None })
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: Rc::default() })
     }
 
     /// A circuit of `design` with the run's `options`, its instances in units or each as its own device as `fusion` says. The
@@ -609,6 +612,7 @@ impl Session {
         let (decision, report) = Session::fusion_of(&self.design, &self.spec);
         self.circuit = Some(self.bound_again(written, decision.choice(&self.spec.options))?);
         self.outcome.fusion = report;
+        self.verdict = Rc::default();
         self.stage = RunStage::Ready;
         Ok(())
     }
@@ -785,6 +789,13 @@ impl Session {
     /// and the fusion report, which alone is there before the run.
     pub fn outcome(&self) -> &RunOutcome {
         &self.outcome
+    }
+
+    /// What the checks and the `fatal`s of the run so far say, those of the streams the host does not keep included: the filter
+    /// of the request chooses what a sink is shown, and the verdict is that of the whole run. The records of an analysis at the
+    /// last instant are that analysis's own and are not counted here.
+    pub fn verdict(&self) -> Verdict {
+        self.verdict.borrow().clone()
     }
 
     /// How long each stage of this session's open took: the design loaded, checked and elaborated, planned, printed,
@@ -1015,7 +1026,7 @@ impl Session {
     /// device's records are stamped with.
     fn delivery<'k>(&self, seconds_per_tick: f64, sink: &'k mut dyn RunSink, failure: &Rc<RefCell<Option<Failure>>>) -> Box<RecordDelivery<'k>> {
         let external = ExternalDelivery::new(self.streams.external_read(), seconds_per_tick);
-        Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), point: Rc::new(RefCell::new(None)), decoded: Record::empty(), deny_warnings: self.design.denies_warnings(), external })
+        Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), point: Rc::new(RefCell::new(None)), decoded: Record::empty(), deny_warnings: self.design.denies_warnings(), external, verdict: self.verdict.clone() })
     }
 
     /// How many rows the run wrote to the `table_file` of its options; `None` before the run or when the options name none.
