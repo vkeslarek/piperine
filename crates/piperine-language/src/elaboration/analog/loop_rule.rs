@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::elaboration::elaborator::Elaboration;
+use super::AnalogLowering;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId};
 
 /// What the names a loop writes are made from.
@@ -33,7 +33,7 @@ impl WrittenNames {
     }
 }
 
-impl Elaboration<'_, '_> {
+impl AnalogLowering<'_, '_, '_> {
     /// Whether a `ddx` of the loop body `body` reads a value made from its own result.
     pub(super) fn raises_an_order(&self, body: &BlockNode) -> bool {
         let inside = self.body_expressions(body);

@@ -6,8 +6,8 @@ use std::ops::Range;
 
 use piperine_ir::TypeConstant;
 
+use super::AnalogLowering;
 use crate::elaboration::constants::Bindings;
-use crate::elaboration::elaborator::Elaboration;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, PomResolution};
 
 /// One iteration of the `for` loops around a place.
@@ -53,7 +53,7 @@ pub(super) struct ForRange {
     inclusive: bool,
 }
 
-impl Elaboration<'_, '_> {
+impl AnalogLowering<'_, '_, '_> {
     /// The arguments of the call `call` as the checker bound them, those left out omitted.
     pub(super) fn call_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
         match (self.state.types.binding(call), &self.state.design.expression_node(call).kind) {

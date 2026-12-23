@@ -257,6 +257,7 @@ impl StructureLowering<'_, '_, '_> {
         let module = self.state.structure.frames[frame].module;
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let result = data.result?;
+        self.analog().bind_placed_inputs(scope, frame)?;
         let entry = self.enter_frame(scope, frame);
         let lowered = self.values().lower_expression(scope, result);
         self.leave_frame(scope, entry);
@@ -587,25 +588,37 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and
-    /// lowered in the frame of its placement (it reads the deferred values in place, over the placer's params), each with the indices
-    /// of the placer params it reads, which hold the check, and the name of the param it judges the run makes when it starts (`E0317`, §8.1.1).
-    pub(super) fn lower_deferred_conditions(&mut self, scope: &mut ElaboratorScope) -> Vec<(Vec<u32>, LoweredExpr, String)> {
+    /// lowered in the frame of its placement (it reads the deferred values in place, over the placer's params): once for each placer
+    /// param it reads, whose check holds it, with the index of that param and the name of the param it judges. The run makes the
+    /// check when it starts (`E0317`, §8.1.1).
+    pub(super) fn lower_deferred_conditions(&mut self, scope: &mut ElaboratorScope) -> Vec<(u32, LoweredExpr, String)> {
         let conditions = std::mem::take(&mut self.state.structure.deferred_conditions);
         let mut lowered_conditions = Vec::new();
         for (frame, deferred) in conditions {
             self.judge_deferred_condition(frame, &deferred);
-            let entry = self.enter_frame(scope, frame);
-            let lowered = self.values().lower_expression(scope, deferred.condition);
-            self.leave_frame(scope, entry);
-            let Some(lowered) = lowered else { continue };
+            let Some(first) = self.lower_in_frame(scope, frame, deferred.condition) else { continue };
             // the check belongs to every placer param that makes the condition true or false: each one it reads
-            let mut blamed: Vec<u32> = self.body_params_read(lowered).into_iter().collect();
+            let mut blamed: Vec<u32> = self.body_params_read(first).into_iter().collect();
             if blamed.is_empty() {
                 blamed.push(0);
             }
-            lowered_conditions.push((blamed, lowered, self.deferred_label(frame, &deferred)));
+            let label = self.deferred_label(frame, &deferred);
+            lowered_conditions.push((blamed[0], first, label.clone()));
+            for index in &blamed[1..] {
+                // each check is code of its own: an expression has one parent
+                let Some(again) = self.lower_in_frame(scope, frame, deferred.condition) else { continue };
+                lowered_conditions.push((*index, again, label.clone()));
+            }
         }
         lowered_conditions
+    }
+
+    /// `expression` lowered in the frame `frame`.
+    fn lower_in_frame(&mut self, scope: &mut ElaboratorScope, frame: usize, expression: BodyExpressionId) -> Option<LoweredExpr> {
+        let entry = self.enter_frame(scope, frame);
+        let lowered = self.values().lower_expression(scope, expression);
+        self.leave_frame(scope, entry);
+        lowered
     }
 
     /// Whether `module` holds only what a hoisted module can hold: no placement of a module that is

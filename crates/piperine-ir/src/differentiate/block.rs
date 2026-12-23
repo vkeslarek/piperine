@@ -16,7 +16,7 @@ use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{Expression, IrOrigin, Local};
 
-use super::need::{Demands, Need};
+use super::need::{Demands, TangentNeed};
 use super::orders::Orders;
 use super::statements::{TangentFrame, TangentStatement};
 use super::widening::PairLocal;
@@ -96,7 +96,7 @@ impl BlockTangents<'_> {
     }
 
     /// What the `ddx` against `variable`, or every `ddx`, read in the code as it stands.
-    fn need(&self, variable: Option<Variable>) -> Need {
+    fn need(&self, variable: Option<Variable>) -> TangentNeed {
         let held = TangentFrame::held_in(self.builder, &self.locals, &self.statements, self.last);
         Demands::of(self.builder, &self.locals, (&held, &self.pairs), &self.statements, self.last, variable)
     }

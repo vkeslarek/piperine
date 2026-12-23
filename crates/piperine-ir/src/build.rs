@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 mod error;
+pub(crate) mod fault_free;
 
 pub use error::BuildError;
 

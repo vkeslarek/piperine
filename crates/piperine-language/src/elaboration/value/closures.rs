@@ -20,6 +20,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let span = self.state.design.expression_node(closure).span;
         let (copies, lets) = self.copy_captured(scope, body);
+        let captured = if closure == body { Vec::new() } else { self.capture_limited_lets(scope, body)? };
         let mut locals = Vec::new();
         for param in params {
             match self.state.design.pattern_node(param.pattern).kind.clone() {
@@ -33,6 +34,9 @@ impl ValueLowering<'_, '_, '_> {
         scope.analog.nesting += 1;
         let lowered = self.analog().lower_closure_root(scope, span, &locals, |values, scope| values.lower_closure_body(scope, closure, body));
         scope.analog.nesting -= 1;
+        for decl in captured {
+            scope.analog.values.remove(&decl);
+        }
         for (decl, original) in copies {
             scope.values.local_index.insert(decl, original);
         }
@@ -72,6 +76,41 @@ impl ValueLowering<'_, '_, '_> {
         let lowered = self.lower_expression(scope, body);
         (scope.values.result, scope.values.inline_exits, scope.values.loops) = outer;
         Some(self.fit_to(lowered?, &result))
+    }
+
+    /// The module-body `let`s that the closure body `body` reads and whose value holds a `limit`: each is bound where the closure is
+    /// made (§1.5.14), since a closure holds no site, and its name stands for that local in the body. Gives the names; `None`
+    /// after a diagnostic.
+    fn capture_limited_lets(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> Option<Vec<DeclarationId>> {
+        let mut captured = Vec::new();
+        if !scope.analog.in_analog_block {
+            return Some(captured);
+        }
+        for decl in self.read_bindings(body) {
+            if captured.contains(&decl) || scope.analog.values.contains_key(&decl) || !self.reaches_limit(decl) {
+                continue;
+            }
+            let origin = self.expression_origin(body);
+            let read = self.lower_body_binding(scope, decl, origin)?;
+            scope.analog.values.insert(decl, read);
+            captured.push(decl);
+        }
+        Some(captured)
+    }
+
+    /// Whether the value of the module-body `let` name `binding` holds a `limit`, in itself or in another such `let` it reads.
+    fn reaches_limit(&self, binding: DeclarationId) -> bool {
+        let (mut seen, mut pending) = (std::collections::BTreeSet::new(), vec![binding]);
+        while let Some(next) = pending.pop() {
+            let Some(source) = self.body_let_source(next).filter(|_| seen.insert(next)) else { continue };
+            let mut inside = vec![source];
+            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(source, &mut inside);
+            if inside.iter().any(|expression| self.state.types.core_item(*expression) == Some(crate::pom::LanguageItem::Limit)) {
+                return true;
+            }
+            pending.extend(self.read_bindings(source));
+        }
+        false
     }
 
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name

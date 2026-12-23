@@ -58,7 +58,7 @@ type HeldDemand = BTreeMap<u32, u32>;
 
 /// What one walk found: the work of a round against one variable, and what the `ddx` of the code ask in all.
 #[derive(Debug, Default)]
-pub(crate) struct Need {
+pub(crate) struct TangentNeed {
     /// The `let`s and assignments whose local's tangent is read after them.
     pub(crate) statements: BTreeSet<StatementId>,
     /// The `let`s of an assigned local whose first value no `ddx` reads and a later one does: its tangent local is declared
@@ -125,14 +125,14 @@ pub(crate) struct Demands<'b> {
     /// Whether a demand not kept per point grew since it was last cleared.
     grew: bool,
     /// What was found.
-    need: Need,
+    need: TangentNeed,
 }
 
 impl<'b> Demands<'b> {
     /// What the `ddx` against `counted` (every `ddx` for `None`) read in `statements` and in `last`, the value read after them.
-    pub(crate) fn of(builder: &'b IrBuilder, locals: &'b [Local], (held, pairs): (&'b BTreeSet<u32>, &'b BTreeMap<u32, PairLocal>), statements: &[StatementId], last: Option<ExpressionId>, counted: Option<Variable>) -> Need {
+    pub(crate) fn of(builder: &'b IrBuilder, locals: &'b [Local], (held, pairs): (&'b BTreeSet<u32>, &'b BTreeMap<u32, PairLocal>), statements: &[StatementId], last: Option<ExpressionId>, counted: Option<Variable>) -> TangentNeed {
         let limit = Self::derivatives_in(builder, statements, last);
-        let mut walk = Demands { builder, locals, held, pairs, parts: BTreeMap::new(), counted, limit, once: BTreeMap::new(), flow: BTreeMap::new(), ever: BTreeSet::new(), loops: Vec::new(), returns: Vec::new(), closures: Vec::new(), grew: false, need: Need::default() };
+        let mut walk = Demands { builder, locals, held, pairs, parts: BTreeMap::new(), counted, limit, once: BTreeMap::new(), flow: BTreeMap::new(), ever: BTreeSet::new(), loops: Vec::new(), returns: Vec::new(), closures: Vec::new(), grew: false, need: TangentNeed::default() };
         if limit > 0 {
             if let Some(last) = last {
                 walk.expression(last, 0);

@@ -132,7 +132,7 @@ impl Differentiation<'_> {
             }
             Some(Expression::Dispatch { value: chosen, arms }) => self.widen_dispatch(value, chosen, &arms, widening, &origin)?,
             Some(Expression::Loop { body }) => {
-                let body = self.loop_in_place(value, &body, LoopExit::Widened(Rc::clone(widening)))?;
+                let body = self.loop_in_place(value, &body, LoopResult::Widened(Rc::clone(widening)))?;
                 self.builder.replace_expression(value, Expression::Loop { body });
             }
             // an exit gives no value here
@@ -230,7 +230,7 @@ impl Differentiation<'_> {
 
 /// What a loop's `break` leaves with.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum LoopExit {
+pub(crate) enum LoopResult {
     /// Its value, whose tangent is not asked.
     Plain,
     /// The pair of its value and its tangent.

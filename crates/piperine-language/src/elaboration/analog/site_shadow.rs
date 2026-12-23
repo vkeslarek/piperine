@@ -45,6 +45,8 @@ pub(in crate::elaboration) enum MarkedSite {
     Stimulus(u32),
     /// A `bound_step`: its step.
     BoundStep(u32),
+    /// The placement of a hoisted module, by its frame: its value inputs that read a local of the block, in the order of their ports.
+    Placement(u32),
 }
 
 /// The value of an input where the arm its call stands in is off.
@@ -54,7 +56,7 @@ enum WhereOff {
     Finite,
     /// `0.0`.
     Zero,
-    /// The value it has: a tolerance or the greatest time of a `delay`, which is fixed before the run.
+    /// The value it has: a tolerance, the steady gain of a `convolve` or the greatest time of a `delay`, fixed before the run.
     Same,
 }
 
@@ -88,7 +90,7 @@ impl ShadowArm {
 }
 
 /// How the body an inlined call runs in a loop of its own was left before its end.
-struct LoopExit {
+struct ShadowLoopExit {
     /// The local that says the exit was taken.
     taken: u32,
     /// The shadow of each local where it was.
@@ -99,7 +101,7 @@ struct LoopExit {
 #[derive(Default)]
 struct WalkedLoop {
     /// The exits met so far, in the order they are reached.
-    exits: Vec<LoopExit>,
+    exits: Vec<ShadowLoopExit>,
     /// The locals its body declares, which nothing after the loop reads.
     declared: BTreeSet<u32>,
 }
@@ -408,7 +410,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// Notes that the loop being walked is left where `arm` is reached.
     fn leave_loop(&mut self, walk: &mut ShadowWalk, arm: &ShadowArm) {
         match (walk.loops.last_mut(), arm.on) {
-            (Some(walked), Some(taken)) => walked.exits.push(LoopExit { taken, shadows: arm.shadows.clone() }),
+            (Some(walked), Some(taken)) => walked.exits.push(ShadowLoopExit { taken, shadows: arm.shadows.clone() }),
             _ => self.internal_error("a `break` of an `analog` block leaves no loop"),
         }
     }
@@ -488,8 +490,10 @@ impl AnalogLowering<'_, '_, '_> {
                 table.density = density.unwrap_or(table.density);
             }
             MarkedSite::Delay(k) => {
+                // the greatest time is fixed before the run, and so is a time given no greatest one
+                let whole = if self.state.digital.structure.delays[k as usize].maximum.is_some() { WhereOff::Finite } else { WhereOff::Same };
                 let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("delay{k}_input")), WhereOff::Finite));
-                let time = inputs.next().map(|time| self.input(scope, walk, arm, (time, format!("delay{k}_time")), WhereOff::Finite));
+                let time = inputs.next().map(|time| self.input(scope, walk, arm, (time, format!("delay{k}_time")), whole));
                 let maximum = inputs.next().map(|maximum| self.input(scope, walk, arm, (maximum, format!("delay{k}_maximum")), WhereOff::Same));
                 let table = &mut self.state.digital.structure.delays[k as usize];
                 table.input = input.unwrap_or(table.input);
@@ -509,6 +513,15 @@ impl AnalogLowering<'_, '_, '_> {
                 let when = arm.on.map(|on| self.read(on, ValueType::Bool, value));
                 walk.ahead.push(self.statement(Statement::BoundStep { site, value, when }));
             }
+            MarkedSite::Placement(frame) => {
+                let locals: Vec<u32> = self.state.structure.frames[frame as usize].placed_inputs.values().copied().collect();
+                for (input, local) in inputs.zip(locals) {
+                    let name = scope.values.locals[local as usize].name.clone();
+                    let off = if self.type_of(input) == ValueType::F64 { WhereOff::Finite } else { WhereOff::Zero };
+                    let initial_value = self.input(scope, walk, arm, (input, format!("{name}_input")), off);
+                    walk.ahead.push(self.statement(Statement::Let { local, initial_value }));
+                }
+            }
             MarkedSite::Limit(_) | MarkedSite::Stimulus(_) => self.internal_error("a `limit` or an `ac_stim` is marked at its node"),
         }
     }
@@ -517,7 +530,7 @@ impl AnalogLowering<'_, '_, '_> {
     fn give_convolution(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, k: u32, mut inputs: std::vec::IntoIter<LoweredExpr>) {
         let given = self.state.digital.structure.convolutions[k as usize].clone();
         let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("convolution{k}_input")), WhereOff::Finite));
-        let steady = inputs.next().map(|steady| self.input(scope, walk, arm, (steady, format!("convolution{k}_steady")), WhereOff::Finite));
+        let steady = inputs.next().map(|steady| self.input(scope, walk, arm, (steady, format!("convolution{k}_steady")), WhereOff::Same));
         let second_integral = inputs.next().map(|kernel| self.bare_closure(walk, kernel));
         let response = inputs.next().map(|response| self.bare_closure(walk, response));
         let relative = given.relative_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_reltol")), WhereOff::Same));

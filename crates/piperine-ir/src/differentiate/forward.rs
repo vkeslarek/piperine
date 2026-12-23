@@ -18,7 +18,7 @@ use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, MathFn, Place, P
 use super::dispatch::Dispatch;
 use super::shape::Tangent;
 use super::statements::{ReturnExit, TangentFrame, TangentStatement};
-use super::widening::LoopExit;
+use super::widening::LoopResult;
 use super::{Differentiation, NotDifferentiable, Variable};
 
 /// What the walk of an expression says of it.
@@ -128,7 +128,7 @@ impl Differentiation<'_> {
 
     /// The tangent of a read of `local`, which holds none in a local: 0 for one whose tangent was found 0 or that the code does not
     /// bind; for a tangent local of this walk, whose own tangent the next walk writes, the `ddx` of it.
-    pub(crate) fn unheld_tangent(&mut self, local: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+    pub(crate) fn tangent_not_held(&mut self, local: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let Some(frame) = &self.frame else { return Ok(Tangent::Zero) };
         if frame.deferred.contains(&local) {
             let value_type = frame.locals.get(local as usize).map_or(ValueType::F64, |local| local.value_type.clone());
@@ -271,7 +271,7 @@ impl Differentiation<'_> {
             Expression::If { condition, then, otherwise } => self.flat_choice(expression, condition, [then, otherwise], &value_type, &origin)?,
             Expression::Dispatch { value, arms } => self.flat_dispatch(expression, value, arms, &value_type, &origin)?,
             Expression::Loop { body } => {
-                let body = self.loop_in_place(expression, &body, LoopExit::Pair)?;
+                let body = self.loop_in_place(expression, &body, LoopResult::Pair)?;
                 let yielded = self.add_expression(Expression::Loop { body }, Self::pair_type(&value_type), &origin);
                 self.bind_pair(expression, yielded, None, &value_type, &origin)?
             }
@@ -512,7 +512,7 @@ impl Differentiation<'_> {
                 still(acts)
             }
             Expression::Loop { body } => {
-                let body = self.loop_in_place(expression, &body, LoopExit::Plain)?;
+                let body = self.loop_in_place(expression, &body, LoopResult::Plain)?;
                 self.builder.replace_expression(expression, Expression::Loop { body });
                 still(true)
             }
@@ -521,13 +521,13 @@ impl Differentiation<'_> {
                 self.code()?.point.forget(&changed);
                 let test = self.apart(Vec::new(), condition, false)?;
                 self.enclose(test);
-                let body = self.loop_in_place(expression, &body, LoopExit::Plain)?;
+                let body = self.loop_in_place(expression, &body, LoopResult::Plain)?;
                 self.builder.replace_expression(expression, Expression::While { condition, body });
                 still(true)
             }
             Expression::ForRange { local, low, high, inclusive, reverse, body } => {
                 self.flat_operands(&[(low, false), (high, false)], false)?;
-                let body = self.loop_in_place(expression, &body, LoopExit::Plain)?;
+                let body = self.loop_in_place(expression, &body, LoopResult::Plain)?;
                 self.builder.replace_expression(expression, Expression::ForRange { local, low, high, inclusive, reverse, body });
                 still(true)
             }
@@ -723,7 +723,7 @@ impl Differentiation<'_> {
 
     /// The body of the loop `expression`, walked as a statement list of its own, whose `break`s give what `leaves` says.
     /// A `return` of a closure breaks out of the loop its body runs in (`closure_exit`).
-    pub(super) fn loop_in_place(&mut self, expression: ExpressionId, body: &[StatementId], leaves: LoopExit) -> Result<Vec<StatementId>, NotDifferentiable> {
+    pub(super) fn loop_in_place(&mut self, expression: ExpressionId, body: &[StatementId], leaves: LoopResult) -> Result<Vec<StatementId>, NotDifferentiable> {
         let changed = self.locals_written_in(body);
         let frame = self.code()?;
         let exits = frame.exit_loops.contains(&expression);
@@ -750,26 +750,26 @@ impl Differentiation<'_> {
     /// A `break`, a `continue` or a `return`: it leaves with the value its place gives, or with the pair of it and its tangent.
     fn flat_exit(&mut self, expression: ExpressionId, kind: &Expression, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         let frame = self.code()?;
-        let breaks = frame.loops.last().cloned().unwrap_or(LoopExit::Plain);
+        let breaks = frame.loops.last().cloned().unwrap_or(LoopResult::Plain);
         let exit = frame.return_exit();
         let (leaves, broken) = match (kind, exit) {
             (Expression::Break(_), _) => (breaks, true),
             (Expression::Return(_), ReturnExit::Break(depth)) if depth == frame.loops.len() => (breaks, true),
             // a closure whose `return` sits in a loop is called as one (`closure_exit`), never written where it is called
             (Expression::Return(_), ReturnExit::Break(_)) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone(), pass: None }),
-            (Expression::Return(_), ReturnExit::Pair) => (LoopExit::Pair, false),
-            (Expression::Return(_), ReturnExit::Widened(widening)) => (LoopExit::Widened(widening), false),
-            (Expression::Return(_), ReturnExit::Plain) => (LoopExit::Plain, false),
+            (Expression::Return(_), ReturnExit::Pair) => (LoopResult::Pair, false),
+            (Expression::Return(_), ReturnExit::Widened(widening)) => (LoopResult::Widened(widening), false),
+            (Expression::Return(_), ReturnExit::Plain) => (LoopResult::Plain, false),
             _ => return Ok(Flat { moves: false, acts: true }),
         };
         let value = match (kind.operands().first().copied(), leaves) {
             (None, _) => None,
-            (Some(value), LoopExit::Widened(widening)) => {
+            (Some(value), LoopResult::Widened(widening)) => {
                 self.widen(value, &widening)?;
                 Some(value)
             }
             (Some(value), leaves) => {
-                let carries = leaves == LoopExit::Pair;
+                let carries = leaves == LoopResult::Pair;
                 let flat = self.flat(value, carries)?;
                 Some(if carries && !self.leaves(value) { self.pair_of(value, flat)? } else { value })
             }

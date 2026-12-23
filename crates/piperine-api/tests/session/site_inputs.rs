@@ -27,9 +27,14 @@ impl RampedBlock {
              digital for Top {{ on at(1m) {{ emit(\"read\", b: v(b)); }} }}\n",
             Self::ITEMS
         );
+        Self::read_at_one_millisecond(&source)
+    }
+
+    /// The `b` that the design `source` reads at 1 ms.
+    fn read_at_one_millisecond(source: &str) -> f64 {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("site_inputs.msl");
-        std::fs::write(&file, &source).expect("write");
+        std::fs::write(&file, source).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1.1e-3), max_step: Some(1e-5), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
@@ -41,7 +46,7 @@ impl RampedBlock {
             Some((_, ApiRecordField::Real(value))) => Some(*value),
             _ => None,
         }).collect();
-        assert_eq!(reads.len(), 1, "{block}: {reads:?}");
+        assert_eq!(reads.len(), 1, "{source}: {reads:?}");
         reads[0]
     }
 
@@ -63,12 +68,53 @@ fn a_site_reads_the_local_of_the_arm_it_stands_in() {
             ("let y = 0.0; if v(a) > 0.5 { let q = v(a); q = q * 2.0; q += v(a); y = ddt(q * 1.0e-3); }", 3.0),
             ("let y = if v(a) > 5.0 { 0.0 } else { let q = 2.0 * v(a); let r = q + v(a); ddt(r * 1.0e-3) };", 3.0),
             ("let y = 0.0; if v(a) > 0.5 { let q = 2.0 * v(a); y = delay(q, 0.25m); }", 1.5),
-            ("let y = 0.0; if v(a) > 0.5 { let q = 3.0; y = last_accepted(q); }", 3.0),
+            ("let y = 0.0; if v(a) > 0.5 { let q = 3.0; y = last_accepted(q).unwrap_or(0.0); }", 3.0),
             ("let y = 0.0; if v(a) > 0.5 { let q = 2.0 * v(a); y = convolve(q, |lag| (lag - 0.25m).max(0.0), 1.0, |f| (1.0, 0.0), 1e-3, 1e-9); }", 1.5),
             ("let y = match v(a) > 0.5 { true => { let q = 2.0 * v(a); ddt(q * 1.0e-3) }, false => 0.0 };", 2.0),
         ],
         1e-6,
     );
+}
+
+#[test]
+fn a_delay_in_an_arm_keeps_the_time_it_was_given() {
+    // the time of a `delay` with no `max`, and its `max`, are fixed before the run whatever the arm reads (§14.6.2): under a
+    // condition over the time, with a time that is a local of the arm, and with a time that moves below its `max`
+    RampedBlock::assert_gives(
+        "",
+        &[
+            ("let y = if now() < 0.5m { 1.0 } else { delay(2.0 * v(a), 0.25m, None) };", 1.5),
+            ("let y = 0.0; if v(a) > 0.5 { let q = 2.0 * v(a); let t = 0.125m; y = delay(q, 2.0 * t); }", 1.5),
+            ("let y = 0.0; if v(a) > 0.5 { let t = 0.25m * v(a); y = delay(2.0 * v(a), t, 0.5m); }", 1.5),
+        ],
+        1e-6,
+    );
+}
+
+#[test]
+fn a_filter_reads_the_local_its_placement_was_given() {
+    // `1 / (1 + s tau)` behind a ramp of 1000 V/s is `1000 (t - tau)` once `exp(-t / tau)` is gone: 0.99 at 1 ms with tau = 10 us. The
+    // input is a local of an arm, one assigned again after the placement, and one that holds a site
+    let filter = "laplace_nd::<1, 2>(x) { num: [1.0], den: [1.0, 1.0e-5] }";
+    RampedBlock::assert_gives(
+        "",
+        &[
+            (format!("let y = 0.0; if now() >= 0.0 {{ let x = v(a); y = {filter}; }}").as_str(), 0.99),
+            (format!("let y = 0.0; if v(a) > 0.5 {{ let x = v(a) * 2.0; y = {filter}; }}").as_str(), 1.98),
+            (format!("let x = v(a); let y = {filter}; x = 5.0;").as_str(), 0.99),
+        ],
+        1e-3,
+    );
+}
+
+#[test]
+fn a_limiter_reads_a_body_let_that_is_a_limit() {
+    // both limits give their inputs at the solution: 1 V, and twice that
+    let design = "module Top() { signal a: Electrical; signal b: Electrical; let rise = limit(v(a), |new, old| new.min(old + 0.4), 0.0); }\n\
+        analog for Top { v(a) +> 1.0; let x = limit(2.0 * v(a), |new, old| new.min(old + rise), 0.0); v(b) +> x; }\n\
+        digital for Top { on at(1m) { emit(\"read\", b: v(b)); } }\n";
+    let read = RampedBlock::read_at_one_millisecond(design);
+    assert!((read - 2.0).abs() < 1e-6, "{read}");
 }
 
 #[test]
@@ -129,7 +175,7 @@ fn a_value_an_arm_that_is_off_cannot_compute_reaches_no_state() {
         "",
         &[
             ("let y = 0.0; if v(a) > 0.5 { let r = (v(a) - 0.4).powf(1.5); y = ddt(r * 1.0e-3); }", 1.5 * 0.6_f64.sqrt()),
-            ("let y = 4.0; if v(a) > 5.0 { let r = (v(a) * 1.0e4).exp(); y = ddt(r); }", 4.0),
+            ("let y = 4.0; if v(a) > 5.0 { let r = (v(a) * 1.0e300) * 1.0e300; y = ddt(r); }", 4.0),
             ("let y = 4.0; if v(a) > 5.0 { let r = (v(a) - 5.0).ln(); y = delay(r, 0.25m); }", 4.0),
         ],
         1e-4,
