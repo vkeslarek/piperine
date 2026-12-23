@@ -142,7 +142,7 @@ block	analog#11	51530cf1da928ac0	run	piperine/book::analog::the_diode_with_a_tra
 block	analog#12	fd9d50cc2cfadf46	shown	-	-	-
 block	analog#13	ad5153ed8a776aa7	run	piperine/book::analog::the_switch_shorts_its_nodes_while_its_control_is_high	-	-
 block	analog#14	773ad5360d4b103b	run	piperine/book::analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple	-	-
-block	analog#15	6025c0c62d22ad56	run	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	-
+block	analog#15	ccdeff09b7ed61ef	run	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	-
 block	analog#16	af0fdbeffda59fd3	run	piperine/book::analog::a_limited_junction_has_a_charge_and_ddt_of_an_expression_is_refused	-	-
 block	analog#17	4b1f81c0a888724e	run	piperine/book::analog::the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep	-	-
 block	digital#1	6ce56412bdca3ba2	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
@@ -1220,7 +1220,7 @@ claim	analog~1f1038bd	1f1038bde9d5646f	prose	-	-	A flag that may be given severa
 claim	analog~1e48cd2a	1e48cd2a5a1eae02	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	The source swings 2 V and the output stops at 0.66 V, one diode drop: the clipper clips.
 claim	analog~5b38ab39	5b38ab39de63d95f	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	With no print_step the table has one row per step the solver accepted, 113 of them here, which is the table the command printed.
 claim	analog~bccb0f78	bccb0f7894250527	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	pulse { … } is a template: a module that returns a value, with its params bound and not placed yet.
-claim	analog~8df83203	8df8320387bd8205	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	The call waveform() places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. shape is given a closure, which has no state: it takes the control voltage and returns the output.
+claim	analog~89fe4a05	89fe4a0592db5d3b	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	The call waveform() places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. shape is given a closure, which has no state: the device calls it with its own nets, and the closure probes them.
 claim	analog~11b129c4	11b129c4cca31a85	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	With 1 V at its input it gives 2·tanh(3), 1.99 V.
 claim	analog~79b9858a	79b9858abe9d050a	holds	piperine/book::analog::a_limited_junction_has_a_charge_and_ddt_of_an_expression_is_refused	-	So ddt(cj * v(a, k)) is error E0187, and the message tells you the cure: give the expression a carrier of its own, a signal, and differentiate that.
 claim	host~7cfd2eb2	7cfd2eb2a86dcf9c	prose	-	-	It repeats none of them; it gives the whole of each part, and the differences between the two languages.
