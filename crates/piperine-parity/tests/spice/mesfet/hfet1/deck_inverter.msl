@@ -1,4 +1,4 @@
-//! Twin of `deck_inverter.cir`: ngspice's tests/hfet/inverter.cir: two DCFL inverters in a chain driven by a 1 V step at 1 ns (nodes 1, 2, 3, 4 named supply, input, mid, output; the PWL's DC is its first value).
+//! Twin of `deck_inverter.cir`: ngspice's tests/hfet/inverter.cir: two DCFL inverters in a chain driven by a 1 V step at 1 ns that takes 0.2 ns (the deck's 5 ps leave ngspice's first-order charges 12 bounds off at a step of 5 fs) (nodes 1, 2, 3, 4 named supply, input, mid, output; the PWL's DC is its first value).
 mod devices;
 use devices::*;
 use std::spice::mesfet::{Hfet1, HfetPolarity};
@@ -17,7 +17,7 @@ module DeckInverter() {
     signal mid: Electrical;
     signal output: Electrical;
     let vdd = Source { dc: 2.0 }(supply, gnd);
-    let vin = VoltageSource(input, gnd) { dc: Some(0.0), waveform: piecewise_linear::<4> { points: [(0.0, 0.0), (1n, 0.0), (1.005n, 1.0), (2n, 1.0)] } };
+    let vin = VoltageSource(input, gnd) { dc: Some(0.0), waveform: piecewise_linear::<4> { points: [(0.0, 0.0), (1n, 0.0), (1.2n, 1.0), (2n, 1.0)] } };
     let x1 = Inv(supply, input, mid);
     let x2 = Inv(supply, mid, output);
 }

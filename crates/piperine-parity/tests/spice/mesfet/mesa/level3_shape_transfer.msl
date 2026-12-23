@@ -8,5 +8,5 @@ module Level3ShapeTransfer() {
     signal g: Electrical;
     let v1 = Source { dc: 2.0 }(d, gnd);
     let v2 = Source { dc: 0.0 }(g, gnd);
-    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level3, du: 4e-08, ndu: 1.2e22, th: 1.2e-08, ndelta: 5e24, beta: 0.01, delta: 4.0, tc: 0.01, rdi: 2.0, rsi: 2.0, vto: -1.5, mc: 2.5, m_knee: 2.0, eta: 1.6, mu: 0.25, mu1: 0.6, mu2: 0.9, l: 1e-06, w: 2e-05 }(d, g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level3, du: 4e-08, ndu: 1.2e22, th: 1.2e-08, ndelta: 1e24, beta: 0.01, delta: 4.0, tc: 0.01, rdi: 2.0, rsi: 2.0, vto: -1.5, mc: 2.5, m_knee: 2.0, eta: 1.6, mu: 0.25, mu1: 0.6, mu2: 0.9, l: 1e-06, w: 2e-05 }(d, g, gnd);
 }

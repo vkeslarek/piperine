@@ -13,5 +13,5 @@ module ChargesSwitching() {
     let r1 = Resistor { r: 2000.0 }(vin, g);
     let v2 = Source { dc: 1.5 }(vdd, gnd);
     let r2 = Resistor { r: 2000.0 }(vdd, d);
-    let z1 = Hfet1 { l: 1e-6, w: 10e-6, vt0: Some(0.13), lambda: 0.17, rdi: 0.0, rsi: 0.0, m_knee: 2.57, vs: Some(1.5e5), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, vsigma: 0.1, vsigmat: 0.3, nmax: 6e15, rg: 5.0, ri: 2.0, rf: 2.0, cds: 5e-15 }(d, g, gnd);
+    let z1 = Hfet1 { l: 1e-6, w: 10e-6, vt0: Some(0.13), lambda: 0.17, rdi: 0.0, rsi: 0.0, m_knee: 2.57, vs: Some(1.5e5), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, vsigma: 0.1, vsigmat: 0.3, nmax: 6e15, rg: 5.0, ri: 200.0, rf: 200.0, cds: 5e-15 }(d, g, gnd);
 }

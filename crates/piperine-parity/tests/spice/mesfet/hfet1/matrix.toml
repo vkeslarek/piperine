@@ -99,7 +99,7 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the transfer curve with the thermionic gate currents of gatemod 1, the electron temperature and the correction of the drain current"
+condition = "the transfer curve with the thermionic gate currents of gatemod 1, the electron temperature and the correction of the drain current (a1, a2, cm3, mv1)"
 analysis = "dc"
 case = "thermionic_gate"
 quantities = ["i(v1)", "i(v2)"]
@@ -134,7 +134,7 @@ quantities = ["i(vds)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/hfet/inverter.cir: two DCFL inverters in a chain driven by a step"
+condition = "ngspice's tests/hfet/inverter.cir: two DCFL inverters in a chain driven by a step of 0.2 ns (the deck's 5 ps leave ngspice's first-order charges 12 bounds off at a step of 5 fs)"
 analysis = "tran"
 case = "deck_inverter"
 quantities = ["v(mid)", "v(output)"]

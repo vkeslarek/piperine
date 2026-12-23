@@ -5,6 +5,6 @@ V2 vdd 0 DC 3.0
 R2 vdd d 1000
 Z1 d g 0 mm l=1u w=20u
 .model mm nmf level=2 rd=10 rs=10 ri=5 rf=5
-.options interp
-.tran 0.01n 10n
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.01n 10n 0 50f
 .end

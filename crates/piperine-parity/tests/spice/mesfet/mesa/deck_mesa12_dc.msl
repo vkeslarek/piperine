@@ -1,4 +1,4 @@
-//! Twin of `deck_mesa12_dc.cir`: ngspice's deck tests/mesa/mesa12.cir, its dc sweep of the gate.
+//! Twin of `deck_mesa12_dc.cir`: ngspice's deck tests/mesa/mesa12.cir, its dc sweep of the gate, from -1.4 V and not the deck's -2 V, below which ngspice ends no operating point.
 mod devices;
 use devices::*;
 use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};

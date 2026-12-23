@@ -70,7 +70,7 @@ analysis = "op"
 reason = "need SC3: the walker and the host read no operating-point variable; gm, gds, ggs and ggd also need SC2 (ddx through a limit)"
 
 [[cell]]
-condition = "level 2 transfer curve at vds = 1.5 V with every param of its channel set: vs, d, nd, zeta, alpha, theta, mc, delta, tc, rdi, rsi, mu1, mu2 and the knee"
+condition = "level 2 transfer curve at vds = 1.5 V with every param of its channel set: vs, d, nd, zeta, alpha, theta, delta, tc, rdi, rsi, mu1, mu2 and the knee"
 analysis = "dc"
 case = "level2_shape_transfer"
 quantities = ["i(v1)", "i(v2)"]
@@ -175,14 +175,14 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges and the output conductance moving to lambdahf around flo (delfo, tf): the magnitude"
+condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges (their knee mc) and the output conductance moving to lambdahf around flo (delfo, tf): the magnitude"
 analysis = "ac"
 case = "ac_level2"
 quantities = ["v(d)", "v(g)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges and the output conductance moving to lambdahf around flo (delfo, tf): the phase"
+condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges (their knee mc) and the output conductance moving to lambdahf around flo (delfo, tf): the phase"
 analysis = "ac"
 case = "ac_level2"
 quantities = ["v(d)", "v(g)"]
@@ -241,18 +241,28 @@ quantities = ["v(g)", "v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "ngspice's deck tests/mesa/mesa12.cir: a level 2 inverter with a 10 kOhm load switched by a gate pulse"
+condition = "ngspice's deck tests/mesa/mesa12.cir: a level 2 inverter with a 10 kOhm load switched by a gate pulse, from -1.4 V and not the deck's -3 V, where ngspice ends no operating point"
 analysis = "tran"
 case = "deck_mesa12"
 quantities = ["v(d)", "v(g)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "ngspice's deck tests/mesa/mesa12.cir, its dc sweep of the gate"
+condition = "ngspice's deck tests/mesa/mesa12.cir as written: the gate pulse from -3 V"
+analysis = "tran"
+reason = "ngspice ends no operating point with the gate below some -1.4 V: mesaload.c 296 and 304 stamp the reverse conductance of the gate with (1 - arg), where the derivative of the current it stamps is (1 + arg), so Newton's iterations do not close (ledger MESA-2)"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa12.cir, its dc sweep of the gate, from -1.4 V and not the deck's -2 V, below which ngspice ends no operating point"
 analysis = "dc"
 case = "deck_mesa12_dc"
 quantities = ["i(vdd)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa12.cir as written: the dc sweep of the gate from -2 V"
+analysis = "dc"
+reason = "ngspice ends no operating point with the gate below some -1.4 V: mesaload.c 296 and 304 stamp the reverse conductance of the gate with (1 - arg), where the derivative of the current it stamps is (1 + arg), so Newton's iterations do not close (ledger MESA-2)"
 
 [[cell]]
 condition = "ngspice's deck tests/mesa/mesa13.cir: the gate leakage of a level 2 device with its drain grounded"

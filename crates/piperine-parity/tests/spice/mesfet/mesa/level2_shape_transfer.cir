@@ -1,4 +1,4 @@
-* level 2 transfer curve at vds = 1.5 V with every param of its channel set: vs, d, nd, zeta, alpha, theta, mc, delta, tc, rdi, rsi, mu1, mu2 and the knee
+* level 2 transfer curve at vds = 1.5 V with every param of its channel set: vs, d, nd, zeta, alpha, theta, delta, tc, rdi, rsi, mu1, mu2 and the knee
 V1 d 0 DC 1.5
 V2 g 0 DC 0.0
 Z1 d g 0 mm l=1u w=20u
