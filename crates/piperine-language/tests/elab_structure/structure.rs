@@ -324,15 +324,15 @@ fn a_merged_node_keeps_its_authored_path_as_an_alias_of_its_survivor() {
 
 #[test]
 fn a_body_let_of_ddt_read_as_an_addend_gives_the_inline_rows() {
-    // AS-07 AC 3 (§8.2.25): a body `let` that binds `ddt(x)` and is read only as an addend is its
+    // AS-07 AC 3 (§8.2.25): a body `let` that binds the `ddt` of a signal and is read only as an addend is its
     // expression at the read: the same rows as the inline form, a `Ddt` addend and no site.
-    let inline = SourceElaboration::ir(&StructureSources::charge_device("", "i(p, n) +> ddt(c * v(p, n)) + v(p, n) / 1k;", ""), "Top");
-    let through = SourceElaboration::ir(&StructureSources::charge_device("let q = ddt(c * v(p, n));", "i(p, n) +> q + v(p, n) / 1k;", ""), "Top");
+    let inline = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge;", "charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)) + v(p, n) / 1k;", ""), "Top");
+    let through = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(charge(q));", "charge(q) +> c * v(p, n); i(p, n) +> rate + v(p, n) / 1k;", ""), "Top");
     assert_eq!(StructureReading::rows(&through), StructureReading::rows(&inline));
     assert!(StructureReading::body(&through, "M").derivatives().is_empty() && StructureReading::body(&inline, "M").derivatives().is_empty());
     assert_eq!(StructureReading::rows(&inline)[0].1, [(piperine_ir::Operator::Ddt, false), (piperine_ir::Operator::Direct, false)]);
     // Read anywhere else (here also as a factor) it is a site, and the contribution reads its rate.
-    let site = SourceElaboration::ir(&StructureSources::charge_device("let q = ddt(c * v(p, n));", "i(p, n) +> 2.0 * q;", ""), "Top");
+    let site = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(charge(q));", "charge(q) +> c * v(p, n); i(p, n) +> 2.0 * rate;", ""), "Top");
     assert_eq!(StructureReading::body(&site, "M").derivatives().len(), 1);
     assert_eq!(StructureReading::rows(&site)[0].1, [(piperine_ir::Operator::Direct, false)]);
 }
@@ -348,9 +348,9 @@ fn a_ddt_read_in_analog_and_in_an_event_is_one_site() {
 
 #[test]
 fn a_ddt_feedback_through_its_own_result_is_e0353() {
-    // §8.3.6: a core module's result depends directly on its input, so `let y = ddt(f(y))` is a
-    // cycle with no unknown: E0353 naming `y`, before elaboration.
-    let design = SourceElaboration::design("module Top() { let y = ddt(2.0 * y); }");
+    // §8.3.6: a result that depends directly on its input makes `let y = Twice(y)` a cycle with no
+    // unknown: E0353 naming `y`, before elaboration (the name is kept, older ledgers cite it).
+    let design = SourceElaboration::design("module Twice(x: f64) -> f64 { 2.0 * x }\nmodule Top() { let y = Twice(y); }");
     let found = piperine_language::types::Types::check(&design, "Top").expect_err("a feedback");
     assert_eq!(SourceElaboration::codes(&found), ["E0353"]);
 }

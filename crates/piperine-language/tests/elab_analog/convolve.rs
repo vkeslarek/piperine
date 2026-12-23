@@ -14,6 +14,11 @@ impl ConvolveDesign {
         format!("module M(a: Electrical, o: Electrical) {{ tau: f64 = 1m; }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}")
     }
 
+    /// The design of [`Self::design`] with the signal `held` of `M`, whose potential is `operand`: what a `convolve` of `body` reads.
+    fn design_over(operand: &str, body: &str) -> String {
+        Self::design(&format!("potential(held) +> {operand}; {body}")).replace("{ tau: f64 = 1m; }", "{ signal held: Tracked; tau: f64 = 1m; }")
+    }
+
     /// `v(o) +> convolve(v(a), <kernel>, <steady>, <response><rest>)`.
     fn contribution(kernel: &str, steady: &str, response: &str, rest: &str) -> String {
         Self::design(&format!("v(o, gnd) +> convolve(v(a, gnd), {kernel}, {steady}, {response}{rest});"))
@@ -105,9 +110,9 @@ fn a_tolerance_that_is_not_a_constant_or_a_param_is_p0001() {
 
 #[test]
 fn a_closure_inside_the_input_of_a_convolve_is_one_site() {
-    // SM-08 (was `P0001`, GAPS.md L103): the input is lowered in the scope of its block, so a closure called in it is
-    // the closure's body where the call stands, and the call is the one site it writes
-    let src = ConvolveDesign::design(&format!("v(o, gnd) +> convolve((|q: f64| q * 2.0)(v(a, gnd)), {KERNEL}, 1.0, {RESPONSE});"));
+    // SM-08 (was `P0001`, GAPS.md L103): the input is a signal whose expression is lowered with the site, so a closure called in it
+    // is the closure's body where the call stands, and the call is the one site it writes
+    let src = ConvolveDesign::design_over("(|q: f64| q * 2.0)(v(a, gnd))", &format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, 1.0, {RESPONSE});"));
     let ir = SourceElaboration::ir(&src, "Top");
     assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{src}");
 }
@@ -117,12 +122,12 @@ fn an_option_binding_or_a_closure_inside_the_input_or_the_steady_gain_of_a_convo
     // SM-08 (was `P0001`, GAPS.md L103): an `Option` bound by a `match` in the input or in the `steady` gain, and a closure
     // called in the `steady` gain, elaborate to the one site each design writes
     let option = "match simparam(\"gain\") { Some(g) => g, None => 1.0 }";
-    for body in [
-        format!("v(o, gnd) +> convolve(v(a, gnd) * {option}, {KERNEL}, 1.0, {RESPONSE});"),
-        format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, {option}, {RESPONSE});"),
-        format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, (|q: f64| q * 2.0)(1.0), {RESPONSE});"),
+    for (operand, body) in [
+        (format!("v(a, gnd) * {option}"), format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, 1.0, {RESPONSE});")),
+        ("v(a, gnd)".to_string(), format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, {option}, {RESPONSE});")),
+        ("v(a, gnd)".to_string(), format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, (|q: f64| q * 2.0)(1.0), {RESPONSE});")),
     ] {
-        let src = ConvolveDesign::design(&body);
+        let src = ConvolveDesign::design_over(&operand, &body);
         let ir = SourceElaboration::ir(&src, "Top");
         assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{body}");
     }
@@ -141,10 +146,10 @@ fn a_convolve_in_a_loop_whose_count_does_not_fold_is_e0416() {
 fn sm08_ac1_input_x_steady_convolve_calls_closure_binds() {
     // SM-08 AC 1: the input `x` and the `steady` of a `convolve` call a closure bound by a `let` and read an `Option`
     // param bound by a `match`; each design elaborates to the one site it writes, with no `P0001`.
-    let closure = ConvolveDesign::design(&format!("let gain = |x: f64| 2.0 * x; v(o, gnd) +> convolve(gain(v(a, gnd)), {KERNEL}, gain(0.5), {RESPONSE});"));
+    let closure = ConvolveDesign::design(&format!("let gain = |x: f64| 2.0 * x; potential(held) +> gain(v(a, gnd)); v(o, gnd) +> convolve(potential(held), {KERNEL}, gain(0.5), {RESPONSE});")).replace("{ tau: f64 = 1m; }", "{ signal held: Tracked; tau: f64 = 1m; }");
     let ir = SourceElaboration::ir(&closure, "Top");
     assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{closure}");
-    let bound = "module M(a: Electrical, o: Electrical) { tau: f64 = 1m; scale: Option<f64>; }\nanalog for M { v(o, gnd) +> convolve(match scale { Some(k) => k * v(a, gnd), None => v(a, gnd) }, KERNEL_, match scale { Some(k) => k, None => 1.0 }, RESPONSE_); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { scale: Some(3.0) }(a, o); }"
+    let bound = "module M(a: Electrical, o: Electrical) { signal held: Tracked; tau: f64 = 1m; scale: Option<f64>; }\nanalog for M { potential(held) +> match scale { Some(k) => k * v(a, gnd), None => v(a, gnd) }; v(o, gnd) +> convolve(potential(held), KERNEL_, match scale { Some(k) => k, None => 1.0 }, RESPONSE_); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { scale: Some(3.0) }(a, o); }"
         .replace("KERNEL_", KERNEL)
         .replace("RESPONSE_", RESPONSE);
     let ir = SourceElaboration::ir(&bound, "Top");
@@ -156,7 +161,7 @@ fn a_convolve_input_that_needs_a_local_of_its_own_keeps_it_with_the_site() {
     // an `Option` compared, a loop (`iter().sum()`) and a closure passed as a value each bind a local the standalone input holds: the
     // convolution site keeps them in its own table (§14.14)
     for form in ["if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) }", "[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
-        let src = ConvolveDesign::design(&format!("v(o, gnd) +> convolve({form}, {KERNEL}, 1.0, {RESPONSE});"));
+        let src = ConvolveDesign::design_over(form, &format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, 1.0, {RESPONSE});"));
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert_eq!(body.convolutions().len(), 1, "{form}");

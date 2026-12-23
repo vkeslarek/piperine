@@ -51,7 +51,7 @@ fn event_expressions_are_typed() {
     // DIG-05 AC 1: `c.changed()`, `c.rise()`, `c.fall()`, `cross(e)`, `at(t)`, `a || b` and
     // `ev && guard` are an `Event`, in a body `let` and as the head of an `on`; a guard reads
     // anything a reaction reads, a probe included.
-    let src = "module Top(in clk: Bit, in en: Bit, in k: Bit<f64>, p: Electrical) {\n    let a = clk.changed();\n    let b = clk.rise();\n    let c = clk.fall();\n    let d = cross(v(p) - 0.5);\n    let e = at(1u + k * 2.0);\n    let f = clk.rise() || clk.fall();\n    let g = clk.rise() && en;\n    let h = (clk.rise() || en.changed()) && v(p) > 0.2;\n}";
+    let src = "module Top(in clk: Bit, in en: Bit, in k: Bit<f64>, p: Electrical) {\n    let a = clk.changed();\n    let b = clk.rise();\n    let c = clk.fall();\n    let d = cross(v(p));\n    let e = at(1u + k * 2.0);\n    let f = clk.rise() || clk.fall();\n    let g = clk.rise() && en;\n    let h = (clk.rise() || en.changed()) && v(p) > 0.2;\n}";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
@@ -66,10 +66,10 @@ fn event_expressions_are_typed() {
     assert!(builtins_of("rise").into_iter().chain(builtins_of("fall")).all(|b| b.is_none()));
 
     // As the heads of reactions, a guard of any `bool` included.
-    let src = ReactionSource::with_heads(&["clk.rise()", "cross(v(p) - 0.5)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"]);
+    let src = ReactionSource::with_heads(&["clk.rise()", "cross(v(p))", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"]);
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    for head in ["clk.rise()", "cross(v(p) - 0.5)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"] {
+    for head in ["clk.rise()", "cross(v(p))", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"] {
         let found = CheckedSource::expressions_reading(&design, &types, &src, head);
         assert!(!found.is_empty() && found.iter().all(|e| types.value_type(*e) == Some(&CheckedType::Event)), "{head}: {found:?}");
     }

@@ -516,7 +516,7 @@ fn the_inductor_functions_pass_verify_partials() {
     use piperine_plan::Modules;
 
     let mut w = TopDesign::new();
-    // the power stage's inductor: `v(p, n) +> ddt(l * i(p, n))`
+    // the power stage's inductor: `flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi)`
     let inductor = AmendedBodies::potential(&mut w.builder, "Inductor", "l", 10e-6, |x, l, flow| {
         let charge = x.bin(piperine_ir::BinaryOp::Mul, l, flow, REAL);
         Addend { operator: Operator::Ddt, negated: false, value: charge }

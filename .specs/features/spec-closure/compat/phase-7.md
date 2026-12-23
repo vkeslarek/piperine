@@ -39,3 +39,18 @@ runtime area of its own. The plan already lays a derivative site so (`d<k>.rate`
 Its cost is one unknown per derivative a reaction reads, the cost of the same read on `main`. Pinned by
 `contract::a_reaction_reads_the_rate_of_a_term_at_the_accepted_point` and
 `term_rates::a_rejected_step_and_a_tr_stage_leave_the_rate_of_the_accepted_point`.
+
+**T492 to T495, census of the operands.** Sites of the nine operators whose first argument is an expression ("expr") or one probe
+("probe"), per directory, counted by the scan of the lane over source text, comments and string literals, before this task and after it:
+
+| Directory | expr before | probe before | expr after T492 | what is left and why |
+| --- | --- | --- | --- | --- |
+| `crates/piperine-language` | 266 | 230 | 139 | the front-end tests whose subject is the old form (its typing, its refusal in a `fn`, its tolerance): T497 and T498 re-pin them; std declarations and prose |
+| `crates/piperine-ir`, `piperine-ir-fixtures`, `piperine-plan`, `piperine-transpile` | 57 | 28 | 53 | printed IR and Rust (`ddt x`, `cross(&bits)`) and comments of hand-built bodies: no MSL source is compiled there but `limit_site.rs`, rewritten |
+
+The outcomes that change with T497 and T498 are the six `refused-after` rows of `compat_ledger.tsv` under "amendment A4, decision A4.7",
+the `behaves-otherwise` row of the explicit node and the `legal-after` row of the nine in a `fn`; no other outcome of the suite moves.
+A test whose expected text named an operand (`ddt(c * v(a))`) keeps the text it had: the signal is an explicit node (§6 rule 19), so the
+lowered term is the one of the expression. A loop that placed `ddt` per copy holds one signal per copy (`signal q: [Charge; N]`), whose
+elements keep their unknowns (Appendix C.1.2, note 7), and its expected texts name the elements. Tests that used `ddt` only as an example
+of a core module (a placement in a const position, a cycle, the name of a declaration) use `noise` or `at`, which stay core modules.

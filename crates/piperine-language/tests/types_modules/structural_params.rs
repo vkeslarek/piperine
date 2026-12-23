@@ -155,8 +155,8 @@ fn a_value_input_read_below_the_top_of_a_max_stands_for_the_callers_argument() {
     // `if m.is_some() { m } else { None }`) is what its caller gives: elaboration settles the caller's argument in the caller's
     // frame and the probe reads `m` as an `Option` of that tag, and the checker reads the caller's argument, so a param the
     // caller reads to decide it is structural there, and `false` is `E0452`
-    let lag = |max: &str| format!("module Lag(x: f64, t: f64, m: Option<f64>) -> f64 {{ delay(x, t, {max}) }}");
-    let top = |max: &str, k: &str, given: &str| format!("{}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = {k}; w: f64 = 1n; idle: f64 = 0.5; }}\nanalog for Top {{ v(o) +> Lag(v(a), v(a) * 1n, {given}); }}", lag(max));
+    let lag = |max: &str| format!("module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 {{ delay(v(x), t, {max}) }}");
+    let top = |max: &str, k: &str, given: &str| format!("{}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = {k}; w: f64 = 1n; idle: f64 = 0.5; }}\nanalog for Top {{ v(o) +> Lag(a, v(a) * 1n, {given}); }}", lag(max));
     for max in ["m.or(None)", "if m.is_some() { m } else { None }"] {
         assert_eq!(StructuralSource::elaboration_codes(&top(max, "true", "Some(1u)")), Vec::<String>::new(), "{max}");
         let chosen = "if k { Some(w) } else { None }";

@@ -24,8 +24,8 @@ impl EventValueSource {
 #[test]
 fn elab06_ac3_let_c_cross_x_written_body_c() {
     // ELAB-06 AC 3 (§13 rule 3): `on c` runs at the crossing `c` names, as `on cross(..)` written in the head does
-    let named = "module Top(inp: Electrical) { signal s: Bit<u8> = 0; let c = cross(v(inp) - 0.5); }\ndigital for Top { on c { s <- 1; } }\n";
-    let written = "module Top(inp: Electrical) { signal s: Bit<u8> = 0; }\ndigital for Top { on cross(v(inp) - 0.5) { s <- 1; } }\n";
+    let named = "module Top(inp: Electrical) { signal s: Bit<u8> = 0; signal over: Tracked; let c = cross(potential(over)); }\nanalog for Top { potential(over) +> v(inp) - 0.5; }\ndigital for Top { on c { s <- 1; } }\n";
+    let written = "module Top(inp: Electrical) { signal s: Bit<u8> = 0; signal over: Tracked; }\nanalog for Top { potential(over) +> v(inp) - 0.5; }\ndigital for Top { on cross(potential(over)) { s <- 1; } }\n";
     let (named, written) = (EventValueSource::printed(named), EventValueSource::printed(written));
     let events = EventValueSource::events(&named);
     assert_eq!(events.len(), 1, "{named}");

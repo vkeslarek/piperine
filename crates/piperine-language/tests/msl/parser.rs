@@ -828,9 +828,9 @@ fn contribution_commit_at_any_depth() {
     assert_eq!(SyntaxReading::count_statements(&b), (2, 0));
     // Under `match` arms with a block body.
     let b = ParsedSource::block(
-        "{ match ph { Phase::Liquid => { pwr(t) +> ddt(m * cl * temp(t)); } \
+        "{ match ph { Phase::Liquid => { pwr(t) +> ddt(heat); } \
            Phase::Boiling => { temp(t) +> tb; } \
-           Phase::Vapor => { pwr(t) +> ddt(m * cv * temp(t)); } } }",
+           Phase::Vapor => { pwr(t) +> ddt(heat); } } }",
     );
     assert_eq!(SyntaxReading::count_statements(&b), (3, 0));
     // Under `for`, and nested several levels deep, commits as well.

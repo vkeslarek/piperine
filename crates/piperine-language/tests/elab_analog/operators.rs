@@ -14,6 +14,11 @@ impl Sources {
     fn design(body: &str) -> String {
         format!("module M(a: Electrical, o: Electrical) {{ k: f64 = 2.0; }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}")
     }
+
+    /// The same design with a signal `held` of `Tracked`, which `body` contributes to once: what an operator with a memory reads.
+    fn holding(body: &str) -> String {
+        Self::design(body).replace("{ k: f64 = 2.0; }", "{ signal held: Tracked; k: f64 = 2.0; }")
+    }
 }
 
 #[test]
@@ -88,14 +93,15 @@ fn an_ac_stim_read_by_a_noise_density_a_delay_input_or_a_ddx_value_is_a_site_of_
     // well-formed body (no `P0004`) whose `ac_stim` site is numbered in the body, whatever primitive reads it.
     let forms = [
         "v(o, gnd) +> noise(ac_stim(1.0) + 1e-18, \"n\");",
-        "v(o, gnd) +> delay(ac_stim(1.0) + v(a, gnd), 1n);",
+        "potential(held) +> ac_stim(1.0) + v(a, gnd); v(o, gnd) +> delay(potential(held), 1n);",
         "v(o, gnd) +> ddx(ac_stim(1.0) * v(a, gnd), v(a, gnd));",
         "v(o, gnd) +> ddx(ac_stim(1.0), v(a, gnd));",
-        "v(o, gnd) +> k * ddt(ac_stim(1.0) + v(a, gnd)) * v(a, gnd);",
+        "potential(held) +> ac_stim(1.0) + v(a, gnd); v(o, gnd) +> k * ddt(potential(held)) * v(a, gnd);",
         "if ac_stim(1.0) > 0.5 { v(o, gnd) +> 1.0; } else { v(o, gnd) +> 2.0; }",
     ];
     for form in forms {
-        let ir = SourceElaboration::ir(&Sources::design(form), "Top");
+        let source = if form.contains("held") { Sources::holding(form) } else { Sources::design(form) };
+        let ir = SourceElaboration::ir(&source, "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert_eq!(body.stimuli().len(), 1, "{form}");
     }
@@ -142,7 +148,7 @@ fn a_delay_without_max_whose_delay_varies_is_e0452() {
     // param, the design elaborates. Re-pinned by lane 5e: the checker judges the argument as a position of row 15 (what a
     // limited position of the callee reads through a value input, `input_positions.rs`), so the message is the judge's, naming
     // the input and the position it is read at, where the lowering of `delay` once judged the substituted form
-    for (lag, position) in [("module Lag(x: f64, t: f64) -> f64 { delay(x, t) }", "the `td` of a `delay` with no `max`"), ("module Lag(x: f64, t: f64) -> f64 { delay(x, 1n, t) }", "the `max` of a `delay`")] {
+    for (lag, position) in [("module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay(potential(held), t) }\nanalog for Lag { potential(held) +> x; }", "the `td` of a `delay` with no `max`"), ("module Lag(x: f64, t: f64) -> f64 { signal held: Tracked; delay(potential(held), 1n, t) }\nanalog for Lag { potential(held) +> x; }", "the `max` of a `delay`")] {
         let src = |given: &str| Sources::design("v(o, gnd) +> y;").replace("{ k: f64 = 2.0; }", &format!("{{ k: f64 = 2.0; let y = Lag(v(a, gnd), {given}); }}")) + "\n" + lag;
         let err = SourceElaboration::run(&src("v(a, gnd) * 1n"), "Top").expect_err(lag);
         assert_eq!(SourceElaboration::codes(&err), ["E0452"], "{lag}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
@@ -234,8 +240,8 @@ fn a_loop_that_yields_a_value_in_the_argument_of_a_ddx_elaborates() {
 
 #[test]
 fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
-    // §14.6.1: the input is any `f64` expression; a `let` of a block, a closure called where it is written and an `Option` bound by a
-    // `match` or an `if let` are read where they stand (the scope of a standalone input holds no local), one delay site each
+    // §6 rule 19: the signal a `delay` reads holds any `f64` expression; a `let` of a block, a closure called where it is written and
+    // an `Option` bound by a `match` or an `if let` are read where they stand (a standalone input holds no local), one site each
     for form in [
         "{ let q = v(a, gnd); q * 2.0 }",
         "v(a, gnd) + { let q = v(a, gnd); q * 2.0 }",
@@ -244,7 +250,7 @@ fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
         "match Some(v(a, gnd)) { Some(q) => q, None => 0.0 }",
         "if let Some(q) = Some(v(a, gnd)) { q } else { 0.0 }",
     ] {
-        let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay({form}, 1n);")), "Top");
+        let ir = SourceElaboration::ir(&Sources::holding(&format!("potential(held) +> {form}; v(o, gnd) +> delay(potential(held), 1n);")), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
         assert_eq!(body.delays().len(), 1, "{form}");
     }
@@ -252,11 +258,11 @@ fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
 
 #[test]
 fn a_delay_input_that_needs_a_local_of_its_own_keeps_it_with_the_site() {
-    // a loop (`iter().sum()`) and a closure passed as a value each bind a local the standalone input holds: the delay site keeps
+    // a loop (`iter().sum()`) and a closure passed as a value each bind a local of the signal the site reads: the delay site keeps
     // them in its own table (§14.6.1). An `Option` compared bound one while it was a pair; since T250 (C148) it is the enum, whose
     // `==` binds none, so it is no case of this test
     for form in ["[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
-        let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay({form}, 1n);")), "Top");
+        let ir = SourceElaboration::ir(&Sources::holding(&format!("potential(held) +> {form}; v(o, gnd) +> delay(potential(held), 1n);")), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
         assert_eq!(body.delays().len(), 1, "{form}");
         assert!(!body.delays()[0].locals.is_empty(), "{form}: the site keeps the locals the input binds");

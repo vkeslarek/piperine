@@ -97,7 +97,7 @@ struct AnalysisInputSource;
 impl AnalysisInputSource {
     /// The functions a value may call: one of constants, one of the temperature and one that reads the solve.
     const ITEMS: &'static str = "fn span() -> f64 { let r = 1m; r * 2.0 }\nfn warm() -> f64 { temperature().unwrap_or(300.0) * 1e-12 }\nfn clock() -> f64 { now() * 1e-3 }\n\
-        module Lag(x: f64, m: f64) -> f64 { delay(x, x * 1n, m) }\nmodule Kernel(x: f64, t: f64) -> f64 { convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }\n";
+        module Lag(x: Electrical, m: f64) -> f64 { delay(v(x), v(x) * 1n, m) }\nmodule Kernel(x: Electrical, t: f64) -> f64 { convolve(v(x), |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }\n";
 
     /// The design `M` placed once in `Top`, whose `analog` block is `body`.
     fn design(body: &str) -> String {
@@ -154,8 +154,8 @@ fn elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis() {
     // row the callee reads the input at (`input_positions.rs`), so the message is the judge's, naming the input and that
     // position, where the lowering once judged the substituted form and named the caller's module
     for (placement, code, what) in [
-        ("Lag(v(a), v(a) * 1e-3)", "E0452", "the argument of the value input `m`, read as the `max` of a `delay` in the callee"),
-        ("Kernel(v(a), v(a) * 1e-3)", "E0458", "the argument of the value input `t`, read as an input of `convolve` fixed once per analysis in the callee"),
+        ("Lag(a, v(a) * 1e-3)", "E0452", "the argument of the value input `m`, read as the `max` of a `delay` in the callee"),
+        ("Kernel(a, v(a) * 1e-3)", "E0458", "the argument of the value input `t`, read as an input of `convolve` fixed once per analysis in the callee"),
     ] {
         let src = AnalysisInputSource::design(&format!("v(o) +> y;")).replace("module M(a: E, o: E) { tau: f64 = 1m; }", &format!("module M(a: E, o: E) {{ tau: f64 = 1m; let y = {placement}; }}"));
         let err = SourceElaboration::run(&src, "Top").map(|_| ()).expect_err(placement);

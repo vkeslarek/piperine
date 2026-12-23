@@ -208,11 +208,12 @@ module Top() { signal s: Electrical; signal t: Electrical; let m = M { }(s, gnd,
 fn a_sum_splits_into_direct_and_ddt_addends() {
     // The diode's contribution, as the spec's independent test writes it.
     let src = "
-module D(a: Electrical, k: Electrical) { cj0: f64 = 0.0; }
+module D(a: Electrical, k: Electrical) { signal charge_of_d: Charge; cj0: f64 = 0.0; }
 analog for D {
     let vd = v(a, k);
     let id = 1e-14 * ((vd / 0.026).exp() - 1.0);
-    i(a, k) +> id + gmin() * vd + ddt(cj0 * vd);
+    charge(charge_of_d) +> cj0 * vd;
+    i(a, k) +> id + gmin() * vd + ddt(charge(charge_of_d));
 }
 module S(p: Electrical, q: Electrical, r: Electrical, s: Electrical) { }
 analog for S {

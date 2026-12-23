@@ -106,7 +106,7 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
         let q = scaled(p) + c;\n\
         let t = warm(1.0);\n\
         let s = last_accepted(v(a, gnd)).unwrap_or(0.0);\n\
-        let d = ddt(q, None);\n\
+        let d = ddt(v(a, gnd));\n\
         let l = ac_stim(1.0, None) * q;\n\
         v(a, gnd) +> c + t + s + d + l;\n\
         }\n";
@@ -119,7 +119,7 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
     assert_eq!(stage("scaled(p) + c"), Some(Stage::Param), "the latest of `param` and `const`");
     assert_eq!(stage("warm(1.0)"), Some(Stage::Analysis), "a function whose body reads `temperature()`");
     assert_eq!(stage("last_accepted(v(a, gnd)).unwrap_or(0.0)"), Some(Stage::Solve));
-    assert_eq!(stage("ddt(q, None)"), Some(Stage::Continuous), "the declared stage, whatever its argument");
+    assert_eq!(stage("ddt(v(a, gnd))"), Some(Stage::Continuous), "the declared stage");
     assert_eq!(stage("ac_stim(1.0, None) * q"), Some(Stage::Linearized), "the latest of `linearized` and `param`");
     // the sum of all of them has the latest stage of its parts
     assert_eq!(stage("c + t + s + d + l"), Some(Stage::Linearized));
@@ -198,11 +198,11 @@ impl IntrinsicStages {
         ("v(a, b)", Stage::Continuous),
         ("i(a, b)", Stage::Continuous),
         ("a.inflow()", Stage::Continuous),
-        ("ddt(p, None)", Stage::Continuous),
-        ("delay(p, 1m, None)", Stage::Continuous),
-        ("limit(p, |new, old| new, None)", Stage::Continuous),
+        ("ddt(v(a, b))", Stage::Continuous),
+        ("delay(v(a, b), 1m, None)", Stage::Continuous),
+        ("limit(v(a, b), |new, old| new, None)", Stage::Continuous),
         ("noise(1e-18, None)", Stage::Continuous),
-        ("convolve(p, |lag| lag, 1.0, |f| (f, f), None, None)", Stage::Continuous),
+        ("convolve(v(a, b), |lag| lag, 1.0, |f| (f, f), None, None)", Stage::Continuous),
         ("ddx(p, v(a, b))", Stage::Linearized),
         ("ac_stim(1.0, None)", Stage::Linearized),
         ("s.others()", Stage::Discrete),
@@ -216,8 +216,8 @@ impl IntrinsicStages {
              analog for Top {{ let t = temperature(); let k = simparam(\"k\"); let d = analysis(Analysis::Dc); let m = multiplicity(); \
              let n = now(); let f = freq(); let g = gmin(); let c = source_scale(); let q = is_static(); \
              let l = last_accepted(v(a, b)).unwrap_or(0.0); let r = v(a, b); let u = i(a, b); let w = a.inflow(); \
-             let x = ddt(p, None); let y = delay(p, 1m, None); let z = limit(p, |new, old| new, None); let o = noise(1e-18, None); \
-             let h = convolve(p, |lag| lag, 1.0, |f| (f, f), None, None); let e = ddx(p, v(a, b)); let j = ac_stim(1.0, None); bound_step(1n); }}\n\
+             let x = ddt(v(a, b)); let y = delay(v(a, b), 1m, None); let z = limit(v(a, b), |new, old| new, None); let o = noise(1e-18, None); \
+             let h = convolve(v(a, b), |lag| lag, 1.0, |f| (f, f), None, None); let e = ddx(p, v(a, b)); let j = ac_stim(1.0, None); bound_step(1n); }}\n\
              digital for Top {{ on settle() {{ let x = s.prev(); let c = s.changed(); let o = s.others(); let a = s; }} }}",
             Self::HEAD
         )

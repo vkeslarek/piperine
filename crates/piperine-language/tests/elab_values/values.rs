@@ -901,7 +901,7 @@ fn a_chain_of_module_body_lets_is_read_once_per_name() {
     // operating-point variables of the chain place the same statements: the design is linear in the chain, at most 16
     // expressions a link
     let drive = LetChain::top("signal y: Bit<f64>; y = a40;", "");
-    let state = LetChain::top("", "i(a, gnd) +> v(a) * ddt(a40 * v(a)) * 1.0e-12;");
+    let state = LetChain::top("signal q: Charge;", "charge(q) +> a40 * v(a); i(a, gnd) +> v(a) * ddt(charge(q)) * 1.0e-12;");
     let closure = LetChain::top("", "let scaled = |x: f64| x * a40; i(a, gnd) +> scaled(v(a));");
     // the same chain over a probe, read by the `analog` block itself
     let probes = format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a40 * 1.0e-12; }}", LetChain::lets("v(a)"));
@@ -931,8 +931,9 @@ fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
     // a chain once, so the design is linear in the chain, at most 64 expressions a link (each path of this chain apart
     // would be 2^40 of them)
     let links: Vec<String> = (1..=LetChain::LINKS).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5;", previous = link - 1)).collect();
-    for contribution in ["i(a, gnd) +> ddx(x40 * x40, v(a));", "i(a, gnd) +> ddt(x40) * 1.0e-12;", "i(a, gnd) +> noise(x40 * x40, \"chain\");"] {
-        let source = format!("module Top() {{ signal a: Electrical; }}\nanalog for Top {{ let x0 = v(a); {} {contribution} }}", links.join(" "));
+    for contribution in ["i(a, gnd) +> ddx(x40 * x40, v(a));", "potential(kept) +> x40; i(a, gnd) +> ddt(potential(kept)) * 1.0e-12;", "i(a, gnd) +> noise(x40 * x40, \"chain\");"] {
+        let kept = if contribution.contains("kept") { "signal kept: Tracked;" } else { "" };
+        let source = format!("module Top() {{ signal a: Electrical; {kept} }}\nanalog for Top {{ let x0 = v(a); {} {contribution} }}", links.join(" "));
         let ir = SourceElaboration::ir(&source, "Top");
         let expressions = ir.expressions().count();
         assert!(expressions <= 64 * LetChain::LINKS, "{expressions} expressions for {contribution}");

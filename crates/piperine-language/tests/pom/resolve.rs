@@ -664,11 +664,11 @@ fn primitive_names_resolve_to_declarations_of_std_core() {
     }
     // A declaration shadows the prelude; so does an import.
     // Core primitives are names of expressions too.
-    let exprs = PomSource::with_core("fn g() -> f64 { ddt(temperature()) }");
+    let exprs = PomSource::with_core("fn g() -> f64 { noise(temperature()) }");
     assert!(PreludeDesign::with_code(&exprs, "E0161").is_empty(), "{:?}", exprs.diagnostics());
     // a core module is declared in `std::core::structure` (T107): the name resolves to its declaration
-    let PomResolution::Declaration(ddt) = NameResolutions::one(&exprs, "ddt")[0] else { panic!("`ddt` resolves to its declaration") };
-    assert_eq!(exprs.language_items().item(ddt), Some(LanguageItem::Ddt));
+    let PomResolution::Declaration(noise) = NameResolutions::one(&exprs, "noise")[0] else { panic!("`noise` resolves to its declaration") };
+    assert_eq!(exprs.language_items().item(noise), Some(LanguageItem::Noise));
     // a core function is declared in `std::core`: the name resolves to its declaration through the prelude
     let PomResolution::Declaration(temperature) = NameResolutions::one(&exprs, "temperature")[0] else { panic!("`temperature` resolves to its declaration") };
     assert_eq!(exprs.language_items().item(temperature), Some(LanguageItem::Temperature));

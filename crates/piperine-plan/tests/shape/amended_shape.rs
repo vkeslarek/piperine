@@ -120,7 +120,8 @@ fn time_and_static_are_ambient_reads() {
     // module Clocked(p, n, out t: Bit<f64>, out s: Bit) {
     //     analog { i(p, n) +> v(p, n) * now() + if is_static() { 1.0 } else { 0.0 }; }
     // }
-    // digital for Clocked { on cross(v(p, n) - now()) { t <- now(); s <- is_static(); } }
+    // signal over: Tracked; analog for Clocked { potential(over) +> v(p, n) - now(); }
+    // digital for Clocked { on cross(over) { t <- now(); s <- is_static(); } }
     // ```
     let (ir, body) = Alone::design(|b| {
         let nodes = AmendedShapeProbe::ports(b);
@@ -351,7 +352,7 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
 
 #[test]
 fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
-    // the inductor of the power stage: `v(p, n) +> ddt(l * i(p, n))`
+    // the inductor of the power stage: `flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi)`
     let (ir, body) = Alone::design(|b| AmendedShapeProbe::reads_its_flow(b, "Inductor", "l", Operator::Ddt));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape();

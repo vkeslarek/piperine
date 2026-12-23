@@ -197,9 +197,10 @@ struct OptionWatch;
 impl OptionWatch {
     /// `Watch`: the crossed expression is `v(a) - level`, `level` an `Option<f64>` param read through `unwrap_or`.
     const SOURCE: &'static str = "\
-module Watch(a: Electrical) { level: Option<f64>; }
+module Watch(a: Electrical) { level: Option<f64>; signal over: Tracked; }
+analog for Watch { potential(over) +> v(a) - level.unwrap_or(0.5); }
 digital for Watch {
-    on cross(v(a) - level.unwrap_or(0.5)) { emit(\"trip\", v: v(a)); }
+    on cross(potential(over)) { emit(\"trip\", v: v(a)); }
 }
 module Top() { signal x: Electrical; let w = Watch { level: 0.25 }(x); }
 ";

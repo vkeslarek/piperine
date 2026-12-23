@@ -465,7 +465,7 @@ fn a_record_site_gives_its_stream_and_texts() {
 ///
 /// ```text
 /// module Inductor(p: Electrical, n: Electrical) { l: f64 = 10u where l > 0.0; r: f64 = 0.01; }   // 1
-/// analog { v(p, n) +> ddt(l * i(p, n)), r * i(p, n); }                                           // 2
+/// analog { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi), r * i(p, n); }                                       // 2
 /// ```
 struct Inductor;
 

@@ -119,6 +119,11 @@ impl EdgeSource {
     fn edges(digital: &str) -> String {
         format!("module M(a: Electrical, in c: Bit, in d: Bit<u8>, out q: Bit = false) {{ }}\ndigital for M {{ {digital} }}\nmodule Top() {{ signal n: Electrical; signal c: Bit = false; signal d: Bit<u8> = 0; signal q: Bit; let m = M(n, c, d, q); }}")
     }
+
+    /// The design of [`Self::edges`] whose module `M` holds `v(a) - 0.5` on the signal `over`.
+    fn edges_over_half(digital: &str) -> String {
+        Self::edges(digital).replace("q: Bit = false) { }\n", "q: Bit = false) { signal over: Tracked; }\nanalog for M { potential(over) +> v(a) - 0.5; }\n")
+    }
 }
 
 /// The designs and tops the invariant tests run over.
@@ -343,7 +348,7 @@ fn changed_rise_fall_and_cross_lower_to_events() {
     let values = std::fs::read_to_string(format!("{}/std/values.msl", env!("CARGO_MANIFEST_DIR"))).expect("std/values.msl");
     assert!(values.contains("self.changed() && !self.prev() && self"), "the stdlib `rise` is the oracle");
     assert!(values.contains("self.changed() && self.prev() && !self"), "the stdlib `fall` is the oracle");
-    let src = EdgeSource::edges("on c.changed() { q <- true; }\non c.rise() { q <- true; }\non c.fall() { q <- false; }\non cross(v(a) - 0.5) { q <- true; }\non d.changed() && d.prev() == 3 { q <- true; }");
+    let src = EdgeSource::edges_over_half("on c.changed() { q <- true; }\non c.rise() { q <- true; }\non c.fall() { q <- false; }\non cross(potential(over)) { q <- true; }\non d.changed() && d.prev() == 3 { q <- true; }");
     let ir = SourceElaboration::ir(&src, "Top");
     let read = Read { ir: &ir };
     let m = read.body("M");
@@ -721,13 +726,14 @@ fn the_core_goldens_are_unchanged() {
 fn cross_tolerances_lower_to_the_event() {
     // FIX-12 AC 1 and 2: `cross(e, 1p)`, `cross(e, etol: 1u)`, `cross(e, 1p, 1u)` and a param
     // tolerance lower onto the event; a tolerance left out stays absent (the solver's default).
-    let src = "module M(a: Electrical, out q: Bit = false) { tt: f64 = 2p; }\n\
+    let src = "module M(a: Electrical, out q: Bit = false) { signal over: Tracked; tt: f64 = 2p; }\n\
+               analog for M { potential(over) +> v(a) - 0.5; }\n\
                digital for M {\n\
-                 on cross(v(a) - 0.5) { q <- true; }\n\
-                 on cross(v(a) - 0.5, 1p) { q <- true; }\n\
-                 on cross(v(a) - 0.5, etol: 1u) { q <- true; }\n\
-                 on cross(v(a) - 0.5, 1p, 1u) { q <- true; }\n\
-                 on cross(v(a) - 0.5, tt, None) { q <- true; }\n\
+                 on cross(potential(over)) { q <- true; }\n\
+                 on cross(potential(over), 1p) { q <- true; }\n\
+                 on cross(potential(over), etol: 1u) { q <- true; }\n\
+                 on cross(potential(over), 1p, 1u) { q <- true; }\n\
+                 on cross(potential(over), tt, None) { q <- true; }\n\
                }\n\
                module Top() { signal n: Electrical; signal q: Bit; let m = M(n, q); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -757,16 +763,18 @@ fn a_cross_tolerance_that_is_not_constant_is_p0001() {
     // `ttol` (asserted below; nothing refuses the `let` inside the tolerance)
     for tolerance in ["v(a)", "c"] {
         let src = format!(
-            "module M(a: Electrical, in c: Bit<f64>, out q: Bit = false) {{ }}\n\
-             digital for M {{ on cross(v(a) - 0.5, {tolerance}) {{ q <- true; }} }}\n\
+            "module M(a: Electrical, in c: Bit<f64>, out q: Bit = false) {{ signal over: Tracked; }}\n\
+             analog for M {{ potential(over) +> v(a) - 0.5; }}\n\
+             digital for M {{ on cross(potential(over), {tolerance}) {{ q <- true; }} }}\n\
              module Top() {{ signal n: Electrical; signal c: Bit<f64> = 0.0; signal q: Bit; let m = M(n, c, q); }}"
         );
         let err = SourceElaboration::run(&src, "Top").expect_err(tolerance);
         assert_eq!(SourceElaboration::codes(&err), ["E0444"], "{tolerance}");
         assert!(err[0].diagnostic.message.contains("the `ttol` or `etol` of a `cross` admits at most `param`"), "{tolerance}: {}", err[0].diagnostic.message);
     }
-    let block = "module M(a: Electrical, out q: Bit = false) { }\n\
-                 digital for M { on cross(v(a) - 0.5, { let t = 1p; t }) { q <- true; } }\n\
+    let block = "module M(a: Electrical, out q: Bit = false) { signal over: Tracked; }\n\
+                 analog for M { potential(over) +> v(a) - 0.5; }\n\
+                 digital for M { on cross(potential(over), { let t = 1p; t }) { q <- true; } }\n\
                  module Top() { signal n: Electrical; signal q: Bit; let m = M(n, q); }";
     let ir = SourceElaboration::ir(block, "Top");
     use piperine_ir::{EventSource, Expression, IrReal};
