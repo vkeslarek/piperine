@@ -64,6 +64,11 @@ when §17.2.2 makes it one.
 > "`d ≤ 0` is the next microstep" (§12.1) to a positive delay that rounds to no advance
 > (G.60).
 
+> **Resolution** (PARA REVISAO). The stop time of a transient and its largest step, `max_step`,
+> are each the tick nearest the time given, by T2. A stop that rounds to zero ticks after the
+> start (under half a tick) is refused: no step reaches it. A `max_step` that rounds to zero
+> ticks is refused too. The default largest step, the stop time over 100, is never under one tick.
+
 > **Resolution.** Tick counts are signed integers of at least 64 bits. A scheduled time
 > outside that range is error `E0502`; the stop time is rounded by T2 first, and a stop time
 > that rounds outside the range is `E0502` before the run starts.

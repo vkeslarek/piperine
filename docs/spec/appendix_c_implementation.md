@@ -118,7 +118,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | limiting activity | `abs(x̂ − x) > 1e-6 + 1e-4 · abs(x)` | §18 rule 5 |
 | iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |
 | minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
-| maximum time step | the stop time divided by 100; the run key is `max_step`, read by a transient request | §17.2 |
+| maximum time step | the stop time divided by 100, never below one tick; the run key is `max_step`, read by a transient request. A `max_step` and a stop time are each the nearest tick, and only zero ticks is refused (PARA REVISAO) | §15, §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
 | `temperature` | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` | §14 |
 
