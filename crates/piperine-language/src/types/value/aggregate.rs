@@ -187,14 +187,27 @@ impl ExpressionTyping<'_, '_> {
     /// parameters, one that reads a module param, or the value the evaluator gives it in demand order (P3.2). `Some(None)`
     /// when it has none and no diagnostic said so yet, `None` when one did.
     fn constant_length(&mut self, file: FileId, len: BodyExpressionId) -> Option<Option<Length>> {
-        if let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) {
+        if let Some(count) = self.fold_length(len) {
+            return self.length_within_limit(file, len, u128::from(count)).map(Some);
+        }
+        if let Some(length) = self.generic_length(len).or_else(|| self.module_param_length(len)) {
             return Some(Some(length));
         }
         match self.evaluated_integer(file, len, ConstPosition::ArrayLength) {
-            EvaluatedInteger::Value(value) => Some(u64::try_from(value).ok().map(Length::Fixed)),
+            EvaluatedInteger::Value(count) => self.length_within_limit(file, len, count).map(Some),
             EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => Some(None),
             EvaluatedInteger::Reported => None,
         }
+    }
+
+    /// The length `count` that `len` gives; `None` after `E0104` when it is past the limit of Appendix C.2.1.
+    fn length_within_limit(&mut self, file: FileId, len: BodyExpressionId, count: u128) -> Option<Length> {
+        if let Some(message) = Length::past_limit(count) {
+            let span = self.state.design.expression_node(len).span;
+            self.coded(file, "E0104", span, message, "too many elements");
+            return None;
+        }
+        u64::try_from(count).ok().map(Length::Fixed)
     }
 
     /// The length `len` of an array type: a number the checker folds, a length over const parameters, or one that reads a

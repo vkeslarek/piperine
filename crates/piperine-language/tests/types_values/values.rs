@@ -757,6 +757,18 @@ fn an_array_length_wraps_at_its_operand_type() {
     assert_eq!(CheckedSource::codes(&found), ["E0180"]);
 }
 
+#[test]
+fn an_array_holds_at_most_two_to_the_thirty_second_elements() {
+    // Appendix C.2.1: 2^32 elements are the limit of every array type and repeat literal, `E0104` past it. The lengths are only
+    // checked here: no value of these arrays is made
+    CheckedSource::assert_clean(&CheckedSource::source("fn first(a: [f64; 4294967296]) -> f64 { a[0] }\nfn made() -> f64 { let a = [0.0; 4294967296]; a[0] }", ""));
+    for (length, count) in [("4294967297", "4294967297"), ("0usize - 1usize", "18446744073709551615")] {
+        for item in [format!("fn first(a: [f64; {length}]) -> f64 {{ 1.0 }}"), format!("fn made() -> f64 {{ let a = [0.0; {length}]; 1.0 }}")] {
+            CheckedSource::assert_refused(&CheckedSource::source(&item, ""), "E0104", &format!("an array of {count} elements"));
+        }
+    }
+}
+
 /// A model writes `Range<T>` and `Iterator<T>` on a `let`, a parameter, a result and a struct field (H.9).
 #[test]
 fn elab06_ac2_range_t_iterator_t_written_type_model() {

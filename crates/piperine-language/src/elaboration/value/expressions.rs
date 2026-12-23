@@ -202,7 +202,7 @@ impl ValueLowering<'_, '_, '_> {
             // IR's types where its first value is read
             other => other.and_then(|t| {
                 self.register_instances(&t);
-                self.computed_value_type(&t)
+                self.computed_value_type(&t).filter(|_| t.array_past_limit().is_none())
             }),
         };
         let Some(ty) = ty else {
@@ -884,9 +884,11 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Refuses the value or the name at `span`, whose type `checked` the IR has no value of (an array of nodes): by name when the
-    /// checker typed it, as an internal error when it did not, for elaboration runs over a checked design alone.
+    /// checker typed it, as an internal error when it did not, for elaboration runs over a checked design alone. A type that holds
+    /// an array past the limit of Appendix C.2.1 in this instance is `E0104`.
     pub(super) fn refuse_type_with_no_value(&mut self, file: FileId, span: Span, checked: Option<&CheckedType>) {
         match checked {
+            Some(ty) if self.refuse_array_past_limit(file, span, ty) => {}
             Some(_) => self.refuse(file, span, ValueForm::TypeThatHasNoValueInIr),
             None => self.report(file, crate::msl::Diagnostic::new("P0004", "internal error: a value the type checker gave no type reaches elaboration".to_string(), span, "this is a bug in the elaborator, not in the model")),
         }
@@ -909,7 +911,7 @@ impl ValueLowering<'_, '_, '_> {
         let checked = self.typed_local(binding);
         let Some(ty) = checked.as_ref().and_then(|t| {
             self.register_instances(t);
-            self.computed_value_type(t)
+            self.computed_value_type(t).filter(|_| t.array_past_limit().is_none())
         }) else {
             self.refuse_type_with_no_value(file, span, checked.as_ref());
             return None;

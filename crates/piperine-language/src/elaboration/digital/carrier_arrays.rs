@@ -16,12 +16,14 @@ use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
 use crate::types::{Length, CheckedType};
 
 /// Why the length of an array type has no value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum LengthFault {
     /// The length does not fold to a constant.
     NotConstant,
     /// The length folds to this negative number.
     Negative(i128),
+    /// The length folds past the limit of Appendix C.2.1: what is wrong with it, naming the number.
+    PastLimit(String),
 }
 
 /// The shape of a declared array: its lengths from the outermost level in, and the number of elements they make.
@@ -81,7 +83,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The shape of the array type `ty` of the declaration `decl` in `frame`, or the diagnostic of why it has none:
     /// `E0104` for a length that folds to a negative number (§1.2.3 makes a length known and not negative, so a
-    /// panic of the const expression the length is, §1 rule 11), `P0001` naming `what` for one that does not fold.
+    /// panic of the const expression the length is, §1 rule 11) or past the limit of Appendix C.2.1, `P0001` naming `what` for one that does not fold.
     pub(in crate::elaboration) fn declared_shape(&mut self, ty: &CheckedType, frame: usize, decl: DeclarationId, what: &str) -> Option<ArrayShape> {
         let bindings = self.frame_bindings(frame);
         let fault = match self.shape_over(ty, &bindings) {
@@ -95,18 +97,19 @@ impl DigitalLowering<'_, '_, '_> {
                 let message = format!("the length of an array of {what} is {length}: a length is known and not negative (§1.2.3)");
                 self.report(file, crate::msl::Diagnostic::new("E0104", message, span, "negative length"));
             }
+            LengthFault::PastLimit(message) => self.report(file, crate::msl::Diagnostic::new("E0104", message, span, "too many elements")),
             LengthFault::NotConstant => self.refuse_with(file, span, DigitalForm::ArrayOfWhoseLengthIsNotConstant, [what.to_string()]),
         }
         None
     }
 
     /// The shape of the array type `ty` with the lengths that read params folded over `bindings`. The fault when a length
-    /// does not fold, or folds to a negative number (reported where the length is declared, `declared_shape`).
+    /// does not fold, folds to a negative number or is past the limit of Appendix C.2.1 (reported where the length is declared, `declared_shape`).
     pub(super) fn shape_over(&mut self, ty: &CheckedType, bindings: &Bindings) -> Result<ArrayShape, LengthFault> {
         let mut dims = Vec::new();
         let mut at = ty;
         while let CheckedType::Array(element, length) = at {
-            dims.push(match length {
+            let count = match length {
                 Length::Fixed(length) => *length,
                 // the length of an array a generation `for` makes: the trips of its range (§8.2.23)
                 Length::Generic(crate::types::ConstTerm::Expression(expr)) if let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(*expr).kind => {
@@ -123,7 +126,11 @@ impl DigitalLowering<'_, '_, '_> {
                     _ => return Err(LengthFault::NotConstant),
                 },
                 Length::Generic(_) => return Err(LengthFault::NotConstant),
-            });
+            };
+            if let Some(message) = Length::past_limit(u128::from(count)) {
+                return Err(LengthFault::PastLimit(message));
+            }
+            dims.push(count);
             at = element;
         }
         Ok(ArrayShape { dims })

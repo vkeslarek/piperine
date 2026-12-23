@@ -506,6 +506,14 @@ pub enum Length {
 }
 
 impl Length {
+    /// The most elements an array holds (Appendix C.2.1): 2^32.
+    pub const LIMIT: u64 = 1 << 32;
+
+    /// Why an array of `count` elements is refused (`E0104`), `None` for a count within [`Length::LIMIT`].
+    pub fn past_limit(count: u128) -> Option<String> {
+        (count > u128::from(Self::LIMIT)).then(|| format!("an array of {count} elements is longer than the limit of 2^32 ({}) elements (Appendix C.2.1)", Self::LIMIT))
+    }
+
     /// Whether some length is both `self` and `other`, a length built from const parameters standing for any number.
     pub fn overlaps(&self, other: &Length) -> bool {
         match (self, other) {
@@ -654,6 +662,20 @@ impl CheckedType {
             CheckedType::Carrier { .. } | CheckedType::Node(_) => true,
             CheckedType::Array(element, _) => element.is_carrier_element(),
             _ => false,
+        }
+    }
+
+    /// Why the first array this type holds that is past [`Length::LIMIT`] is refused (`E0104`), itself or through its
+    /// elements, its items or its type arguments; `None` when each is within the limit.
+    pub fn array_past_limit(&self) -> Option<String> {
+        match self {
+            CheckedType::Array(element, length) => length.fixed().and_then(|count| Length::past_limit(u128::from(count))).or_else(|| element.array_past_limit()),
+            CheckedType::Tuple(items) => items.iter().find_map(CheckedType::array_past_limit),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => nominal.arguments.iter().find_map(|argument| match argument {
+                GenericValue::Type(held) => held.array_past_limit(),
+                _ => None,
+            }),
+            _ => None,
         }
     }
 

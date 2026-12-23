@@ -7,7 +7,7 @@ use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{StructureForm, ValueForm};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
-use crate::types::{Nominal, CheckedType};
+use crate::types::{Length, Nominal, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `(a, b, ..)`: its operands evaluated in the order written.
@@ -25,14 +25,23 @@ impl ConstEval<'_, '_> {
     /// `[x; N]`: `x` evaluated once, `N` copies of it.
     pub(super) fn repeat_value(&mut self, expr: BodyExpressionId, element: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let count = match self.integer(length) {
-            Some(count) => count as usize,
+            Some(count) => count,
             None => match self.fold(length, bindings)? {
-                TypeConstant::Integer(count) if count >= 0 => count as usize,
+                TypeConstant::Integer(count) => u128::try_from(count).map_err(|_| ConstFault::panicked(expr, "an array length below zero"))?,
                 _ => return Err(ConstFault::panicked(expr, "an array length below zero")),
             },
         };
+        let count = Self::array_count(expr, count)?;
         let value = self.carried(element, bindings)?;
         Ok(self.make(CompositeKind::Array, vec![value; count]))
+    }
+
+    /// `count` as the number of elements of the array `expr` makes, the panic `E0104` past the limit of Appendix C.2.1.
+    pub(in crate::elaboration) fn array_count(expr: BodyExpressionId, count: u128) -> Result<usize, ConstFault> {
+        if let Some(message) = Length::past_limit(count) {
+            return Err(ConstFault::panicked(expr, &message));
+        }
+        usize::try_from(count).map_err(|_| ConstFault::past_bound(expr, "an array longer than this machine addresses"))
     }
 
     /// `Name { field: value, .. }` of a struct or an enum variant: its fields in declaration order,

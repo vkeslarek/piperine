@@ -101,6 +101,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | steps in one required evaluation | 2^24 (16 777 216); the next step is `E0106` | §1.2, P3.8 |
 | specialisations of one function | 1 024; the next is `E0106` | P3.8 |
 | instance depth | 1 024; the next nesting is `E0341` | §8.2, P3.8 |
+| elements of one array | 2^32 (4 294 967 296), for every array type and every `[x; N]`; a longer one is `E0104` | §1.2.3, §1.2.4 |
 | relaxation passes per loop | drive count + 1 | §8.2.3 |
 | mixed rounds of an operating point | 20 | §16 step 4 |
 | `reltol` | 1e-3 | §17.1 |

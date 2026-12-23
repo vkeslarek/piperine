@@ -8,7 +8,7 @@ use super::StructureLowering;
 use super::callables::CallableValue;
 use piperine_ir::{AggregateData, TypeConstant, ValueType};
 
-use crate::elaboration::constants::{Bindings, ConstFault, ConstTree};
+use crate::elaboration::constants::{Bindings, ConstEval, ConstFault, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::refusal::forms::StructureForm;
@@ -147,7 +147,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The template at `index` of the array of templates `array`, folded (`Constant::Int` of its number).
     fn fold_template_element(&mut self, expr: BodyExpressionId, array: BodyExpressionId, index: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let items = self.template_items(array, 0).ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
+        let items = self.template_items(array, 0)?.ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
         let TypeConstant::Integer(at) = self.state.constants.value(index, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)) };
         let length = match &items {
             TemplateItems::Written(items) => items.len(),
@@ -176,7 +176,7 @@ impl StructureLowering<'_, '_, '_> {
             let arm = arm.ok_or_else(|| ConstFault::refused(expr, StructureForm::ChoiceOfArraysOfTemplatesWithNo))?;
             return self.fold_template_array(arm, bindings);
         }
-        let items = self.template_items(expr, 0).ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
+        let items = self.template_items(expr, 0)?.ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
         let numbers = match items {
             TemplateItems::Param(param) => return bindings.get(param).ok_or(ConstFault::UnboundParam { expression: expr, param }),
             TemplateItems::Written(items) => items.into_iter().map(|item| self.fold_param_value(item, bindings)).collect::<Result<Vec<_>, _>>()?,
@@ -186,33 +186,37 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// What holds the elements of the array of templates `array`: an array written out, or held by a `let` or a `const`, else a `param`.
-    fn template_items(&mut self, array: BodyExpressionId, depth: usize) -> Option<TemplateItems> {
+    /// `None` for any other expression; the fault `E0104` for `[T { .. }; N]` past the limit of Appendix C.2.1.
+    fn template_items(&mut self, array: BodyExpressionId, depth: usize) -> Result<Option<TemplateItems>, ConstFault> {
         if depth > 64 {
-            return None;
+            return Ok(None);
         }
         let array = self.peel_parentheses(array);
-        match self.state.design.expression_node(array).kind.clone() {
+        Ok(match self.state.design.expression_node(array).kind.clone() {
             BodyExpressionKind::Array(items) => Some(TemplateItems::Written(items)),
             // `[T { .. }; N]`: `N` equal templates; the length is a const expression the checker leaves untyped (§3.8.3), so it folds
             // as an array length does (over the const arguments and the frame's params)
             BodyExpressionKind::ArrayRepeat { element: elem, len } => {
-                let count = self.state.constants.integer(len)?;
-                Some(TemplateItems::Written(vec![elem; usize::try_from(count).ok()?]))
+                let Some(count) = self.state.constants.integer(len) else { return Ok(None) };
+                Some(TemplateItems::Written(vec![elem; ConstEval::array_count(array, count)?]))
             }
             BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.state.design.declaration_data(decl).kind.clone() {
                     DeclarationKind::Binding(_) => {
-                        let value = self.body_let_value(decl)?;
-                        self.template_items(value, depth + 1)
+                        let Some(value) = self.body_let_value(decl) else { return Ok(None) };
+                        self.template_items(value, depth + 1)?
                     }
-                    DeclarationKind::Const(data) => self.template_items(data.value?, depth + 1),
+                    DeclarationKind::Const(data) => match data.value {
+                        Some(value) => self.template_items(value, depth + 1)?,
+                        None => None,
+                    },
                     DeclarationKind::Param(_) => self.template_array_length(decl).map(|_| TemplateItems::Param(decl)),
                     _ => None,
                 },
                 _ => None,
             },
             _ => None,
-        }
+        })
     }
 
     /// Whether `param` holds a template or an array of them: it fixes structure (§8.4.6).

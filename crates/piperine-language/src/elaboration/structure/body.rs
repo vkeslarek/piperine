@@ -364,9 +364,15 @@ impl StructureLowering<'_, '_, '_> {
     /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.
     fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
         // a `str` param holds the index of its text in the design's table (`ValueType::Text`)
-        let stored = self.typed_written(ty).and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().value_type(&t) });
+        let written = self.typed_written(ty);
+        let span = self.state.design.type_node(ty).span;
+        if let Some(written) = &written
+            && self.refuse_array_past_limit(file, span, written)
+        {
+            return None;
+        }
+        let stored = written.and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().value_type(&t) });
         if stored.is_none() {
-            let span = self.state.design.type_node(ty).span;
             self.refuse(file, span, StructureForm::ParamOfTypeThatHasNoValue);
         }
         stored

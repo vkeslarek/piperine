@@ -125,6 +125,7 @@ impl ValueLowering<'_, '_, '_> {
             self.add_type_entry(data);
         }
         for nominal in &instances {
+            self.refuse_fields_past_limit(nominal);
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
         }
@@ -193,9 +194,22 @@ impl ValueLowering<'_, '_, '_> {
         if self.state.values.type_arena.instance_id(nominal).is_some() {
             return;
         }
+        self.refuse_fields_past_limit(nominal);
         let data = self.instance_data(nominal);
         let id = self.add_type_entry(data);
         self.state.values.type_arena.instances.insert(nominal.clone(), id);
+    }
+
+    /// `E0104` at each field of the instance `nominal` that holds an array past the limit of Appendix C.2.1 for its arguments
+    /// (`Buffer<8589934592>` of `struct Buffer<const N: usize> { words: [u8; N] }`).
+    fn refuse_fields_past_limit(&mut self, nominal: &Nominal) {
+        for owner in self.field_owners(nominal.declaration) {
+            for field in self.state.types.instance_fields(owner, nominal) {
+                let declared = self.state.design.declaration_data(field.declaration);
+                let (file, span) = (declared.file, declared.span);
+                self.refuse_array_past_limit(file, span, &field.value_type);
+            }
+        }
     }
 
     /// The entry of the instance `nominal`, named `Pair<f64>` and recording `instance`, its fields the declaration's with

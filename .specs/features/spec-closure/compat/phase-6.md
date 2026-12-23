@@ -242,3 +242,6 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
 - T265, in part: a const argument over const parameters (`f::<{ N + 1 }>`) or over a param of the module is the value of the evaluator
   alone, wrapping at the type of each operator; `{ ((N as u8) + 1u8) as usize }` with `N` = 255 was 256 and is 0. A length over const
   parameters is still folded by `IntegerFolder`.
+- PARA REVISAO (Appendix C.2.1, new row): an array holds at most 2^32 elements, `E0104` past it, in every array type and `[x; N]`,
+  whether the length is written, wrapped (`[0.0; 0usize - 1usize]`) or given by the arguments or the params of an instance. No bound
+  was stated before.
