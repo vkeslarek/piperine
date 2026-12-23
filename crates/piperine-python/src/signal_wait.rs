@@ -20,12 +20,14 @@ pub(crate) struct SignalWait {
     token: CancelToken,
     /// The first exception of a signal handler or of a callback.
     raised: Option<PyErr>,
+    /// Whether the token was cancelled by this wait, not by another holder before it.
+    cancelled_here: bool,
 }
 
 impl SignalWait {
     /// A wait on the run `token` stops.
     pub(crate) fn new(token: CancelToken) -> SignalWait {
-        SignalWait { token, raised: None }
+        SignalWait { token, raised: None, cancelled_here: false }
     }
 
     /// The next message of `receiver`, the pending signals read while it is waited for and once it is here; `None` when the
@@ -55,7 +57,16 @@ impl SignalWait {
     /// Keeps `error`, the first one, to be raised when the worker has answered, and cancels the run.
     pub(crate) fn hold(&mut self, error: PyErr) {
         self.raised.get_or_insert(error);
+        self.cancelled_here |= !self.token.is_cancelled();
         self.token.cancel();
+    }
+
+    /// Takes back the cancel this wait made, so that what it suspended can go on; one another holder of the token made
+    /// stays.
+    pub(crate) fn restore(&self) {
+        if self.cancelled_here {
+            self.token.reset();
+        }
     }
 
     /// Whether an exception is waiting to be raised.
