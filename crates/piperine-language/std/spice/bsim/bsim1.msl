@@ -652,8 +652,9 @@ analog for Bsim1 {
     } else {
         i(b, s) +> 0.0;
     }
-    i(b, source) +> polarity_sign * multiplier * (bulk_source_current + ddt(qb));
-    i(b, drain) +> polarity_sign * multiplier * bulk_drain_current;
+    // ngspice's stamp takes `gbs - gmin`, `gbd - gmin` (`b1ld.c`): the converged junction currents hold `gmin` twice.
+    i(b, source) +> polarity_sign * multiplier * (bulk_source_current + gmin() * bulk_source + ddt(qb));
+    i(b, drain) +> polarity_sign * multiplier * (bulk_drain_current + gmin() * bulk_drain);
 
     // ngspice-47 reports no operating-point quantity of BSIM1 by name: `b1.c` has no `OP` row (`b1ask.c` answers only the
     // numeric ids of `bsim1def.h`). Every named `let` of this block is an operating-point variable of Piperine's own (§11
