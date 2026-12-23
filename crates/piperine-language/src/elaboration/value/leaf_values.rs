@@ -387,12 +387,16 @@ impl ValueLowering<'_, '_, '_> {
             environment.push(local);
             scope.values.local_index.insert(captured, local);
         }
+        let mut patterns = Vec::new();
         for (param, argument) in params.iter().zip(arguments) {
-            if let BodyPatternKind::Identifier { binding, .. } = self.state.design.pattern_node(param.pattern).kind {
-                scope.values.local_index.insert(binding, *argument);
+            match self.state.design.pattern_node(param.pattern).kind {
+                BodyPatternKind::Identifier { binding, sub: None, .. } => {
+                    scope.values.local_index.insert(binding, *argument);
+                }
+                _ => patterns.push((param.pattern, *argument)),
             }
         }
-        let body = self.lower_closure_body(scope, site, body)?;
+        let body = self.lower_closure_over_patterns(scope, (site, body), &patterns)?;
         Some(DispatchArm { environment, body })
     }
 }

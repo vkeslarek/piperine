@@ -6,6 +6,7 @@
 //! function type is `Expr::CallValue`. The IR types a call through a value by its function type.
 
 use super::ValueLowering;
+use super::patterns::PatternSubject;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::digital::DigitalLowering;
@@ -13,6 +14,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Stat
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
+use crate::types::CheckedType;
 use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 
 impl ValueLowering<'_, '_, '_> {
@@ -30,17 +32,19 @@ impl ValueLowering<'_, '_, '_> {
         let (copies, lets) = self.copy_captured(scope, body);
         let captured = if closure == body { Vec::new() } else { self.capture_limited_lets(scope, body)? };
         let mut locals = Vec::new();
-        for param in params {
+        let mut patterns = Vec::new();
+        for (position, param) in params.iter().enumerate() {
             match self.state.design.pattern_node(param.pattern).kind.clone() {
                 BodyPatternKind::Identifier { binding, sub: None, .. } => locals.push(self.bind_local(scope, binding)?),
                 _ => {
-                    self.refuse(scope.values.file, span, ValueForm::ClosureParameterThatIsNotName);
-                    return None;
+                    let local = self.unnamed_closure_parameter(scope, closure, position)?;
+                    locals.push(local);
+                    patterns.push((param.pattern, local));
                 }
             }
         }
         scope.analog.nesting += 1;
-        let lowered = self.analog().lower_closure_root(scope, span, &locals, |values, scope| values.lower_closure_body(scope, closure, body));
+        let lowered = self.analog().lower_closure_root(scope, span, &locals, |values, scope| values.lower_closure_over_patterns(scope, (closure, body), &patterns));
         scope.analog.nesting -= 1;
         for decl in captured {
             scope.analog.values.remove(&decl);
@@ -75,6 +79,39 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::CallValue { callee: closure, arguments: Vec::new() }, *result, origin))
     }
 
+    /// The local of the parameter `position` of the closure `closure`, whose pattern is more than a name: it holds the whole
+    /// argument, and the body takes it apart (§1.5.14). `None` after a diagnostic.
+    fn unnamed_closure_parameter(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, position: usize) -> Option<u32> {
+        let taken = match self.typed(closure) {
+            Some(CheckedType::Fn(parameters, ..)) => parameters.get(position).cloned(),
+            _ => None,
+        };
+        if let Some(taken) = &taken {
+            self.register_instances(taken);
+        }
+        let Some(value_type) = taken.as_ref().and_then(|taken| self.computed_value_type(taken)) else {
+            let span = self.state.design.expression_node(closure).span;
+            self.refuse_type_with_no_value(scope.values.file, span, taken.as_ref());
+            return None;
+        };
+        let local = scope.values.locals.len() as u32;
+        scope.values.locals.push(Local { name: format!("closure${position}"), value_type, mutable: false });
+        Some(local)
+    }
+
+    /// The body `body` of the closure `closure` after the names of its `patterns`, each bound to its part of the parameter the
+    /// local beside it holds (§1.5.14, §1.6.11). `None` after a diagnostic.
+    pub(super) fn lower_closure_over_patterns(&mut self, scope: &mut ElaboratorScope, (closure, body): (BodyExpressionId, BodyExpressionId), patterns: &[(PatternId, u32)]) -> Option<LoweredExpr> {
+        let origin = self.expression_origin(closure);
+        let mut names = Vec::new();
+        for (pattern, local) in patterns {
+            let whole = self.read(scope, *local, &origin);
+            self.bind_pattern(scope, *pattern, whole, &mut names)?;
+        }
+        let lowered = self.lower_closure_body(scope, closure, body)?;
+        Some(self.after(names, lowered, &origin))
+    }
+
     /// The body of the closure `closure`, lowered as a function of its own (§1.5.15): a `return` and a `?` in it leave the closure with
     /// a value of its result type, never the function or the loop around it. `None` after a diagnostic.
     pub(super) fn lower_closure_body(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId) -> Option<LoweredExpr> {
@@ -90,7 +127,7 @@ impl ValueLowering<'_, '_, '_> {
     /// (H.10), which gives the operand's.
     pub(super) fn closure_result(&self, closure: BodyExpressionId, body: BodyExpressionId) -> Option<ValueType> {
         let result = match self.typed(closure) {
-            Some(crate::types::CheckedType::Fn(_, result, _)) => Some(*result),
+            Some(CheckedType::Fn(_, result, _)) => Some(*result),
             _ => self.typed(body),
         };
         result.and_then(|result| self.value_type(&result))
@@ -307,22 +344,32 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyPatternKind::Identifier { .. } if self.names_a_handle(pattern) => {
                 let BodyPatternKind::Identifier { binding, .. } = self.state.design.pattern_node(pattern).kind else { return false };
+                if matches!(self.typed_local(binding), Some(CheckedType::Array(..))) {
+                    return self.digital().lower_array_reference(scope, binding, arg);
+                }
                 let target = self.functions().handle_argument_target(scope, arg);
                 scope.digital.handles.insert(binding, target);
                 true
             }
-            BodyPatternKind::Identifier { binding, .. } if self.analog().intrinsic_callable(scope, arg).is_some() => {
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.analog().intrinsic_callable(scope, arg).is_some() => {
                 let (source, environment) = self.analog().held_callable(scope, arg);
                 AnalogLowering::name_callable(scope, binding, source, environment);
                 true
             }
-            BodyPatternKind::Identifier { binding, .. } => {
+            // a parameter that takes no name reads nothing
+            BodyPatternKind::Wild => true,
+            BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let Some(value) = self.lower_expression(scope, arg) else { return false };
                 scope.analog.values.insert(binding, value);
                 true
             }
-            // a parameter that takes no name reads nothing
-            _ => true,
+            // any other pattern takes the argument apart, each of its names the value of its part (§1.5.14)
+            _ => {
+                let Some(value) = self.lower_expression(scope, arg) else { return false };
+                let Some(matched) = self.test_pattern(scope, &PatternSubject::Value(value), pattern) else { return false };
+                scope.analog.values.extend(matched.bindings);
+                true
+            }
         }
     }
 

@@ -18,7 +18,6 @@ use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::structure::callables::CallableBody;
 use crate::elaboration::structure::multipliers::InstanceReceiver;
 use crate::pom::{BodyClosureParam, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, DeclarationKind, FileId, PatternId, PomResolution};
-use crate::refusal::forms::ValueForm;
 use crate::types::{CheckedType, Substitution};
 
 /// A function value that writes records, and what a call of it runs.
@@ -414,11 +413,19 @@ impl DigitalLowering<'_, '_, '_> {
                     self.closure_argument(scope, out, (site, name), element, given)?;
                 }
             }
+            // any other pattern takes the argument apart, and each of its names is a local of its part (§1.6.11)
             _ => {
-                let node = self.state.design.expression_node(site);
-                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-                self.refuse(file, span, ValueForm::ClosureParameterThatIsNotName);
-                return None;
+                let value = self.values().lower_expression(scope, argument)?;
+                self.values().bind_pattern(scope, pattern, value, out)?;
+                for name in self.state.design.pattern_bindings(pattern) {
+                    let Some(local) = scope.values.local_index.get(&name).copied() else {
+                        let node = self.state.design.expression_node(site);
+                        let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+                        self.broken_invariant(file, span, "a name of a closure parameter has no local");
+                        return None;
+                    };
+                    given.push(InlinedArgument::Value { parameter: name, local });
+                }
             }
         }
         Some(())
@@ -442,6 +449,9 @@ impl DigitalLowering<'_, '_, '_> {
         if self.analog().intrinsic_callable(scope, argument).is_some() {
             let (source, environment) = self.analog().callable_environment(scope, out, argument);
             return Some(InlinedArgument::Intrinsic { parameter, source, environment });
+        }
+        if self.state.types.handle(parameter) && matches!(taken, Some(CheckedType::Array(..))) {
+            return Some(InlinedArgument::Handle { parameter, target: self.array_reference(scope, argument)? });
         }
         if self.state.types.handle(parameter) {
             let target = self.functions().handle_argument_target(scope, argument);

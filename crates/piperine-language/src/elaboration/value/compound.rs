@@ -172,8 +172,14 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The `if` chain of `arms` over `subject`, from the last arm back: the last arm, or the
-    /// first that matches everything, is the final value.
+    /// first that matches everything, is the final value. A `match` covers every value with the arms that have no guard
+    /// (§1.8.6), so the last of those takes what is left and no arm after it is reached.
     fn arms_chain(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, arms: &[BodyArm], base: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let Some(last_unguarded) = arms.iter().rposition(|arm| arm.guard.is_none()) else {
+            self.internal_error("a `match` whose every arm has a guard reached lowering");
+            return None;
+        };
+        let arms = &arms[..=last_unguarded];
         let mut tests = Vec::new();
         let mut bodies = Vec::new();
         let mut ok = true;
@@ -186,12 +192,6 @@ impl ValueLowering<'_, '_, '_> {
                 ok = false;
                 continue;
             };
-            if last && arm.guard.is_some() {
-                let span = self.state.design.expression_node(arm.body).span;
-                self.refuse(scope.values.file, span, ValueForm::MatchWhoseLastArmHasGuard);
-                ok = false;
-                continue;
-            }
             let test = if last { None } else { tested.test };
             let everything = !last && test.is_none();
             let own = AnalogLowering::enter_arm(scope, test, true);

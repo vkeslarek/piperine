@@ -506,7 +506,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The irrefutable pattern `pat` bound to `value` (§1.6.11, checked by `irrefutable_pattern`),
     /// the bindings added to `stmts`. `None` after a diagnostic.
-    fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pat: PatternId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
+    pub(in crate::elaboration) fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pat: PatternId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
         let node = self.state.design.pattern_node(pat).clone();
         match node.kind {
             // a name is a local of the value's type (`bind_names`)
@@ -517,9 +517,10 @@ impl ValueLowering<'_, '_, '_> {
                 Some(())
             }
             BodyPatternKind::Wild => Some(()),
-            BodyPatternKind::Tuple(pats) => {
+            // one pattern per component; with a `..` the positions are those `test_pattern` gives
+            BodyPatternKind::Tuple(pats) if !pats.iter().any(|pat| self.is_rest(*pat)) => {
                 let ValueType::Tuple(parts) = self.type_of(value) else {
-                    self.refuse(scope.values.file, node.span, ValueForm::TuplePatternOverValueThatIsNot);
+                    self.internal_error("a tuple pattern over a value that is not a tuple reached lowering");
                     return None;
                 };
                 let origin = self.state.values.expression_origins[value.index()].clone();
@@ -763,12 +764,11 @@ impl ValueLowering<'_, '_, '_> {
         Some(result)
     }
 
-    /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`.
+    /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`, `false` for one that lacks a bound.
     fn lower_range_is_empty(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let Some(written) = self.range_parts(scope, recv) else { return self.held_range_is_empty(scope, recv, origin) };
         let (Some(lo), Some(hi), inclusive) = written else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::IsEmptyOfRangeWithMissingBound);
-            return None;
+            return Some(self.emit(Expression::Bool(false), ValueType::Bool, origin));
         };
         let (low, high) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, hi)?);
         let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };

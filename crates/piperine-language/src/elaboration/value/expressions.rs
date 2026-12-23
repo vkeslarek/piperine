@@ -1119,11 +1119,7 @@ impl ValueLowering<'_, '_, '_> {
             // In the argument of an event a tuple `let` of names stands for the source expression of each name (SM-15)
             BodyPatternKind::Tuple(pats) if scope.values.inline_lets && self.is_component_let(&pats, init) => self.inline_tuple_let(scope, &pats, init),
             BodyPatternKind::Tuple(pats) if self.is_component_let(&pats, init) => self.lower_tuple_let(scope, out, &pats, init, file, span),
-            BodyPatternKind::Tuple(_) | BodyPatternKind::TupleStruct { .. } | BodyPatternKind::Struct { .. } | BodyPatternKind::Array(_) => self.lower_destructuring_let(scope, out, pat, init),
-            _ => {
-                self.refuse(file, span, ValueForm::LetPatternThatIsNotName);
-                false
-            }
+            _ => self.lower_destructuring_let(scope, out, pat, init),
         }
     }
 

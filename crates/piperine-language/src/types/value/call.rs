@@ -854,6 +854,12 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         for (param, ty) in params.iter().zip(declared) {
+            if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
+                && !self.state.literals.takes(&written, ty)
+            {
+                let span = self.state.design.type_node(annotation).span;
+                self.mismatch(file, span, ty, &written);
+            }
             let pat = self.state.design.pattern_node(param.pattern).clone();
             let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
                 // §1.6.11: a closure parameter takes an irrefutable pattern
@@ -861,12 +867,6 @@ impl ExpressionTyping<'_, '_> {
                 self.note_closure_handles(param.pattern);
                 continue;
             };
-            if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
-                && !self.state.literals.takes(&written, ty)
-            {
-                let span = self.state.design.type_node(annotation).span;
-                self.mismatch(file, span, ty, &written);
-            }
             let ty = self.resolved(ty);
             self.state.result.locals.insert(*binding, ty);
             self.note_closure_handles(param.pattern);

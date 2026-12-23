@@ -453,7 +453,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether `pat` is `..` or `name @ ..`.
-    fn is_rest(&self, pat: PatternId) -> bool {
+    pub(super) fn is_rest(&self, pat: PatternId) -> bool {
         match &self.state.design.pattern_node(pat).kind {
             BodyPatternKind::Rest => true,
             BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.state.design.pattern_node(*sub).kind, BodyPatternKind::Rest),
