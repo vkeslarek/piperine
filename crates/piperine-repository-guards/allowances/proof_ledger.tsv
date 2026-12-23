@@ -37,8 +37,6 @@ spec-closure	C154	run lang-elab-values names no test elaboration_values::eval03_
 spec-closure	C157	run lang-elab-values names no test recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f
 spec-closure	C162	run lang-elab-digital names no test definitions::eval05_ac1_let_pattern_let_guard_match_loop_break
 spec-closure	C163	run lang-types-patterns names no test patterns::eval05_ac2_pattern_b_3_literal_string_literal_unit
-spec-closure	C164	run lang-elab-values names no test control::eval05_ac3_iterates_array_range_iterator_irrefutable_pattern_accept
-spec-closure	C165	run lang-types-patterns names no test control::eval05_ac4_break_continue_return_written_outside_target_report
 spec-closure	C166	run lang-elab-values names no test values::eval05_ac5_item_declared_inside_block_literal_has_suffix
 spec-closure	C167	run lang-elab-digital names no test results::eval05_ac6_result_limit_read_reaction_give_x_unlimited
 spec-closure	C168	run lang-elab-structure names no test choices::eval06_ac1_match_whose_arm_makes_structure_has_const

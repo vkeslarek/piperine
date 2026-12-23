@@ -504,3 +504,22 @@ fn q1c_gives_31_for_g_of_10_at_n_7() {
     let indirect: Vec<Vec<bool>> = variants.iter().map(|variant| variant.fields.iter().map(|(_, held)| reach.is_indirect(leaves, held)).collect()).collect();
     assert_eq!(indirect, vec![vec![], vec![true, false]]);
 }
+
+#[test]
+fn eval05_ac3_iterates_array_range_iterator_irrefutable_pattern_accept() {
+    // EVAL-05 AC 3: a `for` over an array of tuples, over a range and an inclusive range, and over iterators (`enumerate`, `zip`),
+    // each with an irrefutable pattern, is accepted and lowered
+    let source = "fn walk(x: f64) -> f64 {\n\
+                  let pairs = [(x, 2.0), (3.0, 4.0)]; let row = [1.0, 2.0]; let s = 0.0;\n\
+                  for (a, b) in pairs { s += a * b; }\n\
+                  for i in 0..3 { s += i as f64; }\n\
+                  for _ in 0..=1 { s += 100.0; }\n\
+                  for (k, v) in row.iter().enumerate() { s += (k as f64) * v; }\n\
+                  for (a, b) in row.iter().zip([10.0, 20.0].iter()) { s += a * b; }\n\
+                  s\n\
+                  }\n\
+                  module Top() { signal o: Electrical; }\n\
+                  analog for Top { v(o, gnd) +> walk(v(o, gnd)); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert!(ir.functions().any(|function| function.name() == "walk"), "{}", ir.print_structural());
+}

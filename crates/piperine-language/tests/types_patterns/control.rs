@@ -550,3 +550,14 @@ fn a_range_pattern_meets_the_float_width_of_its_scrutinee() {
     assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, params)), ["10.0", "10.0", "0.0"], "each width's range holds 1.5, `1.0..2.0` does not hold 2.5");
     SourceElaboration::ir(&ElaborationForms::analog_calling(items, "h(1.5) + s(1.5f32) + d(1.5) + q(1.5) + (match 1.5f32 { 1.0..=2.0 => 1.0, _ => 0.0 })"), "Top");
 }
+
+#[test]
+fn eval05_ac4_break_continue_return_written_outside_target_report() {
+    // EVAL-05 AC 4: `break` and `continue` outside a loop, `break` with a value outside a `loop`, and `return` outside a function
+    // and a closure are each `E0185`
+    CheckedSource::assert_refused(&CheckedSource::source("", "break;"), "E0185", "`break` outside a loop");
+    CheckedSource::assert_refused(&CheckedSource::source("", "continue;"), "E0185", "`continue` outside a loop");
+    CheckedSource::assert_refused(&CheckedSource::source("", "return;"), "E0185", "`return` outside a function or a closure");
+    CheckedSource::assert_refused(&CheckedSource::source("", "while false { break 1.0; }"), "E0185", "`break` with a value outside a `loop`");
+    CheckedSource::assert_refused(&CheckedSource::source("fn f() -> f64 { break; 1.0 }", "let y = f();"), "E0185", "`break` outside a loop");
+}
