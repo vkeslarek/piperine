@@ -3,7 +3,7 @@
 //! value does not need; what is kept is lowered as written, under its own control flow.
 //!
 //! A slice is a work list run backwards over the block's [`BlockDependencies`]: a wanted binding wakes the statements that bind
-//! or assign it, a statement is kept once it is awake and the statement that holds it is kept, and what a kept statement reads is
+//! or assign it, a statement is kept once it is reached and the statement that holds it is kept, and what a kept statement reads is
 //! wanted in turn. It costs the statements it keeps, not the block.
 
 use std::collections::BTreeSet;
@@ -27,7 +27,7 @@ pub(in crate::elaboration) struct AnalogSlice {
 impl AnalogSlice {
     /// The slice of the block `table` describes that computes the `let`s `targets` bind.
     pub(in crate::elaboration) fn of(table: Rc<BlockDependencies>, targets: &BTreeSet<DeclarationId>) -> Self {
-        let mut work = SliceWork { table: &table, wanted: targets.clone(), pending: targets.iter().copied().collect(), awake: BTreeSet::new(), kept: BTreeSet::new() };
+        let mut work = SliceWork { table: &table, wanted: targets.clone(), pending: targets.iter().copied().collect(), reached: BTreeSet::new(), kept: BTreeSet::new() };
         work.run();
         let kept = work.kept;
         // the places are in the order of a walk of the block, so is this list
@@ -60,8 +60,8 @@ struct SliceWork<'t> {
     /// The wanted bindings whose statements are not woken yet.
     pending: Vec<DeclarationId>,
     /// The statements that bind or assign a wanted binding, or leave a loop.
-    awake: BTreeSet<usize>,
-    /// The awake statements whose holding statement is kept too.
+    reached: BTreeSet<usize>,
+    /// The reached statements whose holding statement is kept too.
     kept: BTreeSet<usize>,
 }
 
@@ -70,15 +70,15 @@ impl SliceWork<'_> {
     fn run(&mut self) {
         let table = self.table;
         while let Some(binding) = self.pending.pop() {
-            for place in table.definers(binding) {
-                if self.awake.insert(*place) && table.statement(*place).parent.is_none_or(|parent| self.kept.contains(&parent)) {
+            for place in table.defining_places(binding) {
+                if self.reached.insert(*place) && table.statement(*place).parent.is_none_or(|parent| self.kept.contains(&parent)) {
                     self.keep(*place);
                 }
             }
         }
     }
 
-    /// Keeps the statement at `place`, wants what it reads, and keeps the statements inside it that were awake and waiting for it.
+    /// Keeps the statement at `place`, wants what it reads, and keeps the statements inside it that were reached and waiting for it.
     fn keep(&mut self, place: usize) {
         let table = self.table;
         let statement = table.statement(place);
@@ -94,9 +94,9 @@ impl SliceWork<'_> {
             let inside = table.statement(*child);
             // a `break`, a `continue` or a `return` of a kept loop is kept whatever is wanted
             if inside.leaves_loop {
-                self.awake.insert(*child);
+                self.reached.insert(*child);
             }
-            if self.awake.contains(child) {
+            if self.reached.contains(child) {
                 self.keep(*child);
             }
         }

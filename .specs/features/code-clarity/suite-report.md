@@ -100,11 +100,11 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-parity` | -50 | +307 | -152 |
 | `piperine-plan` | -7 | +60 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
-| `piperine-repository-guards` | +1 | +58 | +27 |
+| `piperine-repository-guards` | +9 | +127 | +27 |
 | `piperine-solver` | -49 | -26 | -2 |
 | `piperine-transpile` | -23 | +99 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-299** | **+1308** | **-825** |
+| **total** | **-291** | **+1377** | **-825** |
 
 The suite is 83 targets, not 374, with 5 436 integration tests, not 4 059, the unit tests rising from 306 to 663 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

@@ -36,6 +36,7 @@ crates/piperine-digital-solver/src/queue.rs::Queue::visited_by_last_push	kept: t
 crates/piperine-digital-solver/src/store.rs::Store::listed_nets	kept: the diagnostic of the entries the lists of moved nets hold, which proves a released mark leaves one microstep's (digital-performance T35, T36)
 crates/piperine-ir/src/build.rs::IrBuilder::find_function	kept: an IR builder host
 crates/piperine-ir/src/build.rs::IrBuilder::find_nature	kept: an IR builder host
+crates/piperine-ir/src/build.rs::IrBuilder::observable_entries_read	kept: the count of listed `let`s the listings read, which the linear-work test reads (T763)
 crates/piperine-ir/src/model/print.rs::Ir::print_structural	kept: an IR printing host
 crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
 crates/piperine-ir/src/model/reading.rs::Ir::carrier_use_passes	kept: the diagnostic count of the passes that built the table of carrier uses, which proves one pass answers every question (front-end-scaling T17)

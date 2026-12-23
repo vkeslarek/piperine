@@ -986,7 +986,7 @@ mod tests {
     use crate::pom::DeclarationId;
 
     #[test]
-    fn a_name_read_examines_the_declarations_of_that_name_alone() {
+    fn a_name_read_visits_the_declarations_of_that_name_alone() {
         // 4000 `let`s of one block: a read of one of them examines one declaration, not the block
         let mut frame = LocalNames::of((0..4000).map(|i| (format!("x{i}"), DeclarationId(i))).collect());
         assert_eq!((0..4000).map(|i| frame.bound(&format!("x{i}")).len()).sum::<usize>(), 4000);

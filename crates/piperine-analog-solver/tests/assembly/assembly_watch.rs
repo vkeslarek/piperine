@@ -417,13 +417,13 @@ impl DeviceImplementation for TraceOnlyFunction {
 }
 
 #[test]
-fn a_function_that_writes_only_traces_is_never_called() {
+fn a_function_that_writes_only_traces_is_called_once_for_what_it_reads() {
     let module = ShapeParts::module_of::<TraceOnlyFunction>(&TRACE_ONLY_MODULE, "TraceOnly");
     let (net, n) = Circuits::netlist(1, &[]);
     let instance = Circuits::instance("top.t", module, vec![Circuits::at(&n[0])], vec![]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![instance], &net).expect("bind"));
     assembly.assemble_dc(&[0.7], AssemblySolves::at_rest()).expect("assemble");
     assembly.accept(&[0.7], AssemblySolves::at_rest()).expect("accept");
-    assert_eq!(TRACE_ONLY_CALLS.load(Ordering::SeqCst), 0, "a trace never causes a call (ABI 6.6)");
-    assert!(assembly.drain_traces().is_empty(), "so it records nothing");
+    assert_eq!(TRACE_ONLY_CALLS.load(Ordering::SeqCst), 1, "every solve calls it, and the acceptance reads the same bytes (ABI 7.2)");
+    assert_eq!(assembly.drain_traces().len(), 1, "so it records its one evaluation");
 }

@@ -129,7 +129,7 @@ pub(crate) struct FnPlan {
     /// One byte per partial: 1 when a Newton solve seeds it (against a
     /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
-    /// Writes a term or a limit: needed by every Newton solve.
+    /// Writes a term or a limit, or is called for itself (ABI §7.2): needed by every Newton solve.
     pub rows: bool,
     /// Writes a limit's proposed or held value: runs before the readers.
     pub limits: bool,
@@ -803,7 +803,7 @@ impl AnalogPlan {
     fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>) -> Result<Vec<FnPlan>, AnalogError> {
         let mut functions = Vec::new();
         for (function, specification) in reading.view.functions() {
-            if !FunctionKind::is_called(specification) {
+            if FunctionKind::of(specification) != FunctionKind::Analog {
                 continue;
             }
             tables.claim_writes(reading, function, specification, functions.len())?;
@@ -862,7 +862,7 @@ impl AnalogPlan {
             reads,
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             seed,
-            rows: limits || writes(&[Aspect::TermValue]),
+            rows: limits || writes(&[Aspect::TermValue]) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),
             limits,
             stimulus: source_writes(SmallSignalSourceKind::Stimulus),
             noise: source_writes(SmallSignalSourceKind::Noise),
