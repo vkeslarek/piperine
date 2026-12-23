@@ -849,3 +849,11 @@ fn every_pattern_of_the_grammar_gives_its_value() {
     let params = "p: u8 = f(3, \"on\", P { a: 1, b: 5 }, W(6, 2), [1, 2, 3, 4], U);";
     assert_eq!(ElaborationForms::param_values(&ElaborationForms::with_params(items, params)), ["50"]);
 }
+
+#[test]
+fn a_module_body_closure_that_probes_elaborates() {
+    // T606 (ELAB-01): a closure of a module body runs where it is called, so the probe it reads is read there
+    let src = "module Top() { signal p: Electrical; let c = |y: f64| y + v(p); let z = c(1.0); }\nanalog for Top { v(p) +> z - z + 2.0; }";
+    let printed = SourceElaboration::ir(src, "Top").print_structural();
+    assert!(printed.contains("probe(p"), "`z` reads the probe: {printed}");
+}
