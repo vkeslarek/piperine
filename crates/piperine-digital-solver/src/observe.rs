@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use crate::fused::FusedTable;
 use crate::net::DigitalNetId;
 use crate::pin_tables::{PinPlace, PinTables};
-use crate::plan::NameRanks;
+use crate::plan::{NameRanks, PathOrder};
 use crate::queue::Instant;
 
 /// One thing the sink sees.
@@ -165,14 +165,14 @@ pub struct ObservationNames {
     /// The record streams named by the net their pin is bound to (a fused unit's, whose `RECORD` ports stand for its
     /// members' streams): instance position, pin, name.
     streams: Vec<(u32, PinPlace, String)>,
-    /// The rank of each name in text order, which the order inside a microstep compares instead of the text.
+    /// The rank of each name in the order of paths, which the order inside a microstep compares instead of the name.
     ranks: NameRanks,
     /// How many observations were named (a diagnostic).
     named: AtomicU64,
 }
 
 /// The order of one observation inside its microstep: its kind, the rank of its name (none for an element of an array
-/// net, whose name `name[element]` has no rank and is compared by its text), and its statement.
+/// net, whose name `name[element]` has no rank and is compared as a path), and its statement.
 struct ObservationOrder {
     kind: u8,
     rank: Option<u32>,
@@ -185,14 +185,14 @@ impl ObservationOrder {
         ObservationOrder { kind: event.kind(), rank: names.ranks.of_event(event), statement: event.statement() }
     }
 
-    /// `self` (of `a`) against `other` (of `b`): by kind, then by rank, or by text when either has no rank, then by
-    /// statement. A rank order is the text order, so the result is the order of the names.
+    /// `self` (of `a`) against `other` (of `b`): by kind, then by rank, or by name when either has no rank, then by
+    /// statement. The ranks are in the order of the names, so the result is that order.
     fn compare<Bytes>(&self, other: &ObservationOrder, names: &ObservationNames, a: &ObservedEvent<Bytes>, b: &ObservedEvent<Bytes>) -> Ordering {
         self.kind
             .cmp(&other.kind)
             .then_with(|| match (self.rank, other.rank) {
                 (Some(mine), Some(theirs)) => mine.cmp(&theirs),
-                _ => names.text(a).cmp(&names.text(b)),
+                _ => PathOrder::compare(&names.text(a), &names.text(b)),
             })
             .then_with(|| self.statement.cmp(&other.statement))
     }

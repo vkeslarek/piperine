@@ -10,6 +10,7 @@ use piperine_abi::shape::specification::LinkageKind;
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, DeviceCalls, SharedScratch};
@@ -473,9 +474,39 @@ impl DigitalInstancePlan {
     }
 }
 
-/// The rank of every name an observation is ordered by, in text order, computed once at bind: each net name, each
-/// instance path and each record stream path (`instance.pin`, for every pin of every instance). Equal texts have equal
-/// ranks, and a smaller rank is a smaller text, so comparing ranks is comparing names.
+/// The order of hierarchical paths (§4 rule 2): segment by segment, names by code point and indexes as numbers, so
+/// `cells[2]` comes before `cells[10]` and an instance before those in it.
+pub(crate) struct PathOrder;
+
+impl PathOrder {
+    /// `a` against `b`; two paths that differ are never equal.
+    pub(crate) fn compare(a: &str, b: &str) -> Ordering {
+        let Some(at) = a.bytes().zip(b.bytes()).position(|(mine, theirs)| mine != theirs) else { return a.len().cmp(&b.len()) };
+        let start = a.as_bytes()[..at].iter().rposition(|byte| *byte == b'.').map_or(0, |dot| dot + 1);
+        PathOrder::segment(&a[start..]).cmp(&PathOrder::segment(&b[start..])).then_with(|| a.cmp(b))
+    }
+
+    /// The name and the indexes of the first segment of `path`.
+    fn segment(path: &str) -> (&str, Vec<u64>) {
+        let segment = path.split_once('.').map_or(path, |(segment, _)| segment);
+        match segment.split_once('[') {
+            Some((name, indexes)) => (name, indexes.trim_end_matches(']').split("][").filter_map(|index| index.parse().ok()).collect()),
+            None => (segment, Vec::new()),
+        }
+    }
+
+    /// The record stream path `a` against `b` (`instance.pin`): by the instance path of the site, then by the pin (§19 rule 8).
+    pub(crate) fn compare_streams(a: &str, b: &str) -> Ordering {
+        match (a.rsplit_once('.'), b.rsplit_once('.')) {
+            (Some((site, pin)), Some((other_site, other_pin))) => PathOrder::compare(site, other_site).then_with(|| pin.cmp(other_pin)),
+            _ => PathOrder::compare(a, b),
+        }
+    }
+}
+
+/// The rank of every name an observation is ordered by, computed once at bind: each net name and each instance path in the
+/// order of `PathOrder::compare`, and each record stream path (`instance.pin`, for every pin of every instance) in that of
+/// `PathOrder::compare_streams`. Equal names of one kind have equal ranks, so comparing ranks is comparing names.
 #[derive(Debug, Default)]
 pub struct NameRanks {
     /// The rank of each net's name, by id.
@@ -497,18 +528,26 @@ impl NameRanks {
                 text.clone_from(name);
             }
         }
-        let mut texts: Vec<&str> = nets.iter().chain(instances).map(String::as_str).collect();
-        for table in &streams {
-            texts.extend(table.continuous.iter().chain(&table.discrete).chain(&table.event).map(String::as_str));
-        }
-        texts.sort_unstable();
-        texts.dedup();
-        let rank = |text: &str| texts.binary_search(&text).map_or(u32::MAX, |at| at as u32);
+        let paths = NameRanks::sorted(nets.iter().chain(instances).map(String::as_str).collect(), PathOrder::compare);
+        let sites = streams.iter().flat_map(|table| table.continuous.iter().chain(&table.discrete).chain(&table.event)).map(String::as_str).collect();
+        let sites = NameRanks::sorted(sites, PathOrder::compare_streams);
         NameRanks {
-            nets: nets.iter().map(|name| rank(name)).collect(),
-            instances: instances.iter().map(|path| rank(path)).collect(),
-            streams: streams.iter().map(|table| table.map(|path| rank(path))).collect(),
+            nets: nets.iter().map(|name| NameRanks::rank(&paths, name, PathOrder::compare)).collect(),
+            instances: instances.iter().map(|path| NameRanks::rank(&paths, path, PathOrder::compare)).collect(),
+            streams: streams.iter().map(|table| table.map(|path| NameRanks::rank(&sites, path, PathOrder::compare_streams))).collect(),
         }
+    }
+
+    /// `texts`, each once, in the order of `compare`.
+    fn sorted(mut texts: Vec<&str>, compare: fn(&str, &str) -> Ordering) -> Vec<&str> {
+        texts.sort_unstable_by(|a, b| compare(a, b));
+        texts.dedup();
+        texts
+    }
+
+    /// The place of `text` among `sorted`, which `compare` orders.
+    fn rank(sorted: &[&str], text: &str, compare: fn(&str, &str) -> Ordering) -> u32 {
+        sorted.binary_search_by(|held| compare(held, text)).map_or(u32::MAX, |at| at as u32)
     }
 
     /// The rank of the name `event` is ordered by; none for a change of an element of an array net (`name[element]`).
