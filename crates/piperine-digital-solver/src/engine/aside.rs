@@ -9,6 +9,7 @@
 use crate::engine::{EngineDigital, EngineHorizon, EngineMode};
 use crate::error::DigitalError;
 use crate::fused::FusedPasses;
+use crate::host_watch::HostWaits;
 use crate::net::DigitalNetId;
 use crate::observe::ObservationBuffer;
 use crate::passing::PassingValues;
@@ -43,6 +44,10 @@ pub struct EngineAside {
     waited: Vec<DigitalNetId>,
     /// The instant suspended, if one is.
     suspended: Option<(DigitalTick, u32)>,
+    /// What the host that pauses the run waits for: its watches and the time.
+    host_waits: HostWaits,
+    /// The instant whose settle phase ran before a wait suspended it.
+    settle_ran: Option<DigitalTick>,
     /// What the nets passed through in the last instant.
     passing: PassingValues,
     /// The last instant run and its last microstep.
@@ -65,7 +70,7 @@ impl EngineAside {
 
 impl EngineDigital {
     /// Sets the state aside and leaves the engine at the same instant for an analysis there: the same nets, the same
-    /// queue and the same clock, with nothing suspended, no waiter of the host's, nothing observed yet, and no settle
+    /// queue and the same clock, with nothing suspended, no waiter, watch or stop of the host's, nothing observed yet, and no settle
     /// commit held (one the last instant made is due at the next time point, which the analysis is not). Until
     /// `put_back`, reactions and functions read `STATIC` as false whatever the mode of the instant (§16.4).
     pub fn set_aside(&mut self) -> EngineAside {
@@ -84,6 +89,8 @@ impl EngineDigital {
             running,
             waited,
             suspended,
+            host_waits,
+            settle_ran,
             passing,
             last_run,
             continuation,
@@ -107,6 +114,8 @@ impl EngineDigital {
             running: *running,
             waited: std::mem::take(waited),
             suspended: suspended.take(),
+            host_waits: std::mem::take(host_waits),
+            settle_ran: settle_ran.take(),
             passing: std::mem::take(passing),
             last_run: *last_run,
             continuation: *continuation,
@@ -129,6 +138,8 @@ impl EngineDigital {
             running,
             waited,
             suspended,
+            host_waits,
+            settle_ran,
             passing,
             last_run,
             continuation,
@@ -146,6 +157,8 @@ impl EngineDigital {
         self.running = running;
         self.waited = waited;
         self.suspended = suspended;
+        self.host_waits = host_waits;
+        self.settle_ran = settle_ran;
         self.passing = passing;
         self.last_run = last_run;
         self.continuation = continuation;
