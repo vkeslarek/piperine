@@ -1,5 +1,9 @@
 //! `RunSink`: what a host lends a run to observe it, for the length of one call, and `Unobserved`, the sink of a host
-//! that observes nothing.
+//! that observes nothing. `LentSink` lends the one sink of a call to the two halves of the solver's side: the observations and
+//! the steps.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use crate::record::Record;
 use crate::run_control::Progress;
@@ -29,3 +33,29 @@ pub trait RunSink {
 pub struct Unobserved;
 
 impl RunSink for Unobserved {}
+
+/// The sink of a host lent to several readers of one call: the solver hands its observations to one box and its accepted
+/// steps to another, and both reach the host. It lives for the call, and only one of its holders is called at a time.
+#[derive(Clone)]
+pub(crate) struct LentSink<'s>(Rc<RefCell<&'s mut dyn RunSink>>);
+
+impl<'s> LentSink<'s> {
+    /// `sink`, to be held by several.
+    pub(crate) fn new(sink: &'s mut dyn RunSink) -> LentSink<'s> {
+        LentSink(Rc::new(RefCell::new(sink)))
+    }
+}
+
+impl RunSink for LentSink<'_> {
+    fn record(&mut self, record: &Record) {
+        self.0.borrow_mut().record(record);
+    }
+
+    fn row(&mut self, row: &[TableCell]) {
+        self.0.borrow_mut().row(row);
+    }
+
+    fn progress(&mut self, progress: &Progress) {
+        self.0.borrow_mut().progress(progress);
+    }
+}

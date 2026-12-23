@@ -1,1 +1,111 @@
 //! The code of each failure, and the circuit through `Advanced` (T23).
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use piperine_api::{Advanced, Code, Failure, Project, RequestOverrides, Session};
+use piperine_language::msl::{Diagnostic, Span};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Ignore;
+use piperine_project::PackageError;
+
+/// Two resistors and a source.
+const DIVIDER: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\n\
+analog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+module Source(p: Electrical) { }\n\
+analog for Source { v(p) +> 1.0; }\n\
+module Top() {\n signal a: Electrical;\n signal b: Electrical;\n\
+ let v1 = Source(a);\n let r1 = Resistor(a, b) { r: 1k };\n let r2 = Resistor(b, gnd) { r: 1k };\n}\n";
+
+/// A node only a capacitor touches: its operating point is singular (§17.1).
+const FLOATING: &str = "pub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1n; }\n\
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+module Top() { signal a: Electrical; signal b: Electrical; let c = Capacitor(a, b); }\n";
+
+/// A net that toggles itself with no delay, so its instant never goes quiet (§15).
+const ENDLESS: &str = "module Source(p: Electrical) { }\nanalog for Source { v(p) +> 1.0; }\n\
+module Flip(out q: Bit = false) {}\ndigital for Flip {\n    on init() || q.changed() { q <- !q; }\n}\n\
+module Top() { signal a: Electrical; signal q: Bit; let v1 = Source(a); let f = Flip(q); }\n";
+
+/// The failures of the tests.
+struct Failed;
+
+impl Failed {
+    /// A session over `source` for an operating point.
+    fn open(source: &str) -> Result<Session, Failure> {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("codes.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = Project::file(&file)?;
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides)?;
+        Session::open(&project, &spec, &CompileCache::shared().settings())
+    }
+
+    /// Why the operating point of `source` fails, at open or in the run.
+    fn of(source: &str) -> Failure {
+        let ended = Failed::open(source).and_then(|mut session| session.run(&mut Ignore));
+        ended.err().unwrap_or_else(|| panic!("`{source}` fails"))
+    }
+
+    /// A diagnostic of `code` at the head of a text.
+    fn diagnostic(code: &'static str) -> Diagnostic {
+        Diagnostic::new(code, "a fault", Span::new(0, 0), "here")
+    }
+
+    /// A package error of `code`.
+    fn package(code: &'static str) -> PackageError {
+        PackageError { file: PathBuf::from("Piperine.toml"), text: String::new(), diagnostic: Failed::diagnostic(code) }
+    }
+
+    /// The code `failure` gives, as text.
+    fn code(failure: &Failure) -> Option<&'static str> {
+        failure.code().map(Code::as_str)
+    }
+}
+
+#[test]
+fn each_failure_gives_its_code() {
+    // HIII-21 AC 61: what each variant names in its own report is what `code` gives
+    let host = Failure::Host { code: "E0801", message: "no such path".into() };
+    assert_eq!(Failed::code(&host), Some("E0801"));
+    assert_eq!(Failed::code(&Failure::Request { diagnostic: Failed::diagnostic("P0010"), file: PathBuf::from("Piperine.toml"), text: String::new() }), Some("P0010"));
+    let package = Failure::Package(vec![Failed::package("E0171"), Failed::package("E0173")]);
+    assert_eq!(Failed::code(&package), Some("E0171"), "of several diagnostics the first");
+    assert_eq!(Failed::code(&Failure::Structure { values: "sections = 3".into(), cause: Arc::new(package) }), Some("E0171"), "a point that did not build has its cause's");
+
+    // a failure of the language, one a field of the solver's error holds, and one only its text names
+    let unknown = Failed::of("analog for Nope { }\nmodule Top() { }\n");
+    assert!(matches!(unknown, Failure::Diagnostics { .. }), "{unknown}");
+    assert_eq!(Failed::code(&unknown), Some("E0401"));
+    for (source, code) in [(FLOATING, "E0503"), (ENDLESS, "E0501")] {
+        let failure = Failed::of(source);
+        assert!(matches!(failure, Failure::Solver { .. }), "{failure}");
+        assert!(failure.to_string().contains(code), "{failure}");
+        assert_eq!(Failed::code(&failure), Some(code), "{failure}");
+    }
+
+    let none = [
+        Failure::NoRun { asked: None, runs: Vec::new() },
+        Failure::Io { path: PathBuf::from("absent.msl"), error: std::io::Error::from(std::io::ErrorKind::NotFound) },
+        Failure::Cancelled,
+        Failure::Backend("the compiler is missing".into()),
+        Failure::Infeasible { constraint: "gain".into(), margin: -1.0, values: Vec::new() },
+    ];
+    for failure in none {
+        assert_eq!(Failed::code(&failure), None, "{failure}");
+    }
+}
+
+#[test]
+fn the_circuit_is_reached_through_advanced() {
+    // HIII-21 AC 61: the bound circuit until the run takes it, and the design it was bound from
+    let mut session = Failed::open(DIVIDER).unwrap_or_else(|f| panic!("{f}"));
+    let paths: Vec<&str> = ["Top.a", "Top.b"].into_iter().filter(|path| Advanced::ir(&session).node_at(path).is_some()).collect();
+    assert_eq!(paths, ["Top.a", "Top.b"]);
+    assert_eq!(Advanced::ir(&session).top().path(), session.top());
+    let circuit = Advanced::circuit(&mut session).expect("a session that has not run holds its circuit");
+    assert!(!circuit.net_written("Top.a"), "the host wrote nothing");
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert!(Advanced::circuit(&mut session).is_none(), "the run took it");
+}

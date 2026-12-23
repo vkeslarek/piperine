@@ -1,6 +1,7 @@
 //! `Failure`: every way a request of the host library fails, typed, with what a host needs to
 //! report it (design "Error Handling Strategy"). A failure is data: the library prints nothing.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -23,6 +24,33 @@ impl Code {
     /// The code as text.
     pub fn as_str(self) -> &'static str {
         self.0
+    }
+
+    /// The codes an engine or a device writes at the head of the text of a fault, which no field of the fault holds (Part V;
+    /// `RunCode` has its own).
+    const WRITTEN: [&'static str; 19] = [
+        "E0105", "E0317", "E0418", "E0435", "E0453", "E0454", "E0501", "E0502", "E0503", "E0504", "E0505", "E0506", "E0507", "E0508", "E0509", "E0510",
+        "E0511", "E0512", "E0705",
+    ];
+
+    /// The first code `text` writes before a message (`E0506: the operating point ..`), whatever comes before it.
+    fn written_in(text: &str) -> Option<Code> {
+        let places = Code::WRITTEN.into_iter().filter_map(|code| text.find(&format!("{code}: ")).map(|at| (at, code)));
+        places.min().map(|(_, code)| Code(code))
+    }
+
+    /// The code of `diagnostic`. The language and the packages name theirs by constants; one read back from a serialized tree is
+    /// looked up among the codes a fault writes.
+    fn of_diagnostic(diagnostic: &Diagnostic) -> Option<Code> {
+        match &diagnostic.code {
+            Cow::Borrowed(code) => Some(Code(code)),
+            Cow::Owned(text) => Code::WRITTEN.into_iter().find(|code| text == code).map(Code),
+        }
+    }
+
+    /// The code of a solver's `error`: the one it holds, else the one its text or its cause's writes.
+    fn of_solver(error: &AnalogError) -> Option<Code> {
+        error.code().map(|code| Code(code.as_str())).or_else(|| Code::written_in(&error.to_string()))
     }
 }
 
@@ -114,11 +142,19 @@ impl Failure {
         Failure::Host { code: "E0702", message }
     }
 
-    /// The code of this failure; `None` for one that has none.
+    /// The code of this failure; `None` for one that has none: a run that is not named, a file that cannot be read, a cancel,
+    /// an optimization with no solution, and a fault whose text names no code. Of several diagnostics it is the first one's,
+    /// and of a point that did not build its cause's.
     pub fn code(&self) -> Option<Code> {
         match self {
+            Failure::Package(errors) => errors.first().and_then(|error| Code::of_diagnostic(&error.diagnostic)),
+            Failure::Diagnostics { found, .. } => found.first().and_then(|found| Code::of_diagnostic(&found.diagnostic)),
+            Failure::Request { diagnostic, .. } => Code::of_diagnostic(diagnostic),
             Failure::Host { code, .. } => Some(Code(code)),
-            _ => unimplemented!("the code of a failure of the stage `{}` is not read yet: host-iii T23 writes it", self.stage()),
+            Failure::Backend(message) => Code::written_in(message),
+            Failure::Solver { error, .. } => Code::of_solver(error),
+            Failure::Structure { cause, .. } => cause.code(),
+            Failure::NoRun { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::Infeasible { .. } => None,
         }
     }
 
@@ -302,3 +338,23 @@ impl std::fmt::Display for Failure {
 }
 
 impl std::error::Error for Failure {}
+
+#[cfg(test)]
+mod tests {
+    use super::Code;
+
+    #[test]
+    fn a_code_is_read_where_a_fault_writes_it() {
+        // HIII-21 AC 61: the forms of the engines' texts; of two codes the first is the fault's own
+        let written = [
+            ("Transient: E0506: the operating point did not settle in 1 rounds; nets still changing: Top.d", Some("E0506")),
+            ("Digital: fault 453 in `Top.d` at tick 7: E0453: delay site 0 reads a negative td", Some("E0453")),
+            ("sp at 1e6 Hz, port 2: Newton: E0503: the solve is singular\nCaused by: E0507: a stamp is non-finite", Some("E0503")),
+            ("the net `E0506` changed without a change reaching the recorder", None),
+            ("this session has already run: open another", None),
+        ];
+        for (text, code) in written {
+            assert_eq!(Code::written_in(text).map(Code::as_str), code, "{text}");
+        }
+    }
+}
