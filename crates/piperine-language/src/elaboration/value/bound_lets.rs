@@ -120,6 +120,11 @@ impl NamedValues {
         read.iter().map(declared_in).max().unwrap_or(0)
     }
 
+    /// Whether `local` was declared in a block inside the outermost one.
+    pub(in crate::elaboration) fn is_below_the_top(&self, local: u32) -> bool {
+        self.blocks.get(1).is_some_and(|block| block.first_local <= local)
+    }
+
     /// Binds `key` in the block at `position`.
     fn bind(&mut self, position: usize, key: LetKey, held: HeldLet, statement: LoweredStmt) {
         let Some(block) = self.blocks.get_mut(position) else { return };
@@ -198,8 +203,9 @@ impl ValueLowering<'_, '_, '_> {
         if scope.values.named.blocks.is_empty() || self.names_an_instance(binding, value) {
             return self.lowered_body_let(scope, value);
         }
-        // the inputs of a site made in an arm are read where that arm is reached: a read in another arm makes a site of its own
-        if scope.analog.in_analog_block && scope.values.named.closed.contains(&key) {
+        // the inputs of a site made in an arm are read where that arm is reached: a read in another arm makes a site of its own, once: a
+        // `let` that reads itself through `last_accepted` reads that site (§14.15.3)
+        if scope.analog.in_analog_block && scope.values.named.closed.remove(&key) {
             let mut inside = vec![value];
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut inside);
             self.state.structure.frames[scope.values.frame].forget_sites_of(&inside);
