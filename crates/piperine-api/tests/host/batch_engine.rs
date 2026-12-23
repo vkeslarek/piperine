@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use piperine_api::{BatchOptions, BatchSink, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, RunSpec, Settings, Sweep, SweepAxis, Table, TableCell, Verdict};
+use piperine_api::{BatchOptions, BatchSink, CancelToken, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, RunSpec, Settings, Sweep, SweepAxis, Table, TableCell, Verdict};
 use piperine_parity::compile_cache::{CompileCache, FreshCache};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Kept;
@@ -89,17 +89,22 @@ struct SeenPoint {
     result: Result<PointResult, (&'static str, String)>,
 }
 
-/// A sink that keeps what it is handed.
+/// A sink that keeps what it is handed, and may cancel a token at one of the points.
 #[derive(Default)]
 struct Watch {
     /// The points, in the order they came.
     seen: Vec<SeenPoint>,
+    /// The number of the point that cancels the token, and the token.
+    cancels: Option<(u32, CancelToken)>,
 }
 
 impl BatchSink for Watch {
     fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
         let result = result.as_ref().map(Clone::clone).map_err(|failure| (failure.stage(), failure.to_string()));
         self.seen.push(SeenPoint { index, values: values.to_vec(), result });
+        if let Some((_, token)) = self.cancels.as_ref().filter(|(at, _)| *at == index) {
+            token.cancel();
+        }
     }
 }
 
@@ -217,4 +222,50 @@ fn smo03_a_structure_that_does_not_build_fails_its_points_only() {
         Ok(_) => panic!("a ladder has at least one section"),
     }
     assert_eq!(table.rows.len(), 2);
+}
+
+#[test]
+fn smo07_ac10_points_reach_the_sink_in_index_order() {
+    let run = EngineRun::shared("batch_family.msl", &EngineRun::response());
+    let resistances: Vec<f64> = (1..=24).map(|step| 1e3 * f64::from(step)).collect();
+    let [alone, together] = [1, 8].map(|jobs| {
+        let mut watch = Watch::default();
+        let table = run.sweep(vec![EngineRun::reals("Rc.r1.r", &resistances)], jobs, &mut watch);
+        assert_eq!(watch.indices(), (0..24).collect::<Vec<u32>>(), "jobs = {jobs}");
+        EngineRun::cells(&table)
+    });
+    assert_eq!(together, alone, "eight threads give the rows of one");
+}
+
+#[test]
+fn smo07_a_slow_first_point_holds_back_the_window() {
+    // the first point solves 40 sections and the others 2: they are done first and wait. That none beyond the window is taken
+    // while they do is held where the points are taken, `batch::runner::tests::smo07_no_point_is_taken_beyond_the_window`
+    let run = EngineRun::shared("batch_ladder.msl", &EngineRun::transient());
+    let mut watch = Watch::default();
+    run.sweep(vec![EngineRun::integers("Ladder.sections", &[40, 2, 2, 2, 2, 2, 2, 2])], 2, &mut watch);
+    assert_eq!(watch.indices(), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert!((0..8).all(|place| !watch.ran(place).table.rows.is_empty()));
+}
+
+#[test]
+fn smo19_ac9_a_cancelled_batch_delivers_its_finished_points_first() {
+    let run = EngineRun::shared("batch_divider.msl", &EngineRun::transient());
+    let sweep = Sweep { axes: vec![EngineRun::reals("Divider.r1.r", &[1e3, 2e3, 3e3, 4e3, 5e3, 6e3])] };
+    let token = CancelToken::new();
+    let options = BatchOptions { jobs: Some(1), cancel: Some(token.clone()) };
+    let mut watch = Watch { cancels: Some((2, token)), ..Watch::default() };
+    let stopped = sweep.run(&run.design, &run.spec, &options, &mut watch);
+    assert!(matches!(stopped, Err(Failure::Cancelled)), "{stopped:?}");
+    assert_eq!(watch.indices(), [0, 1, 2]);
+
+    // on several threads the points that were running may finish: they are delivered in order, and none is a failure
+    let token = CancelToken::new();
+    let options = BatchOptions { jobs: Some(3), cancel: Some(token.clone()) };
+    let mut watch = Watch { cancels: Some((0, token)), ..Watch::default() };
+    let stopped = sweep.run(&run.design, &run.spec, &options, &mut watch);
+    assert!(matches!(stopped, Err(Failure::Cancelled)), "{stopped:?}");
+    assert_eq!(watch.indices()[0], 0);
+    assert!(watch.indices().is_sorted(), "{:?}", watch.indices());
+    assert!(watch.seen.iter().all(|point| point.result.is_ok()));
 }
