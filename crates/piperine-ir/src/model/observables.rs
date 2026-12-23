@@ -115,7 +115,7 @@ impl ObservableIndex {
                     let entry = &mut listed[place];
                     self.entries_read += 1;
                     if !entry.shadowed {
-                        Self::unkey(&mut self.by_host_name, &entry.host_name(), place);
+                        Self::remove_place(&mut self.by_host_name, &entry.host_name(), place);
                         entry.shadowed = true;
                         self.by_host_name.entry(entry.host_name()).or_default().insert(place);
                     }
@@ -156,7 +156,7 @@ impl ObservableIndex {
     }
 
     /// Takes `place` out from under the host name `key`.
-    fn unkey(by_host_name: &mut BTreeMap<String, BTreeSet<usize>>, key: &str, place: usize) {
+    fn remove_place(by_host_name: &mut BTreeMap<String, BTreeSet<usize>>, key: &str, place: usize) {
         if let Some(places) = by_host_name.get_mut(key) {
             places.remove(&place);
         }

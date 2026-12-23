@@ -34,7 +34,7 @@ pub(in crate::elaboration) struct BlockDependencies {
     /// The place of each statement.
     places: BTreeMap<BodyStatementId, usize>,
     /// The places of the statements that bind a binding, or assign it at any depth.
-    definers: BTreeMap<DeclarationId, Vec<usize>>,
+    defining_places: BTreeMap<DeclarationId, Vec<usize>>,
 }
 
 impl BlockDependencies {
@@ -58,8 +58,8 @@ impl BlockDependencies {
     }
 
     /// The places of the statements that bind or assign `binding`.
-    pub(in crate::elaboration) fn definers(&self, binding: DeclarationId) -> &[usize] {
-        self.definers.get(&binding).map_or(&[], Vec::as_slice)
+    pub(in crate::elaboration) fn defining_places(&self, binding: DeclarationId) -> &[usize] {
+        self.defining_places.get(&binding).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -144,7 +144,7 @@ struct ControlStatement {
 
 /// What the expressions of a statement, and of every statement inside it, write: the bindings assigned and whether one leaves.
 #[derive(Debug, Default)]
-struct StatementWrites {
+struct BlockStatementWrites {
     /// The bindings assigned.
     assigned: BTreeSet<DeclarationId>,
     /// Whether a `break`, a `continue` or a `return` is among them.
@@ -161,12 +161,12 @@ struct TableBuilder<'d> {
 
 impl TableBuilder<'_> {
     /// Adds `statement`, held by the statement at `parent`, and the statements inside it; `in_loop` inside a loop.
-    fn add(&mut self, statement: BodyStatementId, parent: Option<usize>, in_loop: bool) -> StatementWrites {
+    fn add(&mut self, statement: BodyStatementId, parent: Option<usize>, in_loop: bool) -> BlockStatementWrites {
         crate::stack::Stack::deep(|| self.add_on_deep_stack(statement, parent, in_loop))
     }
 
     /// The body of [`add`](Self::add).
-    fn add_on_deep_stack(&mut self, statement: BodyStatementId, parent: Option<usize>, in_loop: bool) -> StatementWrites {
+    fn add_on_deep_stack(&mut self, statement: BodyStatementId, parent: Option<usize>, in_loop: bool) -> BlockStatementWrites {
         let design = self.design;
         let node = &design.statement_node(statement).kind;
         let effect = matches!(node, BodyStatementKind::Contribution { .. } | BodyStatementKind::Commit { .. });
@@ -176,7 +176,7 @@ impl TableBuilder<'_> {
         if let Some(parent) = parent {
             self.table.statements[parent].children.push(place);
         }
-        let mut writes = StatementWrites::default();
+        let mut writes = BlockStatementWrites::default();
         let control = if effect { None } else { self.control(statement) };
         let expressions = match control {
             Some(control) => {
@@ -210,7 +210,7 @@ impl TableBuilder<'_> {
             self.bindings_of(*pattern, &mut defined);
         }
         for binding in defined {
-            self.table.definers.entry(binding).or_default().push(place);
+            self.table.defining_places.entry(binding).or_default().push(place);
         }
         let entry = &mut self.table.statements[place];
         entry.leaves_loop = in_loop && writes.leaves;

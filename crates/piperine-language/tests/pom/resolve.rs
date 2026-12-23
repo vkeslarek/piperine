@@ -171,7 +171,7 @@ fn name01_ac2_item_provided_engine_std_declare_extern_intrinsic() {
         assert!(is_intrinsic, "`{}` is `extern \"intrinsic\"`", item.path());
         count += 1;
     }
-    assert_eq!(count, 12 + 15 + 8, "the primitives and bounds, the 15 core functions and the 8 core modules");
+    assert_eq!(count, 12 + 16 + 8, "the primitives and bounds, the 16 core functions and the 8 core modules");
     // the methods of the carrier traits are the trait's own, implemented `extern "intrinsic"` by the impls of `std/core.msl`
     for item in [LanguageItem::ChangesChanged, LanguageItem::ChangesPrevious, LanguageItem::SharedOthers, LanguageItem::ConservedInflow] {
         let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`{}` is declared", item.path()));

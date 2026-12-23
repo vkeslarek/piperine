@@ -1618,7 +1618,7 @@ T761 -> T850
 **Done when**:
 
 - [ ] `observables::listing_a_let_reads_only_the_entries_of_its_own_name` passes (`ir-model`)
-- [ ] `pom::resolve::names::tests::a_name_read_examines_the_declarations_of_that_name_alone` passes: a unit test of `piperine-language` (`cargo test -p piperine-language --lib`)
+- [ ] `pom::resolve::names::tests::a_name_read_visits_the_declarations_of_that_name_alone` passes: a unit test of `piperine-language` (`cargo test -p piperine-language --lib`)
 - [ ] `types::module::handles::tests::a_function_reads_only_the_expressions_it_holds` passes: a unit test of `piperine-language`
 - [ ] `types::stage::bindings::tests::params_of_one_name_each_take_the_values_given_to_their_own_module` passes: a unit test of `piperine-language`
 - [ ] `handles::two_methods_of_one_name_are_each_judged_over_their_own_body` passes (`lang-types-carriers`)
