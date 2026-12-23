@@ -628,13 +628,14 @@ impl Differentiation<'_> {
         self.add_expression(Expression::Unit, ValueType::Unit, origin)
     }
 
-    /// The pure `expression` bound to a new local, with its tangent bound beside it; a read of that local.
+    /// The pure `expression` bound to a new local, with its tangent bound beside it; a read of that local. The locals a
+    /// pass makes are temporaries, named with a `$` no written identifier holds: a derivative may leave one unread.
     fn bind(&mut self, expression: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let value_type = self.type_of(expression);
-        let local = self.fresh_local("value".into(), value_type.clone(), false, origin)?;
+        let local = self.fresh_local("value$".into(), value_type.clone(), false, origin)?;
         self.write(Statement::Let { local, initial_value: expression }, origin)?;
         if let Tangent::Of(tangent) = self.tangent(expression)? {
-            let slot = self.fresh_local("dvalue".into(), value_type.clone(), false, origin)?;
+            let slot = self.fresh_local("dvalue$".into(), value_type.clone(), false, origin)?;
             self.write(Statement::Let { local: slot, initial_value: tangent }, origin)?;
             self.frame_mut(origin)?.tangent_of.insert(local, slot);
         }
@@ -649,14 +650,14 @@ impl Differentiation<'_> {
             return Ok(self.unit(origin));
         }
         if !self.carries(value_type) {
-            let local = self.fresh_local("value".into(), value_type.clone(), false, origin)?;
+            let local = self.fresh_local("value$".into(), value_type.clone(), false, origin)?;
             self.write(Statement::Let { local, initial_value: yielded }, origin)?;
             return Ok(self.add_expression(Expression::Local(local), value_type.clone(), origin));
         }
         let pair_type = self.yield_type(value_type);
-        let pair = self.fresh_local("pair".into(), pair_type.clone(), false, origin)?;
+        let pair = self.fresh_local("pair$".into(), pair_type.clone(), false, origin)?;
         self.write(Statement::Let { local: pair, initial_value: yielded }, origin)?;
-        let (value, slot) = (self.fresh_local("value".into(), value_type.clone(), false, origin)?, self.fresh_local("dvalue".into(), value_type.clone(), false, origin)?);
+        let (value, slot) = (self.fresh_local("value$".into(), value_type.clone(), false, origin)?, self.fresh_local("dvalue$".into(), value_type.clone(), false, origin)?);
         for (local, index) in [(value, 0), (slot, 1)] {
             let read = self.add_expression(Expression::Local(pair), pair_type.clone(), origin);
             let part = self.part_of(read, Part::Field(index), value_type, origin);

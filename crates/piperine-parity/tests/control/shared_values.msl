@@ -1,0 +1,56 @@
+//! Values that hold a function value or a payload held by reference: `Option` and a user enum of a function, a tuple with
+//! one, `unwrap` of one, and a closure that wraps itself in a run-time loop. The expected values are computed by Rust in
+//! `control.rs`.
+
+pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+fn inc(x: u8) -> u8 { x + 1 }
+
+fn call_option(f: Option<fn(u8) -> u8>, x: u8) -> u8 { match f { Some(g) => g(x), None => x * 2 } }
+
+#[derive(Debug)]
+enum Chosen<T> { No, Held(T) }
+
+fn call_enum(f: Chosen<fn(u8) -> u8>, x: u8) -> u8 { match f { Chosen::Held(g) => g(x), Chosen::No => 0 } }
+
+fn call_generic<F: Fn(u8) -> u8>(o: F?, x: u8) -> u8 { match o { Some(f) => f(x), None => 0 } }
+
+fn call_pair(o: Option<(u8, fn(u8) -> u8)>, x: u8) -> u8 { match o { Some((k, f)) => f(x) + k, None => 0 } }
+
+fn call_unwrapped(x: u8) -> u8 { let f = Some(inc); f.unwrap()(x) }
+
+fn wrap(y: u8, n: u8) -> u8 {
+    let g = |x: u8| x + y;
+    let i = 0u8;
+    while i < n { g = |x: u8| g(x) * 2 + y; i += 1; }
+    g(y)
+}
+
+fn half(x: u8) -> u8? { if x % 2 == 0 { Some(x / 2) } else { None } }
+fn or_zero(o: u8?) -> u8 { match o { Some(x) => x, None => 0 } }
+fn apply<F: Fn(u8) -> u8?>(f: F, x: u8) -> u8 { match f(x) { Some(h) => h, None => 99 } }
+
+// a function with an `Option` parameter or result used as a value
+fn as_values(k: u8) -> u8 { let f = or_zero; apply(half, k) + apply(half, k + 1) + f(Some(k)) }
+
+module Rows(in clk: Bit, in k: Bit<u8>, out a: Bit<u8> = 0, out b: Bit<u8> = 0, out c: Bit<u8> = 0, out d: Bit<u8> = 0, out e: Bit<u8> = 0, out f: Bit<u8> = 0, out g: Bit<u8> = 0, out h: Bit<u8> = 0) {}
+digital for Rows {
+    on clk.rise() {
+        a <- call_option(if k > 1 { Some(inc) } else { None }, k);
+        b <- call_option(if k > 9 { Some(inc) } else { None }, k);
+        c <- call_enum(if k > 1 { Chosen::Held(inc) } else { Chosen::No }, k);
+        d <- call_generic(Some(|y: u8| y + k), k);
+        e <- call_pair(Some((k, inc)), k);
+        f <- call_unwrapped(k);
+        g <- wrap(k, k);
+        h <- as_values(k);
+    }
+}
+
+module Bench() {
+    signal clk: Bit; signal k: Bit<u8> = 3;
+    signal a: Bit<u8>; signal b: Bit<u8>; signal c: Bit<u8>; signal d: Bit<u8>; signal e: Bit<u8>; signal f: Bit<u8>; signal g: Bit<u8>; signal h: Bit<u8>;
+    let osc = Osc(clk) { f: 200M };
+    let rows = Rows(clk, k, a, b, c, d, e, f, g, h);
+}

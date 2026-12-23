@@ -130,7 +130,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// `let name = init;`: the name holds the lowered initializer (an `Option` its pair, a `str` its text).
+    /// `let name = init;`: the name holds the lowered initializer (a `str` its text).
     pub(in crate::elaboration) fn bind_expanded_let(&mut self, scope: &mut ElaboratorScope, pat: crate::pom::PatternId, init: BodyExpressionId, span: Span, body: ExpandedBody) -> Option<()> {
         let BodyPatternKind::Identifier { binding, sub: None, .. } = self.state.design.pattern_node(pat).kind else {
             self.refuse_with(scope.values.file, span, AnalogForm::LetOfPatternThatIsNoName, [body.describes().to_string()]);

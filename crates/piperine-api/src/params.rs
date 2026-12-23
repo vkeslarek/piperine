@@ -345,6 +345,13 @@ impl Params {
         })?;
         let encoding = LeafEncoding { leaf: found, value_type: composite.shape.as_ref().and_then(|shape| shape.leaf_type(leaf)) };
         let encoded = encoding.bytes(input).map_err(|why| Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {}: {why}", input.shown()) })?;
+        // a tag holds the discriminant of a variant, never another number
+        if let Some(variants) = composite.shape.as_ref().and_then(|shape| shape.tag_variants(leaf))
+            && !variants.iter().any(|(discriminant, _)| discriminant.to_le_bytes().starts_with(&encoded))
+        {
+            let named = variants.iter().map(|(discriminant, name)| format!("{discriminant} (`{name}`)")).collect::<Vec<_>>().join(", ");
+            return Err(Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {}: it names no variant, whose tags are {named}", input.shown()) });
+        }
         let mut bytes = composite.bytes.clone();
         let at = found.offset as usize;
         bytes[at..at + encoded.len()].copy_from_slice(&encoded);

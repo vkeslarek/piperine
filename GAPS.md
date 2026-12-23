@@ -100,7 +100,6 @@ quotes the text after `P0001:` unless another code is shown.
 | - | ------- | ---- | ------------------ | ---- |
 | L12 | `extern "C" fn`, `#[derivative]` | §3 rules 2, 10, 11 | `extern function` | M |
 | L83 | a call whose callee names a declaration that is no function, module, struct, variant or local: an `enum`'s name called, `E(1.0)`. Owner `spec-closure` (Part III's `callee` admits the path and §1.5 gives calling such a name no code; `E0180` is the likely reading) (found by the `generics` phase D fix round 14) | §1.5.10, §3.2 | `P0001`: "call of this declaration" | S |
-| L86 | a function whose parameter or result is an `Option` used as a value: `let f = h;` or `apply(h)` for `fn h(x: Option<f64>) -> f64` or `fn h(x: f64) -> Option<f64>`. A function of other types used as a value runs. Owner `closures` (found by the `generics` phase D fix round 14; the lowering's own refusal, "a function with an `Option` parameter or result used as a value", sits behind the two the probe meets) | §1.2.10 | `P0001`: "a name whose type is not a value type"; "an expression the type checker gave no value type"; "a function with an `Option` parameter or result used as a value" | S |
 
 ### 4.2 Carriers (Part II §4–§7)
 

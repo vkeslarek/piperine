@@ -543,3 +543,35 @@ fn runaway_loops_and_recursions_fail_the_analysis_by_name() {
     assert!(endless.contains("16777216"), "the fault gives the bound, 2^24: {endless}");
     assert!(endless.contains("EndlessBench.endless"), "the fault names the instance: {endless}");
 }
+
+/// What `tests/control/shared_values.msl` computes.
+struct RustShared;
+
+impl RustShared {
+    /// `wrap(y, n)`: `x + y` wrapped `n` times in `2 * .. + y`, applied to `y`.
+    fn wrapped(y: u8, n: u8) -> u8 {
+        (0..n).fold(y + y, |value, _| value * 2 + y)
+    }
+}
+
+#[test]
+fn a_value_that_holds_a_function_value_runs() {
+    // ELAB-01 AC 2 and EVAL-01 AC 6: an `Option`, a user enum and a tuple that hold a function value are printed with what
+    // their Rust types have, a closure that wraps itself in a run-time loop is called through its recursive dispatch, and a
+    // function with an `Option` parameter or result is used as a value (§1.2.10).
+    let k = 3u8;
+    let committed = RUN.first_commits("shared_values.msl", &["a", "b", "c", "d", "e", "f", "g", "h"]);
+    let wanted: Vec<Vec<u8>> = [k + 1, k * 2, k + 1, k + k, k + 1 + k, k + 1, RustShared::wrapped(k, k), 99 + (k + 1) / 2 + k].into_iter().map(CarrierBytes::byte).collect();
+    assert_eq!(committed, wanted);
+}
+
+#[test]
+fn an_option_assigned_in_a_loop_has_its_derivative() {
+    // §14.2.3: a local assigned in a run-time loop carries its tangent to `ddx`, an `Option` as any enum: `x` held and multiplied
+    // by `x` twice is `x^3`, 8 and its derivative 12 at `x = 2`, in a function and in the `analog` block itself.
+    let found = RUN.operating_point("looped_option.msl", "Bench", &["a", "b", "c", "d"]);
+    let wanted = [2.0f64.powi(3), 3.0 * 2.0f64.powi(2), 2.0f64.powi(3), 3.0 * 2.0f64.powi(2)];
+    for (node, (got, want)) in found.iter().zip(wanted).enumerate() {
+        assert!((got - want).abs() <= SOLVE * want, "output {node}: {want:?}, the operating point has {got:?}");
+    }
+}

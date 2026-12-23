@@ -558,14 +558,14 @@ mod tests {
 
     #[test]
     fn a_leaf_a_row_does_not_hold_is_the_absent_cell_and_a_missing_cell_is_a_failure() {
-        // part VIII, the absent cell: the `value` leaf of a `None` is `TableCell::Absent`, never an empty text, and the
+        // part VIII, the absent cell: the `Some.0` leaf of a `None` is `TableCell::Absent`, never an empty text, and the
         // leaves are those of every row; a row with no cell for a column, or a plain cell in a composite column, is
         // a `Failure` the host does not fill in
         let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]] };
         let expanded = table.expanded(true).expect("every row is readable");
-        assert_eq!(expanded.columns, ["time", "o.some", "o.value"]);
-        assert_eq!(expanded.rows[0], [TableCell::Real(0.0), TableCell::Bool(false), TableCell::Absent], "no payload in a `None`");
-        assert_eq!(expanded.rows[1], [TableCell::Real(1.0), TableCell::Bool(true), TableCell::Integer(7)]);
+        assert_eq!(expanded.columns, ["time", "o", "o.Some.0"]);
+        assert_eq!(expanded.rows[0], [TableCell::Real(0.0), TableCell::Text("None".into()), TableCell::Absent], "no payload in a `None`");
+        assert_eq!(expanded.rows[1], [TableCell::Real(1.0), TableCell::Text("Some".into()), TableCell::Integer(7)]);
 
         let short = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0)]] };
         let refused = short.expanded(true).expect_err("a row with no cell for a column");

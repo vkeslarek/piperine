@@ -196,8 +196,8 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     }
 
     /// Whether the body of the function `function` reads nothing but its arguments: it calls no core function (a probe, the
-    /// environment, `now()`), no module and no function value, and every function it calls is pure as well. A function with
-    /// no body (`extern`, `intrinsic`) is not; one being walked (`visiting`, a recursion) counts as pure, so the walk ends.
+    /// environment, `now()`), no module and no function value, and every function it calls is pure as well, the one an
+    /// operator of a written `impl` runs included. A function with no body (`extern`, `intrinsic`) is not; one being walked (`visiting`, a recursion) counts as pure, so the walk ends.
     fn pure_function(&self, function: DeclarationId, visiting: &mut Vec<DeclarationId>) -> bool {
         if visiting.contains(&function) {
             return true;
@@ -216,7 +216,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     }
 
     /// Whether the expression `expression` of a function body reads nothing but the function's arguments: a call in it is
-    /// a catalogue method or a call of a pure function.
+    /// a catalogue method or a call of a pure function, and an operator a `impl` gives is the call of its function.
     fn pure_expression(&self, expression: BodyExpressionId, visiting: &mut Vec<DeclarationId>) -> bool {
         match &self.design.expression_node(expression).kind {
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if self.types.method(expression).is_some() => true,
@@ -224,8 +224,28 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
                 Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function, visiting),
                 _ => false,
             },
-            _ => true,
+            // every other expression with a callee is an operator that runs a function (§3.7.8)
+            _ => match self.types.callee(expression) {
+                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function) | crate::types::Callee::Bound { item: function }) => self.pure_operator(function, visiting),
+                Some(crate::types::Callee::Core(_) | crate::types::Callee::Module(_)) => false,
+                None => true,
+            },
         }
+    }
+
+    /// Whether the operator that runs `function` reads nothing but its operands: an `impl`'s function with a body is judged
+    /// by it, an `extern "intrinsic"` one is the engine's operator, and a trait's own declaration (a derive, or a call
+    /// through a bound) is pure when every written `impl` of it is.
+    fn pure_operator(&self, function: DeclarationId, visiting: &mut Vec<DeclarationId>) -> bool {
+        let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
+        if data.is_intrinsic() {
+            return true;
+        }
+        if data.body.is_some() {
+            return self.pure_function(function, visiting);
+        }
+        let written = self.types.implementations_of(function);
+        written.into_iter().filter(|own| *own != function).all(|own| self.pure_operator(own, visiting))
     }
 
     /// Adds the params the caller's argument for the value input `input` reads; `false` when

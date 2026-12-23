@@ -58,7 +58,7 @@ max_step = 1e-7
 print_step = 1e-6
 print = [
     "Top.f16v", "Top.f32v", "Top.f128v", "Top.big", "Top.wide", "Top.nan",
-    "mode", "pair", "opt", "opt.value", "nested", "tx", "tx.Data.n", "text",
+    "mode", "pair", "opt", "opt.Some.0", "nested", "tx", "tx.Data.n", "text",
 ]
 """
 
@@ -154,7 +154,7 @@ def test_columns_preserve_names_and_order(typed_table: tuple[piperine.Session, p
         "Top.mode",
         "Top.pair",
         "Top.opt",
-        "Top.opt.value",
+        "Top.opt.Some.0",
         "Top.nested",
         "Top.tx",
         "Top.tx.Data.n",
@@ -212,7 +212,7 @@ def test_each_value_contract_row_has_its_exact_value_and_dtype(typed_table: tupl
     assert option.dtype == np.dtype("object")
     assert option.tolist() == [None, None]
 
-    absent = table["Top.opt.value"]
+    absent = table["Top.opt.Some.0"]
     assert absent.dtype == np.dtype("object")
     assert absent.tolist() == [piperine.ABSENT, piperine.ABSENT]
 

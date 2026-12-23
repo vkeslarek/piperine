@@ -52,7 +52,7 @@ Value	EnumWhoseTagHasMoreThan64Levels	types	unimplemented; L110	6
 Value	EventPassedAsSelf	elaboration values	implemented (T279)	6
 Value	ExpectWithMessageThatIsNotString	types	implemented or the code of the type rule	6
 Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
-Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
+Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004) (T582)	9
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
 Value	FieldAccess	syntax kinds not typed here	unreachable, deleted	6
@@ -106,7 +106,7 @@ Value	MethodOutsideCatalogue	unnamed by any sub-family (design D-1)	E0161 (T302)
 Value	NameAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	NameOfChildThatIsNotOne	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161 (T302)	6
-Value	NameWhoseTypeIsNotValueType	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	NameWhoseTypeIsNotValueType	control flow and let forms	implemented; break/continue/return outside its target E0185 (T582)	6
 Value	NameWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NodeDeclaredInGenerationOfModuleParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7

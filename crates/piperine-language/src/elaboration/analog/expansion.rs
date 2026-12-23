@@ -7,8 +7,7 @@
 //! `variants.rs`) and no block with locals: its body is *run*, symbolically (`symbolic.rs`), over an environment that
 //! maps each parameter and each `let` of the body to the lowered expression it holds, and what the run returns is
 //! the one expression the call stands for. The call binds its parameters first: a value to its lowered argument (and
-//! to the constant it folds to, so the decisions of a recursion fold), an `Option` to the pair of its flag and its
-//! payload, a `str` to its text, a handle to the caller's node. The methods of a type, a method through a bound and
+//! to the constant it folds to, so the decisions of a recursion fold), a `str` to its text, a handle to the caller's node. The methods of a type, a method through a bound and
 //! a generic `fn` expand the same way, for the arguments their instance takes.
 
 use super::AnalogLowering;

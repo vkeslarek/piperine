@@ -73,7 +73,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
-    /// Records `diagnostic`, once: a construct lowered in two halves (the `is` and the `val` of an `Option`)
+    /// Records `diagnostic`, once: a construct lowered more than once (a guard and its arm's body)
     /// reports the same refusal at the same place twice, which is one finding.
     pub(in crate::elaboration) fn report(&mut self, file: FileId, diagnostic: Diagnostic) {
         let found = DesignDiagnostic { file, diagnostic };

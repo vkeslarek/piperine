@@ -394,8 +394,8 @@ impl LeafQualification<'_, '_> {
         !self.carried.contains(captured) && matches!(self.design.declaration_data(captured).kind, DeclarationKind::Binding(_) | DeclarationKind::FnParam(_)) && self.types.local(captured).is_some_and(|ty| self.is_plain(ty))
     }
 
-    /// Whether a value of `ty` is neither an elaboration value nor an `Option`.
+    /// Whether a value of `ty` is not an elaboration value.
     fn is_plain(&self, ty: &CheckedType) -> bool {
-        !ElaborationTypes::new(self.types).holds(ty) && !ty.is_optional(self.design)
+        !ElaborationTypes::new(self.types).holds(ty)
     }
 }

@@ -164,10 +164,10 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) unrolled_exit: Option<UnrolledExit>,
     /// How many `if` and `match` decisions that did not fold the code being lowered sits under.
     pub(in crate::elaboration) decisions: u32,
-    /// The `let`s of the temporaries an inlined `Option` call reads (`returns.rs`), declared before the
-    /// statement being lowered so every read of the pair sees them bound.
+    /// The `let`s of the temporaries an inlined call that leaves early reads (`returns.rs`), declared
+    /// before the statement being lowered so every read sees them bound.
     pub(in crate::elaboration) pending: Vec<LoweredStmt>,
-    /// The inlined `Option` functions being lowered that leave early, innermost last (`returns.rs`).
+    /// The inlined functions being lowered that leave early, innermost last (`returns.rs`).
     pub(super) inline_exits: Vec<InlineExit>,
     /// The probe the run-time choice being lowered gives the value of (`node_choice.rs`); `None` elsewhere.
     pub(in crate::elaboration) chosen_operand: Option<ChosenOperand>,

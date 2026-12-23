@@ -176,3 +176,10 @@ or at the arguments of the first call of the `let` that holds it, and a `let` of
 - T507: an assignment or a contribution under a `match` arm with a guard runs (it was `P0001`); an arm after a guarded one
   is selected by that guard too.
 - ELAB-03 AC 1: an `on` head whose carrier the run chooses is `E0133`.
+## Fix round 1 of 6b: the leaves of an `Option` and a tag out of range
+
+Behaves-otherwise: `o.some`, `o.value` of a table are now `o` (`None` or `Some`) and `o.Some.0`; `--param` names are `tag` and
+`Some.0`; JSON Lines writes `Some(None)` as `{"Some":null}`. Refused-after: a write of a tag that names no variant, an enum's or
+an `Option`'s, is `E0802`. Re-pinned: `piperine-cli/tests/commands/run.rs` (`an_option_cell_prints_none_or_the_value`),
+`piperine-api/src/table.rs` (the absent cell), `piperine-python/tests/test_table.py`, `test_csv.py`, `test_dataframes.py`. Both
+rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.

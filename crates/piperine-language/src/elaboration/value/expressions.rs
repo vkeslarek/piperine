@@ -384,8 +384,7 @@ impl ValueLowering<'_, '_, '_> {
         Some(whole)
     }
 
-    /// A method call the checker typed by a row of Appendix H that lowers to a math function or an IR method; the rows that
-    /// are `Option`s lower on their pair.
+    /// A method call the checker typed by a row of Appendix H that lowers to a math function or an IR method.
     fn lower_numeric_method(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, args: &[crate::pom::BodyArgument], name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
@@ -1059,7 +1058,7 @@ impl ValueLowering<'_, '_, '_> {
             TypeConstant::FloatBits(bits) => self.emit(Expression::FloatBits(bits), ty, origin),
             TypeConstant::Wide(id) => self.emit(Expression::Wide(id), ty, origin),
             // A composite constant of the IR's arena (a param of a hoisted placement) is written out as the expression that builds it
-            // (`consts/imported.rs`), an `Option` as its packed pair.
+            // (`consts/imported.rs`).
             TypeConstant::Aggregate(id) => {
                 let tree = self.imported_tree(value);
                 match self.tree_expression(&tree, &ty, &origin) {

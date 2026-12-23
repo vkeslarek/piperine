@@ -409,7 +409,7 @@ impl ValueLowering<'_, '_, '_> {
     fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pat: PatternId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
         let node = self.state.design.pattern_node(pat).clone();
         match node.kind {
-            // a name over an `Option` is its flag and payload (`bind_names`)
+            // a name is a local of the value's type (`bind_names`)
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let names = self.bind_names(scope, &[(binding, value)])?;
                 let lets = self.binding_lets(scope, &names, node.span);

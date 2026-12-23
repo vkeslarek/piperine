@@ -49,7 +49,7 @@ impl StatementPrinter {
     }
 
     /// Whether `local` is a temporary of the elaborator rather than a name the author wrote: its name holds a character no
-    /// MSL name holds, `$` of a temporary or `.` of a half of an `Option` local (`o.val`, unread when only `is_some` reads `o`).
+    /// MSL name holds, `$` of a temporary or `.` of a record field or of a parameter of an unrolled call.
     fn is_synthesized(local: &Local) -> bool {
         local.name.contains(['$', '.'])
     }
@@ -84,7 +84,7 @@ impl StatementPrinter {
         };
         let init = expressions.expression(init_id)?;
         // a deferred `let x;` starts at a placeholder its first assignment overwrites
-        // a temporary the elaborator makes for a `match` (`match$0.val`) is unread when its arm binds nothing (`Some(_)`)
+        // a temporary the elaborator makes for a `match` (`match$0`) is unread when its arm binds nothing (`Some(_)`)
         let keyword = if self.mutable.get(local as usize).copied().unwrap_or(false) {
             "#[allow(unused_assignments, unused_variables)] let mut"
         } else if self.synthesized.get(local as usize).copied().unwrap_or(false) {

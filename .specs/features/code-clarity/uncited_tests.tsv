@@ -1042,3 +1042,10 @@ piperine-language	pom	a_commit_through_a_reference_is_a_writer_of_the_carriers_i
 piperine-language	types_values	a_generic_function_held_and_never_called_is_e0181	kept: asserts a generic function bound to a `let` and never called is `E0181`; its neighbours call the function they hold.
 piperine-parity	source_behavior	an_exit_under_a_condition_that_reads_what_its_arm_assigns_is_taken_where_it_stands	kept: asserts a `break` or `continue` whose condition reads what its arm assigns gives 2, 202, 12 and 2, compiled and unrolled; its neighbours exit under a potential their arm does not assign.
 piperine-plan	shape	an_enum_without_repr_lays_each_variant_at_its_own_offsets	kept: asserts the plan lays an enum without `Repr` with each variant at its own offset; its neighbour with `Repr` overlaps the payloads.
+piperine-api	(unit tests) composite.rs	an_option_names_its_leaves_as_every_enum_does_and_reads_its_tag_by_either_name	kept: the leaf names of an `Option`, the `tag` alias and the refusal to decode a tag that names no variant
+piperine-api	(unit tests) composite.rs	json_keeps_some_of_none_apart_from_none	kept: JSON writes `Some(None)` apart from `None` at each depth
+piperine-api	host	a_tag_that_names_no_variant_is_refused_for_an_option_and_for_an_enum	kept: a write of a tag that names no variant is `E0802`, where the neighbour refuses a value its leaf cannot hold
+piperine-language	elab_values	a_selector_through_a_function_that_reads_the_environment_is_not_structural	kept: a function or an operator that reads the environment keeps its selector from being structural
+piperine-language	types_values	a_comparison_of_an_option_of_a_function_is_refused_by_name	kept: `==` and `<` on `Option<fn>` are `E0180` naming the trait
+piperine-parity	source_values	a_value_that_holds_a_function_value_runs	kept: values holding a function value and a self-wrapping closure compile and run
+piperine-parity	source_values	an_option_assigned_in_a_loop_has_its_derivative	kept: the derivative of an `Option` assigned in a run-time loop
