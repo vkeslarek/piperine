@@ -2,11 +2,15 @@
 //! `host-iii`).
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_device_fixtures::digital::{CallCounts, Counter, DataFlipFlop, Inverter, MultiRecorder, PulseGenerator, SettleRecorder, Timer};
+use piperine_device_fixtures::binding::{Placed, PlanBinding};
+use piperine_device_fixtures::digital::{CallCounts, Counter, DataFlipFlop, Inverter, MultiRecorder, PulseGenerator, Setter, SettleRecorder, Timer};
+use piperine_digital_solver::advance::DigitalAdvance;
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::host_watch::{EngineHostStop, HostWatch, WatchCondition};
+use piperine_digital_solver::landing::{DigitalLandingCause, TimePointRule};
+use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::observe::ObserveObservation;
-use piperine_digital_solver::tick::DigitalTick;
+use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
 use super::engine_binding::EngineBinding;
 
@@ -175,4 +179,68 @@ fn a_stop_tick_suspends_after_microstep_0_once() {
     e.0.stop_first_microstep(DigitalTick(30));
     assert_eq!(e.instant(30), [(0, vec![])]);
     assert_eq!(e.instant(31), []);
+}
+
+/// The look-aheads of a watched engine.
+struct WatchedAdvance;
+
+impl WatchedAdvance {
+    /// The engine of `devices`, started, whose net `out` the analog side reads.
+    fn read_by_analog(devices: Vec<Placed<'_>>, out: &str) -> WatchedEngine {
+        let plan = PlanBinding::bind_by_name_with(devices, TickResolution::default(), |nets| {
+            nets.iter_mut().filter(|net| net.name == out).for_each(|net| net.analog_reads = true);
+        });
+        WatchedEngine::started(EngineDigital::new(plan.expect("binds"), DigitalLimits::default(), TimePointRule::default()))
+    }
+
+    /// The landing at `tick` for `cause`.
+    fn landing(tick: i64, cause: DigitalLandingCause) -> DigitalAdvance {
+        DigitalAdvance::Landing { tick: DigitalTick(tick), cause }
+    }
+}
+
+#[test]
+fn a_look_ahead_lands_only_where_a_watch_fires() {
+    let mut e = WatchedEngine::started(EngineBinding::engine(vec![
+        ("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")]),
+        ("rec", MultiRecorder::handle(), vec![("go", "go"), ("log", "log")]),
+    ]));
+    for (at, level) in [(5, HIGH), (6, LOW), (7, HIGH)] {
+        e.commit("a", &level, at);
+    }
+    e.fire("go", 8);
+    let end = DigitalTick(10);
+    let watched = WatchedAdvance::landing(6, DigitalLandingCause::HostWaiter);
+    e.watch(&[("a", WatchCondition::Fall), ("log", WatchCondition::Record)], None);
+    assert_eq!(e.0.advance(end).unwrap(), watched, "the instant before it, which fires nothing, ran");
+    assert_eq!((e.0.checkpoint().now(), e.0.next_due()), (DigitalTick(5), Some(DigitalTick(6))), "the landing is untouched");
+    assert_eq!(e.0.read(EngineBinding::net(&e.0, "a")), HIGH, "no commit of it is made");
+    assert_eq!(e.0.advance(end).unwrap(), watched, "nor is it lost");
+    assert_eq!(e.instant(6), [(0, vec![0])], "run, it suspends where the watch fires");
+    assert_eq!(e.0.advance(end).unwrap(), WatchedAdvance::landing(8, DigitalLandingCause::HostWaiter), "a record is known after the reactions");
+    e.instant(8);
+    assert_eq!(e.0.advance(end).unwrap(), DigitalAdvance::Reached);
+    assert!(!DigitalLandingCause::HostWaiter.is_time_point(), "a watched instant is no time point");
+
+    // the time the host waits for is a landing with nothing run, and a time point
+    e.watch(&[], Some(12));
+    assert_eq!(e.0.advance(DigitalTick(20)).unwrap(), WatchedAdvance::landing(12, DigitalLandingCause::HostStop));
+    assert!(DigitalLandingCause::HostStop.is_time_point());
+    assert_eq!(e.instant(12), [(0, vec![])]);
+    assert_eq!(e.0.advance(DigitalTick(20)).unwrap(), DigitalAdvance::Reached, "it is passed once");
+}
+
+#[test]
+fn a_watch_hides_no_time_point_and_makes_none() {
+    // `up` fires at microstep 0 and the analog side's net changes at microstep 1: the later cause is the one reported
+    let mut e = WatchedAdvance::read_by_analog(vec![("set", Setter::handle(), vec![("up", "up"), ("out", "out")]), ("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])], "out");
+    e.watch(&[("up", WatchCondition::Change)], None);
+    e.fire("up", 5);
+    assert_eq!(e.0.advance(DigitalTick(9)).unwrap(), WatchedAdvance::landing(5, DigitalLandingCause::AnalogReadChanged));
+    assert_eq!(e.instant(5), [(0, vec![0])]);
+
+    // a reaction that may reach the analog side and changes nothing there runs ahead, watched or not
+    e.watch(&[("a", WatchCondition::Change)], None);
+    e.fire("up", 10);
+    assert_eq!(e.0.advance(DigitalTick(20)).unwrap(), DigitalAdvance::Reached, "a watch does not bring the declared rule");
 }

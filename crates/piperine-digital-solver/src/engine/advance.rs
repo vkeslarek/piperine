@@ -14,7 +14,7 @@ pub enum DigitalAdvance {
     /// Every due instant strictly before the target ran and none was a landing.
     Reached,
     /// The instant at `tick` is a landing and is untouched; `cause` says why (a time point of R4,
-    /// an `IRREVERSIBLE` reaction of R6 or a host waiter of R7).
+    /// an `IRREVERSIBLE` reaction of R6, a host waiter of R7 or what a host that pauses the run waits for).
     Landing {
         /// The tick of the untouched landing instant.
         tick: DigitalTick,
@@ -61,21 +61,33 @@ impl EngineDigital {
 
     /// One iteration of the look-ahead: the next due instant strictly before `to`, run under its own
     /// sub-checkpoint, or reported when it is a landing or a finish (then it is restored, untouched).
+    ///
+    /// The tick the host waits for (`watch_host`) is a landing with nothing run. An instant that fires a watch of the
+    /// host's is one when no other cause made it a landing: it ran to its end first, so a cause that makes it a time
+    /// point is reported as without the watch. One that fails after a watch fired is one too: the host is told of the
+    /// watch before the instant goes on to the failure.
     pub fn advance_instant(&mut self, to: DigitalTick) -> Result<AdvanceStep, DigitalError> {
         let Some(s) = self.next_due() else { return Ok(AdvanceStep::Reached) };
         if s >= to {
             return Ok(AdvanceStep::Reached);
         }
+        if self.host_waits.stop_after(self.now) == Some(s) {
+            return Ok(AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::HostStop });
+        }
+        self.host_waits.note_ahead(false);
         let sub = self.mark();
         let stepped = self.microsteps(s, &[], EngineHorizon::uniform(to), EngineMode::default(), true);
-        if matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
+        let watched = self.host_waits.fired_ahead();
+        if watched || matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
             self.rewind(&sub);
         }
         self.release(sub);
-        Ok(match stepped? {
-            Stepped::Landing { cause } => AdvanceStep::Landing { tick: s, cause },
-            Stepped::Done(outcome) if outcome.finish => AdvanceStep::Final(s),
-            Stepped::Done(_) => AdvanceStep::Ran(s),
+        Ok(match stepped {
+            Ok(Stepped::Landing { cause }) => AdvanceStep::Landing { tick: s, cause },
+            Ok(Stepped::Done(outcome)) if outcome.finish => AdvanceStep::Final(s),
+            _ if watched => AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::HostWaiter },
+            Ok(Stepped::Done(_)) => AdvanceStep::Ran(s),
+            Err(error) => return Err(error),
         })
     }
 }
