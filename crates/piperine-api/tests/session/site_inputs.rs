@@ -173,3 +173,11 @@ fn a_ddx_through_a_chosen_closure_and_a_recursion_is_the_derivative() {
         1e-6,
     );
 }
+
+#[test]
+fn a_let_that_reads_itself_through_last_accepted_is_read_in_both_arms() {
+    // the running maximum of `v(a)`, first read in each arm of a choice (§14.15.3)
+    // at 1 ms it is 1, and the last accepted one is no more
+    let peak = "module Peak(a: Electrical) -> f64 {\n    let top = last_accepted(top).unwrap_or(0.0).max(v(a));\n    let read = if v(a) > 0.25 { top } else { top * 2.0 };\n    read\n}\n";
+    RampedBlock::assert_gives(peak, &[("let y = Peak(a);", 1.0)], 1e-6);
+}

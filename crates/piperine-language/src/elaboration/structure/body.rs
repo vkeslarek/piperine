@@ -255,7 +255,10 @@ impl StructureLowering<'_, '_, '_> {
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
         let (children, child_plans): (Vec<Child>, Vec<ChildPlan>) = self.lower_children(&mut scope, module).into_iter().unzip();
+        // a reaction or a guard reads the flow of a branch from its unknown (`branch_flows.rs`)
+        self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));
         self.digital().lower_digital(&mut scope, module);
+        scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
         self.digital().judge_drive_overlaps(&name);
         self.digital().judge_drive_loops(&name);

@@ -957,9 +957,11 @@ impl<'a> AnalogPrinter<'a> {
     fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, terms: &TermsCall<'_>) -> Result<(), TranspileError> {
         let reads = terms.reads;
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
-        let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
-        let at_iterate = (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
-        let at_zero = f.affine.iter().any(|a| *a);
+        // code that can fault runs at the iterate alone: a run with every pin read as 0 would judge a value the solve never had
+        let faults = self.body.can_fault();
+        let affine = |w: usize| !faults && f.affine.get(w).copied().unwrap_or(false);
+        let at_iterate = faults || (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
+        let at_zero = (0..f.writes.len()).any(affine);
         let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
         t.line(&format!(
@@ -1028,7 +1030,8 @@ impl<'a> AnalogPrinter<'a> {
             }
             if at_iterate {
                 t.line("// the evaluation at the iterate");
-                t.line(&format!("let at_iterate_ = {};", call(false)));
+                let held = if f.writes.is_empty() { "let _: [_; 0]" } else { "let at_iterate_" };
+                t.line(&format!("{held} = {};", call(false)));
             }
             if at_zero {
                 t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");

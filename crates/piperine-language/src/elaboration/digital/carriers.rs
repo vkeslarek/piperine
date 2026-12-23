@@ -62,6 +62,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) delays: Vec<piperine_ir::DelaySite>,
     /// The convolution sites of the body, in the order their `Expr::Convolution` reads number them.
     pub(in crate::elaboration) convolutions: Vec<piperine_ir::ConvolutionSite>,
+    /// The branches of the body, while its reactions and guards are lowered: one that reads a flow reads the unknown of its branch.
+    pub(in crate::elaboration) solved_branches: Option<Vec<piperine_ir::Branch>>,
     /// The last-accepted sites of the body, in the order their `Expr::LastAccepted` reads number them.
     pub(in crate::elaboration) last_accepted: Vec<piperine_ir::LastAcceptedSite>,
     /// The noise sources of the body, in the order their `Expr::Noise` reads number them.
