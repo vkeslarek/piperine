@@ -220,7 +220,8 @@ impl ToleranceContract {
         rationale: "the stated accuracy of the fitted terms of a coupled loss (std::spice::line::coupled, deviation CPL-5): \
                     the setup computes the largest end-voltage error of its fit against the exact line in four reference \
                     circuits (50 ohm near ends, the far ends 50 ohm, open, shorted or 5 pF, each line driven in turn by 1 V, \
-                    at the 61 samples of the fit and the midpoints between them) and refuses a line above 1e-2 V; measured \
+                    at the 61 samples of the fit and the midpoints between them) and refuses a line above 1e-2 V; the bound \
+                    is of those frequencies: between them up to 2.6e-2 V was measured, 14 of 503 accepted random lines being above 1e-2 V; measured \
                     on the prototype of .specs/features/spice-models/tools/cpl (measure.py), the accepted lines reach \
                     9.65e-3 V (R = 50, 10, 80 ohm/m, 1 m) and the refused begin at 2.02e-2 V (the same line, 3 m); decided by the \
                     orchestrator, PARA REVISÃO by the user",
