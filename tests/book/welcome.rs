@@ -212,7 +212,7 @@ fn e0404_a_commit_belongs_in_a_reaction() {
 #[test]
 fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
     // welcome~777e5270: "Parts of the language beyond that are still refused by name with P0001: a param of type str, for one."
-    // The one item is `P0001` (`GAPS.md` L93; an array of module templates runs since generics phase E, L88 and L89, and bundles since
+    // The one item is `P0001` (`GAPS.md` L93; a param of a function type runs since `spec-closure` T853; an array of module templates runs since generics phase E, L88 and L89, and bundles since
     // resolved-nets-bundles, so the sentence no longer lists them); a module template (generics phase D, merge of origin/main 66af92aa5) runs, and so do `idt`, the generic modules and generation (a `for`
     // or an `if` around items, in a body and in a `digital` block), which the sentence no longer lists, run (generics T71,
     // T77, T80), as do the math methods such as
@@ -223,8 +223,8 @@ fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
         let given = Refusal::of(model.run(overrides), row);
         assert!(given.iter().any(|(code, text)| code == "P0001" && text == message), "{source:?} gives {given:?}");
     };
-    let row = "welcome~01f50d77";
-    p0001(row, "module Top() { f: fn(f64) -> f64; }\n", "param of type `fn(f64) -> f64` is not supported yet");
+    let row = "welcome~17356f84";
+    p0001(row, "module Top() { f: [fn(f64) -> f64; 2]; }\n", "param of type `[fn(f64) -> f64; 2]` is not supported yet");
     // an array of module templates runs since generics phase E: `fs[1](x)` places the element at its params
     let templates = Model::written("templates.msl", "module A(a: Electrical) { r: f64 = 1.0; }\nanalog for A { i(a, gnd) +> v(a, gnd) / r; }\nmodule Top() { signal x: Electrical; let fs = [A {}, A { r: 2.0 }]; let r1 = fs[1](x); }\n");
     templates.run(RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{row}: an array of module templates is refused: {:?}", Refusal::of(Err(failure), row)));

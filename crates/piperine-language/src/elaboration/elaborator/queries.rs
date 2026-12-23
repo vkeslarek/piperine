@@ -2,7 +2,7 @@
 
 use crate::elaboration::constants::{Bindings};
 use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
-use crate::types::{Callee};
+use crate::types::{Callee, CheckedType};
 use super::{Elaboration, ElaboratorScope};
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -249,10 +249,15 @@ impl<'d, 't> Elaboration<'d, 't> {
         matches!(&data.kind, DeclarationKind::Module(m) if m.return_type.is_some()) || data.children.iter().any(|c| self.is_value_input(*c))
     }
 
-    /// Whether `param` is declared with a module type, or with a type parameter bounded by `Fn(..)`: its value is a template.
+    /// Whether `param` is declared with a module type, with a type parameter bounded by `Fn(..)` or with a function type: its value is a
+    /// template or a function value.
     pub(in crate::elaboration) fn is_module_param(&self, param: DeclarationId) -> bool {
-        self.template_array_length(param).is_none()
-            && matches!(&self.state.design.declaration_data(param).kind, DeclarationKind::Param(p) if matches!(self.state.design.type_resolution(p.value_type), PomResolution::Declaration(m) if matches!(self.state.design.declaration_data(m).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, m)))
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return false };
+        let named = match self.state.design.type_resolution(declared.value_type) {
+            PomResolution::Declaration(named) => matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, named),
+            _ => false,
+        };
+        (named || matches!(self.state.types.written(declared.value_type), Some(CheckedType::Fn(..)))) && self.template_array_length(param).is_none()
     }
 
     /// Whether `decl` is a port of a value type: a value input.

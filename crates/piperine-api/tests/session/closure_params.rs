@@ -39,13 +39,34 @@ impl WrittenDesign {
 struct ClosureDevice;
 
 impl ClosureDevice {
+    /// The modules the device stands among, and the functions its contributions call.
+    const AROUND: &str = "module Load(p: Electrical) {}\nanalog for Load { i(p) +> v(p); }\n\
+        module Vsource(p: Electrical) { dc: f64 = 3.0; }\nanalog for Vsource { v(p) +> dc; }\n\
+        fn apply<G: Fn(f64) -> f64>(g: G, x: f64) -> f64 { g(x) }\nfn pointed(g: fn(f64) -> f64, x: f64) -> f64 { g(x) }\nfn cubed(x: f64) -> f64 { x * x * x }\n";
+
+    /// `v(o)` of the device whose param has a type parameter bounded by `Fn(..)` and holds a closure over `k`.
     fn output(of: &str) -> f64 {
-        let source = format!(
-            "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electrical) {{ f: F; }}\nanalog<F> for Dev<F> {{ i(o) +> {of}; }}\n\
-             module Load(p: Electrical) {{}}\nanalog for Load {{ i(p) +> v(p); }}\n\
-             module Vsource(p: Electrical) {{ dc: f64 = 3.0; }}\nanalog for Vsource {{ v(p) +> dc; }}\n\
-             module Top() {{ k: f64 = 2.0; signal c: Electrical; signal o: Electrical; let s = Vsource(c); let d = Dev(o, c) {{ f: |x: f64| k * x * x }}; let r = Load(o); }}\n"
-        );
+        Self::measured(&format!("module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electrical) {{ f: F; }}\nanalog<F> for Dev<F> {{ i(o) +> {of}; }}\n{}", Self::top("{ f: |x: f64| k * x * x }")))
+    }
+
+    /// `v(o)` of the device whose param has the type `fn(f64) -> f64` and the default `cubed`, placed with the params `given`.
+    fn pointed_output(of: &str, given: &str) -> f64 {
+        Self::measured(&Self::pointed(of, given))
+    }
+
+    /// The modules of [`Self::pointed_output`].
+    fn pointed(of: &str, given: &str) -> String {
+        format!("module Dev(o: Electrical, c: Electrical) {{ f: fn(f64) -> f64 = cubed; }}\nanalog for Dev {{ i(o) +> {of}; }}\n{}", Self::top(given))
+    }
+
+    /// The module that places the device with the params `given`.
+    fn top(given: &str) -> String {
+        format!("module Top() {{ k: f64 = 2.0; signal c: Electrical; signal o: Electrical; let s = Vsource(c); let d = Dev(o, c) {given}; let r = Load(o); }}\n")
+    }
+
+    /// `v(o)` at the operating point of the design of `modules`.
+    fn measured(modules: &str) -> f64 {
+        let source = format!("{}{modules}", Self::AROUND);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["o".into()], ..RequestOverrides::default() };
         let table = WrittenDesign::run(&source, overrides).0.unwrap_or_else(|f| panic!("{f}"));
         match &table.rows[0][1] {
@@ -61,6 +82,48 @@ impl ClosureDevice {
 fn a_closure_param_called_with_a_probe_gives_its_value_and_its_partial() {
     for (of, wanted) in [("f(v(c))", -18.0), ("ddx(f(v(c)), v(c))", -12.0)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("closure param", of, Coordinate::OperatingPoint), wanted, ClosureDevice::output(of));
+    }
+}
+
+/// A param that holds a closure is a value where it is given to a generic function (§8.1.19, §1.5.14), where a `let` names it and where a
+/// closure calls it: `-k x^2` = -18.
+#[test]
+fn a_closure_param_passed_on_runs_the_closure_it_holds() {
+    for of in ["apply(f, v(c))", "({ let g = f; g(v(c)) })", "({ let g = f; apply(g, v(c)) })", "apply(|x: f64| f(x), v(c))"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("closure param passed on", of, Coordinate::OperatingPoint), -18.0, ClosureDevice::output(of));
+    }
+}
+
+/// A param of the type `fn(f64) -> f64` holds a function or a closure that captures nothing (§1.2.10): at x = 3, `cubed` gives 27, by
+/// name or as the default, and `2 x^2` 18, with the partial `4 x` = 12.
+#[test]
+fn a_param_of_a_function_type_is_called_and_passed_on() {
+    let square = "{ f: |x: f64| 2.0 * x * x }";
+    for (of, given, wanted) in [
+        ("f(v(c))", square, -18.0),
+        ("f(v(c))", "{ f: cubed }", -27.0),
+        ("f(v(c))", "", -27.0),
+        ("ddx(f(v(c)), v(c))", square, -12.0),
+        ("apply(f, v(c))", square, -18.0),
+        ("pointed(f, v(c))", square, -18.0),
+        ("pointed(f, v(c))", "{ f: cubed }", -27.0),
+    ] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("function param", of, Coordinate::OperatingPoint), wanted, ClosureDevice::pointed_output(of, given));
+    }
+}
+
+/// A closure that captures is no function pointer, so it is no value of such a param (`E0180`, §1.2.11); one the top module leaves
+/// unbound is `E0319` (§8.1.17).
+#[test]
+fn a_param_of_a_function_type_takes_no_closure_that_captures() {
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), ..RequestOverrides::default() };
+    let capturing = format!("{}{}", ClosureDevice::AROUND, ClosureDevice::pointed("f(v(c))", "{ f: |x: f64| k * x }"));
+    for (source, code) in [(capturing.as_str(), "E0180"), ("module Top() { f: fn(f64) -> f64; }\n", "E0319")] {
+        match WrittenDesign::run(source, overrides.clone()).0 {
+            Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), [code], "{found:?}"),
+            Err(other) => panic!("{code} wanted, found {other}"),
+            Ok(_) => panic!("{code} wanted"),
+        }
     }
 }
 

@@ -14,7 +14,7 @@ use super::{Bindings, ConstEval, ConstFault};
 use crate::elaboration::structure::callables::{CallableBody, CallableValue, EnvironmentEntry, EnvironmentKey, EnvironmentSource};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
 use crate::refusal::forms::ValueForm;
-use crate::types::{GenericSignature, Substitution};
+use crate::types::{CheckedType, GenericSignature, Substitution};
 
 impl ConstEval<'_, '_> {
     /// The function value of number `number`; `None` for a number that names none.
@@ -101,9 +101,12 @@ impl ConstEval<'_, '_> {
         names
     }
 
-    /// Whether `param` is a param of a type parameter bounded by `Fn(..)`: it holds the number of a function value or of a template.
+    /// Whether `param` is a param of a type parameter bounded by `Fn(..)`, which holds the number of a function value or of a template, or
+    /// of a function type, which holds the number of a function value.
     fn is_callable_param(&self, param: DeclarationId) -> bool {
-        matches!(&self.design.declaration_data(param).kind, DeclarationKind::Param(data) if matches!(self.design.type_resolution(data.value_type), PomResolution::Declaration(parameter) if GenericSignature::is_callable(self.design, parameter)))
+        let DeclarationKind::Param(declared) = &self.design.declaration_data(param).kind else { return false };
+        let bounded = matches!(self.design.type_resolution(declared.value_type), PomResolution::Declaration(parameter) if GenericSignature::is_callable(self.design, parameter));
+        bounded || matches!(self.types.written(declared.value_type), Some(CheckedType::Fn(..)))
     }
 
     /// `value`, what the param `param` is bound to, as a read of it gives it: a function value passed on names the environment of

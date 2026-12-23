@@ -322,7 +322,7 @@ impl StructureLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(param).clone();
         let DeclarationKind::Param(p) = &data.kind else { return None };
         let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.declaration == param)?.clone();
-        // A param of module type holds its template's number (`templates.rs`).
+        // A param of module type holds its template's number (`templates.rs`), one of a function type that of its function value.
         let ty = if self.is_module_param(param) {
             ValueType::UnsignedInteger(32)
         } else if let Some(length) = self.template_array_length(param) {
