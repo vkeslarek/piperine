@@ -79,7 +79,10 @@ definition and no `!` form (Appendix A.1 rule 4).
    its site**, the analysis, the **instant `(t, n)`** and, inside `analog`, the Newton
    iteration. `t` is the time `t` of the time point (not the tick it was rounded to), `n` the
    microstep; a record of the settle phase carries the time point's `t` and the index of its
-   last microstep. A record is its declared fields and that context, and nothing else
+   last microstep. A point of a `Dc` sweep has no time: a record written there carries the
+   point, which is the swept param's path and its value, in place of `t`; a host reads the time
+   as absent, and a record printed as a line starts with `@<swept param>=<value>` where one of
+   a transient starts with `@<time>`. A record is its declared fields and that context, and nothing else
    (§3.3.1): control takes a `bool` (§3.3.5), so a site is reached or it is not.
 2. **Names.** Stream names are **global**: `emit("conv", …)` in `top.adc` and in `top.dac`
    write the one stream `conv`, and each record carries the path of the instance that wrote it

@@ -24,7 +24,7 @@ impl ValueFile {
         let ran = result.unwrap_or_else(|failure| panic!("the file fails: {failure}"));
         let records = ran.stream(stream);
         assert_eq!(records.len(), 1, "the reaction on `at(1u)` fires once: {:?}", ran.records);
-        Printed::holds("1.000000e-6", records[0].time, "the instant of the record");
+        Printed::holds("1.000000e-6", records[0].time.expect("a time"), "the instant of the record");
         records[0].clone()
     }
 

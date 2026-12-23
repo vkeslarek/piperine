@@ -133,7 +133,7 @@ fn an_emit_gives_one_record_with_time_instance_stream_and_fields() {
     let all = RecordRun::records(&text);
     assert_eq!(all.len(), 1, "{all:?}");
     let r = &all[0];
-    assert!((r.time - 1e-6).abs() <= 1e-15, "the timer's instant, to the solver's tick: {}", r.time);
+    assert!((r.time.expect("a time") - 1e-6).abs() <= 1e-15, "the timer's instant, to the solver's tick: {}", r.time.expect("a time"));
     assert_eq!((r.instance.as_str(), r.stream.as_str()), ("Top.m", "s"));
     assert_eq!(r.fields, [("a".to_string(), ApiRecordField::Real(1.5)), ("b".to_string(), ApiRecordField::Bool(true))]);
 
@@ -230,7 +230,7 @@ fn records_arrive_in_time_order() {
     // CLI-06 AC 3: timers written at 3 us, 1 us, 2 us arrive at 1, 2, 3 us
     let m = "module M() {}\ndigital for M {\n    on at(3u) { emit(\"s\", k: 3); }\n    on at(1u) { emit(\"s\", k: 1); }\n    on at(2u) { emit(\"s\", k: 2); }\n}\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
-    let seen: Vec<(i64, ApiRecordField)> = all.iter().map(|r| ((r.time * 1e9).round() as i64, r.fields[0].1.clone())).collect();
+    let seen: Vec<(i64, ApiRecordField)> = all.iter().map(|r| ((r.time.expect("a time") * 1e9).round() as i64, r.fields[0].1.clone())).collect();
     assert_eq!(seen, [(1000, ApiRecordField::Integer(1)), (2000, ApiRecordField::Integer(2)), (3000, ApiRecordField::Integer(3))]);
 }
 
@@ -374,7 +374,7 @@ fn a_stream_named_like_a_signal_of_the_same_record_size_keeps_the_signals_change
 fn a_false_finish_field_does_not_end_the_run() {
     // FIX-01 AC 3 at the host (§19 rule 4): `finish` is the field a host reads to end the run, and only a true one does;
     // the language writes it true alone (code-clarity T119), but a record may carry it false
-    let simulation = |fields: Vec<(String, ApiRecordField)>| Record { time: 1e-9, microstep: 0, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
+    let simulation = |fields: Vec<(String, ApiRecordField)>| Record { time: Some(1e-9), point: None, microstep: 0, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
     assert!(simulation(vec![("finish".into(), ApiRecordField::Bool(true))]).holds("finish"));
     assert!(!simulation(vec![("finish".into(), ApiRecordField::Bool(false))]).holds("finish"), "false does not end the run");
     assert!(!simulation(vec![("msg".into(), ApiRecordField::Text("note".into()))]).holds("finish"), "an unknown field does not end the run");
@@ -543,14 +543,13 @@ fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
 }
 
 #[test]
-#[test]
 fn strm02_ac1_write_record_time_t_time_point_microstep() {
     // STRM-02 AC 1 (§19 rule 1): every record carries `t`, `n` and the path of its instance. The reaction at 1 us runs in
     // microstep 0 of that instant; its commit to `k` wakes the second reaction in microstep 1 of the same instant. `k.changed()`
     // also runs once at the start of the run, at time 0 (as in `elab08_ac2` below)
     let modules = "module M() { signal k: Bit<u8> = 0; }\ndigital for M { on at(1u) { k <- 1; emit(\"s\", seen: k); } on k.changed() { emit(\"s\", seen: k); } }\n";
     let records = RecordRun::records(&RecordSource::design(modules, "    let m = M();\n"));
-    let places: Vec<(i64, u32, &str)> = records.iter().map(|r| ((r.time / 1e-15).round() as i64, r.microstep, r.instance.as_str())).collect();
+    let places: Vec<(i64, u32, &str)> = records.iter().map(|r| ((r.time.expect("a time") / 1e-15).round() as i64, r.microstep, r.instance.as_str())).collect();
     assert_eq!(places, [(0, 0, "Top.m"), (1_000_000_000, 0, "Top.m"), (1_000_000_000, 1, "Top.m")], "{records:?}");
     let seen: Vec<&ApiRecordField> = records.iter().map(|r| &r.fields[0].1).collect();
     assert_eq!(seen, [&ApiRecordField::Integer(0), &ApiRecordField::Integer(0), &ApiRecordField::Integer(1)]);

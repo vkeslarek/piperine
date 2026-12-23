@@ -954,7 +954,7 @@ fn a_looser_ttol_locates_a_crossing_later() {
         session.run(kept.clone()).unwrap_or_else(|failure| panic!("{failure}"));
         let records = kept.borrow();
         assert_eq!(records.0.len(), 1, "{:?}", records.0);
-        records.0[0].time
+        records.0[0].time.expect("a time")
     };
     let analytic = -1e-6 * (1.0_f64 - 0.321).ln();
     let (default, loose) = (found(None), found(Some(1e-8)));

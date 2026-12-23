@@ -137,7 +137,7 @@ impl Counter {
     /// The `state` records of a run of `model` to 257 us.
     fn states(model: &Model) -> Vec<(f64, Vec<(String, ApiRecordField)>)> {
         let ran = model.run(Commands::transient(257e-6)).unwrap_or_else(|failure| panic!("{failure}"));
-        ran.stream("state").iter().map(|record| (record.time, record.fields.clone())).collect()
+        ran.stream("state").iter().map(|record| (record.time.expect("a time"), record.fields.clone())).collect()
     }
 }
 
@@ -161,7 +161,7 @@ fn the_counter_raises_full_exactly_while_the_count_is_255() {
     }
     let full: Vec<&&Record> = states.iter().filter(|record| *Fields::of(record, "full") == ApiRecordField::Bool(true)).collect();
     assert_eq!(full.len(), 1, "exactly one record has `full` true");
-    Printed::holds("2.555000e-4", full[0].time, "the edge where count reads 255");
+    Printed::holds("2.555000e-4", full[0].time.expect("a time"), "the edge where count reads 255");
     assert_eq!(Fields::of(states[254], "full"), &ApiRecordField::Bool(false), "(254.5 us, 0): count = 254, full = false");
     assert_eq!(Fields::of(states[256], "count"), &ApiRecordField::Integer(0), "(256.5 us, 0): count = 0");
     assert_eq!(ran.table.columns, ["time", "Count.full"], "the table of the run holds the printed signal");
@@ -268,7 +268,7 @@ fn name11_ac8_book_s_listings_write_rise_b_rise() {
     let ran = Model::written("either.msl", either).run(Commands::transient_of("Top", 2e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let hits = ran.stream("hit");
     assert!(!hits.is_empty(), "the reaction runs on `settle()`");
-    assert!(hits.iter().any(|record| (record.time - 1e-6).abs() < 1e-12), "and at the change of `x` at 1 us: {:?}", hits.iter().map(|record| record.time).collect::<Vec<_>>());
+    assert!(hits.iter().any(|record| (record.time.expect("a time") - 1e-6).abs() < 1e-12), "and at the change of `x` at 1 us: {:?}", hits.iter().map(|record| record.time.expect("a time")).collect::<Vec<_>>());
 }
 
 #[test]
@@ -280,7 +280,7 @@ fn the_debouncer_pwm_and_pwm_check_print_their_records() {
     let debounce = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(7e-3), streams: vec!["flip".to_string()], ..RequestOverrides::default() };
     let flips = chapter.marked("debounce.msl", "digital#7").run(debounce).unwrap_or_else(|failure| panic!("digital#7 runs with its integer param: {failure:#}"));
     assert_eq!(flips.stream("flip").len(), 1, "the output flipped once");
-    Printed::holds("5.500000e-3", flips.stream("flip")[0].time, "the fourth clean sample");
+    Printed::holds("5.500000e-3", flips.stream("flip")[0].time.expect("a time"), "the fourth clean sample");
 
     let pwm = RequestOverrides { analysis: Some("transient".to_string()), stop: Some(450e-6), streams: vec!["cycle".to_string()], ..RequestOverrides::default() };
     let cycles = chapter.marked("pwm.msl", "digital#11").run(pwm).unwrap_or_else(|failure| panic!("digital#11 runs with its integer param: {failure:#}"));
@@ -305,7 +305,7 @@ fn the_debouncer_flips_once_at_the_fourth_clean_sample() {
     let flip = flips.stream("flip");
     assert_eq!(flip.len(), 1, "the output flipped once");
     assert_eq!(flip[0].instance, "Press.db");
-    Printed::holds("5.500000e-3", flip[0].time, "the fourth clean sample");
+    Printed::holds("5.500000e-3", flip[0].time.expect("a time"), "the fourth clean sample");
     assert_eq!(Fields::of(flip[0], "to"), &ApiRecordField::Bool(true));
     let states = Debouncer::run(&model, "state");
     let rows: Vec<(f64, i128, bool, bool)> = states
@@ -313,7 +313,7 @@ fn the_debouncer_flips_once_at_the_fourth_clean_sample() {
         .iter()
         .map(|record| {
             let level = |name: &str| *Fields::of(record, name) == ApiRecordField::Bool(true);
-            (record.time, match Fields::of(record, "run") { ApiRecordField::Integer(run) => *run, other => panic!("{other:?}") }, level("raw"), level("clean"))
+            (record.time.expect("a time"), match Fields::of(record, "run") { ApiRecordField::Integer(run) => *run, other => panic!("{other:?}") }, level("raw"), level("clean"))
         })
         .collect();
     let expected = [(0.5e-3, 0, false, false), (1.5e-3, 0, false, false), (2.5e-3, 0, true, false), (3.5e-3, 1, true, false), (4.5e-3, 2, true, false), (5.5e-3, 3, true, false), (6.5e-3, 0, true, true)];
@@ -350,10 +350,10 @@ fn the_pwm_latches_its_duty_word_at_the_wrap() {
     let cycles = ran.stream("cycle");
     assert_eq!(cycles.len(), 4, "one record per period of 100 us over 450 us");
     for ((record, instant), duty) in cycles.iter().zip(["9.950000e-5", "1.995000e-4", "2.995000e-4", "3.995000e-4"]).zip([25, 25, 60, 60]) {
-        Printed::holds(instant, record.time, "the wrap");
+        Printed::holds(instant, record.time.expect("a time"), "the wrap");
         assert_eq!(Fields::of(record, "duty"), &ApiRecordField::Integer(duty), "the duty word of the cycle");
     }
-    let period = cycles[1].time - cycles[0].time;
+    let period = cycles[1].time.expect("a time") - cycles[0].time.expect("a time");
     assert!((1.0 / period - 10e3).abs() < 1.0, "a 1 MHz clock and a period of 100 clocks is 10 kHz: {period:e} s");
 }
 
@@ -373,7 +373,7 @@ fn the_check_passes_every_cycle_and_ends_the_run_at_the_twentieth() {
     let finish = ran.stream("sim");
     assert_eq!(finish.len(), 1, "one `sim` record");
     assert_eq!(Fields::of(finish[0], "finish"), &ApiRecordField::Bool(true));
-    Printed::holds("1.900500e-3", finish[0].time, "the twentieth wrap");
+    Printed::holds("1.900500e-3", finish[0].time.expect("a time"), "the twentieth wrap");
     let last = ran.table.rows.len() - 1;
     Printed::holds("1.900500e-3", ran.real(last, "time"), "the analysis ends at the instant of finish()");
 }
@@ -420,7 +420,7 @@ fn a_reaction_at_a_time_runs_when_time_reaches_it() {
     let ran = Model::written("at.msl", source).run(Commands::transient_of("Top", 5e-6)).unwrap_or_else(|failure| panic!("{failure}"));
     let hits = ran.stream("hit");
     assert_eq!(hits.len(), 1);
-    Printed::holds("2.500000e-6", hits[0].time, "the instant of the reaction");
+    Printed::holds("2.500000e-6", hits[0].time.expect("a time"), "the instant of the reaction");
     Printed::holds("2.500000e-6", Fields::real(hits[0], "t"), "now() inside it");
 }
 
@@ -672,7 +672,7 @@ fn the_flip_flop_runs_for_a_type_with_a_default() {
     assert_eq!(flags, [ApiRecordField::Bool(false), ApiRecordField::Bool(true)], "`q.is_some()` is false at the start and true once `d` is committed: a record as large as `q` is no change of `q`");
     let (first, then) = (None::<u8>, Some(42u8));
     assert_eq!(seen, [ApiRecordField::Integer(i128::from(first.unwrap_or(7))), ApiRecordField::Integer(i128::from(then.unwrap_or(7)))], "None at the start, then `d` committed at the first edge");
-    Printed::holds("5.000000e-7", ran.stream("q")[1].time, "the first rising edge of the 1 MHz clock");
+    Printed::holds("5.000000e-7", ran.stream("q")[1].time.expect("a time"), "the first rising edge of the 1 MHz clock");
 }
 
 #[test]

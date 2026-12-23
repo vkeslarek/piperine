@@ -163,7 +163,7 @@ mod tests {
     impl Records {
         /// A record of `stream` with the field `pass`, when given.
         fn of(stream: &str, pass: Option<bool>) -> Record {
-            Record { time: 0.0, microstep: 0, instance: "top.mon".into(), stream: stream.into(), fields: pass.map(|flag| ("pass".to_string(), ApiRecordField::Bool(flag))).into_iter().collect(), iteration: None, analysis: None }
+            Record { time: Some(0.0), point: None, microstep: 0, instance: "top.mon".into(), stream: stream.into(), fields: pass.map(|flag| ("pass".to_string(), ApiRecordField::Bool(flag))).into_iter().collect(), iteration: None, analysis: None }
         }
     }
 
@@ -212,7 +212,7 @@ mod tests {
         for (index, record) in ran.records.iter().enumerate() {
             assert_eq!(record.stream, "tick");
             assert_eq!(record.fields, vec![("edge".to_string(), ApiRecordField::Integer(index as i128))], "record {index}");
-            assert!((record.time - (index as f64 + 0.5) * 1e-6).abs() < 1e-12, "record {index} at {}", record.time);
+            assert!((record.time.expect("a time") - (index as f64 + 0.5) * 1e-6).abs() < 1e-12, "record {index} at {}", record.time.expect("a time"));
         }
         assert_eq!(ran.checks, CheckTally::default(), "no stream of the run is `checks`");
     }

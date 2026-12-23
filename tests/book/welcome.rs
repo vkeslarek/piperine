@@ -65,12 +65,12 @@ fn the_rc_step_charges_as_the_book_says() {
     let trips = ran.stream("trip");
     assert_eq!(trips.len(), 1, "one trip record: {:?}", ran.records);
     assert_eq!(trips[0].instance, "Step.mon");
-    Printed::holds("6.931071e-7", trips[0].time, "the trip instant");
-    Printed::holds("693.1e-9", trips[0].time, "693.1 ns");
+    Printed::holds("6.931071e-7", trips[0].time.expect("a time"), "the trip instant");
+    Printed::holds("693.1e-9", trips[0].time.expect("a time"), "693.1 ns");
     assert!(matches!(&trips[0].fields[..], [(name, ApiRecordField::Real(v))] if name == "v" && (v - 0.5).abs() < 1e-6), "v = 0.5 at the crossing: {:?}", trips[0].fields);
     let theory = 1e-6 * std::f64::consts::LN_2;
     Printed::holds("693.147e-9", theory, "the theory");
-    let early = theory - trips[0].time;
+    let early = theory - trips[0].time.expect("a time");
     assert!((early - 0.04e-9).abs() < 0.005e-9, "the solver is 0.04 ns early: {early:e}");
 }
 
@@ -126,11 +126,11 @@ fn the_delayed_bench_steps_at_one_microsecond() {
     Printed::holds("6.321445e-1", ran.real(2, "Delayed.vout"), "vout one time constant after the step");
     let tau = ran.stream("tau");
     assert_eq!(tau.len(), 1, "{:?}", ran.records);
-    Printed::holds("1.999933e-6", tau[0].time, "the tau record's instant");
+    Printed::holds("1.999933e-6", tau[0].time.expect("a time"), "the tau record's instant");
     let ApiRecordField::Real(vout) = tau[0].fields[1].1 else { panic!("vout is a real number: {:?}", tau[0].fields) };
     Printed::holds("6.321206e-1", vout, "vout at the record");
     assert!((vout - (1.0 - (-1.0f64).exp())).abs() < 5e-7, "1 - 1/e to the digit");
-    let before = 2e-6 - tau[0].time;
+    let before = 2e-6 - tau[0].time.expect("a time");
     assert!((before - 0.07e-9).abs() < 0.01e-9, "0.07 ns before 2 us: {before:e}");
 }
 
@@ -144,7 +144,7 @@ fn the_inverter_drives_its_output_a_propagation_delay_after_its_input() {
     let model = chapter.lone("inv.msl", &["welcome#21"]).with_source("inv.msl", top);
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-9), ..RequestOverrides::default() };
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    let edges: Vec<(f64, &ApiRecordField)> = ran.stream("edge").iter().map(|record| (record.time, &record.fields[1].1)).collect();
+    let edges: Vec<(f64, &ApiRecordField)> = ran.stream("edge").iter().map(|record| (record.time.expect("a time"), &record.fields[1].1)).collect();
     assert_eq!(edges.len(), 3, "{:?}", ran.records);
     assert_eq!((edges[0].0, edges[0].1), (0.0, &ApiRecordField::Bool(false)), "the initial value is the first change");
     Printed::holds("1.000000e-11", edges[1].0, "y first drives after tpd");

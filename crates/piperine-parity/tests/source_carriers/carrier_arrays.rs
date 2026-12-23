@@ -54,7 +54,7 @@ impl Records {
 
     /// The instant of `record` in nanoseconds, rounded to a hundredth.
     fn nanoseconds(record: &Record) -> f64 {
-        (record.time * 1e11).round() / 100.0
+        (record.time.expect("a time") * 1e11).round() / 100.0
     }
 }
 

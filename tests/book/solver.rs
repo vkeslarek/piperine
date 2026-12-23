@@ -373,6 +373,6 @@ fn a_crossing_takes_its_own_ttol_and_etol() {
     for stream in ["tight", "loose"] {
         let records = ran.stream(stream);
         assert_eq!(records.len(), 1, "one crossing: {:?}", ran.records);
-        assert!((records[0].time - 1e-3 * 2.0f64.ln()).abs() < 1e-6, "{stream}: located at {}, RC ln 2 is {}", records[0].time, 1e-3 * 2.0f64.ln());
+        assert!((records[0].time.expect("a time") - 1e-3 * 2.0f64.ln()).abs() < 1e-6, "{stream}: located at {}, RC ln 2 is {}", records[0].time.expect("a time"), 1e-3 * 2.0f64.ln());
     }
 }

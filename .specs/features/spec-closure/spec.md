@@ -1260,6 +1260,7 @@ that runs give the results the spec states.
 1. WHEN `cross(a, b)` has no `etol` THEN its default SHALL be the `ABSTOL` of the potential of the nature of `a` (amendment A4: the operand is a carrier, so the quantity is one by construction and the case "else the session default" of CD-104 has no program).
 2. IF a `switch` branch joins two floating nodes with an undriven control THEN the solve SHALL fail with `E0503` and SHALL NOT panic.
 3. WHEN a `dc` sweep runs a design with a record stream THEN the system SHALL deliver the records, one group per point.
+4. WHEN a `dc` sweep writes a record THEN the record SHALL carry the point (the swept param's path and value) and no time, a printed record SHALL start with `@<swept param>=<value>`, and a `finish` SHALL end the sweep at its point.
 
 **Independent Test**: one test from source per AC through `Session`; the ABI cases through `piperine-device-fixtures`.
 

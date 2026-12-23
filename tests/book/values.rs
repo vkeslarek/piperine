@@ -94,9 +94,9 @@ fn blinky_counts_three_rising_edges_in_three_microseconds() {
     assert_eq!(edges.len(), 3, "{:?}", ran.records);
     for (record, (instant, count)) in edges.iter().zip([("5.000000e-7", 0), ("1.500000e-6", 1), ("2.500000e-6", 2)]) {
         assert_eq!(record.instance, "Blinky.ctr", "the instance is named ctr, under the top");
-        Printed::holds(instant, record.time, "the instant of the edge");
+        Printed::holds(instant, record.time.expect("a time"), "the instant of the edge");
         assert_eq!(record.fields, [("t".to_string(), record.fields[0].1.clone()), ("count".to_string(), ApiRecordField::Integer(count))], "count shows the value before the edge");
-        assert!(matches!(record.fields[0].1, ApiRecordField::Real(t) if (t - record.time).abs() < 1e-12), "t is the instant: {:?}", record.fields);
+        assert!(matches!(record.fields[0].1, ApiRecordField::Real(t) if (t - record.time.expect("a time")).abs() < 1e-12), "t is the instant: {:?}", record.fields);
     }
     let table = &ran.table;
     assert_eq!(table.columns, ["time", "Blinky.clk", "Blinky.count"]);
@@ -120,7 +120,7 @@ fn a_param_has_a_default_a_check_and_a_binding_but_no_assignment() {
     let probe = "digital for Probe { on clk.rise() { emit(\"rise\", t: now()); } }\nmodule Top() { signal clk: Bit; let osc = Osc(clk) { f: 4M }; let probe = Probe(clk); }\n";
     let rises = |placement: &str| {
         let source = format!("{OSCILLATOR}{}", probe.replace("{ f: 4M }", placement));
-        Model::written("param.msl", &source).run(overrides()).unwrap_or_else(|failure| panic!("{failure}")).records.iter().filter(|record| record.stream == "rise").map(|record| record.time).collect::<Vec<f64>>()
+        Model::written("param.msl", &source).run(overrides()).unwrap_or_else(|failure| panic!("{failure}")).records.iter().filter(|record| record.stream == "rise").map(|record| record.time.expect("a time")).collect::<Vec<f64>>()
     };
     Printed::holds("5.000000e-7", rises("")[0], "the default f = 1M rises at half a period");
     Printed::holds("1.250000e-7", rises("{ f: 4M }")[0], "the binding f: 4M rises at 0.125 us");
@@ -138,7 +138,7 @@ fn after_schedules_the_new_value_a_delay_later_and_each_toggle_fires_the_reactio
     let source = format!("{OSCILLATOR}module Top() {{ signal clk: Bit; let osc = Osc(clk) {{ f: 1M }}; let probe = Probe(clk); }}\n");
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2.2e-6), ..RequestOverrides::default() };
     let ran = Model::written("toggle.msl", &source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    let toggles: Vec<(f64, ApiRecordField)> = ran.stream("toggle").iter().map(|record| (record.time, record.fields[1].1.clone())).collect();
+    let toggles: Vec<(f64, ApiRecordField)> = ran.stream("toggle").iter().map(|record| (record.time.expect("a time"), record.fields[1].1.clone())).collect();
     let instants: Vec<&str> = vec!["0.000000e0", "5.000000e-7", "1.000000e-6", "1.500000e-6", "2.000000e-6"];
     assert_eq!(toggles.len(), instants.len(), "a toggle at time zero and one every half period: {toggles:?}");
     for ((time, _), printed) in toggles.iter().zip(&instants) {
@@ -219,7 +219,7 @@ fn a_function_has_the_class_its_body_gives() {
     assert_eq!(ran.stream("say").len(), 1, "a function that calls emit writes where emit does");
     let handshakes = ran.stream("h");
     assert_eq!(handshakes.len(), 1, "a function that returns an Event works where events go: `req` rose with `ack` low at 0.2 us and with `ack` high at 1 us only: {:?}", ran.records);
-    Printed::holds("1.000000e-6", handshakes[0].time, "the handshake");
+    Printed::holds("1.000000e-6", handshakes[0].time.expect("a time"), "the handshake");
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     assert_eq!(zones.len(), 3, "one record per change of zone: {:?}", monitor.records);
     for (record, (instant, near, from, to)) in zones.iter().zip([("5.000000e-7", 0.5, "Ok", "Under"), ("1.500000e-6", 1.5, "Under", "Ok"), ("2.500000e-6", 2.5, "Ok", "Over")]) {
         assert_eq!(record.instance, "MonitorTop.mon");
-        Printed::holds(instant, record.time, "the clock edge");
+        Printed::holds(instant, record.time.expect("a time"), "the clock edge");
         assert!(matches!(Fields::of(record, "v"), ApiRecordField::Real(v) if (v - near).abs() < 0.01), "v is near {near}: {:?}", Fields::of(record, "v"));
         assert_eq!((Fields::of(record, "from"), Fields::of(record, "to")), (&ApiRecordField::Variant(from.to_string()), &ApiRecordField::Variant(to.to_string())), "the variants by name");
     }
@@ -254,8 +254,8 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     assert_eq!(absent.len(), 3, "one record at each rising edge: {:?}", adder.records);
     for (record, instant) in absent.iter().zip(["5.000000e-7", "1.500000e-6", "2.500000e-6"]) {
         assert_eq!(record.instance, "AdderTop.add");
-        Printed::holds(instant, record.time, "the clock edge");
-        assert_eq!((Fields::of(record, "t"), Fields::of(record, "a")), (&ApiRecordField::Real(record.time), &ApiRecordField::Integer(3)), "t and a");
+        Printed::holds(instant, record.time.expect("a time"), "the clock edge");
+        assert_eq!((Fields::of(record, "t"), Fields::of(record, "a")), (&ApiRecordField::Real(record.time.expect("a time")), &ApiRecordField::Integer(3)), "t and a");
     }
     assert!((0..adder.table.rows.len()).all(|row| adder.cell(row, "AdderTop.sum") == &TableCell::Integer(0)), "the sum stays at 0: no commit is made");
     let peek = chapter.marked("monitor.msl", "values#22").run(Transient::of("PeekTop", 3e-6)).unwrap_or_else(|failure| panic!("{failure}"));
@@ -263,7 +263,7 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     assert_eq!(compare.len(), 3, "one record at each rising edge: {:?}", peek.records);
     for (record, instant) in compare.iter().zip(["5.000000e-7", "1.500000e-6", "2.500000e-6"]) {
         assert_eq!(record.instance, "PeekTop.peek");
-        Printed::holds(instant, record.time, "the clock edge");
+        Printed::holds(instant, record.time.expect("a time"), "the clock edge");
         // values~c30bad4d: `a == b` of `1010` and the undriven `xxxx` is `x`, `same(a, b)` is false, and `sure` is false
         assert_eq!((Fields::of(record, "eq"), Fields::of(record, "same"), Fields::of(record, "sure")), (&ApiRecordField::Variant("x".to_string()), &ApiRecordField::Bool(false), &ApiRecordField::Bool(false)), "eq, same, sure");
     }

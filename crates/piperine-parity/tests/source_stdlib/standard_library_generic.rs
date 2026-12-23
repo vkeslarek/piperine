@@ -60,7 +60,7 @@ impl StdModels {
         Self::of_stream(records, "checks")
             .into_iter()
             .filter(|record| matches!(record.fields.iter().find(|(field, _)| field == "name"), Some((_, ApiRecordField::Text(text))) if text == name))
-            .map(|record| (record.time, RecordFields::boolean(record, "pass")))
+            .map(|record| (record.time.expect("a time"), RecordFields::boolean(record, "pass")))
             .collect()
     }
 }
@@ -122,14 +122,14 @@ fn since_reads_the_time_from_the_last_change() {
     let at_change = StdModels::of_stream(&records, "at_change");
     assert_eq!(at_change.len(), changes.len(), "one reading per change: {records:?}");
     for (k, record) in at_change.iter().enumerate() {
-        assert!(Section22::same_reading(record.time, changes[k]), "the change {k} at {}", record.time);
+        assert!(Section22::same_reading(record.time.expect("a time"), changes[k]), "the change {k} at {}", record.time.expect("a time"));
         let (value, wanted) = (StdModels::real(record, "value"), Section22::since_before(&changes, k));
         assert!(Section22::same_reading(value, wanted), "since in the reaction of change {k}: {value} against {wanted}");
     }
     let read = StdModels::of_stream(&records, "age");
     assert_eq!(read.len(), probes.len(), "one reading per probe: {records:?}");
     for (record, probe) in read.iter().zip(probes) {
-        assert!(Section22::same_reading(record.time, probe), "read at {probe}: {}", record.time);
+        assert!(Section22::same_reading(record.time.expect("a time"), probe), "read at {probe}: {}", record.time.expect("a time"));
         let (value, wanted) = (StdModels::real(record, "value"), Section22::since(&changes, probe));
         assert!(Section22::same_reading(value, wanted), "since at {probe}: {value} against {wanted}");
     }
@@ -145,7 +145,7 @@ fn min_pulse_fails_exactly_for_a_narrow_pulse() {
     let wanted = Section22::min_pulse_passes(&changes, 1.5e-9);
     assert_eq!(checks.len(), changes.len(), "one check per change: {records:?}");
     for ((record, change), pass) in checks.iter().zip(changes).zip(&wanted) {
-        assert!(Section22::same_reading(record.time, change), "checked at {change}: {}", record.time);
+        assert!(Section22::same_reading(record.time.expect("a time"), change), "checked at {change}: {}", record.time.expect("a time"));
         assert_eq!(RecordFields::boolean(record, "pass"), *pass, "the check at {change}");
     }
     assert!(wanted.iter().any(|pass| !pass) && wanted.iter().any(|pass| *pass), "the table holds narrow and wide levels");
@@ -261,7 +261,7 @@ fn inertial_delays_and_swallows_short_pulses() {
         let seen = StdModels::of_stream(&records, stream);
         assert!(seen.len() >= 99, "{bench}: one reading per ns: {}", seen.len());
         for record in seen {
-            assert_eq!(InertialLabels::recorded(record), Section22::held_at(&held, record.time), "{bench}: y at {}", record.time);
+            assert_eq!(InertialLabels::recorded(record), Section22::held_at(&held, record.time.expect("a time")), "{bench}: y at {}", record.time.expect("a time"));
         }
     }
 }
@@ -303,7 +303,7 @@ fn the_water_model_boils_and_vaporizes() {
     let phases: Vec<(f64, String)> = StdModels::of_stream(&records, "phase")
         .iter()
         .map(|record| match record.fields.iter().find(|(field, _)| field == "value") {
-            Some((_, ApiRecordField::Variant(name))) => (record.time, name.clone()),
+            Some((_, ApiRecordField::Variant(name))) => (record.time.expect("a time"), name.clone()),
             other => panic!("a phase record holds a variant: {other:?}"),
         })
         .collect();
@@ -355,7 +355,7 @@ fn idt_and_idtmod_integrate_against_section_22() {
     let read = StdModels::of_stream(&records, "integral");
     assert!(read.len() >= 11, "one reading per us: {}", read.len());
     for record in read {
-        let at = record.time;
+        let at = record.time.expect("a time");
         let value = |name: &str| StdModels::real(record, name);
         assert!((value("plain") - Integrals::plain(at)).abs() < 1e-3, "idt at {at}: {}", value("plain"));
         assert!((value("hot") - Integrals::plain(at)).abs() < 1e-3, "idt::<Thermal> at {at}: {}", value("hot"));
@@ -406,7 +406,7 @@ fn the_laplace_family_gives_the_closed_form_step_response() {
     let read = StdModels::of_stream(&records, "laplace");
     assert!(read.len() >= 14, "one reading per half us: {}", read.len());
     for record in read {
-        let at = record.time;
+        let at = record.time.expect("a time");
         for name in ["nd", "np", "zd", "zp"] {
             let seen = StdModels::real(record, name);
             assert!((seen - Laplace::first_order(at)).abs() < Laplace::FIRST_ORDER_TOLERANCE, "laplace_{name} at {at}: {seen} against {}", Laplace::first_order(at));
@@ -533,8 +533,8 @@ fn inertial_over_an_option_reads_its_result_in_a_reaction() {
     let seen = StdModels::of_stream(&records, "y");
     assert!(seen.len() >= 99, "one reading per ns: {}", seen.len());
     for record in seen {
-        let expected = Section22::held_at(&held, record.time);
-        assert_eq!(RecordFields::boolean(record, "some"), expected.is_some(), "y.is_some() at {}", record.time);
-        assert_eq!(StdModels::integer(record, "n"), i128::from(expected.unwrap_or(0)), "y.unwrap_or(0) at {}", record.time);
+        let expected = Section22::held_at(&held, record.time.expect("a time"));
+        assert_eq!(RecordFields::boolean(record, "some"), expected.is_some(), "y.is_some() at {}", record.time.expect("a time"));
+        assert_eq!(StdModels::integer(record, "n"), i128::from(expected.unwrap_or(0)), "y.unwrap_or(0) at {}", record.time.expect("a time"));
     }
 }

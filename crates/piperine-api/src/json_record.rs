@@ -9,13 +9,19 @@ use crate::table::TableCell;
 pub struct JsonRecord;
 
 impl JsonRecord {
-    /// `{"time":..,"microstep":..,"instance":"..","stream":"..","fields":{..}}` and a line break. A real is a
+    /// `{"time":..,"microstep":..,"instance":"..","stream":"..","fields":{..}}` and a line break. A record of a point of a `dc`
+    /// sweep has no time: its line starts with `"point":{"<swept param>":<value>}` in its place. A real is a
     /// JSON number in Rust's shortest form that reads back as the same `f64` (a real JSON cannot
     /// hold, NaN or an infinity, is the string `"NaN"`, `"inf"` or `"-inf"`), a `bool` a JSON
     /// boolean, an integer a JSON number, a text a JSON string and an absent `Option` value `null`.
     pub fn write(record: &Record, out: &mut dyn Write) -> io::Result<()> {
-        let (time, microstep) = (JsonRecord::real(record.time), record.microstep);
-        write!(out, "{{\"time\":{time},\"microstep\":{microstep},\"instance\":{},\"stream\":{},\"fields\":{{", JsonRecord::string(&record.instance), JsonRecord::string(&record.stream))?;
+        if let Some(point) = &record.point {
+            write!(out, "{{\"point\":{{{}:{}}}", JsonRecord::string(&point.name), JsonRecord::real(point.value))?;
+        } else {
+            write!(out, "{{\"time\":{}", record.time.map_or_else(|| "null".to_string(), JsonRecord::real))?;
+        }
+        let microstep = record.microstep;
+        write!(out, ",\"microstep\":{microstep},\"instance\":{},\"stream\":{},\"fields\":{{", JsonRecord::string(&record.instance), JsonRecord::string(&record.stream))?;
         for (i, (name, field)) in record.fields.iter().enumerate() {
             if i > 0 {
                 write!(out, ",")?;
@@ -116,7 +122,8 @@ mod tests {
         // CLI-12 AC 5: a real is a JSON number, a bool a boolean, an integer a number, a text a
         // string and an unknown `null`; AC 3: the keys are time, microstep, instance, stream and fields
         let record = Record {
-            time: 1e-6,
+            time: Some(1e-6),
+            point: None,
             microstep: 2,
             instance: "Step.mon".into(),
             stream: "trip".into(),
@@ -136,20 +143,20 @@ mod tests {
             "{\"time\":1e-6,\"microstep\":2,\"instance\":\"Step.mon\",\"stream\":\"trip\",\"fields\":{\"v\":0.5,\"ok\":true,\"n\":-7,\"big\":18446744073709551615,\"kind\":\"require\",\"absent\":null}}\n"
         );
         // a record with no field has an empty object
-        let bare = Record { time: 0.0, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
+        let bare = Record { time: Some(0.0), point: None, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
         assert_eq!(RecordedLine::line(&bare), "{\"time\":0.0,\"microstep\":0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{}}\n");
         // string escaping: a quote, a backslash, a line break and a control character
-        let text = Record { time: 0.0, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![("m".into(), ApiRecordField::Text("a\"b\\c\nd\u{1}".into()))], iteration: None, analysis: None };
+        let text = Record { time: Some(0.0), point: None, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![("m".into(), ApiRecordField::Text("a\"b\\c\nd\u{1}".into()))], iteration: None, analysis: None };
         assert_eq!(RecordedLine::line(&text), "{\"time\":0.0,\"microstep\":0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{\"m\":\"a\\\"b\\\\c\\nd\\u0001\"}}\n");
         // a real reads back as the same f64: the shortest form is exact
         for v in [0.1, 6.931075e-7, 1.0 / 3.0, 1e300, -2.5e-300, f64::MIN_POSITIVE] {
-            let record = Record { time: v, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
+            let record = Record { time: Some(v), point: None, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
             let text = RecordedLine::line(&record);
             let number = text.strip_prefix("{\"time\":").and_then(|t| t.split(',').next()).expect("a time");
             assert_eq!(number.parse::<f64>().expect("a number"), v, "{text}");
         }
         // a value JSON has no number for is a string, never a bare `NaN`
-        let nan = Record { time: 0.0, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![("x".into(), ApiRecordField::Real(f64::NAN)), ("y".into(), ApiRecordField::Real(f64::NEG_INFINITY))], iteration: None, analysis: None };
+        let nan = Record { time: Some(0.0), point: None, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![("x".into(), ApiRecordField::Real(f64::NAN)), ("y".into(), ApiRecordField::Real(f64::NEG_INFINITY))], iteration: None, analysis: None };
         assert!(RecordedLine::line(&nan).contains("\"x\":\"NaN\",\"y\":\"-inf\""), "{}", RecordedLine::line(&nan));
     }
 }

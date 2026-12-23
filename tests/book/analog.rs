@@ -134,7 +134,7 @@ fn the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_h
     for clip in &clips {
         assert!((Fields::real(clip, "vin") - 0.72).abs() < 0.005, "the input at 0.6 V of output is about 0.72 V: {:?}", clip.fields);
     }
-    assert!((clips[1].time - clips[0].time - 1e-3).abs() < 1e-6, "once per period of 1 kHz");
+    assert!((clips[1].time.expect("a time") - clips[0].time.expect("a time") - 1e-3).abs() < 1e-6, "once per period of 1 kHz");
     let diode_current: f64 = (0.72 - 0.6) / 1e3;
     assert!((diode_current - 0.12e-3).abs() < 1e-9, "0.12 V over 1 k is 0.12 mA");
 }

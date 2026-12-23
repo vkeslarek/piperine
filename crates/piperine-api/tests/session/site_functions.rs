@@ -37,7 +37,7 @@ impl RampDesign {
             .iter()
             .filter(|record| record.stream == stream)
             .map(|record| match record.fields.iter().find(|(name, _)| name == field) {
-                Some((_, ApiRecordField::Real(value))) => (record.time, *value),
+                Some((_, ApiRecordField::Real(value))) => (record.time.expect("a time"), *value),
                 other => panic!("{source}: a real `{field}`, found {other:?}"),
             })
             .collect()

@@ -209,7 +209,7 @@ fn the_watchdog_ends_the_run_at_the_fourth_edge_with_the_button_held() {
     let ran = Model::written("watchdog.msl", &source).run(Commands::transient(10e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let stuck = ran.stream("stuck");
     assert_eq!(stuck.len(), 1);
-    Printed::holds("3.500000e-6", stuck[0].time, "the fourth rising edge of a 1 MHz clock");
+    Printed::holds("3.500000e-6", stuck[0].time.expect("a time"), "the fourth rising edge of a 1 MHz clock");
     assert_eq!(Fields::of(stuck[0], "edges"), &ApiRecordField::Integer(3), "the count");
     let fatal = ran.stream("sim");
     assert_eq!(fatal.len(), 1, "one `sim` record");

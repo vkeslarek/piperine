@@ -88,7 +88,7 @@ fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response(
     let trips = step.stream("trip");
     assert_eq!(trips.len(), 1, "the monitor's emit writes one record: {:?}", step.records);
     assert_eq!(trips[0].instance, "Step.mon");
-    Printed::holds("6.931071e-7", trips[0].time, "the crossing's instant");
+    Printed::holds("6.931071e-7", trips[0].time.expect("a time"), "the crossing's instant");
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn the_records_of_one_instant_come_in_the_order_the_solver_delivers_them() {
     let step = RcProject::ran(&chapter, "step", RequestOverrides::default());
     let streams: Vec<&str> = step.records.iter().map(|record| record.stream.as_str()).collect();
     assert_eq!(streams, ["checks", "trip"], "the `require`, written second, is delivered first: {:?}", step.records);
-    assert_eq!(step.records[0].time, step.records[1].time, "at the same instant");
+    assert_eq!(step.records[0].time.expect("a time"), step.records[1].time.expect("a time"), "at the same instant");
 }
 
 #[test]
@@ -216,15 +216,16 @@ fn each_mistake_of_the_run_table_is_p0010() {
 
 #[test]
 fn a_dc_run_of_a_design_that_writes_records_is_p0010() {
-    // cli~1ce8caef "A design that writes records gives them point by point, in the order of the sweep, each stamped at
-    // time 0" (the name is what the proofs cite: the run was refused until CORE-05 AC 3)
+    // cli~fbedeea3: the records of a sweep come point by point, each stamped with its point and with no time (the name is what the
+    // proofs cite: the run was refused until CORE-05 AC 3)
     let chapter = Chapter::read();
     let sweep = RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("v1.dc".to_string()), from: Some(0.0), to: Some(1.0), step: Some(0.5), ..RequestOverrides::default() };
     let ran = RcProject::ran(&chapter, "op", sweep);
     assert_eq!(ran.table.rows.len(), 3, "one row per point");
     // the sweep crosses the monitor's threshold once: its `require` and its `trip`
     assert_eq!(ran.records.len(), 2, "cli~1ce8caef: the records of the one crossing: {:?}", ran.records);
-    assert!(ran.records.iter().all(|record| record.time == 0.0), "cli~1ce8caef: {:?}", ran.records);
+    let unstamped = |record: &&piperine::Record| record.time.is_some() || record.point.as_ref().is_none_or(|point| &*point.name != "Step.v1.dc");
+    assert!(!ran.records.iter().any(|record| unstamped(&record)), "cli~fbedeea3: {:?}", ran.records);
 }
 
 #[test]
