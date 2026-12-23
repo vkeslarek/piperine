@@ -545,7 +545,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a function parameter or a binding: the constant of the unrolled iteration or call, the carrier a handle was
     /// bound to, a local, a `let` of the body written in generation or not, or a block-local `let` read as its source.
-    fn lower_binding_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_binding_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
@@ -842,6 +842,10 @@ impl ValueLowering<'_, '_, '_> {
         let mut after_exits: Vec<(usize, Vec<super::state::RuntimeExit>)> = Vec::new();
         let root = scope.values.named.enter();
         for (i, stmt) in stmts.iter().enumerate() {
+            // a statement a parent's read of an `analog` `let` does not need (`analog_slice.rs`)
+            if scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(*stmt)) {
+                continue;
+            }
             let start = out.len();
             let exits_before = Self::recorded_exits(scope);
             let node = self.state.design.statement_node(*stmt).clone();

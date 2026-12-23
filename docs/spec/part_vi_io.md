@@ -244,7 +244,8 @@ A **path** is the hierarchical name of an item of the elaborated design:
    shadows nothing at both paths; `analog` is a keyword, so the component names no item, and a
    path under it that names no such `let`, a body `let` among them, is `E0801` *(PARA REVISÃO:
    the coordinator's ruling of 2026-12-22, SM-24)*. One block that binds a name twice lists it
-   once, with the value of its last binding. The `///` text of a quantity of a nature, a reaction, a definition and a generation
+   once, with the value of its last binding. A parent module reads the same `analog` `let` at
+   `inst.analog.name`, the one path it shares with the host (§8.2.8; PARA REVISÃO, SM-29). The `///` text of a quantity of a nature, a reaction, a definition and a generation
    is metadata, read in comment order; the docs of a statement are kept in the tree and have no
    other effect (A.4).
 

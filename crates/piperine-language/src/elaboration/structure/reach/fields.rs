@@ -27,6 +27,7 @@ use crate::elaboration::digital::element_commits::PlaceTarget;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::placement_params::{PlacementParams, PlacementSite};
 use super::demands::ReachedKind;
+use super::analog_reads::AnalogLetSite;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::types::CheckedType;
 
@@ -94,6 +95,7 @@ impl StructureLowering<'_, '_, '_> {
                     None
                 }
             },
+            DeclarationKind::Binding(_) if let Some(block) = self.state.design.analog_let_block(item) => self.lower_analog_let(scope, frame, AnalogLetSite { expression: expr, block, binding: item }, ty, origin),
             _ => {
                 let value = self.body_let_value(item)?;
                 let entry = self.enter_frame(scope, frame);
@@ -147,7 +149,9 @@ impl StructureLowering<'_, '_, '_> {
             self.refuse(scope.values.file, node.span, ValueForm::FieldAccessThatIsNotItemOf);
             return None;
         };
-        let frame = self.child_frame(scope, *receiver)?;
+        // `inst.analog.name` names its instance before the `analog` component
+        let receiver = self.state.design.analog_let_read(expr).map_or(*receiver, |read| read.instance);
+        let frame = self.child_frame(scope, receiver)?;
         let item = match res {
             PomResolution::Declaration(item) => *item,
             // a child placed through a callable param (`let c0 = cell(a)`, `cell: C`): the module is the folded template's (§8.4.8)
@@ -634,7 +638,7 @@ impl StructureLowering<'_, '_, '_> {
             match &self.state.design.declaration_data(*item).kind {
                 DeclarationKind::Param(_) => found.push((module, *item)),
                 DeclarationKind::Binding(_) => {
-                    if let Some(params) = self.body_let_value(*item).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
+                    if let Some(params) = self.body_let_value(*item).or_else(|| self.state.design.analog_let_initializer(*item)).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
                         found.extend(params.into_iter().map(|p| (module, p)));
                     }
                 }
@@ -647,10 +651,12 @@ impl StructureLowering<'_, '_, '_> {
     /// The module that `decl` is in, or is.
     fn module_around(&self, mut decl: DeclarationId) -> Option<DeclarationId> {
         loop {
-            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Module(_)) {
-                return Some(decl);
+            match &self.state.design.declaration_data(decl).kind {
+                DeclarationKind::Module(_) => return Some(decl),
+                // an `analog` `let` is in its behavior block, which names its module
+                DeclarationKind::Behavior(behavior) => return behavior.module,
+                _ => decl = self.state.design.declaration_data(decl).parent?,
             }
-            decl = self.state.design.declaration_data(decl).parent?;
         }
     }
 }

@@ -9,6 +9,7 @@ use piperine_ir::{Branch, Condition, ExpressionId as LoweredExpr, NatureId, Anal
 use super::selectors::{ArmCondition, ContributionRecord};
 use super::unroll::{CallCycles, Expansion};
 use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
 
 /// What one run keeps of the analog code of every body: the IR natures, the ammeter branches, and what unrolling has
 /// learnt of loops and call cycles.
@@ -92,6 +93,12 @@ pub(in crate::elaboration) struct AnalogScope {
     /// The body `let`s the `analog` blocks bound once, each with the local of the block that holds it (`bound_lets.rs`): the
     /// operating-point variable of such a `let` reads that local, as an `analog` `let`'s does (`observables.rs`).
     pub(in crate::elaboration) bound_body_lets: BTreeMap<DeclarationId, u32>,
+    /// The statements left out of the `analog` block being lowered for a parent's read of its `let`s (`analog_slice.rs`).
+    pub(in crate::elaboration) slice: Option<std::rc::Rc<AnalogSlice>>,
+    /// The statements that compute the children's `analog` `let`s the block reads, which run ahead of its own (`analog_reads.rs`).
+    pub(in crate::elaboration) prelude: Vec<LoweredStmt>,
+    /// What each child's `analog` `let` the block read is held as, by the child's frame and the binding.
+    pub(in crate::elaboration) reached_lets: BTreeMap<(usize, DeclarationId), LoweredExpr>,
     /// The initializers of the `let`s written directly in the `analog` block being lowered: the ones listed as observables.
     pub(in crate::elaboration) top_level_initializers: BTreeSet<BodyExpressionId>,
     /// The `let`s bound to the result of a `limit`, each the lowered expression it holds: a read of one in code that

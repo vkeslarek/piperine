@@ -58,6 +58,11 @@ impl AnalogLowering<'_, '_, '_> {
         }
         scope.analog.bound_body_lets = scope.values.named.bound_lets().clone();
         scope.values.named = NamedValues::default();
+        // the children's `let`s the blocks read are computed ahead of them (`analog_reads.rs`)
+        let prelude = std::mem::take(&mut scope.analog.prelude);
+        if !prelude.is_empty() {
+            stmts.get_or_insert_with(Vec::new).splice(0..0, prelude);
+        }
         // The `bound_step` calls met under a condition or in a nested block go last, at the top.
         let steps = std::mem::take(&mut scope.analog.hoisted_steps);
         if !steps.is_empty() {

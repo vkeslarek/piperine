@@ -57,7 +57,8 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
   the module's generic parameter names, the same names in the same order, and the path's generic
   arguments **MUST** be exactly those names. A block for one specialization is not expressible.
 - **§10 rule 7** Each block is its own scope for locals. A local of one block is not visible in
-  another. What blocks share is a named expression of the body (§8.2).
+  another. What blocks share is a named expression of the body (§8.2). A parent reads a top-level
+  `let` of a child's `analog` block at `inst.analog.name` (§8.2.8; PARA REVISÃO, SM-29).
 - **§10 rule 8** `contribution` is a statement of an `analog` block and of every nested block inside
   it. `commit` is a statement of a reaction body and of every nested block inside it. Neither
   appears anywhere else, nor inside a closure or a `fn`. `<-`, `+>`, `on` and
@@ -130,7 +131,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   between kinds (§11 rule 3). How smooth the model is there is the author's business.
 - **§11 rule 6** Every named `let` of an `analog` block is an **operating-point variable**: the host
   reads it by path after an analysis, at `<instance>.analog.<name>` and, when it shadows no item of its module, at
-  `<instance>.<name>` too (§21 rule 5; PARA REVISÃO, SM-24).
+  `<instance>.<name>` too (§21 rule 5; PARA REVISÃO, SM-24). A parent reads the same variable at
+  `inst.analog.name` (§8.2.8; PARA REVISÃO, SM-29), and at no other path.
 - **§11 rule 7** An `analog` block has no reactions. Events on analog quantities are written in
   `digital` (§13).
 - **§11 rule 8** The left side of `+>` **MUST** be a call of `potential` or `flow`, or of a probe function over them (§6 rule 4), with one or two

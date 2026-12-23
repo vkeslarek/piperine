@@ -7,6 +7,8 @@
 //! * `demands.rs`: what a read through a child of a child asks of each body on its path.
 //! * `seed.rs`: the demands the text names, found before the first run.
 
+pub(in crate::elaboration) mod analog_reads;
+pub(in crate::elaboration) mod analog_slice;
 pub(in crate::elaboration) mod demands;
 pub(in crate::elaboration) mod fields;
 pub(in crate::elaboration) mod placement_params;

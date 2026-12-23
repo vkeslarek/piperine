@@ -145,14 +145,8 @@ impl StructureLowering<'_, '_, '_> {
                 demands.push(demand);
             }
         }
-        let Some(holder) = self.holder_of_last(base, &names) else { return };
-        let Some(item) = self.item_named(holder, &names[names.len() - 1].text) else { return };
-        let data = self.state.design.declaration_data(item);
-        if self.is_placement_binding(item) || self.body_let_value(item).is_none() {
-            return;
-        }
-        let Some(let_decl) = data.parent else { return };
-        let hops = &names[..names.len() - 1];
+        let Some((holder, let_decl, depth_of_hops)) = self.read_let(base, &names) else { return };
+        let hops = &names[..depth_of_hops];
         for inner in reads.chains.get(&let_decl).into_iter().flatten() {
             let mut below: Vec<ReadName> = hops.to_vec();
             below.push(ReadName { placement: Some(inner.root), text: self.declaration_name(inner.root) });
@@ -171,6 +165,27 @@ impl StructureLowering<'_, '_, '_> {
                 self.add_chain(base, below, reads, demands, seen, depth + 1);
             }
         }
+    }
+
+    /// The `let` the chain `names` ends on: the module that holds it, the declaration whose reads compute it (a body `let`'s
+    /// own, the block of an `analog` `let`) and how many names lead to the module. `None` when the chain ends on no `let`.
+    fn read_let(&self, base: DeclarationId, names: &[ReadName]) -> Option<(DeclarationId, DeclarationId, usize)> {
+        if let [hops @ .., component, last] = names
+            && component.placement.is_none()
+            && component.text == crate::pom::Design::ANALOG_COMPONENT
+        {
+            let holder = self.holder_of_last(base, &names[..names.len() - 1])?;
+            if self.item_named(holder, &component.text).is_none() {
+                let binding = self.state.design.analog_let_named(holder, &last.text)?;
+                return Some((holder, self.state.design.analog_let_block(binding)?, hops.len()));
+            }
+        }
+        let holder = self.holder_of_last(base, names)?;
+        let item = self.item_named(holder, &names.last()?.text)?;
+        if self.is_placement_binding(item) || self.body_let_value(item).is_none() {
+            return None;
+        }
+        Some((holder, self.state.design.declaration_data(item).parent?, names.len() - 1))
     }
 
     /// The name `decl` is declared with.

@@ -405,7 +405,17 @@ expression" survive only as a reading of that order: a **discrete expression** i
   child's branch. Without `pub`, an item is invisible to other models. The host observes everything
   (§21). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
   `bank.cells[1].c0.q`): each name of the path **MUST** be `pub` in its module, and the item at its
-  end reads as it does one level down, a `pub let` in the reader's context.
+  end reads as it does one level down, a `pub let` in the reader's context. The one item read
+  without `pub` is a named `let` at the top level of an `analog` block of the child, at
+  `inst.analog.name` (§11 rule 6; PARA REVISÃO, SM-29): the path is the one the host reads (§21
+  rule 5), a placement under a generation `if` or in an array reads as any item does, and the
+  value is the one the child's block computes, in every analysis and at the iterate of the solve,
+  with its derivatives. A parent's own `analog` block reads it too. The reader computes it from
+  the part of the child's block the `let` depends on, so the read is refused by name, `P0001`
+  (`GAPS.md` L112), where that part reads a branch flow or `inflow()`, places a module, a noise
+  source or an `ac_stim`, holds no value, binds a local where the reading code stands alone (a
+  `ddt` state, a `ddx` value, an operating-point variable), or the child was placed through a
+  callable param. A name that is no top-level `let` of an `analog` block is `E0343`.
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.
