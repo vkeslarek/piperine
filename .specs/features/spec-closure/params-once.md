@@ -98,6 +98,13 @@ fault. So:
 - a fault that is reached is raised by the same function (`terms`, `noise`), at the same evaluation, with the same
   message, which already names the place in the source.
 
+A step runs whatever the params are, out of the conditions its code stands under. So a step counts as one that can fault
+when the code *moved* can: a read a test kept from faulting (an index under its bounds test, a division under its zero
+test, an `unwrap` under `is_some`, the payload of a variant under the test of the variant) is an attempt like any
+other. The payload is the one read that raises nothing where it stands, for a pattern makes the read and its test
+together; `Ir::moved_statement_can_fault` follows the tests inside the code moved and takes a slot for a payload none of
+them holds for. `temperature().unwrap_or(300.0)` holds its test and takes none.
+
 The messages are not stored in the pin: a pin has a fixed size, and the second computation runs only in a run that
 holds a fault.
 

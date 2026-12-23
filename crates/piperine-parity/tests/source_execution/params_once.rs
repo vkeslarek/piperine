@@ -160,6 +160,41 @@ fn a_local_written_between_its_reads_gives_each_read_the_value_it_had_there() {
 }
 
 #[test]
+fn a_value_a_test_keeps_from_faulting_faults_no_run_that_does_not_reach_it() {
+    // each block guards a read that faults without its test: the payload of an absent `Option`, of another variant and of the
+    // temperature a run does not set, an element past the end, a quotient by zero, an `unwrap` of nothing. The function takes the
+    // other arm, whose conductance is the one by hand; the second row holds the values the tests let through
+    let items = "enum Mode { Idle, Fixed(f64), Scaled(f64, f64) }";
+    let params = "absent: Option<f64> = None; given: Option<f64> = Some(4.0); l: f64 = 2.0; idle: Mode = Mode::Idle; fixed: Mode = Mode::Fixed(3.0); past: u32 = 5; zero: i32 = 0; three: i32 = 3;";
+    let guarded = DeviceRow {
+        items,
+        params,
+        devices: &[
+            ("match absent { Some(x) => { i(a, gnd) +> v(a) / (x * l); } None => { i(a, gnd) +> v(a) * 1.0e-3; } }", 1.0),
+            ("match idle { Mode::Idle => { i(a, gnd) +> v(a) * 2.0e-3; } Mode::Fixed(g) => { i(a, gnd) +> v(a) * (g * l); } Mode::Scaled(g, k) => { i(a, gnd) +> v(a) * (g * k * l); } }", 2.0),
+            ("if let Some(t) = temperature() { i(a, gnd) +> v(a) * (t / 300.0 * 1.0e-3); } else { i(a, gnd) +> v(a) * 3.0e-3; }", 3.0),
+            ("let w = [l, l * l]; if past < 2 { i(a, gnd) +> v(a) * (w[past as usize] * l); } else { i(a, gnd) +> v(a) * 4.0e-3; }", 4.0),
+            ("if zero != 0 { i(a, gnd) +> v(a) * ((12 / zero) as f64 * l); } else { i(a, gnd) +> v(a) * 5.0e-3; }", 5.0),
+            ("if absent.is_some() { i(a, gnd) +> v(a) * (absent.unwrap() * l); } else { i(a, gnd) +> v(a) * 6.0e-3; }", 6.0),
+        ],
+    };
+    guarded.assert(&mut guarded.running());
+    let reached = DeviceRow {
+        items,
+        params,
+        devices: &[
+            ("match given { Some(x) => { i(a, gnd) +> v(a) / (x * l * 125.0); } None => { i(a, gnd) +> v(a); } }", 1.0),
+            ("match fixed { Mode::Idle => { i(a, gnd) +> v(a); } Mode::Fixed(g) => { i(a, gnd) +> v(a) * (g * l * 1.0e-3); } Mode::Scaled(g, k) => { i(a, gnd) +> v(a) * (g * k * l); } }", 6.0),
+            ("if let Some(t) = temperature() { i(a, gnd) +> v(a) * (t / 300.0 * 1.0e-3); } else { i(a, gnd) +> v(a); }", 1.5),
+            ("if three != 0 { i(a, gnd) +> v(a) * ((12 / three) as f64 * 1.0e-3); } else { i(a, gnd) +> v(a); }", 4.0),
+        ],
+    };
+    let mut running = reached.running();
+    running.circuit.set_temperature(450.0);
+    reached.assert(&mut running);
+}
+
+#[test]
 fn a_sensitivity_sees_what_the_cone_computes_from_the_param() {
     // the device conducts `g = 1 / r`, which a drive computes from the param: `v(o) = r / (r + 1000)`, so by `r` it is
     // `1000 / (r + 1000)^2 = 2.5e-4` at 1000. The block reads `g` alone, so an adjoint that moved only the param's own

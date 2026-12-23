@@ -20,6 +20,9 @@ struct Line { time: f64, gain: f64 }
 fn setup(r: f64) -> Line { Line { time: r.sqrt(), gain: 1.0 / r } }
 fn both(line: Line, x: f64) -> f64 { line.time * x + line.gain }
 fn warmed(r: f64) -> f64 { r * temperature().unwrap_or(300.0) }
+fn root(r: f64) -> f64? { if r > 0.0 { Some(r.sqrt()) } else { None } }
+enum Mode { Idle, Fixed(f64), Scaled(f64, f64) }
+fn mode(r: f64) -> Mode { if r > 9.0 { Mode::Scaled(r, 2.0) } else if r > 0.0 { Mode::Fixed(r) } else { Mode::Idle } }
 fn aged(r: f64) -> f64 { r * now() }
 ";
 
@@ -191,6 +194,37 @@ fn a_statement_that_faults_keeps_its_place_and_marks_what_reads_it() {
     assert_eq!(values.omitted(block[1]), Some(None), "a product raises nothing of its own");
     assert_eq!(values.omitted(block[2]), None);
     assert_eq!(values.size(), 9);
+}
+
+#[test]
+fn a_payload_read_out_of_its_test_holds_a_slot_and_one_read_under_it_does_not() {
+    // the arm is taken by the functions, so the computation reads the payload whichever variant the value is
+    for block in [
+        "match root(r) { Some(x) => { i(p) +> v(p) / (x * l); } None => { i(p) +> v(p); } }",
+        "match mode(r) { Mode::Idle => { i(p) +> v(p); } Mode::Fixed(g) => { i(p) +> v(p) * (g * l); } Mode::Scaled(g, k) => { i(p) +> v(p) * (g * k * l); } }",
+        "if let Some(t) = temperature() { i(p) +> v(p) * (t / 300.0 * r); }",
+        "let o = root(r); if o.is_some() { i(p) +> v(p) * (o.unwrap() * l); }",
+        "let w = [1.0, 2.0]; if r < 2.0 { i(p) +> v(p) * (w[r as usize] * l); }",
+        "let n = r as i32; if n != 0 { i(p) +> v(p) * ((12 / n) as f64 * l); }",
+    ] {
+        let source = PreparedSource::new(block);
+        let plan = source.plan();
+        let values = plan.prepared();
+        // the test itself, a `bool`, may be stored too and cannot fault
+        let numbers: Vec<_> = values.items().iter().filter(|item| *source.ir.expression_type(item.expression) == ValueType::F64).collect();
+        assert!(!numbers.is_empty() && numbers.iter().all(|item| item.slot.is_some()), "{block}: {values:?}");
+    }
+    // the test is in the code that is computed: nothing can fault
+    for constant in [
+        "root(r).unwrap_or(1.0) * l",
+        "match root(r) { None => 1.0, Some(x) => x * l }",
+        "match mode(r) { Mode::Idle => 0.0, Mode::Fixed(g) => g * l, Mode::Scaled(g, k) => g * k }",
+        "match mode(r) { Mode::Scaled(g, k) if g > k => g * k, Mode::Fixed(g) => g * l, _ => 1.0 }",
+    ] {
+        let source = PreparedSource::new(&format!("let g = {constant}; i(p) +> g * v(p);"));
+        let plan = source.plan();
+        assert_eq!((plan.prepared().items().len(), plan.prepared().can_fault()), (1, false), "{constant}: {:?}", plan.prepared());
+    }
 }
 
 /// The names a plan's shape gives its functions and what they read.

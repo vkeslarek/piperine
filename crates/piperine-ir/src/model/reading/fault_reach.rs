@@ -124,7 +124,8 @@ impl<'a, N: FaultNodes> FaultSearch<'a, N> {
             _ => None,
         };
         // the field of a variant is read under the test of its variant (a pattern makes both). A statement searched whole holds the
-        // test: taking the read to fault would keep every `match` over an `Option` in the function a Newton iteration runs
+        // test: taking the read to fault would keep every `match` over an `Option` in the function a Newton iteration runs. Whoever
+        // runs the statement elsewhere asks `moved_statement_can_fault` (`variant_reads`)
         let tested = self.whole && matches!(kind, Expression::VariantField { .. });
         if !tested && kind.can_fault_itself(own, left) {
             return true;

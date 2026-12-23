@@ -230,17 +230,18 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
         placed.into_iter().map(|(_, code)| code).collect()
     }
 
-    /// The step that runs `code` after those laid out so far; the item it computes, if it is one, takes its bytes later
-    /// (`place`).
+    /// The step that runs `code` after those laid out so far. It runs whatever the params are, out of the conditions its code
+    /// stands under, so what a condition kept from faulting may fault here: such a step holds a slot, whose fault only the code
+    /// that reads the value raises. The item it computes, if it is one, takes its bytes later (`place`).
     fn step(&mut self, code: PreparedCode) -> PreparedStep {
         let (free, written, bound, faults) = match code {
             PreparedCode::Statement(statement) => {
                 let reach = self.constancy.statement(statement);
-                (reach.free.clone(), reach.written.clone(), reach.binds, self.ir.statement_can_fault(statement))
+                (reach.free.clone(), reach.written.clone(), reach.binds, self.ir.moved_statement_can_fault(statement))
             }
             PreparedCode::Item(index) => {
                 let expression = self.demand.items[index as usize].expression;
-                (self.constancy.expression(expression).free.clone(), BTreeSet::new(), None, self.ir.expression_can_fault(expression))
+                (self.constancy.expression(expression).free.clone(), BTreeSet::new(), None, self.ir.moved_expression_can_fault(expression))
             }
         };
         let attempted: Vec<u32> = free.intersection(&self.attempted).copied().collect();
