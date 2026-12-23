@@ -3,7 +3,7 @@
 //! and compares every quantity under the cell's contract; no number is written here, a bound is the contract's.
 
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, NoiseContribution, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
+    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, DcAnalysisResult, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, NoiseContribution, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
 };
 
 use crate::bench::Bench;
@@ -156,6 +156,24 @@ impl CellRun {
         self.quantities.iter().map(|text| Quantity::parse(text)).collect()
     }
 
+    /// The value of `quantity` at the equilibrium `solved`, the last one the circuit accepted.
+    fn equilibrium_value(&mut self, solved: &DcAnalysisResult, quantity: &Quantity) -> Result<f64, String> {
+        match quantity {
+            Quantity::Variable { instance, twin, .. } => self.variable(instance, twin),
+            _ => quantity.read(|node| solved.get_node(&self.bench.node(node)), |source| solved.get_branch(self.bench.source(source))),
+        }
+        .ok_or_else(|| format!("{}: the solve holds no `{}`", self.label, quantity.vector()))
+    }
+
+    /// The operating-point variable `name` of the instance `instance` of the top module at the last accepted solution:
+    /// the bytes the solver kept (ABI §6.5), an `f64` as the device wrote it.
+    fn variable(&mut self, instance: &str, name: &str) -> Option<f64> {
+        let path = self.bench.path(&instance.to_ascii_lowercase());
+        let bytes = self.bench.circuit().bound().analog.var(&path, name)?;
+        let array: [u8; 8] = bytes.get(..8)?.try_into().ok()?;
+        Some(f64::from_ne_bytes(array))
+    }
+
     /// The name the oracle's export of the `index`th quantity is written under.
     pub fn export(&self, index: usize) -> String {
         ControlBlock::export_name(&self.label, index)
@@ -182,7 +200,8 @@ impl ControlBlock<'_> {
         let mut lines = Vec::new();
         match self.kind {
             AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.quantities.iter().map(|text| format!("print {}", Quantity::parse(text).map(|quantity| quantity.vector()).unwrap_or_else(|_| text.clone()))))),
-            AnalysisKind::DirectCurrentSweep | AnalysisKind::SmallSignal => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
+            AnalysisKind::DirectCurrentSweep => lines.extend(self.sweep()?),
+            AnalysisKind::SmallSignal => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
             AnalysisKind::Transient => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.strip_prefix("statistics(").and_then(|rest| rest.strip_suffix(')')).or_else(|| text.strip_prefix("spectrum(").and_then(|rest| rest.strip_suffix(')'))).unwrap_or(text).to_string()))),
             AnalysisKind::Noise => lines.extend(self.run_then(card.command_line(), self.noise_exports()?)),
             AnalysisKind::Distortion => lines.extend(self.distortion()?),
@@ -202,6 +221,16 @@ impl ControlBlock<'_> {
     /// The analysis command and then what prints its results, at ten digits.
     fn printed(&self, command: String, prints: impl IntoIterator<Item = String>) -> Vec<String> {
         ["set numdgt=10".to_string(), command].into_iter().chain(prints).collect()
+    }
+
+    /// The DC sweep and its exports. ngspice keeps an instance's operating-point variable at each point of a sweep only when a
+    /// `save` before the run names it; `all` keeps the vectors it keeps by itself.
+    fn sweep(&self) -> Result<Vec<String>, String> {
+        let quantities: Vec<Quantity> = self.quantities.iter().map(|text| Quantity::parse(text)).collect::<Result<_, String>>()?;
+        let saved: Vec<String> = quantities.iter().filter(|quantity| matches!(quantity, Quantity::Variable { .. })).map(Quantity::vector).collect();
+        let save = (!saved.is_empty()).then(|| format!("save all {}", saved.join(" ")));
+        let exports = quantities.iter().enumerate().map(|(index, quantity)| format!("wrdata {} {}", ControlBlock::export_name(self.label, index), quantity.vector())).collect();
+        Ok(save.into_iter().chain(self.run_then(self.deck.card().command_line(), exports)).collect())
     }
 
     /// One `wrdata` per quantity, of the vector `vector` names.
@@ -308,11 +337,7 @@ impl OperatingPointComparison<'_> {
         let solved = self.run.bench.circuit().dc(context).expect("dc").solve().map_err(|error| format!("{}: the operating point does not solve: {error}", self.run.label))?;
         let mut comparisons = 0;
         for quantity in &quantities {
-            let actual = match quantity {
-                Quantity::Variable { instance, twin, .. } => self.variable(instance, twin),
-                _ => quantity.read(|node| solved.get_node(&self.run.bench.node(node)), |source| solved.get_branch(self.run.bench.source(source))),
-            }
-            .ok_or_else(|| format!("{}: the solve holds no `{}`", self.run.label, quantity.vector()))?;
+            let actual = self.run.equilibrium_value(&solved, quantity)?;
             if let Some(golden) = self.run.golden() {
                 let name = quantity.vector();
                 let at = self.run.point(golden, &name, Coordinate::OperatingPoint);
@@ -324,17 +349,6 @@ impl OperatingPointComparison<'_> {
     }
 }
 
-impl OperatingPointComparison<'_> {
-    /// The operating-point variable `name` of the instance `instance` of the top module at the last accepted solution:
-    /// the bytes the solver kept (ABI §6.5), an `f64` as the device wrote it.
-    fn variable(&mut self, instance: &str, name: &str) -> Option<f64> {
-        let path = self.run.bench.path(&instance.to_ascii_lowercase());
-        let bytes = self.run.bench.circuit().bound().analog.var(&path, name)?;
-        let array: [u8; 8] = bytes.get(..8)?.try_into().ok()?;
-        Some(f64::from_ne_bytes(array))
-    }
-}
-
 /// A DC sweep: the source named by the card is set to each value of ngspice's export and solved.
 pub struct SweepComparison<'a> {
     /// The cell.
@@ -342,31 +356,34 @@ pub struct SweepComparison<'a> {
 }
 
 impl SweepComparison<'_> {
-    /// Compares every quantity at every sweep value; the number of comparisons made.
+    /// Compares every quantity at every sweep value, each value solved once; the number of comparisons made.
     pub fn compare(&mut self) -> Result<usize, String> {
         let quantities = self.run.parsed()?;
         let source = self.run.card.argument(0)?.to_ascii_lowercase();
+        let rows = self.rows(quantities.len())?;
         let mut comparisons = 0;
-        for (index, quantity) in quantities.iter().enumerate() {
-            let rows = self.rows(index)?;
-            for (sweep, wanted) in rows {
-                let actual = self.solve_at(&source, sweep, quantity)?;
-                if let Some(golden) = self.run.golden() {
-                    let name = quantity.vector();
-                    self.run.contract.assert(&self.run.point(golden, &name, Coordinate::Sweep(sweep)), wanted, actual);
-                    comparisons += 1;
-                }
+        for (index, sweep) in self.sweep_values(&rows)?.into_iter().enumerate() {
+            let actual = self.solve_at(&source, sweep, &quantities)?;
+            let Some(golden) = self.run.golden() else { continue };
+            for ((quantity, rows), actual) in quantities.iter().zip(&rows).zip(actual) {
+                self.run.contract.assert(&self.run.point(golden, &quantity.vector(), Coordinate::Sweep(sweep)), rows[index].1, actual);
+                comparisons += 1;
             }
         }
         Ok(comparisons)
     }
 
-    /// The oracle's rows for the `index`th quantity; with no oracle the card's own sweep with no reference value.
-    fn rows(&self, index: usize) -> Result<Vec<(f64, f64)>, String> {
-        match self.run.golden() {
-            Some(golden) => Ok(golden.real(&self.run.export(index))),
-            None => self.card_values().map(|values| values.into_iter().map(|value| (value, 0.0)).collect()),
-        }
+    /// The oracle's rows of each of the cell's `count` quantities, the sweep value and ngspice's value there; none with no oracle.
+    fn rows(&self, count: usize) -> Result<Vec<Vec<(f64, f64)>>, String> {
+        let Some(golden) = self.run.golden() else { return Ok(Vec::new()) };
+        let rows: Vec<Vec<(f64, f64)>> = (0..count).map(|index| golden.real(&self.run.export(index))).collect();
+        let same_sweep = |one: &[(f64, f64)], other: &[(f64, f64)]| one.len() == other.len() && one.iter().zip(other).all(|(left, right)| left.0 == right.0);
+        if rows.windows(2).all(|pair| same_sweep(&pair[0], &pair[1])) { Ok(rows) } else { Err(format!("{}: the exports of the quantities are not of one sweep", self.run.label)) }
+    }
+
+    /// The values the twin is solved at: those of the oracle's rows, the card's own with no oracle.
+    fn sweep_values(&self, rows: &[Vec<(f64, f64)>]) -> Result<Vec<f64>, String> {
+        rows.first().map_or_else(|| self.card_values(), |rows| Ok(rows.iter().map(|(sweep, _)| *sweep).collect()))
     }
 
     /// The values the card sweeps through: `start`, `start + step`, ... up to `stop`.
@@ -376,14 +393,13 @@ impl SweepComparison<'_> {
         Ok((0..=count).map(|index| start + step * index as f64).collect())
     }
 
-    /// The twin solved with `source`'s `dc` at `sweep`, reading `quantity`.
-    fn solve_at(&mut self, source: &str, sweep: f64, quantity: &Quantity) -> Result<f64, String> {
+    /// The twin solved with `source`'s `dc` at `sweep`, as a point of a DC sweep and no operating point (§11.1.1: a model may
+    /// report a quantity at `.op` alone, as ngspice does), and the value of each quantity there.
+    fn solve_at(&mut self, source: &str, sweep: f64, quantities: &[Quantity]) -> Result<Vec<f64>, String> {
         self.run.bench.set(source, "dc", sweep);
         let context = self.run.context();
-        let solved = self.run.bench.circuit().dc(context).expect("dc").solve().map_err(|error| format!("{}: the solve at {sweep} does not solve: {error}", self.run.label))?;
-        quantity
-            .read(|node| solved.get_node(&self.run.bench.node(node)), |name| solved.get_branch(self.run.bench.source(name)))
-            .ok_or_else(|| format!("{}: the solve at {sweep} holds no `{}`", self.run.label, quantity.vector()))
+        let solved = self.run.bench.circuit().dc(context).expect("dc").as_a_sweep_point().solve().map_err(|error| format!("{}: the solve at {sweep} does not solve: {error}", self.run.label))?;
+        quantities.iter().map(|quantity| self.run.equilibrium_value(&solved, quantity)).collect()
     }
 }
 
@@ -785,6 +801,15 @@ mod tests {
         assert_eq!(Quantity::parse("@R2[p=power]").map(|quantity| quantity.vector()), Ok("@r2[p]".to_string()));
         assert_eq!(Quantity::parse("@D1[gd]").map(|quantity| quantity.vector()), Ok("@d1[gd]".to_string()));
         assert!(Quantity::parse("@d1[]").is_err());
+    }
+
+    #[test]
+    fn a_sweep_saves_the_operating_point_variables_it_exports_and_nothing_when_it_has_none() {
+        let deck = Deck::parse("* t\n.dc vd 0.5 1.0 0.25\n").expect("a deck");
+        let control = |quantities: &[&str]| CellRun::control(AnalysisKind::DirectCurrentSweep, &deck, "m-c", &quantities.iter().map(|text| text.to_string()).collect::<Vec<String>>());
+        assert_eq!(control(&["i(vd)"]), Ok(vec!["dc vd 0.5 1.0 0.25".to_string(), "wrdata m_c_q0 i(vd)".to_string()]));
+        let with_a_variable = ["save all @m1[qb]", "dc vd 0.5 1.0 0.25", "wrdata m_c_q0 i(vd)", "wrdata m_c_q1 @m1[qb]"];
+        assert_eq!(control(&["i(vd)", "@m1[qb=charge]"]), Ok(with_a_variable.map(str::to_string).to_vec()));
     }
 
     #[test]
