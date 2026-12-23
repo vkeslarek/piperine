@@ -1269,3 +1269,36 @@ fn a_parser_through_a_generic_fn_runs_in_a_body() {
     // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
     FixesReadings::assert_rows(&["generic_parsers.msl"], &[255.0, 46.5]);
 }
+
+#[test]
+fn every_pattern_binds_in_a_closure_and_a_let() {
+    // §1.5.14, §1.6.11, §1.8.6 and H.6 rule 2 (T298, T302): a param value, an analog body and a reaction give one value.
+    // 17 + 120 + 4; 10 + 30 + 1 + 2 + 400 + 5 000 + 60 000; 8 + 2 * 10; 1 + 2 + 20
+    FixesReadings::assert_rows(&["pattern_forms.msl"], &[141.0, 65_443.0, 28.0, 23.0]);
+}
+
+#[test]
+fn a_function_takes_an_array_of_carriers_or_of_nodes() {
+    // §3 rule 7 and §5.1.3 (T300): an array of carriers is a handle, as each of its elements is, at a length written or
+    // generic: 6 + 6 * 10; and 5 - 2 over an array of nodes
+    for (top, value) in [("CarrierBench", 66.0), ("NodeBench", 3.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
+fn a_module_placed_in_an_expression_reads_its_inflow() {
+    // §6 rule 5 (T300): the ammeter stands between the caller's node and the instance: 6 / 2 + 10 * 6 / 3, and per element of an
+    // array of ports 2 / 2 - 5
+    for (top, value) in [("InflowBench", 23.0), ("InflowArrayBench", -4.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), value, FixesReadings::source_op("hardware_forms.msl", top));
+    }
+}
+
+#[test]
+fn an_event_waits_for_an_instant_computed_over_locals() {
+    // §13 rule 4 (T301): the argument of `at` is an expression like any other, a loop and an assignment included
+    for (path, instant) in [("TimeBench.s", 3 * NS), ("TimeBench.t", 2 * NS)] {
+        assert_eq!(FixesReadings::first_commit("hardware_forms.msl", "TimeBench", path), vec![(instant, CarrierBytes::real(1.0))], "{path}");
+    }
+}

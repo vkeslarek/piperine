@@ -187,22 +187,26 @@ impl StructureLowering<'_, '_, '_> {
         param_specs.extend(self.lower_environment_params(&mut scope, module));
         self.lower_nodes(module);
         self.lower_nested_demands(module, &[ReachedKind::Node], false);
-        let ammeters = self.analog().lower_ammeters(&mut scope, module);
+        self.state.analog.ammeters.clear();
+        self.analog().place_ammeters(&scope, module);
+        self.analog().open_ammeters(&mut scope);
         scope.analog.merged = self.merged_branches(&scope, module);
         self.digital().lower_carriers(0, module);
         self.lower_nested_demands(module, &[ReachedKind::Carrier], false);
         self.digital().judge_placed_events(&mut scope, module);
         self.digital().lower_definitions(&scope);
         self.hoist_placements(&mut scope);
+        self.analog().open_ammeters(&mut scope);
         // the children of the operators have their frames now (`reach/demands.rs`)
         self.lower_nested_demands(module, &ReachedKind::ALL, true);
         scope.analog.addend_lets = self.analog().addend_only_ddt_lets(&scope, module);
         let mut analog = self.analog().lower_analog(&mut scope, module);
-        if !ammeters.is_empty() {
-            analog.get_or_insert_with(Vec::new).splice(0..0, ammeters);
-        }
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
+        }
+        let ammeters = self.analog().take_ammeter_statements();
+        if !ammeters.is_empty() {
+            analog.get_or_insert_with(Vec::new).splice(0..0, ammeters);
         }
         // a count that is no number of copies ends the run before anything it multiplies is read; a body that multiplies nothing has none
         if analog.is_some() || matches!(&data.kind, DeclarationKind::Module(module) if !module.instances.is_empty()) {

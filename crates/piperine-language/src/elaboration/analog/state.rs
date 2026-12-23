@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, StatementId as LoweredStmt, Terminal};
 
 use super::branches::BranchTable;
+use super::inflow::Ammeter;
 use super::selectors::ContributionRecord;
 use super::site_shadow::MarkedSite;
 use super::unroll::Expansion;
@@ -19,8 +20,10 @@ use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
 pub(in crate::elaboration) struct AnalogSites {
     /// The IR nature of each reached nature declaration (`nature.rs`).
     pub(in crate::elaboration) natures: BTreeMap<DeclarationId, NatureId>,
-    /// The ammeter branch of each port whose `inflow()` the body being lowered reads (`inflow.rs`).
-    pub(in crate::elaboration) ammeters: BTreeMap<DeclarationId, u32>,
+    /// The ammeters of the body being lowered, one per port whose `inflow()` is read (`inflow.rs`).
+    pub(in crate::elaboration) ammeters: Vec<Ammeter>,
+    /// The statements that hold the potential of those ammeters at 0, until the head of the body's `analog` code takes them.
+    pub(in crate::elaboration) ammeter_statements: Vec<LoweredStmt>,
     /// The placements inside a loop, by module (`unroll.rs`).
     pub(in crate::elaboration) looped: BTreeMap<DeclarationId, BTreeSet<BodyExpressionId>>,
     /// The analog intrinsics each function reaches, asked often and answered once (`intrinsic_reach.rs`).
