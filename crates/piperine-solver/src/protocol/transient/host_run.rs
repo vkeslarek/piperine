@@ -217,6 +217,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if let Some(finished) = self.finished {
             return Ok(Ended::Finish(finished));
         }
+        self.deliver_held_settle();
         self.in_transient = true;
         let ended = self.transient_loop(self.tick(stop));
         self.in_transient = false;

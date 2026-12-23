@@ -50,7 +50,8 @@ impl Junction {
         }
     }
 
-    /// `limit:vd` reads `[a, k, is, n, temperature, temperature given, LAST, AGE, STATIC]`; the run set its temperature.
+    /// `limit:vd` reads `[a, k, is, n, temperature, temperature given, LAST, AGE, STATIC]`, and the
+    /// prepared pin `Written::eval` computes; the run set its temperature.
     fn reads(&self, va: f64, vk: f64, last: f64, age: u8, is_static: bool) -> Vec<Vec<u8>> {
         vec![
             Reads::real(va),
@@ -180,7 +181,7 @@ fn an_option_param_read_in_the_closure_of_a_limit_is_read_at_both_reals() {
     let d = bodies.instance("Capped");
     let k = LimitFunctions::index(d.shape(), "limit:vd");
     let option = |value: Option<f64>| value.map_or_else(|| vec![0u8; 9], |v| [vec![1u8], v.to_le_bytes().to_vec()].concat());
-    // the reads are a, k, cap, LAST, AGE, STATIC; the derivative of PROPOSED is not touched by `cap`
+    // the reads are a, k, cap, LAST, AGE, STATIC, and the prepared pin `eval` computes; the derivative of PROPOSED is not touched by `cap`
     for (cap, bonus) in [(Some(2.5), 2.5), (None, 10.0)] {
         let reads = vec![Reads::real(0.9), Reads::real(0.3), option(cap), Reads::real(0.1), vec![2], vec![0]];
         let out = Written::eval(&d, k, &reads, None).expect("limit");

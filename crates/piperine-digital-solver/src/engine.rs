@@ -307,9 +307,15 @@ impl EngineDigital {
         }
     }
 
-    /// The last microstep of the last instant entered: 0 for one passed over, and for one a look-ahead ran.
+    /// The last microstep of the last instant entered: 0 for one passed over, and for one a look-ahead ran. In an instant
+    /// suspended for the host it is the one before the microstep it goes on at.
     pub fn last_microstep(&self) -> u32 {
-        self.last_run.filter(|(tick, _)| *tick == self.now).map_or(0, |(_, last)| last)
+        let last = self.last_run.filter(|(tick, _)| *tick == self.now).map(|(_, last)| last);
+        match self.suspended {
+            // reopened for its settle phase, an instant goes on at the last microstep itself
+            Some((tick, next)) if tick == self.now && last != Some(next) => next.saturating_sub(1),
+            _ => last.unwrap_or(0),
+        }
     }
 
     /// The rule that decides which scheduled instants a look-ahead lands on.
@@ -580,6 +586,7 @@ impl EngineDigital {
     /// the microstep after the last one it ran (`next_microstep`, for a crossing the owner fires there,
     /// §15.2 rule 4) or at the last one (for the settle phase, whose records are stamped `(at, last)`,
     /// §19 Resolution). A host commit or `fire` made meanwhile is due at the microstep it resumes at.
+    /// With nothing due at the next microstep the instant runs none: its last one stays the last (§15 step 3.4).
     /// An instant `at` that did not just run to its end is left alone.
     pub fn reopen(&mut self, at: DigitalTick, next_microstep: bool) {
         if let Some((tick, last)) = self.last_run
@@ -728,6 +735,25 @@ impl EngineDigital {
         let ambient = self.ambient(self.now);
         FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone((self.now, 0), &ambient)?;
         Ok(self.first_false_check(&store))
+    }
+
+    /// Every net whose value differs from the present one when the param on `net` holds `bytes`, with the bytes the analog
+    /// side then reads: the definitions downstream of the param run on a copy of the store, no reaction does, and nothing
+    /// of the engine changes. The param's own net is among them when its value differs.
+    pub fn definitions_at(&self, net: DigitalNetId, bytes: &[u8]) -> Result<Vec<(DigitalNetId, Vec<u8>)>, DigitalError> {
+        let mut store = self.store.clone();
+        let mut dirty = self.dirty.clone();
+        let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
+        let here = (self.now, 0);
+        let ambient = InstantEnvironment { is_static: true, ..self.ambient(self.now) };
+        let mut definitions = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs);
+        definitions.write_net(net, 0, bytes, here);
+        definitions.run(here, &ambient)?;
+        let values = self.plan.nets.iter().enumerate().map(|(index, spec)| {
+            let id = DigitalNetId(index as u32);
+            (id, self.store.analog_value(id, spec), store.analog_value(id, spec))
+        });
+        Ok(values.filter(|(_, now, moved)| now != moved).map(|(id, _, moved)| (id, moved)).collect())
     }
 
     /// The name of `net` as the user reads it, for error reports.

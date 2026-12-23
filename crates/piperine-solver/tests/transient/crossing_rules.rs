@@ -126,6 +126,34 @@ fn an_invalid_step_cap_fails_the_analysis_with_e0509() {
 }
 
 #[test]
+fn core05_ac1_cross_e_has_no_etol_default_abstol() {
+    // CORE-05 AC 1 (§17.3 rule 2): a `cross` with no `etol` of a nature whose `ABSTOL` is 0.2 V is printed with that tolerance
+    // on its crossing (`a_cross_with_no_etol_takes_the_abstol_of_the_nature_it_crosses`): the landing is accepted at the first
+    // solution under it, above the session's 1 uV, which a crossing with no tolerance of its own is located to.
+    let excess = |etol: f64| {
+        let mut b = CircuitBuilder::new("abstol");
+        let gnd = b.ground();
+        let (top, r) = (b.node("top"), b.node("r"));
+        b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))], &[BindPort::Node(top.clone()), BindPort::Node(gnd.clone())]);
+        CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
+        b.device(ToleranceComparison::tolerance_comparator(), "cmp", &[("etol", ParamValue::Real(etol))], &[BindPort::Node(top), BindPort::Node(r)]);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let mut options = TransientAnalysisOptions::new(2.0e-4, 1.0e-5);
+        options.max_time_step = 1.0e-5;
+        let mut solver = Solver::new(b.build().expect("build")).with_sink(Box::new(Collect(Rc::clone(&seen)))).with_tran_opts(options).build();
+        solver.tran().expect("tran").solve().expect("runs");
+        let fired: Vec<f64> = seen.borrow().iter().filter(|o| o.kind == ObservationKind::Crossing && o.path == "cmp.up").map(|o| o.time).collect();
+        assert_eq!(fired.len(), 1, "{fired:?}");
+        (2.0e3 * std::f64::consts::PI * fired[0]).sin() - 0.5
+    };
+    // steps of at most 10 us move the 1 kHz sine by at most 0.063 V, so the first solution past the crossing is under 0.2 V
+    let coarse = excess(0.2);
+    assert!(coarse > 1.0e-6 && coarse < 0.2, "accepted under the nature's tolerance: {coarse:e}");
+    let fine = excess(1.0e-6);
+    assert!(fine < 1.1e-6, "located under 1 uV: {fine:e}");
+}
+
+#[test]
 fn diag03_ac4_expression_cross_not_finite_raise_w0501_crossing() {
     // DIAG-03 AC 4 (§14.9.3, §17.3): `ln(v(top))` of a 2 V 1 kHz sine is not finite where `top` is not positive (the
     // operating point, and the second half period): the crossing does not fire there, `W0501` is raised under the

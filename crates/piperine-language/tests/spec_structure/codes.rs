@@ -205,6 +205,65 @@ fn every_owned_code_names_its_owner_and_construct() {
 }
 
 #[test]
+fn code01_ac1_not_raise_e0122_e0131_e0132_e0134_e0361() {
+    // CODE-01 AC 1: a retired code is raised by no source and stands in no error table of the specification.
+    const RETIRED: [&str; 8] = ["E0122", "E0131", "E0132", "E0134", "E0361", "E0440", "E0443", "E0610"];
+    let table = CodeTable::from_spec();
+    let spellings = SourceSpellings::from_crates();
+    let owners = CodeOwners::load();
+    for code in RETIRED {
+        assert!(!spellings.raises(code), "{code} is retired and raised at {:?}", spellings.sites_of(code));
+        assert!(!table.codes.contains(code), "{code} is retired and has a row in an error table of docs/spec");
+        assert!(!owners.lists(code), "{code} is retired and has a row in code_owners.tsv");
+    }
+}
+
+#[test]
+fn code01_ac3_raise_source_code_spec_lists_except_e0123() {
+    // CODE-01 AC 3: every code the specification lists is raised by a source, but the ones two later features own.
+    const FOREIGN_MODELS: [&str; 6] = ["E0123", "E0124", "E0371", "E0372", "E0373", "E0374"];
+    const GRADIENTS: [&str; 3] = ["E0807", "E0808", "E0809"];
+    let table = CodeTable::from_spec();
+    let spellings = SourceSpellings::from_crates();
+    let owners = CodeOwners::load();
+    for code in table.codes.iter().filter(|code| !spellings.raises(code)) {
+        let entry = owners.entries.iter().find(|entry| entry.code == *code).unwrap_or_else(|| panic!("{code} is raised by no source and has no row in code_owners.tsv"));
+        let owned = match entry.feature.as_str() {
+            "foreign-models" => FOREIGN_MODELS.contains(&code.as_str()),
+            "gradients" => GRADIENTS.contains(&code.as_str()),
+            _ => false,
+        };
+        assert!(owned, "{code}: `{}` owns no unraised code", entry.feature);
+    }
+}
+
+#[test]
+fn code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162() {
+    // CODE-01 AC 4: each of the sixteen rows the code map rewords holds the words the map gives it, and none of the words it took
+    // away (`tests/support/code_rows.tsv`).
+    const REWORDED: [&str; 16] =
+        ["E0125", "E0126", "E0133", "E0162", "E0185", "E0188", "E0210", "E0304", "E0318", "E0380", "E0382", "E0441", "E0450", "E0457", "E0601", "E0611"];
+    let path = Repository::root().join("crates/piperine-language/tests/support/code_rows.tsv");
+    let ledger = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let mut held = BTreeSet::new();
+    for line in ledger.lines().filter(|line| !line.trim().is_empty() && !line.starts_with('#')) {
+        let cells: Vec<&str> = line.split('\t').collect();
+        let [code, page, words, removed] = cells[..] else { panic!("a row has four cells: {line}") };
+        let text = std::fs::read_to_string(Repository::root().join("docs/spec").join(page)).unwrap_or_else(|error| panic!("{page}: {error}"));
+        let meanings: Vec<String> = SpecTables::table_rows(&text).into_iter().filter(|row| row.first().is_some_and(|cell| *cell == format!("`{code}`"))).map(|row| row[1..].join(" | ")).collect();
+        let [meaning] = &meanings[..] else { panic!("{page} has {} rows of {code}, not one", meanings.len()) };
+        for part in words.split(";;") {
+            assert!(!part.is_empty() && meaning.contains(part), "the row of {code} says `{part}`: {meaning}");
+        }
+        for part in removed.split(";;").filter(|part| !part.is_empty()) {
+            assert!(!meaning.contains(part), "the row of {code} no longer says `{part}`: {meaning}");
+        }
+        held.insert(code.to_string());
+    }
+    assert_eq!(held, REWORDED.iter().map(ToString::to_string).collect::<BTreeSet<_>>(), "one row for each code the map rewords");
+}
+
+#[test]
 fn no_source_spells_p0002() {
     // PI-06 (X5): every mismatch carries the code its spec row names, so the provisional
     // `P0002` is spelled outside a comment in no source file.

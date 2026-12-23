@@ -2,7 +2,7 @@
 //! `QUIET`; `START`; `SETTLE`; what an instant reports to the owner.
 
 use super::engine_binding::EngineBinding;
-use piperine_device_fixtures::digital::{And2, CallCounts, Counter, DataFlipFlop, Inverter, Odd, PulseGenerator, Sampler, Setter, SettleEvent, SettleRecorder, Settler, Timer};
+use piperine_device_fixtures::digital::{And2, CallCounts, Counter, DataFlipFlop, Inverter, MultiRecorder, Odd, PulseGenerator, Sampler, Setter, SettleEvent, SettleRecorder, Settler, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
 use piperine_abi::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use piperine_abi::layout::{BIT, F64, HIGH, LOW};
@@ -640,6 +640,34 @@ fn a_firing_after_a_reopened_instant_is_due_at_the_next_microstep() {
     assert!(!seen.iter().any(|o| matches!(o, ObserveObservation::Fire { at: (_, 0), .. })), "nothing restarts at microstep 0: {seen:?}");
 }
 
+#[test]
+fn a_reopened_instant_with_nothing_due_keeps_its_last_microstep() {
+    // §15 step 3.4, §19 rule 1: the loop goes on only while something is pending, so a round that fires nothing has no
+    // microstep of its own: the settle phase after it is stamped with the last one the instant ran, 1
+    let mut d = EngineBinding::engine(vec![
+        ("sr", SettleRecorder::handle(), vec![("log", "log")]),
+        ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")]),
+    ]);
+    d.start().unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(1)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, DigitalTick(2)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(1));
+    d.drain_observations();
+    let round = |d: &mut EngineDigital, settle: bool| {
+        d.run_instant(DigitalTick(2), &[], EngineHorizon::uniform(DigitalTick(10 * NS)), EngineMode { is_static: true, settle }).expect("runs")
+    };
+    assert_eq!(round(&mut d, false).microsteps, 2, "microsteps 0 and 1");
+    d.reopen(DigitalTick(2), true);
+    let quiet = round(&mut d, false);
+    assert_eq!((quiet.microsteps, quiet.boundary.len()), (2, 0), "nothing was due at microstep 2");
+    d.reopen(DigitalTick(2), false);
+    round(&mut d, true);
+    let seen = d.drain_observations();
+    let stamps: Vec<_> = seen.iter().filter_map(|o| if let ObserveObservation::Record { at, .. } = o { Some(*at) } else { None }).collect();
+    assert_eq!(stamps, [(DigitalTick(2), 1)], "{seen:?}");
+}
+
 /// A pulser on `seat` (read by the analog side) and a settler on `late`, for the passing values of
 /// an instant.
 struct PulseBench;
@@ -852,6 +880,61 @@ fn a_reopened_instant_reports_only_what_passes_after_the_reading() {
     d.host_commit(q, 0, &HIGH, DigitalTick(7)).unwrap();
     let third = d.run_instant(DigitalTick(7), &[], EngineHorizon::uniform(DigitalTick(100)), EngineMode::default()).unwrap();
     assert!(third.passing.is_empty(), "a single change after a reading: {:?}", third.passing);
+}
+
+/// A recorder on `go`, whose records are commits to a net that keeps nothing alive, a recorder of the settle phase and an
+/// inverter of `a`, in an instant a host waiter on `go` may suspend.
+struct WaitedRecorder;
+
+impl WaitedRecorder {
+    /// The engine at the end of the instant 0, its observations drained; with `waited` the host waits on `go`.
+    fn engine(waited: bool) -> EngineDigital {
+        let mut d = EngineBinding::engine(vec![
+            ("r", MultiRecorder::handle(), vec![("go", "go"), ("log", "log")]),
+            ("sr", SettleRecorder::handle(), vec![("log", "settled")]),
+            ("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")]),
+        ]);
+        d.start().unwrap();
+        EngineBinding::instant(&mut d, DigitalTick(0));
+        d.drain_observations();
+        if waited {
+            let go = EngineBinding::net(&d, "go");
+            d.wait(go);
+        }
+        d.fire(EngineBinding::net(&d, "go"), DigitalTick(7)).unwrap();
+        d
+    }
+
+    /// The places of the records of `stream` in `seen`.
+    fn places(seen: &[ObserveObservation], stream: &str) -> Vec<(DigitalTick, u32)> {
+        seen.iter().filter_map(|o| if let ObserveObservation::Record { stream: of, at, .. } = o { (of == stream).then_some(*at) } else { None }).collect()
+    }
+}
+
+#[test]
+fn a_host_that_answers_with_nothing_leaves_the_microsteps_as_they_were() {
+    // §15 step 3.4, §19 rule 1: `go` fires in microstep 0 and what the recorder commits keeps nothing alive, so the instant
+    // has one microstep, whether or not a host waiter stops it there: its settle phase records at (7, 0)
+    let mut alone = WaitedRecorder::engine(false);
+    assert_eq!(SuspendedPulse::part(&mut alone).microsteps, 1);
+    let unwatched = alone.drain_observations();
+    assert_eq!(WaitedRecorder::places(&unwatched, "sr.log"), [(DigitalTick(7), 0)], "{unwatched:?}");
+
+    let mut d = WaitedRecorder::engine(true);
+    assert_eq!(SuspendedPulse::part(&mut d).host_events, [EngineBinding::net(&d, "go")], "suspended after microstep 0");
+    let rest = SuspendedPulse::part(&mut d);
+    assert_eq!((rest.microsteps, rest.host_events.len()), (1, 0), "no microstep 1");
+    assert_eq!(d.last_microstep(), 0);
+    assert_eq!(d.drain_observations(), unwatched, "the records and their places are those of the run no host waits in");
+    assert_eq!(d.next_due(), None, "what the recorder committed applied as the instant exited");
+
+    // a write of the host's is due at the next microstep (ABI Annex D), which is then the last
+    let mut written = WaitedRecorder::engine(true);
+    SuspendedPulse::part(&mut written);
+    written.host_commit(EngineBinding::net(&written, "a"), 0, &HIGH, DigitalTick(7)).unwrap();
+    assert_eq!(SuspendedPulse::part(&mut written).microsteps, 2);
+    let seen = written.drain_observations();
+    assert_eq!(WaitedRecorder::places(&seen, "sr.log"), [(DigitalTick(7), 1)], "{seen:?}");
 }
 
 /// The settler engines the microstep tests run: one with an analog reader and one with a settle event.

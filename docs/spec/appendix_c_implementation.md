@@ -113,7 +113,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | hold conductance | 10¹² S | §16 |
 | `trtol` | 7 | §17.2.1 |
 | default `ttol` of `cross` | 1 ps; the run key is `ttol` | §17.3 rule 2 |
-| default `etol` of `cross` | the potential `abstol`, 1 µV | §17.3 rule 2 |
+| default `etol` of `cross` | the `ABSTOL` of the potential of the nature of the operand; where that is the default 1 µV, the session's `vntol` | §17.3 rule 2 |
 | step controller | `kp` 0.7, `ki` 0.4, growth in \[0.2, 1.5\], rejection ÷ 8 | §17.2 |
 | restart step after a delivered change or a host `set` | at most 0.1 of the smaller of the last step and the gap to the next scheduled time point; after a host `set` also a tenth of the last step, floored at the minimum step; the step is tested with the first-order estimate, retaken at an eighth | §15.2.6 |
 | charge tolerance `chgtol` | 1e-14 | §17.2 Resolution |

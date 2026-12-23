@@ -62,6 +62,11 @@ impl Bindings {
         self.trees.insert(param, tree);
     }
 
+    /// Each name bound, with its constant.
+    pub(in crate::elaboration) fn constants(&self) -> impl Iterator<Item = (DeclarationId, TypeConstant)> + '_ {
+        self.values.iter().map(|(name, value)| (*name, *value))
+    }
+
     /// The integer value of each param bound to one, by param.
     pub fn integers(&self) -> Vec<(DeclarationId, i128)> {
         self.values.iter().filter_map(|(param, value)| match value {
@@ -83,14 +88,6 @@ impl Bindings {
     /// The constant bound to a param, or `None` when it is unbound.
     pub fn get(&self, param: DeclarationId) -> Option<TypeConstant> {
         self.values.get(&param).copied()
-    }
-
-    /// The params bound to a non-negative integer, as the integer folder reads them.
-    pub(in crate::elaboration) fn counts(&self) -> BTreeMap<DeclarationId, u128> {
-        self.values.iter().filter_map(|(decl, value)| match value {
-            TypeConstant::Integer(count) => u128::try_from(*count).ok().map(|count| (*decl, count)),
-            _ => None,
-        }).collect()
     }
 
     /// These bindings with those of `other` added: `other` wins where both bind a name.

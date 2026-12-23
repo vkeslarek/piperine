@@ -25,7 +25,7 @@ mod presence;
 mod arena_marks;
 mod callable_values;
 mod kept_region;
-mod sequences;
+pub(in crate::elaboration) mod sequences;
 mod levels;
 mod table_cells;
 mod tables;
@@ -88,6 +88,8 @@ pub struct ConstEval<'d, 't> {
     wides_taken: usize,
     /// What the generic parameters of the function instance being lowered are replaced by: empty outside an instance. Every read of the type table goes through it.
     substitution: crate::types::Substitution,
+    /// The level count of each type parameter known by it alone (`over_numbers`): what its `T::WIDTH` reads.
+    given_levels: BTreeMap<DeclarationId, u32>,
     /// The values the module params of the frame being lowered take: an array length that reads a param (`[u8; n]`,
     /// §8.1.2) folds over them wherever a type of that frame is read.
     frame_params: Bindings,
@@ -107,8 +109,8 @@ pub struct ConstEval<'d, 't> {
 
 use std::sync::Arc;
 
-use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
-use crate::types::{CheckedType, ConstTerm, GenericValue};
+use crate::pom::{ConstData, DeclarationKind, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
+use crate::types::{CheckedType, ConstTerm, GenericValue, WrittenNumber};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
 const CALL_DEPTH: usize = 1024;
@@ -177,18 +179,53 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// The value of the integer const expression `expr` of the instance being lowered: its const parameters are
     /// the substitution's arguments. `None` when it does not fold.
     pub(in crate::elaboration) fn integer(&self, expr: BodyExpressionId) -> Option<u128> {
-        let values: BTreeMap<DeclarationId, u128> = self
-            .substitution
-            .entries()
-            .filter_map(|(parameter, value)| match value {
-                GenericValue::Const(ConstTerm::Value(count)) => u128::try_from(*count).ok().map(|count| (parameter, count)),
-                // a type argument stands for its level count, which `T::WIDTH` in a length reads (§2)
-                GenericValue::Type(_) => self.parameter_width(parameter).map(|levels| (parameter, u128::from(levels))),
-                _ => None,
-            })
-            .chain(self.frame_params.counts())
-            .collect();
-        self.types.fold_with(expr, values)
+        WrittenNumber::of(self.design, expr).or_else(|| self.evaluated_here(expr))
+    }
+
+    /// The integer const expression `expr` evaluated by an evaluator of its own under what this instance binds: the types of the
+    /// instance are read while a value is being computed, and reading one leaves no trace in it. `None` for an expression the check
+    /// did not type and for one that has no value here.
+    fn evaluated_here(&self, expr: BodyExpressionId) -> Option<u128> {
+        if self.depth >= CALL_DEPTH {
+            return None;
+        }
+        self.types.value_type(expr)?;
+        let mut apart = ConstEval::new(self.design, self.types);
+        apart.set_limits(self.limits);
+        apart.depth = self.depth + 1;
+        apart.substitution = self.substitution.clone();
+        apart.given_levels = self.given_levels.clone();
+        apart.frame_params = self.frame_params.clone();
+        apart.counted(expr)
+    }
+
+    /// The value of the const expression `expr` over the params of the frame, when it is a non-negative integer of up to 128 bits.
+    pub(crate) fn counted(&mut self, expr: BodyExpressionId) -> Option<u128> {
+        let params = self.frame_params.clone();
+        match self.value(expr, &params) {
+            Ok(TypeConstant::Integer(value)) => u128::try_from(value).ok(),
+            Ok(wide @ TypeConstant::Wide(_)) => self.wide_value(expr, wide)?.ok(),
+            _ => None,
+        }
+    }
+
+    /// An evaluator that knows only `numbers`: the value of each const parameter and each param of a module, and the level count of
+    /// each type parameter, which its `T::WIDTH` reads (§2). The literal variables a check in progress left in `types` are read
+    /// as it settled them.
+    pub(crate) fn over_numbers(design: &'d Design, types: &'t Types<'d>, numbers: &BTreeMap<DeclarationId, u128>) -> Self {
+        let mut evaluator = ConstEval::new(design, types);
+        evaluator.substitution = types.settled_literals().clone();
+        for (declaration, number) in numbers {
+            let value = i128::try_from(*number).ok();
+            match &design.declaration_data(*declaration).kind {
+                DeclarationKind::GenericParam(GenericParamData::Const { .. }) => {
+                    value.into_iter().for_each(|value| evaluator.substitution.bind(*declaration, GenericValue::Const(ConstTerm::Value(value))));
+                }
+                DeclarationKind::Param(_) => value.into_iter().for_each(|value| evaluator.frame_params.bind(*declaration, TypeConstant::Integer(value))),
+                _ => evaluator.given_levels.extend(u32::try_from(*number).ok().map(|levels| (*declaration, levels))),
+            }
+        }
+        evaluator
     }
 
     /// `ty` with the const terms it holds, an array length, an integer width or an argument of a generic type, folded over the const
@@ -280,7 +317,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
     }
 
     /// Remembers that a `str` param bound to `index` holds `text`.
@@ -416,7 +453,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             Some(lift) => {
                 let value = self.fold_written(expr, bindings)?;
                 // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
-                let outer = self.lift_substitution(&lift).map(|own| self.set_substitution(own));
+                let outer = self.lift_substitution(&lift)?.map(|own| self.set_substitution(own));
                 let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
                 if let Some(outer) = outer {
                     self.set_substitution(outer);
@@ -429,9 +466,9 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What the body of the `lift` of the instantiation `lift` reads the parameters of its generic `impl` as: the arguments the
     /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
-    fn lift_substitution(&self, lift: &crate::types::Instantiation) -> Option<crate::types::Substitution> {
-        let owner = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        Some(self.substitution_here(owner, &lift.arguments))
+    fn lift_substitution(&mut self, lift: &crate::types::Instantiation) -> Result<Option<crate::types::Substitution>, ConstFault> {
+        let Some(owner) = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some()) else { return Ok(None) };
+        self.substitution_here(owner, &lift.arguments).map(Some)
     }
 
     /// What `expr` folds to as it is written, before any lift.
@@ -491,6 +528,9 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The level count of the type the substitution gives the type parameter `parameter`.
     pub(in crate::elaboration) fn parameter_width(&self, parameter: DeclarationId) -> Option<u32> {
+        if let Some(levels) = self.given_levels.get(&parameter) {
+            return Some(*levels);
+        }
         match self.substitution.get(parameter)? {
             GenericValue::Type(ty) => self.types.repr_levels(ty).or_else(|| ty.levels()),
             _ => None,

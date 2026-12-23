@@ -38,6 +38,8 @@ pub(in crate::elaboration) struct Structure {
     /// The hoisted frames that add a node or an `analog` statement to the body (`BodyData::hoisted`).
     pub(in crate::elaboration) hoisted: Vec<Hoisted>,
     pub(in crate::elaboration) carriers: Vec<Carrier>,
+    /// The `where` of each signal that starts at a value, which each instance judges (`signal_where.rs`).
+    pub(in crate::elaboration) initial_conditions: Vec<super::signal_where::InitialCondition>,
     /// How many of the leading `carriers` are ports of the body's own module (they come first): a resolved
     /// port binds the parent's net like an `in` or `out` one, a resolved signal makes its own.
     pub(in crate::elaboration) port_carriers: usize,
@@ -271,8 +273,9 @@ impl DigitalLowering<'_, '_, '_> {
             } else if self.is_resolved_array(decl) {
                 self.lower_resolved_array(frame, decl);
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
-                self.check_signal_initial_value(frame, decl, carrier.initial_value);
+                let initial = carrier.initial_value;
                 let index = self.add_carrier(carrier);
+                self.keep_initial_condition(frame, decl, index, initial);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
                 self.record_element_names(frame, decl, index);
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {

@@ -208,7 +208,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn fold_scalar(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         match self.state.constants.value(expr, &bindings) {
-            Ok(constant @ (TypeConstant::Integer(_) | TypeConstant::Bool(_) | TypeConstant::Real(_))) => Some(constant),
+            Ok(constant @ (TypeConstant::Integer(_) | TypeConstant::Wide(_) | TypeConstant::Bool(_) | TypeConstant::Real(_))) => Some(constant),
             _ => None,
         }
     }

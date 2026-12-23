@@ -27,9 +27,9 @@ pub struct TypeItems<'a> {
     ir: &'a Ir,
     /// The Rust name of each type, by arena index: its source name, made distinct when two share one.
     names: Vec<String>,
-    /// The arena entries a composite param or carrier holds that hold a real: each has a `lift` (`lift.rs`).
+    /// The arena entries a composite param, a carrier or a prepared value holds that hold a real: each has a `lift` (`lift.rs`).
     lifted: BTreeSet<usize>,
-    /// The arena entries a composite param holds, with or without `Repr`: a param is never carried (§8.1.15) but its pin holds the
+    /// The arena entries a composite param or a prepared value holds, with or without `Repr`: a param is never carried (§8.1.15) but its pin holds the
     /// value's bytes, so each is printed with `Clone, Copy, PartialEq` and its `Carried` form (a value is copied, §1.4.6).
     pinned: BTreeSet<usize>,
 }
@@ -48,6 +48,11 @@ impl<'a> TypeItems<'a> {
             for param in body.params().iter().filter(|param| ir.is_composite_value(&param.value_type)) {
                 Self::collect_aggregates(ir, &param.value_type, &mut lifted);
             }
+        }
+        // the structs an analog function may read from the prepared pin (`PreparedValues`), whichever of them a body has there
+        if ir.bodies().any(|body| body.analog().is_some()) {
+            let stored = |index: &usize| piperine_plan::PreparedValues::width(ir, &Self::as_value(ir, IrTypeId(*index as u32))).is_some();
+            lifted.extend((0..ir.types().len()).filter(stored));
         }
         // every type a param pin holds, a unit enum included, has its `Carried` form (§8.1.15), and every type an
         // operating-point variable holds, whose bytes `operating_point` writes through it (§21 rule 5)
@@ -171,9 +176,15 @@ impl<'a> TypeItems<'a> {
                     TypeFieldsForm::Unit => t.line(&format!("pub struct {name};")),
                 }
             }
-            ModelTypeKind::Enum { variants, .. } => {
+            ModelTypeKind::Enum { tag_levels, variants } => {
                 // Rust allows a written discriminant only where no variant holds a field.
-                let explicit = variants.iter().all(|v| v.fields.is_empty()) && variants.iter().all(|v| isize::try_from(v.discriminant).is_ok());
+                let unit_only = variants.iter().all(|v| v.fields.is_empty());
+                // a unit enum whose tag has more than 64 levels writes each pattern under `repr(u128)`
+                let wide = *tag_levels > 64;
+                let explicit = unit_only && (wide || variants.iter().all(|v| isize::try_from(v.discriminant).is_ok()));
+                if wide && explicit {
+                    t.line("#[repr(u128)]");
+                }
                 t.line(&format!("pub enum {name}{generic} {{"));
                 let mut lines = Vec::new();
                 for variant in variants {
@@ -183,6 +194,7 @@ impl<'a> TypeItems<'a> {
                     let parts: Vec<(String, String)> = parts.into_iter().zip(&variant.fields).map(|((field, ty), (_, held))| if reach.is_indirect(id, held) { (field, format!("std::rc::Rc<{ty}>")) } else { (field, ty) }).collect();
                     let label = Text::identifier(&variant.name);
                     let tail = match variant.form {
+                        TypeFieldsForm::Unit if explicit && wide => format!(" = {}", TypeVariantData::pattern_of(variant.discriminant, *tag_levels)),
                         TypeFieldsForm::Unit if explicit => format!(" = {}", variant.discriminant),
                         TypeFieldsForm::Unit => String::new(),
                         TypeFieldsForm::Tuple => format!("({})", parts.iter().map(|(_, ty)| ty.clone()).collect::<Vec<_>>().join(", ")),
@@ -494,6 +506,9 @@ impl TypeItems<'_> {
         let data = self.ir.type_data(id);
         let head = self.head(id);
         let tag_bytes = Self::tag_bytes(tag_levels);
+        // a tag over 64 levels is a `u128`, the pattern of its levels (§1.3.7); a narrower one is written as its discriminant
+        let wide = tag_levels > 64;
+        let tag_of = |discriminant: i128| if wide { format!("{}u128", TypeVariantData::pattern_of(discriminant, tag_levels)) } else { discriminant.to_string() };
         let mut shapes = Vec::new();
         for variant in variants {
             let name = format!("{}::{}", self.name(id), Text::identifier(&variant.name));
@@ -525,7 +540,9 @@ impl TypeItems<'_> {
                 for ((variant, shape), start) in shapes.iter().zip(&starts) {
                     let writes: Vec<String> = (0..variant.fields.len()).map(|k| format!("runtime::pin::PinField::write({}, out, &mut at);", Text::generated(&format!("field{k}")))).collect();
                     let at = if writes.is_empty() { String::new() } else { format!(" let mut at = {start}; {}", writes.join(" ")) };
-                    t.line(&format!("{} => {{ runtime::pin::PinTag::put({}, out, {tag_bytes});{at} }}", shape.pattern, variant.discriminant));
+                    let tag = tag_of(variant.discriminant);
+                    let put = if wide { format!("runtime::pin::PinTag::put_wide({tag}, out)") } else { format!("runtime::pin::PinTag::put({tag}, out, {tag_bytes})") };
+                    t.line(&format!("{} => {{ {put};{at} }}", shape.pattern));
                 }
             });
             t.line("}");
@@ -533,13 +550,14 @@ impl TypeItems<'_> {
         t.line("}");
         t.line(&format!("fn decode(bytes: &[u8]) -> {head} {{"));
         t.indented(|t| {
-            t.line(&format!("match runtime::pin::PinTag::get(bytes, {tag_bytes}) {{"));
+            let get = if wide { "runtime::pin::PinTag::get_wide(bytes)".to_string() } else { format!("runtime::pin::PinTag::get(bytes, {tag_bytes})") };
+            t.line(&format!("match {get} {{"));
             t.indented(|t| {
                 for ((variant, shape), start) in shapes.iter().zip(&starts) {
                     let reads: Vec<String> = variant.fields.iter().map(|_| "runtime::pin::PinField::read(bytes, &mut at)".to_string()).collect();
                     let built = (shape.build)(&reads);
                     let at = if reads.is_empty() { String::new() } else { format!("let mut at = {start}; ") };
-                    t.line(&format!("{} => {{ {at}{built} }}", variant.discriminant));
+                    t.line(&format!("{} => {{ {at}{built} }}", tag_of(variant.discriminant)));
                 }
                 t.line(&format!("_ => <{head} as Default>::default(),"));
             });
@@ -552,11 +570,13 @@ impl TypeItems<'_> {
             t.indented(|t| {
                 for (variant, shape) in &shapes {
                     let parts: Vec<String> = (0..variant.fields.len()).map(|k| format!("runtime::pin::Carried::to_levels({})", Text::generated(&format!("field{k}")))).collect();
-                    t.line(&format!("{} => ({}u64, runtime::pin::LevelWords::concatenate::<{}>([{}])),", shape.pattern, variant.discriminant, parts.len(), parts.join(", ")));
+                    let tag = if wide { tag_of(variant.discriminant) } else { format!("{}u64", variant.discriminant) };
+                    t.line(&format!("{} => ({tag}, runtime::pin::LevelWords::concatenate::<{}>([{}])),", shape.pattern, parts.len(), parts.join(", ")));
                 }
             });
             t.line("};");
-            t.line(&format!("runtime::pin::LevelWords::concatenate([runtime::pin::LevelWords::of(tag, {tag_levels}), payload.padded(Self::LEVELS - {tag_levels})])"));
+            let of = if wide { "of_wide" } else { "of" };
+            t.line(&format!("runtime::pin::LevelWords::concatenate([runtime::pin::LevelWords::{of}(tag, {tag_levels}), payload.padded(Self::LEVELS - {tag_levels})])"));
         });
         t.line("}");
         t.line(&format!("fn from_levels(words: &runtime::pin::LevelWords) -> {head} {{"));
@@ -565,13 +585,14 @@ impl TypeItems<'_> {
             if shapes.iter().any(|(variant, _)| !variant.fields.is_empty()) {
                 t.line(&format!("let payload = words.slice({tag_levels}, Self::LEVELS - {tag_levels});"));
             }
-            t.line(&format!("match words.slice(0, {tag_levels}).low() {{"));
+            let low = if wide { "low_wide" } else { "low" };
+            t.line(&format!("match words.slice(0, {tag_levels}).{low}() {{"));
             t.indented(|t| {
                 for (variant, shape) in &shapes {
                     let reads: Vec<String> = variant.fields.iter().map(|_| "runtime::pin::PinField::levels(&payload, &mut at)".to_string()).collect();
                     let built = (shape.build)(&reads);
                     let at = if reads.is_empty() { String::new() } else { "let mut at = 0; ".to_string() };
-                    t.line(&format!("{} => {{ {at}{built} }}", variant.discriminant));
+                    t.line(&format!("{} => {{ {at}{built} }}", tag_of(variant.discriminant)));
                 }
                 t.line(&format!("_ => <{head} as Default>::default(),"));
             });
@@ -583,13 +604,14 @@ impl TypeItems<'_> {
             if shapes.iter().any(|(variant, _)| !variant.fields.is_empty()) {
                 t.line(&format!("let payload = words.slice({tag_levels}, Self::LEVELS - {tag_levels});"));
             }
-            t.line(&format!("match words.slice(0, {tag_levels}).low() {{"));
+            let low = if wide { "low_wide" } else { "low" };
+            t.line(&format!("match words.slice(0, {tag_levels}).{low}() {{"));
             t.indented(|t| {
                 for (variant, shape) in &shapes {
                     let reads: Vec<String> = variant.fields.iter().map(|_| "runtime::pin::PinField::try_levels(&payload, &mut at)?".to_string()).collect();
                     let built = (shape.build)(&reads);
                     let at = if reads.is_empty() { String::new() } else { "let mut at = 0; ".to_string() };
-                    t.line(&format!("{} => {{ {at}Some({built}) }}", variant.discriminant));
+                    t.line(&format!("{} => {{ {at}Some({built}) }}", tag_of(variant.discriminant)));
                 }
                 t.line("_ => None,");
             });
@@ -600,14 +622,15 @@ impl TypeItems<'_> {
     }
 
     /// How many bytes the tag of `levels` levels takes in the byte form: none for no levels, else the
-    /// narrowest of 1, 2, 4 and 8 (the width of an integer of that many bits, `runtime::pin`).
+    /// narrowest of 1, 2, 4 and 8 (the width of an integer of that many bits, `runtime::pin`), 16 over 64 levels.
     fn tag_bytes(levels: u32) -> usize {
         match levels {
             0 => 0,
             1..=8 => 1,
             9..=16 => 2,
             17..=32 => 4,
-            _ => 8,
+            33..=64 => 8,
+            _ => 16,
         }
     }
 

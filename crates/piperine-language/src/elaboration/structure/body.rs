@@ -52,6 +52,8 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) carriers: Vec<Carrier>,
     /// How many of the leading carriers are ports of the module itself.
     pub(in crate::elaboration) port_carriers: usize,
+    /// The `where` of each signal that starts at a value, judged over the params of each instance (`initial_values.rs`).
+    pub(super) initial_conditions: Vec<crate::elaboration::digital::signal_where::InitialCondition>,
     /// What the body says of each of its resolved carriers (`resolvers.rs`).
     pub(in crate::elaboration) resolved: Vec<crate::elaboration::digital::resolved_drives::ResolvedPlan>,
     pub(in crate::elaboration) children: Vec<ChildPlan>,
@@ -216,11 +218,12 @@ impl StructureLowering<'_, '_, '_> {
         let (analog, observation) = self.analog().differentiate_body(&mut scope, analog, observation);
         self.join_deferred_conditions(&mut scope, module, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
-        self.analog().check_selector_rule(&scope);
+        self.analog().check_selector_rule(&scope, analog.as_deref().unwrap_or_default());
         self.lower_children(&scope, module);
         // a reaction or a guard reads the flow of a branch from its unknown (`branch_flows.rs`)
         self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));
         self.digital().lower_digital(&mut scope, module);
+        self.digital().judge_initial_values_at_start(&scope);
         self.analog().rest_idle_rates(&scope, analog.as_deref().unwrap_or_default());
         scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
@@ -231,6 +234,7 @@ impl StructureLowering<'_, '_, '_> {
         let carriers = self.state.digital.structure.carriers.clone();
         let port_carriers = self.state.digital.structure.port_carriers;
         let resolved = self.digital().resolved_plans();
+        let initial_conditions = self.take_initial_conditions();
         let (children, child_plans) = self.take_children();
         let reached = std::mem::take(&mut self.state.digital.structure.reaches);
         let operator_ports = self.operator_ports();
@@ -265,7 +269,7 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, initial_conditions, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports });
     }
 
     /// The `where` of `module` lowered over the body's params, once for each param it reads, which holds the check, so that a `set`

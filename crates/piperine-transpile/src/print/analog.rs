@@ -20,14 +20,13 @@ pub mod chunks;
 pub mod inputs;
 pub mod limit;
 mod open_blocks;
-pub mod param_only;
 pub mod site;
 
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
-use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm};
+use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
 
 use crate::TranspileError;
 use crate::print::expression::carrier_array::CarrierReadVariables;
@@ -36,7 +35,6 @@ use crate::print::frame::FrameAccess;
 use inputs::InputBindings;
 use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
-use param_only::ParamOnlyLets;
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
 /// Prints the analog functions of one body from its plan.
@@ -48,6 +46,9 @@ pub struct AnalogPrinter<'a> {
     pub(crate) values: ExpressionPrinter<'a>,
     /// As `values`, for the functions evaluated at a solution alone: a `limit` prints as its input.
     settled: ExpressionPrinter<'a>,
+    /// As `values`, for the functions that compute every value they need: those of the parameter cone, the prepared values'
+    /// own among them.
+    pub(crate) direct: ExpressionPrinter<'a>,
     /// The accumulators of the structured form of `terms_block`; `None` for a body whose
     /// contributions are all top-level statements and that has no switch branch.
     pub(crate) sums: Option<ContributionSums>,
@@ -80,8 +81,8 @@ impl<'a> AnalogPrinter<'a> {
                 None => values,
             }
         };
-        let (values, settled) = (printer(false), printer(true));
-        AnalogPrinter { ir: body.ir(), body, plan, values, settled, sums, type_items: OnceCell::new(), block_bound: BlockChunks::BOUND }
+        let (values, settled) = (printer(false).with_prepared(plan.prepared()), printer(true).with_prepared(plan.prepared()));
+        AnalogPrinter { ir: body.ir(), body, plan, values, settled, direct: printer(false), sums, type_items: OnceCell::new(), block_bound: BlockChunks::BOUND }
     }
 
     /// The expression printer of a site's own code over `locals`, the site's table of locals (a delay's, a
@@ -92,7 +93,16 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The expression printer of the code of a function of `mode`.
     pub(crate) fn values_in(&self, mode: PlanMode) -> &ExpressionPrinter<'a> {
-        if mode.is_at_solution() { &self.settled } else { &self.values }
+        match mode {
+            _ if mode.is_at_solution() => &self.settled,
+            _ if mode.reads_prepared() => &self.values,
+            _ => &self.direct,
+        }
+    }
+
+    /// The values a function of `mode` reads from the pin `prepared:values`; `None` when it computes all it needs.
+    fn prepared_in(&self, mode: PlanMode) -> Option<&'a PreparedValues> {
+        Some(self.plan.prepared()).filter(|prepared| mode.reads_prepared() && !prepared.is_empty())
     }
 
     /// The input `e` of a site as the code of a function of `mode` spells it, over the site's own table `locals` when it
@@ -192,6 +202,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::Analysis(kind) => ExpressionPrinter::environment_name(ValueEnvironment::Analysis(kind)).to_string(),
             PlanSource::Whole(c) => CarrierReadVariables::whole(&self.carrier_identifier(c)),
             PlanSource::Element(c, element, part) => CarrierReadVariables::element(&self.carrier_identifier(c), element, part),
+            PlanSource::Prepared => ExpressionPrinter::prepared_name(),
         }
     }
 
@@ -277,6 +288,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::NoiseDensity(k) => format!("noise:{k}.PSD"),
             PlanTarget::Trace(k) => format!("trace:{k}"),
             PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.host_name()),
+            PlanTarget::Prepared => "prepared:values".to_string(),
             PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
             PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
             PlanTarget::KernelValue(k) => format!("convolution{k}.history.KERNEL_VALUE"),
@@ -345,7 +357,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The backward slice of the selected roots and expressions before the given statement.
     pub(crate) fn slice_before(&self, mode: PlanMode, exprs: &[ExpressionId], before: usize, roots: impl Fn(StatementId) -> bool) -> Slice {
-        let block = self.block(mode);
+        let (block, prepared) = (self.block(mode), self.prepared_in(mode));
         let mut needed = BTreeSet::new();
         let mut kept = Vec::new();
         let mut sources = BTreeSet::new();
@@ -354,6 +366,14 @@ impl<'a> AnalogPrinter<'a> {
             needed.extend(self.ir.written_locals(*e));
         }
         for id in block[..before.min(block.len())].iter().rev() {
+            // a statement the function leaves out stays as the raise of the fault it held
+            if let Some(slot) = prepared.and_then(|prepared| prepared.omitted(*id)) {
+                if slot.is_some() && roots(*id) {
+                    sources.insert(PlanSource::Prepared);
+                    kept.push(*id);
+                }
+                continue;
+            }
             let stmt = self.ir.statement(*id);
             // a `let` is kept for the later reads of its local; an assignment, or any statement that assigns in a block, a loop
             // or an `if` of its value, for those of a local it writes (§1.5.12), and is kept as one
@@ -374,11 +394,16 @@ impl<'a> AnalogPrinter<'a> {
         Slice { statements: kept, sources }
     }
 
-    /// The locals and the reads `e` uses in `mode`.
+    /// The locals and the reads `e` uses in `mode`: a prepared value is a read of the pin, whatever computed it.
     pub(crate) fn reads(&self, e: ExpressionId, mode: PlanMode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<PlanSource>) {
+        let prepared = self.prepared_in(mode);
         let mut blocks = OpenBlocks::default();
         let mut open = vec![(e, None)];
         while let Some((e, mut block)) = open.pop() {
+            if prepared.is_some_and(|prepared| prepared.item(e).is_some()) {
+                sources.insert(PlanSource::Prepared);
+                continue;
+            }
             let mut stack = Vec::new();
             match self.ir.expression(e) {
                 Expression::Local(i) => {
@@ -428,9 +453,7 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     block = Some(blocks.enter(block, self.ir, stmts));
-                    for s in stmts {
-                        stack.extend(self.ir.statement(*s).operands());
-                    }
+                    stack.extend(self.operands_run(prepared, stmts, sources));
                     stack.extend(value);
                 }
                 Expression::Math { arguments: args, .. } => stack.extend(args),
@@ -438,9 +461,7 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::Closure { body, .. } => stack.push(*body),
                 control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Dispatch { .. }) => {
                     stack.extend(control.operands());
-                    for s in control.statements() {
-                        stack.extend(self.ir.statement(*s).operands());
-                    }
+                    stack.extend(self.operands_run(prepared, control.statements(), sources));
                 }
                 Expression::Carrier(c) => {
                     sources.insert(PlanSource::Carrier(*c));
@@ -491,6 +512,22 @@ impl<'a> AnalogPrinter<'a> {
         }
     }
 
+    /// The operands of the statements `run` a function runs, those it leaves out aside: one with a fault to raise is a read of
+    /// the pin.
+    fn operands_run(&self, prepared: Option<&PreparedValues>, run: &[StatementId], sources: &mut BTreeSet<PlanSource>) -> Vec<ExpressionId> {
+        let mut operands = Vec::new();
+        for statement in run {
+            match prepared.and_then(|prepared| prepared.omitted(*statement)) {
+                Some(Some(_)) => {
+                    sources.insert(PlanSource::Prepared);
+                }
+                Some(None) => {}
+                None => operands.extend(self.ir.statement(*statement).operands()),
+            }
+        }
+        operands
+    }
+
     /// The plan read of an environment read.
     fn environment_source(env: ValueEnvironment) -> Option<PlanSource> {
         Some(match env {
@@ -538,7 +575,7 @@ impl<'a> AnalogPrinter<'a> {
     pub(crate) fn is_plain(&self, s: PlanSource) -> bool {
         match s {
             PlanSource::Param(p) | PlanSource::ParamPrevious(p) => self.body.params().get(p as usize).is_some_and(|x| x.value_type != ValueType::F64),
-            PlanSource::Carrier(_) | PlanSource::Others(_) | PlanSource::CarrierPrevious(_) | PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven | PlanSource::SessionParameter(_) => true,
+            PlanSource::Carrier(_) | PlanSource::Others(_) | PlanSource::CarrierPrevious(_) | PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven | PlanSource::SessionParameter(_) | PlanSource::Prepared => true,
             _ => false,
         }
     }
@@ -557,6 +594,7 @@ impl<'a> AnalogPrinter<'a> {
             },
             PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => Ok("bool".to_string()),
             PlanSource::SessionParameter(_) => Ok("Option<f64>".to_string()),
+            PlanSource::Prepared => Ok(format!("&{}", self.prepared_pin())),
             _ => Ok("R".to_string()),
         }
     }
@@ -592,6 +630,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::Static | PlanSource::Analysis(_) | PlanSource::TemperatureGiven => format!("let {name} = {};", FrameAccess::flag(cx, i)),
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
             PlanSource::SessionParameter(_) => format!("let {name} = {};", FrameAccess::decoded(cx, i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))")),
+            PlanSource::Prepared => self.decode_prepared(cx, i),
             _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
         })
     }
@@ -645,24 +684,17 @@ impl<'a> AnalogPrinter<'a> {
         let slice = self.slice_before(PlanMode::Terms, &self.term_inputs(), block_length, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
         let delays = self.site_inputs()?;
-        // the `let`s over params alone are computed once in `terms`, in `f64`; the block reads them (`param_only.rs`)
-        let hoisted = self.param_only_lets(&slice);
-        let block_slice = self.without_param_only(&slice, &hoisted);
         let mut used: BTreeSet<PlanSource> = BTreeSet::new();
         used.extend(states.sources.iter().copied());
         used.extend(delays.sources.iter().copied());
         used.extend(self.written_reads(f));
-        // The reads the slice uses, in the plan's order, each with its index in the plan: all of them are decoded, the
-        // block takes those its own statements use.
-        let block_used: BTreeSet<PlanSource> = used.iter().chain(&block_slice.sources).copied().collect();
+        // The reads the slice uses, in the plan's order, each with its index in the plan.
         used.extend(slice.sources.iter().copied());
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
-        let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| block_used.contains(s)).collect();
-        let call = TermsCall { reads: &reads, block_reads: &block_reads, hoisted: &hoisted };
         let mut t = Text::new();
-        self.terms_block(&mut t, f, &block_slice, &states, &delays, &call)?;
+        self.terms_block(&mut t, f, &slice, &states, &delays, &reads)?;
         t.line("");
-        self.terms_function(&mut t, k, f, &call)?;
+        self.terms_function(&mut t, k, f, &reads)?;
         let mut text = t.finish();
         text.pop();
         Ok(text)
@@ -715,12 +747,11 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// Writes the generic terms block, including state, delay and contribution calculations.
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &InputBindings, delays: &InputBindings, call: &TermsCall<'_>) -> Result<(), TranspileError> {
-        let mut params: Vec<String> = Vec::with_capacity(call.block_reads.len());
-        for (_, s) in call.block_reads {
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &InputBindings, delays: &InputBindings, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+        let mut params: Vec<String> = Vec::with_capacity(reads.len());
+        for (_, s) in reads {
             params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
         }
-        params.extend(self.param_only_names(call.hoisted).iter().map(|name| format!("{name}: R")));
         // E0418 is a fault of the solve at the iterate: the evaluation at 0 that gives an affine
         // term its constant and slopes reads every pin as 0 and must not raise it
         if self.block_faults() {
@@ -829,10 +860,8 @@ impl<'a> AnalogPrinter<'a> {
     /// The locals the statements of `slice` read in `terms`: a site's own arguments are not among them.
     fn locals_read_in(&self, slice: &Slice) -> BTreeSet<u32> {
         let (mut read, mut sources) = (BTreeSet::new(), BTreeSet::new());
-        for id in &slice.statements {
-            for operand in self.ir.statement(*id).operands() {
-                self.reads(operand, PlanMode::Terms, &mut read, &mut sources);
-            }
+        for operand in self.operands_run(self.prepared_in(PlanMode::Terms), &slice.statements, &mut sources) {
+            self.reads(operand, PlanMode::Terms, &mut read, &mut sources);
         }
         read
     }
@@ -852,7 +881,8 @@ impl<'a> AnalogPrinter<'a> {
     /// Statement `id` as a unit of a block that may be split: an `if` of more statements than the bound as its arms,
     /// each statement of an arm a unit again; any other statement as its lines.
     fn block_unit(&self, id: StatementId) -> Result<BlockUnit, TranspileError> {
-        if let Statement::Expression(e) = self.ir.statement(id)
+        if self.plan.prepared().omitted(id).is_none()
+            && let Statement::Expression(e) = self.ir.statement(id)
             && let Expression::If { condition, then, otherwise } = self.ir.expression(*e)
             && *self.ir.expression_type(*e) == ValueType::Unit
             && self.statements_within(*e) > self.block_bound
@@ -883,7 +913,7 @@ impl<'a> AnalogPrinter<'a> {
     fn arm_units(&self, e: ExpressionId) -> Result<Vec<BlockUnit>, TranspileError> {
         match self.ir.expression(e) {
             Expression::Block { statements, value } => {
-                let mut units = statements.iter().map(|id| self.block_unit(*id)).collect::<Result<Vec<_>, _>>()?;
+                let mut units = statements.iter().filter(|id| !self.values.leaves_out(**id)).map(|id| self.block_unit(*id)).collect::<Result<Vec<_>, _>>()?;
                 if let Some(value) = value {
                     units.push(BlockUnit::Lines(vec![self.values.expression(*value)?]));
                 }
@@ -973,8 +1003,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// Writes the ABI terms function, evaluating the block and its required partials.
-    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, terms: &TermsCall<'_>) -> Result<(), TranspileError> {
-        let reads = terms.reads;
+    fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
         // code that can fault runs at the iterate alone: a run with every pin read as 0 would judge a value the solve never had
         let faults = self.body.can_fault();
@@ -990,25 +1019,13 @@ impl<'a> AnalogPrinter<'a> {
             self.function_origin(k)
         ));
         t.line("fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
-        let mut binds = Vec::with_capacity(reads.len());
-        for (i, s) in reads {
-            binds.push(self.decode("cx_", *i, *s)?);
-        }
-        // the param-only `let`s over the bound of lines are computed in runs, printed after `terms` (`chunks.rs`)
-        let param_lines = self.param_only_lines(terms.hoisted)?;
-        let param_runs = BlockChunks::of_param_lets(self, reads, terms.hoisted, &param_lines)?;
-        match &param_runs {
-            Some(runs) => binds.extend(runs.caller_lines().iter().cloned()),
-            None => binds.extend(param_lines),
-        }
-        let hoisted = self.param_only_names(terms.hoisted);
+        let binds = self.bind_reads(f, reads)?;
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
             }
             let call = |zero: bool| {
-                let mut args: Vec<String> = terms
-                    .block_reads
+                let mut args: Vec<String> = reads
                     .iter()
                     .map(|(i, s)| {
                         let name = &names[*i];
@@ -1023,7 +1040,6 @@ impl<'a> AnalogPrinter<'a> {
                             format!("RealDual::<{}>::constant({name})", f.slots)
                         }
                     })
-                    .chain(hoisted.iter().map(|name| format!("RealDual::<{}>::constant({name})", f.slots)))
                     .collect();
                 let named = !args.iter().any(|a| a.starts_with("RealDual::"));
                 // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
@@ -1093,9 +1109,6 @@ impl<'a> AnalogPrinter<'a> {
             t.line("Ok(())");
         });
         t.line("}");
-        if let Some(runs) = &param_runs {
-            runs.print_runs(t);
-        }
         Ok(())
     }
 
@@ -1103,17 +1116,6 @@ impl<'a> AnalogPrinter<'a> {
     pub(crate) fn unsupported(&self, form: &str) -> TranspileError {
         TranspileError::Unsupported { form: form.to_string(), path: format!("body {}", self.body.name()), origin: self.body.origin().clone() }
     }
-}
-
-/// What `terms` and `terms_block` are printed over: the reads `terms` decodes, those the block takes, and the
-/// param-only `let`s `terms` computes and hands to the block after its reads.
-pub struct TermsCall<'c> {
-    /// The reads the slice uses, with the param-only `let`s, each with its index in the plan.
-    pub reads: &'c [(usize, PlanSource)],
-    /// The reads the block's own statements use.
-    pub block_reads: &'c [(usize, PlanSource)],
-    /// The param-only `let`s.
-    pub hoisted: &'c ParamOnlyLets,
 }
 
 #[cfg(test)]
@@ -1238,36 +1240,31 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
         // devices.msl:36-42. The terms read the limited `vd` (the site's held value, slot 0), not
         // `v(a, k)`; `vcrit` reaches only the `limit` site's seed and closure, so the terms' slice
-        // has no `let vcrit`, and `limit(…)` is the held value `vd_limit_`. Reads in the plan's
-        // order: the limit value, the params is, n, cj0, then temperature_ and temperature_given_ (through `vt()`) and
-        // gmin_. Neither term is affine (`exp` of the limited value; a charge).
+        // has no `let vcrit`, and `limit(…)` is the held value `vd_limit_`. `nvt` reads params and the temperature alone, so it
+        // is a read of the prepared values, its second (`vcrit`, first read by the site's seed, is the first), and the slice has
+        // no `let nvt`. Reads in the plan's order: the limit value, the params is, n, cj0, then temperature_ and
+        // temperature_given_ (through `vt()`), gmin_ and the prepared pin; the function binds those its block reads. Neither term is affine (`exp` of the limited value; a charge).
         let diode = "\
 // Diode.analog @ devices.msl:31:1
-fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
-    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
-        OptionGf64E::<R>::Some_(temperature_)
-    } else {
-        OptionGf64E::<R>::None_
-    }, R::constant(300.15)));
+fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, cj0: R, gmin_: R, prepared_: &runtime::PreparedPin<16>) -> [R; 2] {
     let vd = vd_limit_;
-    let id = is * ((vd / nvt).exp() - R::constant(1.0));
+    let id = is * ((vd / R::constant(prepared_.at::<f64>(8))).exp() - R::constant(1.0));
     // contribution to i(a, k), branch b0 @ devices.msl:41:17
     let b0_flow_ = id + gmin_ * vd;
     let b0_charge_ = cj0 * vd;
     [b0_flow_, b0_charge_]
 }
 
-// function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_; writes b0.flow, b0.charge @ devices.msl:31:1
+// function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_, prepared_; writes b0.flow, b0.charge @ devices.msl:31:1
 fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     let vd_limit_ = cx_.read::<f64>(ReadPosition::at(0))?;
     let is = cx_.read::<f64>(ReadPosition::at(1))?;
-    let n = cx_.read::<f64>(ReadPosition::at(2))?;
     let cj0 = cx_.read::<f64>(ReadPosition::at(3))?;
-    let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
-    let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
     let gmin_ = cx_.read::<f64>(ReadPosition::at(6))?;
+    let prepared_pin_ = cx_.with_bytes(ReadPosition::at(7), runtime::PreparedPin::<16>::of)?;
+    let prepared_ = &prepared_pin_;
     // the evaluation at the iterate
-    let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(n), RealDual::<1>::constant(cj0), RealDual::<1>::constant(temperature_), temperature_given_, RealDual::<1>::constant(gmin_));
+    let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(cj0), RealDual::<1>::constant(gmin_), prepared_);
     // term 0 `b0.flow`: its value at the iterate
     cx_.write(WritePosition::at(0), &at_iterate_[0].value)?;
     // term 1 `b0.charge`: its value at the iterate

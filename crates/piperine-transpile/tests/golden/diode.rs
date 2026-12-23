@@ -132,7 +132,7 @@ pub mod diode {
                 s.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)).origin("devices.msl:31:18").potential_tolerance(1e-6).flow_tolerance(1e-12));
                 // pin 4 `k` @ devices.msl:31:33
                 s.continuous_pin(ContinuousPinSpecification::new("k", Linkage::port(1)).origin("devices.msl:31:33").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // discrete pins 0 `is` to 7 `check:cj0` @ the table file, section (owner 0, kind 1)
+                // discrete pins 0 `is` to 8 `prepared:values` @ the table file, section (owner 0, kind 1)
                 library_tables_().pins(0).unwrap_or_else(|fault| panic!("the discrete pins of the table file are refused: {}", fault.message)).declare(&mut s);
                 // term 0 `b0.flow` @ devices.msl:41:17
                 s.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:41:17"));
@@ -149,6 +149,7 @@ pub mod diode {
                     function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
                     function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(3)), 8); // temperature
                     function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(4)), 1); // temperature_given
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(8)), 16); // prepared:values
                     function.read_bytes(Read::limit_previous(LimitIndex::at(0)), 8); // vd.previous
                     function.read_bytes(Read::limit_age(LimitIndex::at(0)), 1); // vd.age
                     function.read_bytes(Read::equilibrium(), 1); // equilibrium
@@ -168,6 +169,7 @@ pub mod diode {
                     function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(3)), 8); // temperature
                     function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(4)), 1); // temperature_given
                     function.read_bytes(Read::minimum_conductance(), 8); // minimum_conductance
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(8)), 16); // prepared:values
                     function.write_bytes(Write::term_value(TermIndex::at(0)), 8); // b0.flow
                     function.write_bytes(Write::term_value(TermIndex::at(1)), 8); // b0.charge
                     function.partial_at(WritePosition::at(0), 0, ReadPosition::at(0), 0); // d b0.flow / d vd
@@ -195,36 +197,40 @@ pub mod diode {
                     function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(7)), 1); // check:cj0
                     function
                 });
+                // function 5 `prepared:values` @ devices.msl:31:1
+                s.function({
+                    let mut function = FunctionSpecification::new("prepared:values").origin("devices.msl:31:1");
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // is
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(3)), 8); // temperature
+                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(4)), 1); // temperature_given
+                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(8)), 16); // prepared:values
+                    function
+                });
                 s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}"))
             })
         }
 
         // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
-        fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
-            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
-                OptionGf64E::<R>::Some_(temperature_)
-            } else {
-                OptionGf64E::<R>::None_
-            }, R::constant(300.15)));
-            let vcrit = nvt * (nvt / (R::constant(2.0).sqrt() * is)).ln();
-            (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), vcrit)
+        fn vd_limit_block<R: RuntimeReal>(a: R, k: R, prepared_: &runtime::PreparedPin<16>) -> (R, impl Fn(R, R) -> R, R) {
+            let nvt = R::constant(prepared_.at::<f64>(8));
+            let vcrit = R::constant(prepared_.at::<f64>(0));
+            (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), R::constant(prepared_.at::<f64>(0)))
         }
 
-        // function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
+        // function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, prepared_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
         fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
             let a = cx_.read::<f64>(ReadPosition::at(0))?;
             let k = cx_.read::<f64>(ReadPosition::at(1))?;
-            let is = cx_.read::<f64>(ReadPosition::at(2))?;
-            let n = cx_.read::<f64>(ReadPosition::at(3))?;
-            let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
-            let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
-            let vd_last_ = cx_.read::<f64>(ReadPosition::at(6))?;
-            let vd_age_ = cx_.read::<u8>(ReadPosition::at(7))?;
-            let is_static_ = cx_.read::<u8>(ReadPosition::at(8))? != 0;
+            let prepared_pin_ = cx_.with_bytes(ReadPosition::at(6), runtime::PreparedPin::<16>::of)?;
+            let prepared_ = &prepared_pin_;
+            let vd_last_ = cx_.read::<f64>(ReadPosition::at(7))?;
+            let vd_age_ = cx_.read::<u8>(ReadPosition::at(8))?;
+            let is_static_ = cx_.read::<u8>(ReadPosition::at(9))? != 0;
             // PROPOSED: the input x and its partials, at the iterate
-            let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), RealDual::<2>::constant(is), RealDual::<2>::constant(n), RealDual::<2>::constant(temperature_), temperature_given_);
+            let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), prepared_);
             // the function and the seed, over plain f64
-            let (_, f_, seed_) = Self::vd_limit_block(a, k, is, n, temperature_, temperature_given_);
+            let (_, f_, seed_) = Self::vd_limit_block(a, k, prepared_);
             // rule `the seed start`: nothing held (AGE 0), or in an equilibrium solve a value held from the last accepted solution (STATIC, AGE 1)
             let from_seed_ = vd_age_ == 0 || (is_static_ && vd_age_ == 1);
             // rule `old`: LAST, or where the seed starts the seed
@@ -246,31 +252,25 @@ pub mod diode {
         }
 
         // Diode.analog @ devices.msl:31:1
-        fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
-            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
-                OptionGf64E::<R>::Some_(temperature_)
-            } else {
-                OptionGf64E::<R>::None_
-            }, R::constant(300.15)));
+        fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, cj0: R, gmin_: R, prepared_: &runtime::PreparedPin<16>) -> [R; 2] {
             let vd = vd_limit_;
-            let id = is * ((vd / nvt).exp() - R::constant(1.0));
+            let id = is * ((vd / R::constant(prepared_.at::<f64>(8))).exp() - R::constant(1.0));
             // contribution to i(a, k), branch b0 @ devices.msl:41:17
             let b0_flow_ = id + gmin_ * vd;
             let b0_charge_ = cj0 * vd;
             [b0_flow_, b0_charge_]
         }
 
-        // function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_; writes b0.flow, b0.charge @ devices.msl:31:1
+        // function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_, prepared_; writes b0.flow, b0.charge @ devices.msl:31:1
         fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
             let vd_limit_ = cx_.read::<f64>(ReadPosition::at(0))?;
             let is = cx_.read::<f64>(ReadPosition::at(1))?;
-            let n = cx_.read::<f64>(ReadPosition::at(2))?;
             let cj0 = cx_.read::<f64>(ReadPosition::at(3))?;
-            let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
-            let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
             let gmin_ = cx_.read::<f64>(ReadPosition::at(6))?;
+            let prepared_pin_ = cx_.with_bytes(ReadPosition::at(7), runtime::PreparedPin::<16>::of)?;
+            let prepared_ = &prepared_pin_;
             // the evaluation at the iterate
-            let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(n), RealDual::<1>::constant(cj0), RealDual::<1>::constant(temperature_), temperature_given_, RealDual::<1>::constant(gmin_));
+            let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(cj0), RealDual::<1>::constant(gmin_), prepared_);
             // term 0 `b0.flow`: its value at the iterate
             cx_.write(WritePosition::at(0), &at_iterate_[0].value)?;
             // term 1 `b0.charge`: its value at the iterate
@@ -324,6 +324,35 @@ pub mod diode {
             cx_.write(WritePosition::at(0), &(if ok_ { HIGH } else { LOW }))?;
             Ok(())
         }
+
+        // Diode: the values its params alone give @ devices.msl:31:1
+        #[allow(unused_variables, unused_mut, unused_assignments, unreachable_code)]
+        fn prepared_block<R: RuntimeReal>(is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, R,) {
+            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
+                OptionGf64E::<R>::Some_(temperature_)
+            } else {
+                OptionGf64E::<R>::None_
+            }, R::constant(300.15)));
+            let vcrit = nvt * (nvt / (R::constant(2.0).sqrt() * is)).ln();
+            let item0_: R = vcrit;
+            let item1_: R = nvt;
+            (item0_, item1_,)
+        }
+
+        // function 5 `prepared:values`: reads is, n, temperature_, temperature_given_; writes prepared:values @ devices.msl:31:1
+        fn prepared_values(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+            let is = cx_.read::<f64>(ReadPosition::at(0))?;
+            let n = cx_.read::<f64>(ReadPosition::at(1))?;
+            let temperature_ = cx_.read::<f64>(ReadPosition::at(2))?;
+            let temperature_given_ = cx_.read::<u8>(ReadPosition::at(3))? != 0;
+            let values_ = Self::prepared_block::<f64>(is, n, temperature_, temperature_given_);
+            cx_.with_write_bytes(WritePosition::at(0), |out_| {
+                out_.fill(0);
+                runtime::Carried::write_pin(values_.0, &mut out_[0..8]);
+                runtime::Carried::write_pin(values_.1, &mut out_[8..16]);
+            })?;
+            Ok(())
+        }
     }
 
     impl DeviceImplementation for Diode {
@@ -350,6 +379,8 @@ pub mod diode {
                 3 => Self::n_check(cx),
                 // function 4 `check:cj0` @ devices.msl:34:5
                 4 => Self::cj0_check(cx),
+                // function 5 `prepared:values` @ devices.msl:31:1
+                5 => Self::prepared_values(cx),
                 k => Err(Fault::new(2, format!("Diode: function {k} does not exist"))),
             }
         }

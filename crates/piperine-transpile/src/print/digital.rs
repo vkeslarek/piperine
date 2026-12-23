@@ -79,6 +79,7 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::ConvolutionResponse(k) => format!("convolution{k}_response"),
             PlanMode::ConvolutionTolerances(k) => format!("convolution{k}_tolerances"),
             PlanMode::OperatingPoint => "operating_point".to_string(),
+            PlanMode::Prepared => "prepared_values".to_string(),
             PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::Check(_) => "terms".to_string(),
         }
     }
@@ -170,7 +171,7 @@ impl<'a> DigitalPrinter<'a> {
             },
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
             PlanSource::SessionParameter(_) => format!("let {name} = {};", held(access.decoded(i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))"))?),
-            PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_) | PlanSource::LimitLast(_) | PlanSource::LimitAge(_) => {
+            PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_) | PlanSource::LimitLast(_) | PlanSource::LimitAge(_) | PlanSource::Prepared => {
                 return Ok(None);
             }
             // the one `CarrierArray` over an array pin, a reaction's read (`print/carrier_array.rs`)

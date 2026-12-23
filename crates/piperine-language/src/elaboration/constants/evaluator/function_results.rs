@@ -43,7 +43,7 @@ impl ConstEval<'_, '_> {
         };
         let function = self.called_function(expr, bindings)?;
         let arguments = self.bound_arguments(expr, &written, bindings)?;
-        let outer = self.enter_instance(expr);
+        let outer = self.enter_instance(expr)?;
         let result = self.function_of_application(expr, function, arguments, bindings);
         self.leave_instance(outer);
         result

@@ -14,6 +14,7 @@ use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
 use piperine_parity::bench::Bench;
+use piperine_parity::compiled::PreparedReads;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_parity::project::{ParityProject, Running};
@@ -116,7 +117,7 @@ impl CompiledDiode {
         Self::BOLTZMANN * Self::TEMPERATURE / Self::CHARGE
     }
 
-    /// Runs the function `name` on `reads`, one byte string per read.
+    /// Runs the function `name` on `reads`, one byte string per read but the pin of the prepared values (`PreparedReads`).
     fn call(&self, name: &str, reads: &[&[u8]]) -> Call {
         let shape = self.handle.shape();
         let k = shape.functions.iter().position(|f| f.name.as_str() == name).unwrap_or_else(|| panic!("no function `{name}`"));
@@ -127,7 +128,8 @@ impl CompiledDiode {
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let wanted = vec![1u8; function.partials.len()];
         let mut partials = vec![0.0; function.partials.len()];
-        self.handle.evaluate(k as u32, reads, &mut writes, &wanted, &mut partials).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let input = PreparedReads::complete(&self.handle, k as u32, &reads.iter().map(|read| read.to_vec()).collect::<Vec<_>>()).unwrap_or_else(|error| panic!("{name}: {error}"));
+        self.handle.evaluate(k as u32, &input.iter().map(Vec::as_slice).collect::<Vec<_>>(), &mut writes, &wanted, &mut partials).unwrap_or_else(|error| panic!("{name}: {error}"));
         Call { writes: cells.iter().map(|cell| f64::from_le_bytes(cell[..8].try_into().expect("an f64 cell"))).collect(), partials }
     }
 

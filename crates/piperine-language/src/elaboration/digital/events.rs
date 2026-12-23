@@ -7,7 +7,8 @@
 //! `cross(a, b)` is `Cross(e)`, `e` the potential of the branch its carriers name, and `at(t)` is `At(t)`. A guard `ev && g₁ && g₂` is split at its
 //! top-level `&&` into conjuncts, each lowered on its own: one that reads a probe, `now()` or
 //! `is_static()` is **continuous** and becomes an `if` around the reaction's body (ABI
-//! §7.2: only the discrete part of a guard is a discrete function); the others stay on the event.
+//! §7.2: only the discrete part of a guard is a discrete function), and so does one after it that may fail,
+//! which is read only where it holds; the others stay on the event.
 //!
 //! | Head | Reactions |
 //! | --- | --- |
@@ -34,14 +35,38 @@ use crate::refusal::forms::AnalogForm;
 use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyWalk};
 use crate::types::{Builtin, Callee};
 
-/// One disjunct of a head: what fires it, and its guard split in two.
+/// One disjunct of a head: what fires it, and its guard.
 pub(in crate::elaboration) struct Disjunct {
+    /// What fires it.
     pub(in crate::elaboration) source: EventSource,
-    /// The conjuncts the event holds.
-    pub(in crate::elaboration) discrete: Vec<LoweredExpr>,
-    /// The conjuncts that read a probe, `now()` or `is_static()`: the `if` around the body.
-    pub(in crate::elaboration) continuous: Vec<LoweredExpr>,
+    /// The conjuncts of its guard. One that may fail is read only where the ones before it hold (§1.5.19), and the choices that lead
+    /// to it are before it.
+    conjuncts: Vec<Conjunct>,
+    /// Where it is written.
     pub(in crate::elaboration) origin: IrOrigin,
+}
+
+impl Disjunct {
+    /// The event of `source`, with no guard.
+    fn of(source: EventSource, origin: IrOrigin) -> Disjunct {
+        Disjunct { source, conjuncts: Vec::new(), origin }
+    }
+}
+
+/// One conjunct of a guard.
+pub(in crate::elaboration) struct Conjunct {
+    /// The lowered `bool`.
+    value: LoweredExpr,
+    /// Whether it reads a probe, `now()` or `is_static()`, or binds or reads a local: it is then read in the body.
+    in_body: bool,
+}
+
+/// The guard of a disjunct split in two.
+pub(super) struct SplitGuard {
+    /// The conjuncts the event holds.
+    pub(super) discrete: Vec<LoweredExpr>,
+    /// The conjuncts read in the body: the `if` around it.
+    pub(super) continuous: Vec<LoweredExpr>,
 }
 
 impl DigitalLowering<'_, '_, '_> {
@@ -79,13 +104,17 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.state.locator.declaration(reaction);
         let mut head = ElaboratorScope::sub_scope(scope);
         let Some(disjuncts) = self.disjuncts(&mut head, r.event) else { return };
-        let split = disjuncts.len() > 1 && disjuncts.iter().any(|d| !d.continuous.is_empty());
+        let guarded: Vec<(Disjunct, SplitGuard)> = disjuncts.into_iter().map(|disjunct| {
+            let guard = self.split_guard(&disjunct);
+            (disjunct, guard)
+        }).collect();
+        let split = guarded.len() > 1 && guarded.iter().any(|(_, guard)| !guard.continuous.is_empty());
         if !split {
             let mut on = Vec::new();
             let mut wrap = Vec::new();
-            for d in disjuncts {
-                wrap.extend(d.continuous.iter().copied());
-                on.push(self.add_event(d.source, &d.discrete, d.origin));
+            for (disjunct, guard) in guarded {
+                wrap.extend(guard.continuous);
+                on.push(self.add_event(disjunct.source, &guard.discrete, disjunct.origin));
             }
             if let Some(stmts) = self.reaction_body(&mut head, &r.body.statements, &wrap) {
                 self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: head.values.locals, origin });
@@ -97,10 +126,10 @@ impl DigitalLowering<'_, '_, '_> {
         // continuous conjuncts.
         let mut on = Vec::new();
         let mut arms = Vec::new();
-        for d in disjuncts {
-            let event = self.add_event(d.source, &d.discrete, d.origin.clone());
+        for (disjunct, guard) in guarded {
+            let event = self.add_event(disjunct.source, &guard.discrete, disjunct.origin.clone());
             on.push(event);
-            if let Some(arm) = self.fired_arm(event, d.continuous, d.origin) {
+            if let Some(arm) = self.fired_arm(event, guard.continuous, disjunct.origin) {
                 arms.push(arm);
             }
         }
@@ -112,6 +141,18 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(stmts) = self.reaction_body_under(&mut body, &r.body.statements, |_| guard) {
             self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: body.values.locals, origin });
         }
+    }
+
+    /// The guard of `disjunct` split at the first conjunct that is read in the body. One after it stays on the event only when
+    /// reading it cannot fail: the others are read only where the ones before them hold, so they follow into the body.
+    pub(super) fn split_guard(&mut self, disjunct: &Disjunct) -> SplitGuard {
+        let mut split = SplitGuard { discrete: Vec::new(), continuous: Vec::new() };
+        for conjunct in &disjunct.conjuncts {
+            let follows = !split.continuous.is_empty() && self.can_fault(conjunct.value);
+            let part = if conjunct.in_body || follows { &mut split.continuous } else { &mut split.discrete };
+            part.push(conjunct.value);
+        }
+        split
     }
 
     /// Add the event of `source` guarded by the conjunction of `discrete`: its index.
@@ -258,7 +299,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `Event`). `None` after a diagnostic.
     fn method_event_disjuncts(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, origin: IrOrigin, span: crate::msl::Span) -> Option<Vec<Disjunct>> {
         match self.state.types.builtin(expr) {
-            Some(Builtin::Changed) if let Some(param) = self.param_of(scope, recv) => Some(vec![Disjunct { source: EventSource::ParamChanged(param), discrete: Vec::new(), continuous: Vec::new(), origin }]),
+            Some(Builtin::Changed) if let Some(param) = self.param_of(scope, recv) => Some(vec![Disjunct::of(EventSource::ParamChanged(param), origin)]),
             Some(Builtin::Changed) if let ElementLookup::Found(element) = self.element_lookup(scope, recv) => {
                 // `on lines[k].changed()`: the event of that element only; `k` folds (QC4)
                 let at = self.folded_element(scope, recv, element, "the element of an event head")?;
@@ -266,11 +307,11 @@ impl DigitalLowering<'_, '_, '_> {
                     Some(_) => EventSource::Changed(element.carrier + at as u32),
                     None => EventSource::ElementChanged { carrier: element.carrier, element: at },
                 };
-                Some(vec![Disjunct { source, discrete: Vec::new(), continuous: Vec::new(), origin }])
+                Some(vec![Disjunct::of(source, origin)])
             }
             Some(Builtin::Changed) => {
                 let carrier = self.carrier_of(scope, recv)?;
-                Some(vec![Disjunct { source: EventSource::Changed(carrier), discrete: Vec::new(), continuous: Vec::new(), origin }])
+                Some(vec![Disjunct::of(EventSource::Changed(carrier), origin)])
             }
             _ if self.functions().is_event_method(expr) || self.functions().gives_event_parts(scope, expr) => self.functions().event_method_disjuncts(scope, expr),
             _ => {
@@ -293,7 +334,7 @@ impl DigitalLowering<'_, '_, '_> {
             // The same through a method: `Trait::fires(x)` and a call through a bound.
             Some(Callee::Method(_) | Callee::Bound { .. }) if self.functions().is_event_method(expr) || self.functions().gives_event_parts(scope, expr) => self.functions().event_method_disjuncts(scope, expr),
             // `settle()`, the event of the settle phase (§13 rules 10, 14, 17)
-            _ if self.state.types.core_item(expr) == Some(LanguageItem::Settle) => Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }]),
+            _ if self.state.types.core_item(expr) == Some(LanguageItem::Settle) => Some(vec![Disjunct::of(EventSource::Settle, origin)]),
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Cross) => {
                 // `cross(a, b, ttol, etol)`: the arguments the checker bound to its parameters, by position or by name (§3.2)
                 let slots = self.state.types.binding(expr)?.to_vec();
@@ -304,12 +345,15 @@ impl DigitalLowering<'_, '_, '_> {
                 // what it watches is the potential of the branch, the defining expression of an explicit node (§13 rule 12)
                 let watched = self.without_locals(scope, expr, |this, scope| this.analog().called_branch_potential(scope, expr))?;
                 let ttol = self.tolerance(scope, ttol)?;
-                let etol = self.tolerance(scope, etol)?;
-                Some(vec![Disjunct { source: EventSource::Cross { expression: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
+                let etol = match self.tolerance(scope, etol)? {
+                    Some(given) => Some(given),
+                    None => self.analog().crossing_tolerance(expr),
+                };
+                Some(vec![Disjunct::of(EventSource::Cross { expression: watched, ttol, etol }, origin)])
             }
             _ if self.state.types.core_item(expr) == Some(LanguageItem::At) => {
                 let time = self.event_argument(scope, args.first()?.value)?;
-                Some(vec![Disjunct { source: EventSource::At(time), discrete: Vec::new(), continuous: Vec::new(), origin }])
+                Some(vec![Disjunct::of(EventSource::At(time), origin)])
             }
             // A module with an `Event` result (`above`, `init`): its result, in its frame.
             Some(Callee::Module(_)) | None if self.structure().result_callee(expr).is_some() => {
@@ -335,7 +379,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The guard `expr` of the disjunct `d`, split at its top-level `&&` into conjuncts, each
-    /// added to the discrete or the continuous part. `None` after a diagnostic.
+    /// added after the ones it has. `None` after a diagnostic.
     fn guard(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, d: &mut Disjunct) -> Option<()> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.guard(scope, *inner, d),
@@ -343,7 +387,8 @@ impl DigitalLowering<'_, '_, '_> {
             _ if BodyWalk::new(self.state.design).leaves(expr) => {
                 let (before, origin) = (scope.values.locals.len(), self.expression_origin(expr));
                 let lowered = self.values().lower_operand_call(scope, expr, origin)?;
-                self.add_conjunct(scope, lowered, before, d);
+                let conjunct = self.conjunct(scope, lowered, before);
+                d.conjuncts.push(conjunct);
                 Some(())
             }
             BodyExpressionKind::Binary { op: BinaryOperator::And, left: lhs, right: rhs } => {
@@ -354,21 +399,30 @@ impl DigitalLowering<'_, '_, '_> {
             _ => {
                 let before = scope.values.locals.len();
                 let lowered = self.values().lower_expression(scope, expr)?;
-                self.add_conjunct(scope, lowered, before, d);
+                let conjunct = self.conjunct(scope, lowered, before);
+                d.conjuncts.push(conjunct);
                 Some(())
             }
         }
     }
 
-    /// The lowered `bool` `conjunct` joins the guard of `d`: the continuous part when it reads a probe or binds or reads a
-    /// local, which live in the body where that part is tested, the discrete part otherwise. `locals` is how many locals the
-    /// scope held before `conjunct` was lowered.
-    pub(in crate::elaboration) fn add_conjunct(&mut self, scope: &ElaboratorScope, conjunct: LoweredExpr, locals: usize, d: &mut Disjunct) {
-        if self.continuous(conjunct) || scope.values.locals.len() > locals || self.reads_local(conjunct) {
-            d.continuous.push(conjunct);
-        } else {
-            d.discrete.push(conjunct);
-        }
+    /// The lowered `bool` `value` as a conjunct of a guard: read in the body when it reads a probe or binds or reads a local, which
+    /// live there, held by the event otherwise. `locals` is how many locals the scope held before `value` was lowered.
+    pub(in crate::elaboration) fn conjunct(&self, scope: &ElaboratorScope, value: LoweredExpr, locals: usize) -> Conjunct {
+        Conjunct { value, in_body: self.continuous(value) || scope.values.locals.len() > locals || self.reads_local(value) }
+    }
+
+    /// `outer`, the tests of the choice that leads to `disjunct`, joins its guard, in order: a conjunct that may fail is read only
+    /// where they hold (§1.8.3), and one that cannot fail may be read before them.
+    pub(in crate::elaboration) fn guard_under(&mut self, outer: Vec<Conjunct>, disjunct: &mut Disjunct) {
+        let first = disjunct.conjuncts.iter().position(|conjunct| self.can_fault(conjunct.value)).unwrap_or(disjunct.conjuncts.len());
+        disjunct.conjuncts.splice(first..first, outer);
+    }
+
+    /// Whether evaluating the lowered `expression` may fail.
+    fn can_fault(&mut self, expression: LoweredExpr) -> bool {
+        let state = &mut self.elaboration.state;
+        state.builder.expression_can_fault(&mut state.values.fault_free, expression)
     }
 
     /// Whether the lowered expression `expr` reads a local of the body being lowered: a conjunct that
@@ -408,7 +462,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The `ttol` or `etol` argument `arg` of `cross`, lowered as an optional input (`optional_inputs.rs`): `Some(None)` for one
-    /// left out or given `None` (the watch keeps the solver's default), `Some(Some(value))` for the value the checker let stand
+    /// left out or given `None` (the default tolerance of §17.3 rule 2), `Some(Some(value))` for the value the checker let stand
     /// (row 17), `None` after a diagnostic.
     fn tolerance(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>) -> Option<Option<LoweredExpr>> {
         let lowered = self.values().optional_input(scope, arg, OptionalInputRead::EventArgument)?;

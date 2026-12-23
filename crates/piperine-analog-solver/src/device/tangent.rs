@@ -19,7 +19,8 @@ use super::history_tangent::HistoryTangents;
 pub enum SensitivityEngine {
     /// Analytic `∂F/∂p` from the partials the shape declares against the param.
     Analytic,
-    /// Stamp perturbation at the operating point — no declared path reaches a term.
+    /// Stamp perturbation at the operating point — no declared path reaches a term, or a function on the way declares no
+    /// partial.
     StampPerturbation,
     /// The declared partials, and a central difference of the steady gain of a `CONVOLUTION` term whose kernel
     /// functions declare none (ABI §7.3, condition 4): analytic but for that one difference.

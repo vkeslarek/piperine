@@ -208,7 +208,7 @@ impl ModuleTyping<'_, '_> {
         };
         let ty = self.carriers().port_type(declared)?;
         let CheckedType::Carrier { nature, value } = ty.innermost().clone() else { return None };
-        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of_carrier(self.state.design, nature, &value).resolved {
+        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of_carrier(&self.state.traits, nature, &value).resolved {
             return None;
         }
         let BodyExpressionKind::Field { expression: receiver, .. } = self.state.design.expression_node(place).kind.clone() else { return None };

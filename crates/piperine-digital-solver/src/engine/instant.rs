@@ -369,7 +369,13 @@ impl EngineDigital {
             self.last_run = None;
         }
         let (mut opened, mut n) = self.first_microstep(at, lookahead);
-        loop {
+        let quiet = self.resumes_quiet((at, n));
+        if quiet {
+            self.leave_loop((at, n))?;
+            n -= 1;
+            out.microsteps = n + 1;
+        }
+        while !quiet {
             let here = (at, n);
             let ambient = self.enter_microstep(opened.take(), here, limit, mode, &mut out);
             self.function_run().run(here, &ambient)?;
@@ -406,10 +412,7 @@ impl EngineDigital {
 
             // the next microstep runs when a commit to a net that is not QUIET is due at it
             if !self.live_at(next) {
-                // what is left for this instant applies as it exits
-                self.apply_due(next);
-                self.observation.flush();
-                self.refuse_passes_left_behind(at, next.1)?;
+                self.leave_loop(next)?;
                 break;
             }
             if (n + 1) as usize >= self.limits.max_delta_cycles {
@@ -469,6 +472,22 @@ impl EngineDigital {
         let opened = self.opened_by_settle.take().filter(|(tick, _)| *tick == at && !lookahead);
         let n = if opened.is_some() { 0 } else { self.resume_microstep(at, lookahead) };
         (opened, n)
+    }
+
+    /// Whether the instant resumes at `next`, the microstep after the last one it ran, with nothing there that keeps it going:
+    /// the loop stays left (§15 step 3.4), so `next` is no microstep and the instant's last one stays its last. A write of the
+    /// host's always has its microstep, and so has the last microstep reopened for the settle phase, which did run.
+    fn resumes_quiet(&self, next: (DigitalTick, u32)) -> bool {
+        let follows = next.1 > 0 && self.last_run != Some(next);
+        follows && self.dirty.is_empty() && !self.queue.due_at(next).any(|pending| pending.writer == QueueWriter::Host || self.keeps_alive(pending))
+    }
+
+    /// Leaves the loop before `next`, the first microstep the instant does not run: what is left for the instant applies as it
+    /// exits.
+    fn leave_loop(&mut self, next: (DigitalTick, u32)) -> Result<(), DigitalError> {
+        self.apply_due(next);
+        self.observation.flush();
+        self.refuse_passes_left_behind(next.0, next.1)
     }
 
     /// The microstep `here` of the loop: the one `settle_definitions` left open, with what it noted of a host write to a

@@ -125,6 +125,8 @@ pub struct Types<'d> {
     pub(super) structural_params: BTreeSet<DeclarationId>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
+    /// What the literal variables a type of the table still holds are read as while the check runs (§1.4.4); empty once it is done.
+    pub(super) settled_literals: Substitution,
     /// The warnings of the check (§0.2).
     pub(super) warnings: Vec<DesignDiagnostic>,
 }
@@ -320,6 +322,7 @@ impl<'d> Types<'d> {
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
             assigned: BTreeSet::new(),
+            settled_literals: Substitution::new(),
             warnings: Vec::new(),
         }
     }
@@ -428,9 +431,19 @@ impl<'d> Types<'d> {
     }
 
     /// The value of the const expression `expr` of a generic item for an instantiation: `values` gives each
-    /// const parameter its argument. `None` when it does not fold (an underflow, an overflow, a division by zero).
+    /// const parameter its argument, and each type parameter whose `T::WIDTH` it reads the level count of its own. `None` when it
+    /// has none (a division by zero, a value below zero) or the check did not type it.
     pub fn fold_with(&self, expr: BodyExpressionId, values: BTreeMap<DeclarationId, u128>) -> Option<u128> {
-        super::value::lengths::IntegerFolder::with_values(self.design, values).fold(expr, 16)
+        if let Some(number) = super::value::lengths::WrittenNumber::of(self.design, expr) {
+            return Some(number);
+        }
+        self.value_type(expr)?;
+        crate::elaboration::ConstEval::over_numbers(self.design, self, &values).counted(expr)
+    }
+
+    /// What the literal variables a type of the table still holds are read as.
+    pub(crate) fn settled_literals(&self) -> &Substitution {
+        &self.settled_literals
     }
 
     /// The level count a `T::WIDTH` path of the reachable set reads (§2, §22.1): 1 for `bool`, `N`
@@ -460,7 +473,7 @@ impl<'d> Types<'d> {
     /// declared field types with the instance's arguments put in the place of the parameters, and what they decide folded.
     pub fn instance_fields(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<super::FieldType> {
         let substitution = super::Substitution::of(&super::GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.instantiate(self.design, &field.value_type), ..field.clone() }).collect()
+        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.instantiate(self, &field.value_type), ..field.clone() }).collect()
     }
 
     /// The typed fields of the struct or enum variant `owner`, in declaration order.
@@ -565,7 +578,7 @@ impl<'d> Types<'d> {
     /// definitions through it is an error, where one through resolved carriers only settles by relaxation (§8.2.3).
     pub fn is_one_driver(&self, decl: DeclarationId) -> bool {
         match self.carriers.get(&decl).map(CheckedType::innermost) {
-            Some(CheckedType::Carrier { nature, value }) => super::analog::nature_rules::NatureRules::of_carrier(self.design, *nature, value).one_driver,
+            Some(CheckedType::Carrier { nature, value }) => super::analog::nature_rules::NatureRules::of_carrier(&self.traits, *nature, value).one_driver,
             _ => false,
         }
     }
@@ -574,7 +587,7 @@ impl<'d> Types<'d> {
     /// several modules: its nature has an `impl Resolve` for what it holds (§4 rule 8), or is a parameter whose bound says so.
     pub fn resolved_nature(&self, ty: &CheckedType) -> Option<DeclarationId> {
         match ty.innermost() {
-            CheckedType::Carrier { nature, value } if super::analog::nature_rules::NatureRules::of_carrier(self.design, *nature, value).resolved => Some(*nature),
+            CheckedType::Carrier { nature, value } if super::analog::nature_rules::NatureRules::of_carrier(&self.traits, *nature, value).resolved => Some(*nature),
             _ => None,
         }
     }
@@ -672,6 +685,9 @@ impl<'d> Types<'d> {
     /// Takes the `impl` headers and bound values `other` recorded that this table lacks: what a checker that
     /// read every `impl` of the design adds to the table of the top.
     pub(super) fn adopt_impl_headers(&mut self, other: Types<'_>) {
+        for expression in other.header_constants() {
+            self.adopt_constant(&other, expression);
+        }
         for (declaration, header) in other.impl_headers {
             self.impl_headers.entry(declaration).or_insert(header);
         }
@@ -679,6 +695,34 @@ impl<'d> Types<'d> {
             if !self.bound_values.contains(&written) {
                 self.bound_values.push(written);
             }
+        }
+    }
+
+    /// The const expressions the headers and the bounds recorded here hold, which an instantiation evaluates.
+    fn header_constants(&self) -> Vec<BodyExpressionId> {
+        let types = self.impl_headers.values().map(|header| GenericValue::Type(header.self_type.clone()));
+        let arguments = self.impl_headers.values().flat_map(|header| &header.trait_arguments).chain(self.bound_values.iter().flat_map(|written| &written.values));
+        let found = std::cell::RefCell::new(Vec::new());
+        for value in types.chain(arguments.cloned()) {
+            value.replacing_terms(&|term| {
+                found.borrow_mut().extend(term.expressions());
+                None
+            });
+        }
+        found.into_inner()
+    }
+
+    /// Takes what `other` knows of the const expression `expression` and its operands, where this table has no type for them.
+    fn adopt_constant(&mut self, other: &Types<'_>, expression: BodyExpressionId) {
+        if self.expressions[expression.index()].is_none() {
+            self.expressions[expression.index()] = other.expressions[expression.index()].clone();
+            self.callees.extend(other.callees.get(&expression).map(|callee| (expression, callee.clone())));
+            self.methods.extend(other.methods.get(&expression).map(|method| (expression, *method)));
+            self.bindings.extend(other.bindings.get(&expression).map(|binding| (expression, binding.clone())));
+            self.instantiations.extend(other.instantiations.get(&expression).map(|instantiation| (expression, instantiation.clone())));
+        }
+        for operand in crate::pom::BodyWalk::new(self.design).expression_children(&self.design.expression_node(expression).kind) {
+            self.adopt_constant(other, operand);
         }
     }
 

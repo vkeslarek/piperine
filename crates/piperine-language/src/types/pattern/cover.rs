@@ -7,13 +7,11 @@
 //! constructor of a tuple, a struct or an array), each constructor keeps the rows that cover it,
 //! and the columns it opens (its fields) are judged with the rest.
 
-use std::collections::BTreeMap;
-
 use crate::pom::{DeclarationId, DeclarationKind, Design};
 
 use crate::types::value::aggregate::FieldType;
 use crate::types::generics::generics::GenericSignature;
-use crate::types::{CheckedType, Length, Nominal, Substitution};
+use crate::types::{CheckedType, Length, Nominal, Substitution, Types};
 
 /// What one alternative of a pattern covers of its scrutinee.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -99,15 +97,16 @@ impl IntegerDomain {
 type Row = Vec<Covers>;
 
 /// The judgement of coverage over one design.
-pub(in crate::types) struct Coverage<'d> {
+pub(in crate::types) struct Coverage<'t, 'd> {
     design: &'d Design,
-    layouts: &'d BTreeMap<DeclarationId, Vec<FieldType>>,
+    /// What the check knows: the typed fields of each struct and variant, and the values of their const arguments.
+    types: &'t Types<'d>,
 }
 
-impl<'d> Coverage<'d> {
-    /// The coverage over `design`, with the typed fields of each struct and variant in `layouts`.
-    pub(in crate::types) fn new(design: &'d Design, layouts: &'d BTreeMap<DeclarationId, Vec<FieldType>>) -> Self {
-        Coverage { design, layouts }
+impl<'t, 'd> Coverage<'t, 'd> {
+    /// The coverage over the design `types` checks.
+    pub(in crate::types) fn new(types: &'t Types<'d>) -> Self {
+        Coverage { design: types.design, types }
     }
 
     /// The first value of `scrut` that `covered` leaves out, written as the pattern that would
@@ -209,12 +208,12 @@ impl<'d> Coverage<'d> {
     /// The typed fields of the struct or variant `owner` as the instance `nominal` has them: the declared field types with
     /// the arguments of `nominal` in the place of the type parameters.
     fn instance_fields(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<FieldType> {
-        let declared = self.layouts.get(&owner).cloned().unwrap_or_default();
+        let declared = self.types.layouts.get(&owner).cloned().unwrap_or_default();
         if nominal.arguments.is_empty() {
             return declared;
         }
         let substitution = Substitution::of(&GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        declared.into_iter().map(|field| FieldType { value_type: substitution.instantiate(self.design, &field.value_type), ..field }).collect()
+        declared.into_iter().map(|field| FieldType { value_type: substitution.instantiate(self.types, &field.value_type), ..field }).collect()
     }
 
     /// An enum: each variant is a constructor opening its fields as columns.

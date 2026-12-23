@@ -5,6 +5,7 @@
 //!
 //! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
 //!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;
+//! - `prepared`: the values of a body that params alone give, computed once per change of them: a side table beside the `Ir`;
 //! - `derive`, `child_index`: the params a design derives from other params, and a child of a body by name; `netlist`, `bind_index`: the circuit of a design and the tables its bind reads; `fusion`: which
 //!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it;
 //! - `gradient`: which params have a gradient, and the reads a build is differentiated against.
@@ -26,6 +27,7 @@ mod netlist;
 mod pin;
 mod placement;
 mod plan;
+mod prepared;
 mod resolved;
 mod widths;
 
@@ -43,6 +45,7 @@ pub use gradient::{BodyGradientReads, GradientObstacle, GradientReach, GradientR
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
 pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;
+pub use prepared::{PreparedCode, PreparedItem, PreparedStep, PreparedTest, PreparedValues};
 pub use plan::{BodyPlan, DelayedPins, FunctionPlan, InterfaceDirection, InterfacePort, PlanMode, PlanPins, ResolvedPins, PlanSource, PlanTarget, PlanTerm};
 pub use resolved::DriveLayout;
 pub use widths::NumberLayout;

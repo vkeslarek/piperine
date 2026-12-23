@@ -2,7 +2,7 @@
 //! one call. A protocol is made from them and taken apart into them by moves, and these two places are the only ones that
 //! list its fields, so a field added later does not compile until it is placed.
 
-use super::super::sides::{AnalogSide, DigitalSide, Tick};
+use super::super::sides::{AnalogSide, DigitalSide, InstantOutcome, Tick};
 use super::super::sink::SinkDelivery;
 use super::super::statistics::StepStatistics;
 use super::host_run::RunHost;
@@ -21,6 +21,7 @@ pub(crate) struct ProtocolParts<D, A> {
     started: bool,
     samples: Vec<f64>,
     settle_delivered: bool,
+    held_settle: Option<InstantOutcome>,
     statistics: StepStatistics,
     jump: JumpRetake,
     step: Option<StepInProgress<D, A>>,
@@ -40,6 +41,7 @@ impl<D, A> ProtocolParts<D, A> {
             started: false,
             samples: Vec::new(),
             settle_delivered: false,
+            held_settle: None,
             statistics: StepStatistics::default(),
             jump: JumpRetake::new(false),
             step: None,
@@ -86,7 +88,7 @@ impl<D, A> ProtocolParts<D, A> {
 impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// The protocol over its sides in the state `parts`, with no sink, waiter, observer or cancel flag.
     pub(crate) fn from_parts(discrete: D, analog: A, parts: ProtocolParts<D::Mark, A::Mark>) -> Protocol<'s, D, A> {
-        let ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, statistics, jump, step, host } = parts;
+        let ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host } = parts;
         Protocol {
             discrete,
             analog,
@@ -103,6 +105,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             observer: None,
             cancel: None,
             settle_delivered,
+            held_settle,
             statistics,
             jump,
             step,
@@ -128,13 +131,14 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             observer: _,
             cancel: _,
             settle_delivered,
+            held_settle,
             statistics,
             jump,
             step,
             host,
         } = self;
         let delivery = delivery.without_sink();
-        let parts = ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, statistics, jump, step, host };
+        let parts = ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, held_settle, statistics, jump, step, host };
         (discrete, analog, parts)
     }
 }

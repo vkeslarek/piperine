@@ -265,12 +265,13 @@ impl<'a> AcSolver<'a> {
     /// * `options` - Sweep parameters (start/stop frequency, steps, spacing type)
     ///
     /// # Returns
-    /// AC analysis result containing complex values at each frequency point
+    /// AC analysis result containing complex values at each frequency point: none when a `finish` ended the analysis at
+    /// its operating point (§19 rule 5)
     pub fn solve_sweep(
         &mut self,
         options: AcSweepAnalysisOptions,
     ) -> crate::circuit::result::Result<AcAnalysisResult> {
-        let frequencies = options.generate_frequencies();
+        let frequencies = if self.system.dc_point.is_finished() { Vec::new() } else { options.generate_frequencies() };
 
         let mut data = Vec::new();
 

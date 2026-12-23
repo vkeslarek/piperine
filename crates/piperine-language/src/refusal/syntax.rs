@@ -1,10 +1,10 @@
-//! The forms of the syntax a kind of the object model names: what the checker refuses when it meets an expression, an
-//! operator, a statement, a pattern or a type it does not type. Every `match` is exhaustive with no wildcard arm, so a
+//! The forms of the syntax a kind of the object model names: what the checker refuses when it meets an expression or a type
+//! it does not type, and the name of a declaration kind. Every `match` is exhaustive with no wildcard arm, so a
 //! new kind fails to compile until it is classified.
 
-use super::forms::{ItemForm, ValueForm};
+use super::forms::ValueForm;
 use super::RefusedForm;
-use crate::pom::{DeclarationKind, BodyExpressionKind, BodyStatementKind, BodyTypeKind};
+use crate::pom::{BodyExpressionKind, BodyTypeKind, DeclarationKind};
 
 impl RefusedForm {
     /// The form of an expression the checker does not type.
@@ -42,20 +42,6 @@ impl RefusedForm {
         }
     }
 
-    /// The form of a statement the checker does not type.
-    pub fn statement(kind: &BodyStatementKind) -> RefusedForm {
-        match kind {
-            BodyStatementKind::Let { else_: Some(_), .. } => ValueForm::LetElse.into(),
-            BodyStatementKind::Let { .. } => ValueForm::LetStatement.into(),
-            BodyStatementKind::Expression { .. } => ValueForm::ExpressionStatement.into(),
-            BodyStatementKind::Contribution { .. } => ValueForm::Contribution.into(),
-            BodyStatementKind::Commit { .. } => ValueForm::Commit.into(),
-            BodyStatementKind::Empty | BodyStatementKind::Item(_) => ValueForm::EmptyStatement.into(),
-            BodyStatementKind::Signal(_) => ValueForm::SignalStatement.into(),
-            BodyStatementKind::Reaction(_) => ItemForm::OnReaction.into(),
-        }
-    }
-
     /// The form of a type outside the supported subset.
     pub fn type_form(kind: &BodyTypeKind) -> RefusedForm {
         match kind {
@@ -68,40 +54,6 @@ impl RefusedForm {
             BodyTypeKind::Optional(_) => ValueForm::TypeName.into(),
             BodyTypeKind::FnPointer { .. } => ValueForm::FunctionType.into(),
             BodyTypeKind::Infer => ValueForm::InferredType.into(),
-        }
-    }
-
-    /// The form of a declaration the checker does not type where it is reached.
-    pub fn item(kind: &DeclarationKind) -> RefusedForm {
-        match kind {
-            DeclarationKind::Namespace(_) => ItemForm::ModItem.into(),
-            DeclarationKind::Use(_) => ItemForm::UseItem.into(),
-            DeclarationKind::Const(_) => ItemForm::ConstItem.into(),
-            DeclarationKind::Fn(_) => ItemForm::FnItem.into(),
-            DeclarationKind::FnParam(_) => ItemForm::FunctionParameter.into(),
-            DeclarationKind::Struct(_) => ItemForm::StructItem.into(),
-            DeclarationKind::Field(_) => ItemForm::Field.into(),
-            DeclarationKind::Enum(_) => ItemForm::EnumItem.into(),
-            DeclarationKind::Variant(_) => ItemForm::EnumVariant.into(),
-            DeclarationKind::Trait(_) => ItemForm::TraitItem.into(),
-            DeclarationKind::Impl(_) => ItemForm::ImplItem.into(),
-            DeclarationKind::GenericParam(_) => ItemForm::GenericParameter.into(),
-            DeclarationKind::Nature(_) => ItemForm::NatureItem.into(),
-            DeclarationKind::Module(_) => ItemForm::ModuleItem.into(),
-            // the checker takes an alias at its placements and never reaches it as a declaration; were it reached, it is the
-            // item of a module under another name
-            DeclarationKind::Alias(_) => ItemForm::ModuleItem.into(),
-            DeclarationKind::Port(_) => ItemForm::ModulePort.into(),
-            DeclarationKind::Param(_) => ItemForm::ModuleParam.into(),
-            DeclarationKind::Signal(_) => ItemForm::SignalItem.into(),
-            DeclarationKind::Let(_) => ItemForm::ModuleBodyLet.into(),
-            // a name a pattern binds is typed with its pattern and never reached as a declaration
-            DeclarationKind::Binding(_) => ItemForm::MalformedItem.into(),
-            DeclarationKind::Definition(_) => ItemForm::Definition.into(),
-            DeclarationKind::Generation(_) => ItemForm::GenerationForIf.into(),
-            DeclarationKind::Behavior(_) => ItemForm::BehaviorBlock.into(),
-            DeclarationKind::Reaction(_) => ItemForm::OnReaction.into(),
-            DeclarationKind::Error => ItemForm::MalformedItem.into(),
         }
     }
 

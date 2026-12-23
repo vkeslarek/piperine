@@ -15,7 +15,7 @@ use super::GenericsSolver;
 use super::inference::Inference;
 use crate::types::traits::derives::DerivedTrait;
 use super::generics::{GenericBound, GenericSignature, ParameterDefault};
-use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType};
+use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MatchContext, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType, Types};
 
 /// Whether a type satisfies a bound (§3.8.7).
 pub(in crate::types) struct BoundCheck<'c, 'd> {
@@ -23,6 +23,26 @@ pub(in crate::types) struct BoundCheck<'c, 'd> {
     /// What the parameters a bound's arguments name stand for at the check (the `T` of `U: Conv<T>` in a method of
     /// `impl<T> W<T>`, given by the receiver); empty where they stand for themselves.
     under: Substitution,
+}
+
+/// A comparison of arguments made while the design is checked: a parameter admits what the bounds it is declared with accept.
+struct CheckedMatch<'c, 'd> {
+    /// The checker that judges the bounds.
+    checker: &'c mut Checker<'d>,
+}
+
+impl MatchContext for CheckedMatch<'_, '_> {
+    /// What the check knows so far.
+    fn types(&self) -> &Types<'_> {
+        &self.checker.state.result
+    }
+
+    /// Whether every bound of `parameter` holds for a type; a constant is always admitted.
+    fn admits(&mut self, parameter: DeclarationId, argument: &GenericValue) -> bool {
+        let GenericValue::Type(ty) = argument else { return true };
+        let bounds = self.checker.generics().bounds_of(parameter);
+        bounds.iter().all(|bound| BoundCheck::new(&mut *self.checker).satisfies(ty, bound))
+    }
 }
 
 impl<'c, 'd> BoundCheck<'c, 'd> {
@@ -422,16 +442,8 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// [`BoundCheck::arguments_fit`] reads them: a constant that still reads a free parameter no argument gives is pending.
     fn arguments_verdict(&mut self, mut free: Vec<DeclarationId>, learn: Option<(&GenericSignature, &CheckedType, &CheckedType)>, given: &[GenericValue], wanted: &[GenericValue]) -> MatchVerdict {
         free.extend(self.blanket_parameters());
-        let design = self.checker.state.design;
-        let checker = &mut *self.checker;
-        let mut admits = |parameter: DeclarationId, value: &GenericValue| match value {
-            GenericValue::Type(ty) => {
-                let bounds = checker.generics().bounds_of(parameter);
-                bounds.iter().all(|bound| BoundCheck::new(&mut *checker).satisfies(ty, bound))
-            }
-            _ => true,
-        };
-        let mut matching = ArgumentMatch::new(design, free, &mut admits);
+        let mut context = CheckedMatch { checker: &mut *self.checker };
+        let mut matching = ArgumentMatch::new(free, &mut context);
         if let Some((signature, declared, ty)) = learn {
             matching.learn(signature, declared, ty);
             matching.self_types(declared, ty);
@@ -467,7 +479,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 self.checker.generics().const_term(*expression, file)?
             }
         };
-        Some(GenericValue::Const(self.under.folded_term(self.checker.state.design, &term)))
+        Some(GenericValue::Const(self.under.folded_term(&self.checker.state.result, &term)))
     }
 
     /// The type a bound or an `impl` writes as a trait argument, read: a struct or an enum with no generic parameter is
@@ -657,7 +669,7 @@ impl BoundCheck<'_, '_> {
         if is_self {
             return Some(GenericValue::Type(this.clone()));
         }
-        self.bound_value(written).map(|value| under.folded_value(design, &value))
+        self.bound_value(written).map(|value| under.folded_value(&self.checker.state.result, &value))
     }
 
     /// The arguments of `trait_declaration` written as `given`, completed by the defaults of the parameters left out, types

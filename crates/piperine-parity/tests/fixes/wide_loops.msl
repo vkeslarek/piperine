@@ -1,0 +1,57 @@
+// A `for` of a run counts integers of any width (§1.8.9): the bounds lie past 64 bits, or at the end of the type. Rows `a<k>` and
+// nets `lv<k>`.
+fn far() -> u128 { 1u128 << 100 }
+fn run(n: u128) -> f64 { let s = 0.0; for k in far()..(far() + n) { s = 10.0 * s + (k - far()) as f64 + 1.0; } s }
+fn closed(n: u128) -> f64 { let s = 0.0; for k in far()..=(far() + n) { if k == far() + 1u128 { continue; } s = 10.0 * s + (k - far()) as f64 + 1.0; } s }
+fn signed(n: i128) -> f64 { let s = 0.0; for k in (0 - n)..n { if k == 1 { break; } s = 10.0 * s + k as f64 + 3.0; } s }
+fn mapped(n: u128) -> f64 { (far()..(far() + n)).map(|k| (k - far()) as f64 + 1.0).sum() }
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// 1, 2, 3
+fn row1() -> f64 { run(3u128) }
+// an empty range
+fn row2() -> f64 { run(0u128) + 5.0 }
+// 1, 3: the `continue` goes on after 2
+fn row3() -> f64 { closed(2u128) }
+// -2, -1, 0 count 1, 2, 3 and the `break` leaves at 1
+fn row4() -> f64 { signed(2i128) }
+// 1 + 2 + 3
+fn row5() -> f64 { mapped(3u128) }
+// the last two values of the type
+fn row6() -> f64 { let c = 0.0; for k in (0u128 - 0u128).max(!0u128 - 1u128)..=!0u128 { c += 1.0; } c }
+fn pick(which: u8) -> f64 { if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else if which == 4 { row4() } else if which == 5 { row5() } else { row6() } }
+module P(p: Electrical) { which: u8 = 1; level: f64 = pick(which); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> pick(which); }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = P { which: 5 }(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s6 = P { which: 6 }(a6);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = B { which: 5 }(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s6 = B { which: 6 }(a6);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- pick(which); } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+    signal lv5: Bit<f64>; let d5 = Drive { which: 5 }(clk, lv5);
+    signal lv6: Bit<f64>; let d6 = Drive { which: 6 }(clk, lv6);
+}

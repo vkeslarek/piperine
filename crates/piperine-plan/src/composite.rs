@@ -13,7 +13,7 @@
 //! holds them, whatever its fields are.
 
 use piperine_abi::raw::{ShapeField, Str, leaf};
-use piperine_ir::{TypeConstant, Ir, ReprForm, ModelTypeKind, ValueType};
+use piperine_ir::{TypeConstant, Ir, ReprForm, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::widths::NumberLayout;
 
@@ -79,7 +79,7 @@ impl CompositeLayout {
     }
 }
 
-/// The byte widths of tags and integers: 0, 1, 2, 4 or 8 (the runtime's `Tag` and `Word`).
+/// The byte widths of tags and integers: 0, 1, 2, 4 or 8, and 16 for a tag over 64 levels (the runtime's `Tag` and `Word`).
 struct TagWidth;
 
 impl TagWidth {
@@ -90,7 +90,8 @@ impl TagWidth {
             1..=8 => 1,
             9..=16 => 2,
             17..=32 => 4,
-            _ => 8,
+            33..=64 => 8,
+            _ => 16,
         }
     }
 
@@ -233,7 +234,7 @@ impl LeafWalk<'_> {
         let tag_width = TagWidth::of(*tag_levels);
         let disjoint = ir.lays_variants_apart(id);
         let tag_name = if disjoint { name.to_string() } else { LeafName::join(name, "tag") };
-        let tag = (tag_width > 0).then(|| (TagWidth::leaf(tag_width), tag_width, tag_name));
+        let tag = (tag_width > 0).then_some((tag_width, tag_name));
         let unit_only = variants.iter().all(|v| v.fields.is_empty());
         let payloads: Vec<Vec<(String, &ValueType)>> = variants
             .iter()
@@ -243,8 +244,8 @@ impl LeafWalk<'_> {
             })
             .collect();
         if disjoint {
-            if let Some((tag_leaf, tag_width, tag_name)) = tag {
-                self.scalar(tag_leaf, tag_width, &tag_name);
+            if let Some((tag_width, tag_name)) = tag {
+                self.tag_leaf(tag_width, &tag_name);
             }
             for (field_name, field_ty) in payloads.iter().flatten() {
                 self.place(field_ty, field_name)?;
@@ -254,12 +255,23 @@ impl LeafWalk<'_> {
         self.tagged(tag, &payloads)
     }
 
+    /// The leaf of a tag of `width` bytes: the unsigned integer of that width, or two `U64` words, low word first, for the
+    /// 16 bytes of a tag over 64 levels, as a wide integer is laid out (ABI §1.7).
+    fn tag_leaf(&mut self, width: u32, name: &str) {
+        if width <= 8 {
+            self.scalar(TagWidth::leaf(width), width, name);
+            return;
+        }
+        self.leaves.push(CompositeLeaf { name: name.to_string(), leaf: leaf::U64, offset: self.at, count: width / 8 });
+        self.at += width;
+    }
+
     /// The derived-enum rule of §2 (one rule for every enum): the `tag` leaf, none for a one-variant enum,
     /// then the widest payload, each variant's fields starting at the payload's first byte.
-    fn tagged(&mut self, tag: Option<(u32, u32, String)>, payloads: &[Vec<(String, &ValueType)>]) -> Option<()> {
+    fn tagged(&mut self, tag: Option<(u32, String)>, payloads: &[Vec<(String, &ValueType)>]) -> Option<()> {
         let start = self.at;
-        if let Some((tag_leaf, tag_width, tag_name)) = tag {
-            self.scalar(tag_leaf, tag_width, &tag_name);
+        if let Some((tag_width, tag_name)) = tag {
+            self.tag_leaf(tag_width, &tag_name);
         }
         let payload = self.at;
         let mut end = payload;
@@ -344,9 +356,11 @@ impl ConstantBytes<'_> {
     fn tag(&mut self, id: piperine_ir::IrTypeId, tag: i128, at: &mut usize) -> Option<()> {
         let ModelTypeKind::Enum { tag_levels, .. } = &self.ir.type_data(id).kind else { return None };
         let width = TagWidth::of(*tag_levels) as usize;
+        // a wide tag holds the pattern of its levels; a narrower one the low bytes of the discriminant
+        let pattern = if *tag_levels > 64 { TypeVariantData::pattern_of(tag, *tag_levels) } else { tag as u128 };
         let start = *at;
         *at += width;
-        self.out.get_mut(start..start + width)?.copy_from_slice(&tag.to_le_bytes()[..width]);
+        self.out.get_mut(start..start + width)?.copy_from_slice(&pattern.to_le_bytes()[..width]);
         Some(())
     }
 

@@ -45,6 +45,9 @@ impl<'a> ExpressionPrinter<'a> {
         let Some(name) = self.local(local) else {
             return Err(self.unsupported(e, "a loop variable out of range"));
         };
+        if low_ty == high_ty && low_ty.is_wide_integer() {
+            return self.counted_wide_for(e, name, (low, high), (inclusive, reverse), body);
+        }
         let path = match (low_ty, high_ty) {
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), _) if low_ty == high_ty => self.integer_path(low_ty, e)?,
             _ => return Err(self.unsupported(e, "a `for` range whose bounds are not one known integer type")),
@@ -57,6 +60,27 @@ impl<'a> ExpressionPrinter<'a> {
         // the loop variable of `for k in 0..N` may be unread: the loop then counts trips only
         let bound = format!("#[allow(unused_variables)] let {name} = {path}::new({raw});");
         Ok(self.counted(e, "for", &format!("{}for {raw} in {range} {}", self.label_read_in(&lines), Self::braced(&format!("trips_.tick();\n{bound}{}", Self::after(&lines))))))
+    }
+
+    /// [`Self::counted_for`] over integers wider than 64 bits, which Rust has no range of: the value of the next pass is stepped
+    /// before the body, so a `continue` goes on with it, and whether there is one is known before the step, so the last value of
+    /// the type ends the loop.
+    fn counted_wide_for(&self, e: ExpressionId, name: &str, (low, high): (ExpressionId, ExpressionId), (inclusive, reverse): (bool, bool), body: &[StatementId]) -> Result<ExpressionPiece, TranspileError> {
+        let counted = self.ir.expression_type(low);
+        let path = self.wide_path(counted, e)?;
+        let one = if matches!(counted, ValueType::Integer(_)) { "from_i128(1_i128)" } else { "from_u128(1_u128)" };
+        let (low, high) = (self.piece(low)?.at(Precedence::Low), self.piece(high)?.at(Precedence::Low));
+        let lines = self.loop_body(body)?;
+        let within = if inclusive { "<=" } else { "<" };
+        let (first, step, further) = match (reverse, inclusive) {
+            (false, true) => ("low_", "wrapping_add", "next_ < high_"),
+            (false, false) => ("low_", "wrapping_add", "next_.wrapping_add(one_) < high_"),
+            (true, true) => ("high_", "wrapping_sub", "next_ > low_"),
+            (true, false) => ("high_.wrapping_sub(one_)", "wrapping_sub", "next_ > low_"),
+        };
+        let opening = format!("let (low_, high_, one_) = ({low}, {high}, {path}::{one});\nlet mut next_ = {first};\nlet mut more_ = low_ {within} high_;");
+        let pass = format!("trips_.tick();\n#[allow(unused_variables)] let {name} = next_;\nmore_ = {further};\nnext_ = next_.{step}(one_);{}", Self::after(&lines));
+        Ok(self.counted(e, "for", &format!("{opening}\n{}while more_ {}", self.label_read_in(&lines), Self::braced(&pass))))
     }
 
     /// `text`, a loop, as a block that makes its `runtime::Trips` first: `form` and the loop's origin

@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 
 use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt};
 
-use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::elaboration::constants::{Bindings, ConstFault, CountedRange};
 use super::core_sites::CoreSite;
 use crate::elaboration::digital::emitting_callables::{CapturedNames, InlinedArgument};
 use crate::elaboration::digital::records::InlinedCall;
@@ -32,9 +32,7 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee, Substitution};
 
-/// The most iterations one loop is unrolled into, and the deepest call an expansion follows
-/// (Q5, §1 rule 11).
-pub(in crate::elaboration) const TRIPS: i128 = 1 << 24;
+/// The deepest call an expansion follows (Q5, §1 rule 11).
 pub(in crate::elaboration) const DEPTH: usize = 1024;
 
 /// One recursive call being expanded: the function, and how many decisions that did not fold the
@@ -95,8 +93,8 @@ impl AnalogLowering<'_, '_, '_> {
         };
         // the pattern of a `for` is irrefutable (§1.6.11), so over the integers of a range each name in it is the integer
         let variables = self.state.design.pattern_bindings(*pat);
-        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, node.span) else { return Some(false) };
-        Some(self.unroll(scope, out, &variables, (first, end), &body))
+        let Some(values) = self.trip_values(scope, (lo, hi), inclusive, node.span) else { return Some(false) };
+        Some(self.unroll(scope, out, &variables, values, &body))
     }
 
     /// Whether `body` contributes, places a module, a core site or an event source (§13 rule 10), or reads an element of an array of
@@ -185,14 +183,12 @@ impl AnalogLowering<'_, '_, '_> {
         found
     }
 
-    /// The first value and the end (exclusive) a loop over `(lo, hi)` counts, folded over the
-    /// frame's params and the loop variables around it; `None` after a diagnostic: `E0416`
-    /// when a bound does not fold, `E0104` when one panics or the trips pass 2^24.
-    fn trip_range(&mut self, scope: &ElaboratorScope, (lo, hi): (BodyExpressionId, BodyExpressionId), inclusive: bool, span: Span) -> Option<(i128, i128)> {
+    /// The integers a loop over `(lo, hi)` counts, folded over the frame's params and the loop variables around it; `None` after a
+    /// diagnostic: `E0416` when a bound does not fold, `E0104` when one panics or the trips pass 2^24.
+    fn trip_values(&mut self, scope: &ElaboratorScope, (lo, hi): (BodyExpressionId, BodyExpressionId), inclusive: bool, span: Span) -> Option<Vec<TypeConstant>> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        let (low, high) = (self.state.constants.value(lo, &bindings), self.state.constants.value(hi, &bindings));
-        let (first, last) = match (low, high) {
-            (Ok(TypeConstant::Integer(first)), Ok(TypeConstant::Integer(last))) => (first, last),
+        let bounds = match (self.state.constants.value(lo, &bindings), self.state.constants.value(hi, &bindings)) {
+            (Ok(first), Ok(last)) => (first, last),
             (Err(fault @ ConstFault::Panic { .. }), _) | (_, Err(fault @ ConstFault::Panic { .. })) => {
                 self.const_fault(&fault, "the bound of a loop");
                 return None;
@@ -202,13 +198,18 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
         };
-        let end = if inclusive { last + 1 } else { last };
-        if end - first > TRIPS {
-            let message = format!("this loop runs more than 2^24 iterations: {} (§1 rule 11)", end - first);
-            self.report(scope.values.file, Diagnostic::new("E0104", message, span, "too many iterations"));
-            return None;
+        match self.state.constants.counted_range(lo, bounds, inclusive) {
+            Ok(CountedRange::Values(values)) => Some(values),
+            Ok(CountedRange::TooMany(count)) => {
+                let message = format!("this loop runs more than 2^24 iterations: {count} (§1 rule 11)");
+                self.report(scope.values.file, Diagnostic::new("E0104", message, span, "too many iterations"));
+                None
+            }
+            Err(fault) => {
+                self.const_fault(&fault, "the bound of a loop");
+                None
+            }
         }
-        Some((first, end.max(first)))
     }
 
     /// `E0416`, the one code of §11 rule 12: the body of the loop at `span` adds structure and `why` its trip count is not
@@ -218,10 +219,10 @@ impl AnalogLowering<'_, '_, '_> {
         self.report(scope.values.file, Diagnostic::new("E0416", message, span, "not a constant trip count"));
     }
 
-    /// The body of a loop lowered once per value of its `variables`, the statements of every
+    /// The body of a loop lowered once per value of `values`, which each name of `variables` is, the statements of every
     /// iteration appended to `out`; `false` after a diagnostic. Each iteration hoists its placements
     /// and core sites afresh: the body is a different expression there.
-    fn unroll(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, variables: &[DeclarationId], (first, end): (i128, i128), body: &BlockNode) -> bool {
+    fn unroll(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, variables: &[DeclarationId], values: Vec<TypeConstant>, body: &BlockNode) -> bool {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
@@ -231,11 +232,13 @@ impl AnalogLowering<'_, '_, '_> {
         let opened = out.len();
         let outer_exit = scope.values.unrolled_exit.take();
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
-        for (ordinal, value) in (0u64..).zip(first..end) {
+        for (ordinal, value) in (0u64..).zip(values) {
             scope.values.loop_ordinals.push(ordinal);
-            for variable in variables {
-                scope.values.unrolled.bind(*variable, TypeConstant::Integer(value));
-            }
+            let Some(copies) = self.enter_iteration(scope, variables, value, body.span) else {
+                ok = false;
+                scope.values.loop_ordinals.pop();
+                break;
+            };
             let frame = &mut self.state.structure.frames[scope.values.frame];
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
@@ -255,6 +258,7 @@ impl AnalogLowering<'_, '_, '_> {
             if let Some(tail) = tail {
                 stmts.push(self.statement(Statement::Expression(tail)));
             }
+            stmts.splice(0..0, copies);
             // after a `break` decided in the run the iteration does not run: its statements are one `if` over the test that none happened
             if earlier_breaks.is_empty() || stmts.is_empty() {
                 out.extend(stmts);
@@ -279,6 +283,24 @@ impl AnalogLowering<'_, '_, '_> {
             scope.values.unrolled.unbind(*variable);
         }
         ok
+    }
+
+    /// Each name of `variables` is `value` in the iteration about to be lowered: a constant or, when the body assigns it (§1.5.12), a
+    /// local of the iteration, whose `let`s are returned. `None` after a diagnostic.
+    fn enter_iteration(&mut self, scope: &mut ElaboratorScope, variables: &[DeclarationId], value: TypeConstant, span: Span) -> Option<Vec<LoweredStmt>> {
+        let mut copies = Vec::new();
+        for variable in variables {
+            if !self.state.types.is_assigned(*variable) {
+                scope.values.unrolled.bind(*variable, value);
+                continue;
+            }
+            let value_type = self.typed_local(*variable).and_then(|held| self.computed_value_type(&held))?;
+            let origin = self.state.locator.origin(scope.values.file, span);
+            let initial = self.values().constant_expression(value, value_type, origin);
+            let names = self.values().bind_names(scope, &[(*variable, initial)])?;
+            copies.extend(self.values().binding_lets(&names));
+        }
+        Some(copies)
     }
 
     // ---- folds over the bindings of an unrolling ---------------------------------------------

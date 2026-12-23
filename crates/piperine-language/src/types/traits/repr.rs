@@ -13,14 +13,17 @@ impl TraitTyping<'_, '_> {
     const REPR_ITEMS: [LanguageItem; 3] = [LanguageItem::ReprWidth, LanguageItem::ReprEncode, LanguageItem::ReprDecode];
 
     /// The number of levels of `ty` when its `Repr` is written by hand: the folded `WIDTH` of its
-    /// `impl Repr`. `None` for a type with no such `impl`, or a `WIDTH` the folder cannot read.
+    /// `impl Repr`. `None` for a type with no such `impl`, or a `WIDTH` that has no value.
     pub(super) fn hand_written_levels(&mut self, ty: &CheckedType) -> Option<u32> {
         let entry = self.state.traits.hand_written_repr(ty)?.clone();
         let width = self.state.traits.library_item(entry.declaration, LanguageItem::ReprWidth)?;
         let DeclarationKind::Const(data) = &self.state.design.declaration_data(width).kind else { return None };
         let value = data.value?;
+        let file = self.state.design.declaration_data(width).file;
         let values = self.impl_widths(entry.declaration, ty)?;
-        u32::try_from(crate::types::value::lengths::IntegerFolder::with_values(self.state.design, values).fold(value, u8::MAX)?).ok()
+        // the initializer is typed with what it calls before it is evaluated
+        self.expressions().type_deferred(file, value);
+        u32::try_from(self.state.result.fold_with(value, values)?).ok()
     }
 
     /// What the parameters of the `impl` `owner` take for the type `ty` it is written for: the level count of each

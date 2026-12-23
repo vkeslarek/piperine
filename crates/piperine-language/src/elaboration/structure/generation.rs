@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
-use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::elaboration::constants::{Bindings, ConstFault, CountedRange};
 use crate::evaluation::{EvaluationEnvironment, Evaluator};
 use crate::elaboration::digital::carrier_arrays::ArrayShape;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -234,20 +234,27 @@ impl StructureLowering<'_, '_, '_> {
     /// integer of the iteration.
     fn expand_range(&mut self, unrolled: &GenerationLoop<'_>, (lo, hi, inclusive): (BodyExpressionId, BodyExpressionId, bool), now: Option<&Iteration>, values: &Bindings) {
         let GenerationLoop { generation, body, pattern, .. } = *unrolled;
-        let (Some(TypeConstant::Integer(first)), Some(TypeConstant::Integer(last))) = (self.fold_generation(lo, values, "a generation range"), self.fold_generation(hi, values, "a generation range")) else {
+        let (Some(first), Some(last)) = (self.fold_generation(lo, values, "a generation range"), self.fold_generation(hi, values, "a generation range")) else {
             self.mark_untaken(body);
             return;
         };
-        let end = last + i128::from(inclusive);
-        if end - first > TRIPS {
-            let data = self.state.design.declaration_data(generation);
-            let message = format!("a generation `for` of {} iterations: at most {TRIPS} are unrolled", end - first);
-            self.report(data.file, crate::msl::Diagnostic::new("E0416", message, data.span, "too many iterations"));
-            self.mark_untaken(body);
-            return;
-        }
+        let counted = match self.state.constants.counted_range(lo, (first, last), inclusive) {
+            Ok(CountedRange::Values(counted)) => counted,
+            Ok(CountedRange::TooMany(count)) => {
+                let data = self.state.design.declaration_data(generation);
+                let message = format!("a generation `for` of {count} iterations: at most {TRIPS} are unrolled");
+                self.report(data.file, crate::msl::Diagnostic::new("E0416", message, data.span, "too many iterations"));
+                self.mark_untaken(body);
+                return;
+            }
+            Err(fault) => {
+                self.const_fault(&fault, "a generation range");
+                self.mark_untaken(body);
+                return;
+            }
+        };
         let names = self.state.design.pattern_bindings(pattern);
-        self.expand_iterations(unrolled, now, (first..end).map(|value| names.iter().map(|name| (*name, TypeConstant::Integer(value))).collect()));
+        self.expand_iterations(unrolled, now, counted.into_iter().map(|value| names.iter().map(|name| (*name, value)).collect()));
     }
 
     /// The iterations of the `for` `unrolled` over an array, a range held by a name or an iterator (§1.8.9): one per element, in order, the
