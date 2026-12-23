@@ -15,11 +15,13 @@ ApiProject::request	Project.session	test_a_named_run_is_selected	the named run o
 ApiProject::runs	Project.runs	test_a_package_opens_and_lists_its_runs_in_manifest_order	the runs are op, step
 ApiVerdict	Verdict	test_a_passing_run_reports_its_checks	a verdict is Verdict
 ApiVerdict	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+ApiVerdict	Verdict.covers	test_covers_count_their_hits_by_name_and_never_fail_a_run	the cover hits
 ApiVerdict	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
 ApiVerdict	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
 ApiVerdict	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
 ApiVerdict	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
 ApiVerdict::checks	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+ApiVerdict::covers	Verdict.covers	test_covers_count_their_hits_by_name_and_never_fail_a_run	the cover hits
 ApiVerdict::failed	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
 ApiVerdict::fatal	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
 ApiVerdict::passed	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag

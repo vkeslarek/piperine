@@ -281,6 +281,7 @@ Table::sweep	-	exception	the Rust analysis constructs the table; Python receives
 Table::transfer	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::transient	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::transient_with	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::with_operating_point_variables	-	exception	the Rust analysis adds the operating-point columns while it builds the table; Python receives the finished table
 TableCell	-	exception	table cells are converted to typed Python values
 TableCell::decode	-	exception	table cells are converted to typed Python values
 TableCell::decode_param	-	exception	table cells are converted to typed Python values
