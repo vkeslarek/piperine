@@ -109,6 +109,23 @@ fn a_change_an_edge_and_a_value_fire_at_their_microstep() {
 }
 
 #[test]
+fn a_force_and_a_release_fire_the_waits_for_them() {
+    // `out` is low and is forced low: nothing changes, and the wait fires at the microstep the force takes effect in
+    let mut e = WatchedEngine::started(EngineBinding::engine(vec![("pulse", PulseGenerator::handle(), vec![("up", "up"), ("out", "out")])]));
+    let out = EngineBinding::net(&e.0, "out");
+    e.watch(&[("out", WatchCondition::Change)], None);
+    e.0.watch_forces(vec![7]);
+    e.0.host_force(out, None, &LOW, DigitalTick(5)).expect("the net is forced");
+    assert_eq!(e.instant(5), [(0, vec![7])]);
+    e.0.host_release(out, None, DigitalTick(6)).expect("the net is forced");
+    assert_eq!(e.instant(6), [(0, vec![7])]);
+    // the waits of the last call are gone
+    e.watch(&[], None);
+    e.0.host_force(out, None, &LOW, DigitalTick(7)).expect("the net is forced");
+    assert_eq!(e.instant(7), []);
+}
+
+#[test]
 fn a_record_watch_fires_after_the_reactions() {
     let mut e = WatchedEngine::started(EngineBinding::engine(vec![("rec", MultiRecorder::handle(), vec![("go", "go"), ("log", "log")])]));
     CallCounts::reset();

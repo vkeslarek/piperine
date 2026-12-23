@@ -682,3 +682,36 @@ fn a_run_with_a_table_file_streams_its_rows() {
         assert_eq!(std::fs::read(&path).expect("the file"), wanted);
     }
 }
+
+#[test]
+fn a_source_follows_its_corners_past_the_first_stop() {
+    // 1 V a us up to 2 us, down to 0 V at 3 us and held: the corners at 2 us and 3 us lie after the first stop
+    let design = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Top(a: Electrical) { let r1 = Resistor(a, gnd) { r: 1k }; }\n";
+    let mut session = Pieces::open(design, Pieces::transient(1.5e-6, 1e-7, &["a"]), |_| {});
+    session.source("a", NodeSource::dc(0.0).with_corners(vec![(0.0, 0.0), (2e-6, 2.0), (3e-6, 0.0)])).unwrap_or_else(|f| panic!("{f}"));
+    Pieces::run(&mut session, &mut Ignore);
+    session.continue_to(4e-6).unwrap_or_else(|f| panic!("{f}"));
+    let table = Pieces::run(&mut session, &mut Ignore);
+    assert_eq!(table.rows.len(), 41);
+    for row in &table.rows {
+        let time = Pieces::real(&row[0]);
+        let wanted = if time <= 2e-6 { time * 1e6 } else { (2.0 * (3e-6 - time) * 1e6).max(0.0) };
+        ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("a continued source", "a", Coordinate::Time(time)), wanted, Pieces::real(&row[1]));
+    }
+}
+
+#[test]
+fn a_param_set_before_a_forceable_node_is_kept_in_an_interactive_run() {
+    // the clock at 50 MHz gives 50 rises by 1 us, and at its own 100 MHz it gives 100
+    let devices = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
+    let design = format!("{devices}{}", FUSED.replace("    signal clk: Bit;\n", "    signal clk: Bit;\n    signal b: Electrical;\n    let r1 = Resistor(b, gnd) { r: 1k };\n"));
+    let mut session = Pieces::open(&design, Pieces::transient(1e-6, 1e-8, &["clk", "n", "b"]), |_| {});
+    session.set("osc.f", HostValue::Real(5e7), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    session.forceable("b").unwrap_or_else(|f| panic!("{f}"));
+    session.force("b", HostValue::Real(0.5), At::Time(3e-7)).unwrap_or_else(|f| panic!("{f}"));
+    Pieces::until(&mut session, &[], Some(5e-7), &mut Ignore);
+    let table = Pieces::run(&mut session, &mut Ignore);
+    let last = table.rows.last().expect("a row");
+    assert_eq!(last[2], TableCell::Integer(50));
+    ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("a re-bound run", "b", Coordinate::Time(1e-6)), 0.5, Pieces::real(&last[3]));
+}
