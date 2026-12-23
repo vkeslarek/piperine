@@ -384,10 +384,8 @@ adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four anal
   `tran_rc`) sit near the tolerance floor.
 - **U2. No second implementation of digital or mixed-signal behavior.** It is tested against the spec's own
   expected values, `examples/buck/SPEC.md` and the event engine for a fused run.
-- **U3. The buck's scenarios S2 to S10 run on the Rust host** (`buck-scenarios`:
-  `tests/buck_scenarios.rs` over `tests/e2e/buck/`). Only S1 at 3.3 V and S1b stay unrun: the start is
-  proven at one operating point (0.8 V, Vin 12 V, 6.6 Ω, 600 µs by `buck_long`), and each 3.3 V
-  scenario run checks its own start only as a precondition.
+- **U3 (closed by `spec-closure` T432).** The buck's scenarios S1 to S10 run on the Rust host (`tests/buck_scenarios.rs`
+  over `tests/e2e/buck/`): S1 at 3.3 V is `s1_at_3v3_starts_and_regulates`, S1b is `s1b_runs`.
 - **U4. The galleries (Appendices D, E, F: 18 fences) are parsed and resolved only**
   (`std_galleries`); none is type-checked, elaborated or run. Most use a refused form.
 - **U6. Rules of Part V with no test that names them**: record order within a microstep (§19

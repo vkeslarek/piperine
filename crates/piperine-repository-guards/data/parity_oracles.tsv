@@ -746,7 +746,7 @@ piperine::temp_res
 piperine::tf_current
 piperine::tf_divider
 piperine::the_families_run_at_once_in_their_own_build_directories
-piperine::the_package_declares_the_five_scenario_runs
+piperine::the_package_declares_every_scenario_run
 piperine::the_scenario_package_checks_with_no_diagnostic
 piperine::tnom_res
 piperine::tran_corner
