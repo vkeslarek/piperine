@@ -431,11 +431,11 @@ impl EngineDigital {
         self.microstep_ambient(at, limit, mode)
     }
 
-    /// The ambient values a microstep of the instant `at` reads: static or not as `mode` says, the horizons bounded by
-    /// `limit` and by the earliest pending commit.
+    /// The ambient values a microstep of the instant `at` reads: static or not as `mode` says (never static in an analysis
+    /// at the last instant of a transient, §16.4), the horizons bounded by `limit` and by the earliest pending commit.
     fn microstep_ambient(&self, at: DigitalTick, limit: EngineHorizon, mode: EngineMode) -> InstantEnvironment {
         let mut ambient = self.ambient(at);
-        ambient.is_static = mode.is_static;
+        ambient.is_static = mode.is_static && !self.at_instant;
         ambient.horizon = self.horizon(at, limit.stop);
         ambient.crossing_horizon = self.horizon(at, limit.crossing);
         ambient

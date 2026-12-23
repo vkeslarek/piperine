@@ -3,6 +3,7 @@
 //! discrete side of the owner protocol one to one (ABI §8.5, Annex D).
 
 pub mod advance;
+pub mod aside;
 pub mod instant;
 
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
@@ -216,6 +217,8 @@ pub struct EngineDigital {
     pub(crate) last_run: Option<(DigitalTick, u32)>,
     /// `GMIN` and `SOURCE_SCALE` as reactions and discrete functions read them.
     pub(crate) continuation: (f64, f64),
+    /// The engine is lent to an analysis at the instant it is at (`set_aside`): `STATIC` reads false in every instant.
+    pub(crate) at_instant: bool,
     /// The full copies of the state `checkpoint` has taken (a diagnostic).
     pub(crate) checkpoints_taken: std::sync::atomic::AtomicU64,
     /// Where each net's settled value sits among the commits due at the microstep being applied.
@@ -260,6 +263,7 @@ impl EngineDigital {
             passing: PassingValues::default(),
             last_run: None,
             continuation: (0.0, 1.0),
+            at_instant: false,
             checkpoints_taken: std::sync::atomic::AtomicU64::new(0),
             settle_slots: SettleSlots::default(),
             changed_nets: Vec::new(),

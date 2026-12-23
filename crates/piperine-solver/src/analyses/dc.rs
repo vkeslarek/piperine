@@ -13,8 +13,10 @@ use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
+use crate::protocol::{StepObserver, StepView, Tick};
 
 use ndarray::ArrayView1;
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 // ── driver ───────────────────────────────────────────────────────────────
@@ -34,6 +36,51 @@ impl PortTermination {
     fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
         stamps.push(Stamp::Matrix(self.node.clone(), self.node.clone(), self.conductance));
     }
+}
+
+/// What the first solve of an operating point already depends on: reading the pattern of its matrix calls the devices.
+struct SolveStart {
+    /// The `TIME` the devices read.
+    time: f64,
+    /// Whether the devices read `STATIC` as true.
+    is_static: bool,
+    /// The terminations of a scattering run's ports.
+    port_terminations: Vec<PortTermination>,
+}
+
+/// The host's observer of solved points where an analysis at an instant keeps it, behind a cell. Its own lifetime is
+/// not part of the trait, as for the sink (`SinkCell`).
+pub(crate) trait PointObserver {
+    /// Hands the observer a solved point.
+    fn observe(&self, point: &StepView<'_>);
+}
+
+impl PointObserver for RefCell<Box<dyn StepObserver + '_>> {
+    fn observe(&self, point: &StepView<'_>) {
+        self.borrow_mut().step(point);
+    }
+}
+
+/// The observer of an analysis at an instant as one run's protocol owns it.
+struct LentObserver<'p>(&'p dyn PointObserver);
+
+impl StepObserver for LentObserver<'_> {
+    fn step(&mut self, step: &StepView<'_>) {
+        self.0.observe(step);
+    }
+}
+
+/// The last instant of a transient, where an analysis without time is run (§16.4 rule 2).
+#[derive(Clone, Copy)]
+pub(crate) struct InstantPoint<'p> {
+    /// Its time, seconds: what `now()` reads.
+    pub(crate) time: f64,
+    /// Its tick, the one the discrete side is at.
+    pub(crate) tick: Tick,
+    /// The transient's solution there, by unknown index.
+    pub(crate) solution: &'p [f64],
+    /// The analysis linkage (`AnalysisDc`, `AnalysisAc` or `AnalysisNoise`) of the analysis run there.
+    pub(crate) linkage: LinkageKind,
 }
 
 /// Non-linear system representation for DC analysis.
@@ -59,8 +106,11 @@ pub struct DcSystem<'a> {
     /// The terminations of a scattering run's ports; empty for every other analysis.
     pub(crate) port_terminations: Vec<PortTermination>,
     /// The `TIME` ambient input of the solve: 0 for a DC analysis, the start time for the
-    /// operating point of a transient that starts later.
+    /// operating point of a transient that starts later, the instant for one at a transient's last instant.
     pub time: f64,
+    /// Whether the devices read `STATIC` as true: in every operating point but one at a transient's last instant,
+    /// which is an equilibrium for the solver alone (§16.4).
+    pub(crate) is_static: bool,
 }
 
 impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
@@ -129,13 +179,13 @@ impl DcSystem<'_> {
         Ok(all_stamps)
     }
 
-    /// The coordinates of an equilibrium solve (ABI §7.1): `STATIC`, with
+    /// The coordinates of an equilibrium solve (ABI §7.1): `STATIC` but at a transient's last instant, with
     /// the homotopy's continuation values as `GMIN` and `SOURCE_SCALE`.
     pub(crate) fn ambient(&self) -> SolveEnvironment {
         SolveEnvironment {
             time: self.time,
             frequency: 0.0,
-            is_static: true,
+            is_static: self.is_static,
             equilibrium: true,
             gmin: self.context.tolerances.gmin + self.gmin_extra,
             source_scale: self.source_scale,
@@ -202,6 +252,9 @@ pub struct DcSolver<'a> {
     more_points: bool,
     /// Another point of a sweep came before this one: the discrete side goes on from the state it left (§16.1 rule 2).
     after_point: bool,
+    /// The tick of the transient's last instant the operating point is solved at, and who sees it solved; `None` for
+    /// one that starts from initial values or follows a sweep point.
+    instant: Option<(Tick, &'a dyn PointObserver)>,
 }
 
 impl<'a> DcSolver<'a> {
@@ -214,9 +267,37 @@ impl<'a> DcSolver<'a> {
     /// set later because the pattern of the matrix is read from the system as it is built.
     pub(crate) fn terminated(
         circuit: &'a mut CircuitInstance,
-        mut context: AnalysisContext,
+        context: AnalysisContext,
         port_terminations: Vec<PortTermination>,
     ) -> crate::circuit::result::Result<Self> {
+        Self::starting(circuit, context, SolveStart { time: 0.0, is_static: true, port_terminations })
+    }
+
+    /// The operating point at `point`, the last instant of a transient (§16.4 rule 2): one more instant there. The
+    /// discrete side goes on from the state it holds and commits only what the host changed since, `now()` is the
+    /// instant, the devices and the reactions read `STATIC` as false, and Newton starts from the transient's solution;
+    /// the homotopies are tried when that fails, as in any operating point. `observer` receives the point once it is
+    /// solved. The digital engine of `circuit` must be the transient's own, its state set aside.
+    pub(crate) fn at_instant(
+        circuit: &'a mut CircuitInstance,
+        context: AnalysisContext,
+        point: InstantPoint<'_>,
+        observer: &'a dyn PointObserver,
+    ) -> crate::circuit::result::Result<Self> {
+        let mut dc = Self::starting(circuit, context, SolveStart { time: point.time, is_static: false, port_terminations: Vec::new() })?;
+        let references = dc.system.circuit.netlist().all_references().into_iter();
+        let value = |reference: &AnalogReference| Some(InitialValue { reference: reference.clone(), value: *point.solution.get(reference.index()?)? });
+        let start = references.filter_map(value).collect();
+        dc.apply_initial_conditions(start);
+        dc.analysis = point.linkage;
+        dc.after_point = true;
+        dc.instant = Some((point.tick, observer));
+        Ok(dc)
+    }
+
+    /// The driver of an operating point whose first solve reads what `start` says.
+    fn starting(circuit: &'a mut CircuitInstance, mut context: AnalysisContext, start: SolveStart) -> crate::circuit::result::Result<Self> {
+        let SolveStart { time, is_static, port_terminations } = start;
         AnalysisContext::initialize_global();
         let bound = &circuit.abi;
         bound.tighten(&mut context.tolerances);
@@ -230,7 +311,8 @@ impl<'a> DcSolver<'a> {
             context,
             gmin_extra: 0.0,
             source_scale: 1.0,
-            time: 0.0,
+            time,
+            is_static,
             uic_clamps: Vec::new(),
             port_terminations,
         };
@@ -252,6 +334,7 @@ impl<'a> DcSolver<'a> {
             analysis: LinkageKind::AnalysisDc,
             more_points: false,
             after_point: false,
+            instant: None,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
@@ -328,7 +411,7 @@ impl<'a> DcSolver<'a> {
             self.homotopy_strategy = outcome.strategy;
             return Ok(outcome.solution);
         }
-        self.system.context.refuse_cancelled(0.0)?;
+        self.system.context.refuse_cancelled(self.system.time)?;
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
         self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy)
@@ -351,6 +434,7 @@ impl<'a> DcSolver<'a> {
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let changes = std::mem::take(&mut bound.host_changes);
         let after_point = self.after_point;
+        let (time, instant) = (self.system.time, self.instant);
         let mut side = DigitalSolverAdapter::new(digital, bound, self.analysis)?;
         if after_point {
             side = side.continuing(changes)?;
@@ -362,8 +446,15 @@ impl<'a> DcSolver<'a> {
         if after_point {
             protocol = protocol.continue_sweep();
         }
+        if let Some((tick, observer)) = instant {
+            protocol.resume_at_tick(time, tick, Vec::new());
+            protocol = protocol.with_step_observer(Box::new(LentObserver(observer)));
+        }
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
         let ran = nets.and_then(|_| protocol.operating_point());
+        if instant.is_some() && ran.is_ok() {
+            protocol.observe_step(time);
+        }
         if !more_points {
             protocol.end_sweep();
         }
@@ -395,7 +486,7 @@ impl<'a> DcSolver<'a> {
 
 impl HomotopyDriver for DcSolver<'_> {
     fn newton(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
-        self.system.context.refuse_cancelled(0.0)?;
+        self.system.context.refuse_cancelled(self.system.time)?;
         self.newton_calls += 1;
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
