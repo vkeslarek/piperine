@@ -7893,6 +7893,11 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tr><td><code>wrt</code></td><td><code>--wrt</code>, repeatable</td><td><code>sens</code></td><td>A param to differentiate by, by path.</td></tr>
 <tr><td><code>period</code></td><td><code>--period</code></td><td><code>pss</code></td><td>The period of the drive, in seconds. Required.</td></tr>
 <tr><td><code>tstab</code></td><td><code>--tstab</code></td><td><code>pss</code></td><td>The length of the transient that comes before the orbit, 0 by default.</td></tr>
+<tr><td><code>sweeps</code></td><td><code>--sweeps</code>, repeatable</td><td>all</td><td>The axes of a sweep over params; the flags replace the key.</td></tr>
+<tr><td><code>mc</code></td><td><code>--mc draws=n,seed=s</code></td><td>all</td><td>The draws, seed and constraints of a Monte Carlo run; the flag sets only the entries it names.</td></tr>
+<tr><td><code>vary</code></td><td><code>--vary</code>, repeatable</td><td>all</td><td>The params a Monte Carlo run draws, and their distributions; the flags replace the key.</td></tr>
+<tr><td><code>optimize</code></td><td>none</td><td>all</td><td>The params to size, with their objectives and constraints.</td></tr>
+<tr><td><code>jobs</code></td><td><code>--jobs</code></td><td>all</td><td>How many points run at once.</td></tr>
 </tbody></table></div>
 
 <h3>Three ways to ask for a run</h3>
@@ -7903,7 +7908,7 @@ piperine run benches/delayed.msl --analysis transient --stop 5e-6    # a file, d
 
 <ul>
 <li><strong>By name.</strong> With exactly one run in the manifest the name may be left out. With none or several, or a name that is no run, the command lists the run names and exits with status 2.</li>
-<li><strong>With flags.</strong> Every key is a flag, and a flag wins over the key of the same setting. Nothing is written back to the manifest.</li>
+<li><strong>With flags.</strong> Every key but <code>optimize</code> has a flag, and a flag wins over the key of the same setting. Nothing is written back to the manifest.</li>
 <li><strong>A lone file.</strong> A file run by its path needs at least <code>--analysis</code>. Where the file is decides what it is: with no <code>Piperine.toml</code> above it, it is a crate by itself; inside a project but outside <code>src/</code>, it is a bench of that project; under <code>src/</code> it is refused, because it is already part of the library. The header shows the file's name without its extension as the run's name.</li>
 </ul>
 
@@ -12304,6 +12309,11 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code></td><td>an instance: a voltage source or a current source</td><td>The source that excites.</td></tr>
 <tr><td><code>output</code></td><td><code>tf</code>, <code>pz</code></td><td>the path of a node</td><td>The node that is measured.</td></tr>
 <tr><td><code>wrt</code></td><td><code>sens</code></td><td>one or more param paths</td><td>The params to differentiate by.</td></tr>
+<tr><td><code>sweeps</code></td><td>all</td><td>an array of axes, each a <code>param</code> and its points</td><td>The params a sweep steps over.</td></tr>
+<tr><td><code>mc</code></td><td>all</td><td><code>draws</code> ≥ 1; <code>seed</code> 0 by default</td><td>A Monte Carlo run; it needs <code>vary</code>.</td></tr>
+<tr><td><code>vary</code></td><td>all</td><td><code>dist</code> is <code>normal</code> or <code>uniform</code></td><td>The params drawn; it needs <code>mc</code>.</td></tr>
+<tr><td><code>optimize</code></td><td>all</td><td><code>vary</code>, with objectives or constraints</td><td>The sizing of params.</td></tr>
+<tr><td><code>jobs</code></td><td>all</td><td>≥ 1</td><td>The points run at once; one per core by default.</td></tr>
 </tbody></table></div>
 
 <p>The remaining keys of a run choose the design and the output, and have nothing to do with the solver: <code>bench</code>, <code>top</code>, <code>params</code>, <code>print</code>, <code>streams</code>, <code>csv</code>, <code>records</code>, <code>plot</code>, <code>all_checks</code>. Chapter 15 documents each with an example.</p>
