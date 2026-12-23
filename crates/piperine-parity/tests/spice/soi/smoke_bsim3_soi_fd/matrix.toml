@@ -9,6 +9,9 @@
 # no current into the body node, `b3soifdld.c` 3131-3139, and its tied body bias moves no terminal current), so each list
 # has a gate voltage of its own and each case an answer of its own.
 # The self-heating decks give rth0 .06, ten times the card's: at .006 the heating moves no answer beyond the contract.
+# ngspice's terminal current of a self-heated p-channel device is wrong (ledger B3SOIFD-5) and through the 1 kOhm it would move
+# the drain too, so the p-channel self-heating decks hold the drain at the supply and compare the values the instance
+# reports, taken at the temperature it reaches; the terminal current has its reason cell in `bsim3_soi_fd`.
 
 [[cell]]
 condition = "nmos, four terminals, the body floating (ngspice bodyMod 0: the body is the ground node): the drain voltage"
@@ -137,43 +140,43 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, four terminals, shmod 1: the temperature node of rth0 is the terminal t, left to the device: the drain voltage"
+condition = "pmos, four terminals, shmod 1: the temperature node of rth0 is the terminal t, left to the device, the drain on a source: the reported vth and vdsat"
 analysis = "op"
 case = "pmos_self_heating"
-quantities = ["v(d)"]
+quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, four terminals, shmod 1: the temperature node of rth0 is the terminal t, left to the device: the supply current"
+condition = "pmos, four terminals, shmod 1: the temperature node of rth0 is the terminal t, left to the device, the drain on a source: the reported ids (the current that heats the device), gm and gds"
 analysis = "op"
 case = "pmos_self_heating"
-quantities = ["i(v1)"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, five terminals, the contact grounded, shmod 1: the temperature node is t: the drain voltage"
+condition = "pmos, five terminals, the contact grounded, shmod 1: the temperature node is t, the drain on a source: the reported vth and vdsat"
 analysis = "op"
 case = "pmos_body_contact_self_heating"
-quantities = ["v(d)"]
+quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, five terminals, the contact grounded, shmod 1: the temperature node is t: the supply current"
+condition = "pmos, five terminals, the contact grounded, shmod 1: the temperature node is t, the drain on a source: the reported ids (the current that heats the device), gm and gds"
 analysis = "op"
 case = "pmos_body_contact_self_heating"
-quantities = ["i(v1)"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, six terminals, contact and body grounded, shmod 1: the temperature node is t: the drain voltage"
+condition = "pmos, six terminals, contact and body grounded, shmod 1: the temperature node is t, the drain on a source: the reported vth and vdsat"
 analysis = "op"
 case = "pmos_body_node_self_heating"
-quantities = ["v(d)"]
+quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, six terminals, contact and body grounded, shmod 1: the temperature node is t: the supply current"
+condition = "pmos, six terminals, contact and body grounded, shmod 1: the temperature node is t, the drain on a source: the reported ids (the current that heats the device), gm and gds"
 analysis = "op"
 case = "pmos_body_node_self_heating"
-quantities = ["i(v1)"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]"]
 contract = "DC_CURRENT"

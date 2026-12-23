@@ -3,6 +3,9 @@
 # The gate is at 1.2 V with the body floating or behind rbody, 1.0 V on the tied body (its contact at 0.2 V, so the
 # compared body voltage is above the floor) and 1.4 V with self-heating (negated for pmos): at one gate bias the floating,
 # tied and self-heating nmos gave ngspice-47's same supply current within the contract, so each list has a bias of its own.
+# ngspice's terminal current of a self-heated p-channel device is wrong (ledger B3SOIDD-4) and through the 1 kOhm it would move
+# the drain too, so the p-channel self-heating deck holds the drain at the supply and compares the values the instance
+# reports, taken at the temperature it reaches; the terminal current has its reason cell in `bsim3_soi_dd`.
 
 [[cell]]
 condition = "a floating-body nmos (four nodes, bodymod 0) in saturation: the node voltages"
@@ -103,15 +106,15 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a floating-body pmos with self-heating (shmod 1, rth0 0.006): the node voltages"
+condition = "a floating-body pmos with self-heating (shmod 1, rth0 0.006), the drain on a source: the reported vth and vdsat"
 analysis = "op"
 case = "self_heating_pmos"
-quantities = ["v(d)"]
+quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "a floating-body pmos with self-heating (shmod 1, rth0 0.006): the supply current"
+condition = "a floating-body pmos with self-heating (shmod 1, rth0 0.006), the drain on a source: the reported ids (the current that heats the device), gm and gds"
 analysis = "op"
 case = "self_heating_pmos"
-quantities = ["i(v1)"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]"]
 contract = "DC_CURRENT"

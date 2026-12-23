@@ -1,4 +1,4 @@
-//! Twin of `self_heating_pmos.cir`: a floating-body pmos with self-heating (shmod 1, rth0 0.006).
+//! Twin of `self_heating_pmos.cir`: a floating-body pmos with self-heating (shmod 1, rth0 0.006), the drain on a source: the values ngspice reports of the instance.
 mod devices;
 use devices::*;
 use std::spice::soi::Bsim3SoiDdSelfHeating;
@@ -7,14 +7,12 @@ use std::spice::mosfet::MosfetPolarity;
 module SelfHeatingPmos() {
     signal d: Electrical;
     signal g: Electrical;
-    signal vdd: Electrical;
     signal ve: Electrical;
     signal vg: Electrical;
     signal t: Thermal;
-    let v1 = Source { dc: -1.5 }(vdd, gnd);
+    let v1 = Source { dc: -1.5 }(d, gnd);
     let v2 = Source { dc: -1.4 }(vg, gnd);
     let v3 = Source { dc: 0.0 }(ve, gnd);
-    let r1 = Resistor { r: 1000.0 }(vdd, d);
     let r2 = Resistor { r: 1000.0 }(vg, g);
     let m1 = Bsim3SoiDdSelfHeating {
         w: 10e-6,

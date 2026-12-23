@@ -180,5 +180,6 @@ M1 d g 0 0 t nch w=0.2e-6 l=0.04e-6 tnodeout
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .op
 .end

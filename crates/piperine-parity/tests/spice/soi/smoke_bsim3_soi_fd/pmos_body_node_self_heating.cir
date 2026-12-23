@@ -1,7 +1,6 @@
-* bsim3soifd pmos, six terminals, contact and body grounded, shmod 1: the temperature node is t
-V1 vdd 0 DC -1.5
+* bsim3soifd pmos, six terminals, contact and body grounded, shmod 1: the temperature node is t, the drain on a source: the values ngspice reports of the instance
+V1 d 0 DC -1.5
 V2 g 0 DC -1.4
-R1 vdd d 1000.0
 M1 d g 0 0 0 0 P1 w=10e-6 l=0.25e-6
 .model P1 pmos level=55
 + tnom=27
@@ -115,5 +114,6 @@ M1 d g 0 0 0 0 P1 w=10e-6 l=0.25e-6
 + tt=3e-10
 + asd=0.3
 + csdesw=1e-12
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .op
 .end
