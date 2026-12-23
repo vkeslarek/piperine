@@ -56,6 +56,8 @@ admits
 admittance
 admitted
 adopt
+adopting
+adoption
 advance
 advances
 advancing
@@ -92,6 +94,7 @@ allowance
 allowed
 allows
 alone
+along
 already
 also
 alternating
@@ -115,6 +118,8 @@ analyses
 analysis
 analytic
 analyze
+ancestor
+ancestors
 anchor
 anchored
 anchors
@@ -572,6 +577,7 @@ condition
 conditional
 conditions
 conductance
+conductances
 conductor
 cone
 configuration
@@ -1047,6 +1053,7 @@ exceptions
 excerpt
 excerpts
 exchange
+excites
 excluded
 excludes
 exclusion
@@ -1103,6 +1110,7 @@ facade
 fact
 factor
 factorization
+factors
 factory
 facts
 fail
@@ -1274,6 +1282,7 @@ galleries
 gallery
 gamma
 gap
+gapped
 gaps
 gate
 gated
@@ -1535,6 +1544,7 @@ interlocks
 intermediate
 intern
 internal
+interned
 interpolated
 interpolates
 interpolation
@@ -1617,6 +1627,7 @@ kit
 knee
 knot
 know
+knowing
 known
 knows
 knuth
@@ -1625,6 +1636,7 @@ labeled
 labelled
 labels
 laboratory
+lack
 lacks
 ladder
 ladders
@@ -1915,6 +1927,9 @@ multi
 multiple
 multiples
 multiplicity
+multiplied
+multiplier
+multipliers
 multiplies
 multiply
 must
@@ -2406,6 +2421,7 @@ rebase
 rebases
 rebind
 rebinds
+rebound
 rebuild
 rebuilds
 rebuilt
@@ -2717,6 +2733,7 @@ semantics
 semi
 send
 sense
+sensing
 sensitivities
 sensitivity
 sentence
@@ -3246,6 +3263,7 @@ undo
 undocumented
 undone
 undriven
+unelaborated
 unequal
 unescape
 unevaluated

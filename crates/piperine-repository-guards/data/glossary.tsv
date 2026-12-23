@@ -311,3 +311,11 @@ recordvalue	the library trait of a field of a record, as NAME-08 AC 4 writes it 
 specialised	the class of a call whose signature has an elaboration-value type, as Part I section 3 rule 12 and the evaluator write it (P3.3)
 specialisations	the functions made once per tuple of type arguments, const arguments and leaf sets, and their limit, as Appendix C.2 and `EvaluationLimits` write it (P3.8)
 compat	a requirement of compatibility that spec-closure meets (COMPAT-02), the way the names of its checks cite it, as `elab` cites one of elaboration
+inst	a requirement of instances that spec-closure meets (INST-01), the way the names of its checks cite it, as `elab` cites one of elaboration
+gen	a requirement of generation that spec-closure meets (GEN-01), the way the names of its checks cite it, as `elab` cites one of elaboration
+instancemultiplicity	the trait `InstanceMultiplicity` of `std::core`, its name written as one word in the name of a check
+mk	the function `mk` that gives the template of the placement `mk()(x)`, as GEN-03 AC 2 writes it
+y	the `let` of the choice `let y = if N > 2 { .. }`, as EVAL-06 AC 2 writes it
+conns	the connections of the placement `m(conns) { block }`, as CALL-03 AC 1 writes it
+sn	the negative end `sn` of a sensed branch, read `i(sp, sn)`, as SM-19 AC 2 writes it
+temper	the temperature variable of a behavioural source of ngspice, as SM-19 AC 4 writes it
