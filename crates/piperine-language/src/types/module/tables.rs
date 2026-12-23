@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::pom::{DeclarationId, BodyExpressionId, LanguageItem};
 
 use super::record::Records;
 
@@ -49,6 +49,18 @@ pub(in crate::types) enum OpenPlacement {
     AcceptedPast,
     /// A placement of this module.
     Module(DeclarationId),
+}
+
+impl OpenPlacement {
+    /// The placement of `module`, which is the core module `core` when it is one: the result of `last_accepted` has no direct
+    /// dependence on its input (§14.15.3), every other core module's has (§8.3.6), and a module written in MSL says its own.
+    pub(super) fn of(module: DeclarationId, core: Option<LanguageItem>) -> OpenPlacement {
+        match core {
+            Some(LanguageItem::LastAccepted) => OpenPlacement::AcceptedPast,
+            Some(_) => OpenPlacement::DirectCore,
+            None => OpenPlacement::Module(module),
+        }
+    }
 }
 
 /// What checking module bodies keeps of the declaration being checked, set aside while another is checked ahead of the

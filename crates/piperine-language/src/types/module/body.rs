@@ -81,7 +81,7 @@ impl ModuleTyping<'_, '_> {
     fn module_of(&mut self, decl: DeclarationId) {
         let data = self.state.design.declaration_data(decl).clone();
         let DeclarationKind::Module(m) = &data.kind else { return };
-        // a core module (§8.5.17): its body is the simulator's, and its ports are bound at each placement (`core_module_call`)
+        // a core module (§8.5.17): its body is the simulator's, and its ports are bound at each placement (`connections`)
         if m.is_intrinsic() {
             return;
         }

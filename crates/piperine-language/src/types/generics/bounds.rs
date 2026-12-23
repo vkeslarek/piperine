@@ -723,6 +723,11 @@ impl GenericsSolver<'_, '_> {
         found
     }
 
+    /// Whether the type parameter `param` is bounded by `Probe`, the bound of a reference to a branch (§14.2.2).
+    pub(in crate::types) fn is_probe_bounded(&self, param: DeclarationId) -> bool {
+        self.bounds_of(param).iter().any(|bound| matches!(bound, GenericBound::Trait { declaration, .. } if self.state.design.language_items().item(*declaration) == Some(LanguageItem::Probe)))
+    }
+
     /// The bounds the declaration gives the parameter `param` of an `impl` (`impl<T> Window<T>` with
     /// `struct Window<T: PartialOrd>`): those of the declaration's parameter written at the same place.
     fn inherited_bounds(&self, param: DeclarationId) -> Vec<GenericBound> {
