@@ -369,7 +369,7 @@ print(f"vout ends at {table['Step.vout'][-1]:.4f} V")</pre>
 <li><strong><code>import piperine</code></strong> loads the host library itself. The program does not call the <code>piperine</code> command, and does not need it installed.</li>
 <li><strong><code>piperine.Session(".", "step")</code></strong> opens a <strong>session</strong>: the project in this directory and its run <code>step</code>, as the manifest describes it. Opening does everything the command does before an analysis starts: it reads the sources, checks them and compiles the design.</li>
 <li><strong><code>with … as session:</code></strong> closes the session when the block ends, whatever happened inside.</li>
-<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second <code>run()</code> is a <code>BackendError</code> (<code>Failure::Backend</code> in Rust), and a second run is a second session.</li>
+<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second <code>run()</code> is refused with a <code>HostError</code> (<code>Failure::Host</code> in Rust), and a second run is a second session.</li>
 <li><strong><code>table.columns</code></strong> is the header you saw on the terminal and <code>len(table)</code> the number of rows. <code>table["Step.vout"]</code> is one column, as a NumPy array of numbers, not of text, so <code>[-1]</code> is its last value.</li>
 </ol>
 
