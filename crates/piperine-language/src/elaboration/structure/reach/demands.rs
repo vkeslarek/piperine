@@ -20,6 +20,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use crate::elaboration::Bindings;
 use crate::elaboration::structure::StructureLowering;
 use piperine_ir::TypeConstant;
 
