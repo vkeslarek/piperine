@@ -124,8 +124,11 @@ impl DigitalLowering<'_, '_, '_> {
         {
             return Some(*index);
         }
-        let message = "a definition or a commit names a target that is not a carrier of this module (§5.2)";
-        self.report(scope.values.file, Diagnostic::new("E0222", message, node.span, "not a carrier of this module"));
+        // a carrier that did not lower already said why (`E0225`, `E0187`), and its drives add nothing to it
+        if self.state.diagnostics.is_empty() {
+            let message = "a definition or a commit names a target that is not a carrier of this module (§5.2)";
+            self.report(scope.values.file, Diagnostic::new("E0222", message, node.span, "not a carrier of this module"));
+        }
         None
     }
 
@@ -164,6 +167,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn lower_drive_part(&mut self, scope: &mut ElaboratorScope, part: BodyExpressionId) -> Option<LoweredExpr> {
         // a loop runs over its locals; elsewhere a `let` is its source at each read, as in every value that stands alone
         scope.digital.no_locals = !self.holds_a_loop(part);
+        scope.values.inline_lets = scope.digital.no_locals;
         let origin = self.expression_origin(part);
         self.values().lower_from_root(scope, origin.clone(), |values, scope| {
             let lowered = values.lower_expression(scope, part);
