@@ -432,7 +432,8 @@ starts another round (step 4) instead of waiting for a step.
    definition still at its unsettled value and no `cross` fires from a state the second round
    corrects. A `set` made before the run binds the param; it is not a change (§5.3.11).
 3. *Solve* the equilibrium with that state. Newton starts from the host's nodesets (§18),
-   else from the nodes' `= value`, else from zero. When Newton alone fails, the simulator
+   else from the nodes' `= value`, else from zero; at a sweep point after the first it starts
+   from the point before (§16.1 rule 5). When Newton alone fails, the simulator
    uses continuation methods. A continuation method **MUST NOT** change the answer: the last
    solve is of the unmodified circuit.
 4. *Run the microstep loop*, starting with the reactions of `(0, 0)` (step 3.3 of §15),
@@ -526,6 +527,12 @@ analysis sweeps; an unswept `Dc` has one.
 4. A small-signal analysis linearizes at the fixed point of step 4 of §16, with the discrete
    state found there (§11.1). If the fixed point does not go quiet the analysis fails
    (`E0501` or `E0506`). It never linearizes around an oscillating state.
+5. **Newton carries from one sweep point to the next.** At every point after the first, the
+   first solve starts from the solution of the point before, and each `limit` from the value it
+   held there. A circuit with more than one equilibrium therefore stays on the branch of the
+   point before for as long as that branch exists. When Newton does not converge from there, or
+   the change of the point made the circuit anew, the point is solved as a first point is (§16
+   step 3).
 
 A Schmitt trigger swept up and down traces its hysteresis loop, because `above` sees each
 threshold crossed between successive points (rule 2). `SrLatch` (Appendix E.2) keeps the
@@ -857,7 +864,8 @@ function over a carrier (§14.7); each site keeps its last value.
 
 1. At iteration `k` the site returns `x̂_k = f(x_k, x̂_{k−1})`, where `x̂_{k−1}` is what
    this site returned before. On the first iteration of an equilibrium solve, `x̂_{k−1}`
-   is `seed` when given, else the last accepted value or the initial guess.
+   is `seed` when given, else the last accepted value or the initial guess; at a sweep point
+   that starts from the one before (§16.1 rule 5) it is the value held there, seed or not.
 2. While the site still holds its seed and the limited value would fall below it, the
    seed is kept. A junction opens near its turn-on point (ngspice `MODEINITJCT`).
 3. `x̂_k` is the result of the call: it stands where the call stands, and a read of the branch's

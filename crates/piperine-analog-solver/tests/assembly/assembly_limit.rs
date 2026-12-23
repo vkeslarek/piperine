@@ -12,8 +12,10 @@ use piperine_device_fixtures::analog::{RecordedCall, G_LIMIT, FixtureModules, VT
 use piperine_device_fixtures::assembly::Circuits;
 use piperine_device_fixtures::assembly::{AssemblySolves};
 use piperine_device_fixtures::examples::{K_B, LimitingDiode, Q};
+use piperine_abi::shape::index::DiscretePinIndex;
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly};
+use piperine_analog_solver::math::linear::Stamp;
 
 #[test]
 fn a_limit_reader_is_linearized_at_the_held_iterate() {
@@ -178,10 +180,49 @@ fn an_unevaluated_limit_answers_last() {
     assert_eq!((a, b), (vec![vec![0.0]], vec![0.0]), "2·LAST with no correction and no column");
 }
 
+#[test]
+fn a_limit_that_reads_another_is_linearized_through_both() {
+    let mut assembly = LimitCircuits::pair();
+    let stamps = assembly.assemble_dc(&[0.5], AssemblySolves::at_rest()).expect("assemble");
+    // By hand, k = 2: x = 1, x̂ = 0.9; y = k·x̂ = 1.8, ŷ = 2.1. With no limit y is k²·v = 2, so the term is k·ŷ² + 2k·ŷ·(2 − ŷ),
+    // its slope 2k·ŷ·k². The function of `y` is listed before that of `x`, whose value it reads in the same iteration.
+    let (value, slope) = (2.0 * 2.1 * 2.1 + 8.4 * (2.0 - 2.1), 8.4 * 4.0);
+    let (a, b) = AssemblySolves::dense(&stamps, 1);
+    AssemblySolves::close(a[0][0], slope, 1e-12, "the slope");
+    AssemblySolves::close(b[0], -(value - slope * 0.5), 1e-12, "the right side");
+}
+
+#[test]
+fn limits_that_read_each_other_are_refused() {
+    let (net, n) = Circuits::netlist(1, &[]);
+    let pair = Circuits::instance("top.pair", FixtureModules::all().limit_cycle, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
+    let refused = AnalogPlan::bind(vec![pair], &net).expect_err("a cycle").to_string();
+    assert!(refused.contains("top.pair") && refused.contains("written only after it"), "{refused}");
+}
+
+#[test]
+fn a_param_a_limit_reads_reaches_the_term_through_it() {
+    let mut assembly = LimitCircuits::pair();
+    assembly.assemble_dc(&[0.5], AssemblySolves::at_rest()).expect("assemble");
+    let stamps = assembly.param_stamps(0, &[(DiscretePinIndex::at(0), 1.0)], &[0.5], AssemblySolves::at_rest()).expect("stamps");
+    // dx/dk = v = 0.5; dy/dk = x̂ + k·dx/dk = 1.9; dF/dk = ŷ² + 2k·ŷ·dy/dk
+    let Some(Stamp::RightHandSide(_, found)) = stamps.first() else { panic!("no stamp: {stamps:?}") };
+    AssemblySolves::close(*found, 2.1 * 2.1 + 8.4 * 1.9, 1e-12, "dF/dk");
+}
+
 /// The circuits the limit tests build.
 pub struct LimitCircuits;
 
 impl LimitCircuits {
+    /// The two limits of `LimitPair` on unknown 0, with `k` 2.
+    fn pair() -> Assembly {
+        let (net, n) = Circuits::netlist(1, &[]);
+        let pair = Circuits::instance("top.pair", FixtureModules::all().limit_pair, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![pair], &net).expect("bind"));
+        assembly.set_discrete(0, &Circuits::real_bytes(2.0));
+        assembly
+    }
+
     /// A clamp between unknowns 0 and 1 whose held iterate is `x + off`.
     fn clamp(off: f64) -> Assembly {
         let m = FixtureModules::all();

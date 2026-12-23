@@ -149,6 +149,8 @@ pub(crate) struct FnPlan {
     pub partial_reads: Vec<usize>,
     /// For each partial, the term whose value it differentiates; `None` for a partial of any other write.
     pub term_partials: Vec<Option<usize>>,
+    /// For each partial, the limit whose proposed value it differentiates; `None` for a partial of any other write.
+    pub limit_partials: Vec<Option<usize>>,
 }
 
 /// One term: its rows and the columns its partials reach.
@@ -859,6 +861,7 @@ impl AnalogPlan {
         let mut seed = Vec::with_capacity(specification.partials.len());
         let mut partial_reads = Vec::with_capacity(specification.partials.len());
         let mut term_partials = Vec::with_capacity(specification.partials.len());
+        let mut limit_partials = Vec::with_capacity(specification.partials.len());
         for partial in &specification.partials {
             let missing = || reading.outside("partial of function", function.position());
             let read = specification.reads.get(partial.read.position() as usize).ok_or_else(missing)?.read;
@@ -867,6 +870,7 @@ impl AnalogPlan {
             seed.push(u8::from(wanted));
             partial_reads.push(partial.read.position() as usize);
             term_partials.push((write.aspect() == Aspect::TermValue).then_some(write.index() as usize));
+            limit_partials.push((write.aspect() == Aspect::LimitProposed).then_some(write.index() as usize));
         }
         let writes = |wanted: &[Aspect]| specification.writes.iter().any(|typed| wanted.contains(&typed.write.aspect()));
         let limits = writes(&[Aspect::LimitProposed, Aspect::LimitValue]);
@@ -903,6 +907,7 @@ impl AnalogPlan {
             discrete_reads,
             partial_reads,
             term_partials,
+            limit_partials,
         })
     }
 }

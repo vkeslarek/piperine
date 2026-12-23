@@ -8,7 +8,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::view::ShapeView;
 use piperine_analog_solver::convergence::NoDamping;
-use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, SolveEnvironment, Assembly, DdtStage};
+use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, Assembly, DdtStage, LimitState, SolveEnvironment};
 use piperine_analog_solver::error::Result;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
@@ -57,8 +57,8 @@ impl NonLinearSystem<AnalogReference, f64> for Tran<'_> {
             self.assembly.end_iteration();
         }
     }
-    fn any_limiting_report(&self) -> bool {
-        !self.assembly.limiting_active().is_empty()
+    fn limiting_report(&self) -> Vec<LimitState> {
+        self.assembly.limiting_active()
     }
 }
 
@@ -76,8 +76,8 @@ impl NonLinearSystem<AnalogReference, f64> for Dc<'_> {
         }
     }
     /// An active limit vetoes convergence.
-    fn any_limiting_report(&self) -> bool {
-        !self.assembly.limiting_active().is_empty()
+    fn limiting_report(&self) -> Vec<LimitState> {
+        self.assembly.limiting_active()
     }
 }
 

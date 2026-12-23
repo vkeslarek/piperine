@@ -16,11 +16,13 @@
 //! * write twice: a contribution, a trace, an `emit` and a step bound are never shadowed, and a site inside a shadowed value is
 //!   the read of the one site;
 //! * reach the solver with a value the source never asked for: the input is `0.0` there where it, or a partial of it, is not
-//!   finite (`ValueMethod::FiniteOrZero`), and the density of a noise source is `0.0`.
+//!   finite (`ValueMethod::FiniteOrZero`), and the density of a noise source is `0.0`. Where the arm is off for a whole analysis
+//!   (its condition reads literals, params and which analysis runs) the gain, the kernel and the response of a `convolve` are
+//!   `0.0`: nothing in that analysis reads them. The state of a `ddt` there is that of `idle_rates.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueEnvironment, ValueMethod, ValueType};
 
 use super::AnalogLowering;
 use super::site_uses::SiteUses;
@@ -514,9 +516,14 @@ impl AnalogLowering<'_, '_, '_> {
     fn give_convolution(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, k: u32, mut inputs: std::vec::IntoIter<LoweredExpr>) {
         let given = self.state.digital.structure.convolutions[k as usize].clone();
         let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("convolution{k}_input")), WhereOff::Finite));
-        let steady = inputs.next().map(|steady| self.input(scope, walk, arm, (steady, format!("convolution{k}_steady")), WhereOff::Same));
-        let second_integral = inputs.next().map(|kernel| self.bare_closure(walk, kernel));
-        let response = inputs.next().map(|response| self.bare_closure(walk, response));
+        // an arm that is off for the whole analysis asks for no kernel: one that is not finite there is none of its own (§14.14.11)
+        let never = arm.on.filter(|on| self.is_fixed_during_an_analysis(scope, *on));
+        let steady = inputs.next().map(|steady| {
+            let off = if never.is_some() { WhereOff::Zero } else { WhereOff::Same };
+            self.input(scope, walk, arm, (steady, format!("convolution{k}_steady")), off)
+        });
+        let second_integral = inputs.next().map(|kernel| self.bare_closure(walk, kernel)).map(|kernel| self.closure_zero_where_off(never, kernel));
+        let response = inputs.next().map(|response| self.bare_closure(walk, response)).map(|response| self.closure_zero_where_off(never, response));
         let relative = given.relative_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_reltol")), WhereOff::Same));
         let absolute = given.absolute_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_abstol")), WhereOff::Same));
         let table = &mut self.state.digital.structure.convolutions[k as usize];
@@ -536,6 +543,40 @@ impl AnalogLowering<'_, '_, '_> {
                 value
             }
             _ => closure,
+        }
+    }
+
+    /// `closure` giving the zero of its type where `on`, when there is one, does not hold.
+    fn closure_zero_where_off(&mut self, on: Option<u32>, closure: LoweredExpr) -> LoweredExpr {
+        let (Some(on), Some(Expression::Closure { params, body })) = (on, self.state.builder.expression_kind(closure).cloned()) else { return closure };
+        let body = self.zero_where_off(on, body);
+        self.like(closure, Expression::Closure { params, body })
+    }
+
+    /// Whether `local` holds one value during an analysis: what it was bound to reads literals, params and which
+    /// analysis runs alone.
+    fn is_fixed_during_an_analysis(&self, scope: &ElaboratorScope, local: u32) -> bool {
+        let (mut seen, mut pending) = (BTreeSet::new(), Vec::new());
+        let mut locals = vec![local];
+        loop {
+            while let Some(read) = locals.pop() {
+                if !seen.insert(read) {
+                    continue;
+                }
+                match scope.values.local_initializers.get(&read) {
+                    Some(value) if !scope.values.locals[read as usize].mutable => pending.push(*value),
+                    _ => return false,
+                }
+            }
+            let Some(at) = pending.pop() else { return true };
+            let Some(kind) = self.state.builder.expression_kind(at) else { return false };
+            match kind {
+                Expression::Local(read) => locals.push(*read),
+                Expression::Real(_) | Expression::Bool(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Unit | Expression::Param(_) | Expression::Environment(ValueEnvironment::Analysis(_)) => {}
+                Expression::Limit { .. } | Expression::Stimulus { .. } => return false,
+                other if other.operands().is_empty() && !matches!(other, Expression::VariantOf { .. }) || !other.statements().is_empty() => return false,
+                other => pending.extend(other.operands()),
+            }
         }
     }
 
@@ -694,6 +735,7 @@ impl AnalogLowering<'_, '_, '_> {
         let value_type = self.type_of(value);
         let local = self.new_local(scope, name, value_type, false);
         walk.ahead.push(self.statement(Statement::Let { local, initial_value: value }));
+        scope.values.local_initializers.insert(local, value);
         local
     }
 
@@ -714,6 +756,7 @@ impl AnalogLowering<'_, '_, '_> {
         };
         let local = self.new_local(scope, format!("on${}", scope.values.locals.len()), ValueType::Bool, false);
         walk.ahead.push(self.statement(Statement::Let { local, initial_value: value }));
+        scope.values.local_initializers.insert(local, value);
         local
     }
 
