@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use crate::array::{ArrayInitialValue, ElementUndo, SparseArray};
+use crate::force_overlay::ForceOverlay;
 use crate::journal::Journal;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
 
@@ -179,6 +180,8 @@ pub struct StoreMark {
     changed: usize,
     /// The length of the log of element writes.
     elements: usize,
+    /// The length of the log of the forces.
+    forces: usize,
     arena: usize,
     step: u64,
 }
@@ -194,6 +197,8 @@ pub struct Store {
     arrays: BTreeMap<u32, SparseArray>,
     /// What each element write replaced, for `rewind`.
     elements: Journal<ElementUndo>,
+    /// The forces of the host, with what the writers of each forced place last gave it.
+    forces: ForceOverlay,
     /// The current microstep; starts at 1 so a stamp of 0 means "never".
     step: u64,
     journal: NetJournal,
@@ -225,7 +230,7 @@ impl Store {
             })
             .collect();
         let journal = NetJournal { log: Journal::default(), arena: Vec::new(), epoch: 1, stamped: vec![0; nets.len()] };
-        Store { nets, bytes: Aligned::zeroed(end), arrays, elements: Journal::default(), step: 1, journal, fired: MovedNets::default(), changed: MovedNets::default() }
+        Store { nets, bytes: Aligned::zeroed(end), arrays, elements: Journal::default(), forces: ForceOverlay::default(), step: 1, journal, fired: MovedNets::default(), changed: MovedNets::default() }
     }
 
     /// Starts journaling: from here to the matching `release`, the first previous state of each
@@ -233,7 +238,7 @@ impl Store {
     /// Marks nest.
     pub fn mark(&mut self) -> StoreMark {
         self.journal.epoch += 1;
-        StoreMark { len: self.journal.log.open(), fired: self.fired.0.len(), changed: self.changed.0.len(), elements: self.elements.open(), arena: self.journal.arena.len(), step: self.step }
+        StoreMark { len: self.journal.log.open(), fired: self.fired.0.len(), changed: self.changed.0.len(), elements: self.elements.open(), forces: self.forces.mark(), arena: self.journal.arena.len(), step: self.step }
     }
 
     /// Puts every net written since `mark` back, and the microstep. The mark stays open.
@@ -254,6 +259,7 @@ impl Store {
                 array.undo(undo);
             }
         }
+        self.forces.rewind(mark.forces);
         self.journal.arena.truncate(mark.arena);
         self.fired.0.truncate(mark.fired);
         self.changed.0.truncate(mark.changed);
@@ -264,6 +270,7 @@ impl Store {
     /// Ends the newest open mark; the log empties with the outermost.
     pub fn release(&mut self, _mark: StoreMark) {
         self.elements.close();
+        self.forces.release();
         self.journal.log.close();
         if !self.journal.log.is_open() {
             self.journal.arena.clear();
@@ -303,6 +310,38 @@ impl Store {
     /// The bytes of `net` (`VALUE`).
     pub fn value(&self, net: DigitalNetId) -> &[u8] {
         &self.bytes.bytes()[self.net(net).value()]
+    }
+
+    /// The bytes of `net`, or of its `element` (`VALUE`).
+    pub fn value_at(&self, net: DigitalNetId, element: Option<u64>) -> &[u8] {
+        match element {
+            Some(element) => self.element_value(net, element),
+            None => self.value(net),
+        }
+    }
+
+    /// The bytes the writers of `net`, or of its `element`, last gave it: those under a force of the host, or the value.
+    /// What a write of a part of the place is laid over.
+    pub fn written(&self, net: DigitalNetId, element: Option<u64>) -> &[u8] {
+        self.under_force(net, element).unwrap_or_else(|| self.value_at(net, element))
+    }
+
+    /// The bytes under the force on `net`, or on its `element`; `None` when it is not forced.
+    pub fn under_force(&self, net: DigitalNetId, element: Option<u64>) -> Option<&[u8]> {
+        if self.forces.is_empty() { None } else { self.forces.under((net, element)) }
+    }
+
+    /// Lays a force of the host over `net`, or over its `element`, with `under` the bytes its writers last gave it: from
+    /// here a write of the place goes under the force and changes nothing that is read. The value stays as it is: the
+    /// forced bytes are written before the force is laid.
+    pub fn lay_force(&mut self, net: DigitalNetId, element: Option<u64>, under: Vec<u8>) {
+        self.forces.lay((net, element), under);
+    }
+
+    /// Lifts the force from `net`, or from its `element`: the bytes its writers last gave it, `None` when it was not
+    /// forced. The value stays as it is: a release writes those bytes next.
+    pub fn lift_force(&mut self, net: DigitalNetId, element: Option<u64>) -> Option<Vec<u8>> {
+        self.forces.lift((net, element))
     }
 
     /// The bytes of `net` as the analog side reads them: a net's value, or, of an array net, the elements of each window the analog
@@ -367,8 +406,12 @@ impl Store {
 
     /// Writes `bytes` at `offset`; returns whether the net's bytes differ
     /// afterwards. A change keeps the old bytes as `PREVIOUS` (unless `QUIET`)
-    /// and stamps the current microstep. Panics when the range leaves the net.
+    /// and stamps the current microstep. A write of a forced net goes under the force and is no change.
+    /// Panics when the range leaves the net.
     pub fn write(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8]) -> bool {
+        if !self.forces.is_empty() && self.forces.write((net, None), offset, bytes) {
+            return false;
+        }
         let step = self.step;
         let at = offset as usize;
         if self.nets[net.0 as usize].first {
@@ -477,9 +520,12 @@ impl Store {
     }
 
     /// Writes `bytes` at `offset` of `element` of array net `net`; returns whether the element's bytes differ
-    /// afterwards. The net's own stamp records that some element changed. Panics when the range leaves the element
-    /// or the element is not below the array's `count`.
+    /// afterwards. The net's own stamp records that some element changed. A write of a forced element goes under the
+    /// force and is no change. Panics when the range leaves the element or the element is not below the array's `count`.
     pub fn write_element(&mut self, net: DigitalNetId, element: u64, offset: u32, bytes: &[u8]) -> bool {
+        if !self.forces.is_empty() && self.forces.write((net, Some(element)), offset, bytes) {
+            return false;
+        }
         let step = self.step;
         let Some(array) = self.arrays.get_mut(&net.0) else { panic!("net {} is no array net", net.0) };
         let Some(undo) = array.write(net.0, element, offset, bytes, step) else { return false };
