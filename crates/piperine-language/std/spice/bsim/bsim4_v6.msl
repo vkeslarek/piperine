@@ -2894,6 +2894,25 @@ analog for Bsim4V6 {
     } else {
         i(source, body) +> current_multiplier * polarity_sign * nf * substrate_current;
     }
+    // an `icv…` given holds its branch in the operating point of a transient (§16 H7) and releases it at the first step: the
+    // terminals `b4getic.c` 31-45 reads, the gate and the body before their networks; ngspice's value is that of the nodes, so
+    // it carries no polarity sign
+    let held = analysis(Analysis::Transient) && is_static();
+    if icvds.is_some() && held {
+        v(d, s) +> icvds.unwrap();
+    } else {
+        i(d, s) +> 0.0;
+    }
+    if icvgs.is_some() && held {
+        v(g, s) +> icvgs.unwrap();
+    } else {
+        i(g, s) +> 0.0;
+    }
+    if icvbs.is_some() && held {
+        v(b, s) +> icvbs.unwrap();
+    } else {
+        i(b, s) +> 0.0;
+    }
     i(sbody, source) +> current_multiplier * polarity_sign * source_junction_current;
     i(dbody, drain) +> current_multiplier * polarity_sign * drain_junction_current;
     if drain_node {
