@@ -1,0 +1,8 @@
+* the noise of a self-heated npn: the card of self_heating_ac (cth = 1e-6 J/K), its collector loaded by 1 kOhm, from 1 MHz to 100 MHz, far above the thermal corner
+V1 b 0 DC 0.8 AC 1
+V2 vcc 0 DC 3
+R2 vcc c 1000 noisy=0
+Q1 c b 0 0 dt n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 rcx=10 rci=60 rbx=10 rbi=40 re=2 rbp=40 vef=10 ver=4 ikf=0.002 cje=1e-13 cjc=2e-14 tf=1e-11 rth=300 cth=1e-6)
+.noise v(c) v1 dec 3 1Meg 100Meg
+.end

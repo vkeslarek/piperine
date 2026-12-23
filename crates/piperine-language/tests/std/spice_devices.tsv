@@ -21,8 +21,8 @@ jfet	jfet	5	Jfet
 jfet2	jfet	5	Jfet2
 mes	mesfet	5	Mesfet
 bjt	bipolar	6	Bjt
-vbic	bipolar	13	
-hicum2	bipolar	13	
+vbic	bipolar	13	Vbic,VbicSelfHeating
+hicum2	bipolar	13	Hicum2,Hicum2SelfHeating
 mos1	mosfet	7	Mos1
 mos2	mosfet	7	Mos2
 mos3	mosfet	7	Mos3
@@ -34,10 +34,10 @@ hfet1	mesfet	8	Hfet1
 hfet2	mesfet	8	Hfet2
 bsim1	bsim	11	Bsim1
 bsim2	bsim	11	Bsim2
-bsim3	bsim	12	
-bsim3v32	bsim	12	
-bsim3v1	bsim	12	
-bsim3v0	bsim	12	
+bsim3	bsim	12	Bsim3
+bsim3v32	bsim	12	Bsim3V32
+bsim3v1	bsim	12	Bsim3V1
+bsim3v0	bsim	12	Bsim3V0
 bsim4	bsim	14	
 bsim4v7	bsim	14	
 bsim4v6	bsim	14	

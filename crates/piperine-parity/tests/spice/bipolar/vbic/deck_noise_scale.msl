@@ -1,0 +1,21 @@
+//! Twin of `deck_noise_scale.cir`: ngspice's tests/vbic/noise_scale_test.cir: the output and input noise of a stage of two parallel transistors (m = 2), the resistors noiseless.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+use std::spice::passive::Capacitor;
+
+module DeckNoiseScale() {
+    signal q1_e: Electrical;
+    signal r3_n: Electrical;
+    signal r3_p: Electrical;
+    signal v2_p: Electrical;
+    signal vout: Electrical;
+    let v1 = Source { dc: 5.0 }(r3_p, gnd);
+    let v2 = Source { dc: 5.0, ac: 1.0 }(v2_p, gnd);
+    let c1 = Capacitor { c: 1e-09 }(r3_n, v2_p);
+    let r4 = Resistor { r: 100000.0 }(r3_n, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, isp: 1e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rs: Some(20.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, itf: 0.08, xtf: 20.0, ikr: 0.0002, ikp: 0.0002, cje: 1e-13, cjc: 2e-14, cjep: 1e-13, cjcp: 4e-13, vo: 2.0, gamm: 2e-11, hrcf: 2.0, qco: 1e-12, avc1: 2.0, avc2: 15.0, tf: 1e-11, tr: 1e-10, td: 2e-11, rth: 300.0, kfn: 1e-14, afn: 1.0, bfn: 1.0, m: Some(2.0) }(vout, r3_n, q1_e, gnd);
+    let r1 = Resistor { r: 100000.0 }(r3_p, vout);
+    let r2 = Resistor { r: 10000.0 }(q1_e, gnd);
+    let r3 = Resistor { r: 500000.0 }(r3_p, r3_n);
+}

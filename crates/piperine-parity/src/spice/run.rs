@@ -3,7 +3,7 @@
 //! and compares every quantity under the cell's contract; no number is written here, a bound is the contract's.
 
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
+    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, NoiseContribution, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
 };
 
 use crate::bench::Bench;
@@ -218,10 +218,19 @@ impl ControlBlock<'_> {
         Ok(vec!["set numdgt=10".to_string(), format!("set nfreqs={count}"), self.deck.card().command_line(), format!("fourier {fundamental} {vector}")])
     }
 
-    /// The exports of a noise run: the spectra are in the plot `noise1`, the totals in `noise2`.
+    /// The exports of a noise run: the spectra are in the plot `noise1`, the totals in `noise2`; an `onoise_sum(...)` is
+    /// computed in `noise1` from the per-source spectra it names, and an
+    /// `onoise(<instance>.<source>)` is one of them.
     fn noise_exports(&self) -> Result<Vec<String>, String> {
         let mut lines = Vec::new();
         for (index, text) in self.quantities.iter().enumerate() {
+            if let Some(sources) = NoiseSum::sources(text) {
+                let export = ControlBlock::export_name(self.label, index);
+                lines.push("setplot noise1".to_string());
+                lines.push(format!("let {export} = {}", NoiseSum::expression(&sources)));
+                lines.push(format!("wrdata {export} {export}"));
+                continue;
+            }
             let (plot, vector) = match text.as_str() {
                 "onoise" => ("noise1", "onoise_spectrum".to_string()),
                 "inoise" => ("noise1", "inoise_spectrum".to_string()),
@@ -229,7 +238,7 @@ impl ControlBlock<'_> {
                 "inoise_total" => ("noise2", "inoise_total".to_string()),
                 other => match NoiseSource::parse(other) {
                     Some(source) => ("noise1", source.vector()),
-                    None => return Err(format!("`{other}` is no quantity of a noise run: `onoise`, `inoise`, `onoise_total`, `inoise_total` or `onoise(<instance>.<source>)`")),
+                    None => return Err(format!("`{other}` is no quantity of a noise run: `onoise`, `inoise`, `onoise_total`, `inoise_total`, `onoise(<instance>.<source>)` or `onoise_sum(<vector> ...)`")),
                 },
             };
             lines.push(format!("setplot {plot}"));
@@ -241,6 +250,27 @@ impl ControlBlock<'_> {
     /// The names a sensitivity run prints: a quantity `printed=instance.param` is printed as `printed`.
     fn sensitivity_names(&self) -> Result<Vec<String>, String> {
         self.quantities.iter().map(|text| SensitivityQuantity::parse(text).map(|quantity| quantity.printed)).collect()
+    }
+}
+
+/// A noise quantity `onoise_sum(<vector> ...)`: the root of the sum of the squares of ngspice's per-source output spectra,
+/// the vectors `onoise_<instance><source>` of the plot `noise1` (written when the `.noise` card gives its points per
+/// summary). A device whose ngspice total leaves out sources it computes (`deviations.md` VBIC-1) is held to this closed
+/// form: its own output density, every source in, against the sum of the sources ngspice prints one by one.
+pub struct NoiseSum;
+
+impl NoiseSum {
+    /// The per-source vectors `text` names, when it is an `onoise_sum(...)` quantity of at least one vector.
+    pub fn sources(text: &str) -> Option<Vec<String>> {
+        let inner = text.strip_prefix("onoise_sum(")?.strip_suffix(')')?;
+        let sources: Vec<String> = inner.split_whitespace().map(str::to_string).collect();
+        if sources.is_empty() { None } else { Some(sources) }
+    }
+
+    /// The ngspice expression of the sum: the root of the sum of each spectrum times itself.
+    pub fn expression(sources: &[String]) -> String {
+        let squares: Vec<String> = sources.iter().map(|source| format!("{source} * {source}")).collect();
+        format!("sqrt({})", squares.join(" + "))
     }
 }
 
@@ -554,6 +584,7 @@ impl NoiseComparison<'_> {
                 "onoise" => self.compare_density(golden, name, &export, &result.frequencies, result.out_noise_squared.iter().copied()),
                 "inoise" => self.compare_density(golden, name, &export, &result.frequencies, result.input_noise_squared.clone().ok_or_else(|| format!("{}: the run has no input-referred density", self.run.label))?.into_iter()),
                 "onoise_total" => self.compare_total(golden, name, &export, band, result.output_total),
+                text if NoiseSum::sources(text).is_some() => self.compare_density(golden, name, &export, &result.frequencies, result.out_noise_squared.iter().copied()),
                 "inoise_total" => self.compare_total(golden, name, &export, band, result.input_total.ok_or_else(|| format!("{}: the run has no input-referred total", self.run.label))?),
                 other => self.compare_density(golden, name, &export, &result.frequencies, self.source_density(&result, other)?.into_iter()),
             };
@@ -561,17 +592,18 @@ impl NoiseComparison<'_> {
         Ok(comparisons)
     }
 
-    /// The power density of the one noise source the quantity `quantity`, `onoise(<instance>.<source>)`, names. A
+    /// The power density of the noise source the quantity `quantity`, `onoise(<instance>.<source>)`, names: every
+    /// contribution of that name of the instance, summed (a module may write one source in the two arms of an `if`). A
     /// quantity of no other form, or a source the run does not have, fails by name, listing the sources the run has.
     fn source_density(&self, result: &NoiseAnalysisResult, quantity: &str) -> Result<Vec<f64>, String> {
         let source = NoiseSource::parse(quantity).ok_or_else(|| format!("{}: `{quantity}` is no quantity of a noise run", self.run.label))?;
         let element = self.run.bench.path(&source.instance);
-        let contribution = result
-            .contributions()
-            .iter()
-            .find(|contribution| contribution.element == element && contribution.source == source.source)
-            .ok_or_else(|| format!("{}: no noise source `{}` of `{element}`; the run has {:?}", self.run.label, source.source, result.contributions().iter().map(|contribution| format!("{}.{}", contribution.element, contribution.source)).collect::<Vec<String>>()))?;
-        Ok(contribution.psd.clone())
+        let named: Vec<&NoiseContribution> = result.contributions().iter().filter(|contribution| contribution.element == element && contribution.source == source.source).collect();
+        if named.is_empty() {
+            let held: Vec<String> = result.contributions().iter().map(|contribution| format!("{}.{}", contribution.element, contribution.source)).collect();
+            return Err(format!("{}: no noise source `{}` of `{element}`; the run has {held:?}", self.run.label, source.source));
+        }
+        Ok((0..result.frequencies.len()).map(|index| named.iter().map(|contribution| contribution.psd[index]).sum()).collect())
     }
 
     /// A density at every frequency: ngspice prints a root of a power, the twin holds the power.

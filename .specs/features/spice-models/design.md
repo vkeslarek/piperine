@@ -101,7 +101,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 ### 3.2 Names
 
 1. A param's name is the name of the first entry of the ngspice table for that quantity, in lower case. Aliases (the entries ngspice marks redundant) are not names.
-2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); MESA's model `d` to `d_active` (it would take the name of the port `d` of rule 5, §8.2.11; a word, like `m_knee` and `ps_sat`, since a trailing `_` is only for a keyword; ruling 2026-12-22, PARA REVISÃO, pending user review); Mos6's model `ps` to `ps_sat`; `on` and `off` of the switches to `initial`; the exclusive flag groups of `ltra` to `interpolation` (`lininterp`, `quadinterp`, `mixedinterp`) and `step_control` (`steplimit`, `nosteplimit`); the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
+2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); MESA's model `d` to `d_active` (it would take the name of the port `d` of rule 5, §8.2.11; a word, like `m_knee` and `ps_sat`, since a trailing `_` is only for a keyword; ruling 2026-12-22, PARA REVISÃO, pending user review); Mos6's model `ps` to `ps_sat`; VBIC's model `dtemp` to `dtemp_model` (ngspice's VBIC has an instance `dtemp`, the instance's temperature offset, and a model `dtemp`, the local temperature difference of the temperature mapping, `vbic.c` 25 and 182: two meanings, so rule 3 does not merge them and one needs another name); `on` and `off` of the switches to `initial`; the exclusive flag groups of `ltra` to `interpolation` (`lininterp`, `quadinterp`, `mixedinterp`) and `step_control` (`steplimit`, `nosteplimit`); the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
 3. Where a name is in both the instance and the model table with one meaning (some 130 cases, most of them in BSIM4 and HiSIM_HV), the module has one param.
 4. Module names, port names, namespaces, enums, variants and functions are full words, or the device's established name written as a word.
 5. Ports: `p, n` for two-terminal elements; `a, k` for diodes; `c, b, e, s` for bipolar transistors; `d, g, s, b` for MOSFETs; `d, g, s` for JFETs and MESFETs; `cp, cn` for a controlling voltage; `sp, sn` for a current-sensing branch; `p1, n1, p2, n2` for a two-port line; `tj`, `dt`, `tcase` for thermal terminals, as their model names them.
@@ -119,7 +119,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 | real vector that is data (`pwl`, the matrices of `cpl`) | an array param with a const-generic length |
 | expression (`asrc`) | a value input |
 | instance name (`control` of F, H, W; the inductors of K) | ports |
-| string (`version`) | not a param: the module |
+| string (`version`) | not a param: the module; a `version` whose releases share one table is an enum param (`Bsim3V32`, §3.1 rule 2; ruling 2026-12-22) |
 
 ### 3.4 Defaults and given-ness
 
@@ -159,7 +159,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 
 ### 3.8 What a model exposes
 
-1. Each read-only quantity of the ngspice instance table that is not a node number or a sensitivity is a named `let` of the `analog` block with the ngspice name, hence an operating-point variable (§11 rule 6). Small-signal conductances are `ddx` of the current; capacitances are `ddx` of the charge.
+1. Each read-only quantity of the ngspice instance table that is not a node number or a sensitivity is a named `let` of the `analog` block with the ngspice name, hence an operating-point variable (§11 rule 6). Small-signal conductances are `ddx` of the current; capacitances are `ddx` of the charge. A quantity whose ngspice name is also a param of the module takes a trailing `_` (VBIC's substrate current `is_`, HICUM's collector current `ic_`): spec §21 rule 5 lets an `analog` `let` take a param's name, but the param keeps the path and the shadowing `let` is not listed, so under the ngspice name the host could not read the quantity. The rename table of §3.2 is of card names; a reported quantity is on no card, so it has no row there.
 2. Each noise source has the name ngspice's noise function gives it.
 3. Internal nodes are `signal`s named as ngspice names them where the name is a word (`drain`, `source`, `base`, `collector`, `emitter`), and are not `pub`. A user's module cannot attach to them; the host observes them by path (§21).
 4. Each param has a `///` text: one sentence of meaning, the unit in brackets, and "ngspice: `name`" when the MSL name differs.
@@ -175,7 +175,7 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | `level-version` | `level`, `version` | diode, BJT, JFET, MESFET, MOSFET | the module (§3.1) |
 | `type-keyword` | type keywords (`npn`, `pnp`, `nmos`, `pmos`, `njf`, `pjf`, `nmf`, `pmf`, `nhfet`, `phfet`, `vdmosn`, `vdmosp`, `nsoi`, `psoi`) | transistors | `polarity` |
 | `model-keyword` | model keywords that only name the device (`d`, `r`, `c`, `l`, `sw`, `csw`, `ltra`, `txl`, `cpl`, `urc`) | their devices | the module |
-| `ic-vector` | `ic` vectors | transistors, lines | the scalar `ic…` params |
+| `ic-vector` | `ic` vectors of a device whose table also has scalar `ic…` params | transistors, lines | the scalar `ic…` params; where ngspice's table has only the vector (`bsim3v32`, `bsim3v1`, `bsim3v0`, `hicum2`), the vector is the param `ic: [Option<f64>; N] = [None, …]` under its own name, a card giving k values giving the first k, and no row of this list (rulings 2026-12-22, and 9 of the lane-d fix round) |
 | `waveform` | `pulse`, `sin`, `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom`, and `r`, `td` of a PWL | `vsrc`, `isrc` | the waveform modules |
 | `ac-vector` | `ac` vector | `vsrc`, `isrc` | `acmag`, `acphase` |
 | `distortion` | `distof1`, `distof2` | `vsrc`, `isrc` | refused: no `.disto` (§16.3); owner: none, by the language's design |
@@ -187,6 +187,7 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | `thermal-flag` | `thermal` flag | diode, VDMOS | the `…SelfHeating` module |
 | `switch-state` | `on`, `off` | switches | `initial` |
 | `ltra-flags` | the five exclusive option flags of `ltra` (`lininterp`, `quadinterp`, `mixedinterp`; `steplimit`, `nosteplimit`) | `ltra` | two enum params, `interpolation` and `step_control`; the independent flags `nocontrol`, `truncnr`, `truncdontcut` are `bool` params of their own names |
+| `read-only` | `tk`, `dtsh`, `it` | HICUM level 2 | ngspice's table writes them settable (`IOPU`, `hicum2.c`), but `hicum2param.c` refuses them (`E_BADPARM`): they are reported quantities, so they are the operating-point variables of the same names (§3.8), not params |
 
 ---
 
@@ -345,6 +346,8 @@ The oracle is ngspice-47, run at test time by `piperine-parity` on a `.cir`; the
 | temperature | each of the above at three temperatures | the same contracts |
 
 No existing contract is changed (SPM-28). Three classes are added, decided by orchestrator, approved 2026-12-11 - user: "Caraca, tu pode aprovar sim, ta de boa" (delegated to the orchestrator): `STATISTICAL` for two independent seeded runs of one distribution (a seeded twin against ngspice's own generator: no relative tolerance holds two draws, the bound is `ToleranceContract::STATISTICAL_STANDARD_ERRORS` standard errors of the estimator, a false-alarm rate of about 1e-9 per statistic, and the walker refuses `statistics(...)` and `spectrum(...)` under any other class and any point under it), and `FLICKER_BANK` for the bank of 1/f sections against Kasdin's closed form, evaluated without noise, and `FUNCTION_GRID` (reltol 1e-12, abstol 0) for a function of the library against its C original on the same arguments. A comparison that fails is a defect of the model or of the solver, or a deviation recorded with its cause (`piperine-parity/src/deviation.rs`), of which the user is informed in the phase report (2026-11-28).
+
+**Step convergence of a transient cell** *(PARA REVISÃO, pending user review; lane-d fix round 3, 2026-12-22)*. A transient cell compares ngspice's answer only where that answer no longer depends on the step: the cell is step-converged when ngspice's answer at the cell's step cap differs from a run at a quarter of that cap by at most 0.1 times the cell's contract bound, over every compared quantity and print point, and the twin runs at that same cap. The walker runs the twin at the print step over ten (`crates/piperine-parity/src/spice/run.rs`), so a deck's `.tran` gives `tmax` equal to its print step over ten (or the print step is chosen so that it is). A window that crosses an edge the cap cannot resolve is narrowed to an edge-free window, or the edge is slowed. The check is made when a cell is written or its deck changes, and its factor is recorded in the phase report; a cell that cannot be made step-converged is a reason cell with the measured size.
 
 ### 6.2 The matrix of a model
 

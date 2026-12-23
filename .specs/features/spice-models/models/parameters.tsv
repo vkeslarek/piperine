@@ -532,7 +532,7 @@ vbic	model	tvbbe1	tvbbe1	real
 vbic	model	tvbbe2	tvbbe2	real	
 vbic	model	tnbbe	tnbbe	real	
 vbic	model	ebbe	ebbe	real	
-vbic	model	dtemp	dtemp	real	
+vbic	model	dtemp	dtemp_model	real	
 vbic	model	vers	vers	real	
 vbic	model	vref	vref	real	
 vbic	model	vbe_max	vbe_max	real	
@@ -544,13 +544,13 @@ vbic	model	vbcfwd	vbcfwd	real
 vbic	model	vsubfwd	vsubfwd	real	
 hicum2	instance	area	area	real	
 hicum2	instance	off	off	flag	
-hicum2	instance	ic		real vector	ic-vector
+hicum2	instance	ic	ic	real vector	
 hicum2	instance	m	m	real	
 hicum2	instance	temp	temp	real	
 hicum2	instance	dt	dt	real	
-hicum2	instance	tk	tk	real	
-hicum2	instance	dtsh	dtsh	real	
-hicum2	instance	it	it	real	
+hicum2	instance	tk		real	read-only
+hicum2	instance	dtsh		real	read-only
+hicum2	instance	it		real	read-only
 hicum2	model	type		string	type-keyword
 hicum2	model	tnom	tnom	real	
 hicum2	model	version		string	level-version
@@ -2015,7 +2015,7 @@ bsim3v32	instance	nqsmod	nqsmod	integer
 bsim3v32	instance	geo	geo	integer	
 bsim3v32	instance	delvto	delvto	real	
 bsim3v32	instance	mulu0	mulu0	real	
-bsim3v32	instance	ic		real vector	ic-vector
+bsim3v32	instance	ic	ic	real vector	
 bsim3v32	model	capmod	capmod	integer	
 bsim3v32	model	mobmod	mobmod	integer	
 bsim3v32	model	noimod	noimod	integer	
@@ -2024,7 +2024,7 @@ bsim3v32	model	acm	acm	integer
 bsim3v32	model	calcacm	calcacm	integer	
 bsim3v32	model	paramchk	paramchk	integer	
 bsim3v32	model	binunit	binunit	integer	
-bsim3v32	model	version		string	level-version
+bsim3v32	model	version	version	Bsim3V32Version	
 bsim3v32	model	tox	tox	real	
 bsim3v32	model	toxm	toxm	real	
 bsim3v32	model	cdsc	cdsc	real	
@@ -2449,7 +2449,7 @@ bsim3v1	instance	nrd	nrd	real
 bsim3v1	instance	nrs	nrs	real	
 bsim3v1	instance	off	off	flag	
 bsim3v1	instance	nqsmod	nqsmod	integer	
-bsim3v1	instance	ic		real vector	ic-vector
+bsim3v1	instance	ic	ic	real vector	
 bsim3v1	model	capmod	capmod	integer	
 bsim3v1	model	nqsmod	nqsmod	integer	
 bsim3v1	model	mobmod	mobmod	integer	
@@ -2822,7 +2822,7 @@ bsim3v0	instance	nrd	nrd	real
 bsim3v0	instance	nrs	nrs	real	
 bsim3v0	instance	off	off	flag	
 bsim3v0	instance	nqsmod	nqsmod	integer	
-bsim3v0	instance	ic		real vector	ic-vector
+bsim3v0	instance	ic	ic	real vector	
 bsim3v0	model	capmod	capmod	integer	
 bsim3v0	model	nqsmod	nqsmod	integer	
 bsim3v0	model	mobmod	mobmod	integer	

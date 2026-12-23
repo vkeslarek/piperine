@@ -1,0 +1,10 @@
+* the transient of an npn from the initial junction voltages icvbe and icvce (uic): ngspice's first step takes its junction voltages from the two (vbicload.c 238-249) and the deck has no .ic, so the two carry the start (removing either moves the answer by more than 300 times the contract
+* a tenth more on either by more than 60 times); the card has no extrinsic resistance and the default 0.1 Ohm of rci, rbi, rbp, cje and cjc of 10 pF, and the step is capped at 0.1 ns, where ngspice's answer moves by 0.05 of the contract against a cap of 0.05 ns
+V1 vcc 0 DC 5
+R1 vcc c 1000
+R2 vcc b 100000
+Q1 c b 0 0 n1 icvbe=0.6 icvce=2
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 vef=10 ver=4 ikf=0.002 ikr=0.0002
++ cje=1e-11 cjc=1e-11 tf=1e-11 tr=1e-10)
+.tran 1n 100n 0 0.1n uic
+.end

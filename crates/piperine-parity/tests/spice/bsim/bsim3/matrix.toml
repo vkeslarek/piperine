@@ -1,0 +1,1079 @@
+# The parity matrix of the BSIM3v3.3.0 transistor (design §6.2): the library's Bsim3 against ngspice-47.
+# Written by .specs/features/spice-models/tools/bsim3_twins.py (T104); untested (2026-12-22).
+
+[[cell]]
+condition = "smoke: an nmos of the ngspice regression card at one bias, a resistive load, the safe-operating-area bounds set and not reached"
+analysis = "op"
+case = "smoke_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "smoke: a pmos of the ngspice regression card at one bias, a resistive load"
+analysis = "op"
+case = "smoke_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "id against vgs at vds = 0.05 V, vbs = 0.0 V (subthreshold to strong inversion)"
+analysis = "dc"
+case = "transfer_low_vds_body0"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vgs at vds = 1.8 V, vbs = 0.0 V"
+analysis = "dc"
+case = "transfer_high_vds_body0"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vgs at vds = 0.05 V, vbs = -0.5 V (subthreshold to strong inversion)"
+analysis = "dc"
+case = "transfer_low_vds_body1"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vgs at vds = 1.8 V, vbs = -0.5 V"
+analysis = "dc"
+case = "transfer_high_vds_body1"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vgs at vds = 0.05 V, vbs = -1.0 V (subthreshold to strong inversion)"
+analysis = "dc"
+case = "transfer_low_vds_body2"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vgs at vds = 1.8 V, vbs = -1.0 V"
+analysis = "dc"
+case = "transfer_high_vds_body2"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the subthreshold slope: id against vgs from 0 to 0.6 V at vds = 0.1 V"
+analysis = "dc"
+case = "subthreshold"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vds at vgs = 0.6 V: linear to saturation, the output resistance"
+analysis = "dc"
+case = "output_vgs6"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vds at vgs = 1.0 V: linear to saturation, the output resistance"
+analysis = "dc"
+case = "output_vgs10"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vds at vgs = 1.4 V: linear to saturation, the output resistance"
+analysis = "dc"
+case = "output_vgs14"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vds at vgs = 1.8 V: linear to saturation, the output resistance"
+analysis = "dc"
+case = "output_vgs18"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vds at vgs = 1.2 V, vbs = -0.5 V"
+analysis = "dc"
+case = "output_body1"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "id against vds at vgs = 1.2 V, vbs = -1.0 V"
+analysis = "dc"
+case = "output_body2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the reverse mode: vds from -1.8 V to 0 at vgs = 1.2 V, the source and drain swap"
+analysis = "dc"
+case = "reverse_mode"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos: id against vgs at vds = -1.8 V"
+analysis = "dc"
+case = "pmos_transfer"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos: id against vds at vgs = -1.2 V"
+analysis = "dc"
+case = "pmos_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the source and drain junctions from -2 V to 0.8 V on the bulk, past ijth"
+analysis = "dc"
+case = "junctions"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the impact-ionization current alpha0, alpha1, beta0 and the DIBL output terms"
+analysis = "dc"
+case = "substrate_current"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid, short: l = 1.8e-07 m, w = 1e-05 m, id against vgs at vds = 1.8 V"
+analysis = "dc"
+case = "geometry_short"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid, long: l = 1e-05 m, w = 1e-05 m, id against vgs at vds = 1.8 V"
+analysis = "dc"
+case = "geometry_long"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid, narrow: l = 1e-06 m, w = 5e-07 m, id against vgs at vds = 1.8 V"
+analysis = "dc"
+case = "geometry_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid, wide: l = 1e-06 m, w = 5e-05 m, id against vgs at vds = 1.8 V"
+analysis = "dc"
+case = "geometry_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid, short and narrow: l = 1.8e-07 m, w = 5e-07 m, id against vgs at vds = 1.8 V"
+analysis = "dc"
+case = "geometry_short_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid, short and wide: l = 1.8e-07 m, w = 5e-05 m, id against vgs at vds = 1.8 V"
+analysis = "dc"
+case = "geometry_short_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid, long and narrow: l = 1e-05 m, w = 5e-07 m, id against vgs at vds = 1.8 V"
+analysis = "dc"
+case = "geometry_long_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid, long and wide: l = 1e-05 m, w = 5e-05 m, id against vgs at vds = 1.8 V"
+analysis = "dc"
+case = "geometry_long_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the mobility model mobmod = 2"
+analysis = "dc"
+case = "mobmod2"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the mobility model mobmod = 3"
+analysis = "dc"
+case = "mobmod3"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "mobmod = 4, uc left out: the third form with the uc default of the first (b3ld.c 804-822, b3set.c 170)"
+analysis = "dc"
+case = "mobmod4"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the charge model capmod = 0 with the partition xpart = 0.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod0_xpart0_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 0 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod0_xpart0_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 0 with the partition xpart = 0.5 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod0_xpart5_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 0 with the partition xpart = 0.5 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod0_xpart5_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 0 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod0_xpart10_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 0 with the partition xpart = 1.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod0_xpart10_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 0.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart0_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart0_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 0.5 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart5_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 0.5 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart5_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart10_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 1.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart10_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 0.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart0_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart0_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 0.5 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart5_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 0.5 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart5_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart10_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 1.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart10_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 0.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart0_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart0_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 0.5 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart5_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 0.5 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart5_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart10_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 1.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart10_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a pmos in AC in the linear region (vgs = -1.8 V, vds about -0.05 V)"
+analysis = "ac"
+case = "charge_pmos_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a pmos in AC in saturation (vgs = -1.2 V, vds about -1.8 V)"
+analysis = "ac"
+case = "charge_pmos_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reverse mode in AC: the drain held below the source (vds about -0.5 V), vgs = 1.2 V"
+analysis = "ac"
+case = "charge_reverse_mode"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "xpart below 0: no intrinsic charge, the overlaps and junctions alone"
+analysis = "ac"
+case = "xpart_none"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise model noimod = 1: the channel thermal noise and the flicker noise"
+analysis = "noise"
+case = "noimod1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise model noimod = 2: the channel thermal noise and the flicker noise"
+analysis = "noise"
+case = "noimod2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise model noimod = 3: the channel thermal noise and the flicker noise"
+analysis = "noise"
+case = "noimod3"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise model noimod = 4: the channel thermal noise and the flicker noise"
+analysis = "noise"
+case = "noimod4"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise model noimod = 5: the channel thermal noise and the flicker noise"
+analysis = "noise"
+case = "noimod5"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise model noimod = 6: the channel thermal noise and the flicker noise"
+analysis = "noise"
+case = "noimod6"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the area calculation method acm = 1: the junctions and series resistance"
+analysis = "dc"
+case = "acm1"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the area calculation method acm = 2: the junctions and series resistance"
+analysis = "dc"
+case = "acm2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the area calculation method acm = 3: the junctions and series resistance"
+analysis = "dc"
+case = "acm3"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the area calculation method acm = 11: the junctions and series resistance"
+analysis = "dc"
+case = "acm11"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the area calculation method acm = 12: the junctions and series resistance"
+analysis = "dc"
+case = "acm12"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the area calculation method acm = 13: the junctions and series resistance"
+analysis = "dc"
+case = "acm13"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "acm = 12 with calcacm = 1: areas from hdif"
+analysis = "dc"
+case = "calcacm"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "acm = 3 with the shared diffusion geo = 1: the bulk current and the drain junction alone, to 0.7 V forward (ngspice-47 does not finish at 0.8 V)"
+analysis = "dc"
+case = "geo1"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "acm = 3 with the shared diffusion geo = 2: the bulk current and the drain junction alone, to 0.7 V forward (ngspice-47 does not finish at 0.8 V)"
+analysis = "dc"
+case = "geo2"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "acm = 3 with the shared diffusion geo = 3: the bulk current and the drain junction alone, to 0.7 V forward (ngspice-47 does not finish at 0.8 V)"
+analysis = "dc"
+case = "geo3"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "paramchk = 0: the card as given, a2 = 1.2 not replaced (b3check.c 324-333)"
+analysis = "dc"
+case = "paramchk_off"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "paramchk = 1: a2 = 1.2 is replaced by 1 (b3check.c 324-333)"
+analysis = "dc"
+case = "paramchk_on"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain and source junctions at exactly zero bias in AC (b3ld.c 2334-2337, 2384-2387: capbs and capbd are the sum of the three zero-bias capacitances), the channel off"
+analysis = "ac"
+case = "junction_ac_zero_bias"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the channel conductance and capacitances at exactly vds = 0 in AC (b3ld.c 976-981, 2122-2127: Vdseff and VdseffCV are 0 with their drain derivative kept), the gate at 1.8 V, capmod 3"
+analysis = "ac"
+case = "channel_ac_zero_drain"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 2 at exactly vds = 0 in AC (b3ld.c 1846-1851: VdseffCV is 0 with its drain derivative kept), the gate at 1.8 V"
+analysis = "ac"
+case = "channel_ac_zero_drain_capmod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the non-quasi-static charge nqsmod = 1 in AC"
+analysis = "ac"
+case = "nqs_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the non-quasi-static charge nqsmod = 1 under a gate step, the Elmore constant elm = 2"
+analysis = "tran"
+case = "nqs_tran"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the AC non-quasi-static model acnqsmod = 1 (ngspice regression acFreq_acnqsmod) at vgs = vds = 1.8 V"
+analysis = "ac"
+case = "acnqs_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acnqsmod = 1 with nqsmod = 1: the small-signal relaxation replaces the deficit node in AC"
+analysis = "ac"
+case = "acnqs_with_nqs"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acnqsmod = 1 with the four terminals driven by one AC source at vgs = vds = 1.8 V: no terminal current"
+analysis = "ac"
+reason = "ngspice-47 stamps the body column of the drain and source rows with the imaginary gmbs part of the opposite sign (b3acld.c 383, 386), so its drain current under a common-mode drive is -2 m Gmbsi, not 0: deviation BSIM3-2. The twin is held by the closed-form test the_acnqs_bsim3_carries_no_current_when_every_terminal_moves_together of tests/parity/spice/bsim.rs"
+
+[[cell]]
+condition = "the non-quasi-static charge nqsmod = 1 against ngspice's own tconst, the card's elm as written"
+analysis = "tran"
+reason = "ngspice's instance tconst (b3temp.c 802-803) divides by the stale T0 sqrt(1 + nlx/leff) of line 784 where leffCV^2 is meant (620-621), so its relaxation rate drops the drift term and elm moves nothing (deviation BSIM3-3); the library computes the intended tconst, and the cells nqs_ac, nqs_tran, acnqs_ac, acnqs_with_nqs and binned_nqs compare it against cards whose elm terms make ngspice's tconst the intended one"
+
+[[cell]]
+condition = "the overlap and intrinsic capacitances in AC at vgs = 0.0 V, vds = 0.0 V"
+analysis = "ac"
+case = "capacitance_bias0"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and intrinsic capacitances in AC at vgs = 0.5 V, vds = 0.0 V"
+analysis = "ac"
+case = "capacitance_bias1"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and intrinsic capacitances in AC at vgs = 1.0 V, vds = 0.05 V"
+analysis = "ac"
+case = "capacitance_bias2"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and intrinsic capacitances in AC at vgs = 1.8 V, vds = 0.05 V"
+analysis = "ac"
+case = "capacitance_bias3"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and intrinsic capacitances in AC at vgs = 1.8 V, vds = 1.8 V"
+analysis = "ac"
+case = "capacitance_bias4"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the phase of the gate and drain in AC at vgs = 1.8 V, vds = 1.8 V"
+analysis = "ac"
+case = "capacitance_phase"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "an inverter of the two polarities between 0.3 V and 2.1 V driving a 30 fF load under a pulse with 0.2 ns edges"
+analysis = "tran"
+case = "inverter"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first nanosecond"
+analysis = "tran"
+case = "ring_oscillator"
+quantities = ["v(n1)", "v(n2)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the temperature -50.0 C: kt1, kt2, ute, ua1, ub1, uc1, at and the junctions"
+analysis = "dc"
+case = "temperatureminus50"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the temperature 150.0 C: kt1, kt2, ute, ua1, ub1, uc1, at and the junctions"
+analysis = "dc"
+case = "temperature150"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a card measured at tnom = 50 C, run at 27 C"
+analysis = "dc"
+case = "tnom50"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a binned card: length, width and cross terms of vth0, k1, u0, vsat, rdsw"
+analysis = "dc"
+case = "binned"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "binunit = 0: the binned terms read in meters"
+analysis = "dc"
+case = "binunit_meters"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the remaining process terms at 100 C: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits"
+analysis = "dc"
+case = "process_terms"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nch, lnch, ngate and lngate given in m^-3 (above the thresholds of b3mpar.c): ngspice reads each times 1e-6"
+analysis = "dc"
+case = "doping_per_cubic_metre"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k1 and k2 left out: the body effect from gamma1, gamma2, vbx and vbm"
+analysis = "dc"
+case = "body_effect_gamma"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw"
+analysis = "dc"
+case = "area_calculation_resistance"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point, the drain through 100 kOhm"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(d)", "v(g)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "nrd, nrs, delvto, mulu0 and the multiplier m"
+analysis = "dc"
+case = "instance_params"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice tests/bsim3 dcSweep_lw1: vds from 0.1 to 1.8 V at vgs = 1.2 V"
+analysis = "dc"
+case = "regression_dc_lw1"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice tests/bsim3 dcSweep_lw1_vb1: vds from 0.1 to 1.8 V at vgs = 1.2 V"
+analysis = "dc"
+case = "regression_dc_lw1_vb1"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice tests/bsim3 dcSweep_lw2: vds from 0.1 to 1.8 V at vgs = 1.2 V"
+analysis = "dc"
+case = "regression_dc_lw2"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice tests/bsim3 dcSweep_lw3: vds from 0.1 to 1.8 V at vgs = 1.2 V"
+analysis = "dc"
+case = "regression_dc_lw3"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice tests/bsim3 dcSweep_lw4: vds from 0.1 to 1.8 V at vgs = 1.2 V"
+analysis = "dc"
+case = "regression_dc_lw4"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice tests/bsim3 dcSweep_nrd_nrs at vgs = 1.2 V"
+analysis = "dc"
+case = "regression_dc_nrd_nrs"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice tests/bsim3 pmos dcSweep_lw1 at vgs = -1.2 V"
+analysis = "dc"
+case = "regression_dc_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice tests/bsim3 acFreq_mobmod: mobmod = 2 at vgs = vds = 1.8 V"
+analysis = "ac"
+case = "regression_ac_mobmod"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ngspice tests/bsim3 noise1 at vgs = 1.4 V"
+analysis = "noise"
+case = "regression_noise1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "ngspice tests/bsim3 noise2 at vgs = 1.4 V"
+analysis = "noise"
+case = "regression_noise2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "every drain-current param off its default, a short narrow device: id against vgs at vds = 1.8 V, vbs = -0.5 V"
+analysis = "dc"
+case = "full_card_saturation"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "every drain-current param off its default, a short narrow device: id against vgs at vds = 0.05 V, vbs = -0.5 V"
+analysis = "dc"
+case = "full_card_linear"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "every drain-current param off its default, a short narrow device: id against vds at vgs = 1.2 V, vbs = -0.5 V"
+analysis = "dc"
+case = "full_card_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the temperature coefficients off their defaults at 100 C: id against vgs at vds = 1.8 V, vbs = -0.5 V"
+analysis = "dc"
+case = "full_card_temperature"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "off on one nmos of a latch of two cross-coupled inverters (w 2u / 4u, l 0.18u, 1.8 V): which of its operating points the run lands on"
+analysis = "op"
+reason = "off is path-only (spec 22.13 rule 12, 18 rule 5): it seeds the first Newton iterate (b3ld.c 203-215) and never selects an answer. The latch has three operating points and ngspice-47 lands by its MODEINITJCT path and gmin ladder: off on MN1 gives v(q) 1.8000 V, v(qb) 1.67e-8 V; off on MP1 the same; off on MN2 (the mirror image) and no off the metastable 0.9130 V on both. A correct module may land on another of the three, so no cell compares it; off is set by the twins safe_operating_area and safe_operating_area_pmos, where the circuit has one operating point and off moves i(vb) 7e-6 of itself"
+
+[[cell]]
+condition = "the junction currents at 100 C: xti, nj, js, jsw and ijth, the bulk from -2 V to 0.7 V"
+analysis = "dc"
+case = "junctions_temperature"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the junction capacitances, bulk at -1 V and the drain at 0.5 V: bottom, sidewall and gate edge of both junctions in AC"
+analysis = "ac"
+case = "junction_capacitance"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances forward biased, the bulk at 0.3 V and the drain at 0"
+analysis = "ac"
+case = "junction_capacitance_forward"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances at 100 C: tcj, tcjsw, tcjswg, tpb, tpbsw, tpbswg"
+analysis = "ac"
+case = "junction_capacitance_temperature"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 1 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm1"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 2 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm2"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 3 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm3"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 11 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm11"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 12 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm12"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 13 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm13"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 3, accumulation (vgs = -0.5 V)"
+analysis = "ac"
+case = "charge_card_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 3, depletion (vgs = 0.4 V)"
+analysis = "ac"
+case = "charge_card_depletion"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 3, strong (vgs = 1.8 V)"
+analysis = "ac"
+case = "charge_card_strong"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 3, saturation (vgs = 1.2 V)"
+analysis = "ac"
+case = "charge_card_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 1 (vgs = 0.6 V, vds about 0.5 V)"
+analysis = "ac"
+case = "charge_card_capmod1"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 2 (vgs = 0.6 V, vds about 0.5 V)"
+analysis = "ac"
+case = "charge_card_capmod2"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 0 with vfbcv = -0.8 V, in depletion (vgs = 0)"
+analysis = "ac"
+case = "charge_card_capmod0"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a pmos with noimod = 2 and noia, noib, noic left out: the defaults of a pmos"
+analysis = "noise"
+case = "noise_pmos_defaults"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "an nmos with noimod = 2 and noia, noib, noic left out: the defaults of an nmos"
+analysis = "noise"
+case = "noise_nmos_defaults"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the length, width and cross terms of every drain-current param, each moving its sized value by a tenth"
+analysis = "dc"
+case = "binned_drain_current"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the same terms seen in the output characteristic: id against vds at vgs = 1.2 V, vbs = -0.5 V"
+analysis = "dc"
+case = "binned_drain_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the length, width and cross terms of the temperature coefficients at 100 C, each moving its sized value by a tenth"
+analysis = "dc"
+case = "binned_temperature"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k1 and k2 left out: the length, width and cross terms of gamma1, gamma2, vbx and vbm, each moving its sized value by a tenth"
+analysis = "dc"
+case = "binned_body_effect"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k1, k2, gamma2 and vbx left out: gamma2 from nsub, vbx from xt, and the length, width and cross terms of nsub and xt"
+analysis = "dc"
+case = "body_effect_doping"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 3, accumulation (vgs = -1.0 V)"
+analysis = "ac"
+case = "binned_charge_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 3, depletion (vgs = 0.4 V)"
+analysis = "ac"
+case = "binned_charge_depletion"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 3, linear (vgs = 1.8 V)"
+analysis = "ac"
+case = "binned_charge_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 1"
+analysis = "ac"
+case = "binned_charge_capmod1"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 3, moderate inversion (vgs = 1.1 V, vds about 0.05 V)"
+analysis = "ac"
+case = "binned_charge_moderate"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 1, in inversion (vgs = 1.0 V, vds about 0.5 V)"
+analysis = "ac"
+case = "binned_charge_capmod1_inversion"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of vfbcv, capmod 0 in depletion"
+analysis = "ac"
+case = "binned_charge_capmod0"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of elm under nqsmod = 1, a gate step"
+analysis = "tran"
+case = "binned_nqs"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the safe-operating-area bounds of b3soachk.c on five n-channel cards at one bias (vd 3.0, vg 2.0, vb 0.5 V; m4 has its source on g, m5 its drain on ground, gate on d and source on g): each bound moves no voltage or current, it writes a record; m2 starts off"
+analysis = "op"
+case = "safe_operating_area"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area bounds of b3soachk.c on five p-channel cards at one bias (vd -3.0, vg -2.0, vb -0.5 V; m4 has its source on g, m5 its drain on ground, gate on d and source on g): each bound moves no voltage or current, it writes a record; m2 starts off"
+analysis = "op"
+case = "safe_operating_area_pmos"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the reported quantities of b3ask.c (id, ibs, ibd, vth, vdsat, gm, gds, gmbs, gbd, gbs, qg, qd, qb, cqg, cqd, cqb, cgg to cbs, capbd, capbs) against ngspice's @m1[...] after a plain .op"
+analysis = "op"
+reason = "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801) and the walker compares node voltages and source currents. ngspice-47 reports every one after a plain .op, the charges and capacitances included: dcop.c 87 loads once more with MODEINITSMSIG, which b3ld.c 177-179 counts for ChargeComputationNeeded (measured, the default card, w = 1e-05 m, l = 1e-06 m, ad = as = 2e-11 m^2, pd = ps = 24e-6 m, at vgs 3 V, vds 3.3 V, vbs 0: cgg 1.904363e-14, cgs -1.50223e-14, qg 6.732178e-14, capbd 1.223786e-14 F), so once SC3 lands this is a twin cell at .op; meanwhile the DC cells hold the currents, the AC cells the conductances and capacitances through the response"

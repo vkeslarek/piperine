@@ -16,7 +16,13 @@ line/lossy	LossyTransmissionLine	0
 diode/currents	Diode	0
 diode/diodes	Diode,GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating	0
 bipolar/currents	Bjt	39
+bipolar/vbic	Vbic,VbicSelfHeating	0
+bipolar/hicum2	Hicum2,Hicum2SelfHeating	0
 mosfet/gate_charging		0
+bsim/bsim3	Bsim3	0
+bsim/bsim3_v1	Bsim3V1	0
+bsim/bsim3_v0	Bsim3V0	0
+bsim/bsim3_v32	Bsim3V32	0
 bsim/bsim1	Bsim1	0
 bsim/bsim2	Bsim2	0
 jfet/jfet	Jfet	0

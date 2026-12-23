@@ -2918,6 +2918,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim3`
+**Written, untested (2026-12-22)**: `interface/bsim.md` (sections `Bsim3`, `Bsim3V32`, `Bsim3V1`, `Bsim3V0`; the merge joins T95's `Bsim1`, `Bsim2`), `tools/interface.py` (bsim3 block); needs none (document) (ruling 2026-12-22: no `temp`/`dtemp` rows, decision 12 rewritten: ngspice's BSIM3 tables have neither) (ruling 2026-12-22: decision 13, the variants' `ic` vector is the param `ic`) (ruling 2026-12-22: decision 14, `Bsim3V32`'s `version` is an enum param, design 3.1 rule 2; its `parameters.tsv` row is no exclusion)
 
 #### T101: `Bsim3`: setup and temperature
 
@@ -2937,6 +2938,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: setup and temperature`
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim3.msl` (params, `where`s, `pParam` body `let`s), `std/spice/bsim/mod.msl`, `standard_library.rs` (EMBEDDED row), `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs F2, and `MosfetPolarity` from T69 (Mos1 lane) (ruling 2026-12-22: `temp`, `dtemp` removed, the device temperature is `device_kelvin(None, 0.0)`)
 
 #### T102: `Bsim3`: drain current
 
@@ -2956,6 +2958,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: drain current`
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim3.msl` (`analog for Bsim3`: limiting, junction diodes, threshold, mobility per `mobmod`, `Vdsat`, `Vdseff`, Early voltages, `Ids`, `Isub`, series resistances; ACM saturation currents as body `let`s; signals `drain`, `source`), `std/spice/NOTICE` (`b3ld.c`); needs F2
 
 #### T103: `Bsim3`: charge, NQS, noise, reported quantities
 
@@ -2976,6 +2979,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: charge, NQS, noise, reported quantities`
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim3.msl` (charges of `capmod` 0-3 per `xpart`, overlaps, junction charges, signal `charge_deficit_node` for `nqsmod` 1, noise `rd`/`rs`/`id`/`1overf` per `noimod`, the 30 reported quantities of `b3ask.c`, `digital for Bsim3` with the SOA records; the small-signal relaxation of `acnqsmod` 1 (`b3acld.c`) under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`, signals `drain_relaxation_node`, `source_relaxation_node`); `std/spice/NOTICE` (`b3.c`, `b3acld.c`, `b3ask.c`, `b3noi.c`, `b3soachk.c`); needs SC1, SC2, SC3, SC13, SC14, F2 (ruling 2026-12-22: the held `icv…` branches carry no polarity sign, `b3getic.c` 30-39, `b3ld.c` 203-205)
 
 #### T104: Parity matrix: `Bsim3`
 
@@ -2996,6 +3000,11 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim3 matrix`
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3/` (87 twin cells, `.cir` + `.msl`, and 1 recorded reason in `matrix.toml`: the MOS rows of §6.2, the geometry grid, each selector value, NQS in AC and transient, `acnqsmod` 1 in AC, binned cards, three temperatures and `tnom` 50, the `tests/bsim3` regression decks, smoke twins `smoke_nmos`, `smoke_pmos`; `devices.msl`), `tests/parity/spice/bsim.rs` (`BsimMatrix`, one test) declared in `tests/parity/spice.rs`, the `bsim/bsim3` row of `coverage.tsv` (ceiling 2: `temp`, `dtemp`), the generator `tools/bsim3_twins.py`; needs SC1, SC2, SC3, SC13, SC14, F2, and the Mos1 lane's `MosfetPolarity` (T69) (ruling 2026-12-22: `temp`, `dtemp` removed from `Bsim3`, ceiling 0)
+
+**Counts after fix round 1 (2026-12-22, review X22)**: `bsim3/` has 149 decks (`.cir` + `.msl`), 151 cells in `matrix.toml`: 148 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bsim.rs` is the twin cells (`cells >= 148`); the ceiling of `bsim/bsim3` in `coverage.tsv` is 15 (inert by effect: `lmin`, `lmax`, `wmin`, `wmax` and the 11 safe-operating-area bounds).
+
+**Counts after fix round 2 (2026-12-22)**: `bsim3/` has 152 decks (`.cir` + `.msl`), 155 cells in `matrix.toml`: 151 twin cells and 4 reason cells (`acnqs_common_mode`, ngspice's own `tconst`, the `off` latch, the reported quantities at `.op`); the walker floor is `cells >= 151`; the ceiling of `bsim/bsim3` in `coverage.tsv` is 0, the by-name count (the inert-by-effect params are listed in `interface/bsim.md`); the safe-operating-area records and the intended `tconst` are held by the closed-form tests of `tests/parity/spice/bsim.rs`.
 
 #### T105: `Bsim3V32`
 
@@ -3015,6 +3024,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V32`
+**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v32.msl, crates/piperine-language/std/spice/bsim/mod.msl, crates/piperine-language/src/pom/standard_library.rs, crates/piperine-language/std/spice/NOTICE, crates/piperine-language/tests/std/spice_devices.tsv; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`) (ruling 2026-12-22: `icvds`, `icvgs`, `icvbs` replaced by ngspice's `ic: Option<[f64; 3]>`) (ruling 2026-12-22: the held `ic` branches carry no polarity sign, `b3v32getic.c` 28-37, `b3v32ld.c` 195-197) (ruling 2026-12-22: `version` allowed, the `bsim3v32 model version` row of `parameters.tsv` maps to it)
 
 #### T106: `Bsim3V1` and `Bsim3V0`
 
@@ -3034,6 +3044,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V1 and Bsim3V0`
+**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v1.msl; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`) (ruling 2026-12-22: `icv*` replaced by ngspice's `ic: Option<[f64; 3]>`)
+**Written, untested (2026-12-22)**: `crates/piperine-language/std/spice/bsim/bsim3_v0.msl`; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `icv*` replaced by ngspice's `ic: Option<[f64; 3]>`)
 
 #### T107: Parity matrix: the earlier BSIM3 versions
 
@@ -3054,6 +3066,13 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice the earlier BSIM3 versions matrix`
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3_v32/` (74 twin cells), `bsim3_v1/` (75 twin cells, 2 reason cells), `bsim3_v0/` (38 twin cells), each with `matrix.toml` and `devices.msl`; their three tests in `tests/parity/spice/bsim.rs`; their rows of `tests/spice/coverage.tsv` (ceilings 0, 2, 3: `temp`, `dtemp`, and the `icv*` of `Bsim3V0`); needs SC1, F2, ngspice on `PATH` (ruling 2026-12-22: the `bsim3_v32` cell `instance_temperature` removed with `temp`/`dtemp`, floor 73; `bsim3_v1` ceiling 0) (ruling 2026-12-22: the `initial_conditions` twins of `bsim3_v32` and `bsim3_v1` set `ic: Some([..])`; `bsim3_v0` ceiling 1, `ic`)
+
+**Counts after fix round 1 (2026-12-22, review X22)**: `bsim3_v32/` 113 decks, 116 cells (113 twin, 3 reason), ceiling 15; `bsim3_v1/` 72 decks, 99 cells (97 twin, 2 reason), ceiling 5; `bsim3_v0/` 58 decks, 59 cells (58 twin, 1 reason), ceiling 7. Each walker floor in `tests/parity/spice/bsim.rs` is its twin cells (113, 97, 58); a deck may serve several cells, so decks and cells differ.
+
+**Counts after fix round 2 (2026-12-22)**: `bsim3_v32/` 113 decks, 119 cells (113 twin, 6 reason); `bsim3_v1/` 72 decks, 100 cells (97 twin, 3 reason); `bsim3_v0/` 60 decks, 62 cells (60 twin, 2 reason; fix round 3 adds `substrate_body_clamp`). Walker floors 113, 97, 60; every ceiling is 0 (by-name count); the params with no effect on any answer are listed in `interface/bsim.md`.
+
+**Counts of `bsim3_v32/` after fix round 2 (2026-12-22, review R2-C1, R2-C2)**: 113 decks, 119 cells (113 twin, 6 reason: the three latch cells are reasons, `latch_off` and `latch_initial_voltages` left; `safe_operating_area` and `safe_operating_area_pmos` added), ceiling 0 (by name, round-2 ruling 2); walker floor 113.
 
 #### T108: Book and close: phase 12
 
@@ -3078,6 +3097,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-bsim; Run gates; Run spec
 **Commit**: `docs(book): spice phase 12`
+**Written, untested (2026-12-22)**: `docs/book/content.html` (chapter 25 "MOSFETs: BSIM", after chapter 24 of Part 3; the generated reference table of `Bsim3`), `tests/book/spice_bsim.rs` (its tone check is `the_chapter_uses_no_refused_phrase_and_names_no_manual`, box 3), `tests/book/main.rs`, `tests/book/inventory.tsv` (16 block and 86 claim rows), `tests/book/inventory_guard.rs` (counts re-pinned, `spice-bsim#10` a refusal by design), `crates/piperine-language/tests/spec_structure/book.rs` (25 chapters), `ROADMAP.md`; Appendix I not regenerated (needs cargo); needs F2, SC1, SC2, SC3
 
 ---
 
@@ -3100,6 +3120,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, vbic`
+**Written, untested (2026-12-22)**: `interface/bipolar.md` (sections `Vbic`, `VbicSelfHeating`, their exclusion rows, decisions 12 to 20), `tools/interface.py` (the VBIC block); needs nothing (document); decision 14 (`dtemp_model`) asks the user for a row of the closed rename table (ruling 2026-12-22: `(vbic, model, dtemp) -> dtemp_model` is a row of the closed rename table: design 3.2, spec 22.13 rule 6, `generate.rs`, the gate, `parameters.tsv`.)
 
 #### T110: `Vbic`: currents and temperature
 
@@ -3119,6 +3140,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: currents and temperature`
+**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (`Vbic`: params, the temperature mapping, the currents, limiting, internal nodes), `bipolar/mod.msl`, `pom/standard_library.rs`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs F2 (a module of 122 params and a body of several hundred `let`s), SC2 (`limit` seeds and the `ddx` of later tasks) (ruling 2026-12-22: all 13 noise sources stay in the total; ngspice's 11-source density is `deviations.md` VBIC-1.) (ruling 2026-12-22, held `ic` sign: checked, the holds are the node differences unsigned and the seeds `type · tVcrit`, as `vbicgetic.c` and `vbicload.c` 240-253 give them; comment only.)
 
 #### T111: `Vbic`: charge, excess phase, noise, self-heating
 
@@ -3139,6 +3161,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: charge, excess phase, noise, self-heating`
+**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (the charges, the excess-phase nodes `xf1`, `xf2`, the 13 noise sources, the reported quantities, the SOA records, `VbicSelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs SC1 (noise densities from `let`s and the multiplicity), SC2 (`ddx` through `limit` for `gm` to `cbcp` and the thermal-noise conductances), SC3 (reading the reported quantities), F2 (ruling 2026-12-22: `noise_parasitic` and `deck_noise_scale` compare `onoise_sum(...)`, the sum of the 13 per-source densities, and the band totals; their `onoise_spectrum` are reason cells citing VBIC-1; the walker reads `onoise_sum(...)` in `src/spice/run.rs`.)
 
 #### T112: Parity matrix: `Vbic`
 
@@ -3159,6 +3182,13 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Vbic matrix`
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/vbic/` (`matrix.toml`: 42 twin cells and one reason cell, the CEamp pole-zero; `devices.msl` with a `ThermalResistor`; the six ngspice `tests/vbic` decks, one analysis card each; the smoke twins of both modules and polarities), the test in `tests/parity/spice/bipolar.rs`, the row of `tests/spice/coverage.tsv` (ceiling 0); needs SC1, SC2, SC3, F2 and ngspice on `PATH`
+
+**Counts after fix round 1 (2026-12-22, review X22)**: `vbic/` has 53 decks, 58 cells in `matrix.toml`: 51 twin cells and 7 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 51`; the ceiling of `bipolar/vbic` is 11 (the 7 safe-operating-area bounds, `ebbe`, `off`, `icvbe`, `icvce`).
+
+**Counts after fix round 2 (2026-12-22, review R2-V)**: `vbic/` has 55 decks, 60 cells in `matrix.toml`: 53 twin cells (new: `safe_operating_area`, `noise_substrate_resistance`) and 7 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 53`; the ceiling of `bipolar/vbic` is 0, the gate's by-name count (the nine params inert by effect, the 7 safe-operating-area bounds, `ebbe` and `off`, are listed in interface decision 16).
+
+**Counts after fix round 3 (2026-12-22, review R3-V2)**: `vbic/` has 53 decks, one per twin cell: the two `.cir` no cell named, `smoke_self_heating_pnp` and `self_heating_ac_thermal`, are gone (their `.msl` stay, the library-only benches of the two tests of `bipolar.rs` the reason cells of VBIC-3 and VBIC-5 name); 60 cells in `matrix.toml`, 53 twin and 7 reason; the walker floor stays `cells >= 53`.
 
 #### T113: Interface page: `Hicum2`, `Hicum2SelfHeating`
 
@@ -3177,6 +3207,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, hicum`
+**Written, untested (2026-12-22)**: `interface/bipolar.md` (sections `Hicum2`, `Hicum2SelfHeating`, the hicum2 rows with no param, decisions 21 to 27), `tools/interface.py` (the hicum2 block); needs F2 (ruling 2026-12-22: ngspice's names win: the instance param is `dt`, the thermal node and port are `tj`, the `ic` vector is the param `ic: Option<[f64; 3]>`, `tk`, `dtsh`, `it` are the `read-only` row of design 3.9.)
 
 #### T114: `Hicum2`: currents and temperature
 
@@ -3196,6 +3227,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Hicum2: currents and temperature`
+**Written, untested (2026-12-22)**: `std/spice/bipolar/hicum2.msl` (`Hicum2`: currents, resistances and internal nodes, limiting, temperature update; the hole charge by ngspice's own loop in a `fn` with `while`, not an internal node), `bipolar/mod.msl`, `EMBEDDED`, `std/spice/NOTICE`, `spice_devices.tsv`; needs F2 (and SC5 for the `ddx` the reported quantities of T115 take through the loop) (ruling 2026-12-22: `dtemp` is `dt`, `icvbe`, `icvce`, `icvcs` are `ic: Option<[f64; 3]>`.) (fix round 1, ruling 6: a pnp takes the type once, the npn mirrored; ngspice's double product is not copied, `deviations.md` HICUM-1.)
 
 #### T115: `Hicum2`: charge, NQS, noise, self-heating
 
@@ -3215,6 +3247,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Hicum2: charge, NQS, noise, self-heating`
+**Written, untested (2026-12-22)**: `std/spice/bipolar/hicum2.msl` (charges, NQS nodes `xf`, `xf1`, `xf2`, the fourteen noise sources, the reported quantities of `hicum2ask.c`, the SOA reaction of `hicum2soachk.c`, the thermal node, `Hicum2SelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `spice_devices.tsv`; needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the thermal node of `Hicum2` and the port of `Hicum2SelfHeating` are `tj`; the reported collector current is `ic_`.) (fix round 1, ruling 6: the type once in the charges and the heat too.) (ruling 2026-12-22, held `ic` sign: the three holds carry no sign, `hicumL2.cpp` 1252-1255; the seeds were already `hicumL2.cpp`'s.)
 
 #### T116: Parity matrix: `Hicum2`
 
@@ -3235,6 +3268,13 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Hicum2 matrix`
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/hicum2/` (45 twin cells: the 13 QA cards of ngspice's `tests/hicum2/npn`, pnp, output and reverse characteristics, high-current fall-off, self-heating inside and on the port, three temperatures, `tnom` 60, `flcomp` 2.1, AC, transient and noise; one reason row, SOA), `tests/parity/spice/bipolar.rs` (one `#[test]`), `tests/spice/coverage.tsv` (ceiling 0); needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the twins set `dt` and `ic`.) (fix round 1: 61 twin cells and 3 reason cells; `gummel_pnp` a reason, the pnp held to `gummel_npn_mirror` by `a_hicum2_pnp_is_the_npn_mirrored`; every param set where it moves the answer, by ngspice-47 runs on scratch decks; per-source noise by `onoise(<instance>.<source>)`; the ceiling 12, six inert params per module.)
+
+**Counts after fix round 1 (2026-12-22, review X22)**: `hicum2/` has 49 decks, 64 cells in `matrix.toml`: 61 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 61`; the ceiling of `bipolar/hicum2` is 12.
+
+**Counts after fix round 2 (2026-12-22)**: `hicum2/` has 49 decks and 51 twin sources besides `devices.msl` (`gummel_pnp.msl` and `soa_records.msl` have no `.cir`), 64 cells: 61 twin cells and 3 reason cells; walker floor `cells >= 61`; the ceiling of `bipolar/hicum2` is 0 (by-name count); the params with no effect on any answer are listed in `interface/bipolar.md`.
+
+**Counts after fix round 4 (2026-12-22, review R4-H1)**: `hicum2/` has 50 decks and 52 twin sources besides `devices.msl` (new: `ac_substrate_transistor`, the one deck that sizes `tsf`), 66 cells: 63 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 63`; the ceiling of `bipolar/hicum2` stays 0.
 
 #### T117: Book and close: phase 13
 
@@ -3259,6 +3299,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-bipolar; Run gates; Run spec
 **Commit**: `docs(book): spice phase 13`
+**Written, untested (2026-12-22)**: `docs/book/content.html` (Part 3 "The SPICE model library" opened after `host`; chapter 24 "Bipolar transistors", id `bipolar`: VBIC, HICUM level 2 and self-heating, each device section in the seven parts of design §7, seven run listings, the two reference tables of `Vbic` and `Hicum2` generated from the `///` texts), `docs/book/template.html` (the masthead names Part 3), `tests/book/spice_bipolar.rs` (six tests: the listings run, the stated values asserted, the tables compared with the library's `///` texts), `tests/book/main.rs`, `tests/book/inventory.tsv` (18 block rows, 42 claim rows), the re-pinned counts of `tests/book/inventory_guard.rs` and `crates/piperine-language/tests/spec_structure/book.rs` (24 chapters, three parts), `.specs/features/code-clarity/uncited_tests.tsv` (the renamed parts test), `ROADMAP.md`; Appendix I not regenerated (needs cargo); the twins keep their local `Source`, `Resistor` and `ThermalResistor` until SC1 and the library's resistor land; needs F2, SC1, SC2, SC3, SC5
 
 ---
 

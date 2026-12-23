@@ -7,6 +7,7 @@ its reason, and is printed in the page under "Decisions taken".
     python3 tools/interface.py mesfet          # interface/mesfet.md
     python3 tools/interface.py bipolar         # interface/bipolar.md
     python3 tools/interface.py mosfet          # interface/mosfet.md
+    python3 tools/interface.py bsim3           # interface/bsim.md, the sections of Bsim3 and its variants (T100)
 
 A param's declaration follows design 3.3 and 3.4: a real with a constant default is `f64 = default`; a real whose
 default ngspice computes, or whose "given" flag the setup reads, is `Option<f64>` (the model task narrows it to `f64`
@@ -246,6 +247,8 @@ def declare(device, row, table):
     name = RENAMES.get((device.key, row.ngspice), row.msl) if table == "model" or row.ngspice in ("as", "ps") else row.msl
     if row.ngspice == "as" and table == "instance":
         name = "as_"
+    if (device.key, table, row.ngspice) in DECLARATIONS:
+        return (name,) + DECLARATIONS[(device.key, table, row.ngspice)]
     from_setup = declare_from_setup(device, row, table, name)
     if from_setup is not None:
         return from_setup
@@ -313,7 +316,7 @@ def table_of(device, rows, table, extra=()):
         if unit is None:
             unit = "—"
         meaning = meaning_of(row)
-        override = ROW_OVERRIDES.get((device.key, row.ngspice), {})
+        override = ROW_OVERRIDES.get((device.key, table, row.ngspice), ROW_OVERRIDES.get((device.key, row.ngspice), {}))
         unit, meaning, given = override.get("unit", unit), override.get("meaning", meaning), override.get("given", given)
         lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {meaning} | {given} | {where} |")
     return lines, skipped
@@ -403,7 +406,7 @@ def ports_of(key):
         return PORTS["jfet"]
     if key.startswith("mos"):
         return PORTS["mos"]
-    return PORTS["bjt"] if key == "bjt" else PORTS["jfet"]
+    return PORTS["bjt"] if key in ("bjt", "vbic") else PORTS["jfet"]
 
 
 def render(name, notes):
@@ -416,15 +419,21 @@ def render(name, notes):
     for device in chosen:
         text, skipped = section(device, MODULES[device.key], ports_of(device.key), INTROS[device.key])
         out.extend(text)
+        out.extend(EXTRA_SECTIONS.get(device.key, []))
         if device.key == "vdmos":
             out.extend(["## `VdmosSelfHeating(d, g, s, tj, tcase)`", "",
                         "The same params as `Vdmos` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It computes the temperature from `device_kelvin(...) + potential(tj)` and gives the dissipated power to `tj`; `rthjc`, `rthca`, `cthj`, `rth_ext`, `derating` are the thermal network of the model and are read by this module only.", ""])
-    out.extend(exclusions(chosen))
+    if name == "bipolar":
+        out.extend(hicum2_sections())
+    listed = exclusions(chosen)
+    if name == "bipolar":
+        listed[-1:-1] = HICUM2_EXCLUSIONS
+    out.extend(listed)
     out.append("## Decisions taken")
     out.append("")
     icnames = ", ".join(f"`{row.msl}`" for row in chosen[0].instance if row.msl.startswith("icv"))
     common = [note.replace("{example}", EXAMPLE[name]).replace("{icnames}", icnames) for note in COMMON]
-    for index, note in enumerate(common + notes, 1):
+    for index, note in enumerate(common + notes + (HICUM2_NOTES if name == "bipolar" else []), 1):
         out.append(f"{index}. {note}")
     out.append("")
     return "\n".join(out)
@@ -478,6 +487,655 @@ FAMILY_NOTES = {
 }
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# VBIC (T109): the sections `Vbic(c, b, e, s)` and `VbicSelfHeating(c, b, e, s, tj)` of the page `bipolar`. Everything the
+# generic rules above do not state for VBIC is here: the units of the VBIC 1.2 reference manual (C. McAndrew et al., "VBIC95,
+# the vertical bipolar inter-company model", IEEE JSSC 31(10), 1996, and the VBIC 1.2 parameter list), the declarations the
+# setup's given flags decide, the renamed model `dtemp`, the rows that ngspice accepts and never reads, and the decisions.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# the declarations decided from the setup and temperature files rather than the map's classification: `(device, table,
+# ngspice name)` to `(type and default, given-ness, where)`
+DECLARATIONS = {}
+
+# the sections a device adds after its own (its self-heating module)
+EXTRA_SECTIONS = {}
+
+VBIC_UNITS = {
+    "area": "-", "icvbe": "V", "icvce": "V", "temp": "°C", "dtemp": "K", "m": "-", "selft": "-", "tnom": "°C",
+    "rcx": "Ω", "rci": "Ω", "vo": "V", "gamm": "-", "hrcf": "-", "rbx": "Ω", "rbi": "Ω", "re": "Ω", "rs": "Ω", "rbp": "Ω",
+    "is": "A", "nf": "-", "nr": "-", "fc": "-", "cbeo": "F", "cje": "F", "pe": "V", "me": "-", "aje": "-", "cbco": "F",
+    "cjc": "F", "qco": "C", "cjep": "F", "pc": "V", "mc": "-", "ajc": "-", "cjcp": "F", "ps": "V", "ms": "-", "ajs": "-",
+    "ibei": "A", "wbe": "-", "nei": "-", "iben": "A", "nen": "-", "ibci": "A", "nci": "-", "ibcn": "A", "ncn": "-",
+    "avc1": "1/V", "avc2": "V", "isp": "A", "wsp": "-", "nfp": "-", "ibeip": "A", "ibenp": "A", "ibcip": "A", "ncip": "-",
+    "ibcnp": "A", "ncnp": "-", "vef": "V", "ver": "V", "ikf": "A", "ikr": "A", "ikp": "A", "tf": "s", "qtf": "-", "xtf": "-",
+    "vtf": "V", "itf": "A", "tr": "s", "td": "s", "kfn": "-", "afn": "-", "bfn": "-", "xre": "-", "xrbi": "-", "xrci": "-",
+    "xrs": "-", "xvo": "-", "ea": "eV", "eaie": "eV", "eaic": "eV", "eais": "eV", "eane": "eV", "eanc": "eV", "eans": "eV",
+    "xis": "-", "xii": "-", "xin": "-", "tnf": "1/K", "tavc": "1/K", "rth": "K/W", "cth": "J/K", "vrt": "V", "art": "-",
+    "ccso": "F", "qbm": "-", "nkf": "-", "xikf": "-", "xrcx": "-", "xrbx": "-", "xrbp": "-", "isrr": "-", "xisr": "-",
+    "dear": "eV", "eap": "eV", "vbbe": "V", "nbbe": "-", "ibbe": "A", "tvbbe1": "1/K", "tvbbe2": "1/K^2", "tnbbe": "1/K",
+    "ebbe": "-", "vbe_max": "V", "vbc_max": "V", "vce_max": "V", "vsub_max": "V", "vbefwd": "V", "vbcfwd": "V", "vsubfwd": "V",
+}
+DEVICE_UNITS.update({f"vbic.{name}": unit for name, unit in VBIC_UNITS.items()})
+
+# the model's `dtemp` (the "locale temperature difference" added to the device temperature of the temperature mapping only)
+# is not the instance's `dtemp` (added to the run's temperature): two meanings, two params
+RENAMES[("vbic", "dtemp")] = "dtemp_model"
+
+DECLARATIONS.update({
+    ("vbic", "model", "selft"): ("`Option<i32>`", "option: left out, self-heating is on when `rth` is above zero; given, it is on only when it is 1 and `rth` is above zero (`vbicsetup.c` 471-481); any other value turns it off, ngspice refuses none", "none"),
+    ("vbic", "model", "td"): ("`f64 = 0.0`", "default: ngspice reads its given flag only as `given && td > 0` (`vbicsetup.c` 485), which is `td > 0` since the default is 0; above zero the excess-phase nodes `xf1`, `xf2` exist", "none"),
+    ("vbic", "model", "rth"): ("`f64 = 0.0`", "default: ngspice reads its given flag only as `given && rth > 0` (`vbicsetup.c` 471-481), which is `rth > 0`; the flag also raises `cth` to 1e-12 (`vbicsetup.c` 482-483), which only a self-heating device reads", "none"),
+    ("vbic", "instance", "dtemp"): ("`f64 = 0.0`", "default (ngspice adds it to the instance temperature even when `temp` is given, `vbictemp.c` 39-41: the module adds it on top of `device_kelvin(temp, dtemp)` when `temp` is given)", "none"),
+    ("vbic", "model", "tnom"): ("`f64 = 27.0`", "default: `vbicsetup.c` 41-43 sets 27 degrees Celsius when it is left out, not the run's nominal temperature", "none"),
+    ("vbic", "model", "rcx"): ("`Option<f64>`", "option: given, `vbicmpar.c` 43-49 stores at least 0.01 and `vbicsetup.c` makes the node `collector`; left out, `vbicsetup.c` sets 0 and the branch is a short", "none"),
+    ("vbic", "model", "rbx"): ("`Option<f64>`", "option: given, `vbicmpar.c` 69-75 stores at least 0.01 and `vbicsetup.c` makes the node `base`; left out, `vbicsetup.c` sets 0 and the branch is a short", "none"),
+    ("vbic", "model", "re"): ("`Option<f64>`", "option: given, `vbicmpar.c` 83-89 stores at least 0.01 and `vbicsetup.c` makes the node `emitter`; left out, `vbicsetup.c` sets 0 and the branch is a short", "none"),
+    ("vbic", "model", "rs"): ("`Option<f64>`", "option: given, `vbicmpar.c` 90-96 stores at least 0.01 and `vbicsetup.c` makes the node `substrate`; left out, `vbicsetup.c` sets 0 and the branch is a short", "none"),
+    ("vbic", "model", "dtemp"): ("`f64 = 0.0`", "default (renamed: the instance has its own `dtemp`, design 3.2 rule 3 does not merge two meanings)", "none"),
+})
+
+ROW_OVERRIDES.update({
+    ("vbic", "model", "dtemp"): {"meaning": "Locale temperature difference: added to the device temperature of the temperature mapping of the model (`vbictemp.c` 176, `vbicload.c` 132), not to the thermal voltage of the limiting nor to the temperature of the thermal noise."},
+    ("vbic", "ebbe"): {"meaning": "`exp(-vbbe / (nbbe vt))`: accepted, and replaced by the value ngspice computes at the device temperature (`vbictemp.c` 338-339, `vbicload.c` `EBBEatT`); the value given is read by nothing."},
+    ("vbic", "vbcfwd"): {"meaning": "Maximum forward voltage of the B-C junction: accepted and read by nothing; the operating-region check of `vbicsoachk.c` (96-121) compares the B-C voltage with `vbefwd`."},
+    ("vbic", "vbefwd"): {"meaning": "Maximum forward voltage of the B-E junction: the bound of the operating-region record, for the B-E and, as ngspice does (`vbicsoachk.c` 91-123), the B-C voltage."},
+    ("vbic", "rcx"): {"meaning": "Extrinsic coll resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 43-49) and the node `collector` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "off"): {"meaning": "Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of at their critical voltage (`vbicload.c` 250-268); it changes the path to the operating point, never the answer (spec 22.13 rule 12)."},
+    ("vbic", "rci"): {"meaning": "Intrinsic coll resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 50-56)."},
+    ("vbic", "rbx"): {"meaning": "Extrinsic base resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 69-75) and the node `base` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "rbi"): {"meaning": "Intrinsic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 76-82)."},
+    ("vbic", "re"): {"meaning": "Intrinsic emitter resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 83-89) and the node `emitter` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "rs"): {"meaning": "Intrinsic substrate resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 90-96) and the node `substrate` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "rbp"): {"meaning": "Parasitic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 97-103)."},
+    ("vbic", "qbm"): {"meaning": "Selects the normalized base charge: below 0.5 VBIC's `qb = (q1 + (q1^(1/nkf) + 4 q2)^nkf) / 2`, else the SGP form `qb = q1 (1 + (1 + 4 q2)^nkf) / 2` (`vbicload.c`)."},
+    ("vbic", "wbe"): {"meaning": "Portion of `ibei` from `Vbei`, `1 - wbe` from `Vbex`: 1 puts the whole B-E current on the intrinsic base, 0 on the extrinsic base."},
+    ("vbic", "selft"): {"meaning": "Self-heating switch: 0 off, 1 on (with `rth` above zero); read by `VbicSelfHeating` only, `Vbic` has no thermal node."},
+    ("vbic", "rth"): {"meaning": "Thermal resistance from the thermal node to the ambient; above zero it enables self-heating in `VbicSelfHeating` (`Vbic` has no thermal node, as ngspice's four-terminal instance ties it to ground)."},
+    ("vbic", "cth"): {"meaning": "Thermal capacitance of the thermal node; raised to 1e-12 when `rth` is given (`vbicsetup.c` 482-483). Read by `VbicSelfHeating` only."},
+    ("vbic", "td"): {"meaning": "Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes `xf1`, `xf2` (`vbicload.c` 702-748)."},
+})
+
+INTROS["vbic"] = ("ngspice: element `Q`, `.model ... npn|pnp level=4` (or `level=9`) (`vbic/`). VBIC 1.2 with self-heating and excess "
+                  "phase: the transport current with the Early effect through the depletion charges and the high-injection "
+                  "roll-off, the base currents of the intrinsic and extrinsic base, the parasitic substrate transistor, weak "
+                  "avalanche, the Kull quasi-saturation of the epitaxial collector, the B-E breakdown, the depletion charges with "
+                  "the smoothing `aje`, `ajc`, `ajs` and the reach-through `vrt`, `art`. Ports `c, b, e, s` (the substrate is a "
+                  "port, design 3.1 rule 5); `VbicSelfHeating` below adds the thermal port `tj`. Internal nodes: `collector` "
+                  "(`rcx` given), `base` (`rbx` given), `emitter` (`re` given), `substrate` (`rs` given), and always "
+                  "`collector_intrinsic`, `base_parasitic`, `base_intrinsic` (ngspice's `collCI`, `baseBP`, `baseBI`), and the "
+                  "excess-phase nodes `xf1`, `xf2` when `td` is above zero.")
+MODULES["vbic"] = "Vbic"
+POLARITY["vbic"] = ("BjtPolarity", ["Npn", "Pnp"])
+
+EXTRA_SECTIONS["vbic"] = [
+    "## `VbicSelfHeating(c, b, e, s, tj)`", "",
+    "The same params as `Vbic` (the table above, row for row); the module exists because a carrier port is never optional "
+    "(design 3.1 rule 4). It is ngspice's five-terminal instance: the thermal node `tj` (a `Thermal` port, its potential the "
+    "rise above the device temperature) receives the dissipated power and carries the thermal resistance `rth` and the "
+    "capacitance `cth` to the ambient (`gnd`), both scaled by `area` and `m` as ngspice scales them. The model equations read "
+    "the device temperature plus the rise, limited by `limitlog` with ngspice's tolerance of 100 K. Self-heating is on when "
+    "`rth` is above zero and `selft` is left out or 1 (`vbicsetup.c` 471-481); off, the module contributes nothing to `tj` and "
+    "reads no rise, as ngspice's instance does with its fifth node.", "",
+]
+
+FAMILY_NOTES["bipolar"] = FAMILY_NOTES["bipolar"] + [
+    "**`Vbic` and `VbicSelfHeating` are ngspice's four- and five-terminal VBIC** (design 3.1 rule 4). ngspice ties a missing "
+    "thermal node to ground (`inp2q.c` 80-82), so its four-terminal instance reads a rise of zero whatever `rth` is: `Vbic` "
+    "has no thermal port and reads none, and `rth`, `cth`, `selft` are params of both modules (they are ngspice's model "
+    "params), inert in `Vbic`. `level=4` and `level=9` both select this table; neither is a param. The thermal port of "
+    "`VbicSelfHeating` is `tj` (design 3.2 rule 5, the name of a junction-temperature terminal; coordinator ruling "
+    "2026-12-22, as `Hicum2SelfHeating`, `DiodeSelfHeating` and `VdmosSelfHeating`): an ngspice element's nodes have no "
+    "names, and `dt` is an instance param of HICUM, so the port takes the name the library gives every thermal terminal.",
+    "**`selft` is `Option<i32>`, `td` and `rth` are `f64 = 0.0`**: the setup reads the given flags of `td` and `rth` only "
+    "together with `> 0` (`vbicsetup.c` 471-489), so a default of 0 gives the same results; `selft` changes the result when "
+    "given (any value but 1 turns self-heating off) and when left out (on), so it stays an `Option`. ngspice refuses no value "
+    "of any VBIC param: there is no `where`. Its setter replaces seven: a given `rcx`, `rci`, `rbx`, `rbi`, `re`, `rs` or `rbp` "
+    "below 0.01, zero and negative values included, is stored as 0.01 (`R_MIN`, `vbicmpar.c` 20, 43-103), and the module "
+    "reads each as `value.max(0.01)`. So a given `rcx`, `rbx`, `re`, `rs` always has its node (`vbicsetup.c` tests the stored "
+    "value against 0): these four are `Option<f64>`, given the node and the clamped value, left out a short; `rci`, `rbi`, "
+    "`rbp` default to 0.1, above the bound, and their nodes always exist.",
+    "**The model's `dtemp` is the param `dtemp_model`**: the model and the instance both have a `dtemp`, with two meanings "
+    "(the instance's is added to the run's temperature, the model's only to the device temperature of the temperature mapping, "
+    "`vbictemp.c` 176 and `vbicload.c` 132), so design 3.2 rule 3 does not merge them and the module needs two names. This "
+    "is the row `(vbic, model, dtemp) -> dtemp_model` of the closed rename table of design 3.2 rule 2 and spec 22.13 rule 6 "
+    "(coordinator ruling 2026-12-22).",
+    "**The instance temperature is ngspice's**: `vbictemp.c` 39-41 adds the instance `dtemp` to `temp` when both are given, "
+    "where `device_kelvin(temp, dtemp)` ignores `dtemp`; the module calls `device_kelvin` and adds `dtemp` when `temp` is "
+    "given (spec 22.13 rule 10 is kept: the call is there, and the sum is ngspice's).",
+    "**`ebbe` and `vbcfwd` are params that nothing reads**: ngspice accepts both and replaces `ebbe` by its own value "
+    "(`vbictemp.c` 338-339), and its operating-region check reads `vbefwd` for the B-C voltage too (`vbicsoachk.c` 91-123). "
+    "They are params because ngspice accepts them (design 3.9 is closed); their `///` says they are not read. **Coverage** "
+    "(coordinator ruling 2 of the second lane-d fix round): every param of `Vbic` and `VbicSelfHeating` is set by name in "
+    "some twin, so the ceiling of `bipolar/vbic` in `coverage.tsv`, the count of params no twin sets "
+    "(`src/spice/gates.rs`), is 0. Every param but nine also moves a compared answer above its contract (measured with "
+    "ngspice-47, the param removed). **The nine inert by effect**, each with its reason and what holds it instead: "
+    "`vbe_max`, `vbc_max`, `vce_max`, `vsub_max`, `vbefwd`, `vbcfwd`, `vsubfwd` only write records (`vbicsoachk.c` prints "
+    "and changes no vector), so the cell `soa_limits` holds that they change nothing and the test "
+    "`the_vbic_writes_a_record_for_each_bound_ngspice_warns_of` holds the records of the twin `safe_operating_area` to the "
+    "warnings ngspice-47 prints for it under `.options warn=2`; `ebbe` is replaced, as above; `off` changes the path to the "
+    "operating point, never the answer (spec 22.13 rule 12; `vbicload.c` 250-268): the cell `cut_off` sets it where the "
+    "circuit has one operating point, and ngspice-47 brings a latch of two npn with `off` on one to the same state as "
+    "without it (its source stepping starts from zero). `icvbe` and `icvce` move the answer: the deck "
+    "`initial_conditions` has no `.ic` line, so ngspice's `uic` start takes the junction voltages from them "
+    "(`vbicload.c` 238-249; `vbicgetic.c` reads the node `.ic` only for a value not given), and removing either moves "
+    "the answer by more than 300 times the contract.",
+    "**`vers` and `vref`** (the VBIC revision, 1.2, and a reference version) are read by no equation of `vbic/`: they are "
+    "the `level-version` row of design 3.9.",
+    "**Units** are those of the VBIC 1.2 parameter list (`gamm`, `hrcf`, `qtf`, `wbe`, `wsp`, `art`, `qbm`, the `x...` "
+    "exponents and the noise coefficients are pure numbers; `avc1` is 1/V and `avc2` V; `tnf`, `tavc`, `tnbbe`, `tvbbe1` are "
+    "1/K and `tvbbe2` 1/K^2; the activation energies are eV).",
+    "**The reported quantities** of `vbicask.c` are named `let`s of the `analog` block (design 3.8): `vbe`, `vbc`, `ic`, `ib`, "
+    "`ie`, `p`, `beta`, `gm`, `go`, `gpi`, `gmu`, `gx`, `cbe`, `cbex`, `cbc`, `cbcx`, `cbep`, `cbcp`, `qbe`, `qbc`; the substrate "
+    "current `is` is `is_` (design 3.8 rule 1): spec 21 rule 5 accepts a `let is` in the `analog` block, but the param `is` "
+    "keeps the path `<instance>.is` and the shadowing `let` is not listed, so the host could not read the current under "
+    "ngspice's name; the trailing `_` is the one spec 22.13 rule 6 gives a keyword. The rename table of `generate.rs` has no "
+    "row for it: it renames card names, and a reported quantity is on no card. `power` and `betad` are ngspice aliases of "
+    "`p` and `beta`.",
+    "**The safe-operating-area check** (`vbicsoachk.c`) is an `on settle()` reaction in the form of `Capacitor`'s: a record "
+    "with the fields `voltage` and `limit` on a stream of its own per exceeded limit (`vbic_base_emitter_over_voltage` for "
+    "`vbe_max`, `vbic_base_collector_over_voltage` for `vbc_max`, `vbic_collector_emitter_over_voltage` for `vce_max`, "
+    "`vbic_collector_substrate_over_voltage` for `vsub_max`), one on `vbic_substrate_forward_bias` when the substrate "
+    "junction is forward biased beyond `vsubfwd`, and the "
+    "operating-region record (off, saturation, forward, reverse) that ngspice prints only under `.option soacheck=2`: here it "
+    "is a stream of its own, which a host reads by subscribing to it.",
+]
+
+PAGES["bipolar"]["devices"].append("vbic")
+# HICUM level 2 (T113): the sections `Hicum2` and `Hicum2SelfHeating` of the page `bipolar`, its rows with no param and
+# its decisions. Kept apart from the generic rules above: the units of HICUM's names are its manual's (several names
+# mean another quantity in other devices), and the given-ness of each row is the one `hicum2setup.c` and `hicumL2.cpp`
+# read. `render` appends these to the page `bipolar` after the sections of its `devices`.
+
+HICUM2_UNITS = """
+area:- ic:V m:- temp:°C dt:K tnom:°C
+c10:A^2~s qp0:C ich:A hf0:- hfe:- hfc:- hjei:- ahjei:- rhjei:- hjci:-
+ibeis:A mbei:- ireis:A mrei:- ibeps:A mbep:- ireps:A mrep:- mcf:- tbhrec:s ibcis:A mbci:- ibcxs:A mbcx:-
+ibets:A abet:- tunode:- favl:1/V qavl:C kavl:- alfav:1/K alqav:1/K alkav:1/K
+rbi0:Ω rbx:Ω fgeo:- fdqr0:- fcrbi:- fqi:- re:Ω rcx:Ω
+itss:A msf:- iscs:A msc:- tsf:s rsu:Ω csu:F
+cjei0:F vdei:V zei:- ajei:- cjep0:F vdep:V zep:- ajep:- cjci0:F vdci:V zci:- vptci:V cjcx0:F vdcx:V zcx:- vptcx:V
+fbcpar:- fbepar:- cjs0:F vds:V zs:- vpts:V cscp0:F vdsp:V zsp:- vptsp:V
+t0:s dt0h:s tbvl:s tef0:s gtfe:- thcs:s ahc:- fthc:- rci0:Ω vlim:V vces:V vpt:V aick:- delck:- tr:s vcbar:V icbar:A
+acbar:- cbepar:F cbcpar:F alqf:- alit:- flnqs:- kf:A^(1-af) af:- cfbe:- flcono:- kfre:A^(1-afre) afre:- latb:- latl:-
+vgb:V alt0:1/K kt0:1/K^2 zetaci:- alvs:1/K alces:1/K zetarbi:- zetarbx:- zetarcx:- zetare:- zetacx:- vge:V vgc:V vgs:V
+f1vg:V/K f2vg:V/K zetact:- zetabet:- alb:1/K dvgbe:V zetahjei:- zetavgbe:- flsh:- rth:K/W zetarth:- alrth:1/K cth:J/K
+flcomp:- vbe_max:V vbc_max:V vce_max:V
+"""
+
+# the instance rows that are no param: `hicum2param.c` refuses them (`E_BADPARM`), they are read-only quantities, the
+# `read-only` row of design 3.9 (ruling 2026-12-22)
+HICUM2_READ_ONLY = {"tk", "dtsh", "it"}
+
+# the rows whose declaration or given-ness the generic rules cannot state: what `hicum2setup.c`, `hicumL2.cpp` and
+# `hicumL2temp.cpp` do with them; `(name, declaration, given-ness, where)`
+HICUM2_ROWS = {
+    "area": ("area", "`f64 = 1.0`", "default", "none"),
+    "dt": ("dt", "`f64 = 0.0`", "default (ngspice adds it to the temperature even when `temp` is given, `hicumL2temp.cpp` 131)", "none"),
+    "favl": ("favl", "`Option<f64>`", "option: given, even as 0, limits the internal B-C voltage against the avalanche voltage `3 vdci_t` (`hicumL2.cpp` 1759); the avalanche current itself needs `favl > 0` and `cjci0 > 0` (`hicumL2.cpp` 1131); left out, 0", "none"),
+    "rbx": ("rbx", "`f64 = 0.0`", "default (ngspice reads `rbxGiven && rbx != 0`, `hicumL2.cpp` 2250, which with the default 0 is `rbx != 0`): non-zero gives the external base node `bp` (`hicum2setup.c` 573); 0 makes `b` and `bp` one node", "none"),
+    "re": ("re", "`f64 = 0.0`", "default (ngspice reads `reGiven && re != 0`, `hicumL2.cpp` 2257, which with the default 0 is `re != 0`): non-zero gives the internal emitter node `ei` (`hicum2setup.c` 588); 0 makes `e` and `ei` one node", "none"),
+    "rcx": ("rcx", "`f64 = 0.0`", "default (ngspice reads `rcxGiven && rcx != 0`, `hicumL2.cpp` 2243, which with the default 0 is `rcx != 0`): non-zero gives the internal collector node `ci` (`hicum2setup.c` 557); 0 makes `c` and `ci` one node", "none"),
+    "rsu": ("rsu", "`f64 = 0.0`", "default (ngspice reads `rsuGiven && rsu != 0`, `hicumL2.cpp` 2264, which with the default 0 is `rsu != 0`): non-zero gives the internal substrate node `si` (`hicum2setup.c` 603); 0 makes `s` and `si` one node", "none"),
+    "t0": ("t0", "`f64 = 0.0`", "default (ngspice reads `t0Given && t0 > 0`, `hicum2setup.c` 477, which with the default 0 is `t0 > 0`): above 0, with `alit` or `alqf` above 0 and `flnqs` non-zero or `flcomp` under 2.3, turns on the vertical NQS nodes `xf`, `xf1`, `xf2` (`hicum2setup.c` 646)", "none"),
+    "rth": ("rth", "`f64 = 0.0`", "default (ngspice reads `rthGiven && rth > 0`, `hicum2setup.c` 476, which with the default 0 is `rth > 0`; `rthGiven` also raises a `cth` under 1e-12 to 1e-12, `hicum2setup.c` 460, which only the self-heating reads): above 0 with `flsh` 1 or 2 turns on self-heating", "none"),
+    "tunode": ("tunode", "`i32 = 1`", "default", "none (ngspice returns no error: 1 puts the tunnelling current on the peripheral junction `bp`-`ei`, 0 on the internal one `bi`-`ei`; any other value computes no tunnelling current, `hicumL2.cpp` 801-840, and stamps that zero on `bi`-`ei`, 2295)"),
+    "flnqs": ("flnqs", "`i32 = 0`", "default", "none (ngspice returns no error: non-zero turns on the vertical NQS nodes, with `t0` and `alit` or `alqf`, `hicum2setup.c` 477)"),
+    "cfbe": ("cfbe", "`i32 = -1`", "default", "none (ngspice returns no error: -1 puts the flicker noise of the base current on `bi`-`ei`, any other value on `bp`-`ei`, `hicum2noise.c` 185)"),
+    "flcono": ("flcono", "`i32 = 0`", "default", "none (ngspice returns no error, and reads it nowhere: ngspice-47 has no correlated noise, Decisions taken)"),
+    "flsh": ("flsh", "`i32 = 0`", "default", "none (ngspice returns no error: 1 or 2 turns on self-heating with `rth` given and above 0, `hicum2setup.c` 476; 1 heats with the power of the transfer and avalanche currents, 2 adds the power of the junction currents, of `rbi` and of the series resistances, `hicumL2.cpp` 2113-2140)"),
+    "flcomp": ("flcomp", "`f64 = 0.0`", "default (a real in ngspice's table: the version number of the model the card was written for, compared with 2.3 and 2.4)", "none"),
+}
+
+# the rows whose meaning ngspice's table does not state as the module reads it: `off` is path-only (spec 22.13 rule 12)
+HICUM2_MEANINGS = {
+    "off": "Device initially off: a path-only param. It seeds the first Newton iterate with the junctions at 0 V, as ngspice's MODEINITJCT seed and INITFIX test do (`hicumL2.cpp` 1267, 1285, 2749), and changes the path to the operating point, never the answer (spec 22.13 rule 12).",
+}
+
+HICUM2_INTRO = "ngspice: element `Q`, `.model ... npn|pnp`, level 8 (`hicum2/`). HICUM level 2 (version 2.4.0 of the model): the transfer current of the generalized integral charge-control relation, whose hole charge the model iterates in a loop of its own (`calc_it`, `hicumL2.cpp` 997-1080), the base, avalanche, tunnelling and substrate currents, the depletion and minority charges, the vertical non-quasi-static nodes and the lateral NQS shunt of the base resistance. The substrate is a port (`s`, design 3.1 rule 5). `rcx`, `rbx`, `re`, `rsu` given and non-zero, and `rbi0` non-zero, give the internal nodes `ci`, `bp`, `ei`, `si`, `bi`; `flsh` 1 or 2 with `rth` above 0 gives the internal thermal node `tj` of the temperature rise, which this module keeps inside (ngspice creates it when the instance has no fifth terminal, `hicum2setup.c` 633; the node is not named `dt`, HICUM's name, because the instance param `dt` has that name)."
+
+HICUM2_SELF_HEATING_INTRO = "The same params as `Hicum2` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4): it is ngspice's instance with its fifth terminal `temp`. The thermal port `tj` (`Thermal`) carries the temperature rise over the device temperature: the module computes its temperature from `device_kelvin(...) + dt + potential(tj)`, gives the dissipated power to `tj` and puts the thermal resistance `rth` and capacitance `cth` between `tj` and the reference. With `flsh` 0, or `rth` left out or 0, ngspice disconnects the terminal (`hicum2setup.c` 641) and the module leaves `tj` without a branch."
+
+HICUM2_EXCLUSIONS = [
+    "| `version` | hicum2 | `level-version`: the module |",
+    "| `type`, `npn`, `pnp` | hicum2 | `type-keyword`: the param `polarity` |",
+    "| `tk`, `dtsh`, `it` | hicum2 | `read-only`: ngspice's table marks them settable, but `hicum2param.c` refuses them (`E_BADPARM`); they are the operating-point variables `tk`, `dtsh`, `it` |",
+]
+
+HICUM2_NOTES = [
+    "**`Hicum2` keeps the thermal node inside; `Hicum2SelfHeating` makes it the port `tj`** (design 3.1 rule 4, 3.2 rule 5). ngspice's names win (ruling 2026-12-22): the instance param is `dt` (`IP(\"dt\", HICUM_DTEMP)`, `hicum2.c`), as ngspice names it, and `temp` stays; ngspice adds `dt` to a given `temp` too (`hicumL2temp.cpp` 129-131), so the module reads `device_kelvin(temp, 0.0) + dt`, not the `device_kelvin(temp, dtemp)` of spec 22.13 rule 10, which names that exception; so the thermal node cannot be `dt`, HICUM's own name for it (`dT`), nor `temp`, ngspice's name of the fifth terminal and of a param. It is `tj`, the name design 3.2 rule 5 gives a junction-temperature terminal, in both modules (a port of `Hicum2SelfHeating`, an internal node of `Hicum2`). Both modules have the same params and share their equations through the functions of `hicum2.msl`.",
+    "**HICUM's `ic` is the param `ic: [Option<f64>; 3] = [None, None, None]`** in ngspice's order, the B-E, the C-E and the C-S voltage (`hicum2param.c` 48-63, the fields `HICUMicVBE`, `HICUMicVCE`, `HICUMicVCS`): ngspice's table has only the vector, so the vector is the param (rulings 2026-12-22, and 9 of the lane-d fix round). A card giving k values gives the first k, as ngspice's vector of one, two or three elements does; each given value holds its branch in the operating point of a transient (section 16 H7), node differences with no sign. A value left out holds nothing: the branch takes the operating point, where ngspice takes the node difference of the `.ic` values (`hicum2getic.c` 33-47). ngspice names the third the C-S voltage (`hicum2getic.c` 43-47) but its load uses it as the S-C junction voltage (`hicumL2.cpp` 1255): the module holds `v(si, ci)` at it, as the load does. The reported collector current, ngspice's `ic`, collides with the param and is `ic_` (spec 21 rule 5, as VBIC's `is_`).",
+    "**`favl` is the one `Option<f64>` of the model**: `hicumL2.cpp` 1759 limits the B-C voltage when it is given, even as 0. `rbx`, `re`, `rcx`, `rsu`, `t0`, `rth`, which the map lists as given-ness reads, are `f64 = 0.0`: ngspice reads each as `given && value != 0` (or `> 0`), which with the default 0 is the value test alone (decision 1: the read changes no value). The table says where each is read.",
+    "**`tunode`, `flnqs`, `cfbe`, `flcono`, `flsh` are `i32`** (`IF_INTEGER` in ngspice's table), **`flcomp` is `f64`** (`IF_REAL`: a version number). ngspice returns no error for any of their values, so none has a `where` (design 3.5 rule 1); the table states what each value does.",
+    "**`tk`, `dtsh`, `it` are not params**: ngspice's table writes them `IOPU`, but `HICUMparam` returns `E_BADPARM` for them; they are the device temperature, its rise by self-heating and the transfer current, reported as operating-point variables. They are the row `read-only` of design 3.9 (ruling 2026-12-22).",
+    "**`flcono` is a param that changes nothing**: ngspice-47 reads it nowhere (`hicum2noise.c` has no correlated noise); the module keeps it so a card that sets it is accepted, and its noise has no correlation term, as ngspice's.",
+    "**A pnp is HICUM's, the type applied once** (ruling 6 of the lane-d fix round, 2026-12-22): the junction voltages are `type` times the node differences and the currents and charges are contributed as `type` times the model's values, so a pnp is the npn of the same card mirrored. ngspice-47 multiplies the junction voltages by `type` a second time (`hicumL2.cpp` 1790-1797) and its pnp solves no circuit, so a pnp has no oracle: its matrix cell is a `reason` and a closed-form test holds the pnp to the mirrored npn (`deviations.md` HICUM-1).",
+    "**Coverage by effect** (ruling 10 of the lane-d fix round): every param is set by a twin of `tests/spice/bipolar/hicum2/` in a cell where removing it moves ngspice-47's answer above the cell's contract (measured on scratch decks), `kf`, `af` and `cfbe` through the per-source noise cells. Six are inert by effect, moving no compared output, and each is still set by name in a twin of the directory: `off` (in `area_multiplier`) changes the path to the operating point, never the answer (spec 22.13 rule 12), a path-only param; `flcono` (in `parameter_coverage`) is read by no ngspice file (decision 26); `vbe_max`, `vbc_max`, `vce_max` (in `parameter_coverage`) only print warnings in ngspice (`hicum2soachk.c`), which no contract compares, and the records the module writes past each bound are read by `a_hicum2_past_each_safe_operating_area_bound_writes_its_record_and_one_inside_writes_none` (bench `soa_records.msl`); `polarity` (in `gummel_pnp.msl`, the fixture of the reason cell `gummel_pnp`) has no oracle (`deviations.md` HICUM-1) and is held by the closed form `a_hicum2_pnp_is_the_npn_mirrored`. `Hicum2SelfHeating` shares every equation and is run by `self_heating_port`. The ceiling of `coverage.tsv` is the gate's by-name count, the params no MSL twin of the directory sets: 0 for both modules.",
+    "**The units are HICUM's manual's**: `c10` is A²s, `qp0` and `qavl` are charges, `favl` is 1/V, `vlim` is a voltage; the generic table of the tool gives other units to these names for other devices.",
+]
+
+
+def hicum2_table():
+    """The table of the params of `Hicum2`, from the section `hicum2` of `models/bipolar.md`."""
+    device = parse("bipolar")["hicum2"]
+    units_of = dict(entry.split(":", 1) for entry in HICUM2_UNITS.split())
+    lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |",
+             "| `polarity` | `npn`, `pnp` | `BjtPolarity = BjtPolarity::Npn` | — | The type keyword of the model card: `npn`, `pnp` (ngspice's `type`). | default (ngspice: an unknown type is `npn`, `hicum2setup.c` 38) | none |"]
+    seen = set()
+    for table, rows in (("instance", device.instance), ("model", device.model)):
+        for row in rows:
+            if row.typ in ("real vector", "string") or row.ngspice in HICUM2_READ_ONLY or row.ngspice in seen:
+                continue
+            seen.add(row.ngspice)
+            if row.ngspice in HICUM2_ROWS:
+                name, declaration, given, where = HICUM2_ROWS[row.ngspice]
+            else:
+                name, declaration, given, where = declare(device, row, table)
+            unit = units_of.get(row.ngspice, "-").replace("~", " ")
+            unit = "—" if unit == "-" else unit
+            lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {HICUM2_MEANINGS.get(row.ngspice, meaning_of(row))} | {given} | {where} |")
+            if row.ngspice == "off":
+                lines.append("| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage, the third held as the S-C junction voltage (`hicum2param.c` 48-63, `hicumL2.cpp` 1255). | each element an option: a given one holds its branch at its value in the operating point of a transient | none |")
+    return lines
+
+
+def hicum2_sections():
+    """The sections `Hicum2(c, b, e, s)` and `Hicum2SelfHeating(c, b, e, s, tj)` of the page `bipolar`."""
+    return (["## `Hicum2(c, b, e, s)`", "", HICUM2_INTRO, ""] + hicum2_table() + [""]
+            + ["## `Hicum2SelfHeating(c, b, e, s, tj)`", "", HICUM2_SELF_HEATING_INTRO, ""])
+
+# end of the HICUM level 2 block
+# ---------------------------------------------------------------------------------------------------------------------
+
+
+# ======================================================================================================================
+# The bsim3 block (T100). The family `bsim` has more than one writer: this block writes the sections of `Bsim3` and of
+# what `Bsim3V32`, `Bsim3V1`, `Bsim3V0` change, `python3 tools/interface.py bsim3` (into `interface/bsim.md`). The
+# generic rules above serve the small models; BSIM3's 423 model params need their own unit table (the BSIM3v3.3 manual,
+# appendix A), the binning rows (`l*`, `w*`, `p*`, by the base each scales) and the `where`s of the fatal checks of
+# `b3check.c` and `b3temp.c`. Nothing here changes what the other families print.
+# ======================================================================================================================
+
+# The unit of each BSIM3 base name (manual appendix A; `b3set.c` comments). `—` is a pure number.
+BSIM3_UNITS = {
+    "capmod": "—", "mobmod": "—", "noimod": "—", "nqsmod": "—", "acnqsmod": "—", "acm": "—", "calcacm": "—", "paramchk": "—",
+    "binunit": "—", "tox": "m", "toxm": "m", "cdsc": "F/m^2", "cdscb": "F/(V m^2)", "cdscd": "F/(V m^2)", "cit": "F/m^2",
+    "nfactor": "—", "xj": "m", "vsat": "m/s", "at": "m/s", "a0": "—", "ags": "1/V", "a1": "1/V", "a2": "—", "keta": "1/V",
+    "nsub": "cm^-3", "nch": "cm^-3", "ngate": "cm^-3", "gamma1": "V^0.5", "gamma2": "V^0.5", "vbx": "V", "vbm": "V", "xt": "m",
+    "k1": "V^0.5", "kt1": "V", "kt1l": "V m", "kt2": "—", "k2": "—", "k3": "—", "k3b": "1/V", "w0": "m", "nlx": "m", "dvt0": "—",
+    "dvt1": "—", "dvt2": "1/V", "dvt0w": "1/m", "dvt1w": "1/m", "dvt2w": "1/V", "drout": "—", "dsub": "—", "vth0": "V",
+    "ua": "m/V", "ua1": "m/V", "ub": "(m/V)^2", "ub1": "(m/V)^2", "uc": "m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)",
+    "uc1": "m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)", "u0": "m^2/(V s) (a value above 1 is read in cm^2/(V s))", "ute": "—",
+    "voff": "V", "tnom": "°C", "cgso": "F/m", "cgdo": "F/m", "cgbo": "F/m", "xpart": "—", "elm": "—", "delta": "V",
+    "rsh": "Ω/□", "rdsw": "Ω µm^wr", "prwg": "1/V", "prwb": "V^-0.5", "prt": "Ω µm^wr", "eta0": "—", "etab": "1/V",
+    "pclm": "—", "pdiblc1": "—", "pdiblc2": "—", "pdiblcb": "1/V", "pscbe1": "V/m", "pscbe2": "m/V", "pvag": "—",
+    "js": "A/m^2", "jsw": "A/m", "pb": "V", "nj": "—", "xti": "—", "mj": "—", "pbsw": "V", "mjsw": "—", "pbswg": "V",
+    "mjswg": "—", "cj": "F/m^2", "vfbcv": "V", "vfb": "V", "cjsw": "F/m", "cjswg": "F/m", "tpb": "V/K", "tcj": "1/K",
+    "tpbsw": "V/K", "tcjsw": "1/K", "tpbswg": "V/K", "tcjswg": "1/K", "acde": "m/V", "moin": "V^0.5", "noff": "—",
+    "voffcv": "V", "lintnoi": "m", "lint": "m", "ll": "m^(1+lln)", "llc": "m^(1+lln)", "lln": "—", "lw": "m^(1+lwn)",
+    "lwc": "m^(1+lwn)", "lwn": "—", "lwl": "m^(1+lln+lwn)", "lwlc": "m^(1+lln+lwn)", "lmin": "m", "lmax": "m", "xl": "m",
+    "xw": "m", "wr": "—", "wint": "m", "dwg": "m/V", "dwb": "m/V^0.5", "wl": "m^(1+wln)", "wlc": "m^(1+wln)", "wln": "—",
+    "ww": "m^(1+wwn)", "wwc": "m^(1+wwn)", "wwn": "—", "wwl": "m^(1+wln+wwn)", "wwlc": "m^(1+wln+wwn)", "wmin": "m",
+    "wmax": "m", "b0": "m", "b1": "m", "cgsl": "F/m", "cgdl": "F/m", "ckappa": "V", "cf": "F/m", "clc": "m", "cle": "—",
+    "dwc": "m", "dlc": "m", "hdif": "m", "ldif": "m", "ld": "m", "rd": "Ω m", "rs": "Ω m", "rdc": "Ω", "rsc": "Ω",
+    "wmlt": "—", "alpha0": "m/V", "alpha1": "1/V", "beta0": "V", "ijth": "A",
+    "noia": "1/(eV m^3) s^(1-ef)", "noib": "1/(eV m) s^(1-ef)", "noic": "m/eV s^(1-ef)", "em": "V/m", "ef": "—", "af": "—",
+    "kf": "A^(2-af) s^(1-ef) F", "vgs_max": "V", "vgd_max": "V", "vgb_max": "V", "vds_max": "V", "vbs_max": "V",
+    "vbd_max": "V", "vgsr_max": "V", "vgdr_max": "V", "vgbr_max": "V", "vbsr_max": "V", "vbdr_max": "V",
+    "l": "m", "w": "m", "m": "—", "ad": "m^2", "as": "m^2", "pd": "m", "ps": "m", "nrd": "—", "nrs": "—", "off": "—",
+    "geo": "—", "delvto": "V", "mulu0": "—", "icvgs": "V", "icvds": "V", "icvbs": "V",
+}
+
+# The `where` of each BSIM3 param that carries one: the selectors' accepted values and the fatal checks of `b3check.c`
+# (`Fatal_Flag = 1`) and `b3temp.c` (`ERR_FATAL`), each written on the last param it reads (design 3.5 rule 3). The
+# size-dependent checks read the binned value (`binned(...)` of the model file) at the instance's `l` and `w`.
+BSIM3_WHERES = {
+    "geo": "none (`devsup.c` 309-333: 0 and 2 leave the drain unshared, 0 and 1 the source, any other value shares both)",
+    "capmod": "`capmod >= 0 && capmod <= 3` (`b3ld.c` 1255-2240: one branch each; another value reads unset charges)",
+    "mobmod": "none (`b3ld.c` 804-822: any value but 1 and 2 runs the third form)",
+    "noimod": "`noimod >= 1 && noimod <= 6` (`b3noi.c` 181-218: any other value adds an unset local as the channel noise)",
+    "acm": "`acm` one of 0, 1, 2, 3, 11, 12, 13 (`devsup.c` 208, 263, 382: any other value leaves the resistances and saturation currents unset)",
+    "calcacm": "none (`devsup.c` 281, 294, 491, 510 test `== 1`)",
+    "paramchk": "none (`b3check.c` 234 tests `== 1`)",
+    "binunit": "none (`b3temp.c` 240 tests `== 1`)",
+    "tox": "`tox > 0.0` (`b3check.c` 61, fatal)",
+    "toxm": "given, `> 0.0` (`b3check.c` 67, fatal)",
+    "xl": "`leff > 0` (`b3temp.c` 203, fatal) and `lintnoi <= leff / 2` (`b3check.c` 73, fatal)",
+    "wwl": "`weff > 0` (`b3temp.c` 211, fatal)",
+    "dwc": "`weffCV > 0` (`b3temp.c` 227, fatal)",
+    "dlc": "`leffCV > 0` (`b3temp.c` 219, fatal)",
+    "ijth": "`ijth >= 0.0` (`b3check.c` 200, fatal)",
+    "pnlx": "binned `nlx >= -leff` (`b3check.c` 55, fatal)",
+    "pnch": "binned `nch > 0` (`b3check.c` 79, fatal)",
+    "pnsub": "binned `nsub > 0` (`b3check.c` 84, fatal)",
+    "pngate": "binned `ngate` in `[0, 1e25]` (`b3check.c` 89, 94, fatal)",
+    "pxj": "binned `xj > 0` (`b3check.c` 99, fatal)",
+    "pdvt1": "binned `dvt1 >= 0` (`b3check.c` 105, fatal)",
+    "pdvt1w": "binned `dvt1w >= 0` (`b3check.c` 111, fatal)",
+    "pw0": "binned `w0 != -weff` (`b3check.c` 117, fatal)",
+    "pdsub": "binned `dsub >= 0` (`b3check.c` 122, fatal)",
+    "pb1": "binned `b1 != -weff` (`b3check.c` 126, fatal)",
+    "pute": "none: `u0temp > 0` (`b3check.c` 130, fatal) reads the run's temperature, so it is a `fatal` of `on settle()` (decision 10)",
+    "pdelta": "binned `delta >= 0` (`b3check.c` 137, fatal)",
+    "pat": "none: `vsattemp > 0` (`b3check.c` 142, fatal) reads the run's temperature, so it is a `fatal` of `on settle()` (decision 10)",
+    "ppclm": "binned `pclm > 0` (`b3check.c` 149, fatal)",
+    "pdrout": "binned `drout >= 0` (`b3check.c` 154, fatal)",
+    "pclc": "binned `clc >= 0` (`b3check.c` 207, fatal)",
+}
+
+# The declaration and given-ness of the BSIM3 params the generic rules do not state.
+BSIM3_DECLARATIONS = {
+    "m": ("`Option<f64>`", "option: left out `multiplicity()`, else 1 (design 3.7 rule 4)"),
+    "ad": ("`Option<f64>`", "option: left out 0; `acm` 2, 3, 12 (with `calcacm` 1) read the given-ness and compute the area from `hdif`, `wmlt`, `w` (`devsup.c` 280-330)"),
+    "as": ("`Option<f64>`", "option: as `ad`, for the source"),
+    "pd": ("`Option<f64>`", "option: as `ad`, the perimeter"),
+    "ps": ("`Option<f64>`", "option: as `ad`, the source perimeter"),
+    "nrd": ("`Option<f64>`", "computed: left out 1 when `acm` is 0, else 0 (`b3set.c` 933); `acm` 2, 3, 12, 13 read the given-ness (`devsup.c` 217)"),
+    "nrs": ("`Option<f64>`", "computed: as `nrd` (`b3set.c` 956)"),
+    "nqsmod": ("`i32 = 0`", "default: one param for the instance and the model rows (design 3.2 rule 1); a value other than 0 or 1 is replaced by 0, as `b3set.c` 73 and 966 do (a body `let`)"),
+    "acnqsmod": ("`i32 = 0`", "default: one param for the instance and the model rows; a value other than 0 or 1 is replaced by 0 (`b3set.c` 79, 973; a body `let`)"),
+    "icvgs": ("`Option<f64>`", "option: given, the branch is held at it in the operating point of a transient; left out, the seed of `MODEINITJCT` is 0 (`b3set.c` 946)"),
+    "icvds": ("`Option<f64>`", "option: as `icvgs`"),
+    "icvbs": ("`Option<f64>`", "option: as `icvgs`"),
+    "toxm": ("`Option<f64>`", "computed: left out `tox` (`b3set.c` 88)"),
+    "nsub": ("`f64 = 6e16`", "default (`b3temp.c` 640 reads its given-ness only for a warning)"),
+    "nch": ("`Option<f64>`", "computed: left out 1.7e17, but when `gamma1` is given the binned value after the check is `3.021e22 (gamma1 cox)^2` (`b3temp.c` 617)"),
+    "gamma1": ("`Option<f64>`", "computed: left out `5.753e-12 sqrt(nch) / cox` binned (`b3temp.c` 667), unless `k1` or `k2` is given"),
+    "gamma2": ("`Option<f64>`", "computed: left out `5.753e-12 sqrt(nsub) / cox` binned (`b3temp.c` 671)"),
+    "vbx": ("`Option<f64>`", "computed: left out `phi - 7.7348e-4 nch xt^2` binned (`b3temp.c` 659), forced negative"),
+    "xt": ("`f64 = 1.55e-7`", "default (the given-ness is read only for a warning, `b3temp.c` 644)"),
+    "k1": ("`Option<f64>`", "computed: when `k1` and `k2` are both left out, both follow from `gamma1`, `gamma2`, `vbx`, `vbm` (`b3temp.c` 676-683); when only one is given, the other is 0.53 or -0.0186 (`b3temp.c` 628-640)"),
+    "k2": ("`Option<f64>`", "computed: as `k1`"),
+    "dsub": ("`Option<f64>`", "computed: left out `drout` (`b3set.c` 157)"),
+    "vth0": ("`Option<f64>`", "computed: left out `type (vfb + phi + k1 sqrt(phi))` binned (`b3temp.c` 701); the setup's ±0.7 is replaced before any read"),
+    "uc": ("`Option<f64>`", "computed: left out -0.0465 when `mobmod` is 3, else -0.0465e-9 (`b3set.c` 170)"),
+    "uc1": ("`Option<f64>`", "computed: left out -0.056 when `mobmod` is 3, else -0.056e-9 (`b3set.c` 172)"),
+    "u0": ("`Option<f64>`", "computed: left out 0.067 for `Nmos`, 0.025 for `Pmos` (`b3set.c` 174)"),
+    "tnom": ("`f64 = 27.0`", "computed (ngspice: the run's nominal temperature, design 3.4 rule 6)"),
+    "cgso": ("`Option<f64>`", "computed: left out `dlc cox - cgsl` when `dlc` is given and positive, else `0.6 xj cox` (`b3set.c` 829)"),
+    "cgdo": ("`Option<f64>`", "computed: left out `dlc cox - cgdl` when `dlc` is given and positive, else `0.6 xj cox` (`b3set.c` 821)"),
+    "cgbo": ("`Option<f64>`", "computed: left out `2 dwc cox` (`b3set.c` 838)"),
+    "pbswg": ("`Option<f64>`", "computed: left out `pbsw` (`b3set.c` 859)"),
+    "mjswg": ("`Option<f64>`", "computed: left out `mjsw` (`b3set.c` 865)"),
+    "cjswg": ("`Option<f64>`", "computed: left out `cjsw` (`b3set.c` 849)"),
+    "vfb": ("`Option<f64>`", "computed: left out `type vth0 - phi - k1 sqrt(phi)` binned when `vth0` is given, else -1 (`b3temp.c` 693)"),
+    "llc": ("`Option<f64>`", "computed: left out `ll` (`b3set.c` 768)"),
+    "lwc": ("`Option<f64>`", "computed: left out `lw` (`b3set.c` 774)"),
+    "lwlc": ("`Option<f64>`", "computed: left out `lwl` (`b3set.c` 780)"),
+    "wlc": ("`Option<f64>`", "computed: left out `wl` (`b3set.c` 790)"),
+    "wwc": ("`Option<f64>`", "computed: left out `ww` (`b3set.c` 796)"),
+    "wwlc": ("`Option<f64>`", "computed: left out `wwl` (`b3set.c` 802)"),
+    "cf": ("`Option<f64>`", "computed: left out `2 EPSOX / PI log(1 + 0.4e-6 / tox)` (`b3set.c` 818)"),
+    "dwc": ("`Option<f64>`", "computed: left out `wint` (`b3set.c` 808)"),
+    "dlc": ("`Option<f64>`", "computed: left out `lint` (`b3set.c` 810); its given-ness also selects the default of `cgso` and `cgdo`"),
+    "noia": ("`Option<f64>`", "computed: left out 1e20 for `Nmos`, 9.9e18 for `Pmos` (`b3set.c` 871)"),
+    "noib": ("`Option<f64>`", "computed: left out 5e4 for `Nmos`, 2.4e3 for `Pmos` (`b3set.c` 877)"),
+    "noic": ("`Option<f64>`", "computed: left out -1.4e-12 for `Nmos`, 1.4e-12 for `Pmos` (`b3set.c` 883)"),
+    "vgb_max": ("`Option<f64>`", "option: left out `vgs_max` is the bound of `vgb`, given its own (`b3soachk.c` 59)"),
+    "vbs_max": ("`Option<f64>`", "option: left out `vbd_max` is the bound of `vbs` (`b3soachk.c` 185)"),
+    "vgsr_max": ("`Option<f64>`", "option: given, `vgs` is bounded in each direction by `vgs_max` and `vgsr_max` (`b3soachk.c` 48)"),
+    "vgdr_max": ("`Option<f64>`", "option: as `vgsr_max`, for `vgd`"),
+    "vgbr_max": ("`Option<f64>`", "option: as `vgsr_max`, for `vgb`"),
+    "vbsr_max": ("`Option<f64>`", "option: as `vgsr_max`, for `vbs`"),
+    "vbdr_max": ("`Option<f64>`", "option: as `vgsr_max`, for `vbd`"),
+}
+
+# The rows of the binned sets: a name `lX`, `wX`, `pX` scales the base `X` by `1/leff`, `1/weff`, `1/(leff weff)`.
+BSIM3_BIN_PREFIX = {"Length": ("l", "µm", "Length dependence"), "Width": ("w", "µm", "Width dependence"), "Cross-term": ("p", "µm^2", "Cross-term dependence")}
+
+
+def bsim3_base_of(row):
+    """The base a binned row scales and the kind of its scale, or None when the row is no binned row."""
+    match = re.fullmatch(r"(Length|Width|Cross-term) dependence of (\w+)", row.meaning.strip())
+    if not match or row.ngspice[1:] != match.group(2) or row.ngspice[0] != BSIM3_BIN_PREFIX[match.group(1)][0]:
+        return None
+    return match.group(2), match.group(1)
+
+
+def bsim3_unit(row):
+    """The unit of a BSIM3 row: the base's unit for a base, the base's unit times a length for a binned row."""
+    binned = bsim3_base_of(row)
+    if binned is None:
+        return BSIM3_UNITS[row.ngspice]
+    base, kind = binned
+    unit = BSIM3_UNITS[base]
+    scale = BSIM3_BIN_PREFIX[kind][1]
+    return f"({unit}) {scale}" if unit != "—" else scale
+
+
+def bsim3_declaration(row):
+    """The `(type and default, given-ness)` of a BSIM3 row."""
+    if row.ngspice in BSIM3_DECLARATIONS:
+        return BSIM3_DECLARATIONS[row.ngspice]
+    if row.typ == "flag":
+        return "`bool = false`", "flag"
+    if row.typ == "integer":
+        return f"`i32 = {int(float(row.default))}`", "default"
+    shown = number(row.default)
+    if row.given == "default" and shown is not None:
+        return f"`f64 = {shown}`", "default"
+    if row.given == "unresolved" and row.default in ("—", ""):
+        return "`f64 = 0.0`", "default (ngspice zero-allocates the model and the setup sets no value; the binning reads 0)"
+    raise ValueError(f"bsim3: no declaration for `{row.ngspice}` ({row.given}, {row.default})")
+
+
+# The doping params the setter of `b3mpar.c` rescales: a value above the threshold is read in m^-3 and multiplied by 1e-6
+# (`b3mpar.c` 135-146, 548-559, 891-902, 1234-1245), each term on its own.
+BSIM3_SCALED_DOPING = {"nch": "1e20", "lnch": "1e20", "wnch": "1e20", "pnch": "1e20",
+                       "ngate": "1.000001e24", "lngate": "1e23", "wngate": "1e23", "pngate": "1e23"}
+
+
+# Rows whose term the library computes as the model defines it where ngspice reads a stale value (round-2 ruling 3 of
+# the lane-d fixes): the sentence names the deviation of each module.
+BSIM3_DEVIATION_NOTES = {
+    name: " The library divides `tconst` by `leffCV^3`, as the model defines it (`b3temp.c` 620-621, `b3v32temp.c` 689-690), where ngspice's instance copy divides by a stale `sqrt(1 + nlx/leff)` (deviations BSIM3-3 of `Bsim3`, BSIM3V32-2 of `Bsim3V32`); the closed-form tests `the_bsim3_elmore_constant_is_the_intended_tconst_of_its_sized_elm` and `the_bsim3_v32_relaxation_constant_is_the_intended_tconst` hold the formula."
+    for name in ("elm", "lelm", "welm", "pelm")
+}
+
+
+def bsim3_meaning(row):
+    """The sentence of a BSIM3 row: ngspice's text, with the binning law of a binned row, the setter's rescaling and the
+    deviation the row's term carries."""
+    binned = bsim3_base_of(row)
+    text = meaning_of(row)
+    if binned is not None:
+        base, kind = binned
+        divisor = {"Length": "`leff`", "Width": "`weff`", "Cross-term": "`leff weff`"}[kind]
+        text = f"{text[:-1]}: adds this over {divisor} (in µm when `binunit` is 1, in m when 0) to `{base}` (`b3temp.c` 252-588)."
+    if row.ngspice in BSIM3_SCALED_DOPING:
+        text += f" A value above {BSIM3_SCALED_DOPING[row.ngspice]} is read in m^-3 and multiplied by 1e-6 before the binning (`b3mpar.c`)."
+    return text + BSIM3_DEVIATION_NOTES.get(row.ngspice, "")
+
+
+# What the table of `Bsim3` adds to ngspice's text of a row: `off` is path-only (spec 22.13 rule 12); the elm terms
+# carry their deviation in `BSIM3_DEVIATION_NOTES`
+BSIM3_ROW_NOTES = {
+    "off": " It seeds the first Newton iterate of an equilibrium solve with every limited voltage at zero (`b3ld.c` 203-215): a path-only param, it changes the path to the operating point and never the answer (spec §22.13 rule 12).",
+}
+
+
+def bsim3_rows(device):
+    """The table of `Bsim3`: polarity, the instance rows, the model rows."""
+    lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |",
+             "| `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos` (ngspice's `type`, +1 or -1). | default (ngspice has no default: the card names one) | none |"]
+    seen = set()
+    for rows in (device.instance, device.model):
+        for row in rows:
+            if row.typ in ("real vector", "string") or row.ngspice in seen:
+                continue
+            seen.add(row.ngspice)
+            declaration, given = bsim3_declaration(row)
+            where = BSIM3_WHERES.get(row.ngspice, "none")
+            meaning = bsim3_meaning(row) + BSIM3_ROW_NOTES.get(row.ngspice, "")
+            lines.append(f"| `{row.msl}` | `{row.ngspice}` | {declaration} | {bsim3_unit(row)} | {meaning} | {given} | {where} |")
+    return lines
+
+
+BSIM3_INTRO = ("ngspice: element `M`, `.model ... nmos|pmos`, level 8 and 49 with `version` 3.3.0 (`bsim3/`, 11 546 lines of C). "
+               "The BSIM3v3.3.0 transistor of Berkeley: four ports; internal nodes `drain` and `source` behind the drain and source "
+               "resistances (`rsh nrd`, or the ACM resistances when `acm` is not 0) when they are not 0, and `charge` (the NQS charge) "
+               "when `nqsmod` is 1. 17 states. Noise sources `rd`, `rs`, `id`, `1overf`. Newton limiting `fetlim`, `limvds`, `pnjlim`. "
+               "The size- and temperature-dependent parameters (ngspice's `pParam`) are body `let`s: each base `X` of the 83 binned "
+               "sets is `X + lX / leff + wX / weff + pX / (leff weff)` (µm when `binunit` is 1). Reported quantities (`b3ask.c`, 30): "
+               "`gmbs`, `gm`, `gds`, `vdsat`, `vth`, `id`, `vbs`, `vgs`, `vds`, `ibd`, `ibs`, `gbd`, `gbs`, `qb`, `cqb`, `qg`, `cqg`, "
+               "`qd`, `cqd`, `cgg`, `cgd`, `cgs`, `cdg`, `cdd`, `cds`, `cbg`, `cbd`, `cbs`, `capbd`, `capbs`.")
+
+
+def bsim3_difference(devices, key, module, note):
+    """The section of a variant of BSIM3: what it changes against `Bsim3`, from the map."""
+    device = devices[key]
+    base = {row.ngspice for row in devices["bsim3"].instance + devices["bsim3"].model}
+    own = {row.ngspice for row in device.instance + device.model}
+    text = (ROOT / "models" / "bsim.md").read_text()
+    section = text.split(f"## `{key}`:")[1].split("\n## ")[0]
+    lacking = sorted(set(re.findall(r"`(\w+)`", "".join(re.findall(r"Parameters of `bsim3` that `" + key + r"` does not have \(\d+\): (.*)", section)))))
+    added = sorted(own - base)
+    differing = [line for line in section.split("\n") if line.startswith("| `") and line.split("`")[3] not in added]
+    status = BSIM3_VARIANT_STATUS.get(key, "Not delivered by this phase's model tasks before `Bsim3`: its own task writes it as `Bsim3` with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here.")
+    givenness = BSIM3_VARIANT_GIVENNESS.get(key, {})
+    differing = [variant_row(line, givenness) for line in differing]
+    out = [f"## `{module}(d, g, s, b)`", "", note, "",
+           status, "",
+           f"- **Params of `Bsim3` it does not have** ({len(lacking)}): {', '.join(f'`{name}`' for name in lacking) or 'none'}.",
+           f"- **Params it has and `Bsim3` does not** ({len(added)}): {', '.join(f'`{name}`' for name in added) or 'none'} (its row in `models/bsim.md`).",
+           f"- **Shared params whose default differs** ({len(differing)}): the rows below, from `models/bsim.md`.", "",
+           "| Param | ngspice | ngspice type | Default in ngspice | Given-ness | Meaning |", "| --- | --- | --- | --- | --- | --- |"]
+    if key in BSIM3_VARIANT_MSL_LISTS:
+        out[6:8] = BSIM3_VARIANT_MSL_LISTS[key]
+    out.extend(BSIM3_VARIANT_ROW_OVERRIDES.get(key, {}).get(line.split("`")[1], line) for line in differing)
+    out.append("")
+    details = BSIM3_VARIANT_DETAILS.get(key, [])
+    if details:
+        out.extend(f"- {line}" for line in details)
+        out.append("")
+    return out
+
+
+def variant_row(line, givenness):
+    """A row of a variant's table with its given-ness cell replaced where the variant's setup is read (`givenness`)."""
+    cells = line.split(" | ")
+    name = line.split("`")[3]
+    if name in givenness:
+        cells[4] = givenness[name]
+    return " | ".join(cells)
+
+
+# The status line of a variant's section once its module is written.
+BSIM3_VARIANT_STATUS = {
+    "bsim3v1": "Delivered as `Bsim3V1` (`std/spice/bsim/bsim3_v1.msl`, T106): `Bsim3`'s rows with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here or in the notes below the table.",
+    "bsim3v32": "Delivered as `Bsim3V32` (`std/spice/bsim/bsim3_v32.msl`, T105): `Bsim3`'s rows with these changes (design 3.1 rule 1: a `version` selects another table, so another module; its own releases 3.2 to 3.2.4 share one table, so the enum param `version`). Every row of `Bsim3` above holds unless named here or in the notes below the table.",
+    "bsim3v0": "Delivered as `Bsim3V0` (`std/spice/bsim/bsim3_v0.msl`, T106): `Bsim3`'s rows with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here or in the notes below the table.",
+}
+
+# The given-ness a variant's setup gives a row the map leaves unresolved.
+BSIM3_VARIANT_GIVENNESS = {
+    "bsim3v1": {name: "left out: `2 w hdif` when `hdif` is given, else 0 (`b3v1set.c` 788-830)" for name in ("ad", "as")}
+    | {name: "left out: `2 w + 4 hdif` when `hdif` is given, else 0 (`b3v1set.c` 788-830)" for name in ("pd", "ps")},
+}
+
+# What a variant's module does beyond its rows: the reading of its selectors and checks, and its params with no effect.
+BSIM3_VARIANT_DETAILS = {
+    "bsim3v1": [
+        "**`ic`** is `ic: [Option<f64>; 3] = [None, None, None]` (ruling 9 of fix round 1), ngspice's vector in its order (drain-source, gate-source, bulk-source): a card with one, two or three values gives the first one, two or three elements (`b3v1par.c` 88-106); `Bsim3`'s scalars `icvds`, `icvgs`, `icvbs` are not params of `Bsim3V1`, whose table has none. Each given element holds its branch as ngspice's `.ic` line on the same nodes does, not as ngspice's instance `ic`, which under `uic` seeds only the device's terminal voltages and starting charges (ledger BSIM3V1-4, one rule with `Bsim3V0`'s BSIM3V0-3).",
+        "**`m`** of 0 is read as 1 (`b3v1set.c` 783-784).",
+        "**Selectors** (ruling 8): `nqsmod` is on for any value but 0 (`b3v1set.c` 893, `b3v1ld.c` 1811), `mobmod` takes any value but 1 and 2 as the third field with the `uc`, `uc1` defaults of 3 only for 3 (`b3v1ld.c` 694-718, `b3v1set.c` 145-148), `paramchk` applies only at 1 (`b3v1check.c` 176), `binunit` is metres for any value but 1 (`b3v1temp.c` 181): no `where`. `capmod` keeps `where` 0, 1, 2 and `noimod` `where` 1 to 4, whose other values ngspice reads uninitialised (`b3v1ld.c` 1490, 1649; `b3v1noi.c` 165-186).",
+        "**Fatal checks**: those of `b3v1check.c` that read no temperature are `where`s on the last param they read, `u0temp <= 0` among them as the `where` of `pu0` (the binned `u0` must be positive; the factor `(T / tnom)^ute` is); `vsattemp <= 0`, which reads the run's temperature, is a `fatal` in the module's `on settle()` reaction, as in `Bsim3V32`.",
+        "**ngspice's own values kept**: the substrate current is the one ngspice converges to, `Isub + Gbb (Vbs - Vbseff)` (`b3v1ld.c` 1131 and the stamps); `gmin` is added twice across each junction (`cbs` and the stamp); the substrate current leaves the source side in the normal mode and the drain side in the reverse mode; the junction capacitance at zero bias is the sum of the three zero-bias capacitances (`b3v1ld.c` 1913-1916). The deviations of ngspice's AC (`b3v1acld.c`) are ledger rows BSIM3V1-1 and BSIM3V1-2 of `deviations.md`.",
+        "**`ldvt0w` is its own param** and bins `dvt0w` as `b3v1temp.c` 329-332 read it; ngspice-47's setter stores the value but sets the given-flag of `ldvt0` (`b3v1mpar.c` 525-528), so the setup zeroes it (`b3v1set.c` 270-271) and no card gives it a value (ledger BSIM3V1-3, one rule with `Bsim3V0`'s BSIM3V0-1). The cell `narrow_width_length_dependence` holds it: at one geometry its length term is a constant, which the card adds to its `dvt0w`.",
+        "**Params with no effect on any output** (4): `lmin`, `lmax`, `wmin`, `wmax`. The device stores them and never reads them (`b3v1mpar.c`, `b3v1set.c` 670-689 and `b3v1mask.c` only); ngspice's parser reads them to choose among the cards `name.1`, `name.2`, ... of one binned model (`inpgmod.c` 257-337). A library card is one `alias`, so the author chooses the bin by choosing the alias, and no output of a module can depend on the four. They are params (ngspice accepts them) and the matrix's only params inert by effect: `transfer_long_wide` sets the four by name, bracketing the device (0.0 of the contract with and without them), so every param of `Bsim3V1` is set by some twin and the ceiling of `bsim/bsim3_v1` in `coverage.tsv` (the count of params no twin sets by name) is 0. Every other param moves the answer of some cell of `tests/spice/bsim/bsim3_v1/` above its contract (fix rounds 1 and 2, measured with ngspice-47).",
+        "**`off` is path-only** (spec §22.13 rule 12, ruling 4 of the lane-d fix round 2): it seeds the first Newton iterate with the device's terminal voltages at 0 V and never changes the answer. ngspice holds an `off` device at zero bias through `MODEINITJCT` and `MODEINITFIX` (`b3v1ld.c` 164-167), which in a circuit with several operating points selects one: the latch cell of the matrix is a `reason` for that. `series_resistance_multiplier` sets `off` where the answer is unique (0.12 of the contract with and without it).",
+    ],
+}
+
+# The lists of a variant by MSL name where they differ from the ngspice names (review C13): the vector `ic` and the enum
+# `version` of `Bsim3V32` are params of the module, and `Bsim3`'s `ic` and `version` are none (`ic-vector`, `level-version`).
+BSIM3_VARIANT_MSL_LISTS = {
+    "bsim3v32": [
+        "- **Params of `Bsim3` it does not have** (5, MSL names): `acnqsmod`, `icvbs`, `icvds`, `icvgs`, `lintnoi`.",
+        "- **Params it has and `Bsim3` does not** (3, MSL names): `ic` (`[Option<f64>; 3]`, Decisions taken), `lmlt` (its row in `models/bsim.md`), `version` (`Bsim3V32Version`, Decisions taken).",
+    ],
+}
+
+# Rows of a variant whose module form differs from ngspice's column (review C13).
+BSIM3_VARIANT_ROW_OVERRIDES = {
+    "bsim3v32": {
+        "version": "| `version` | `version` | string; the module: the enum `Bsim3V32Version` (`V32`, `V322`, `V323`, `V324`) | `copy(\"3.2.4\")`; the module: `Bsim3V32Version::V324` | computed default | parameter for model version |",
+    },
+}
+
+
+BSIM3_VARIANT_NOTES = {
+    "bsim3v32": "ngspice: level 8 and 49 with `version` 3.2 to 3.2.4 (`bsim3v32/`). The 3.2.x equations: no AC NQS (`acnqsmod`), no `lintnoi` and no `icv*` scalars (its `ic` vector is the param `ic`, Decisions taken); `lmlt`, the channel-length shrink factor, multiplies `l` when it is given (`b3v32set.c` 1089-1092); 17 states and the safe-operating-area check as `Bsim3`. ngspice maps the string `version` to four forms, 3.2, 3.2.2, 3.2.3, 3.2.4 (`b3v32set.c` 86-95), that `b3v32ld.c` 442-922 selects between: one table serves the four, so `version` is the enum param `version: Bsim3V32Version`, default `V324` (design 3.1 rule 2; Decisions taken). Its selectors follow the ruling of 2026-12-22 on `where`s (a `where` only where ngspice refuses a value or would read an unset one): `capmod` 0-3, `noimod` 1-4 and `acm` 0, 1, 2, 3, 11, 12, 13 keep theirs (outside them `b3v32ld.c`, `b3v32noi.c` and `devsup.c` assign no value); `mobmod`, `binunit`, `paramchk` and `calcacm` take any value and run the branch ngspice runs (`mobmod` other than 1 or 2 the third form, with the `uc`/`uc1` defaults of `mobmod` 3 only for 3; `binunit`, `paramchk`, `calcacm` other than 1 as not 1), `geo` other than 0, 1, 2 shares both diffusions (`devsup.c`), `nqsmod` other than 1 is 0; the cell `mobility_model_four` runs `mobmod` 4 and `paramchk` 2. Every param and `off` is set by name by a twin of `tests/spice/bsim/bsim3_v32/`, so the coverage ceiling of `bsim/bsim3_v32` is 0, the gate's count of params no twin sets (round-2 ruling 2 of the lane-d fixes). Each moves the compared answer of some cell beyond the cell's contract (measured with ngspice-47, the cell with and without the value), but these, inert by effect, which the twins `safe_operating_area` and `safe_operating_area_pmos` set where they move nothing (measured 0.0 on `i(vd)`, `i(vb)`): `lmin`, `lmax`, `wmin`, `wmax` (ngspice reads them only to choose among binned cards by size, `inpgmod.c` 257-337, never in the device; the module carries them unread); the 11 safe-operating-area bounds `vgs_max` to `vbdr_max` (no voltage or current moves; they write records in `on settle()`, as `b3v32soachk.c` 36-341 writes warnings, and `the_bsim3_v32_writes_a_record_for_each_bound_ngspice_warns_of` holds the records of the two twins, five cards giving the bounds in each way the C reads them and reaching each of the seventeen `emit` sites of the module's reaction, to the warnings ngspice-47 prints for the same decks under `.options warn=1`); `off`, path-only (spec 22.13 rule 12: it seeds the first Newton iterate, `b3v32ld.c` 208-210, and changes the path, never the answer; the three latch cells, `off`, `off` with a `.nodeset` and `ic` outside a transient, are reasons, since ngspice-47 lands on one of three operating points by its path). `elm` moves the answer only through the intended `tconst` (deviation BSIM3V32-2), whose value the closed form `the_bsim3_v32_relaxation_constant_is_the_intended_tconst` holds to `b3v32temp.c` 689-690.",
+    "bsim3v1": "ngspice: level 8 and 49 with `version` 3.1 (`bsim3v1/`). The 3.1 equations, without the 62 params listed: no ACM, no `ijth` diode limiting, no `toxm`, no temperature coefficients of the junction capacitances and potentials (`tcj`, `tpb` and the like), no `voffcv`, `noff`, `acde`, `moin`, no safe-operating-area check (`bsim3v1init.c` 60); `capmod` defaults to 2; 18 states.",
+    "bsim3v0": ("ngspice: level 8 and 49 with `version` 3.0 (`bsim3v0/`). The 3.0 equations, without the params listed: as `Bsim3V1`, and also no gate-side junction (`cjswg`, `pbswg`, `mjswg`), no `jsw`, `nj`, `xti`, no `paramchk`, no check file; `capmod` defaults to 1, `vbm` to -5; 18 states. "
+                "What the module `Bsim3V0` decides against the rows of `Bsim3`: "
+                "(a) **no `where` on a selector** (ruling 8 of the sm-d fix round, 2026-12-22): ngspice maps every value of `capmod` (`== 1`, else the smooth model), `mobmod` (1, 2, else the model of 3), `noimod` (`== 2`, else the SPICE2 noise), `binunit` (`== 1`, else per metre) and `nqsmod` (0, else the charge node) to a branch and reads no unset value (`b3v0ld.c` 623-635, 1053, 1362, 1552, `b3v0noi.c` 142, 164, `b3v0temp.c` 143), so the module maps each value the same way; its one `where` is the four effective-size errors of `b3v0temp.c`. "
+                "(b) **no `temp` and no `dtemp`** (decision 12): `b3v0.c` has neither. "
+                "(c) **`ic: [Option<f64>; 3] = [None, None, None]`** (decision 13), where `Bsim3` has the scalars `icvds`, `icvgs`, `icvbs`: so `icvbs`, `icvds`, `icvgs` are in the list below, and `ic` is a param here; it holds its branches as ngspice's `.ic` line does, not as ngspice's instance `ic`, which under `uic` seeds only the device's terminal voltages and starting charges (ledger BSIM3V0-3). "
+                "(d) **The setter's unit conversions** of `b3v0mpar.c` are body `let`s, each on its own param: `nch` and its `l`, `w`, `p` dependences above 1e20 and `ngate` and its dependences above 1e23 are per cubic metre (times 1e-6); `u0`, `lu0`, `wu0`, `pu0` above 1 are cm²/(V s) (times 1e-4), with `b3v0set.c`'s second division by 1e4 when `u0` is still above 1. "
+                "(e) **`ldvt0w`, `ldvt1w`, `ldvt2w` are their own params**, binning `dvt0w`, `dvt1w`, `dvt2w`; ngspice's setter stores `ldvt0w` but sets the given-flag of `ldvt0`, so the setup zeroes it, and writes `ldvt1w` into `ldvt1` and `ldvt2w` into `ldvt2`, which the setup zeroes unless the card gives `ldvt1` (`ldvt2`) too: the value is dropped, or overwrites a `ldvt1` (`ldvt2`) given before it (`b3v0mpar.c` 509-520, `b3v0set.c` 252-263, ledger BSIM3V0-1), so no ngspice card gives them a value by name; the twin `narrow_length_terms` compares them through an ngspice card whose `dvt0w`, `dvt1w`, `dvt2w` carry each term times `Inv_L` (`b3v0temp.c` 291-302), the value one geometry gives it. "
+                "(f) **Inert params by effect** (no twin moves a compared answer with them; each is still set by name in some twin, so the coverage ceiling of `bsim/bsim3_v0`, the gate's count of params no twin names, is 0): `lmin`, `lmax`, `wmin`, `wmax`, which ngspice reads only to choose among the binned cards `name.1`, `name.2` of one model (`inpgmod.c` 254-340) while a library card is one `alias`. Every other param moves the answer of some cell of the matrix above its contract (measured with ngspice-47, the cell with and without the value). (g) **`off` is path-only** (spec 22.13 rule 12, ruling 4 of the sm-d fix round 2): it starts the first Newton iterate with the device at 0 V and changes the path, never the answer; `multiplier_off` sets it where the circuit has one operating point, and the latch, whose state among three valid operating points is the solver's path, is a reason cell. (h) **The substrate current is the one ngspice converges to**, `Isub + Gbb (Vbs - Vbseff)` (`b3v0ld.c` 1008 and the stamps of 1811-1844), where in this release `Gbb` is the slope of `Isub` against `Vbseff` (991-999: the factor `dVbseff_dVb` goes on `Gbg`); `substrate_body_clamp` holds the second term near the clamp `vbsc`."),
+}
+
+
+BSIM3_DECISIONS = [
+    "**Selectors are `i32`; a selector has a `where` only where ngspice refuses the other values or would read an uninitialised value** (ruling 8 of the lane-d fix round, design 3.5 rule 1; the same rule in all four modules). Where ngspice maps a value to a branch, the module maps it the same way: `mobmod` other than 1 and 2 runs the third form (`b3ld.c` 804-822), `binunit` other than 1 reads metres (`b3temp.c` 240), `paramchk` and `calcacm` other than 1 are off (`b3check.c` 234, `devsup.c` 281), `geo` other than 0 to 2 shares both diffusions (`devsup.c` 309-333), `nqsmod` and `acnqsmod` (decision 2). `capmod` (0-3), `noimod` (1-6) and `acm` (0, 1, 2, 3, 11, 12, 13) keep their `where`: outside the set ngspice reads unset charges (`b3ld.c` 1265-1955 has no final `else`), adds an unset local as the channel noise (`b3noi.c` 181-218) or leaves the resistances and saturation currents unset (`devsup.c` 227, 345).",
+    "**`nqsmod` and `acnqsmod` are one param each** for the instance and model rows (design 3.2 rule 1), default 0; a value other than 0 or 1 is replaced by 0, as `b3set.c` does with a warning (design 3.5 rule 2: a body `let`, no `where`). `calcacm` above 0 with `acm` other than 12 is replaced by 0 (`b3check.c` 178), likewise.",
+    "**The fatal checks are `where`s on the last param they read** (design 3.5 rules 1, 3, 4): `b3temp.c`'s four effective-size errors and the 21 `Fatal_Flag` checks of `b3check.c` (the `where` column lists each). A check on a binned value reads the binned value at the instance's `l` and `w` through the module's own functions, so it is written on the `p` row of its set, the last row the value reads. A check that reads the device temperature (`u0temp`, `vsattemp` of `b3check.c` 130-145, in each of the four modules) is not a `where`: a param's `where` is stage `param` (Appendix B.2.1 row 9) and `temperature()` is stage `analysis`, so the check is a `fatal(...)` in the module's `digital for ... { on settle() { ... } }` reaction, the one form of the family; a check whose truth does not read the temperature stays a `where`. The warnings of `b3check.c` are not `where`s; the replacements it makes when `paramchk` is 1 (`a2` to 0.01 or 1 with `a1` 0, `rdsw` and `rds0` to 0, `cgdo`, `cgso`, `cgbo` to 0) are body `let`s gated on `paramchk == 1`, as are `b3temp.c`'s clamps of `pb`, `pbsw`, `pbswg` to 0.1.",
+    "**The binned sets are plain `f64 = 0.0` params** (`l*`, `w*`, `p*`, 249 rows): ngspice zero-allocates the model and the setup sets each to 0, so 0 is the default and no given-ness is read; their unit is the base's times µm (µm^2 for `p*`) when `binunit` is 1, the manual's convention, and times m (m^2) when 0. `pub` is `pub_` (a keyword, design 3.2 rule 3).",
+    "**No `temp` and no `dtemp`** (ruling 2026-12-22, spec 22.13 rule 10 as amended: a device has the temperature params its ngspice model has): the tables of `bsim3`, `bsim3v32`, `bsim3v1` and `bsim3v0` (`b3.c`, `b3v32.c`, `b3v1.c`, `b3v0.c`) have neither, so the four modules have neither and read the device temperature as `device_kelvin(None, 0.0)`, the run's temperature, as ngspice does; `tnom`, which each table has, stays.",
+    "**`Bsim3` keeps `icvds`, `icvgs`, `icvbs`; `Bsim3V32`, `Bsim3V1`, `Bsim3V0` take `ic: [Option<f64>; 3] = [None, None, None]`** (ruling 2026-12-22: ngspice's names win; ruling 9 of the sm-d fix round: a card giving k values writes the first k). `b3.c` has the vector `ic` and the scalars `icvgs`, `icvds`, `icvbs`, so `Bsim3`'s `ic` is the row `ic-vector` of design 3.9 and its scalars are params. `b3v32.c`, `b3v1.c`, `b3v0.c` have only the vector (\"Vector of DS,GS,BS initial voltages\"), so the scalar names would be no ngspice name: the param is `ic`, the drain-source, gate-source and bulk-source node differences in that order, and its row in `models/parameters.tsv` is no exclusion (`tools/render.py`, `IC_VECTOR_PARAMS`). The elements seed the first iterate times the polarity (`*ld.c`, `MODEINITJCT`) and hold their branches in the operating point of a transient (§16 H7). ngspice also accepts a vector of one or two elements (`b3v32par.c` 99-117, `b3v1par.c` 88-106, `b3v0par.c` 82-100): those elements are `Some`, the rest `None`, and an element left out seeds 0 and holds nothing.",
+    "**`Bsim3V32` has the param `version`** (ruling 2026-12-22), the one exception to the row `level-version` of design 3.9 in this family: ngspice's `bsim3v32` serves the releases 3.2, 3.2.2, 3.2.3 and 3.2.4 from one parameter table (`b3v32.c`) and reads the string `version` as `BSIM3v32intVersion` (`b3v32set.c` 86-95), so by design 3.1 rule 2 (levels or versions that share one table keep the selector as an enum param) it is `version: Bsim3V32Version = Bsim3V32Version::V324`; its row in `models/parameters.tsv` has the MSL name `version`, the type `Bsim3V32Version` and no exclusion (`tools/render.py`, `VERSION_PARAMS`). `level` stays `level-version`, as do the `version` of `bsim3` and `bsim3v1`, whose release is the module.",
+    "**`u0` above 1 is read in cm^2/(V s)** and divided by 1e4 (`b3temp.c` 596), on the binned value; the row's unit says so.",
+    "**Defaults that depend on the polarity or on `mobmod`** (`vth0`, `u0`, `uc`, `uc1`, `noia`, `noib`, `noic`) are `Option<f64>` and the body computes them in `b3set.c`'s order (design 3.4 rule 2).",
+    "**`nch`, `gamma1`, `gamma2`, `vbx`, `k1`, `k2`, `vfb`, `vth0` keep their given-ness**: `b3temp.c` 617-705 chooses its equations by which of them the card gives, so each is `Option<f64>`; `nsub` and `xt` are `f64` because only warnings read their given-ness.",
+    "**The safe-operating-area bounds** are the 11 `*_max` params: the four that `b3soachk.c` reads only as values (`vgs_max`, `vgd_max`, `vds_max`, `vbd_max`) are `f64 = 1e99`; the seven whose given-ness selects which bound applies (`vgb_max`, `vbs_max` and the five `*r_max`) are `Option<f64>`. The module writes one record per exceeded bound in `on settle()`, named as ngspice's message names it.",
+    "**`acnqsmod` 1 is written for the small-signal sweeps** (`Ac`, and `Noise`, whose transfer ngspice loads from `b3acld.c`): `b3acld.c` 40-125 multiply `gm`, `gds`, `gmbs` and the intrinsic drain and source capacitances by `T2 = 1 / (1 + (omega taunet)^2)` and add their quadrature parts `-x T3`, `T3 = omega taunet T2`, which is the quasi-static flow through `1 / (1 + j omega taunet)`. `Bsim3` relaxes each of the drain and source flows of the channel through a node of its own (`taunet ddt(y) + y = x`, under `analysis(Analysis::Ac) || analysis(Analysis::Noise)`, constant during the analysis, §11.1.1), adds the difference to the quasi-static flows so the operating point is unchanged, and gives the gate what the drain and source do not; the bulk charge, the junctions, the overlaps and the substrate current are not relaxed (`Cggr = -(Cdgr + Csgr + cbgb)`). ngspice's body column of the drain and source rows carries the imaginary `gmbs` part with the opposite sign (`b3acld.c` 383, 386): the module relaxes `gmbs` as `gm` and `gds` are, deviation BSIM3-2 of `deviations.md`, held by a closed-form test.",
+    "**The matrix of `Bsim3` sets every param by name and covers it by effect** (ruling 10 of the lane-d fix round; ruling 2 of round 2): every param is written by some twin of `tests/spice/bsim/bsim3/` (`tools/bsim3_twins.py`), so the ceiling of `bsim/bsim3` in `coverage.tsv`, the gate's by-name count, is 0; and every param but the 16 below moves the compared answer of some cell at least twice the cell's contract when taken off the card (measured with ngspice-47 over the whole matrix in fix round 2; the weakest, `ldwb` and `pdwb`, 2.08x). Inert by effect, each still set by a twin: `lmin`, `lmax`, `wmin`, `wmax` (ngspice reads them only to pick one card among binned `.model name.N` cards, `inpgmod.c` 257-340; one module has no such choice; set by `process_terms` and `safe_operating_area`, moving nothing); the 11 safe-operating-area bounds `vgs_max` to `vbdr_max` (they write records of `on settle()`, as `b3soachk.c` writes warnings, and move no compared quantity: the record test `the_bsim3_writes_a_record_for_each_bound_ngspice_warns_of` holds the records of the twins `safe_operating_area`, `safe_operating_area_pmos`, five cards reaching each of the twenty-eight `emit` sites of the module's reaction, to ngspice-47's warnings). `off` is path-only: it seeds the first Newton iterate (`b3ld.c` 203-215) and changes the path to the operating point, never the answer (spec 22.13 rule 12); on the latch of two cross-coupled inverters ngspice-47 lands on q = 1.8 V with `off` on MN1 and on the metastable 0.913 V with `off` on the mirror device, so the latch is a reason row of the matrix, and `off` is set on m2 of the twins `safe_operating_area`, `safe_operating_area_pmos`, where the circuit has one operating point. `elm` and its terms `lelm`, `welm`, `pelm` move the answer only through the intended `tconst` (deviation BSIM3-3: `b3temp.c` 802-803 divide by the stale `sqrt(1 + nlx/leff)` where `leffCV^2` is meant, so the nqsmod and acnqsmod cards write every elm term times that ratio), and the closed-form test `the_bsim3_elmore_constant_is_the_intended_tconst_of_its_sized_elm` holds the library's `elmore_constant` to the formula of 620-621. `polarity` is held by the `Pmos` cells.",
+]
+
+# The markers of the bsim3 block in `interface/bsim.md`: the page has one block per writer.
+BSIM3_BEGIN = "<!-- bsim3 sections: begin (T100) -->"
+BSIM3_END = "<!-- bsim3 sections: end (T100) -->"
+
+
+def render_bsim3():
+    """The text of the bsim3 part of `interface/bsim.md`, its markers included."""
+    devices = parse("bsim")
+    device = devices["bsim3"]
+    out = [BSIM3_BEGIN, "",
+           "## `Bsim3(d, g, s, b)`", "", BSIM3_INTRO, ""]
+    out.extend(bsim3_rows(device))
+    out.append("")
+    for key, module in (("bsim3v32", "Bsim3V32"), ("bsim3v1", "Bsim3V1"), ("bsim3v0", "Bsim3V0")):
+        out.extend(bsim3_difference(devices, key, module, BSIM3_VARIANT_NOTES[key]))
+    out.extend(["## Ngspice parameters of BSIM3 with no param", "", "| ngspice | Device | Row of design section 3.9 |", "| --- | --- | --- |"])
+    for key in ("bsim3", "bsim3v32", "bsim3v1", "bsim3v0"):
+        if key == "bsim3":
+            out.append(f"| `ic` (the vector of initial conditions) | {key} | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |")
+        out.append(f"| `level` | {key} | `level-version`: the module |" if key == "bsim3v32" else f"| `version`, `level` | {key} | `level-version`: the module |")
+        out.append(f"| `nmos`, `pmos` | {key} | `type-keyword`: the param `polarity` |")
+    out.append("| `vtho`, `lvtho`, `wvtho`, `pvtho` | bsim3 | aliases of `vth0`, `lvth0`, `wvth0`, `pvth0` (design 3.2 rule 1): the Book's translation table |")
+    out.extend(["", "## Decisions taken (BSIM3)", ""])
+    common = [note.replace("{example}", "ngspice's `vth0` is computed from `vfb`, `phi`, `k1` when it is not given, so its setup default of ±0.7 is not a default").replace("{icnames}", "`icvds`, `icvgs`, `icvbs` (of `Bsim3`; the three variants take the vector as `ic`, decision 13)") for note in COMMON]
+    for index, note in enumerate(common + BSIM3_DECISIONS, 1):
+        out.append(f"{index}. {note}")
+    out.extend(["", BSIM3_END])
+    return "\n".join(out)
+
+
+def write_bsim3():
+    """Puts the bsim3 sections between their markers in `interface/bsim.md`; the other writers' sections stay."""
+    path = ROOT / "interface" / "bsim.md"
+    page = path.read_text()
+    before, rest = page.split(BSIM3_BEGIN, 1)
+    after = rest.split(BSIM3_END, 1)[1]
+    path.write_text(before + render_bsim3() + after)
+
+
 if __name__ == "__main__":
     which = sys.argv[1]
-    (ROOT / "interface" / f"{which}.md").write_text(render(which, FAMILY_NOTES.get(which, [])))
+    if which == "bsim3":
+        write_bsim3()
+    else:
+        (ROOT / "interface" / f"{which}.md").write_text(render(which, FAMILY_NOTES.get(which, [])))

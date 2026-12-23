@@ -1,0 +1,14 @@
+//! Twin of `substrate_capacitance.cir`: the C-S depletion capacitance near forward bias: the substrate at 0.7 V against the collector, beyond fc ps, with the smoothing ajs, its current from 1 MHz to 1 GHz.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module SubstrateCapacitance() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal s: Electrical;
+    let vs = Source { dc: 0.7, ac: 1.0 }(s, gnd);
+    let vc = Source { dc: 0.0 }(c, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, cjcp: 4e-13, ps: 0.75, ms: 0.33, ajs: 0.1 }(c, b, gnd, s);
+}

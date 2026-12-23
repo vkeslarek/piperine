@@ -1,0 +1,9 @@
+* the thermal noise of rci and rbi, the base resistance modulated by qb; rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c
+V1 vin 0 DC 0.9 AC 1
+R1 vin b 1000 noisy=0
+V2 vcc 0 DC 3
+R2 vcc c 1000 noisy=0
+Q1 c b 0 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 rci=60 rbi=40 rbp=0 cje=1e-13)
+.noise v(c) v1 dec 3 1k 1Meg
+.end

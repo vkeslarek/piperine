@@ -313,7 +313,7 @@ Read-only quantities (32; each becomes an operating-point variable of the same n
 | `tvbbe2` | `tvbbe2` | real | `0.0` | default | Quadratic temperature coefficient of VBBE |
 | `tnbbe` | `tnbbe` | real | `0.0` | default | Temperature coefficient of NBBE |
 | `ebbe` | `ebbe` | real | `0.0` | default | exp(-VBBE/(NBBE*Vtv)) |
-| `dtemp` | `dtemp` | real | `0.0` | default | Locale Temperature difference |
+| `dtemp_model` | `dtemp` | real | `0.0` | default | Locale Temperature difference |
 | `vers` | `vers` | real | `1.2` | default | Revision Version |
 | `vref` | `vref` | real | `0.0` | default | Reference Version |
 | `vbe_max` | `vbe_max` | real | `1e99` | default | maximum voltage B-E junction |

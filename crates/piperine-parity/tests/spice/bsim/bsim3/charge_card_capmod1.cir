@@ -1,0 +1,11 @@
+* every charge param off its default, capmod 1 (vgs = 0.6 V, vds about 0.5 V)
+V1 vg 0 DC 0.6 AC 1.0
+RG vg g 100000.0
+V2 vdd 0 DC 0.5
+RD vdd d 1000.0
+V3 b 0 DC 0.0
+M1 d g 0 b ncard w=2e-06 l=5e-07
+.model ncard nmos (level=8 version=3.3.0 paramchk=1 capmod=1 nch=1.7e17 toxm=1.5e-08 xl=-3e-08 vth0=0.7 k1=0.5 k2=0.0 dsub=0.56 vfb=-0.6 u0=670.0 uc=-4.65e-11 rsh=10.0 rdsw=100.0 cgbo=2e-09 cgdl=3e-10 cgsl=3e-10 ckappa=0.8 acde=0.4 moin=8.0 noff=1.2 voffcv=0.05 kt2=-0.022 ute=-1.48 uc1=-5.6e-11 pbswg=1.0 cjswg=5e-10 mjswg=0.33 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001 tpbswg=0.005 tcjswg=0.001 cgso=3e-10 cgdo=3e-10 cf=5e-11 dlc=3e-08 dwc=2e-08 llc=1e-14 lwc=1e-14 lwlc=1e-20 wlc=1e-14 wwc=5e-14 wwlc=5e-20 clc=1e-06 cle=0.8)
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.ac dec 10 1e6 1e10
+.end

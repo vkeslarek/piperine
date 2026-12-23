@@ -1,0 +1,10 @@
+* Kull's quasi-saturation at 200 degrees Celsius: the collector swept at a fixed base current of 50 uA, the drift saturation vo with its temperature exponent xvo and the epitaxial resistance rci of 500 Ohm with xrci (removing xvo moves i(v2) by 129 times the contract, a tenth more on xvo by 9.9 times)
+I1 0 b DC 5e-05
+V2 c 0 DC 0
+Q1 c b 0 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=500 rbx=10
++ rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10
++ vo=0.5 gamm=1e-10 hrcf=0.5 xvo=1.5 xrci=1.5)
+.options temp=200
+.dc v2 0 3 0.05
+.end

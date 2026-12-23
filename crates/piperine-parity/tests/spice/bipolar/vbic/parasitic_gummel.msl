@@ -1,0 +1,14 @@
+//! Twin of `parasitic_gummel.cir`: the parasitic transistor at 125 degrees Celsius: the base swept with the collector and the substrate held at 0 V, so the main B-C junction is forward and the parasitic B-E current (ibeip, ibenp) and transport current (isp, wsp, nfp) flow through rbp and rs, with their temperature laws eanc, xis, xin, xrbp, xrs; the main non-ideal B-C current ibcn is lowered to 1e-16 and rbp raised to 4 kOhm so the parasitic B-E current and its base resistance carry the base current.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module ParasiticGummel() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal s: Electrical;
+    let v1 = Source { dc: 0.3 }(b, gnd);
+    let vc = Source { dc: 0.0 }(c, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 1e-16, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 4000.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, rs: Some(200.0), isp: 1e-15, wsp: 0.8, nfp: 1.02, ibeip: 1e-18, ibenp: 1e-13, ikp: 0.0002, eanc: 1.06, xis: 3.5, xin: 0.5, xrbp: 0.6, xrs: 0.8 }(c, b, gnd, s);
+}
