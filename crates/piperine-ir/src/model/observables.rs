@@ -2,9 +2,12 @@
 //! the expression of its last binding, read at the accepted solution; an `analog` `let` that shadows an item of its module is
 //! listed under `analog.<name>`.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{BodyId, ExpressionId};
+use crate::model::body::BodyData;
 use crate::model::{Ir, IrOrigin};
 
 /// Where a named `let` is written in its module.
@@ -70,39 +73,93 @@ pub enum UnlistedPlacement {
     Module(String),
 }
 
-/// What a named `let` of an `analog` block may not take the name of: the names of the other items of its module.
-pub(crate) struct ObservableNames<'a> {
-    /// The params, ports, signals and arrays of the body, by name.
-    pub(crate) reserved: Vec<&'a str>,
-    /// The entries listed so far.
-    pub(crate) listed: &'a mut Vec<Observable>,
+/// Where each name stands among the named `let`s of one body, kept beside the list so that listing one costs no scan of the
+/// others. It reads what was added to the body since the last call: every list it reads is only appended to.
+#[derive(Debug, Default)]
+pub(crate) struct ObservableIndex {
+    /// The names of the params, ports, signals and arrays of the body.
+    reserved: BTreeSet<String>,
+    /// How many params, nodes, carriers, node arrays and empty arrays of the body `reserved` holds the names of.
+    reserved_from: [usize; 5],
+    /// The places in the list of the entries under each host name: the first of them is the one a listing replaces.
+    by_host_name: BTreeMap<String, BTreeSet<usize>>,
+    /// The places of the `analog` entries of each name.
+    analog: BTreeMap<String, BTreeSet<usize>>,
+    /// The names of the body `let`s listed.
+    body: BTreeSet<String>,
+    /// How many listed entries the listings read.
+    entries_read: usize,
 }
 
-impl ObservableNames<'_> {
-    /// Lists `observable`: an entry already listed under the same host name takes the new expression (the last binding wins);
-    /// an `analog` `let` that has the name of a reserved item or of a body `let` is listed shadowed, under `analog.<name>`
-    /// (§21 rule 5), and so is an `analog` `let` listed before a body `let` of its name. Returns whether the `let` is
-    /// listed under its own name.
-    pub(crate) fn list(&mut self, mut observable: Observable) -> bool {
+impl ObservableIndex {
+    /// Reserves the names of the items `body` gained since the last call.
+    pub(crate) fn reserve(&mut self, body: &BodyData) {
+        let [params, nodes, carriers, node_arrays, empty_arrays] = self.reserved_from;
+        self.reserved.extend(body.params[params..].iter().map(|param| param.name.clone()));
+        self.reserved.extend(body.nodes[nodes..].iter().map(|node| node.name.clone()));
+        self.reserved.extend(body.carriers[carriers..].iter().map(|carrier| carrier.name.clone()));
+        self.reserved.extend(body.node_arrays[node_arrays..].iter().map(|array| array.name.clone()));
+        self.reserved.extend(body.empty_arrays[empty_arrays..].iter().map(|array| array.name.clone()));
+        self.reserved_from = [body.params.len(), body.nodes.len(), body.carriers.len(), body.node_arrays.len(), body.empty_arrays.len()];
+    }
+
+    /// Lists `observable` in `listed`: an entry already listed under the same host name takes the new expression (the last
+    /// binding wins); an `analog` `let` that has the name of a reserved item or of a body `let` is listed shadowed, under
+    /// `analog.<name>` (§21 rule 5), and so is an `analog` `let` listed before a body `let` of its name. Returns whether the
+    /// `let` is listed under its own name.
+    pub(crate) fn list(&mut self, listed: &mut Vec<Observable>, mut observable: Observable) -> bool {
         match observable.scope {
-            ObservableScope::Analog => {
-                let shadows_item = self.reserved.contains(&observable.name.as_str());
-                let shadows_body_let = self.listed.iter().any(|entry| entry.scope == ObservableScope::Body && entry.name == observable.name);
-                observable.shadowed = shadows_item || shadows_body_let;
-            }
+            ObservableScope::Analog => observable.shadowed = self.reserved.contains(&observable.name) || self.body.contains(&observable.name),
             ObservableScope::Body => {
-                for entry in self.listed.iter_mut().filter(|entry| entry.scope == ObservableScope::Analog && entry.name == observable.name) {
-                    entry.shadowed = true;
+                for place in self.analog.get(&observable.name).into_iter().flatten().copied() {
+                    let entry = &mut listed[place];
+                    self.entries_read += 1;
+                    if !entry.shadowed {
+                        Self::unkey(&mut self.by_host_name, &entry.host_name(), place);
+                        entry.shadowed = true;
+                        self.by_host_name.entry(entry.host_name()).or_default().insert(place);
+                    }
                 }
             }
         }
         let shown = !observable.shadowed;
         let key = observable.host_name();
-        match self.listed.iter_mut().find(|entry| entry.host_name() == key) {
+        let place = self.by_host_name.get(&key).and_then(|places| places.first().copied());
+        let place = match place {
+            Some(place) => {
+                self.entries_read += 1;
+                place
+            }
+            None => {
+                self.by_host_name.entry(key).or_default().insert(listed.len());
+                listed.len()
+            }
+        };
+        match observable.scope {
+            ObservableScope::Analog => {
+                self.analog.entry(observable.name.clone()).or_default().insert(place);
+            }
+            ObservableScope::Body => {
+                self.body.insert(observable.name.clone());
+            }
+        }
+        match listed.get_mut(place) {
             Some(entry) => *entry = observable,
-            None => self.listed.push(observable),
+            None => listed.push(observable),
         }
         shown
+    }
+
+    /// How many listed entries the listings read.
+    pub(crate) fn entries_read(&self) -> usize {
+        self.entries_read
+    }
+
+    /// Takes `place` out from under the host name `key`.
+    fn unkey(by_host_name: &mut BTreeMap<String, BTreeSet<usize>>, key: &str, place: usize) {
+        if let Some(places) = by_host_name.get_mut(key) {
+            places.remove(&place);
+        }
     }
 }
 

@@ -29,7 +29,7 @@ impl<'b> ExpressionBuilder<'b> {
     }
 
     fn origin(&self) -> IrOrigin {
-        IrOrigin { file: self.file.to_string(), line: self.line, column: self.column }
+        IrOrigin { file: self.file.into(), line: self.line, column: self.column }
     }
 
     /// Moves the position the next nodes are attributed to.
@@ -173,7 +173,7 @@ impl Devices {
     const FILE: &'static str = "devices.msl";
 
     fn origin(line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: Self::FILE.to_string(), line, column }
+        IrOrigin { file: Self::FILE.into(), line, column }
     }
 
     fn param(name: &str, default: Option<f64>, check: Option<ExpressionId>, line: u32) -> BodyParam {

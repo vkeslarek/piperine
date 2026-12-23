@@ -16,6 +16,9 @@
 //! * The reader makes a reach frame for each hop (`reach/fields.rs`), and the slot of a node or carrier of the last is the entry of the
 //!   first hop's module that names it (`StructureLowering::nested_slot`).
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
 use crate::elaboration::structure::StructureLowering;
 use piperine_ir::TypeConstant;
 
@@ -23,7 +26,7 @@ use crate::refusal::forms::ValueForm;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::structure::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, Design};
 
 /// One hop of a read through children of children: the body of `module` reaches the item at the end of `path` below its child
 /// `child`, a `let` that places a module.
@@ -70,6 +73,48 @@ impl NestedDemands {
     }
 }
 
+/// The items of each module by name, each module indexed at the first name asked of it: the design does not change during a run.
+#[derive(Debug, Default)]
+pub(in crate::elaboration) struct ItemNames {
+    modules: RefCell<BTreeMap<DeclarationId, BTreeMap<String, DeclarationId>>>,
+}
+
+impl ItemNames {
+    /// The item named `name` of `module` in `design`.
+    fn of(&self, design: &Design, module: DeclarationId, name: &str) -> Option<DeclarationId> {
+        self.modules.borrow_mut().entry(module).or_insert_with(|| Self::index(design, module)).get(name).copied()
+    }
+
+    /// The items of `module` by name. A name declared twice is the item the walk meets first: the items of the module in order,
+    /// then those of its generation blocks, the last block first.
+    fn index(design: &Design, module: DeclarationId) -> BTreeMap<String, DeclarationId> {
+        let mut named = BTreeMap::new();
+        let mut pending = vec![module];
+        while let Some(at) = pending.pop() {
+            for child in &design.declaration_data(at).children {
+                let data = design.declaration_data(*child);
+                match &data.kind {
+                    DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) => {
+                        if let Some(name) = &data.name {
+                            named.entry(name.text.clone()).or_insert(*child);
+                        }
+                    }
+                    DeclarationKind::Let(_) => {
+                        for binding in &data.children {
+                            if let Some(name) = &design.declaration_data(*binding).name {
+                                named.entry(name.text.clone()).or_insert(*binding);
+                            }
+                        }
+                    }
+                    DeclarationKind::Generation(_) => pending.push(*child),
+                    _ => {}
+                }
+            }
+        }
+        named
+    }
+}
+
 /// What a reached slot stands for in the body that holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::elaboration) enum ReachedKind {
@@ -104,24 +149,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The item named `name` of `module` (a port, a signal, a param or a `let` name, entering generation).
     pub(in crate::elaboration) fn item_named(&self, module: DeclarationId, name: &str) -> Option<DeclarationId> {
-        let mut pending = vec![module];
-        while let Some(at) = pending.pop() {
-            for child in &self.state.design.declaration_data(at).children {
-                let data = self.state.design.declaration_data(*child);
-                let named = data.name.as_ref().is_some_and(|n| n.text == name);
-                match &data.kind {
-                    DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) if named => return Some(*child),
-                    DeclarationKind::Let(_) => {
-                        if let Some(binding) = data.children.iter().find(|b| self.state.design.declaration_data(**b).name.as_ref().is_some_and(|n| n.text == name)) {
-                            return Some(*binding);
-                        }
-                    }
-                    DeclarationKind::Generation(_) => pending.push(*child),
-                    _ => {}
-                }
-            }
-        }
-        None
+        self.state.structure.item_names.of(self.state.design, module, name)
     }
 
     /// Whether the code of a parent may name `item` of a child: a port always, any other item when it is `pub` (§8.2.8).

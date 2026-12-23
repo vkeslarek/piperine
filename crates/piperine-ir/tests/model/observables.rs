@@ -100,3 +100,29 @@ fn an_observable_reads_what_its_expression_reads() {
     let body = ir.bodies().next().expect("body");
     assert_eq!(body.dependencies(piperine_ir::DependencyTarget::Observable(0)).params, vec![0]);
 }
+
+#[test]
+fn listing_a_let_reads_only_the_entries_of_its_own_name() {
+    // 4000 `let`s: a new name reads no entry, and a name listed again reads the one entry it replaces or moves under `analog`,
+    // whatever the body already lists
+    const LETS: usize = 4000;
+    let mut shape = Shape::new();
+    for (scope, value, read, shown) in [
+        (ObservableScope::Analog, 1.0, 0, true),
+        // the same names again: each replaces its entry
+        (ObservableScope::Analog, 2.0, LETS, true),
+        // a body `let` of each name: each moves the `analog` entry under `analog.<name>` and takes the name
+        (ObservableScope::Body, 3.0, 2 * LETS, true),
+        // the `analog` names once more: each replaces the entry under `analog.<name>`
+        (ObservableScope::Analog, 4.0, 3 * LETS, false),
+    ] {
+        for k in 0..LETS {
+            assert_eq!(shape.list(&format!("x{k}"), scope, value), shown, "x{k} {scope:?}");
+        }
+        assert_eq!(shape.builder.observable_entries_read(), read, "{scope:?} {value}");
+    }
+    let listed = shape.listed();
+    assert_eq!(listed.len(), 2 * LETS);
+    assert_eq!(listed[0], ("analog.x0".to_string(), 4.0));
+    assert_eq!(listed[LETS], ("x0".to_string(), 3.0));
+}

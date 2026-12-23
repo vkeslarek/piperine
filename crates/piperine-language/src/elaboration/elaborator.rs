@@ -77,7 +77,7 @@ impl<'d> Elaborator<'d> {
         // (`reach/demands.rs`)
         let mut demands = Elaboration::new(self.design, &types, overrides.clone(), Vec::new()).structure().static_demands();
         loop {
-            let (result, wanted) = Elaboration::new(self.design, &types, overrides.clone(), demands.clone()).run(top_decl);
+            let (result, wanted) = Elaboration::new(self.design, &types, overrides.clone(), demands.clone()).run(top_decl, &mut statistics);
             statistics.passes += 1;
             if wanted.is_empty() {
                 return (result, statistics);
@@ -93,6 +93,11 @@ pub struct RunStatistics {
     /// How many times the design was elaborated: one, plus one for each run that met a read through a child of a child its tables
     /// lacked (a hop through a type-parameter template, `reach/demands.rs`); zero when the type check refused the design.
     pub passes: usize,
+    /// How many def-use tables of `analog` blocks the runs built for reads of `inst.analog.name`: one for each block read, in
+    /// each run (`reach/block_dependencies.rs`).
+    pub dependency_tables: usize,
+    /// How many statements the slices of those blocks kept, all together: the work of their backward work lists.
+    pub slice_steps: usize,
 }
 
 /// One run: its state and the order of its passes. A concern's lowering is a view of it (`values`, `functions`, `analog`,
@@ -145,8 +150,10 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The run, and the demands it found that its tables did not hold (`reach/demands.rs`): when there are any, the
     /// result is not the run's and the caller runs again with them.
-    fn run(mut self, top: DeclarationId) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
+    fn run(mut self, top: DeclarationId, statistics: &mut RunStatistics) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
         let result = self.elaborate(top);
+        statistics.dependency_tables += self.state.structure.blocks.tables_built();
+        statistics.slice_steps += self.state.structure.blocks.slice_steps();
         (result, self.state.structure.nested_demands.into_wanted())
     }
 
@@ -289,7 +296,7 @@ mod tests {
         let mut elaboration = Elaboration::new(&design, &types, StructuralOverrides::default(), Vec::new());
         elaboration.state.structure.frames = vec![CarrierFrame::root(top)];
         let pair = elaboration.state.builder.aggregate(piperine_ir::AggregateData { value_type: ValueType::Array(Box::new(ValueType::F64), 2), variant: None, parts: vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0)); 2] });
-        let origin = piperine_ir::IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 };
+        let origin = piperine_ir::IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
         elaboration.values().constant_expression(piperine_ir::TypeConstant::Aggregate(pair), ValueType::Bool, origin);
         let codes: Vec<&str> = elaboration.state.diagnostics.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["P0004"], "{:?}", elaboration.state.diagnostics);

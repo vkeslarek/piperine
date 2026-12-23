@@ -13,6 +13,7 @@
 
 use crate::elaboration::structure::StructureLowering;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use crate::elaboration::constants::Bindings;
 use super::demands::NestedDemand;
@@ -40,6 +41,17 @@ struct DesignReads<'c> {
     names: BTreeMap<DeclarationId, BTreeSet<DeclarationId>>,
 }
 
+/// What the seeding has found so far.
+#[derive(Debug, Default)]
+struct Seeding {
+    /// The demands, in the order of the reads that make them.
+    demands: Vec<NestedDemand>,
+    /// The chains followed.
+    seen: BTreeSet<Vec<ReadName>>,
+    /// The items each `let` reads of the module that holds it, by module and `let` (`items_read`).
+    items: BTreeMap<(DeclarationId, DeclarationId), Rc<Vec<String>>>,
+}
+
 /// A read of the design: a field chain rooted at a name bound to a placement.
 #[derive(Debug, Clone)]
 struct ReadChain {
@@ -59,14 +71,13 @@ impl StructureLowering<'_, '_, '_> {
         for chain in &chains {
             reads.chains.entry(chain.owner).or_default().push(chain);
         }
-        let mut demands = Vec::new();
-        let mut seen = BTreeSet::new();
+        let mut seeding = Seeding::default();
         for chain in &chains {
             // a read of the reader's own child (`c0.sn`, one name) is no demand; it is the chain of a `let` below a hop that is
             let Some(base) = self.placed_by_root(chain.root) else { continue };
-            self.add_chain(base, chain.names.clone(), &reads, &mut demands, &mut seen, 0);
+            self.add_chain(base, chain.names.clone(), &reads, &mut seeding, 0);
         }
-        demands
+        seeding.demands
     }
 
     /// Every typed read of the design that is not the receiver of another.
@@ -133,16 +144,16 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The demands of the read of `names` below a placement of `base`, and of the reads the `let` it ends on makes, below the same
     /// hops: through its own children, and of the items of its own module it names.
-    fn add_chain(&self, base: DeclarationId, names: Vec<ReadName>, reads: &DesignReads, demands: &mut Vec<NestedDemand>, seen: &mut BTreeSet<Vec<ReadName>>, depth: usize) {
-        if depth > CLOSURE_DEPTH || !seen.insert(names.clone()) {
+    fn add_chain(&self, base: DeclarationId, names: Vec<ReadName>, reads: &DesignReads, seeding: &mut Seeding, depth: usize) {
+        if depth > CLOSURE_DEPTH || !seeding.seen.insert(names.clone()) {
             return;
         }
         for (at, name) in names.iter().enumerate().take(names.len() - 1) {
             let Some(child) = name.placement else { continue };
             let Some(module) = self.module_holding(child) else { continue };
             let demand = NestedDemand { module, child, path: names[at + 1..].iter().map(|name| name.text.clone()).collect() };
-            if !demands.contains(&demand) {
-                demands.push(demand);
+            if !seeding.demands.contains(&demand) {
+                seeding.demands.push(demand);
             }
         }
         let Some((holder, let_decl, depth_of_hops)) = self.read_let(base, &names) else { return };
@@ -151,20 +162,31 @@ impl StructureLowering<'_, '_, '_> {
             let mut below: Vec<ReadName> = hops.to_vec();
             below.push(ReadName { placement: Some(inner.root), text: self.declaration_name(inner.root) });
             below.extend(inner.names.iter().cloned());
-            self.add_chain(base, below, reads, demands, seen, depth + 1);
+            self.add_chain(base, below, reads, seeding, depth + 1);
         }
         // a name of the holder's own node, carrier or `let` (`v(sn)`): read through the same hops; a placement is read only through a
         // field chain, met above, and a param is folded with the frame, no demand
-        for read in reads.names.get(&let_decl).into_iter().flatten() {
-            let text = self.declaration_name(*read);
-            let own = self.item_named(holder, &text) == Some(*read);
-            let item = matches!(self.state.design.declaration_data(*read).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_value(*read).is_some() && !self.is_placement_binding(*read));
-            if own && item {
-                let mut below: Vec<ReadName> = hops.to_vec();
-                below.push(ReadName { placement: None, text });
-                self.add_chain(base, below, reads, demands, seen, depth + 1);
-            }
+        for text in self.items_read(holder, let_decl, reads, seeding).iter() {
+            let mut below: Vec<ReadName> = hops.to_vec();
+            below.push(ReadName { placement: None, text: text.clone() });
+            self.add_chain(base, below, reads, seeding, depth + 1);
         }
+    }
+
+    /// The names of the nodes, carriers and body `let`s of `holder` that the expressions of `let_decl` read, in the order of
+    /// their declarations: found once, however many chains end on a `let` computed by `let_decl` (an `analog` block's `let`s all
+    /// share the reads of their block).
+    fn items_read(&self, holder: DeclarationId, let_decl: DeclarationId, reads: &DesignReads, seeding: &mut Seeding) -> Rc<Vec<String>> {
+        let found = seeding.items.entry((holder, let_decl)).or_insert_with(|| {
+            let named = reads.names.get(&let_decl).into_iter().flatten().filter_map(|read| {
+                let text = self.declaration_name(*read);
+                let own = self.item_named(holder, &text) == Some(*read);
+                let item = matches!(self.state.design.declaration_data(*read).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_value(*read).is_some() && !self.is_placement_binding(*read));
+                (own && item).then_some(text)
+            });
+            Rc::new(named.collect())
+        });
+        Rc::clone(found)
     }
 
     /// The `let` the chain `names` ends on: the module that holds it, the declaration whose reads compute it (a body `let`'s

@@ -92,7 +92,7 @@ struct IrReader<'a> {
 impl<'a> IrReader<'a> {
     /// The origin of an item the IR records no place for.
     fn unknown_origin() -> IrOrigin {
-        IrOrigin { file: "<ir>".to_string(), line: 0, column: 0 }
+        IrOrigin { file: "<ir>".into(), line: 0, column: 0 }
     }
 
     /// Where expression `id` was written; the unknown origin when `id` is out of range.

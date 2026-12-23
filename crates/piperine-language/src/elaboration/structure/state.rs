@@ -11,7 +11,8 @@ use crate::elaboration::constants::Bindings;
 use super::generation::GeneratedItems;
 use super::hoist::PlacementKey;
 use crate::elaboration::functions::instances::FunctionInstance;
-use super::reach::demands::{NestedDemand, NestedDemands};
+use super::reach::block_dependencies::BlockTables;
+use super::reach::demands::{ItemNames, NestedDemand, NestedDemands};
 use super::structural::{BodyKey, BodyVariants, KeyParams};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -58,6 +59,10 @@ pub(in crate::elaboration) struct StructureTables {
     /// The `where` of each param a hoisted placement defers, by the frame of the placement: a condition that does not fold, checked
     /// when the run starts (`hoist.rs`, `PlacementParams::deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<(usize, super::deferred_where::DeferredCondition)>,
+    /// The def-use table and the slices of each `analog` block a parent reads `let`s of (`reach/block_dependencies.rs`).
+    pub(in crate::elaboration) blocks: BlockTables,
+    /// The items of each module by name, indexed at the first name asked of it (`reach/demands.rs`).
+    pub(super) item_names: ItemNames,
 }
 
 impl StructureTables {
@@ -82,6 +87,8 @@ impl StructureTables {
             structural_choices: BTreeMap::new(),
             unrolled_names: BTreeMap::new(),
             deferred_conditions: Vec::new(),
+            blocks: BlockTables::default(),
+            item_names: ItemNames::default(),
         }
     }
 }
