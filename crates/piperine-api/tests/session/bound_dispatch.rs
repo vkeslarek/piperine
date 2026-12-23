@@ -1165,3 +1165,12 @@ fn a_str_returned_by_a_function_is_read() {
         BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
     }
 }
+
+/// `parse_table` and `parse_hex` take a text of stage `const`, so a call stands wherever an expression does and is the array it
+/// reads (§22.6.4 rule 1): the row `1 2` gives 1 + 10 * 2 = 21 and the words `0a 0b` give 10 + 100 * 11 = 1110, in a param value,
+/// an analog body and a digital body, in both orders of the items.
+#[test]
+fn a_parsed_array_is_read_wherever_its_call_stands() {
+    BoundDispatchDesign::assert_in_every_position("", "{ let t: [(f64, f64); 1] = parse_table(\"1 2\\n\"); t[0].0 + 10.0 * t[0].1 }", 21.0);
+    BoundDispatchDesign::assert_in_every_position("", "{ let h: [u8; 2] = parse_hex(\"0a 0b\"); h[0] as f64 + 100.0 * h[1] as f64 }", 1110.0);
+}

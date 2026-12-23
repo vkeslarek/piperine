@@ -1069,8 +1069,6 @@ pub enum AnalogForm {
     NodeArgumentThatIsNotNode,
     /// a `noise` name that is not a text literal
     NoiseNameThatIsNotTextLiteral,
-    /// `parse_table` or `parse_hex` outside a `const`: a run never reads a file (§20)
-    ParseTableOrParseHexOutsideConst,
     /// a pattern that is not a text known where it is read
     PatternThatIsNotTextKnownWhere,
     /// a probe of more than two nodes
@@ -1135,7 +1133,6 @@ impl AnalogForm {
         AnalogForm::NodeArgumentThatIsNotName,
         AnalogForm::NodeArgumentThatIsNotNode,
         AnalogForm::NoiseNameThatIsNotTextLiteral,
-        AnalogForm::ParseTableOrParseHexOutsideConst,
         AnalogForm::PatternThatIsNotTextKnownWhere,
         AnalogForm::ProbeOfMoreThanTwoNodes,
         AnalogForm::ProbeThroughThisName,
@@ -1192,7 +1189,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NodeArgumentThatIsNotName), text: "a node argument that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NodeArgumentThatIsNotNode), text: "a node argument that is not a node", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NoiseNameThatIsNotTextLiteral), text: "a `noise` name that is not a text literal", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ParseTableOrParseHexOutsideConst), text: "`parse_table` or `parse_hex` outside a `const`: a run never reads a file (§20)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::PatternThatIsNotTextKnownWhere), text: "a pattern that is not a text known where it is read", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeOfMoreThanTwoNodes), text: "a probe of more than two nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeThroughThisName), text: "probe through this name", owner: RefusalOwner::Unswept },
