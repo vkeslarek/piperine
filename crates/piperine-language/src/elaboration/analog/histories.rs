@@ -110,7 +110,8 @@ impl AnalogLowering<'_, '_, '_> {
                 self.nature(nature)?
             }
             (None, Terminal::Node(number)) => self.state.digital.structure.nodes.get(number as usize)?.0.nature,
-            (None, Terminal::Ground) => return None,
+            // an own terminal stands in a child's node slot only, never in a branch
+            (None, Terminal::Ground | Terminal::Own(_)) => return None,
         };
         self.state.builder.potential_tolerance(nature).filter(|tolerance| tolerance.get() > 0.0 && tolerance.get() != Self::SESSION_CHARGE_TOLERANCE)
     }

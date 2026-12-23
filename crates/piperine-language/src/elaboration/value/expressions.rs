@@ -808,7 +808,7 @@ impl ValueLowering<'_, '_, '_> {
                 let (id, ret) = self.functions().request(function)?;
                 Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
             }
-            (_, Some(Callee::Core(item))) if item.is_core_module() => self.analog().lower_core_module(scope, expr, item, args, ty, origin),
+            (_, Some(Callee::Core(item))) if item.is_core_module() => self.analog().lower_core_module(scope, expr, item, args, origin),
             (_, Some(Callee::Core(item))) => self.analog().lower_core_function(scope, expr, item, args, ty, origin),
             // A module with a result is hoisted: its result is read where the placement stands.
             (_, Some(Callee::Module(_)) | None) if self.structure().result_callee(expr).is_some() => self.structure().lower_result(scope, expr),
@@ -1133,7 +1133,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The source of the `let` `binding` lowered where the name is read.
-    fn read_let_source(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
+    pub(super) fn read_let_source(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
         let source = scope.values.let_sources.get(&binding).copied()?;
         crate::stack::Stack::deep(|| self.lower_expression(scope, source))
     }

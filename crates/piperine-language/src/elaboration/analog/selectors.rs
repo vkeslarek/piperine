@@ -20,6 +20,7 @@
 //! condition enclosing a contribution to it, potential or flow, may read a probe (`E0414`).
 
 use super::AnalogLowering;
+use crate::elaboration::value::state::OuterCall;
 use std::collections::HashSet;
 
 use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Terminal};

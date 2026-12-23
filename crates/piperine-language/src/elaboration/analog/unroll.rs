@@ -19,7 +19,7 @@
 use super::AnalogLowering;
 use std::collections::BTreeSet;
 
-use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt};
+use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt};
 
 use crate::elaboration::constants::{Bindings, ConstFault};
 use super::core_sites::CoreSite;
@@ -54,7 +54,7 @@ impl Expansion {
     }
 
     /// Whether this expansion is of `function`: a call of it now is a recursion.
-    pub(super) fn is_of(&self, function: DeclarationId) -> bool {
+    pub(in crate::elaboration) fn is_of(&self, function: DeclarationId) -> bool {
         self.function == function
     }
 

@@ -261,7 +261,6 @@ impl ValueLowering<'_, '_, '_> {
             }
             // a function pointer no path assigned is never called (`E0183`): it holds a function of its type that stops by name
             ValueType::Fn(params, result) => Expression::FunctionRef(self.unassigned_function(params, result, &origin)?),
-            _ => return None,
         };
         Some(self.emit(kind, ty.clone(), origin))
     }
