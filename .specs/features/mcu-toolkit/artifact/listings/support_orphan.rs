@@ -1,14 +1,14 @@
-// embedded-piperine-esp32/src/adc.rs
+// piperine-embedded-esp32/src/adc.rs
 
-// (1) O que NÃO compila: o trait é do embedded-piperine, o tipo é do esp-hal, e este crate não é dono
+// (1) O que NÃO compila: o trait é do piperine-embedded, o tipo é do esp-hal, e este crate não é dono
 //     de nenhum dos dois.
 //
-//     impl embedded_piperine::adc::OneShot for esp_hal::analog::adc::Adc<'_, ADC1<'_>, Blocking> { ... }
+//     impl piperine_embedded::adc::OneShot for esp_hal::analog::adc::Adc<'_, ADC1<'_>, Blocking> { ... }
 //     error[E0117]: only traits defined in the current crate can be implemented for types defined
 //                   outside of the crate
 
 // (2) O que compila: um tipo DESTE crate, que guarda o valor do esp-hal. Trait de fora, tipo local.
-use embedded_piperine::adc::OneShot;
+use piperine_embedded::adc::OneShot;
 use esp_hal::Blocking;
 use esp_hal::analog::adc::{Adc, AdcPin};
 use esp_hal::peripherals::{ADC1, GPIO32, GPIO33, GPIO34, GPIO35};

@@ -91,27 +91,26 @@ footer{color:var(--soft);font-size:14.5px}
 <header class="band">
 <div class="wrap">
 <h1>Piperine MCU Toolkit: embedded-hal de ponta a ponta</h1>
-<p class="lead">Um crate, o <code>embedded-piperine</code>, do qual o firmware depende: a família <code>embedded-hal</code> atual mais uma API de configuração para o que ela não cobre (ADC, DAC, timers, captura, watchdog, PWM de potência). <b>O mesmo crate de firmware, sem mudar uma linha, roda no MCU genérico dentro do circuito simulado e no chip real</b>; suportar um chip é escrever um crate que implementa os traits.</p>
-<div class="box"><p><b>O que mudou nesta versão</b> (seu refinamento de 2026-12-23):</p>
+<p class="lead">Um crate, o <code>piperine-embedded</code>, do qual o firmware depende: a família <code>embedded-hal</code> atual mais uma API de configuração para o que ela não cobre (ADC, DAC, timers, captura, watchdog, PWM de potência). <b>O mesmo crate de firmware, sem mudar uma linha, roda no MCU genérico dentro do circuito simulado e no chip real</b>; suportar um chip é escrever um crate que implementa os traits.</p>
+<div class="box"><p><b>O que mudou nesta versão</b> (depois do seu "aceito todas as recomendações", 2026-12-23):</p>
 <ul>
-<li><b>Novo centro: o crate <code>embedded-piperine</code></b> (seção 3), com a comparação de estilos de HAL e a recomendação de qual seguir.</li>
-<li><b>Duplo alvo com código completo</b> (seção 4): um firmware, o backend simulador, o crate de suporte do ESP32, os <code>Cargo.toml</code>, as linhas de comando, a regra do órfão do Rust tratada às claras, e uma suíte de conformidade.</li>
-<li><b>Pinagem como dados</b> (seção 5) e <b>limites como estimativa</b> (seção 6), do jeito simples que você pediu: tamanho do binário no host vezes um fator, aviso por padrão.</li>
-<li><b>PWM de potência</b> como periférico de primeira linha: par complementar, tempo morto, atualização síncrona, break, disparo do ADC.</li>
-<li><b>Decisões</b>: D1 (API do ADC), D4 (custo de tempo) e D7 (escopo) ficaram resolvidas pelo que você disse. Os traits do <code>embedded-hal</code> 0.2 saem do plano. Restam sete decisões, quatro delas novas (seção 16).</li>
-<li><b>Depois</b> (seção 14): camada Wiring e co-simulação com máquina virtual entram pela mesma costura; o que a documentação dos emuladores diz hoje.</li>
+<li><b>O nome é <code>piperine-embedded</code></b>. Você deixou a escolha aberta; ficou o prefixo do projeto, porque todo crate daqui começa com <code>piperine-</code> e <code>embedded-*</code> parece a família do grupo rust-embedded. Os crates de suporte são <code>piperine-embedded-esp32</code>, <code>-stm32</code>, <code>-rp2040</code>.</li>
+<li><b>Nenhuma decisão aberta.</b> A seção 16 virou o registro do que foi decidido. Primeiro chip: ESP32 clássico, módulo ESP32-WROOM-32E.</li>
+<li><b>Todo MSL desta página passou no compilador.</b> Você achou formas que não existem (<code>pub bundle</code>, <code>Wire</code>); as listagens foram corrigidas e agora saem de um projeto que o <code>piperine check</code> aceita (seção 13 diz o que foi aceito, o que foi recusado e por quê). O pacote de pinos é uma struct de nets, e os nomes são ligados com <code>Short</code>.</li>
+<li><b>O Rust proposto não foi compilado.</b> As assinaturas são o contrato a implementar; as chamadas do <code>esp-hal</code> citadas foram conferidas na fonte da 1.3.0.</li>
+<li><b>A feature foi cortada em partes</b> que podem ser agendadas separadas (seção 15), cada uma com dependências e com o que ela entrega sozinha. Sem <code>tasks.md</code>, como você pediu.</li>
 </ul></div>
 <p class="verdict"><b>A ideia em uma regra.</b> O firmware é genérico num <code>Chip</code>; o simulador é um <code>Chip</code>, o ESP32 é outro. Dentro do simulador, um periférico é uma máquina de estados na linha do tempo do hardware e cada pino é um nó do circuito. Nada disso pede mudança na ABI.</p>
 <div class="key">
 <span><span class="tag ok">roda hoje</span> listagem copiada do repositório (main, 187510356)</span>
-<span><span class="tag prop">proposta</span> sintaxe e API propostas; nada disso existe ainda</span>
+<span><span class="tag prop">proposta</span> ainda não existe; o MSL proposto passou no <code>piperine check</code>, o Rust proposto não foi compilado</span>
 <span><span class="tag chip">chip real</span> código fora do Piperine</span>
 </div>
 <p class="note">Fatos sobre os crates (versões, assinaturas, frases de contrato) foram lidos do crates.io e das fontes publicadas em 2026-12-23, não de memória; a lista está no <a href="#fontes">fim</a>. Prosa em português; código, tipos e nomes em inglês.</p>
 </div>
 </header>
 <nav class="toc" aria-label="Seções">
-<a href="#hoje">1 Hoje</a><a href="#adc">2 Onde mora o ADC</a><a href="#crate">3 embedded-piperine</a><a href="#duplo">4 Duplo alvo</a><a href="#pinagem">5 Pinagem</a><a href="#limites">6 Limites</a><a href="#cem">7 O que é 100 %</a><a href="#como">8 Mais exemplos</a><a href="#arq">9 Por dentro</a><a href="#eletrico">10 Lado elétrico</a><a href="#mostra">11 O que só o simulador mostra</a><a href="#custo">12 Velocidade</a><a href="#abi">13 Linguagem e ABI</a><a href="#depois">14 Depois</a><a href="#fases">15 Fases</a><a href="#decisoes">16 Decisões</a><a href="#fontes">17 Fontes</a>
+<a href="#hoje">1 Hoje</a><a href="#adc">2 Onde mora o ADC</a><a href="#crate">3 piperine-embedded</a><a href="#duplo">4 Duplo alvo</a><a href="#pinagem">5 Pinagem</a><a href="#limites">6 Limites</a><a href="#cem">7 O que é 100 %</a><a href="#como">8 Mais exemplos</a><a href="#arq">9 Por dentro</a><a href="#eletrico">10 Lado elétrico</a><a href="#mostra">11 O que só o simulador mostra</a><a href="#custo">12 Velocidade</a><a href="#abi">13 Linguagem e ABI</a><a href="#depois">14 Depois</a><a href="#fases">15 Partes</a><a href="#decisoes">16 Decisões</a><a href="#fontes">17 Fontes</a>
 </nav>
 <main class="band">
 <div class="wrap">
@@ -258,7 +257,7 @@ impl Firmware for Heartbeat&lt;OutputPin, InputPin, McuDelay&gt; {
 <tr><td><code>embedded-hal-async</code>, <code>-nb</code></td><td><span class="tag no">não</span></td><td>Nunca tiveram. O PR #376 "Remove ADC traits" entrou em 2022-04-12; a issue #377 segue aberta; o PR #743 (2026) foi fechado sem merge.</td></tr>
 <tr><td>O HAL de cada chip</td><td><span class="tag ok">sim, cada um do seu jeito</span></td><td>É aqui que "o HAL tem ADC": <code>esp-hal</code>, <code>embassy-stm32</code>, <code>embassy-rp</code>, <code>rp2040-hal</code>, <code>stm32f4xx-hal</code> têm todos um tipo <code>Adc</code>, com cinco assinaturas diferentes. Só <code>rp2040-hal</code> e os <code>stm32fXxx-hal</code> ainda implementam o trait da 0.2; o <code>esp-hal</code> 1.3.0 não.</td></tr>
 </tbody></table></div>
-<div class="codebox chip"><div class="cap"><span>Não existe hoje uma linha de leitura de ADC portátil entre chips; a última é a do embedded-piperine</span><span class="tag chip">chip real</span><button class="copy" type="button">Copiar</button></div><pre><code>// A mesma leitura, cinco HALs (versões e assinaturas lidas das fontes publicadas em 2026-12-23):
+<div class="codebox chip"><div class="cap"><span>Não existe hoje uma linha de leitura de ADC portátil entre chips; a última é a do piperine-embedded</span><span class="tag chip">chip real</span><button class="copy" type="button">Copiar</button></div><pre><code>// A mesma leitura, cinco HALs (versões e assinaturas lidas das fontes publicadas em 2026-12-23):
 let v = nb::block!(adc.read_oneshot(&amp;mut pin))?;                 // esp-hal 1.3.0 (feature `unstable`)
 let v = adc.blocking_read(&amp;mut channel, SampleTime::CYCLES15);    // embassy-stm32 0.6.0 (o nome do ciclo varia por família)
 let v = adc.read(&amp;mut channel).await?;                           // embassy-rp 0.10.0
@@ -266,26 +265,26 @@ let v: u16 = nb::block!(adc.read(&amp;mut pin)).unwrap();            // rp2040-h
 let v = adc.read_blocking(&amp;pin);                                 // avr-hal (git)
 
 // A linha do seu firmware, em qualquer chip com um crate de suporte e no simulador:
-let v = vout.read()?;                                            // embedded_piperine::adc::OneShot</code></pre></div>
+let v = vout.read()?;                                            // piperine_embedded::adc::OneShot</code></pre></div>
 <p>Por isso o ADC não pode ser "um trait do embedded-hal 1.0", e também não pode ser nota de rodapé. Com o seu refinamento a resposta ficou simples:</p>
 <ul>
-<li><b>O ADC é um conjunto de traits do <code>embedded-piperine</code></b>: leitura única, sequência de canais, conversão disparada por timer ou PWM, e fluxo contínuo num buffer (o que o DMA dá). Bloqueante e async.</li>
+<li><b>O ADC é um conjunto de traits do <code>piperine-embedded</code></b>: leitura única, sequência de canais, conversão disparada por timer ou PWM, e fluxo contínuo num buffer (o que o DMA dá). Bloqueante e async.</li>
 <li><b>Cada chip os implementa no seu crate de suporte</b>, sobre o ADC do HAL dele. A linha do firmware é a mesma em todos.</li>
 <li><b>O lado elétrico</b>: capacitor de amostragem atrás de uma chave, tempo de aquisição, referência, resolução, tempo de conversão (seção 10).</li>
 <li><b>Os traits da 0.2 saem do plano.</b> Com traits próprios para ADC, timers, captura e watchdog, a 0.2 não acrescenta nada. Os drivers que ainda são só 0.2 usam pinos, delay, SPI e I2C, e para esses o <code>embedded-hal-compat</code> faz a ponte a partir das nossas implementações 1.0; um teste roda um deles assim.</li>
 </ul>
 <p class="note">O <code>embedded-hal-compat</code> 0.13.0 faz a ponte 0.2 ↔ 1.0 para pinos, delays, SPI e I2C, mas não para ADC, PWM nem timers.</p>
 
-<h2 id="crate"><span class="n">3</span>O <code>embedded-piperine</code></h2>
+<h2 id="crate"><span class="n">3</span>O <code>piperine-embedded</code></h2>
 <p>É o crate do qual o firmware depende, e o único. <code>no_std</code>, sem nenhuma dependência do simulador. Traz três coisas:</p>
 <ul>
-<li><b>A família <code>embedded-hal</code> atual, reexportada</b> (<code>embedded_piperine::hal</code>, <code>::io</code>, <code>::can</code>). São os mesmos itens, não cópias: um driver do crates.io que pede <code>embedded_hal::i2c::I2c</code> aceita o nosso tipo sem adaptador.</li>
+<li><b>A família <code>embedded-hal</code> atual, reexportada</b> (<code>piperine_embedded::hal</code>, <code>::io</code>, <code>::can</code>). São os mesmos itens, não cópias: um driver do crates.io que pede <code>embedded_hal::i2c::I2c</code> aceita o nosso tipo sem adaptador.</li>
 <li><b>Traits e tipos de configuração próprios</b> para o que o <code>embedded-hal</code> não tem: as formas do ADC, DAC, timers, captura, encoder, watchdog, calendário, aleatório, interrupções e o PWM de potência.</li>
 <li><b>O trait <code>Chip</code></b> e um trait de capacidade por periférico. É a costura: o simulador é um tipo que os implementa, o ESP32 é outro.</li>
 </ul>
 
 <figure class="fig" id="fig-crates">
-<svg viewBox="0 0 1000 330" role="img" aria-label="Três tipos de crate: o firmware depende só do embedded-piperine; o backend simulador piperine-mcu e o crate de suporte embedded-piperine-esp32 implementam os traits dele; o simulador liga a ABI do Piperine, o suporte liga o esp-hal; nenhum dos dois conhece o outro.">
+<svg viewBox="0 0 1000 330" role="img" aria-label="Três tipos de crate: o firmware depende só do piperine-embedded; o backend simulador piperine-mcu e o crate de suporte piperine-embedded-esp32 implementam os traits dele; o simulador liga a ABI do Piperine, o suporte liga o esp-hal; nenhum dos dois conhece o outro.">
 <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
 <g font-family="Source Sans 3, sans-serif" font-size="13" fill="currentColor">
 <g stroke="currentColor" fill="none" stroke-width="1.4">
@@ -305,13 +304,13 @@ let v = vout.read()?;                                            // embedded_pip
 </g>
 <text x="500" y="40" text-anchor="middle" font-weight="700">O seu firmware (no_std)</text>
 <text x="500" y="60" text-anchor="middle">fn run&lt;C: Chip + ProvidesAdc + …&gt;(chip: C) -&gt; !</text>
-<text x="500" y="152" text-anchor="middle" font-weight="700">embedded-piperine (no_std)</text>
+<text x="500" y="152" text-anchor="middle" font-weight="700">piperine-embedded (no_std)</text>
 <text x="500" y="172" text-anchor="middle">embedded-hal reexportado · Chip · capacidades</text>
 <text x="500" y="190" text-anchor="middle">configs · ChipDescription · limites · conformidade</text>
 <text x="145" y="152" text-anchor="middle" font-weight="700">piperine-mcu</text>
 <text x="145" y="172" text-anchor="middle">o backend simulador</text>
 <text x="145" y="190" text-anchor="middle">impl Chip for Simulated</text>
-<text x="855" y="152" text-anchor="middle" font-weight="700">embedded-piperine-esp32</text>
+<text x="855" y="152" text-anchor="middle" font-weight="700">piperine-embedded-esp32</text>
 <text x="855" y="172" text-anchor="middle">descrição (dados) + suporte</text>
 <text x="855" y="190" text-anchor="middle">impl Chip for Esp32</text>
 <text x="145" y="280" text-anchor="middle" font-weight="700">piperine-abi, std::mcu (MSL)</text>
@@ -322,7 +321,7 @@ let v = vout.read()?;                                            // embedded_pip
 <text x="500" y="298" text-anchor="middle">entram aqui, sem mudar nada acima</text>
 </g>
 </svg>
-<figcaption>As setas são dependências. O firmware não conhece nenhum backend; o simulador nunca liga um HAL de chip; o crate de suporte nunca liga o simulador. O <code>piperine-mcu</code> de hoje continua existindo, só que como backend: a metade <code>no_std</code> dele (os traits analógicos) muda para o <code>embedded-piperine</code>.</figcaption>
+<figcaption>As setas são dependências. O firmware não conhece nenhum backend; o simulador nunca liga um HAL de chip; o crate de suporte nunca liga o simulador. O <code>piperine-mcu</code> de hoje continua existindo, só que como backend: a metade <code>no_std</code> dele (os traits analógicos) muda para o <code>piperine-embedded</code>.</figcaption>
 </figure>
 
 <h3>A costura: <code>Chip</code> e uma capacidade por periférico</h3>
@@ -335,7 +334,7 @@ let v = vout.read()?;                                            // embedded_pip
 <tr><td><code>ProvidesUart</code></td><td><code>embedded_io::{Read, Write, ReadReady, WriteReady}</code>, <code>nb::serial</code></td><td>baud, bits, paridade, stop</td></tr>
 <tr><td><code>ProvidesCan</code></td><td><code>embedded_can::{nb, blocking}::Can</code></td><td>taxa, ponto de amostragem</td></tr>
 <tr><td><code>ProvidesPwm</code></td><td><code>pwm::SetDutyCycle</code></td><td>frequência</td></tr>
-<tr class="group"><td colspan="3">O que o embedded-hal não tem: traits do embedded-piperine</td></tr>
+<tr class="group"><td colspan="3">O que o embedded-hal não tem: traits do piperine-embedded</td></tr>
 <tr><td><code>ProvidesPowerPwm</code></td><td><code>PowerPwm</code>: pernas complementares (cada uma um <code>SetDutyCycle</code>), <code>period_counts</code>, habilitar e desabilitar saídas, fonte de disparo</td><td>frequência, alinhamento, tempo morto, ponto de atualização, níveis de repouso</td></tr>
 <tr><td><code>ProvidesBreakInput</code></td><td><code>BreakInput</code>: o pino que derruba as saídas em hardware</td><td>pino, polaridade, filtro</td></tr>
 <tr><td><code>ProvidesAdc</code></td><td><code>adc::OneShot</code>: uma leitura, bloqueante ou async</td><td>resolução, referência, tempo de amostragem</td></tr>
@@ -359,7 +358,7 @@ let v = vout.read()?;                                            // embedded_pip
 <tr><td><code>esp-hal</code> 1.3.0</td><td><code>I2c::new(instance, config)?.with_sda(pin).with_scl(pin)</code>; <code>McPwm::new(…)</code> e <code>operator0.with_linked_pins(a, cfg_a, b, cfg_b, DeadTimeCfg)</code></td><td>structs <code>Config</code> com <code>with_…</code>; construtor devolve <code>Result</code></td><td>ADC, DAC e MCPWM atrás da feature <code>unstable</code>. No MCPWM, falha e captura constam como "Not yet implemented".</td></tr>
 <tr><td><code>stm32f4xx-hal</code> 0.23.0</td><td>traits de extensão sobre os tipos do PAC (<code>dp.RCC.constrain()</code>) e um objeto de clocks passado adiante</td><td>estados em tipos genéricos</td><td>Preso aos tipos do PAC.</td></tr>
 </tbody></table></div>
-<div class="box"><p><b>Recomendo a forma do Embassy com a configuração falível do esp-hal</b> (decisão D9): um construtor por periférico que recebe instância, pinos e uma <code>Config</code>; <code>Config</code> é struct simples, com padrão e <code>with_…</code>, em unidades reais (hertz, nanossegundos), nunca valor de registrador; o construtor devolve <code>Result</code>. É o denominador comum dos três HALs em que chip novo chega primeiro, então dá para implementar por cima de qualquer um. O que não copio deles é um tipo por periférico e por pino gerado por macro: aqui instância e pino são dados (<code>TimerId(0)</code>, <code>PinId(34)</code>), conferidos por <code>const fn</code>.</p></div>
+<div class="box"><p><b>Recomendo a forma do Embassy com a configuração falível do esp-hal</b> (foi o que você aceitou, D9): um construtor por periférico que recebe instância, pinos e uma <code>Config</code>; <code>Config</code> é struct simples, com padrão e <code>with_…</code>, em unidades reais (hertz, nanossegundos), nunca valor de registrador; o construtor devolve <code>Result</code>. É o denominador comum dos três HALs em que chip novo chega primeiro, então dá para implementar por cima de qualquer um. O que não copio deles é um tipo por periférico e por pino gerado por macro: aqui instância e pino são dados (<code>TimerId(0)</code>, <code>PinId(34)</code>), conferidos por <code>const fn</code>.</p></div>
 
 <h3>O PWM de potência</h3>
 <p>É o periférico que o seu buck digital precisa e que o <code>SetDutyCycle</code> do <code>embedded-hal</code> não descreve.</p>
@@ -397,8 +396,8 @@ name = "fonte-firmware"
 edition = "2024"
 
 [dependencies]
-embedded-piperine = "0.1"                                             # os traits, as configs, Chip
-embedded-piperine-esp32 = { version = "0.1", default-features = false } # só a descrição (dados); sem esp-hal
+piperine-embedded = "0.1"                                             # os traits, as configs, Chip
+piperine-embedded-esp32 = { version = "0.1", default-features = false } # só a descrição (dados); sem esp-hal
 sht4x = "0.2"                                                         # driver do crates.io, como está
 
 # sim/Cargo.toml
@@ -412,7 +411,7 @@ piperine-mcu = "0.1"                                                  # o backen
 # esp32/Cargo.toml
 [dependencies]
 fonte-firmware = { path = "../firmware" }
-embedded-piperine-esp32 = { version = "0.1", features = ["chip"] }    # agora com o tipo Esp32 e o esp-hal
+piperine-embedded-esp32 = { version = "0.1", features = ["chip"] }    # agora com o tipo Esp32 e o esp-hal
 esp-hal = { version = "1.3", features = ["esp32", "unstable"] }       # ADC e MCPWM do esp-hal são `unstable`</code></pre></div>
 <h3>O firmware, que não muda</h3>
 <div class="codebox prop"><div class="cap"><span>firmware/src/lib.rs (os métodos do sht4x 0.2.0 são os do crate)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// firmware/src/lib.rs -- o firmware inteiro. Não há `cfg`, feature nem nome de chip aqui.
@@ -421,14 +420,14 @@ esp-hal = { version = "1.3", features = ["esp32", "unstable"] }       # ADC e MC
 pub mod boards;
 pub mod control;
 
-use embedded_piperine::adc::{AdcConfig, Triggered};
-use embedded_piperine::bus::{I2cConfig, UartConfig};
-use embedded_piperine::hal::digital::OutputPin;
-use embedded_piperine::hal::pwm::SetDutyCycle;
-use embedded_piperine::io::Write;
-use embedded_piperine::power_pwm::{Alignment, DeadTime, PowerPwm, PowerPwmConfig, PwmEvent, UpdatePoint};
-use embedded_piperine::{Chip, Hertz, Level};
-use embedded_piperine::{ProvidesGpio, ProvidesI2c, ProvidesPowerPwm, ProvidesTriggeredAdc, ProvidesUart};
+use piperine_embedded::adc::{AdcConfig, Triggered};
+use piperine_embedded::bus::{I2cConfig, UartConfig};
+use piperine_embedded::hal::digital::OutputPin;
+use piperine_embedded::hal::pwm::SetDutyCycle;
+use piperine_embedded::io::Write;
+use piperine_embedded::power_pwm::{Alignment, DeadTime, PowerPwm, PowerPwmConfig, PwmEvent, UpdatePoint};
+use piperine_embedded::{Chip, Hertz, Level};
+use piperine_embedded::{ProvidesGpio, ProvidesI2c, ProvidesPowerPwm, ProvidesTriggeredAdc, ProvidesUart};
 use sht4x::{Precision, Sht4x};
 
 use crate::boards::Wiring;
@@ -519,10 +518,10 @@ impl VoltageLoop {
     }
 }</code></pre></div>
 <div class="codebox prop"><div class="cap"><span>firmware/src/boards.rs</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// firmware/src/boards.rs -- a fiação, como dados. Cada linha é conferida NA COMPILAÇÃO contra a descrição.
-use embedded_piperine::bus::{I2cPins, UartPins};
-use embedded_piperine::power_pwm::LegPins;
-use embedded_piperine::{AdcPin, PinId, TimerId};
-use embedded_piperine_esp32::description::ESP32_WROOM_32E as CHIP;
+use piperine_embedded::bus::{I2cPins, UartPins};
+use piperine_embedded::power_pwm::LegPins;
+use piperine_embedded::{AdcPin, PinId, TimerId};
+use piperine_embedded_esp32::description::ESP32_WROOM_32E as CHIP;
 
 pub struct Wiring {
     pub timer: TimerId,
@@ -553,8 +552,8 @@ impl Wiring {
 <h3>Os dois alvos</h3>
 <div class="two">
 <div class="codebox prop"><div class="cap"><span>sim/src/lib.rs</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// sim/src/lib.rs -- o alvo simulador
-use embedded_piperine::ChipDescription;
-use embedded_piperine_esp32::description::ESP32_WROOM_32E;
+use piperine_embedded::ChipDescription;
+use piperine_embedded_esp32::description::ESP32_WROOM_32E;
 use fonte_firmware::Supply;
 use fonte_firmware::boards::Wiring;
 use piperine_mcu::{Simulated, SimulatedFirmware};
@@ -578,7 +577,7 @@ pub extern "C" fn piperine_abi_1() -&gt; *const piperine_mcu::piperine_abi::raw:
 #![no_std]
 #![no_main]
 
-use embedded_piperine_esp32::Esp32;
+use piperine_embedded_esp32::Esp32;
 use fonte_firmware::Supply;
 use fonte_firmware::boards::Wiring;
 
@@ -603,23 +602,23 @@ $ espflash flash --monitor target/xtensa-esp32-none-elf/release/fonte-esp32
 $ piperine mcu size esp32/target/xtensa-esp32-none-elf/release/fonte-esp32 --chip esp32-wroom-32e</code></pre></div>
 
 <h3>O crate de suporte: o "impl X for Y" e a regra do órfão</h3>
-<p>"Só implementar o suporte ao ESP32" funciona, com uma ressalva do Rust que vale dizer com todas as letras. Um crate só pode escrever <code>impl Trait for Tipo</code> se for dono do trait ou do tipo. O crate de suporte não é dono dos traits (são do <code>embedded-piperine</code>) nem dos tipos do <code>esp-hal</code>. A saída é a de sempre: <b>tipos locais</b>.</p>
+<p>"Só implementar o suporte ao ESP32" funciona, com uma ressalva do Rust que vale dizer com todas as letras. Um crate só pode escrever <code>impl Trait for Tipo</code> se for dono do trait ou do tipo. O crate de suporte não é dono dos traits (são do <code>piperine-embedded</code>) nem dos tipos do <code>esp-hal</code>. A saída é a de sempre: <b>tipos locais</b>.</p>
 <ul>
 <li>O chip (<code>Esp32</code>) é um tipo do crate de suporte, então recebe <code>Chip</code> e as capacidades.</li>
 <li>Onde o <code>esp-hal</code> já implementa o trait do <code>embedded-hal</code> (I2C, SPI, UART, pinos, delay), a capacidade só <b>nomeia o tipo do esp-hal</b>. Não há impl a escrever.</li>
 <li>Onde o trait é nosso (ADC, PWM de potência), o crate de suporte tem um struct pequeno que guarda o valor do <code>esp-hal</code> e implementa o trait.</li>
 </ul>
-<div class="codebox chip"><div class="cap"><span>O que o compilador recusa e o que ele aceita</span><span class="tag chip">chip real</span><button class="copy" type="button">Copiar</button></div><pre><code>// embedded-piperine-esp32/src/adc.rs
+<div class="codebox chip"><div class="cap"><span>O que o compilador recusa e o que ele aceita</span><span class="tag chip">chip real</span><button class="copy" type="button">Copiar</button></div><pre><code>// piperine-embedded-esp32/src/adc.rs
 
-// (1) O que NÃO compila: o trait é do embedded-piperine, o tipo é do esp-hal, e este crate não é dono
+// (1) O que NÃO compila: o trait é do piperine-embedded, o tipo é do esp-hal, e este crate não é dono
 //     de nenhum dos dois.
 //
-//     impl embedded_piperine::adc::OneShot for esp_hal::analog::adc::Adc&lt;'_, ADC1&lt;'_&gt;, Blocking&gt; { ... }
+//     impl piperine_embedded::adc::OneShot for esp_hal::analog::adc::Adc&lt;'_, ADC1&lt;'_&gt;, Blocking&gt; { ... }
 //     error[E0117]: only traits defined in the current crate can be implemented for types defined
 //                   outside of the crate
 
 // (2) O que compila: um tipo DESTE crate, que guarda o valor do esp-hal. Trait de fora, tipo local.
-use embedded_piperine::adc::OneShot;
+use piperine_embedded::adc::OneShot;
 use esp_hal::Blocking;
 use esp_hal::analog::adc::{Adc, AdcPin};
 use esp_hal::peripherals::{ADC1, GPIO32, GPIO33, GPIO34, GPIO35};
@@ -656,7 +655,7 @@ impl OneShot for Esp32Adc&lt;'_&gt; {
         4095
     }
 }</code></pre></div>
-<div class="codebox chip"><div class="cap"><span>O crate de suporte (esboço não compilado; nomes do esp-hal conferidos na fonte)</span><span class="tag chip">chip real</span><button class="copy" type="button">Copiar</button></div><pre><code>// embedded-piperine-esp32/src/lib.rs -- o "impl X for Y" do chip real
+<div class="codebox chip"><div class="cap"><span>O crate de suporte (esboço não compilado; nomes do esp-hal conferidos na fonte)</span><span class="tag chip">chip real</span><button class="copy" type="button">Copiar</button></div><pre><code>// piperine-embedded-esp32/src/lib.rs -- o "impl X for Y" do chip real
 #![no_std]
 
 pub mod description;                 // dados puros: compila em qualquer host, o simulador também lê
@@ -666,7 +665,7 @@ mod adc;
 #[cfg(feature = "chip")]
 mod power_pwm;
 
-/// O ESP32 como um `Chip`. Tipo local: por isso pode receber os traits do embedded-piperine.
+/// O ESP32 como um `Chip`. Tipo local: por isso pode receber os traits do piperine-embedded.
 #[cfg(feature = "chip")]
 pub struct Esp32 {
     peripherals: esp_hal::peripherals::Peripherals,
@@ -674,11 +673,11 @@ pub struct Esp32 {
 }
 
 #[cfg(feature = "chip")]
-impl embedded_piperine::Chip for Esp32 {
+impl piperine_embedded::Chip for Esp32 {
     type Native = esp_hal::peripherals::Peripherals;
     type Delay = esp_hal::delay::Delay;                 // já implementa DelayNs: nenhum impl a escrever
 
-    fn description(&amp;self) -&gt; &amp;'static embedded_piperine::ChipDescription {
+    fn description(&amp;self) -&gt; &amp;'static piperine_embedded::ChipDescription {
         &amp;description::ESP32_WROOM_32E
     }
 
@@ -696,7 +695,7 @@ impl embedded_piperine::Chip for Esp32 {
 }
 
 #[cfg(feature = "chip")]
-impl embedded_piperine::ProvidesI2c for Esp32 {
+impl piperine_embedded::ProvidesI2c for Esp32 {
     type I2c = esp_hal::i2c::master::I2c&lt;'static, esp_hal::Blocking&gt;;   // o tipo do esp-hal, direto
 
     fn i2c(&amp;mut self, pins: I2cPins, config: &amp;I2cConfig) -&gt; Result&lt;Self::I2c, ConfigError&gt; {
@@ -710,7 +709,7 @@ impl embedded_piperine::ProvidesI2c for Esp32 {
 }
 
 #[cfg(feature = "chip")]
-impl embedded_piperine::ProvidesPowerPwm for Esp32 {
+impl piperine_embedded::ProvidesPowerPwm for Esp32 {
     type PowerPwm = power_pwm::Esp32PowerPwm&lt;'static&gt;;   // tipo local sobre McPwm + LinkedPins + DeadTimeCfg
 
     fn power_pwm(&amp;mut self, timer: TimerId, pins: LegPins, config: &amp;PowerPwmConfig)
@@ -722,7 +721,7 @@ impl embedded_piperine::ProvidesPowerPwm for Esp32 {
 
 // O ESP32 clássico não ganha `impl ProvidesBreakInput`: o MCPWM do esp-hal 1.3.0 documenta a detecção
 // de falha como "Not yet implemented". Um firmware que peça essa capacidade não compila para Esp32.</code></pre></div>
-<p>A outra saída legal seria o próprio <code>embedded-piperine</code> implementar os traits para os tipos de cada HAL, atrás de uma feature. Recusei: o crate base passaria a depender de todo HAL.</p>
+<p>A outra saída legal seria o próprio <code>piperine-embedded</code> implementar os traits para os tipos de cada HAL, atrás de uma feature. Recusei: o crate base passaria a depender de todo HAL.</p>
 
 <h3>Quando o chip não tem o periférico</h3>
 <p>O firmware declara as capacidades que usa. Um chip que não tem uma delas não implementa o trait, e o erro é do compilador, na hora, com o nome do que falta:</p>
@@ -739,10 +738,10 @@ note: required by a bound in `Supply::run`
 27 |         C: Chip + ProvidesGpio + ProvidesPowerPwm + ProvidesDac + ...
    |                                                     ^^^^^^^^^^^ required by this bound</code></pre></div>
 <p>Exemplo real desde já: o MCPWM do <code>esp-hal</code> 1.3.0 não tem a entrada de falha, então <code>Esp32</code> não implementa <code>ProvidesBreakInput</code> até o crate de suporte escrever isso sobre os registradores. No simulador a proteção por break funciona; no ESP32 o build avisa que ainda não.</p>
-<div class="codebox prop"><div class="cap"><span>A saída de emergência para o HAL do chip</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// A saída de emergência: o periférico que o embedded-piperine não cobre, pelo HAL do próprio chip.
+<div class="codebox prop"><div class="cap"><span>A saída de emergência para o HAL do chip</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// A saída de emergência: o periférico que o piperine-embedded não cobre, pelo HAL do próprio chip.
 // Este trecho nomeia o chip, então deixa de ser portátil, e o tipo diz isso.
 impl Supply {
-    pub fn touch_wakeup(chip: &amp;mut embedded_piperine_esp32::Esp32) {
+    pub fn touch_wakeup(chip: &amp;mut piperine_embedded_esp32::Esp32) {
         let native = chip.native();                    // &amp;mut esp_hal::peripherals::Peripherals
         // ... o que o esp-hal oferecer para o periférico de toque, direto ...
     }
@@ -754,7 +753,7 @@ impl Supply {
 <h3>Provar o suporte: a suíte de conformidade</h3>
 <p>"Implementar e testar" precisa de um teste definido. A suíte é um firmware genérico com uma checagem por comportamento. Roda no chip simulado dentro do <code>cargo test</code> e, com os mesmos jumpers em fios, na placa.</p>
 <div class="codebox prop"><div class="cap"><span>A mesma suíte nos dois alvos, e o que ela imprime (saída ilustrativa)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// A suíte de conformidade é um firmware genérico: roda no simulador e na placa.
-use embedded_piperine::conformance::{Jig, Suite};
+use piperine_embedded::conformance::{Jig, Suite};
 
 // No simulador (cargo test): o jig é uma placa MSL com os jumpers da suíte.
 impl SimulatedFirmware for Conformance {
@@ -779,8 +778,8 @@ fn main() -&gt; ! {
 
 <h2 id="pinagem"><span class="n">5</span>Pinagem de qualquer formato</h2>
 <p>O chip e o encapsulamento são <b>dados</b>: uma constante com os pinos, as funções que cada um pode carregar, as contagens de periféricos, os clocks e os limites. O MCU genérico toma a forma que a descrição der.</p>
-<div class="codebox prop"><div class="cap"><span>A descrição de um módulo real (formato; os números ainda não foram transcritos da folha de dados)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// embedded-piperine-esp32/src/description.rs -- dados. Nenhuma dependência além do embedded-piperine.
-use embedded_piperine::description::*;
+<div class="codebox prop"><div class="cap"><span>A descrição de um módulo real (formato; os números ainda não foram transcritos da folha de dados)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// piperine-embedded-esp32/src/description.rs -- dados. Nenhuma dependência além do piperine-embedded.
+use piperine_embedded::description::*;
 
 /// ESP32-WROOM-32E. Números da folha de dados do módulo e do chip (versões citadas na documentação
 /// do crate quando ele for escrito; os valores abaixo são o formato, não a transcrição conferida).
@@ -802,45 +801,63 @@ pub const ESP32_WROOM_32E: ChipDescription = ChipDescription {
     costs: CostTable::UNCALIBRATED,
 };
 
-// embedded-piperine traz o padrão: 64 pinos, toda função em todo pino, sem limite.
+// piperine-embedded traz o padrão: 64 pinos, toda função em todo pino, sem limite.
 // pub const GENERIC: ChipDescription = ...;</code></pre></div>
 <ul>
 <li><b>Conferência em tempo de compilação</b>: a fiação do firmware é escrita com <code>const fn</code> da descrição (<code>CHIP.adc_pin(34)</code>). Pino sem a função para o build na linha errada (veja <code>boards.rs</code> acima).</li>
 <li><b>Conferência em execução</b>: pino, instância ou taxa fora da descrição devolvem <code>ConfigError</code> com o nome, no simulador e no chip.</li>
 <li><b>O simulador lê a mesma descrição</b>: pedir o timer 7 de um chip com 6 falha no simulador como falharia no silício.</li>
 </ul>
-<p>No MSL, as conexões são posicionais, então os nomes dos pinos moram numa <code>struct</code> de nets (o que a spec chama de <em>bundle</em>). A placa escreve <code>chip.gpio34</code>. Na carga, o core compara o que o MSL declarou (quantos pads, quais são do ADC, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
-<div class="two">
-<div class="codebox prop"><div class="cap"><span>O pacote em MSL</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// std::mcu::esp32 -- o pacote visto pelo MSL: uma struct de nets (um bundle) cujos campos são os nomes dos pinos
+<p>No MSL as conexões são posicionais, então os nomes dos pinos são os campos de uma <b>struct de nets</b>, e o módulo do pacote liga cada nome ao seu pad com <code>Short</code>. A placa escreve <code>chip.gpio34</code>. Os nós em que os canais do ADC e do DAC ficam entram como portas do <code>Mcu</code>: o compilador exige que o índice de um array de nós seja conhecido na elaboração (<code>E0188</code>), então o mapa canal-pad não pode ser um parâmetro. Na carga, o core compara o que o MSL declarou (quantos pads, quantos canais, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
+<div class="codebox prop"><div class="cap"><span>O pacote em MSL (passou no piperine check; aqui com os pinos que o exemplo usa)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// std::mcu::esp32 -- o pacote visto pelo MSL
+use std::mcu::{Mcu, McuIo};
+
+/// The pins of the module by name: connections are positional, so the names are the fields of a struct of nets.
 pub struct Esp32Wroom32EPins {
     pub en: Electrical,
-    pub gpio0: Electrical,  pub gpio2: Electrical,  pub gpio4: Electrical,  pub gpio5: Electrical,
-    pub gpio16: Electrical, pub gpio17: Electrical, pub gpio18: Electrical, pub gpio19: Electrical,
-    pub gpio21: Electrical, pub gpio22: Electrical, pub gpio23: Electrical, pub gpio25: Electrical,
-    pub gpio26: Electrical, pub gpio27: Electrical, pub gpio32: Electrical, pub gpio33: Electrical,
-    pub gpio34: Electrical, pub gpio35: Electrical, pub gpio36: Electrical, pub gpio39: Electrical,
-    // ... os demais pinos do módulo
+    pub gpio16: Electrical,
+    pub gpio17: Electrical,
+    pub gpio18: Electrical,
+    pub gpio19: Electrical,
+    pub gpio21: Electrical,
+    pub gpio22: Electrical,
+    pub gpio23: Electrical,
+    pub gpio25: Electrical,
+    pub gpio26: Electrical,
+    pub gpio34: Electrical,
+    pub gpio35: Electrical,
 }
 
-/// O módulo: o `Mcu` genérico com os números elétricos do ESP32 e os nomes ligados aos índices.
+/// The module: the generic chip with the ESP32's numbers, and each name tied to its pad.
 pub module Esp32Wroom32E&lt;F: Fn(McuIo)&gt;(pins: Esp32Wroom32EPins, vdd: Electrical, vss: Electrical) {
     firmware: F;
     signal pad: [Electrical; 40];
-    let chip = Mcu(pad, vdd, vss) {
-        firmware: firmware, pads: 40,
-        adc_bits: 12, adc_pads: [36, 37, 38, 39, 32, 33, 34, 35],      // ADC1, canais 0 a 7
-        dac_pads: [25, 26],
-        ron: 30.0, rpull: 45k, tr: 5n, imax: 20m,                      // formato; valores da folha de dados
+    pub let chip = Mcu(pad, [pad[36], pad[37], pad[38], pad[39], pad[32], pad[33], pad[34], pad[35]], [pad[25], pad[26]], vdd, vss) {
+        firmware: firmware,
+        adc_bits: 12,
+        ron: 30.0,
+        rpull: 45k,
+        tr: 5n,
+        imax: 20m,
     };
+    let gpio16 = Short(pins.gpio16, pad[16]);
+    let gpio17 = Short(pins.gpio17, pad[17]);
     let gpio18 = Short(pins.gpio18, pad[18]);
+    let gpio19 = Short(pins.gpio19, pad[19]);
+    let gpio21 = Short(pins.gpio21, pad[21]);
+    let gpio22 = Short(pins.gpio22, pad[22]);
+    let gpio23 = Short(pins.gpio23, pad[23]);
+    let gpio25 = Short(pins.gpio25, pad[25]);
+    let gpio26 = Short(pins.gpio26, pad[26]);
     let gpio34 = Short(pins.gpio34, pad[34]);
-    // ... um por pino
+    let gpio35 = Short(pins.gpio35, pad[35]);
+    // ... um campo e um `Short` por pino do módulo
 }</code></pre></div>
-<div class="codebox prop"><div class="cap"><span>A placa da fonte</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// board/src/board.msl
+<div class="codebox prop"><div class="cap"><span>A placa da fonte (passou no piperine check, com o std proposto como pacote local e um módulo comum no lugar do extern)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// board/src/board.msl
 use std::mcu::McuIo;
 use std::mcu::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
 use std::bus::{I2cMonitor, UartEnd};
-mod power;        // Supply, Buck, Load, Resistor, Capacitor: o estágio de potência do projeto
+mod power;        // Supply, SynchronousBuck, Load, Resistor, Capacitor: o estágio de potência do projeto
 mod sensors;      // Sht4xModel
 
 #[link("../../target/release/libfonte_sim.so")]
@@ -857,7 +874,7 @@ module Board(in host_tx: Bit&lt;u8&gt;) {
     let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: Fonte };
 
     // O buck síncrono: GPIO18 comanda o MOSFET de cima, GPIO19 o de baixo, GPIO23 habilita o driver.
-    let stage = power::SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23) { l: 22u, c: 47u };
+    let stage = power::SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23, gnd) { l: 22u, c: 47u };
     let load = power::Load(vout, gnd) { r: 5.0 };
 
     // GPIO34 lê vout por um divisor de 22k / 10k com 1 nF no pino.
@@ -873,10 +890,9 @@ module Board(in host_tx: Bit&lt;u8&gt;) {
     let heatsink = sensors::Sht4xModel(chip.gpio21, chip.gpio22, v3, gnd) { celsius: 41.5, humidity: 38.0 };
     let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);
 
-    // A serial: o host lê as linhas como records e manda bytes pelo `host_tx`.
-    let terminal = UartEnd(chip.gpio16, chip.gpio17, v3, gnd, host_tx) { baud: 115200 };
+    // A serial: o host lê os bytes como records e manda bytes pelo `host_tx`.
+    let terminal = UartEnd(chip.gpio17, chip.gpio16, v3, gnd, host_tx) { baud: 115200.0 };
 }</code></pre></div>
-</div>
 
 <h2 id="limites"><span class="n">6</span>Limites: uma estimativa, dita como estimativa</h2>
 <p>Como você pediu: algo simples, para dar uma ideia antes do teste no chip. Sem toolchain do chip.</p>
@@ -903,7 +919,7 @@ Limites do chip ESP32-WROOM-32E (estimativa, não medida no alvo)
 <p>Passar do limite é <b>aviso</b> por padrão e erro só se o projeto pedir. Os fatores são calibrados uma vez por arquitetura: um pequeno conjunto de firmwares (os de teste e o exemplo) compilado para os dois alvos, ajuste do tamanho no host contra o tamanho no chip, e o fator fica registrado junto com a dispersão observada, que vira a margem impressa. Enquanto não houver fator, a tabela diz "fator não calibrado" e mostra os números crus do host. O caminho exato é opcional e é uma linha: ler o ELF do build real (<code>piperine mcu size</code>).</p>
 
 <h2 id="cem"><span class="n">7</span>O que "100 %" significa</h2>
-<p>Seis crates definem a superfície: <code>embedded-hal</code> 1.0.0, <code>embedded-hal-async</code> 1.0.0, <code>embedded-hal-nb</code> 1.0.0, <code>embedded-io</code> (0.6 e 0.7, que são incompatíveis entre si e dividem os drivers atuais), <code>embedded-io-async</code> e <code>embedded-can</code> 0.4.1. O <code>embedded-hal-bus</code> 0.3.0 entra como consumidor: tem de rodar sobre os nossos barramentos sem adaptação. A coluna "hoje" é o <code>piperine-mcu</code> da main; o alvo é o chip simulado visto pelos traits do <code>embedded-piperine</code>. Um teste-guarda segura a tabela contra o <code>Cargo.lock</code>: se uma versão anda ou um trait fica sem implementação e sem teste de contrato, o teste falha.</p>
+<p>Seis crates definem a superfície: <code>embedded-hal</code> 1.0.0, <code>embedded-hal-async</code> 1.0.0, <code>embedded-hal-nb</code> 1.0.0, <code>embedded-io</code> (0.6 e 0.7, que são incompatíveis entre si e dividem os drivers atuais), <code>embedded-io-async</code> e <code>embedded-can</code> 0.4.1. O <code>embedded-hal-bus</code> 0.3.0 entra como consumidor: tem de rodar sobre os nossos barramentos sem adaptação. A coluna "hoje" é o <code>piperine-mcu</code> da main; o alvo é o chip simulado visto pelos traits do <code>piperine-embedded</code>. Um teste-guarda segura a tabela contra o <code>Cargo.lock</code>: se uma versão anda ou um trait fica sem implementação e sem teste de contrato, o teste falha.</p>
 <div class="scroll"><table>
 <thead><tr><th>Trait</th><th>Hoje</th><th>Alvo</th><th>Como o periférico simulado se comporta</th></tr></thead>
 <tbody>
@@ -928,7 +944,7 @@ Limites do chip ESP32-WROOM-32E (estimativa, não medida no alvo)
 <tr><td><code>Seek</code></td><td><span class="tag no">não</span></td><td><span class="tag no">não se aplica</span></td><td>É de armazenamento com posição; linha serial não tem. É o único trait dos seis crates que fica de fora, e a guarda registra o motivo.</td></tr>
 <tr class="group"><td colspan="4">embedded-can 0.4.1</td></tr>
 <tr><td><code>Frame</code>, <code>nb::Can</code>, <code>blocking::Can</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 6</span></td><td>Controlador nos pads TXD e RXD, transceiver em MSL. Arbitragem bit a bit no barramento, ACK, erros <code>Acknowledge</code>, <code>Bit</code>, <code>Stuff</code>.</td></tr>
-<tr class="group"><td colspan="4">Fora do embedded-hal: traits do embedded-piperine</td></tr>
+<tr class="group"><td colspan="4">Fora do embedded-hal: traits do piperine-embedded</td></tr>
 <tr><td>ADC: <code>adc::{OneShot, Sequence, Triggered, Stream}</code></td><td><span class="tag warn">ideal</span></td><td><span class="tag prop">fase 2</span></td><td>Amostra e retém, referência, resolução, tempo de conversão, fila por conversor, disparo pelo timer.</td></tr>
 <tr><td><code>PowerPwm</code>, <code>BreakInput</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 2</span></td><td>Par complementar com tempo morto, alinhamento, atualização síncrona, break em hardware.</td></tr>
 <tr><td><code>dac::Output</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 2</span></td><td>Como hoje: fonte atrás de <code>rdac</code>.</td></tr>
@@ -953,7 +969,7 @@ Limites do chip ESP32-WROOM-32E (estimativa, não medida no alvo)
 <p>O firmware da seção 4 lê um sensor por I2C. Aqui estão o sensor do outro lado do fio, a execução pelo host e os outros barramentos. Tudo proposta.</p>
 <h3>O sensor do outro lado do fio, em MSL</h3>
 <p><code>I2cTarget</code> cuida do protocolo no fio (start, endereço, ACK puxando o SDA por <code>ron</code>, stretching). O módulo do sensor só escreve o mapa de registradores. Uma peça complexa (display, flash) é mais fácil em Rust: nesse caso ela é um firmware num chip simulado pequeno, com periféricos em modo alvo, ligada aos mesmos nós.</p>
-<div class="codebox prop"><div class="cap"><span>board/src/sensors.msl</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// board/src/sensors.msl: um SHT4x do ponto de vista do barramento
+<div class="codebox prop"><div class="cap"><span>board/src/sensors.msl (passou no piperine check)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// board/src/sensors.msl: um SHT4x do ponto de vista do barramento
 use std::bus::I2cTarget;
 
 /// Responde no endereço 0x44. O comando 0xFD pede uma medida de alta precisão, pronta 8,3 ms depois;
@@ -1035,8 +1051,8 @@ with Session("board", analysis="transient", stop=50e-3,
 <p>O HAL entrega só o <code>SpiBus</code>; quem divide o barramento é o <code>embedded-hal-bus</code>, como o próprio <code>embedded-hal</code> determina ("HALs must not add infrastructure for sharing at the SpiBus level").</p>
 <div class="codebox prop"><div class="cap"><span>Trecho de bring-up</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// Uma flash SPI com o driver w25q32jv 0.5.1 (SpiDevice + dois OutputPin) e o CS pelo embedded-hal-bus.
 use embedded_hal_bus::spi::ExclusiveDevice;
-use embedded_piperine::bus::{SpiConfig, SpiPins};
-use embedded_piperine::hal::spi::MODE_0;
+use piperine_embedded::bus::{SpiConfig, SpiPins};
+use piperine_embedded::hal::spi::MODE_0;
 use w25q32jv::W25q32jv;
 
 let bus = chip.spi(wiring.flash, &amp;SpiConfig::default().with_mode(MODE_0).with_frequency(Hertz::mega(8)))?;
@@ -1253,6 +1269,75 @@ impl Peripheral for PulseCounter {
 <tr><td>Analógico</td><td>Entrada digital desligada (ripple em torno do limiar não gera evento). O ADC fecha a chave de amostragem sobre este nó.</td><td><code>csample</code>, <code>rsample</code></td></tr>
 <tr><td>Qualquer um</td><td>Um <code>require</code> acusa o pad cuja corrente passa de <code>imax</code>.</td><td><code>imax</code></td></tr>
 </tbody></table></div>
+<div class="codebox prop"><div class="cap"><span>A célula de um pad em MSL (passou no piperine check)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// std::mcu -- a célula de um pad
+/// One pad: driver, pulls, leak, thresholds from the supply, a watched edge count, a current limit check.
+pub module McuPadCell(
+    in drive: Bit&lt;u8&gt;,
+    in pull: Bit&lt;u8&gt;,
+    in sense: Bit&lt;u8&gt;,
+    in watch: Bit&lt;u8&gt;,
+    out level: Bit&lt;u8&gt; = 2,
+    out edge: Bit&lt;u32&gt; = 0,
+    pad: Electrical,
+    vdd: Electrical,
+    vss: Electrical,
+) {
+    ron: f64 = 25.0 where ron &gt; 0.0;
+    rpull: f64 = 45k where rpull &gt; 0.0;
+    rleak: f64 = 1e12 where rleak &gt; 0.0;
+    vil: f64 = 0.3 where vil &gt; 0.0 &amp;&amp; vil &lt; 1.0;
+    vih: f64 = 0.7 where vih &gt; vil &amp;&amp; vih &lt; 1.0;
+    tr: f64 = 10n where tr &gt; 0.0;
+    imax: f64 = 20m where imax &gt; 0.0;
+    /// The driver's target as a fraction of the supply, with its slew.
+    let ramp = transition(
+        if drive == 1 {
+            1.0
+        } else {
+            0.0
+        },
+        0.0,
+        tr,
+        tr,
+    );
+    let supply = v(vdd, vss);
+    let driven = (v(pad, vss) - ramp * supply) / ron;
+}
+
+analog for McuPadCell {
+    i(pad, vss) +&gt; v(pad, vss) / rleak;
+    if drive != 2 {
+        i(pad, vss) +&gt; driven;
+    }
+    if pull == 1 {
+        i(pad, vdd) +&gt; v(pad, vdd) / rpull;
+    }
+    if pull == 2 {
+        i(pad, vss) +&gt; v(pad, vss) / rpull;
+    }
+}
+
+digital for McuPadCell {
+    on above(v(pad, vss) - vih * supply) {
+        if sense == 1 {
+            level &lt;- 1;
+            if watch == 1 {
+                edge &lt;- edge + 1;
+            }
+        }
+    }
+    on above(vil * supply - v(pad, vss)) {
+        if sense == 1 {
+            level &lt;- 0;
+            if watch == 1 {
+                edge &lt;- edge + 1;
+            }
+        }
+    }
+    on above(driven.abs() - imax) {
+        emit("overcurrent", amperes: driven, limit: imax);
+    }
+}</code></pre></div>
 <p>Tudo é escrito entre os terminais <code>vdd</code> e <code>vss</code> do chip. Hoje o <code>Bidir</code> usa o terra global, o que dá nível errado se <code>vss</code> não estiver no terra.</p>
 
 <h3>I2C com pull-up grande demais falha como na bancada</h3>
@@ -1293,6 +1378,48 @@ impl Peripheral for PulseCounter {
 <tr><td>Conversão</td><td>O código sai um tempo de conversão depois do fim da aquisição.</td><td>O atraso de fase que a malha realmente tem.</td></tr>
 <tr><td>Disparo</td><td>Software, evento do timer do PWM (início, centro, comparação) ou borda de pad.</td><td>Amostra no centro do t_on, longe das bordas de chaveamento, sem jitter de firmware.</td></tr>
 </tbody></table></div>
+<div class="codebox prop"><div class="cap"><span>A entrada do ADC em MSL: chave, capacitor, quantização, ruído com semente (passou no piperine check)</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// std::mcu -- a entrada de um canal do ADC
+/// One ADC channel: a sampling capacitor behind a switch on the pad's node, then a quantiser.
+pub module McuAdcInput(
+    in sample: Bit&lt;u8&gt;,
+    in convert: Bit&lt;u32&gt;,
+    out done: Bit&lt;u32&gt; = 0,
+    out code: Bit&lt;u32&gt; = 0,
+    pad: Electrical,
+    reference: Electrical,
+    vss: Electrical,
+) {
+    bits: u8 = 12 where bits &gt;= 1 &amp;&amp; bits &lt;= 16;
+    csample: f64 = 10p where csample &gt; 0.0;
+    rsample: f64 = 500.0 where rsample &gt; 0.0;
+    roff: f64 = 1e12 where roff &gt; 0.0;
+    offset: f64 = 0.0;
+    gain: f64 = 1.0 where gain &gt; 0.0;
+    noise: f64 = 0.0 where noise &gt;= 0.0;
+    seed: u64 = 1;
+    signal held: Electrical;
+    signal generator: Bit&lt;u64&gt; = seed;
+}
+
+analog for McuAdcInput {
+    i(held, vss) +&gt; ddt(csample * v(held, vss));
+    if sample == 1 {
+        i(pad, held) +&gt; v(pad, held) / rsample;
+    } else {
+        i(pad, held) +&gt; v(pad, held) / roff;
+    }
+}
+
+digital for McuAdcInput {
+    on convert.changed() {
+        if convert != 0 {
+            let (error, next) = normal(generator, offset, noise);
+            generator &lt;- next;
+            code &lt;- McuCode::quantize(gain * v(held, vss) + error, v(reference, vss), bits);
+            done &lt;- convert;
+        }
+    }
+}</code></pre></div>
 <p class="note">Conta do exemplo: e<sup>−1 µs / 0,5 µs</sup> = e<sup>−2</sup> = 13,5 %; ln(2<sup>13</sup>) = 9,01. São fórmulas, não saída do simulador.</p>
 
 <h2 id="mostra"><span class="n">11</span>O que o simulador mostra que bancada e mock não mostram</h2>
@@ -1330,25 +1457,29 @@ impl Peripheral for PulseCounter {
 <p>Um barramento ocioso é barato porque nenhum periférico faz polling: toda espera é um horário conhecido ou uma borda armada. A UART em repouso espera uma borda do RX; o I2C parado não tem horário nenhum; o pull-up em DC não gera passo. Para um SPI rápido contra um modelo que já é digital, a decisão D2 deixa o pino ser uma rede digital, sem transitório analógico por bit.</p>
 <p class="note">Ainda não há números medidos. A primeira tarefa da feature mede o custo de um ponto de encontro e de uma borda no bench que já existe e registra; o critério de sucesso do barramento ocioso é contagem de passos aceitos, não tempo de relógio.</p>
 
-<h2 id="abi"><span class="n">13</span>O que a linguagem e a ABI precisam ganhar</h2>
-<p><b>Nada que bloqueie.</b> O desenho foi feito para caber na ABI como ela é: o core continua sendo uma reação <code>IRREVERSIBLE</code> sobre portas discretas de um driver só, as bordas chegam por uma função digital sobre a porta <code>edge</code> (como o <code>adc_reply_changed</code> de hoje), e ninguém pede rollback.</p>
+<h2 id="abi"><span class="n">13</span>Linguagem e ABI: o que o compilador aceitou</h2>
+<p>Todo MSL desta página e do design sai de um projeto guardado na branch (<code>.specs/features/mcu-toolkit/msl-check/</code>) que o <code>piperine check</code> aceita: analisa, resolve nomes, confere tipos e elabora. Ele não executa nada, então prova a forma, não o comportamento.</p>
 <div class="scroll"><table>
-<thead><tr><th>Item</th><th>De quem</th><th>Situação</th></tr></thead>
+<thead><tr><th>Forma</th><th>Resultado</th><th>O que fiz</th></tr></thead>
 <tbody>
-<tr><td>Array de carriers resolvidos (GAPS L110)</td><td>Linguagem</td><td>Necessário para os pinos da forma digital (D2). Dono: <code>spec-closure</code> fase 8, que supomos entregue.</td></tr>
-<tr><td>Texto da spec: Parte III §8.5.11, Parte VII §22.14; marcas PARA REVISÃO do <code>mcu-cosim</code></td><td>Spec</td><td>Desta feature: <code>std::mcu</code> reescrito, <code>std::bus</code> novo, as marcas revisadas por você.</td></tr>
-<tr><td>Formas de MSL que o <code>std::mcu</code> novo usa (bundle com arrays de 64, eventos condicionados a <code>watch</code>, chave de amostragem)</td><td>Linguagem</td><td>Devem ser legais; a primeira tarefa sonda cada uma. Uma recusa encontrada é corrigida nesta feature.</td></tr>
-<tr><td>Wake barato (um wake de reação <code>IRREVERSIBLE</code> que não pouse o analógico)</td><td>ABI, desempenho</td><td>Tornaria um barramento só digital gratuito para o analógico. Fica com <code>device-plugins</code>; aqui só se mede.</td></tr>
-<tr><td>Param de texto, snapshot e restore, <code>HORIZON</code></td><td>ABI</td><td>Não são necessários.</td></tr>
+<tr><td>Struct de nets com campos elétricos como porta e como sinal (<code>chip.gpio34</code>)</td><td><span class="tag ok">aceita</span></td><td>É o pacote de pinos. Não existe <code>bundle</code> nem <code>Wire</code>: é <code>struct</code> e <code>Short</code>.</td></tr>
+<tr><td><code>McuIo</code> com arrays de 64 carriers e padrões; chip genérico em <code>N</code> pads, <code>A</code> canais de ADC, <code>D</code> de DAC</td><td><span class="tag ok">aceita</span></td><td>Um formato só de core, qualquer contagem de pinos.</td></tr>
+<tr><td>Limiar relativo à alimentação com <code>above</code>, <code>transition</code>, <code>emit</code>, atraso com <code>after</code>, ruído com <code>normal</code> e estado num sinal</td><td><span class="tag ok">aceita</span></td><td>Célula de pad, ADC, monitores, ponta de UART, alvo I2C, alvo SPI, transceiver CAN.</td></tr>
+<tr><td>Array de nós indexado por parâmetro (<code>pad[adc_pads[k]]</code>)</td><td><span class="tag warn">recusada, E0188</span></td><td>É regra da linguagem, não lacuna. Os nós dos canais viraram portas.</td></tr>
+<tr><td>Sinal com valor inicial entregue a uma porta <code>out</code>; campo com padrão e definição</td><td><span class="tag warn">recusadas, E0223 e E0338</span></td><td>Regras; corrigi as declarações.</td></tr>
+<tr><td><code>abs(x)</code>, <code>tanh(x)</code> como funções livres</td><td><span class="tag warn">recusadas, E0161</span></td><td>São métodos: <code>x.abs()</code>, <code>x.tanh()</code>.</td></tr>
+<tr><td><b>Array de carriers resolvidos</b> (<code>signal pin: [McuPad; 4]</code>)</td><td><span class="tag no">recusada, P0001</span></td><td>"an array of resolved carriers is not supported yet". A spec permite; é a lacuna L110, da <code>spec-closure</code> fase 8. <b>Só os pinos digitais (D2) dependem dela.</b></td></tr>
+<tr><td><code>extern "cosim" module</code></td><td><span class="tag warn">recusada por este binário, P0001</span></td><td>O binário de checagem foi compilado sem a feature <code>mcu-cosim</code>. A forma existe na main atrás dela e roda nos testes (seção 1). Na checagem, um módulo comum com a mesma porta fica no lugar.</td></tr>
 </tbody></table></div>
+<p><b>A linguagem deve uma forma só a esta feature: L110</b>, e só para os pinos digitais. <b>A ABI não precisa de nada</b>: o core continua sendo uma reação <code>IRREVERSIBLE</code> sobre portas discretas de um driver só, as bordas chegam pelos contadores <code>edge</code>, e ninguém pede rollback. Um wake que não pouse o analógico tornaria um barramento só digital gratuito; é item de desempenho da <code>device-plugins</code>, aqui só se mede.</p>
 
 <h2 id="depois"><span class="n">14</span>Depois: Wiring e máquina virtual</h2>
 <p>Ficam fora desta feature, como você disse, mas o desenho já os espera. Nada do que está acima muda para eles.</p>
 <div class="scroll"><table>
 <thead><tr><th>Depois</th><th>Por onde entra</th><th>O que muda nos crates desta feature</th></tr></thead>
 <tbody>
-<tr><td>Camada Arduino/Wiring (<code>pinMode</code>, <code>digitalWrite</code>, <code>analogRead</code>, <code>Serial</code>)</td><td>Um crate por cima do <code>embedded-piperine</code>, genérico em <code>C: Chip + ProvidesGpio + ProvidesAdc + …</code>. Roda em todo backend de uma vez.</td><td>Nada.</td></tr>
-<tr><td>Co-simulação com uma máquina virtual que roda o binário real</td><td>O firmware é o binário do chip, com o HAL do chip; o <code>embedded-piperine</code> nem participa. Um adaptador fala o mesmo link do core (commits com hora, um wake, um resume com níveis) com a interface externa do emulador. A descrição do chip, o pacote em MSL e as células de <code>std::mcu</code> são reaproveitados.</td><td>Nada.</td></tr>
+<tr><td>Camada Arduino/Wiring (<code>pinMode</code>, <code>digitalWrite</code>, <code>analogRead</code>, <code>Serial</code>)</td><td>Um crate por cima do <code>piperine-embedded</code>, genérico em <code>C: Chip + ProvidesGpio + ProvidesAdc + …</code>. Roda em todo backend de uma vez.</td><td>Nada.</td></tr>
+<tr><td>Co-simulação com uma máquina virtual que roda o binário real</td><td>O firmware é o binário do chip, com o HAL do chip; o <code>piperine-embedded</code> nem participa. Um adaptador fala o mesmo link do core (commits com hora, um wake, um resume com níveis) com a interface externa do emulador. A descrição do chip, o pacote em MSL e as células de <code>std::mcu</code> são reaproveitados.</td><td>Nada.</td></tr>
 <tr><td>Mais chips (<code>-stm32</code>, <code>-rp2040</code>)</td><td>Um crate de suporte cada, provado pela suíte de conformidade.</td><td>Nada.</td></tr>
 </tbody></table></div>
 <p>O que a documentação de cada emulador diz hoje (lida em 2026-12-23) sobre trocar pinos com um simulador externo:</p>
@@ -1363,60 +1494,40 @@ impl Peripheral for PulseCounter {
 </tbody></table></div>
 <p>Conclusão honesta: hoje a costura serve bem ao Renode com STM32. Para o ESP32 não achei emulador documentado que entregue pinos e ADC a um simulador de fora, e para o RP2040 só existe o rp2040js (nem o QEMU oficial nem o Renode têm a máquina). É um achado para a feature <code>esp32-simulator</code>, e mais um motivo para o duplo alvo nativo ser o caminho agora.</p>
 
-<h2 id="fases"><span class="n">15</span>Fases do trabalho</h2>
+<h2 id="fases"><span class="n">15</span>As partes, e o que cada uma entrega sozinha</h2>
+<p>Como você ainda não sabe onde isto entra na fila, a spec está cortada em partes que podem ser agendadas separadas. Não há <code>tasks.md</code>.</p>
 <div class="scroll"><table>
-<thead><tr><th>Fase</th><th>Entrega</th><th>Você já pode</th></tr></thead>
+<thead><tr><th>Parte</th><th>Conteúdo</th><th>Depende de</th><th>Se só ela for entregue, você já pode</th></tr></thead>
 <tbody>
-<tr><td class="num">0</td><td>Sua revisão das marcas PARA REVISÃO do <code>mcu-cosim</code>; sonda das formas de MSL; medição de um ponto de encontro e de uma borda.</td><td>Aprovar o texto da spec do <code>extern "cosim"</code>.</td></tr>
-<tr><td class="num">1</td><td><code>embedded-piperine</code>: <code>Chip</code>, capacidades, configs, a descrição genérica. O núcleo novo sob <code>Simulated</code>.</td><td>Escrever firmware genérico e rodar no chip simulado.</td></tr>
-<tr><td class="num">2</td><td>Células de <code>std::mcu</code>; pinos, formas do ADC e PWM de potência no simulador.</td><td>Fechar a malha do buck com ADC disparado pelo PWM e tempo morto.</td></tr>
-<tr><td class="num">3</td><td>I2C, SPI, UART; <code>std::bus</code> com alvos e monitores; os cinco drivers.</td><td>Usar drivers do crates.io contra sensores no circuito.</td></tr>
-<tr><td class="num">4</td><td>Interrupções, seção crítica, <code>nb</code>, async, executor, crate do Embassy.</td><td>Rodar firmware nos três estilos.</td></tr>
-<tr><td class="num">5</td><td>Duplo alvo: descrição e pacote do ESP32, <code>embedded-piperine-esp32</code>, o firmware de exemplo com os dois binários, a suíte de conformidade.</td><td>Gravar no ESP32 o crate que simulou e rodar a suíte na placa.</td></tr>
-<tr><td class="num">6</td><td>Limites e a tabela; timers, captura, encoder, watchdog; CAN; firmware fora do processo.</td><td>Ver a estimativa de flash e RAM; matar um firmware travado.</td></tr>
-<tr><td class="num">7</td><td>Parte VII da spec, capítulo do Book, artefatos atualizados.</td><td>Revisar tudo num texto só.</td></tr>
+<tr><td class="num">A</td><td>O crate base <code>piperine-embedded</code> (<code>Chip</code>, capacidades, configs, <code>ChipDescription</code>); o núcleo do simulador sob <code>Simulated</code>; pinos como nós; a pinagem.</td><td><code>spec-closure</code> e <code>spice-models</code> na main. Os pinos digitais (D2) esperam a L110.</td><td>Escrever firmware genérico com GPIO e delays e rodar num chip simulado de qualquer pinagem.</td></tr>
+<tr><td class="num">B</td><td>As formas do ADC, o DAC, o PWM e o PWM de potência.</td><td>A</td><td>Fechar a malha do buck digital com amostra disparada pelo PWM e tempo morto.</td></tr>
+<tr><td class="num">C</td><td>I2C, SPI, UART; <code>std::bus</code> com alvos e monitores; os drivers do crates.io.</td><td>A</td><td>Usar drivers de prateleira contra sensores no circuito; ver um barramento mal ligado falhar.</td></tr>
+<tr><td class="num">D</td><td>Interrupções, seção crítica, <code>nb</code>, async.</td><td>A (e C para os barramentos async)</td><td>Rodar firmware em qualquer dos três estilos.</td></tr>
+<tr><td class="num">E</td><td>O ESP32: descrição e pacote, <code>piperine-embedded-esp32</code>, o firmware de exemplo com os dois binários, a suíte de conformidade.</td><td>A; cada capacidade precisa da parte que a define (B, C)</td><td>Gravar no ESP32 o crate que simulou e provar o suporte na placa.</td></tr>
+<tr><td class="num">F</td><td>Limites como estimativa.</td><td>A; calibrar um fator precisa do toolchain da E</td><td>Ter uma ideia de "cabe no chip?" depois de qualquer execução.</td></tr>
+<tr><td class="num">G</td><td>Timers, captura, encoder, watchdog, calendário, aleatório; CAN; firmware fora do processo.</td><td>A (e D para as fontes de interrupção)</td><td>Usar o resto dos periféricos; matar um firmware travado.</td></tr>
+<tr><td class="num">H</td><td>Parte III e Parte VII da spec, capítulo do Book, artefatos.</td><td>as partes que documenta</td><td>Revisar tudo num texto só.</td></tr>
 </tbody></table></div>
-<p class="note">Sem <code>tasks.md</code> até você aprovar a spec. A feature entra depois de <code>spec-closure</code> e <code>spice-models</code>. A calibração dos fatores de tamanho e a execução na placa dependem do seu toolchain e da sua bancada.</p>
+<p class="note">Para a sua fonte (buck digital num ESP32), o primeiro corte que faz sentido é A, depois B, depois E.</p>
 
-<h2 id="decisoes"><span class="n">16</span>Decisões</h2>
-<h3>Já resolvidas pelo que você disse</h3>
+<h2 id="decisoes"><span class="n">16</span>Decisões: todas tomadas</h2>
+<p>Você aceitou todas as recomendações em 2026-12-23 e deixou o nome para o orquestrador. Fica o registro.</p>
 <div class="scroll"><table>
 <thead><tr><th>#</th><th>Decisão</th><th>Como ficou</th></tr></thead>
 <tbody>
-<tr><td>D1</td><td>API do ADC e o embedded-hal 0.2</td><td>Traits e configs próprios no <code>embedded-piperine</code>. A 0.2 não é implementada; drivers antigos passam pelo <code>embedded-hal-compat</code>.</td></tr>
-<tr><td>D4</td><td>Quanto tempo o código custa</td><td>Custo grosso por tipo de chamada, da descrição do chip, mais <code>chip.spend_us</code> opcional. Nada mais fino.</td></tr>
+<tr><td>D1</td><td>API do que o embedded-hal 1.0 não tem, e a 0.2</td><td>Traits e configs próprios no <code>piperine-embedded</code>. A 0.2 não é implementada; drivers antigos passam pelo <code>embedded-hal-compat</code>.</td></tr>
+<tr><td>D2</td><td>Pinos só digitais</td><td>O chip também existe numa forma de pinos digitais; a forma toda elétrica é o padrão. Espera a L110 do compilador.</td></tr>
+<tr><td>D3</td><td>Interrupções com firmware nativo</td><td>Com borda de pino armada, o firmware não corre na frente do circuito; sem rollback.</td></tr>
+<tr><td>D4</td><td>Quanto tempo o código custa</td><td>Custo grosso por tipo de chamada, da descrição do chip, mais <code>chip.spend_us</code>. Nada mais fino.</td></tr>
+<tr><td>D5</td><td>Async</td><td>Executor do backend simulador, sem macros, mais um crate opcional com o driver de tempo do Embassy.</td></tr>
+<tr><td>D6</td><td>O outro lado dos fios</td><td>Alvos e monitores em MSL (<code>std::bus</code>), e alvos em Rust como firmware num chip simulado pequeno.</td></tr>
 <tr><td>D7</td><td>Escopo</td><td>Firmware nativo e chips como dados agora; Wiring e máquina virtual depois, já previstos.</td></tr>
-<tr><td>D6, D8</td><td>Alvos do outro lado dos fios; modelo elétrico padrão do ADC</td><td>Você não respondeu; sigo com o que recomendei (alvos em MSL mais alvos em Rust; ADC com capacitor de amostragem e tempos por padrão, ruído desligado). Diga se discordar.</td></tr>
+<tr><td>D8</td><td>Modelo elétrico padrão do ADC</td><td>Capacitor de amostragem e tempos por padrão; ruído, offset, ganho e INL em zero até alguém definir.</td></tr>
+<tr><td>D9</td><td>Estilo da API de configuração</td><td>A forma do Embassy com o <code>Result</code> do esp-hal; instâncias e pinos como dados.</td></tr>
+<tr><td>D10</td><td>Onde moram os crates de suporte</td><td>Neste repositório, fora dos <code>default-members</code>. Os binários deles podem usar <code>#[esp_hal::main]</code>: é a única exceção à regra de macros.</td></tr>
+<tr><td>D11</td><td>O primeiro chip real</td><td>ESP32 clássico, módulo ESP32-WROOM-32E.</td></tr>
+<tr><td>D12</td><td>O nome</td><td><code>piperine-embedded</code>, mantido no repositório até a API assentar e publicado depois. Se o nome está livre no crates.io ainda não foi conferido.</td></tr>
 </tbody></table></div>
-<h3>Abertas: sete</h3>
-
-<div class="dec"><h3>D3 · Interrupções com firmware nativo</h3>
-<p>(a) Com borda de pino armada, o firmware não corre na frente do circuito; o handler roda no instante exato, sem rollback. (b) Rollback com o firmware em outro processo. (c) Sem interrupções, só async. O exemplo do comparador de sobrecorrente está na seção 9.</p>
-<p class="rec"><b>Recomendo (a).</b> Exato, determinístico e simples. O preço é velocidade enquanto houver borda armada.</p></div>
-
-<div class="dec"><h3>D9 · O estilo da API de configuração</h3>
-<p>(a) A forma do Embassy (um construtor com instância, pinos e uma <code>Config</code> em unidades reais) com o <code>Result</code> do esp-hal; instâncias e pinos como dados. (b) A cadeia de builders do esp-hal como ela é. (c) Um tipo por periférico e por pino, como os HALs de chip, gerado por chip.</p>
-<p class="rec"><b>Recomendo (a).</b> Dá para implementar sobre os quatro HALs que li e não precisa de macro. (c) dá mais checagem em compilação, ao preço de código gerado para cada chip.</p></div>
-
-<div class="dec"><h3>D10 · Onde moram os crates de suporte</h3>
-<p>(a) Neste repositório, fora dos <code>default-members</code>, com os binários deles isentos da regra de macros (o ponto de entrada do esp-hal é um atributo). (b) Num repositório próprio. (c) Aqui, mas sem binário nenhum: o ponto de entrada fica no seu projeto.</p>
-<p class="rec"><b>Recomendo (a).</b> A descrição, a suíte de conformidade e o suporte mudam juntos. Precisa do seu ok para a exceção da regra 7 nesses binários.</p></div>
-
-<div class="dec"><h3>D11 · O primeiro chip real</h3>
-<p>(a) ESP32 clássico, módulo ESP32-WROOM-32E: tem MCPWM, dois DACs, ADC1 nos GPIO32 a 39; toolchain Xtensa. (b) ESP32-C3: toolchain RISC-V estável, mas sem DAC e sem MCPWM. (c) ESP32-S3: tem MCPWM, não tem DAC.</p>
-<p class="rec"><b>O que estiver na sua bancada.</b> Se tanto faz, (a): exercita o PWM de potência e o DAC. Os exemplos desta página usam (a).</p></div>
-
-<div class="dec"><h3>D12 · O nome e a publicação</h3>
-<p>(a) Manter <code>embedded-piperine</code> no repositório (dependência por caminho ou git) até a API assentar, e publicar depois. (b) Publicar já uma primeira versão para segurar o nome.</p>
-<p class="rec"><b>Recomendo (a).</b> Não conferi se o nome está livre no crates.io: seria mandar o nome do projeto a um serviço externo sem você pedir. Abrir <code>crates.io/crates/embedded-piperine</code> responde em dois segundos.</p></div>
-
-<div class="dec"><h3>D2 · Pinos só digitais</h3>
-<p>(a) Todo pino é sempre um nó elétrico (hoje). (b) O chip também existe numa forma em que os pinos são redes digitais, e o projeto põe um pad elétrico só onde quer volts.</p>
-<p class="rec"><b>Recomendo (b)</b>, com (a) como padrão. Um SPI rápido para um modelo que já é digital custa só eventos digitais.</p></div>
-
-<div class="dec"><h3>D5 · Async</h3>
-<p>(a) Um executor pequeno do backend, sem macros, mais um crate opcional com o driver de tempo do Embassy. (b) Só o executor do backend. (c) Embassy como único executor.</p>
-<p class="rec"><b>Recomendo (a).</b></p></div>
 
 <h2 id="fontes"><span class="n">17</span>Fontes</h2>
 <p>Lidas em 2026-12-23. Versões e datas: API do crates.io. Assinaturas e frases de contrato: o código publicado de cada crate (o mesmo que o docs.rs renderiza).</p>
@@ -1441,7 +1552,7 @@ impl Peripheral for PulseCounter {
 <li>Emuladores: <a href="https://github.com/espressif/esp-toolchain-docs/blob/main/qemu/README.md">QEMU da Espressif</a>; <a href="https://www.qemu.org/docs/master/system/arm/stm32.html">QEMU, STM32</a>; <a href="https://www.qemu.org/docs/master/devel/testing/qtest.html">QTest</a>; <a href="https://renode.readthedocs.io/en/latest/api-description/external-control.html">Renode, controle externo</a>; <a href="https://docs.wokwi.com/getting-started/supported-hardware">Wokwi, hardware</a>; <a href="https://github.com/wokwi/rp2040js">rp2040js</a>.</li>
 <li><a href="https://docs.wokwi.com/chips-api/analog">Wokwi, Analog API</a>; <a href="https://www.qemu.org/docs/master/devel/tcg-icount.html">QEMU, icount</a>; <a href="https://renode.readthedocs.io/en/latest/advanced/co-simulating-with-an-hdl-simulator.html">Renode, co-simulação</a>.</li>
 </ul>
-<p class="note"><b>Não conferido.</b> Se o nome <code>embedded-piperine</code> está livre no crates.io. Nada do código proposto foi compilado. Os números do ESP32 na descrição e no pacote MSL (clocks, contagens, RAM, elétrica dos pads) são formato, ainda não transcritos da folha de dados; que o ESP32-C3 não tem DAC nem MCPWM e o S3 não tem DAC vem da minha memória das folhas de dados, não de leitura de hoje. Se o ADC do ESP32 pode ser disparado em hardware por um evento do MCPWM. As linhas de comando do <code>espflash</code> e do toolchain <code>esp</code>, e o que o modelo de projeto do esp-hal exige num binário. As variantes RISC-V do ADC do <code>esp-hal</code>. Os limites de tempo de subida do I2C (UM10204). Renode: o site de placas suportadas estava fora do ar; "sem RP2040 e sem ESP32" vem da árvore dos repositórios públicos. A licença dos simuladores de ESP32 e STM32 do Wokwi.</p>
+<p class="note"><b>Não conferido.</b> Se o nome <code>piperine-embedded</code> está livre no crates.io. Nada do Rust proposto foi compilado. O MSL passou na checagem de forma, mas nada foi executado: o comportamento dos módulos (alvo I2C, ponta de UART, célula de pad) será provado pelos testes de cada parte. Os números do ESP32 na descrição e no pacote MSL (clocks, contagens, RAM, elétrica dos pads) são formato, ainda não transcritos da folha de dados; que o ESP32-C3 não tem DAC nem MCPWM e o S3 não tem DAC vem da minha memória das folhas de dados, não de leitura de hoje. Se o ADC do ESP32 pode ser disparado em hardware por um evento do MCPWM. As linhas de comando do <code>espflash</code> e do toolchain <code>esp</code>, e o que o modelo de projeto do esp-hal exige num binário. As variantes RISC-V do ADC do <code>esp-hal</code>. Os limites de tempo de subida do I2C (UM10204). Renode: o site de placas suportadas estava fora do ar; "sem RP2040 e sem ESP32" vem da árvore dos repositórios públicos. A licença dos simuladores de ESP32 e STM32 do Wokwi.</p>
 
 <footer>
 <p>Spec e design: <code>.specs/features/mcu-toolkit/spec.md</code> e <code>design.md</code>, na branch <code>plan-mcu-toolkit</code>. Fonte desta página: <code>.specs/features/mcu-toolkit/artifact/</code>.</p>

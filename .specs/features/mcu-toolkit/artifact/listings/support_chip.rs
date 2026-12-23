@@ -1,4 +1,4 @@
-// embedded-piperine-esp32/src/lib.rs -- o "impl X for Y" do chip real
+// piperine-embedded-esp32/src/lib.rs -- o "impl X for Y" do chip real
 #![no_std]
 
 pub mod description;                 // dados puros: compila em qualquer host, o simulador também lê
@@ -8,7 +8,7 @@ mod adc;
 #[cfg(feature = "chip")]
 mod power_pwm;
 
-/// O ESP32 como um `Chip`. Tipo local: por isso pode receber os traits do embedded-piperine.
+/// O ESP32 como um `Chip`. Tipo local: por isso pode receber os traits do piperine-embedded.
 #[cfg(feature = "chip")]
 pub struct Esp32 {
     peripherals: esp_hal::peripherals::Peripherals,
@@ -16,11 +16,11 @@ pub struct Esp32 {
 }
 
 #[cfg(feature = "chip")]
-impl embedded_piperine::Chip for Esp32 {
+impl piperine_embedded::Chip for Esp32 {
     type Native = esp_hal::peripherals::Peripherals;
     type Delay = esp_hal::delay::Delay;                 // já implementa DelayNs: nenhum impl a escrever
 
-    fn description(&self) -> &'static embedded_piperine::ChipDescription {
+    fn description(&self) -> &'static piperine_embedded::ChipDescription {
         &description::ESP32_WROOM_32E
     }
 
@@ -38,7 +38,7 @@ impl embedded_piperine::Chip for Esp32 {
 }
 
 #[cfg(feature = "chip")]
-impl embedded_piperine::ProvidesI2c for Esp32 {
+impl piperine_embedded::ProvidesI2c for Esp32 {
     type I2c = esp_hal::i2c::master::I2c<'static, esp_hal::Blocking>;   // o tipo do esp-hal, direto
 
     fn i2c(&mut self, pins: I2cPins, config: &I2cConfig) -> Result<Self::I2c, ConfigError> {
@@ -52,7 +52,7 @@ impl embedded_piperine::ProvidesI2c for Esp32 {
 }
 
 #[cfg(feature = "chip")]
-impl embedded_piperine::ProvidesPowerPwm for Esp32 {
+impl piperine_embedded::ProvidesPowerPwm for Esp32 {
     type PowerPwm = power_pwm::Esp32PowerPwm<'static>;   // tipo local sobre McPwm + LinkedPins + DeadTimeCfg
 
     fn power_pwm(&mut self, timer: TimerId, pins: LegPins, config: &PowerPwmConfig)

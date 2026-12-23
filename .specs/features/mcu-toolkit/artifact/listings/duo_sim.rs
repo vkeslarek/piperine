@@ -1,6 +1,6 @@
 // sim/src/lib.rs -- o alvo simulador
-use embedded_piperine::ChipDescription;
-use embedded_piperine_esp32::description::ESP32_WROOM_32E;
+use piperine_embedded::ChipDescription;
+use piperine_embedded_esp32::description::ESP32_WROOM_32E;
 use fonte_firmware::Supply;
 use fonte_firmware::boards::Wiring;
 use piperine_mcu::{Simulated, SimulatedFirmware};

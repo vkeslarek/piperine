@@ -1,7 +1,7 @@
 // Uma flash SPI com o driver w25q32jv 0.5.1 (SpiDevice + dois OutputPin) e o CS pelo embedded-hal-bus.
 use embedded_hal_bus::spi::ExclusiveDevice;
-use embedded_piperine::bus::{SpiConfig, SpiPins};
-use embedded_piperine::hal::spi::MODE_0;
+use piperine_embedded::bus::{SpiConfig, SpiPins};
+use piperine_embedded::hal::spi::MODE_0;
 use w25q32jv::W25q32jv;
 
 let bus = chip.spi(wiring.flash, &SpiConfig::default().with_mode(MODE_0).with_frequency(Hertz::mega(8)))?;

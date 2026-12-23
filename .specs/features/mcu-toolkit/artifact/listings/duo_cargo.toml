@@ -4,8 +4,8 @@ name = "fonte-firmware"
 edition = "2024"
 
 [dependencies]
-embedded-piperine = "0.1"                                             # os traits, as configs, Chip
-embedded-piperine-esp32 = { version = "0.1", default-features = false } # só a descrição (dados); sem esp-hal
+piperine-embedded = "0.1"                                             # os traits, as configs, Chip
+piperine-embedded-esp32 = { version = "0.1", default-features = false } # só a descrição (dados); sem esp-hal
 sht4x = "0.2"                                                         # driver do crates.io, como está
 
 # sim/Cargo.toml
@@ -19,5 +19,5 @@ piperine-mcu = "0.1"                                                  # o backen
 # esp32/Cargo.toml
 [dependencies]
 fonte-firmware = { path = "../firmware" }
-embedded-piperine-esp32 = { version = "0.1", features = ["chip"] }    # agora com o tipo Esp32 e o esp-hal
+piperine-embedded-esp32 = { version = "0.1", features = ["chip"] }    # agora com o tipo Esp32 e o esp-hal
 esp-hal = { version = "1.3", features = ["esp32", "unstable"] }       # ADC e MCPWM do esp-hal são `unstable`

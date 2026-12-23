@@ -1,27 +1,26 @@
 <header class="band">
 <div class="wrap">
 <h1>Piperine MCU Toolkit: embedded-hal de ponta a ponta</h1>
-<p class="lead">Um crate, o <code>embedded-piperine</code>, do qual o firmware depende: a família <code>embedded-hal</code> atual mais uma API de configuração para o que ela não cobre (ADC, DAC, timers, captura, watchdog, PWM de potência). <b>O mesmo crate de firmware, sem mudar uma linha, roda no MCU genérico dentro do circuito simulado e no chip real</b>; suportar um chip é escrever um crate que implementa os traits.</p>
-<div class="box"><p><b>O que mudou nesta versão</b> (seu refinamento de 2026-12-23):</p>
+<p class="lead">Um crate, o <code>piperine-embedded</code>, do qual o firmware depende: a família <code>embedded-hal</code> atual mais uma API de configuração para o que ela não cobre (ADC, DAC, timers, captura, watchdog, PWM de potência). <b>O mesmo crate de firmware, sem mudar uma linha, roda no MCU genérico dentro do circuito simulado e no chip real</b>; suportar um chip é escrever um crate que implementa os traits.</p>
+<div class="box"><p><b>O que mudou nesta versão</b> (depois do seu "aceito todas as recomendações", 2026-12-23):</p>
 <ul>
-<li><b>Novo centro: o crate <code>embedded-piperine</code></b> (seção 3), com a comparação de estilos de HAL e a recomendação de qual seguir.</li>
-<li><b>Duplo alvo com código completo</b> (seção 4): um firmware, o backend simulador, o crate de suporte do ESP32, os <code>Cargo.toml</code>, as linhas de comando, a regra do órfão do Rust tratada às claras, e uma suíte de conformidade.</li>
-<li><b>Pinagem como dados</b> (seção 5) e <b>limites como estimativa</b> (seção 6), do jeito simples que você pediu: tamanho do binário no host vezes um fator, aviso por padrão.</li>
-<li><b>PWM de potência</b> como periférico de primeira linha: par complementar, tempo morto, atualização síncrona, break, disparo do ADC.</li>
-<li><b>Decisões</b>: D1 (API do ADC), D4 (custo de tempo) e D7 (escopo) ficaram resolvidas pelo que você disse. Os traits do <code>embedded-hal</code> 0.2 saem do plano. Restam sete decisões, quatro delas novas (seção 16).</li>
-<li><b>Depois</b> (seção 14): camada Wiring e co-simulação com máquina virtual entram pela mesma costura; o que a documentação dos emuladores diz hoje.</li>
+<li><b>O nome é <code>piperine-embedded</code></b>. Você deixou a escolha aberta; ficou o prefixo do projeto, porque todo crate daqui começa com <code>piperine-</code> e <code>embedded-*</code> parece a família do grupo rust-embedded. Os crates de suporte são <code>piperine-embedded-esp32</code>, <code>-stm32</code>, <code>-rp2040</code>.</li>
+<li><b>Nenhuma decisão aberta.</b> A seção 16 virou o registro do que foi decidido. Primeiro chip: ESP32 clássico, módulo ESP32-WROOM-32E.</li>
+<li><b>Todo MSL desta página passou no compilador.</b> Você achou formas que não existem (<code>pub bundle</code>, <code>Wire</code>); as listagens foram corrigidas e agora saem de um projeto que o <code>piperine check</code> aceita (seção 13 diz o que foi aceito, o que foi recusado e por quê). O pacote de pinos é uma struct de nets, e os nomes são ligados com <code>Short</code>.</li>
+<li><b>O Rust proposto não foi compilado.</b> As assinaturas são o contrato a implementar; as chamadas do <code>esp-hal</code> citadas foram conferidas na fonte da 1.3.0.</li>
+<li><b>A feature foi cortada em partes</b> que podem ser agendadas separadas (seção 15), cada uma com dependências e com o que ela entrega sozinha. Sem <code>tasks.md</code>, como você pediu.</li>
 </ul></div>
 <p class="verdict"><b>A ideia em uma regra.</b> O firmware é genérico num <code>Chip</code>; o simulador é um <code>Chip</code>, o ESP32 é outro. Dentro do simulador, um periférico é uma máquina de estados na linha do tempo do hardware e cada pino é um nó do circuito. Nada disso pede mudança na ABI.</p>
 <div class="key">
 <span><span class="tag ok">roda hoje</span> listagem copiada do repositório (main, 187510356)</span>
-<span><span class="tag prop">proposta</span> sintaxe e API propostas; nada disso existe ainda</span>
+<span><span class="tag prop">proposta</span> ainda não existe; o MSL proposto passou no <code>piperine check</code>, o Rust proposto não foi compilado</span>
 <span><span class="tag chip">chip real</span> código fora do Piperine</span>
 </div>
 <p class="note">Fatos sobre os crates (versões, assinaturas, frases de contrato) foram lidos do crates.io e das fontes publicadas em 2026-12-23, não de memória; a lista está no <a href="#fontes">fim</a>. Prosa em português; código, tipos e nomes em inglês.</p>
 </div>
 </header>
 <nav class="toc" aria-label="Seções">
-<a href="#hoje">1 Hoje</a><a href="#adc">2 Onde mora o ADC</a><a href="#crate">3 embedded-piperine</a><a href="#duplo">4 Duplo alvo</a><a href="#pinagem">5 Pinagem</a><a href="#limites">6 Limites</a><a href="#cem">7 O que é 100 %</a><a href="#como">8 Mais exemplos</a><a href="#arq">9 Por dentro</a><a href="#eletrico">10 Lado elétrico</a><a href="#mostra">11 O que só o simulador mostra</a><a href="#custo">12 Velocidade</a><a href="#abi">13 Linguagem e ABI</a><a href="#depois">14 Depois</a><a href="#fases">15 Fases</a><a href="#decisoes">16 Decisões</a><a href="#fontes">17 Fontes</a>
+<a href="#hoje">1 Hoje</a><a href="#adc">2 Onde mora o ADC</a><a href="#crate">3 piperine-embedded</a><a href="#duplo">4 Duplo alvo</a><a href="#pinagem">5 Pinagem</a><a href="#limites">6 Limites</a><a href="#cem">7 O que é 100 %</a><a href="#como">8 Mais exemplos</a><a href="#arq">9 Por dentro</a><a href="#eletrico">10 Lado elétrico</a><a href="#mostra">11 O que só o simulador mostra</a><a href="#custo">12 Velocidade</a><a href="#abi">13 Linguagem e ABI</a><a href="#depois">14 Depois</a><a href="#fases">15 Partes</a><a href="#decisoes">16 Decisões</a><a href="#fontes">17 Fontes</a>
 </nav>
 <main class="band">
 <div class="wrap">
@@ -63,10 +62,10 @@
 <tr><td><code>embedded-hal-async</code>, <code>-nb</code></td><td><span class="tag no">não</span></td><td>Nunca tiveram. O PR #376 "Remove ADC traits" entrou em 2022-04-12; a issue #377 segue aberta; o PR #743 (2026) foi fechado sem merge.</td></tr>
 <tr><td>O HAL de cada chip</td><td><span class="tag ok">sim, cada um do seu jeito</span></td><td>É aqui que "o HAL tem ADC": <code>esp-hal</code>, <code>embassy-stm32</code>, <code>embassy-rp</code>, <code>rp2040-hal</code>, <code>stm32f4xx-hal</code> têm todos um tipo <code>Adc</code>, com cinco assinaturas diferentes. Só <code>rp2040-hal</code> e os <code>stm32fXxx-hal</code> ainda implementam o trait da 0.2; o <code>esp-hal</code> 1.3.0 não.</td></tr>
 </tbody></table></div>
-<!--listing adc_lines.rs | chip | Não existe hoje uma linha de leitura de ADC portátil entre chips; a última é a do embedded-piperine-->
+<!--listing adc_lines.rs | chip | Não existe hoje uma linha de leitura de ADC portátil entre chips; a última é a do piperine-embedded-->
 <p>Por isso o ADC não pode ser "um trait do embedded-hal 1.0", e também não pode ser nota de rodapé. Com o seu refinamento a resposta ficou simples:</p>
 <ul>
-<li><b>O ADC é um conjunto de traits do <code>embedded-piperine</code></b>: leitura única, sequência de canais, conversão disparada por timer ou PWM, e fluxo contínuo num buffer (o que o DMA dá). Bloqueante e async.</li>
+<li><b>O ADC é um conjunto de traits do <code>piperine-embedded</code></b>: leitura única, sequência de canais, conversão disparada por timer ou PWM, e fluxo contínuo num buffer (o que o DMA dá). Bloqueante e async.</li>
 <li><b>Cada chip os implementa no seu crate de suporte</b>, sobre o ADC do HAL dele. A linha do firmware é a mesma em todos.</li>
 <li><b>O lado elétrico</b>: capacitor de amostragem atrás de uma chave, tempo de aquisição, referência, resolução, tempo de conversão (seção 10).</li>
 <li><b>Os traits da 0.2 saem do plano.</b> Com traits próprios para ADC, timers, captura e watchdog, a 0.2 não acrescenta nada. Os drivers que ainda são só 0.2 usam pinos, delay, SPI e I2C, e para esses o <code>embedded-hal-compat</code> faz a ponte a partir das nossas implementações 1.0; um teste roda um deles assim.</li>

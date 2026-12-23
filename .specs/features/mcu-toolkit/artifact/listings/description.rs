@@ -1,5 +1,5 @@
-// embedded-piperine-esp32/src/description.rs -- dados. Nenhuma dependência além do embedded-piperine.
-use embedded_piperine::description::*;
+// piperine-embedded-esp32/src/description.rs -- dados. Nenhuma dependência além do piperine-embedded.
+use piperine_embedded::description::*;
 
 /// ESP32-WROOM-32E. Números da folha de dados do módulo e do chip (versões citadas na documentação
 /// do crate quando ele for escrito; os valores abaixo são o formato, não a transcrição conferida).
@@ -21,5 +21,5 @@ pub const ESP32_WROOM_32E: ChipDescription = ChipDescription {
     costs: CostTable::UNCALIBRATED,
 };
 
-// embedded-piperine traz o padrão: 64 pinos, toda função em todo pino, sem limite.
+// piperine-embedded traz o padrão: 64 pinos, toda função em todo pino, sem limite.
 // pub const GENERIC: ChipDescription = ...;

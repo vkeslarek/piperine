@@ -1,8 +1,8 @@
 // firmware/src/boards.rs -- a fiação, como dados. Cada linha é conferida NA COMPILAÇÃO contra a descrição.
-use embedded_piperine::bus::{I2cPins, UartPins};
-use embedded_piperine::power_pwm::LegPins;
-use embedded_piperine::{AdcPin, PinId, TimerId};
-use embedded_piperine_esp32::description::ESP32_WROOM_32E as CHIP;
+use piperine_embedded::bus::{I2cPins, UartPins};
+use piperine_embedded::power_pwm::LegPins;
+use piperine_embedded::{AdcPin, PinId, TimerId};
+use piperine_embedded_esp32::description::ESP32_WROOM_32E as CHIP;
 
 pub struct Wiring {
     pub timer: TimerId,

@@ -2,7 +2,7 @@
 use std::mcu::McuIo;
 use std::mcu::esp32::{Esp32Wroom32E, Esp32Wroom32EPins};
 use std::bus::{I2cMonitor, UartEnd};
-mod power;        // Supply, Buck, Load, Resistor, Capacitor: o estágio de potência do projeto
+mod power;        // Supply, SynchronousBuck, Load, Resistor, Capacitor: o estágio de potência do projeto
 mod sensors;      // Sht4xModel
 
 #[link("../../target/release/libfonte_sim.so")]
@@ -19,7 +19,7 @@ module Board(in host_tx: Bit<u8>) {
     let mcu = Esp32Wroom32E(chip, v3, gnd) { firmware: Fonte };
 
     // O buck síncrono: GPIO18 comanda o MOSFET de cima, GPIO19 o de baixo, GPIO23 habilita o driver.
-    let stage = power::SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23) { l: 22u, c: 47u };
+    let stage = power::SynchronousBuck(vin, vout, chip.gpio18, chip.gpio19, chip.gpio23, gnd) { l: 22u, c: 47u };
     let load = power::Load(vout, gnd) { r: 5.0 };
 
     // GPIO34 lê vout por um divisor de 22k / 10k com 1 nF no pino.
@@ -35,6 +35,6 @@ module Board(in host_tx: Bit<u8>) {
     let heatsink = sensors::Sht4xModel(chip.gpio21, chip.gpio22, v3, gnd) { celsius: 41.5, humidity: 38.0 };
     let analyzer = I2cMonitor(chip.gpio21, chip.gpio22, v3, gnd);
 
-    // A serial: o host lê as linhas como records e manda bytes pelo `host_tx`.
-    let terminal = UartEnd(chip.gpio16, chip.gpio17, v3, gnd, host_tx) { baud: 115200 };
+    // A serial: o host lê os bytes como records e manda bytes pelo `host_tx`.
+    let terminal = UartEnd(chip.gpio17, chip.gpio16, v3, gnd, host_tx) { baud: 115200.0 };
 }

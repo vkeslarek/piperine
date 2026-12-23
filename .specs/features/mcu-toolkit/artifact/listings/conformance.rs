@@ -1,5 +1,5 @@
 // A suíte de conformidade é um firmware genérico: roda no simulador e na placa.
-use embedded_piperine::conformance::{Jig, Suite};
+use piperine_embedded::conformance::{Jig, Suite};
 
 // No simulador (cargo test): o jig é uma placa MSL com os jumpers da suíte.
 impl SimulatedFirmware for Conformance {

@@ -1,6 +1,6 @@
 
 <h2 id="cem"><span class="n">7</span>O que "100 %" significa</h2>
-<p>Seis crates definem a superfície: <code>embedded-hal</code> 1.0.0, <code>embedded-hal-async</code> 1.0.0, <code>embedded-hal-nb</code> 1.0.0, <code>embedded-io</code> (0.6 e 0.7, que são incompatíveis entre si e dividem os drivers atuais), <code>embedded-io-async</code> e <code>embedded-can</code> 0.4.1. O <code>embedded-hal-bus</code> 0.3.0 entra como consumidor: tem de rodar sobre os nossos barramentos sem adaptação. A coluna "hoje" é o <code>piperine-mcu</code> da main; o alvo é o chip simulado visto pelos traits do <code>embedded-piperine</code>. Um teste-guarda segura a tabela contra o <code>Cargo.lock</code>: se uma versão anda ou um trait fica sem implementação e sem teste de contrato, o teste falha.</p>
+<p>Seis crates definem a superfície: <code>embedded-hal</code> 1.0.0, <code>embedded-hal-async</code> 1.0.0, <code>embedded-hal-nb</code> 1.0.0, <code>embedded-io</code> (0.6 e 0.7, que são incompatíveis entre si e dividem os drivers atuais), <code>embedded-io-async</code> e <code>embedded-can</code> 0.4.1. O <code>embedded-hal-bus</code> 0.3.0 entra como consumidor: tem de rodar sobre os nossos barramentos sem adaptação. A coluna "hoje" é o <code>piperine-mcu</code> da main; o alvo é o chip simulado visto pelos traits do <code>piperine-embedded</code>. Um teste-guarda segura a tabela contra o <code>Cargo.lock</code>: se uma versão anda ou um trait fica sem implementação e sem teste de contrato, o teste falha.</p>
 <div class="scroll"><table>
 <thead><tr><th>Trait</th><th>Hoje</th><th>Alvo</th><th>Como o periférico simulado se comporta</th></tr></thead>
 <tbody>
@@ -25,7 +25,7 @@
 <tr><td><code>Seek</code></td><td><span class="tag no">não</span></td><td><span class="tag no">não se aplica</span></td><td>É de armazenamento com posição; linha serial não tem. É o único trait dos seis crates que fica de fora, e a guarda registra o motivo.</td></tr>
 <tr class="group"><td colspan="4">embedded-can 0.4.1</td></tr>
 <tr><td><code>Frame</code>, <code>nb::Can</code>, <code>blocking::Can</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 6</span></td><td>Controlador nos pads TXD e RXD, transceiver em MSL. Arbitragem bit a bit no barramento, ACK, erros <code>Acknowledge</code>, <code>Bit</code>, <code>Stuff</code>.</td></tr>
-<tr class="group"><td colspan="4">Fora do embedded-hal: traits do embedded-piperine</td></tr>
+<tr class="group"><td colspan="4">Fora do embedded-hal: traits do piperine-embedded</td></tr>
 <tr><td>ADC: <code>adc::{OneShot, Sequence, Triggered, Stream}</code></td><td><span class="tag warn">ideal</span></td><td><span class="tag prop">fase 2</span></td><td>Amostra e retém, referência, resolução, tempo de conversão, fila por conversor, disparo pelo timer.</td></tr>
 <tr><td><code>PowerPwm</code>, <code>BreakInput</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 2</span></td><td>Par complementar com tempo morto, alinhamento, atualização síncrona, break em hardware.</td></tr>
 <tr><td><code>dac::Output</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 2</span></td><td>Como hoje: fonte atrás de <code>rdac</code>.</td></tr>
@@ -50,7 +50,7 @@
 <p>O firmware da seção 4 lê um sensor por I2C. Aqui estão o sensor do outro lado do fio, a execução pelo host e os outros barramentos. Tudo proposta.</p>
 <h3>O sensor do outro lado do fio, em MSL</h3>
 <p><code>I2cTarget</code> cuida do protocolo no fio (start, endereço, ACK puxando o SDA por <code>ron</code>, stretching). O módulo do sensor só escreve o mapa de registradores. Uma peça complexa (display, flash) é mais fácil em Rust: nesse caso ela é um firmware num chip simulado pequeno, com periféricos em modo alvo, ligada aos mesmos nós.</p>
-<!--listing sensor.msl | proposta | board/src/sensors.msl-->
+<!--listing sensor.msl | proposta | board/src/sensors.msl (passou no piperine check)-->
 <h3>A execução pelo host e o resultado</h3>
 <p>O host segue a forma aprovada em 2026-12-10: <code>run_until</code> avança, e toda mudança acontece com a sessão parada. Aqui ele espera a primeira linha de telemetria, troca o pull-up por um errado e observa o driver falhar.</p>
 <div class="two">

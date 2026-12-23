@@ -6,4 +6,4 @@ let v: u16 = nb::block!(adc.read(&mut pin)).unwrap();            // rp2040-hal 0
 let v = adc.read_blocking(&pin);                                 // avr-hal (git)
 
 // A linha do seu firmware, em qualquer chip com um crate de suporte e no simulador:
-let v = vout.read()?;                                            // embedded_piperine::adc::OneShot
+let v = vout.read()?;                                            // piperine_embedded::adc::OneShot

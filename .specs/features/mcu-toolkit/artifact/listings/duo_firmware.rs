@@ -4,14 +4,14 @@
 pub mod boards;
 pub mod control;
 
-use embedded_piperine::adc::{AdcConfig, Triggered};
-use embedded_piperine::bus::{I2cConfig, UartConfig};
-use embedded_piperine::hal::digital::OutputPin;
-use embedded_piperine::hal::pwm::SetDutyCycle;
-use embedded_piperine::io::Write;
-use embedded_piperine::power_pwm::{Alignment, DeadTime, PowerPwm, PowerPwmConfig, PwmEvent, UpdatePoint};
-use embedded_piperine::{Chip, Hertz, Level};
-use embedded_piperine::{ProvidesGpio, ProvidesI2c, ProvidesPowerPwm, ProvidesTriggeredAdc, ProvidesUart};
+use piperine_embedded::adc::{AdcConfig, Triggered};
+use piperine_embedded::bus::{I2cConfig, UartConfig};
+use piperine_embedded::hal::digital::OutputPin;
+use piperine_embedded::hal::pwm::SetDutyCycle;
+use piperine_embedded::io::Write;
+use piperine_embedded::power_pwm::{Alignment, DeadTime, PowerPwm, PowerPwmConfig, PwmEvent, UpdatePoint};
+use piperine_embedded::{Chip, Hertz, Level};
+use piperine_embedded::{ProvidesGpio, ProvidesI2c, ProvidesPowerPwm, ProvidesTriggeredAdc, ProvidesUart};
 use sht4x::{Precision, Sht4x};
 
 use crate::boards::Wiring;

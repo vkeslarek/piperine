@@ -11,6 +11,7 @@
 <tr><td>Analógico</td><td>Entrada digital desligada (ripple em torno do limiar não gera evento). O ADC fecha a chave de amostragem sobre este nó.</td><td><code>csample</code>, <code>rsample</code></td></tr>
 <tr><td>Qualquer um</td><td>Um <code>require</code> acusa o pad cuja corrente passa de <code>imax</code>.</td><td><code>imax</code></td></tr>
 </tbody></table></div>
+<!--listing padcell.msl | proposta | A célula de um pad em MSL (passou no piperine check)-->
 <p>Tudo é escrito entre os terminais <code>vdd</code> e <code>vss</code> do chip. Hoje o <code>Bidir</code> usa o terra global, o que dá nível errado se <code>vss</code> não estiver no terra.</p>
 
 <h3>I2C com pull-up grande demais falha como na bancada</h3>
@@ -51,4 +52,5 @@
 <tr><td>Conversão</td><td>O código sai um tempo de conversão depois do fim da aquisição.</td><td>O atraso de fase que a malha realmente tem.</td></tr>
 <tr><td>Disparo</td><td>Software, evento do timer do PWM (início, centro, comparação) ou borda de pad.</td><td>Amostra no centro do t_on, longe das bordas de chaveamento, sem jitter de firmware.</td></tr>
 </tbody></table></div>
+<!--listing adcinput.msl | proposta | A entrada do ADC em MSL: chave, capacitor, quantização, ruído com semente (passou no piperine check)-->
 <p class="note">Conta do exemplo: e<sup>−1 µs / 0,5 µs</sup> = e<sup>−2</sup> = 13,5 %; ln(2<sup>13</sup>) = 9,01. São fórmulas, não saída do simulador.</p>

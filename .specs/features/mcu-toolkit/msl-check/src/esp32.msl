@@ -1,0 +1,42 @@
+use crate::mcu::{Mcu, McuIo};
+
+/// The pins of the module by name: connections are positional, so the names are the fields of a struct of nets.
+pub struct Esp32Wroom32EPins {
+    pub en: Electrical,
+    pub gpio16: Electrical,
+    pub gpio17: Electrical,
+    pub gpio18: Electrical,
+    pub gpio19: Electrical,
+    pub gpio21: Electrical,
+    pub gpio22: Electrical,
+    pub gpio23: Electrical,
+    pub gpio25: Electrical,
+    pub gpio26: Electrical,
+    pub gpio34: Electrical,
+    pub gpio35: Electrical,
+}
+
+/// The module: the generic chip with the ESP32's numbers, and each name tied to its pad.
+pub module Esp32Wroom32E<F: Fn(McuIo)>(pins: Esp32Wroom32EPins, vdd: Electrical, vss: Electrical) {
+    firmware: F;
+    signal pad: [Electrical; 40];
+    pub let chip = Mcu(pad, [pad[36], pad[37], pad[38], pad[39], pad[32], pad[33], pad[34], pad[35]], [pad[25], pad[26]], vdd, vss) {
+        firmware: firmware,
+        adc_bits: 12,
+        ron: 30.0,
+        rpull: 45k,
+        tr: 5n,
+        imax: 20m,
+    };
+    let gpio16 = Short(pins.gpio16, pad[16]);
+    let gpio17 = Short(pins.gpio17, pad[17]);
+    let gpio18 = Short(pins.gpio18, pad[18]);
+    let gpio19 = Short(pins.gpio19, pad[19]);
+    let gpio21 = Short(pins.gpio21, pad[21]);
+    let gpio22 = Short(pins.gpio22, pad[22]);
+    let gpio23 = Short(pins.gpio23, pad[23]);
+    let gpio25 = Short(pins.gpio25, pad[25]);
+    let gpio26 = Short(pins.gpio26, pad[26]);
+    let gpio34 = Short(pins.gpio34, pad[34]);
+    let gpio35 = Short(pins.gpio35, pad[35]);
+}

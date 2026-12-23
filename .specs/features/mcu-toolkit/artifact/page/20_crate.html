@@ -1,14 +1,14 @@
 
-<h2 id="crate"><span class="n">3</span>O <code>embedded-piperine</code></h2>
+<h2 id="crate"><span class="n">3</span>O <code>piperine-embedded</code></h2>
 <p>É o crate do qual o firmware depende, e o único. <code>no_std</code>, sem nenhuma dependência do simulador. Traz três coisas:</p>
 <ul>
-<li><b>A família <code>embedded-hal</code> atual, reexportada</b> (<code>embedded_piperine::hal</code>, <code>::io</code>, <code>::can</code>). São os mesmos itens, não cópias: um driver do crates.io que pede <code>embedded_hal::i2c::I2c</code> aceita o nosso tipo sem adaptador.</li>
+<li><b>A família <code>embedded-hal</code> atual, reexportada</b> (<code>piperine_embedded::hal</code>, <code>::io</code>, <code>::can</code>). São os mesmos itens, não cópias: um driver do crates.io que pede <code>embedded_hal::i2c::I2c</code> aceita o nosso tipo sem adaptador.</li>
 <li><b>Traits e tipos de configuração próprios</b> para o que o <code>embedded-hal</code> não tem: as formas do ADC, DAC, timers, captura, encoder, watchdog, calendário, aleatório, interrupções e o PWM de potência.</li>
 <li><b>O trait <code>Chip</code></b> e um trait de capacidade por periférico. É a costura: o simulador é um tipo que os implementa, o ESP32 é outro.</li>
 </ul>
 
 <figure class="fig" id="fig-crates">
-<svg viewBox="0 0 1000 330" role="img" aria-label="Três tipos de crate: o firmware depende só do embedded-piperine; o backend simulador piperine-mcu e o crate de suporte embedded-piperine-esp32 implementam os traits dele; o simulador liga a ABI do Piperine, o suporte liga o esp-hal; nenhum dos dois conhece o outro.">
+<svg viewBox="0 0 1000 330" role="img" aria-label="Três tipos de crate: o firmware depende só do piperine-embedded; o backend simulador piperine-mcu e o crate de suporte piperine-embedded-esp32 implementam os traits dele; o simulador liga a ABI do Piperine, o suporte liga o esp-hal; nenhum dos dois conhece o outro.">
 <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
 <g font-family="Source Sans 3, sans-serif" font-size="13" fill="currentColor">
 <g stroke="currentColor" fill="none" stroke-width="1.4">
@@ -28,13 +28,13 @@
 </g>
 <text x="500" y="40" text-anchor="middle" font-weight="700">O seu firmware (no_std)</text>
 <text x="500" y="60" text-anchor="middle">fn run&lt;C: Chip + ProvidesAdc + …&gt;(chip: C) -&gt; !</text>
-<text x="500" y="152" text-anchor="middle" font-weight="700">embedded-piperine (no_std)</text>
+<text x="500" y="152" text-anchor="middle" font-weight="700">piperine-embedded (no_std)</text>
 <text x="500" y="172" text-anchor="middle">embedded-hal reexportado · Chip · capacidades</text>
 <text x="500" y="190" text-anchor="middle">configs · ChipDescription · limites · conformidade</text>
 <text x="145" y="152" text-anchor="middle" font-weight="700">piperine-mcu</text>
 <text x="145" y="172" text-anchor="middle">o backend simulador</text>
 <text x="145" y="190" text-anchor="middle">impl Chip for Simulated</text>
-<text x="855" y="152" text-anchor="middle" font-weight="700">embedded-piperine-esp32</text>
+<text x="855" y="152" text-anchor="middle" font-weight="700">piperine-embedded-esp32</text>
 <text x="855" y="172" text-anchor="middle">descrição (dados) + suporte</text>
 <text x="855" y="190" text-anchor="middle">impl Chip for Esp32</text>
 <text x="145" y="280" text-anchor="middle" font-weight="700">piperine-abi, std::mcu (MSL)</text>
@@ -45,7 +45,7 @@
 <text x="500" y="298" text-anchor="middle">entram aqui, sem mudar nada acima</text>
 </g>
 </svg>
-<figcaption>As setas são dependências. O firmware não conhece nenhum backend; o simulador nunca liga um HAL de chip; o crate de suporte nunca liga o simulador. O <code>piperine-mcu</code> de hoje continua existindo, só que como backend: a metade <code>no_std</code> dele (os traits analógicos) muda para o <code>embedded-piperine</code>.</figcaption>
+<figcaption>As setas são dependências. O firmware não conhece nenhum backend; o simulador nunca liga um HAL de chip; o crate de suporte nunca liga o simulador. O <code>piperine-mcu</code> de hoje continua existindo, só que como backend: a metade <code>no_std</code> dele (os traits analógicos) muda para o <code>piperine-embedded</code>.</figcaption>
 </figure>
 
 <h3>A costura: <code>Chip</code> e uma capacidade por periférico</h3>
@@ -58,7 +58,7 @@
 <tr><td><code>ProvidesUart</code></td><td><code>embedded_io::{Read, Write, ReadReady, WriteReady}</code>, <code>nb::serial</code></td><td>baud, bits, paridade, stop</td></tr>
 <tr><td><code>ProvidesCan</code></td><td><code>embedded_can::{nb, blocking}::Can</code></td><td>taxa, ponto de amostragem</td></tr>
 <tr><td><code>ProvidesPwm</code></td><td><code>pwm::SetDutyCycle</code></td><td>frequência</td></tr>
-<tr class="group"><td colspan="3">O que o embedded-hal não tem: traits do embedded-piperine</td></tr>
+<tr class="group"><td colspan="3">O que o embedded-hal não tem: traits do piperine-embedded</td></tr>
 <tr><td><code>ProvidesPowerPwm</code></td><td><code>PowerPwm</code>: pernas complementares (cada uma um <code>SetDutyCycle</code>), <code>period_counts</code>, habilitar e desabilitar saídas, fonte de disparo</td><td>frequência, alinhamento, tempo morto, ponto de atualização, níveis de repouso</td></tr>
 <tr><td><code>ProvidesBreakInput</code></td><td><code>BreakInput</code>: o pino que derruba as saídas em hardware</td><td>pino, polaridade, filtro</td></tr>
 <tr><td><code>ProvidesAdc</code></td><td><code>adc::OneShot</code>: uma leitura, bloqueante ou async</td><td>resolução, referência, tempo de amostragem</td></tr>
@@ -82,7 +82,7 @@
 <tr><td><code>esp-hal</code> 1.3.0</td><td><code>I2c::new(instance, config)?.with_sda(pin).with_scl(pin)</code>; <code>McPwm::new(…)</code> e <code>operator0.with_linked_pins(a, cfg_a, b, cfg_b, DeadTimeCfg)</code></td><td>structs <code>Config</code> com <code>with_…</code>; construtor devolve <code>Result</code></td><td>ADC, DAC e MCPWM atrás da feature <code>unstable</code>. No MCPWM, falha e captura constam como "Not yet implemented".</td></tr>
 <tr><td><code>stm32f4xx-hal</code> 0.23.0</td><td>traits de extensão sobre os tipos do PAC (<code>dp.RCC.constrain()</code>) e um objeto de clocks passado adiante</td><td>estados em tipos genéricos</td><td>Preso aos tipos do PAC.</td></tr>
 </tbody></table></div>
-<div class="box"><p><b>Recomendo a forma do Embassy com a configuração falível do esp-hal</b> (decisão D9): um construtor por periférico que recebe instância, pinos e uma <code>Config</code>; <code>Config</code> é struct simples, com padrão e <code>with_…</code>, em unidades reais (hertz, nanossegundos), nunca valor de registrador; o construtor devolve <code>Result</code>. É o denominador comum dos três HALs em que chip novo chega primeiro, então dá para implementar por cima de qualquer um. O que não copio deles é um tipo por periférico e por pino gerado por macro: aqui instância e pino são dados (<code>TimerId(0)</code>, <code>PinId(34)</code>), conferidos por <code>const fn</code>.</p></div>
+<div class="box"><p><b>Recomendo a forma do Embassy com a configuração falível do esp-hal</b> (foi o que você aceitou, D9): um construtor por periférico que recebe instância, pinos e uma <code>Config</code>; <code>Config</code> é struct simples, com padrão e <code>with_…</code>, em unidades reais (hertz, nanossegundos), nunca valor de registrador; o construtor devolve <code>Result</code>. É o denominador comum dos três HALs em que chip novo chega primeiro, então dá para implementar por cima de qualquer um. O que não copio deles é um tipo por periférico e por pino gerado por macro: aqui instância e pino são dados (<code>TimerId(0)</code>, <code>PinId(34)</code>), conferidos por <code>const fn</code>.</p></div>
 
 <h3>O PWM de potência</h3>
 <p>É o periférico que o seu buck digital precisa e que o <code>SetDutyCycle</code> do <code>embedded-hal</code> não descreve.</p>
@@ -116,7 +116,7 @@
 <!--listing duo_commands.txt | proposta | As linhas de comando (espflash e o toolchain esp: confira nas versões que você usa)-->
 
 <h3>O crate de suporte: o "impl X for Y" e a regra do órfão</h3>
-<p>"Só implementar o suporte ao ESP32" funciona, com uma ressalva do Rust que vale dizer com todas as letras. Um crate só pode escrever <code>impl Trait for Tipo</code> se for dono do trait ou do tipo. O crate de suporte não é dono dos traits (são do <code>embedded-piperine</code>) nem dos tipos do <code>esp-hal</code>. A saída é a de sempre: <b>tipos locais</b>.</p>
+<p>"Só implementar o suporte ao ESP32" funciona, com uma ressalva do Rust que vale dizer com todas as letras. Um crate só pode escrever <code>impl Trait for Tipo</code> se for dono do trait ou do tipo. O crate de suporte não é dono dos traits (são do <code>piperine-embedded</code>) nem dos tipos do <code>esp-hal</code>. A saída é a de sempre: <b>tipos locais</b>.</p>
 <ul>
 <li>O chip (<code>Esp32</code>) é um tipo do crate de suporte, então recebe <code>Chip</code> e as capacidades.</li>
 <li>Onde o <code>esp-hal</code> já implementa o trait do <code>embedded-hal</code> (I2C, SPI, UART, pinos, delay), a capacidade só <b>nomeia o tipo do esp-hal</b>. Não há impl a escrever.</li>
@@ -124,7 +124,7 @@
 </ul>
 <!--listing support_orphan.rs | chip | O que o compilador recusa e o que ele aceita-->
 <!--listing support_chip.rs | chip | O crate de suporte (esboço não compilado; nomes do esp-hal conferidos na fonte)-->
-<p>A outra saída legal seria o próprio <code>embedded-piperine</code> implementar os traits para os tipos de cada HAL, atrás de uma feature. Recusei: o crate base passaria a depender de todo HAL.</p>
+<p>A outra saída legal seria o próprio <code>piperine-embedded</code> implementar os traits para os tipos de cada HAL, atrás de uma feature. Recusei: o crate base passaria a depender de todo HAL.</p>
 
 <h3>Quando o chip não tem o periférico</h3>
 <p>O firmware declara as capacidades que usa. Um chip que não tem uma delas não implementa o trait, e o erro é do compilador, na hora, com o nome do que falta:</p>
@@ -144,11 +144,9 @@
 <li><b>Conferência em execução</b>: pino, instância ou taxa fora da descrição devolvem <code>ConfigError</code> com o nome, no simulador e no chip.</li>
 <li><b>O simulador lê a mesma descrição</b>: pedir o timer 7 de um chip com 6 falha no simulador como falharia no silício.</li>
 </ul>
-<p>No MSL, as conexões são posicionais, então os nomes dos pinos moram numa <code>struct</code> de nets (o que a spec chama de <em>bundle</em>). A placa escreve <code>chip.gpio34</code>. Na carga, o core compara o que o MSL declarou (quantos pads, quais são do ADC, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
-<div class="two">
-<!--listing package.msl | proposta | O pacote em MSL-->
-<!--listing board.msl | proposta | A placa da fonte-->
-</div>
+<p>No MSL as conexões são posicionais, então os nomes dos pinos são os campos de uma <b>struct de nets</b>, e o módulo do pacote liga cada nome ao seu pad com <code>Short</code>. A placa escreve <code>chip.gpio34</code>. Os nós em que os canais do ADC e do DAC ficam entram como portas do <code>Mcu</code>: o compilador exige que o índice de um array de nós seja conhecido na elaboração (<code>E0188</code>), então o mapa canal-pad não pode ser um parâmetro. Na carga, o core compara o que o MSL declarou (quantos pads, quantos canais, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
+<!--listing package.msl | proposta | O pacote em MSL (passou no piperine check; aqui com os pinos que o exemplo usa)-->
+<!--listing board.msl | proposta | A placa da fonte (passou no piperine check, com o std proposto como pacote local e um módulo comum no lugar do extern)-->
 
 <h2 id="limites"><span class="n">6</span>Limites: uma estimativa, dita como estimativa</h2>
 <p>Como você pediu: algo simples, para dar uma ideia antes do teste no chip. Sem toolchain do chip.</p>

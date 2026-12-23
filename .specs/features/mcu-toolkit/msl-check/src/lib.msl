@@ -1,0 +1,6 @@
+//! The proposed `std::mcu` and `std::bus` (as modules of this package, for the check) and the board's own modules.
+pub mod mcu;
+pub mod bus;
+pub mod esp32;
+pub mod power;
+pub mod sensors;

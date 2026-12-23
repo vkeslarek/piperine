@@ -1,0 +1,17 @@
+nature McuPad;
+impl Discrete<Driven> for McuPad {}
+impl Resolve<Driven> for McuPad {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+module McuLogic<const N: usize>(pin: [McuPad; N], in drive: [Bit; N]) {
+    for k in 0..N {
+        pin[k] = Driven::strong(drive[k]);
+    }
+}
+module Top() {
+    signal pin: [McuPad; 4];
+    signal drive: [Bit; 4] = [false; 4];
+    let chip = McuLogic(pin, drive);
+}

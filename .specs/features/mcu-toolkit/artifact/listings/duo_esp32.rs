@@ -2,7 +2,7 @@
 #![no_std]
 #![no_main]
 
-use embedded_piperine_esp32::Esp32;
+use piperine_embedded_esp32::Esp32;
 use fonte_firmware::Supply;
 use fonte_firmware::boards::Wiring;
 
