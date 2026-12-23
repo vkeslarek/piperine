@@ -1,5 +1,7 @@
 //! The expression and statement node set, its operators and the places a statement writes.
 
+mod fault_forms;
+
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{WideId, ExpressionId, FunctionId, StatementId, IrTypeId};

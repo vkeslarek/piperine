@@ -165,7 +165,7 @@ impl DigitalLowering<'_, '_, '_> {
         // a loop runs over its locals; elsewhere a `let` is its source at each read, as in every value that stands alone
         scope.digital.no_locals = !self.holds_a_loop(part);
         let origin = self.expression_origin(part);
-        self.values().lower_rooted(scope, origin.clone(), |values, scope| {
+        self.values().lower_from_root(scope, origin.clone(), |values, scope| {
             let lowered = values.lower_expression(scope, part);
             let before = std::mem::take(&mut scope.values.pending);
             let lowered = lowered?;

@@ -20,6 +20,8 @@
 //! reach each other are all decided, until none rises (`fixed_point.rs`). A decision keeps its cause unless it rises, so
 //! the chain of causes leads to the declaration that carries the stage and never turns on itself.
 
+mod dispatch;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pom::{LanguageItem, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};

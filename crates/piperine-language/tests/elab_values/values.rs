@@ -629,7 +629,7 @@ fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
 }
 
 #[test]
-fn a_panic_fits_the_type_its_position_expects() {
+fn a_panic_takes_the_type_of_its_position() {
     // T754, §1 rule 11: `panic` gives no value, so a branch of an `if`, an arm of a `match` and a whole body that end in it
     // check, and each is one IR form of the type of its position (§1.5.16), its message the text of the design's table.
     let items = "fn a(c: bool) -> u8 { if c { 1 } else { panic(\"low\") } }\nfn b(o: Option<u8>) -> u8 { match o { Some(x) => x, None => panic(\"none\") } }\nfn d() -> u8 { panic(\"always\") }";
@@ -936,5 +936,24 @@ fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
         let ir = SourceElaboration::ir(&source, "Top");
         let expressions = ir.expressions().count();
         assert!(expressions <= 64 * LetChain::LINKS, "{expressions} expressions for {contribution}");
+    }
+}
+
+#[test]
+fn a_generic_struct_of_a_module_parameter_is_read_in_its_analog_block() {
+    // T762: `A<N>` under `M<2>` is named by no function of the design; the field of a `let` of that type is read in
+    // `analog<N>`, over a generic function's result and over a literal, by the field and through a second name
+    let design = |value: &str, read: &str| {
+        format!(
+            "struct A<const N: usize> {{ k: [[f64; N]; N] }}\n\
+             fn make<const N: usize>(r: [f64; N]) -> A<N> {{ let k = [[0.0; N]; N]; for i in 0..N {{ k[i][i] = r[i]; }} A {{ k: k }} }}\n\
+             module M<const N: usize>(p: [Electrical; N]) where N >= 1 {{ r: [f64; N]; let approximation = {value}; }}\n\
+             analog<N> for M<N> {{ {read} let total = 0.0; for k in 0..N {{ total += modes[k][k] * v(p[k]); }} i(p[0]) +> 1.0e-3 * total; }}\n\
+             module Top() {{ signal a: Electrical; signal b: Electrical; let m = M::<2> {{ r: [1.0, 2.0] }}([a, b]); }}\n"
+        )
+    };
+    for (value, read) in [("make(r)", "let modes = approximation.k;"), ("A::<N> { k: [[1.0; N]; N] }", "let modes = approximation.k;"), ("make(r)", "let whole = approximation; let modes = whole.k;")] {
+        let ir = SourceElaboration::ir(&design(value, read), "Top");
+        assert_eq!(ir.check(), vec![], "{value}; {read}: {ir}");
     }
 }
