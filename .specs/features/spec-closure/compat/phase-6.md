@@ -239,3 +239,6 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
 - Refused-after: an event read as a `bool` in an `analog` block, one held in an aggregate among them, is `P0001` (`FormOfEvent`): no
   reaction watches it, so it has no microstep to be read in.
 - A recursion given a range or an iterator holds it as a value at each level (T659 with T882).
+- T265, in part: a const argument over const parameters (`f::<{ N + 1 }>`) or over a param of the module is the value of the evaluator
+  alone, wrapping at the type of each operator; `{ ((N as u8) + 1u8) as usize }` with `N` = 255 was 256 and is 0. A length over const
+  parameters is still folded by `IntegerFolder`.

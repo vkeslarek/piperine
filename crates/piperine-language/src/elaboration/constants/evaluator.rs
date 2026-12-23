@@ -91,7 +91,7 @@ pub struct ConstEval<'d, 't> {
     /// The templates the evaluation folded, interned by value: a template is a number, equal templates one (`templates.rs`).
     templates: crate::elaboration::structure::templates::Templates,
     /// The `impl`s of the design, for the calls through a bound (`dispatch.rs`).
-    impls: crate::types::ImplTable<'d>,
+    impls: std::rc::Rc<crate::types::ImplTable<'d>>,
     /// The bounds that make an evaluation end (Appendix C.2).
     limits: crate::evaluation::EvaluationLimits,
     /// The steps of the required evaluation in progress.
@@ -261,7 +261,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
     }
 
     /// Remembers that a `str` param bound to `index` holds `text`.

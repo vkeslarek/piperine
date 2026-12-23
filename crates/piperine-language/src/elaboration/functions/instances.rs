@@ -116,8 +116,6 @@ impl FunctionLowering<'_, '_, '_> {
         match self.state.constants.substitution().apply_term(term) {
             ConstTerm::Value(value) => Some(ConcreteValue::Const(value)),
             ConstTerm::Bool(value) => Some(ConcreteValue::Bool(value)),
-            // an expression over const parameters folds the way the checker folds a length: syntactically, over their values
-            ConstTerm::Expression(expr) if let Some(value) = self.state.types.fold_with(expr, self.enclosing_values()).and_then(|value| i128::try_from(value).ok()) => Some(ConcreteValue::Const(value)),
             ConstTerm::Expression(expr) => {
                 let bindings = self.enclosing_bindings();
                 match ConstPosition::ConstArgument.evaluate_here(&mut Evaluator::over(&mut self.elaboration.state.constants), expr, &bindings).map(|known| known.scalar()) {
@@ -141,20 +139,10 @@ impl FunctionLowering<'_, '_, '_> {
         }
     }
 
-    /// The integer const arguments of the instance being lowered by parameter: what a syntactic fold of an expression reads.
-    fn enclosing_values(&self) -> BTreeMap<DeclarationId, u128> {
-        let generic = self.state.constants.substitution().entries().filter_map(|(parameter, value)| match value {
-            GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
-            _ => None,
-        });
-        // the key params of the body being lowered: an argument `{ count }` reads the value the body was lowered for
-        let keys = self.state.structure.body_keys.integers().into_iter().filter_map(|(param, number)| u128::try_from(number).ok().map(|number| (param, number)));
-        generic.chain(keys).collect()
-    }
-
-    /// The const parameters of the instance being lowered bound to their values.
+    /// The const parameters of the instance being lowered bound to their values, with the key params of the body being lowered: an
+    /// argument `{ count }` reads the value the body was lowered for.
     fn enclosing_bindings(&self) -> Bindings {
-        let mut bindings = Bindings::new();
+        let mut bindings = self.state.structure.body_keys.clone();
         for (parameter, value) in self.state.constants.substitution().entries() {
             match value {
                 GenericValue::Const(ConstTerm::Value(number)) => bindings.bind(parameter, TypeConstant::Integer(*number)),

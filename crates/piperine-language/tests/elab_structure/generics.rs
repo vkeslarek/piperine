@@ -133,6 +133,17 @@ fn one_ir_function_per_distinct_instantiation_named_by_its_arguments() {
 }
 
 #[test]
+fn a_const_argument_over_const_parameters_wraps_at_its_type() {
+    // EVAL-01 (§1 rule 6, §3.8.5): an argument over const parameters is the value the evaluator gives it, each operator at its type: 255
+    // and 1 of `u8` are 0, not 256
+    let items = "fn counted<const K: usize>(x: f64) -> f64 { x }\nfn over<const N: usize>(x: f64) -> f64 { counted::<{ ((N as u8) + 1u8) as usize }>(x) }";
+    let ir = IrFunctions::of(items, "let x = over::<255>(1.0); v(o) +> x;");
+    let mut names = IrFunctions::names(&ir);
+    names.sort();
+    assert_eq!(names, ["counted::<0>", "over::<255>"]);
+}
+
+#[test]
 fn equal_arguments_make_one_instance() {
     // §3.8.10: two calls with equal arguments are one instance, whatever the values they pass
     let items = "fn pick<T>(a: T, b: T) -> T { a }";

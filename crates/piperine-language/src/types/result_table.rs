@@ -253,6 +253,11 @@ impl Types<'_> {
 }
 
 impl<'d> Types<'d> {
+    /// The traits and `impl`s of the design, read once for the check, the evaluator and the elaborator alike.
+    pub(crate) fn impl_table(&self) -> std::rc::Rc<super::ImplTable<'d>> {
+        std::rc::Rc::clone(&self.traits)
+    }
+
     /// The empty table of a check of `design`, which the check fills as it goes.
     pub(super) fn empty(design: &'d Design, traits: std::rc::Rc<super::ImplTable<'d>>) -> Self {
         Types {

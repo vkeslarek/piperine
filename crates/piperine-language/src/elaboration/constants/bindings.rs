@@ -34,14 +34,6 @@ impl Bindings {
         self.trees.insert(param, tree);
     }
 
-    /// The integer value of each param bound to one, by param.
-    pub fn integers(&self) -> Vec<(DeclarationId, i128)> {
-        self.values.iter().filter_map(|(param, value)| match value {
-            TypeConstant::Integer(number) => Some((*param, *number)),
-            _ => None,
-        }).collect()
-    }
-
     /// The value of the composite param `param`, taken apart.
     pub fn tree(&self, param: DeclarationId) -> Option<&ConstTree> {
         self.trees.get(&param)

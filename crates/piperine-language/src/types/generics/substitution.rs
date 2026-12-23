@@ -561,6 +561,7 @@ impl GenericsSolver<'_, '_> {
         }
         // `{ count }` over a param of the module: the elaborator folds it per body variant, which makes the param structural
         if self.reads_module_param(expr) {
+            self.expressions().type_deferred(expr);
             return Some(ConstTerm::Expression(self.canonical_length(expr)));
         }
         // what the folder cannot read off the expression is typed and evaluated in demand order (P3.2)

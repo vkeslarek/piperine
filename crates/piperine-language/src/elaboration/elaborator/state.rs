@@ -29,7 +29,7 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
     /// The params the host bound before the run.
     pub(in crate::elaboration) overrides: StructuralOverrides,
     /// Every trait and `impl` of the design: what a call through a bound resolves against (`methods.rs`).
-    pub(in crate::elaboration) impls: crate::types::ImplTable<'d>,
+    pub(in crate::elaboration) impls: std::rc::Rc<crate::types::ImplTable<'d>>,
     /// What the run has reported so far, in report order.
     pub(in crate::elaboration) diagnostics: Vec<DesignDiagnostic>,
     /// The state of value code (§1.5, §3): the type, continuity and origin of every IR expression, the divergences, the
@@ -60,7 +60,7 @@ impl<'d, 't> ElaborationState<'d, 't> {
             builder: IrBuilder::new(),
             locator: Locator::new(design),
             overrides,
-            impls: crate::types::ImplTable::new(design),
+            impls: types.impl_table(),
             diagnostics: Vec::new(),
             values: ExpressionTables::default(),
             functions: FunctionTables::default(),
