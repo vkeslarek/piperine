@@ -64,7 +64,7 @@ impl DigitalLowering<'_, '_, '_> {
         let nature = self.resolved_nature(decl).ok()??;
         let shape = self.carrier_array_shape(decl, frame)?.0;
         let drive = self.drive_type(decl, nature)?;
-        let starts = self.element_starts((frame, decl), &shape, drive.as_ref())?;
+        let starts = self.resolved_element_starts((frame, decl), &shape, drive.as_ref())?;
         let whole = self.lower_resolved_carrier(frame, decl, nature, None)?;
         let is_port = frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_));
         let first = self.state.digital.structure.carriers.len() as u32;
@@ -80,7 +80,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// What each element of the array of resolved carriers `decl` starts at when the body drives it: its own part of the
     /// declared initial value (§5.2.3), else the `Default` of the drive type (§5.2.12). `None` after a diagnostic.
-    fn element_starts(&mut self, (frame, decl): (usize, DeclarationId), shape: &ArrayShape, drive: Option<&(ResolveImpl, ValueType)>) -> Option<Vec<Option<TypeConstant>>> {
+    fn resolved_element_starts(&mut self, (frame, decl): (usize, DeclarationId), shape: &ArrayShape, drive: Option<&(ResolveImpl, ValueType)>) -> Option<Vec<Option<TypeConstant>>> {
         let count = shape.count() as usize;
         let init = self.declared_start(decl).filter(|_| !self.state.structure.generated.refused.contains(&decl));
         let Some((chosen, driven)) = drive else {
@@ -244,7 +244,7 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(nature) = self.resolved_nature(port).ok()? else { return Some(()) };
         let Some((implementation, driven)) = self.drive_type(port, nature)? else { return Some(()) };
         let starts = match self.state.structure.frames[frame].resolved_arrays.get(&port).map(|(_, shape)| shape.clone()) {
-            Some(shape) => self.element_starts((frame, port), &shape, Some(&(implementation.clone(), driven.clone())))?,
+            Some(shape) => self.resolved_element_starts((frame, port), &shape, Some(&(implementation.clone(), driven.clone())))?,
             // `lower_carriers` gives the one carrier of a scalar port its start
             None => vec![None; carriers.len()],
         };
