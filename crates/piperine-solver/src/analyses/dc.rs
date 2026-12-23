@@ -19,6 +19,23 @@ use std::collections::HashMap;
 
 // ── driver ───────────────────────────────────────────────────────────────
 
+/// A conductance from a node to ground that an analysis adds to its own operating point: the termination of a port of
+/// a scattering run, which is no device of the circuit.
+#[derive(Debug, Clone)]
+pub(crate) struct PortTermination {
+    /// The node the conductance goes from.
+    pub(crate) node: AnalogReference,
+    /// The conductance in siemens.
+    pub(crate) conductance: f64,
+}
+
+impl PortTermination {
+    /// Adds the conductance to `stamps`.
+    fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
+        stamps.push(Stamp::Matrix(self.node.clone(), self.node.clone(), self.conductance));
+    }
+}
+
 /// Non-linear system representation for DC analysis.
 ///
 /// This structure implements the [`NonLinearSystem`] trait to enable Newton-Raphson
@@ -39,6 +56,8 @@ pub struct DcSystem<'a> {
     /// UIC hold clamps (ngspice `CKTsetIC`): stamped only by the transient
     /// driver's internal t=0 solve — empty for a standalone DC analysis.
     pub uic_clamps: Vec<crate::analyses::transient::UicClamp>,
+    /// The terminations of a scattering run's ports; empty for every other analysis.
+    pub(crate) port_terminations: Vec<PortTermination>,
     /// The `TIME` ambient input of the solve: 0 for a DC analysis, the start time for the
     /// operating point of a transient that starts later.
     pub time: f64,
@@ -123,7 +142,7 @@ impl DcSystem<'_> {
     }
 
     /// What the solver adds to every circuit: the gmin-stepping shunt, the
-    /// user's `gshunt` and the hold clamps.
+    /// user's `gshunt`, the hold clamps and the port terminations.
     fn push_solver_stamps(&self, all_stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
         if self.gmin_extra > 0.0 {
             let g = self.gmin_extra;
@@ -143,6 +162,9 @@ impl DcSystem<'_> {
         }
         for clamp in &self.uic_clamps {
             clamp.stamp(all_stamps);
+        }
+        for termination in &self.port_terminations {
+            termination.stamp(all_stamps);
         }
     }
 }
@@ -183,7 +205,17 @@ pub struct DcSolver<'a> {
 
 impl<'a> DcSolver<'a> {
     /// Prepares the circuit and Newton system for operating-point analysis.
-    pub fn new(circuit: &'a mut CircuitInstance, mut context: AnalysisContext) -> crate::circuit::result::Result<Self> {
+    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> crate::circuit::result::Result<Self> {
+        Self::terminated(circuit, context, Vec::new())
+    }
+
+    /// As [`new`](Self::new), with the conductances `port_terminations` in every solve. They are given here and not
+    /// set later because the pattern of the matrix is read from the system as it is built.
+    pub(crate) fn terminated(
+        circuit: &'a mut CircuitInstance,
+        mut context: AnalysisContext,
+        port_terminations: Vec<PortTermination>,
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         let bound = &circuit.abi;
         bound.tighten(&mut context.tolerances);
@@ -199,6 +231,7 @@ impl<'a> DcSolver<'a> {
             source_scale: 1.0,
             time: 0.0,
             uic_clamps: Vec::new(),
+            port_terminations,
         };
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {

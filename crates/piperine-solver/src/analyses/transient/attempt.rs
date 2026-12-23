@@ -184,6 +184,12 @@ impl TransientSolver<'_> {
         self.system.circuit.abi.analog.var(instance, name)
     }
 
+    /// The flow of term `term` of instance `instance` at the last accepted solution; `None` for a term the circuit does
+    /// not have, and before the terms are evaluated there.
+    pub(crate) fn device_flow(&self, instance: &str, term: &str) -> Option<f64> {
+        self.terms_evaluated.then(|| self.system.circuit.abi.analog.accepted_flow(instance, term, false)).flatten()
+    }
+
     /// Whether the circuit has an analog unknown (a circuit of devices may have none).
     pub(crate) fn device_has_unknowns(&self) -> bool {
         self.system.circuit.netlist().max_index().is_some()
@@ -260,6 +266,7 @@ impl TransientSolver<'_> {
                 self.push_initial(self.initial_conditions.clone())?;
             }
         }
+        self.terms_evaluated = true;
         self.device_record_start(run);
         Ok(())
     }
@@ -271,6 +278,7 @@ impl TransientSolver<'_> {
             run.steps.push(self.snapshot(start_time));
             // the start follows the operating point (or the captured step a shot re-enters from), already accepted
             self.keep_variables(&mut run.steps, start_time);
+            self.keep_terms(&mut run.steps, start_time);
         }
         self.solver.reset_iteration_counter();
     }
@@ -308,6 +316,7 @@ impl TransientSolver<'_> {
             self.system.prev_time_step = analog.prev_time_step();
             self.system.last_read_jump = analog.last_read_jump();
             self.plan.stepper_mut().resume(analog.stepper());
+            self.evaluate_recorded_terms()?;
         } else {
             let ivs: Vec<InitialValue<AnalogReference, f64>> = self
                 .system
@@ -321,11 +330,25 @@ impl TransientSolver<'_> {
                 .collect();
             self.push_initial(ivs.clone())?;
             self.push_initial(ivs)?;
+            self.terms_evaluated = true;
         }
         run.cap = state.cap;
         self.device_record_start(run);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         Ok(self.device_bound().analog.samples(&x))
+    }
+
+    /// Evaluates the terms at the captured solution a run re-enters from, when the run records any: no solve does it
+    /// before the start is recorded. A run that records none evaluates nothing here.
+    fn evaluate_recorded_terms(&mut self) -> crate::circuit::result::Result<()> {
+        if self.options.record_terms.is_empty() {
+            return Ok(());
+        }
+        let x = self.device_solution().to_vec();
+        let ambient = SolveEnvironment { time: self.options.start_time, ..self.system.ambient() };
+        self.device_bound().analog.evaluate(&x, ambient)?;
+        self.terms_evaluated = true;
+        Ok(())
     }
 
     /// The re-entry state of this run's first recorded step, at the start.
@@ -543,8 +566,10 @@ impl TransientSolver<'_> {
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
         run.cap = cap;
         let st = &mut run.time_loop;
+        self.terms_evaluated = true;
         self.record_step(&mut run.steps, st.origin + t_next, snapshot);
         self.keep_variables(&mut run.steps, run.time_loop.origin + t_next);
+        self.keep_terms(&mut run.steps, run.time_loop.origin + t_next);
         let st = &mut run.time_loop;
         st.current_time = t_next;
         self.system.prev_time_step = dt_actual;
@@ -619,6 +644,8 @@ impl TransientSolver<'_> {
         let amb = SolveEnvironment { time, ..self.system.ambient() };
         let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
         self.keep_variables(&mut run.steps, time);
+        self.terms_evaluated = true;
+        self.keep_terms(&mut run.steps, time);
         run.cap = cap;
         run.time_loop.sets_just_applied = true;
         Ok(Some(accepted))

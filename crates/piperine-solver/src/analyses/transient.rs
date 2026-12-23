@@ -109,6 +109,9 @@ pub struct TransientSolver<'a> {
     /// Full-state re-entry point (PSS shooting enabler): when set, the run
     /// starts from this captured step instead of a DC operating point.
     reentry_state: Option<TransientStep>,
+    /// Whether the assembly's terms were last evaluated at the last accepted solution: not so at the start of a run
+    /// re-entered from a captured step, whose terms hold the last evaluation of an earlier run.
+    terms_evaluated: bool,
     /// The host's sink and waiters, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
 }
@@ -142,6 +145,9 @@ impl<'a> TransientSolver<'a> {
             ));
         }
         Self::validate_probe_selection(circuit, &options.probe_selection)?;
+        for asked in &options.record_terms {
+            circuit.abi.analog.term_index(&asked.instance, &asked.term)?;
+        }
 
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
 
@@ -181,6 +187,7 @@ impl<'a> TransientSolver<'a> {
             sets: Vec::new(),
             net_writes: Vec::new(),
             reentry_state: None,
+            terms_evaluated: false,
             host: Default::default(),
         })
     }
@@ -365,6 +372,19 @@ impl<'a> TransientSolver<'a> {
         }
         if let Some(step) = steps.pop() {
             steps.push(step.with_operating_point_variables(self.collect_variables()));
+        }
+    }
+
+    /// The last of `steps`, when it is the step at `time`, with the flows at the solution just accepted of the terms the
+    /// options ask for.
+    pub(super) fn keep_terms(&self, steps: &mut Vec<TransientStep>, time: f64) {
+        if self.options.record_terms.is_empty() || steps.last().is_none_or(|step| step.time() != time) {
+            return;
+        }
+        if let Some(step) = steps.pop() {
+            let asked = self.options.record_terms.iter();
+            let flows = asked.filter_map(|asked| Some((asked.clone(), self.device_flow(&asked.instance, &asked.term)?))).collect();
+            steps.push(step.with_term_values(flows));
         }
     }
 
@@ -679,7 +699,9 @@ impl TransientSolver<'_> {
         let RunEnd { outcome, statistics, mut run } = end;
         outcome.map_err(|error| self.system.circuit.name_error(error))?;
         if self.options.keep == Keep::Last {
-            run.steps.push(self.full_snapshot(run.time_loop.origin + run.time_loop.current_time));
+            let time = run.time_loop.origin + run.time_loop.current_time;
+            run.steps.push(self.full_snapshot(time));
+            self.keep_terms(&mut run.steps, time);
         }
         let bound = &self.system.circuit.abi;
         let nets = (0..bound.digital.plan().nets.len())

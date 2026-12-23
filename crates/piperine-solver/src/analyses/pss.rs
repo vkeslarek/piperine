@@ -17,7 +17,7 @@ use crate::analyses::transient::{ExactStop, TransientAnalysisOptions, TransientS
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::circuit::result::TransientAnalysisResult;
-use crate::circuit::result::TransientStep;
+use crate::circuit::result::{FlowTerm, TransientStep};
 use piperine_analog_solver::tolerances::Policy;
 use crate::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogVariable;
@@ -54,12 +54,15 @@ pub struct PssAnalysisOptions {
     /// Whether each kept step of the orbit carries the bytes of every operating-point variable
     /// (`TransientAnalysisOptions::record_operating_point_variables`); off by default.
     pub record_operating_point_variables: bool,
+    /// The flow terms whose flow each kept step of the orbit carries (`TransientAnalysisOptions::record_terms`); empty
+    /// by default.
+    pub record_terms: Vec<FlowTerm>,
 }
 
 impl PssAnalysisOptions {
     /// Configures a drive period with default shooting and transient limits.
     pub fn new(period: f64) -> Self {
-        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None, ttol: None, min_time_step: None, record_operating_point_variables: false }
+        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None, ttol: None, min_time_step: None, record_operating_point_variables: false, record_terms: Vec::new() }
     }
 
     /// Sets the pre-roll duration before shooting begins.
@@ -84,6 +87,7 @@ impl PssAnalysisOptions {
             options.min_time_step = floor;
         }
         options.record_operating_point_variables = self.record_operating_point_variables;
+        options.record_terms = self.record_terms.clone();
         // the period is exact (§16.3): a shot ends at `T` and `2T` themselves
         options.exact_stop = Some(ExactStop::Nearest);
         options
@@ -376,12 +380,20 @@ impl<'a> PssSolver<'a> {
         let (period, t0) = (self.options.period, self.options.tstab);
         self.check_orbit_repeats(x0_step, arrival_step, x_t, vars)?;
         self.verify_digital_periodicity(x0_step, arrival_step, t0, period)?;
-        let trace = self.shoot(x0_step, t0, period)?;
+        let mut trace = self.shoot(x0_step, t0, period)?;
+        trace.close_terms(&self.companion_currents());
         let estimated_settle_time = jacobian
             .and_then(|j| Self::dominant_monodromy_magnitude(j))
             .filter(|rho| *rho < 1.0 && *rho > 0.0)
             .map(|rho| period * (self.context.tolerances.reltol.ln() / rho.ln()).max(0.0));
         Ok((trace, estimated_settle_time))
+    }
+
+    /// The recorded terms whose flow is a companion current: a shot re-enters its start with no stage behind it, so it
+    /// forms none there.
+    fn companion_currents(&self) -> Vec<FlowTerm> {
+        let analog = &self.circuit.abi.analog;
+        self.options.record_terms.iter().filter(|asked| analog.is_companion_current(&asked.instance, &asked.term)).cloned().collect()
     }
 
     /// Solves `J·dx = −g` (dense Gaussian elimination, partial pivot); a singular Jacobian is the solver's error.
