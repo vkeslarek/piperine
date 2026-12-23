@@ -72,7 +72,9 @@ runs.
 
 A **host action** is something the host does to a running or about-to-run design at a time it
 names: a `set`, a host drive, a `force`, a `release`, a read or a probe. A **`set`** assigns a
-param by path. A **host drive** writes one of the drives the host holds (rule 1).
+param by path. A param path is the instance's path and the param's name (`r1.r`), in full (`Top.r1.r`) or from
+the top; a param of the top itself is its bare name (`r`, the same param as `Top.r`), wherever a host reads a
+param path (PARA REVISAO). A **host drive** writes one of the drives the host holds (rule 1).
 
 **Semantics.**
 

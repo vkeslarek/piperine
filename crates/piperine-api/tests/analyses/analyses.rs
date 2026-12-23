@@ -303,12 +303,38 @@ fn params_are_set_in_order_table_then_flags() {
 #[test]
 fn a_param_path_that_names_nothing_is_e0801() {
     // CLI-10 AC 2: E0801 naming the path, for a missing instance, a missing param and a path
-    // with no instance; a typo is found before anything compiles
+    // with no instance, which names no param of the top; a typo is found before anything compiles
     for path in ["r9.r", "r2.nothing", "r"] {
         match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::with_params(AnalysisOverrides::op(&[]), &[(path, 1.0)])) {
             Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(path), "{message}"),
             other => panic!("`{path}`: expected E0801, found {other:?}"),
         }
+    }
+}
+
+/// `Top`: 10 V over its own param `r` then 3 kOhm.
+const PARAM_OF_THE_TOP: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    r: f64 = 1k;\n    signal vin: Electrical;\n    signal mid: Electrical;\n    let v1 = Vsource(vin, gnd) { dc: 10.0 };\n    let r1 = Resistor(vin, mid) { r: r };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
+
+#[test]
+fn a_param_of_the_top_is_its_bare_name_or_its_full_path() {
+    // 23.1: `r` and `Top.r` are one param; `mid` is 10 * 3k / (r + 3k), so 5 V at 3 kOhm and 7.5 V at the default 1 kOhm
+    let near = |found: f64, want: f64, at: &str| assert!((found - want).abs() <= 1e-9, "{at}: {found}, not {want}");
+    for path in ["r", "Top.r"] {
+        let numbers = AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), &[(path, 3000.0)]);
+        let texts = RequestOverrides { param_texts: vec![(path.into(), "3k".into())], ..AnalysisOverrides::op(&["mid"]) };
+        for overrides in [numbers, texts] {
+            let table = AnalysisRun::run_text(PARAM_OF_THE_TOP, overrides).unwrap_or_else(|f| panic!("{path}: {f}"));
+            near(TableReading::real(TableReading::value(&table, "Top.mid")), 5.0, path);
+        }
+        let swept = AnalysisRun::run_text(PARAM_OF_THE_TOP, AnalysisOverrides::dc(path, 1000.0, 3000.0, 2000.0, &["mid"])).unwrap_or_else(|f| panic!("{path}: {f}"));
+        let mid = AnalysisRun::column_of(&swept, "Top.mid");
+        near(TableReading::real(&swept.rows[0][mid]), 7.5, path);
+        near(TableReading::real(&swept.rows[1][mid]), 5.0, path);
+    }
+    // a name that is nothing in the top
+    match AnalysisRun::run_text(PARAM_OF_THE_TOP, AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), &[("mid", 1.0)])) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`mid`"), "{message}"),
+        other => panic!("expected E0801, found {other:?}"),
     }
 }
 

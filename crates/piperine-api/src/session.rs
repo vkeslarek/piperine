@@ -148,11 +148,14 @@ pub struct ParamPath {
 
 impl ParamPath {
     /// `entry`, `<instance>.<param>` split at the last dot, the instance in full or relative to
-    /// `top`; `E0801` when it names no param of an instance of `ir`.
+    /// `top`; a name with no dot is a param of `top` itself. `E0801` when it names no param of an instance of `ir`.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamPath, Failure> {
         let nothing = |why: &str| Failure::Host { code: "E0801", message: format!("`{entry}` names no param of the design: {why}") };
-        let (path, param) = entry.rsplit_once('.').ok_or_else(|| nothing("a param path is <instance>.<param>"))?;
-        let instance = [path.to_string(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)).ok_or_else(|| nothing("no instance of that path"))?;
+        let (instance, param) = match entry.rsplit_once('.') {
+            Some((path, param)) => ([path.to_string(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)), param),
+            None => (ir.instance_at(top), entry),
+        };
+        let instance = instance.ok_or_else(|| nothing("no instance of that path"))?;
         if !instance.body().params().iter().any(|p| p.name == param) {
             return Err(nothing(&format!("the instance `{}` has no param `{param}`", instance.path())));
         }
@@ -213,7 +216,7 @@ pub struct ParamTarget {
 
 impl ParamTarget {
     /// `entry` as a param of `ir`, or as a leaf of a composite param (`<instance>.<param>.<leaf>`,
-    /// the instance in full or relative to `top`). `E0801` when it names neither; a composite
+    /// the instance in full or relative to `top`, and left out for a param of `top` itself). `E0801` when it names neither; a composite
     /// param named without a leaf is `E0802` listing its leaves.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamTarget, Failure> {
         match ParamPath::resolve(ir, top, entry) {
@@ -238,16 +241,17 @@ impl ParamTarget {
     }
 
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
-    /// it, then what remains as the leaf (`num[2]`, `x`, `0`, `[1]`).
+    /// it, then what remains as the leaf (`num[2]`, `x`, `0`, `[1]`). With no instance path left the param is `top`'s own.
     fn leaf(ir: &Ir, top: &str, entry: &str) -> Option<ParamTarget> {
         let segments: Vec<&str> = entry.split('.').collect();
-        for split in (1..segments.len()).rev() {
+        for split in (0..segments.len()).rev() {
             let path = segments[..split].join(".");
             let rest = segments[split..].join(".");
             let name_end = rest.find(['.', '[']).unwrap_or(rest.len());
             let (name, leaf) = rest.split_at(name_end);
             let leaf = leaf.strip_prefix('.').unwrap_or(leaf);
-            let Some(instance) = [path.clone(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)) else { continue };
+            let found = if split == 0 { ir.instance_at(top) } else { [path.clone(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)) };
+            let Some(instance) = found else { continue };
             if leaf.is_empty() || !instance.body().params().iter().any(|p| p.name == name && ir.is_composite_value(&p.value_type)) {
                 continue;
             }

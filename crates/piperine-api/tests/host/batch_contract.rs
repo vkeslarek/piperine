@@ -127,8 +127,9 @@ fn the_fixtures_of_a_family_and_of_a_structure_run_alone() {
     assert!(matches!(&table.rows[0][at], TableCell::Real(magnitude) if *magnitude > 0.99), "{:?}", table.rows[0]);
 
     let rest = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() };
-    for (text, sections) in [("2", 2.0), ("3", 3.0), ("4", 4.0)] {
-        let mut session = ContractRun::session("batch_ladder.msl", &rest, &[("sections", text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
+    // a param of the top, by its bare name and in full
+    for (path, text, sections) in [("sections", "2", 2.0), ("sections", "3", 3.0), ("Ladder.sections", "4", 4.0)] {
+        let mut session = ContractRun::session("batch_ladder.msl", &rest, &[(path, text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
         let structural = session.metadata().params.iter().any(|param| param.path == "Ladder.sections" && param.structural);
         assert!(structural, "`sections` chooses the structure");
         let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{text}: {f}"));
