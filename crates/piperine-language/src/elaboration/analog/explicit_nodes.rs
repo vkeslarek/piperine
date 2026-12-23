@@ -162,7 +162,7 @@ impl ExplicitNodes {
 pub(in crate::elaboration) struct ReachedItems {
     /// The items a field expression resolves to.
     items: BTreeSet<DeclarationId>,
-    /// The names of the field expressions that resolve to none here (a field of a struct, an item of a template's module).
+    /// The names of the field expressions that may read an item only elaboration finds (an item of a template's module, §8.4.8).
     names: BTreeSet<String>,
 }
 
@@ -698,20 +698,52 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let design = self.state.design;
         let mut reached = ReachedItems::default();
-        for index in 0..design.expression_count() as u32 {
-            let BodyExpressionKind::Field { name, resolution, .. } = &design.expression_node(BodyExpressionId(index)).kind else { continue };
+        let checked = self.checked_modules();
+        for expression in (0..design.expression_count() as u32).map(BodyExpressionId) {
+            let BodyExpressionKind::Field { expression: receiver, name, resolution } = &design.expression_node(expression).kind else { continue };
             match resolution {
                 PomResolution::Declaration(item) => {
                     reached.items.insert(*item);
                 }
-                _ => {
+                _ if self.may_be_an_instance(*receiver, &checked) => {
                     reached.names.insert(name.text.clone());
                 }
+                _ => {}
             }
         }
         let reached = Rc::new(reached);
         self.state.structure.reached_items = Some(reached.clone());
         reached
+    }
+
+    /// The modules the check reached and their behaviors: the code that may name an instance.
+    fn checked_modules(&self) -> BTreeSet<DeclarationId> {
+        let design = self.state.design;
+        let mut checked = BTreeSet::new();
+        for module in self.state.types.reached() {
+            if let DeclarationKind::Module(data) = &design.declaration_data(*module).kind {
+                checked.insert(*module);
+                checked.extend(data.behaviors.iter().copied());
+            }
+        }
+        checked
+    }
+
+    /// Whether `receiver`, whose field the source alone does not resolve, may be an instance of a module: its checked type is no
+    /// struct and no tuple, the values that have fields (§1.3.4). The checker gives the name of an instance no type, so a receiver
+    /// with none is one where the module that holds it, one of `checked` with its behaviors, was checked.
+    fn may_be_an_instance(&self, receiver: BodyExpressionId, checked: &BTreeSet<DeclarationId>) -> bool {
+        if let Some(value) = self.state.types.value_type(receiver) {
+            return !matches!(value, CheckedType::Struct(..) | CheckedType::Tuple(_));
+        }
+        let mut owner = Some(self.state.design.expression_node(receiver).owner);
+        while let Some(declaration) = owner {
+            if checked.contains(&declaration) {
+                return true;
+            }
+            owner = self.state.design.declaration_data(declaration).parent;
+        }
+        false
     }
 
     /// Gives the frame `frame` of `module` its explicit nodes: each named by a terminal that is no node of the body. The elements of an

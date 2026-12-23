@@ -22,7 +22,12 @@ impl Signals {
 
     /// The names of the nodes of the body `M`, in order.
     fn nodes(ir: &Ir) -> Vec<String> {
-        ir.bodies().find(|body| body.name() == "M").expect("the body M").nodes().iter().map(|node| node.name.clone()).collect()
+        Self::nodes_of(ir, "M")
+    }
+
+    /// The names of the nodes of the body `name`, in order.
+    fn nodes_of(ir: &Ir, name: &str) -> Vec<String> {
+        ir.bodies().find(|body| body.name() == name).expect("the body").nodes().iter().map(|node| node.name.clone()).collect()
     }
 
     /// The design's structural print without its `observable` lines, which name the values and not what the solver holds.
@@ -164,4 +169,26 @@ fn the_waves_of_a_coupled_line_add_no_unknown() {
         assert!(printed.contains(&format!("\"{site}\"")), "{site}: {printed}");
     }
     assert!(!printed.contains("\"delay4\""), "one delay for each wave: {printed}");
+}
+
+#[test]
+fn a_field_of_a_value_named_as_a_signal_adds_no_unknown() {
+    // `at.seen` is the field of the struct `at` holds: no module reads the signal `seen` of another by it
+    let source = "struct Point { seen: f64 }\nfn point(x: f64) -> Point { Point { seen: x } }\n\
+                  module M(p: Electrical) { signal seen: Charge; let at = point(v(p)); }\n\
+                  analog for M { charge(seen) +> 1e-9 * at.seen; i(p) +> ddt(seen); }\n\
+                  module Top() { signal a: Electrical; let m = M(a); }";
+    assert_eq!(Signals::nodes(&SourceElaboration::ir(source, "Top")), ["p"], "the one unknown is the port");
+}
+
+#[test]
+fn a_signal_another_module_reads_keeps_its_unknown() {
+    // §8.2.8, §8.4.8: `c.seen` names the signal in the source, `bank.c0.seen` only once elaboration knows what the template places
+    let cell = "module Cell(p: Electrical) { pub signal seen: VSignal; }\nanalog for Cell { v(seen) +> 2.0 * v(p, gnd); i(p, gnd) +> ddt(seen); }\n\
+                module Bank<C: Fn(Electrical)>(a: Electrical) { cell: C; pub let c0 = cell(a); }\n";
+    let top = |placement: &str, read: &str| format!("{cell}module Top() {{ signal a: Electrical; signal o: Electrical; {placement} }}\nanalog for Top {{ v(a, gnd) +> 1.0; v(o, gnd) +> {read}; }}");
+    let nodes = |placement: &str, read: &str| Signals::nodes_of(&SourceElaboration::ir(&top(placement, read), "Top"), "Cell");
+    assert_eq!(nodes("let c = Cell(a);", "0.0"), ["p"], "nothing reads it");
+    assert_eq!(nodes("let c = Cell(a);", "v(c.seen)"), ["p", "seen"], "read by the name of the instance");
+    assert_eq!(nodes("let bank = Bank::<_>(a) { cell: Cell {} };", "v(bank.c0.seen)"), ["p", "seen"], "read through a template");
 }
