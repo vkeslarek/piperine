@@ -142,7 +142,7 @@ impl Changed {
     /// Encodes a numeric value for the circuit using the parameter type and origin.
     fn encoded(&self, v: f64) -> ParamValue {
         match (&self.value_type, self.derived) {
-            (ValueType::Bool, true) => ParamValue::Bool(v != 0.0),
+            (ValueType::Bool, derived) if derived || v == 0.0 || v == 1.0 => ParamValue::Bool(v != 0.0),
             (ty, _) if Changed::holds_integer(ty) => ParamValue::Integer(v as i64),
             _ => ParamValue::Real(v),
         }
