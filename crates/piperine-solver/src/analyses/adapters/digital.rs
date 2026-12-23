@@ -508,6 +508,11 @@ impl DigitalSide for DigitalSolverAdapter {
                     bytes.extend_from_slice(recorded);
                     (at.0, ObservationKind::Record { site: Some((reaction, statement)), bytes })
                 }
+                ObservedEvent::Force { at, bytes: forced, .. } => {
+                    bytes.extend_from_slice(forced);
+                    (at.0, ObservationKind::Force { bytes })
+                }
+                ObservedEvent::Release { at, .. } => (at.0, ObservationKind::Release),
             };
             o.analysis = Default::default();
             o.time = at.0 as f64 * seconds_per_tick;

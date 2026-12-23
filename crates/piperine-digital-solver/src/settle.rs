@@ -54,12 +54,13 @@ impl SettleCommits {
 
     /// The nets the analog side reads and the bytes the held commits will give them, in the order
     /// of each net's first commit: what the solve that arrives at the next time point reads (§15 S2).
-    /// `store` holds the nets as the settle phase left them.
+    /// `store` holds the nets as the settle phase left them. A commit to a net the host forces lands under the force, so
+    /// it is not one of them.
     pub(crate) fn boundary(&self, specs: &[crate::net::DigitalNetSpec], store: &Store) -> Vec<(DigitalNetId, Vec<u8>)> {
         let mut nets: Vec<(DigitalNetId, Vec<u8>)> = Vec::new();
         for held in &self.held {
             let net = held.pending.net;
-            if !specs[net.0 as usize].analog_reads {
+            if !specs[net.0 as usize].analog_reads || store.under_force(net, held.pending.element).is_some() {
                 continue;
             }
             let at = match nets.iter().position(|(n, _)| *n == net) {

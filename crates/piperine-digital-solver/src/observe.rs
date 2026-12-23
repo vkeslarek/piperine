@@ -67,6 +67,22 @@ pub enum ObserveObservation {
         /// The bytes delivered by the commit.
         bytes: Vec<u8>,
     },
+    /// The host forced a net.
+    Force {
+        /// The name of the forced net.
+        net: String,
+        /// The instant from which it is forced.
+        at: Instant,
+        /// The forced bytes.
+        bytes: Vec<u8>,
+    },
+    /// The host released a net from its force.
+    Release {
+        /// The name of the released net.
+        net: String,
+        /// The instant of the release.
+        at: Instant,
+    },
 }
 
 /// One thing the engine observed, as it holds it while it runs: ids and positions, no name. `Bytes` is where the bytes
@@ -120,16 +136,38 @@ pub enum ObservedEvent<Bytes = Vec<u8>> {
         /// The bytes delivered by the commit.
         bytes: Bytes,
     },
+    /// The host forced a net.
+    Force {
+        /// The forced net.
+        net: DigitalNetId,
+        /// The element of an array net that is forced; `None` for a net of one carrier.
+        element: Option<u64>,
+        /// The instant from which it is forced.
+        at: Instant,
+        /// The forced bytes.
+        bytes: Bytes,
+    },
+    /// The host released a net from its force.
+    Release {
+        /// The released net.
+        net: DigitalNetId,
+        /// The element of an array net that is released; `None` for a net of one carrier.
+        element: Option<u64>,
+        /// The instant of the release.
+        at: Instant,
+    },
 }
 
 impl<Bytes> ObservedEvent<Bytes> {
-    /// The kind, in the order a microstep sorts kinds: changes, firings, commits, records.
+    /// The kind, in the order a microstep sorts kinds: changes, firings, commits, records, and the host's forces and
+    /// releases, which are one kind: those of one net stay in the order the host made them.
     fn kind(&self) -> u8 {
         match self {
             ObservedEvent::Change { .. } => 0,
             ObservedEvent::Fire { .. } => 1,
             ObservedEvent::Commit { .. } => 2,
             ObservedEvent::Record { .. } => 3,
+            ObservedEvent::Force { .. } | ObservedEvent::Release { .. } => 4,
         }
     }
 
@@ -141,13 +179,15 @@ impl<Bytes> ObservedEvent<Bytes> {
         }
     }
 
-    /// The same event with the bytes of its change or record where `place` puts them.
+    /// The same event with the bytes of its change, record or force where `place` puts them.
     fn with_bytes<Placed>(self, place: impl FnOnce(Bytes) -> Placed) -> ObservedEvent<Placed> {
         match self {
             ObservedEvent::Change { net, element, at, bytes } => ObservedEvent::Change { net, element, at, bytes: place(bytes) },
             ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
             ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
             ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: place(bytes) },
+            ObservedEvent::Force { net, element, at, bytes } => ObservedEvent::Force { net, element, at, bytes: place(bytes) },
+            ObservedEvent::Release { net, element, at } => ObservedEvent::Release { net, element, at },
         }
     }
 }
@@ -224,8 +264,13 @@ impl ObservationNames {
     /// path, or the record stream's path (`instance.pin`).
     fn text<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Cow<'_, str> {
         match event {
-            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => Cow::Borrowed(&self.nets[net.0 as usize]),
-            ObservedEvent::Change { net, element: Some(element), .. } => Cow::Owned(format!("{}[{element}]", self.nets[net.0 as usize])),
+            ObservedEvent::Change { net, element: None, .. }
+            | ObservedEvent::Fire { net, .. }
+            | ObservedEvent::Force { net, element: None, .. }
+            | ObservedEvent::Release { net, element: None, .. } => Cow::Borrowed(&self.nets[net.0 as usize]),
+            ObservedEvent::Change { net, element: Some(element), .. }
+            | ObservedEvent::Force { net, element: Some(element), .. }
+            | ObservedEvent::Release { net, element: Some(element), .. } => Cow::Owned(format!("{}[{element}]", self.nets[net.0 as usize])),
             ObservedEvent::Commit { instance, .. } => Cow::Borrowed(&self.instances[*instance as usize]),
             ObservedEvent::Record { instance, pin, .. } => self.stream(*instance, *pin),
         }
@@ -249,6 +294,8 @@ impl ObservationNames {
             ObservedEvent::Record { reaction, statement, at, bytes, .. } => {
                 ObserveObservation::Record { stream: name, reaction, statement, at, bytes }
             }
+            ObservedEvent::Force { at, bytes, .. } => ObserveObservation::Force { net: name, at, bytes },
+            ObservedEvent::Release { at, .. } => ObserveObservation::Release { net: name, at },
         }
     }
 
@@ -258,8 +305,13 @@ impl ObservationNames {
         self.named.fetch_add(1, AtomicOrdering::Relaxed);
         out.clear();
         match event {
-            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => out.push_str(&self.nets[net.0 as usize]),
-            ObservedEvent::Change { net, element: Some(element), .. } => {
+            ObservedEvent::Change { net, element: None, .. }
+            | ObservedEvent::Fire { net, .. }
+            | ObservedEvent::Force { net, element: None, .. }
+            | ObservedEvent::Release { net, element: None, .. } => out.push_str(&self.nets[net.0 as usize]),
+            ObservedEvent::Change { net, element: Some(element), .. }
+            | ObservedEvent::Force { net, element: Some(element), .. }
+            | ObservedEvent::Release { net, element: Some(element), .. } => {
                 // writing into a `String` cannot fail
                 let _ = write!(out, "{}[{element}]", self.nets[net.0 as usize]);
             }
@@ -334,7 +386,7 @@ impl ObservationBytes {
 
 /// What the engine builds an observation of: a flag per net, a flag per record stream, and whether commits are
 /// observed. Everything by default; a sink that reads less narrows it (the interest a sink states to the owner), and the
-/// engine builds no observation of what is not watched. What the engine itself needs (the analog boundary, a host
+/// engine builds no observation of what is not watched; a force and a release of the host's are observed always. What the engine itself needs (the analog boundary, a host
 /// waiter, the dirty marks, a landing) never reads an observation, so a watch cannot take it away.
 #[derive(Clone, Debug)]
 pub struct WatchSet {
@@ -418,8 +470,8 @@ impl StoredEvent {
     /// One past the last arena byte the event holds; 0 for an event with no bytes.
     fn bytes_end(&self) -> usize {
         match self {
-            ObservedEvent::Change { bytes, .. } | ObservedEvent::Record { bytes, .. } => bytes.end(),
-            ObservedEvent::Fire { .. } | ObservedEvent::Commit { .. } => 0,
+            ObservedEvent::Change { bytes, .. } | ObservedEvent::Record { bytes, .. } | ObservedEvent::Force { bytes, .. } => bytes.end(),
+            ObservedEvent::Fire { .. } | ObservedEvent::Commit { .. } | ObservedEvent::Release { .. } => 0,
         }
     }
 }
@@ -541,6 +593,18 @@ impl ObservationBuffer {
             let RecordOrigin { instance, pin, reaction, statement } = site;
             self.hold(names, ObservedEvent::Record { instance, pin, reaction, statement, at, bytes });
         }
+    }
+
+    /// Observes that the host forced `net` (its `element`, for an array net) to `bytes`, whatever is watched: what the
+    /// host did to the design is always reported.
+    pub fn observe_force(&mut self, names: &Arc<ObservationNames>, net: DigitalNetId, element: Option<u64>, at: Instant, bytes: &[u8]) {
+        let bytes = self.bytes.store(bytes);
+        self.hold(names, ObservedEvent::Force { net, element, at, bytes });
+    }
+
+    /// Observes that the host released `net` (its `element`, for an array net), whatever is watched.
+    pub fn observe_release(&mut self, names: &Arc<ObservationNames>, net: DigitalNetId, element: Option<u64>, at: Instant) {
+        self.hold(names, ObservedEvent::Release { net, element, at });
     }
 
     /// Holds `event` in the microstep in progress.
