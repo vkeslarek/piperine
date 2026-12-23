@@ -68,7 +68,6 @@ Value	ForOverAnythingButArrayRangeOr	control flow and let forms	implemented; bre
 Value	FunctionType	syntax kinds not typed here	unreachable, deleted	6
 Value	FunctionWithoutBody	syntax kinds not typed here	unreachable, deleted	6
 Value	GenericArgumentsOnWhichHasNoGeneric	types	implemented or the code of the type rule	6
-Value	GenericFunction	syntax kinds not typed here	unreachable, deleted	6
 Value	GenericParameterReadAsValue	six rows named with their codes	E0161	6
 Value	IfExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IfLetCondition	syntax kinds not typed here	unreachable, deleted	6

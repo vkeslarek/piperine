@@ -229,6 +229,11 @@ impl ModuleTyping<'_, '_> {
             self.carriers().infer_event_position(data.value);
             return;
         };
+        // `let g = idf;` of a generic function waits for its first call, as in a body (§1.4.4)
+        if self.expressions().generic_function_named(data.value).is_some() {
+            self.state.values.wait_for_first_call(*binding, data.value);
+            return;
+        }
         self.state.modules.lets_open.insert(*binding, data.value);
         let reported = self.state.diagnostics.count();
         let ty = self.carriers().infer_event_position(data.value);

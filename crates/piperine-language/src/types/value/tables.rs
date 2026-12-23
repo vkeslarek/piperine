@@ -52,7 +52,7 @@ pub(in crate::types) struct ValueTables {
     /// The locals bound to a closure whose parameters wait for the first call to be typed.
     pub(super) pending_closures: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The `let`s holding a generic function that no call has instantiated yet, each with the name that was written.
-    pub(super) pending_functions: BTreeMap<DeclarationId, BodyExpressionId>,
+    pub(super) pending_functions: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
     /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
@@ -295,6 +295,11 @@ impl ValueTables {
     /// The closure the local `decl` is bound to by `let`.
     pub(in crate::types) fn closure_of(&self, decl: DeclarationId) -> Option<BodyExpressionId> {
         self.closure_locals.get(&decl).copied()
+    }
+
+    /// The `let` of `binding` holds the generic function `name` writes: its first call instantiates it (§1.4.4).
+    pub(in crate::types) fn wait_for_first_call(&mut self, binding: DeclarationId, name: BodyExpressionId) {
+        self.pending_functions.insert(binding, vec![name]);
     }
 
     /// Record that the local `binding` is bound to `closure`.

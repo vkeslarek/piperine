@@ -1425,3 +1425,20 @@ fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
                   module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
     BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
 }
+
+/// A generic function is a value where the function type expected of it, or the first call of the `let` holding it, gives its
+/// arguments (§1.4.4, §3.8.6, T599): assigned to a `let` declared with no value, passed to a parameter `fn(T) -> T` of a generic
+/// function and to the `Fn` bound of a method of `std`, 4, 3 and 3 in every position, and held by a module-body `let`, 2.
+#[test]
+fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
+    let items = "fn idf<T>(x: T) -> T { x }\nfn twice<T>(f: fn(T) -> T, x: T) -> T { f(f(x)) }";
+    for (expression, wanted) in [
+        ("{ let g; g = idf; g(4.0) }", 4.0),
+        ("twice(idf, 3.0)", 3.0),
+        ("Some(3.0).map(idf).unwrap_or(0.0)", 3.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+    let held = format!("{items}\nmodule Top() {{ let g = idf; let y = g(2.0); }}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: y); }} }}\n");
+    assert_eq!(BoundDispatchDesign::emitted(&held), [("g".to_string(), 2.0)]);
+}

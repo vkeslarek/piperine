@@ -248,22 +248,34 @@ impl ExpressionTyping<'_, '_> {
         let decl = self.function_named(expr)?;
         self.require_visible_at(expr, decl);
         self.reach(decl);
+        if self.state.design.declaration_data(decl).generics_span.is_some() {
+            let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let message = "a generic function used as a value takes its arguments from the function type expected of it or from the first call of the `let` that holds it: nothing here gives them (§1.4.4)".to_string();
+            self.coded(file, "E0181", span, message, "generic arguments unknown");
+            return None;
+        }
         let (params, ret) = self.signature(decl)?;
         Some(CheckedType::Fn(params, Box::new(ret), Capture::nothing()))
     }
 
     /// The generic function `expr` names, `None` for any other expression.
-    pub(super) fn generic_function_named(&self, expr: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
+    pub(in crate::types) fn generic_function_named(&self, expr: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
         self.function_named(expr).filter(|decl| self.state.design.declaration_data(*decl).generics_span.is_some())
     }
 
     /// A generic function's name where a function type is expected: its arguments are what the expected type gives
     /// (§1.4.4, §3.8.6). `None` after a diagnostic.
     fn expected_generic_function(&mut self, expr: BodyExpressionId, function: crate::pom::DeclarationId, params: &[CheckedType], result: &CheckedType) -> Option<CheckedType> {
+        self.generic_function_for(expr, function, params, Some(result))
+    }
+
+    /// A generic function's name where its parameters are known, and its result when the position says it: the instance the
+    /// name stands for, recorded at `expr`. `None` after a diagnostic.
+    pub(in crate::types) fn generic_function_for(&mut self, expr: BodyExpressionId, function: crate::pom::DeclarationId, params: &[CheckedType], result: Option<&CheckedType>) -> Option<CheckedType> {
         self.require_visible_at(expr, function);
         self.reach(function);
         let params: Vec<Option<CheckedType>> = params.iter().cloned().map(Some).collect();
-        let found = self.generics().generic_function_value(expr, function, &params, Some(result))?;
+        let found = self.generics().generic_function_value(expr, function, &params, result)?;
         self.state.result.expressions[expr.index()] = Some(found.clone());
         Some(found)
     }
@@ -1109,7 +1121,7 @@ impl ExpressionTyping<'_, '_> {
             && let Some(init) = init
             && self.generic_function_named(init).is_some()
         {
-            self.state.values.pending_functions.insert(*binding, init);
+            self.state.values.pending_functions.insert(*binding, vec![init]);
             return;
         }
         // a reference is bound where it is declared: it names what it stands for and is never assigned (§3.1.5)

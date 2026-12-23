@@ -41,16 +41,9 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The declared parameter types and result of a function, or `None` after a `P0001`.
+    /// The declared parameter types and result of a function with no generic parameter, or `None` after a diagnostic. A
+    /// generic one has no signature until a use instantiates it (`generic_call`, `generic_function_value`).
     pub(in crate::types) fn signature(&mut self, decl: DeclarationId) -> Option<(Vec<CheckedType>, CheckedType)> {
-        let data = self.state.design.declaration_data(decl);
-        if data.generics_span.is_some() {
-            // a use of a generic function binds its arguments after inference (T20, T21): until then
-            // a call or a function value of one is outside the subset
-            let (file, span) = (data.file, data.span);
-            self.refuse(file, span, ValueForm::GenericFunction);
-            return None;
-        }
         let parts = self.signature_parts(decl)?;
         let params: Option<Vec<CheckedType>> = parts.params.iter().map(|(_, ty)| ty.clone()).collect();
         match (parts.ok, params, parts.return_type) {

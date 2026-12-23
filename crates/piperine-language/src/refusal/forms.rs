@@ -143,8 +143,6 @@ pub enum ValueForm {
     FunctionWithoutBody,
     /// generic arguments on `{}`, which has no generic parameter
     GenericArgumentsOnWhichHasNoGeneric,
-    /// generic function
-    GenericFunction,
     /// a generic parameter read as a value
     GenericParameterReadAsValue,
     /// `if` expression
@@ -458,7 +456,6 @@ impl ValueForm {
         ValueForm::FunctionType,
         ValueForm::FunctionWithoutBody,
         ValueForm::GenericArgumentsOnWhichHasNoGeneric,
-        ValueForm::GenericFunction,
         ValueForm::GenericParameterReadAsValue,
         ValueForm::IfExpression,
         ValueForm::IfLetCondition,
@@ -651,7 +648,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionType), text: "function type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionWithoutBody), text: "function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericArgumentsOnWhichHasNoGeneric), text: "generic arguments on `{}`, which has no generic parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::GenericFunction), text: "generic function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericParameterReadAsValue), text: "a generic parameter read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IfExpression), text: "`if` expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IfLetCondition), text: "`if let` condition", owner: RefusalOwner::Unswept },
