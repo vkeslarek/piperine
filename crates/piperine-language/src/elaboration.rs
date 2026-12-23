@@ -33,4 +33,6 @@ pub use {value::files::{FileFault, IncludedFiles}, value::tables::{HexText, Tabl
 pub use elaborator::{Elaborator, RunStatistics};
 pub use families::{FamilyLowering, FamilyRow, FamilyTable, PositionFamily};
 pub use analog::host_sources::HostSourceParam;
+pub(crate) use analog::core_sites::CoreSite;
+pub(crate) use analog::probe_choices::ProbeChoices;
 pub use {structure::override_text::LiteralText, structure::structural::StructuralOverrides};

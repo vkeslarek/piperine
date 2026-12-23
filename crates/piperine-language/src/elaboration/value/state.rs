@@ -72,6 +72,15 @@ pub(in crate::elaboration) enum UnrolledExit {
     Continue,
 }
 
+/// The value a `loop` gives by `break`, replayed for code that stands alone.
+#[derive(Debug, Clone)]
+pub(in crate::elaboration) struct HeldLoopValue {
+    /// The block that runs the loop over locals of its own and gives its value.
+    pub(in crate::elaboration) value: LoweredExpr,
+    /// The diagnostics a read is refused by where no local may be bound.
+    pub(in crate::elaboration) refusals: Vec<crate::pom::DesignDiagnostic>,
+}
+
 /// What the value code being lowered names and the control flow it sits in: the owner's file, params and locals, the
 /// frame and the constants it reads through, the loops, the `return`s and the temporaries of inlined calls.
 pub(in crate::elaboration) struct ValueScope {
@@ -118,6 +127,8 @@ pub(in crate::elaboration) struct ValueScope {
     /// The `let`s whose held value binds locals of its own (the replay of a loop), each with the diagnostics a read of it
     /// is refused by where no local may be bound: code that stands alone in a core module's input holds none.
     pub(in crate::elaboration) replay_held: BTreeMap<DeclarationId, Vec<crate::pom::DesignDiagnostic>>,
+    /// The value each `loop` that assigns gives by `break`, replayed where it ended (`replays.rs`).
+    pub(in crate::elaboration) loop_values: BTreeMap<BodyExpressionId, HeldLoopValue>,
     /// Whether the code being lowered is the replay of a loop: its locals are real, and the `let`s outside the loop are read
     /// as their values.
     pub(in crate::elaboration) in_replay: bool,
@@ -186,6 +197,7 @@ impl ValueScope {
             unreadable: BTreeMap::new(),
             loop_assigned: BTreeMap::new(),
             replay_held: BTreeMap::new(),
+            loop_values: BTreeMap::new(),
             in_replay: false,
             may_bind_locals: false,
             pattern_values: BTreeMap::new(),

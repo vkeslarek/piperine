@@ -67,8 +67,8 @@ impl AnalogLowering<'_, '_, '_> {
         stmts
     }
 
-    /// A potential probe `v(a)` or `v(a, b)`: a `Probe` over the terminals of its nodes (one
-    /// node is a probe against ground).
+    /// A probe: a potential one is a `Probe` over the terminals of its nodes (one node is a probe against ground), dispatched
+    /// where a node is chosen in the run (`node_choice.rs`).
     pub(in crate::elaboration) fn lower_probe(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };

@@ -220,12 +220,8 @@ impl ValueLowering<'_, '_, '_> {
             return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
         }
         let what = if exit == UnrolledExit::Break { "a `break`" } else { "a `continue`" };
-        for guard in &scope.analog.guards[unrolled.guards..] {
-            match guard {
-                ArmCondition::IfLet => return self.refuse_under(scope, span, ValueForm::UnderIfLet, what),
-                ArmCondition::Guarded => return self.refuse_under(scope, span, ValueForm::UnderMatchArmWithGuard, what),
-                _ => {}
-            }
+        if scope.analog.guards[unrolled.guards..].iter().any(|guard| matches!(guard, ArmCondition::IfLet)) {
+            return self.refuse_under(scope, span, ValueForm::UnderIfLet, what);
         }
         let taken = self.exit_taken_when(&scope.analog.conditions[unrolled.conditions..].to_vec(), origin.clone())?;
         scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, exit, origin: origin.clone() });

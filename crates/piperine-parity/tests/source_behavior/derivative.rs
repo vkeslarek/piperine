@@ -327,13 +327,30 @@ fn a_ddx_through_a_cast_of_an_aggregate_to_its_own_type_passes_the_tangent() {
 }
 
 #[test]
-fn a_ddx_of_the_break_value_of_a_loop_is_refused_by_name() {
-    // GAPS L109: the replay after a `loop` does not carry the value it gives by `break`, so a `ddx` that reads it is refused by
-    // name, a local assigned the loop (`break v(a)^2`) and a `let` bound to it (`break 3.0`); `main` read 0 for both
-    for top in ["LoopBreakValueBench", "LoopBreakConstantBench"] {
-        let Err(refused) = DerivativeModels::project().compile(top) else { panic!("{top} compiles") };
-        let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
-        assert_eq!(found, [("P0001".to_string(), "the break value of a `loop` read by a `ddx` is not supported yet".to_string())], "{top}");
+fn a_ddx_of_the_break_value_of_a_loop_reads_the_replay() {
+    // §11 rule 12, §14.2.3 (T506): the replay after a `loop` carries the value it gives by `break`. At x = 0.7: a local assigned
+    // the loop (`break v(a)^2`) has the derivative 2 x = 1.4, under an arm too; a `let` bound to the loop too; `break 3.0` gives 0
+    for (top, expected) in [("LoopBreakValueBench", 1.4), ("LoopBreakArmBench", 1.4), ("LoopBreakLetBench", 1.4), ("LoopBreakConstantBench", 0.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::Time(0.0)), expected, DerivativeOperatingPoint::output(top));
+    }
+}
+
+#[test]
+fn a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay() {
+    // §11 rule 12, §14.2.3 (T507): a condition of an `if`, the scrutinee of a `match` and a guard that read a local a loop
+    // that stays a loop assigns read its replay. At x = 0.7 the loop leaves s = 1.4 > 0.5, so y = x^2 and ddx is 2 x = 1.4
+    for top in ["LoopConditionBench", "LoopScrutineeBench", "LoopGuardBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::Time(0.0)), 1.4, DerivativeOperatingPoint::output(top));
+    }
+}
+
+#[test]
+fn a_ddx_of_an_assignment_under_a_guarded_arm_follows_the_arm_taken() {
+    // T507: an assignment under an arm of a `match` with a guard. At x = 0.7 and k = 1: `n if n == 1` takes x^2 (2 x = 1.4);
+    // `n if n == 2` does not, so 3 x (3); `_ if x > 0.5` takes x^3 before the arm of `1` (3 x^2 = 1.47); `_ if x > 1.0` does
+    // not, so the arm of `1` takes x^2 (1.4)
+    for (node, value) in [("o1", 1.4), ("o2", 3.0), ("o3", 1.47), ("o4", 1.4)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("guarded arms", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("GuardedArmsBench", node));
     }
 }
 

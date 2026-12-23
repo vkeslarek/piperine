@@ -454,8 +454,19 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The statements and the value of the body of `function` inlined for the call `call`:
     /// each `&str` param bound to its text, each other param to a local holding its argument,
-    /// then the body's statements. `None` after a diagnostic.
+    /// then the body's statements. A function that reaches itself is expanded level by level instead, in an `analog` block, its
+    /// arguments folded so the recursion ends (§3 rule 12, `unroll.rs`); elsewhere it is `E0126`. `None` after a diagnostic.
     fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+        if self.analog().reaches_recursion(function) {
+            if !scope.analog.in_analog_block {
+                let span = self.state.design.expression_node(call).span;
+                self.analog().unfoldable_recursion(scope, function, span, "a recursion that emits is unrolled in an `analog` block only");
+                return None;
+            }
+            let origin = self.expression_origin(call);
+            let expanded = self.analog().lower_expanded_call(scope, call, function, origin)?;
+            return Some((Vec::new(), Some(expanded)));
+        }
         let (mut out, body) = self.bind_inlined_arguments(scope, (call, slots), function)?;
         let origin = self.expression_origin(call);
         let (stmts, value) = self.values().lower_inlined_body_value(scope, &body, function, origin)?;

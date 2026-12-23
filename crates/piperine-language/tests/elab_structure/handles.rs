@@ -344,3 +344,12 @@ fn elab02_ac1_a_node_chosen_at_run_time_is_probed_and_differentiated_by_arm() {
     assert!(chosen.contains("probe(a, gnd)") && chosen.contains("probe(b, gnd)"), "{text}");
     assert_eq!(chosen.matches("if ").count(), 2, "one choice for the probe and one for the derivative:\n{text}");
 }
+
+#[test]
+fn a_param_read_through_a_body_let_by_a_probed_choice_stays_settable() {
+    // ELAB-02 AC 6: the param still only chooses which node the probe reads when a `let` of the module body holds the condition
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; q: f64 = 1.0; let high = q > 0.0; }\nanalog for Top { i(p, gnd) +> v(if high { x } else { p }); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    assert!(top.params().iter().any(|param| param.name == "q" && !param.structural), "{}", ir.print_structural());
+}

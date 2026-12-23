@@ -15,6 +15,7 @@
 use super::FunctionLowering;
 use crate::elaboration::digital::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
+use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::patterns::PatternSubject;
 use crate::elaboration::analog::symbolic::{ExpandedBody, SymbolicFlow, SymbolicStep};
@@ -311,9 +312,9 @@ impl FunctionLowering<'_, '_, '_> {
             let found = self.run_event_steps(scope, body, at);
             before.clone().restore(scope);
             let last = position + 1 == arms.len();
-            let earlier: Vec<_> = arms[..position].iter().map(|earlier| earlier.pattern).collect();
+            let earlier: Vec<_> = arms[..position].iter().map(ArmSelector::of).collect();
             for mut disjunct in found? {
-                let tests = self.values().standalone_arm_tests(scope, scrutinee, &earlier, (!last).then_some(arm.pattern))?;
+                let tests = self.values().standalone_arm_tests(scope, scrutinee, &earlier, (!last).then(|| ArmSelector::of(arm)))?;
                 let span = self.state.design.expression_node(arm.body).span;
                 for test in tests {
                     self.digital().add_conjunct(scope, test, scope.values.locals.len(), span, &mut disjunct)?;

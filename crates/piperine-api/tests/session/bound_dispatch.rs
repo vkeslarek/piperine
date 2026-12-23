@@ -1225,3 +1225,57 @@ fn a_function_value_held_by_a_variant_in_a_module_body_let_elaborates() {
         let v1 = Vsource(a, gnd) { dc: held };\n    let v2 = Vsource(b, gnd) { dc: called };\n}\n";
     BoundDispatchDesign::assert_values(design, 1.0, 7.0);
 }
+
+/// The designs of a recursion through two functions that emits: `a` and `b` call each other, `note` writes the stream `note`, and an
+/// `analog` body calls `b(2.0)`.
+struct EmittingRecursion;
+
+impl EmittingRecursion {
+    /// The source of `functions` (`a` and `b`), written before the modules or after them, with `call` contributed to `o`.
+    fn design(functions: &str, call: &str, functions_first: bool) -> String {
+        let items = format!("fn note(x: f64) -> f64 {{ emit(\"note\", x: x); x }}\n{functions}\n");
+        let modules = format!("pub module Body(o: Electrical) {{}}\nanalog for Body {{ v(o) +> {call}; }}\nmodule Top() {{\n    signal o: Electrical;\n    let body = Body(o);\n}}\n");
+        if functions_first { format!("{items}{modules}") } else { format!("{modules}{items}") }
+    }
+
+    /// The `x` of each record of the stream `note` an operating point of `source` delivers, which names that stream.
+    fn traced(source: &str) -> Vec<f64> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("recursion.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), streams: vec!["note".into()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let kept = Rc::new(RefCell::new(Kept::default()));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.borrow().0.clone();
+        records
+            .iter()
+            .map(|record| match record.fields.as_slice() {
+                [(name, ApiRecordField::Real(x))] if name == "x" => *x,
+                other => panic!("a record of `note` with the real field `x`, found {other:?}"),
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
+    // §3 rule 12 (T659): a recursion whose depth constants decide is unrolled where it is called, emitting or not. `emit` in
+    // `analog` runs at every evaluation (§19 rule 3, §11 rule 20), so the unrolled site records exactly as often as the same
+    // `note(1.0)` written directly, each record 1; one with no base case is `E0126` at the call, never an abort of the process
+    let ended = "fn a(n: f64) -> f64 { if n == 0.0 { note(1.0) } else { b(n - 1.0) } }\nfn b(n: f64) -> f64 { a(n) }";
+    let endless = "fn a(n: f64) -> f64 { note(b(n - 1.0)) }\nfn b(n: f64) -> f64 { a(n) }";
+    for functions_first in [true, false] {
+        let unrolled = EmittingRecursion::traced(&EmittingRecursion::design(ended, "b(2.0)", functions_first));
+        let direct = EmittingRecursion::traced(&EmittingRecursion::design(ended, "note(1.0)", functions_first));
+        assert!(!direct.is_empty() && direct.iter().all(|x| *x == 1.0), "{direct:?}");
+        assert_eq!(unrolled, direct);
+
+        let failure = BoundDispatchDesign::failure(&EmittingRecursion::design(endless, "b(2.0)", functions_first), "op");
+        let Failure::Diagnostics { found, .. } = &failure else { panic!("an endless recursion failed as {failure}") };
+        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+        assert_eq!(codes, ["E0126"], "{found:?}");
+    }
+}

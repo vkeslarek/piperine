@@ -824,14 +824,28 @@ module AggregateCastsBench() {
 }
 analog for AggregateCastsBench { v(a, gnd) +> 0.7; }
 
-/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: refused by name (GAPS L109).
+/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: the replay carries it.
 module LoopBreakValue(a: Electrical, o: Electrical) {}
 analog for LoopBreakValue { let m = 1.0; let n = 0; m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
 
 module LoopBreakValueBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakValue(a, o); }
 analog for LoopBreakValueBench { v(a, gnd) +> 0.7; }
 
-/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: refused by name (GAPS L109).
+/// The same assignment under an arm the run takes.
+module LoopBreakArm(a: Electrical, o: Electrical) {}
+analog for LoopBreakArm { let m = 1.0; let n = 0; if v(a, gnd) > 0.5 { m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; } v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakArmBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakArm(a, o); }
+analog for LoopBreakArmBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop`, read by a `ddx`.
+module LoopBreakLet(a: Electrical, o: Electrical) {}
+analog for LoopBreakLet { let n = 0; let m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakLetBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakLet(a, o); }
+analog for LoopBreakLetBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: its derivative is 0.
 module LoopBreakConstant(a: Electrical, o: Electrical) {}
 analog for LoopBreakConstant { let n = 0; let m = loop { n += 1; if n > 2 { break 3.0; } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
 
@@ -934,3 +948,44 @@ module OptionClosureBench() {
     let s = OptionClosureSource(p) { dc: option_square(Some(3.0)) + 10.0 * option_cast_back(Some(0.5)) + 100.0 * option_square(None) + 1000.0 * option_cast_back(None) };
 }
 analog for OptionClosureBench { v(a, gnd) +> 0.7; }
+
+/// An assignment under an `if` whose condition reads a local a loop that stays a loop assigns, read by a `ddx`.
+module LoopCondition(a: Electrical, o: Electrical) {}
+analog for LoopCondition { let s = 0.0; while s < 1.0 { s += v(a, gnd); } let y = v(a, gnd); if s > 0.5 { y = v(a, gnd) * v(a, gnd); } v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopConditionBench() { signal a: Electrical; signal o: Electrical; let c = LoopCondition(a, o); }
+analog for LoopConditionBench { v(a, gnd) +> 0.7; }
+
+/// The same under an arm of a `match` whose scrutinee reads the local.
+module LoopScrutinee(a: Electrical, o: Electrical) {}
+analog for LoopScrutinee { let s = 0.0; while s < 1.0 { s += v(a, gnd); } let y = v(a, gnd); match s > 0.5 { true => { y = v(a, gnd) * v(a, gnd); } false => {} } v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopScrutineeBench() { signal a: Electrical; signal o: Electrical; let c = LoopScrutinee(a, o); }
+analog for LoopScrutineeBench { v(a, gnd) +> 0.7; }
+
+/// A guard of a `match` that reads the local, in the value an assignment writes.
+module LoopGuard(a: Electrical, o: Electrical) {}
+analog for LoopGuard { let s = 0.0; while s < 1.0 { s += v(a, gnd); } let k = 1; let y = 0.0; y = match k { _ if s > 0.5 => v(a, gnd) * v(a, gnd), _ => v(a, gnd) }; v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopGuardBench() { signal a: Electrical; signal o: Electrical; let c = LoopGuard(a, o); }
+analog for LoopGuardBench { v(a, gnd) +> 0.7; }
+
+/// Assignments under arms with guards: a guard reading the name its arm binds, taken and not, and an arm after a guarded one.
+module GuardedArms(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for GuardedArms {
+    let k = 1;
+    let y1 = v(a, gnd); match k { n if n == 1 => { y1 = v(a, gnd) * v(a, gnd); } _ => { y1 = 3.0 * v(a, gnd); } }
+    let y2 = v(a, gnd); match k { n if n == 2 => { y2 = v(a, gnd) * v(a, gnd); } _ => { y2 = 3.0 * v(a, gnd); } }
+    let y3 = v(a, gnd); match k { _ if v(a, gnd) > 0.5 => { y3 = v(a, gnd) * v(a, gnd) * v(a, gnd); } 1 => { y3 = v(a, gnd) * v(a, gnd); } _ => { y3 = 5.0 * v(a, gnd); } }
+    let y4 = v(a, gnd); match k { _ if v(a, gnd) > 1.0 => { y4 = v(a, gnd) * v(a, gnd) * v(a, gnd); } 1 => { y4 = v(a, gnd) * v(a, gnd); } _ => { y4 = 5.0 * v(a, gnd); } }
+    v(o1, gnd) +> ddx(y1, v(a, gnd));
+    v(o2, gnd) +> ddx(y2, v(a, gnd));
+    v(o3, gnd) +> ddx(y3, v(a, gnd));
+    v(o4, gnd) +> ddx(y4, v(a, gnd));
+}
+
+module GuardedArmsBench() {
+    signal a: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    let c = GuardedArms(a, o1, o2, o3, o4);
+}
+analog for GuardedArmsBench { v(a, gnd) +> 0.7; }

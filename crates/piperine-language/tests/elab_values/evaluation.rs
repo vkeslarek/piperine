@@ -293,3 +293,16 @@ fn eval02_ac3_a_chain_through_a_function_names_the_function() {
     assert_eq!(found[0].0, "E0188");
     assert!(found[0].1.contains("`A` -> `f` -> `A`"), "{found:?}");
 }
+
+#[test]
+fn eval03_ac5_f64_d_1_declared_under_d_0() {
+    // EVAL-03 AC 5: a condition over a const generic reduces nothing where no arm makes structure, so every arm is checked at
+    // the instantiation: `[f64; D - 1]` under `if D > 0` is `E0104` at `D = 0`, and elaborates at `D = 1`
+    let f = "fn f<const D: usize>(x: f64) -> f64 { if D > 0 { let ys: [f64; D - 1] = [0.0; D - 1]; x } else { x } }";
+    let top = "module Top() { signal o: Electrical; }\nanalog for Top";
+    let at_zero = format!("{f}\n{top} {{ v(o) +> f::<0>(1.0); }}");
+    let found = SourceElaboration::codes(&SourceElaboration::run(&at_zero, "Top").expect_err("a length of `D - 1` at `D = 0`"));
+    assert!(found.iter().any(|code| code == "E0104"), "{found:?}");
+    let at_one = format!("{f}\n{top} {{ v(o) +> f::<1>(1.0); }}");
+    SourceElaboration::ir(&at_one, "Top");
+}

@@ -88,3 +88,30 @@ analog for LoopReturn {
     v(o, gnd) +> newton_root(v(a, gnd));
     v(s, gnd) +> ddx(newton_root(v(a, gnd)), v(a, gnd));
 }
+
+/// `ddx` of loops left and continued under an arm of a `match` with a guard, which reads the name its arm binds: the slopes of
+/// `Slopes`.
+module GuardedSlopes(a: Electrical, s1: Electrical, s2: Electrical) {}
+analog for GuardedSlopes {
+    let one = 1.0;
+    let b = v(a, gnd);
+    for k in 0..4 { match one { n if n * v(a, gnd) * (k as f64) > 1.0 => { break; } _ => {} } b = b * 2.0; }
+    v(s1, gnd) +> ddx(b, v(a, gnd));
+    let c = v(a, gnd);
+    for k in 0..4 { match one { n if n * v(a, gnd) * (k as f64) > 1.0 => { continue; } _ => {} } c = c * 2.0; }
+    v(s2, gnd) +> ddx(c, v(a, gnd));
+}
+
+/// `a` at 0.7 V under the guarded exits.
+module GuardedExitsHigh() {
+    signal a: Electrical; signal s1: Electrical; signal s2: Electrical;
+    let s = Src(a, gnd);
+    let d = GuardedSlopes(a, s1, s2);
+}
+
+/// `a` at 0.3 V under the guarded exits.
+module GuardedExitsLow() {
+    signal a: Electrical; signal s1: Electrical; signal s2: Electrical;
+    let s = Src(a, gnd) { dc: 0.3 };
+    let d = GuardedSlopes(a, s1, s2);
+}

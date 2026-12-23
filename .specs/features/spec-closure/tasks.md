@@ -9614,6 +9614,24 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T658: A function value held by a variant in a module-body `let` elaborates
+
+**What**: `let y = { let o = Some(early); 1.0 };` in a module body is `P0004` "elaboration produced an ill-formed IR" (the v6a-check verification, later item L3; pre-existing, found through T656): the checker accepts it now that a variant constructor holds the function value it is given, and the elaboration of the block lowers `Some(early)` as a value of a function type that has no IR form. A value that holds a function value and is never called builds nothing: its `let` is read where it is called, so the block lowers to `1.0`.
+**Where**: `crates/piperine-language/src/elaboration/value/`
+**Depends on**: T230
+**Requirement**: ELAB-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a function value held by a variant in a body let elaborates`
+
 #### T690: Text and reference leaves chosen at run time are leaf enums
 
 **What**: The rest of C108 that T248 left: an elaboration value chosen at run time whose leaves are texts or references (a carrier, a port, a signal) lowers as a leaf enum, and every read of it dispatches on the selector with the arguments evaluated once: a value that is probed, emitted as a text, used as the probe of `ddx`, or the target of a commit the module drives. Today these keep the lowering before T248.
@@ -9654,23 +9672,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T658: A function value held by a variant in a module-body `let` elaborates
-
-**What**: `let y = { let o = Some(early); 1.0 };` in a module body is `P0004` "elaboration produced an ill-formed IR" (the v6a-check verification, later item L3; pre-existing, found through T656): the checker accepts it now that a variant constructor holds the function value it is given, and the elaboration of the block lowers `Some(early)` as a value of a function type that has no IR form. A value that holds a function value and is never called builds nothing: its `let` is read where it is called, so the block lowers to `1.0`.
-**Where**: `crates/piperine-language/src/elaboration/value/`
-**Depends on**: T230
-**Requirement**: ELAB-01
-**Touches**: front end
-**Owner**: front end: elaboration lane of 6b
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
-
-**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
-**Gate**: Build; Run api-session
-**Commit**: `fix(lang): a function value held by a variant in a body let elaborates`
+### Phase 6c: Const contexts through the evaluator
 
 #### T253: Every const position calls the evaluator
 
@@ -15469,7 +15471,7 @@ Proof: run lang-elab-digital | test commits::elab02_ac5_commit_s_selector_not_co
 **C113** - WHEN a param only chooses which node a probe reads (`v(if q > 0.0 { a } else { b })`) THEN the param SHALL stay settable (`structural false`). (ELAB-02, AC 6)
 Proof: run api-session | test metadata::elab02_ac6_param_only_chooses_node_probe_reads_v ... ok
 
-**C114** - IF the template at the head of a placement, a connection, the target of a contribution or of a definition, the head of an `on` or a stream name depends on a value later than `const` THEN the system SHALL report `E0133` naming the use and the value (`E0362` for the template, `E0188` for an index that does not fold). (ELAB-03, AC 1)
+**C114** - IF the template at the head of a placement, a connection, the target of a contribution or of a definition, the head of an `on` or a stream name depends on a value later than `const` THEN the system SHALL report `E0133` naming the use and the value (`E0362` for the template, `E0188` for an index that does not fold, `E0602` for the stream name, row 5 of B.2.1; PARA REVISAO). (ELAB-03, AC 1)
 Proof: run lang-elab-structure | test structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition ... ok
 
 **C115** - WHEN `let s = Sink(if p > 0.0 { a } else { b });` is written with `p` a param THEN the system SHALL accept it and `p` SHALL be structural. (ELAB-03, AC 2)

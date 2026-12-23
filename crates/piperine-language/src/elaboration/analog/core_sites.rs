@@ -7,7 +7,7 @@ use crate::pom::LanguageItem;
 
 /// A core module whose placement in an `analog` block is a site of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::elaboration) enum CoreSite {
+pub(crate) enum CoreSite {
     /// A `ddt` (§14.5): a derivative site with its own state.
     Derivative,
     /// A `noise` (§14.8): a noise source; correlation is instance identity (§14.8.2).
@@ -23,11 +23,11 @@ pub(in crate::elaboration) enum CoreSite {
 }
 
 impl CoreSite {
-    /// Every site, in the order a loop's diagnostic looks for them.
+    /// Every site.
     pub(in crate::elaboration) const ALL: [CoreSite; 6] = [CoreSite::Delay, CoreSite::Convolution, CoreSite::LastAccepted, CoreSite::Limit, CoreSite::Derivative, CoreSite::Noise];
 
     /// The site a call to the core item `callee` (`Types::core_item`) makes; `None` for a callee that makes none.
-    pub(in crate::elaboration) fn of(callee: Option<LanguageItem>) -> Option<CoreSite> {
+    pub(crate) fn of(callee: Option<LanguageItem>) -> Option<CoreSite> {
         let item = callee?;
         CoreSite::ALL.into_iter().find(|site| site.item() == item)
     }
@@ -41,18 +41,6 @@ impl CoreSite {
             CoreSite::Delay => LanguageItem::Delay,
             CoreSite::Convolution => LanguageItem::Convolve,
             CoreSite::LastAccepted => LanguageItem::LastAccepted,
-        }
-    }
-
-    /// The site as a diagnostic names it.
-    pub(in crate::elaboration) fn noun(self) -> &'static str {
-        match self {
-            CoreSite::Derivative => "a `ddt`",
-            CoreSite::Noise => "a `noise`",
-            CoreSite::Limit => "a `limit`",
-            CoreSite::Delay => "a `delay`",
-            CoreSite::Convolution => "a `convolve`",
-            CoreSite::LastAccepted => "a `last_accepted`",
         }
     }
 }

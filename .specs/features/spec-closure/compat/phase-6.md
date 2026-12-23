@@ -160,3 +160,19 @@ sentence and its inventory row.
 
 **T599 (2026-12-22).** A generic function named as a value was `P0001`; it is instantiated at the function type expected of it
 or at the arguments of the first call of the `let` that holds it, and a `let` of one never called is `E0181`.
+
+## Lane sc-6-structure (T266, T506, T507, T267, T276, T277, T294, T659)
+
+- T266: the five named `E0416` reasons are one, "a loop whose body adds structure"; `elab_values/control.rs` is re-pinned to the
+  new text. The checker marks a param in a trip count whose loop has a core site structural, as elaboration did.
+- T506: `derivative::a_ddx_of_the_break_value_of_a_loop_is_refused_by_name` is replaced by
+  `a_ddx_of_the_break_value_of_a_loop_reads_the_replay` (PARA REVISAO: spec.md moves the row from "refused after" to "behaves
+  otherwise"). GAPS L109 is closed.
+- T267: an arm a `const` condition does not take places no instance and hoists no module; hoisted names keep the number of the
+  place the call is written at.
+- T276: a param that only chooses the node a probe reads is not structural. It dispatches only where the condition is made of
+  literals, params and constants and each arm holds its node alone; any other choice folds as before.
+- T277: a stream name stays `E0602`, the code of T1 row 5, where ELAB-03 AC 1 lists it under `E0133` (PARA REVISAO).
+- T507: an assignment or a contribution under a `match` arm with a guard runs (it was `P0001`); an arm after a guarded one
+  is selected by that guard too.
+- ELAB-03 AC 1: an `on` head whose carrier the run chooses is `E0133`.

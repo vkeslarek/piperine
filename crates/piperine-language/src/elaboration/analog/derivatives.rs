@@ -141,6 +141,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.values.let_environment = scope.values.let_environment.clone();
         standalone.values.unreadable = scope.values.unreadable.clone();
         standalone.values.replay_held = scope.values.replay_held.clone();
+        standalone.values.loop_values = scope.values.loop_values.clone();
         standalone.values.pattern_values = scope.values.pattern_values.clone();
         // the names of a `fn` being expanded are read in a value nested in it
         standalone.analog.values = scope.analog.values.clone();

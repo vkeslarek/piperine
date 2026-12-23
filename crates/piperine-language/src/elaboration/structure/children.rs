@@ -107,7 +107,12 @@ impl StructureLowering<'_, '_, '_> {
                     scope.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
                 }
                 scope.digital.ordinals = iteration.ordinals.clone();
-                let lowered = self.lower_child(scope, call, child_module, ordinal, out.len() as u32);
+                // a placement in an arm a `const` condition does not take places nothing, and keeps its ordinal (`conditional_arms.rs`)
+                let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+                let lowered = match self.is_pruned(module, call, &bindings) {
+                    true => None,
+                    false => self.lower_child(scope, call, child_module, ordinal, out.len() as u32),
+                };
                 scope.digital.ordinals.clear();
                 for (variable, _) in &iteration.values {
                     scope.values.unrolled.unbind(*variable);
