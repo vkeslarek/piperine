@@ -52,10 +52,10 @@ fn strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept() {
 #[test]
 fn pos01_ac3_stream_name_emit_later_than_const_report() {
     // POS-01 AC 3 (B.2.1 row 5): a stream name chosen by a signal, written at the site or returned by a function, is `E0602`
-    let chosen = "module Top(in clk: Bit) { signal k: Bit<u8>; }\n\
+    let chosen = "module Top(in clk: Bit) { signal k: Bit<u8> = 0; }\n\
                   digital for Top { on clk.rise() { emit(if k > 3 { \"a\" } else { \"b\" }, x: 1.0); } }";
     let returned = "fn pick(m: u8) -> str { if m > 3 { \"a\" } else { \"b\" } }\n\
-                    module Top(in clk: Bit) { signal k: Bit<u8>; }\ndigital for Top { on clk.rise() { emit(pick(k), x: 1.0); } }";
+                    module Top(in clk: Bit) { signal k: Bit<u8> = 0; }\ndigital for Top { on clk.rise() { emit(pick(k), x: 1.0); } }";
     for src in [chosen, returned] {
         let errors = SourceElaboration::run(src, "Top").expect_err("a stream name later than const");
         assert_eq!(SourceElaboration::codes(&errors), ["E0602"], "{src}: {errors:?}");

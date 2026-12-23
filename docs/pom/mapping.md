@@ -47,6 +47,10 @@ tree one level at a time.
 | `attr_derivative` | `#[derivative(f, g)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("derivative")`, `ReflectedAttribute::paths` |
 | `attr_derive` | `#[derive(Repr)]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("derive")`, `ReflectedAttribute::paths` |
 | `attr_link` | `#[link("x.osdi", model = "m")]` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("link")`, `ReflectedAttribute::positional`, `ReflectedAttribute::named` |
+| `attr_repr` | `#[repr(u4)]` on an enum | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("repr")`, `ReflectedAttribute::positional` |
+| `attr_doc` | `#[doc = "text"]`, the form of a doc comment | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("doc")` |
+| `attr_stage` | `#[stage(analysis)]` on an `extern "intrinsic"` item of `std` or its parameter | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("stage")`, `ReflectedAttribute::positional` |
+| `STAGE` | the stage name `attr_stage` takes: `const` to `linearized` | `AttributeNode` | `ReflectedAttribute` | `Reflect::attribute("stage")`, `ReflectedAttribute::positional` |
 
 ## Constructs of B.1
 

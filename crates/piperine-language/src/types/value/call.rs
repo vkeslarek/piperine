@@ -559,7 +559,9 @@ impl ExpressionTyping<'_, '_> {
         if self.modules().bundle_named_type(*recv).is_some() {
             return ControlFlow::Continue(CarrierCall::NoCarrier);
         }
-        let Some(mut carrier) = self.modules().carrier_named(*recv) else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
+        // `gnd` is a node and no port: a method of the carrier traits on it is refused by its own row (`gnd.inflow()` is `E0243`)
+        let ground = matches!(self.callee_resolution(*recv), Some(PomResolution::Ground)).then_some(CheckedType::AnyNode);
+        let Some(mut carrier) = self.modules().carrier_named(*recv).or(ground) else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
         let mut on_array = false;
         while let CheckedType::Array(element, _) = carrier {
             carrier = *element;

@@ -78,7 +78,7 @@ impl<'design> DeclarationShapeCheck<'design> {
         if abi.is_intrinsic_abi() {
             return None;
         }
-        if abi.str_value().as_deref() != Some("C") {
+        if !abi.is_c_abi() {
             return Some("a function takes the ABI `\"C\"` or `\"intrinsic\"`");
         }
         let parameters = children.iter().filter_map(|child| match &self.design.declaration_data(*child).kind {

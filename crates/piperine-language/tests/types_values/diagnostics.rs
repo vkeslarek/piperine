@@ -15,7 +15,8 @@ fn diag02_ac2_form_spec_forbids_written_report_spec_s() {
         ("fn f(x: UInt<true>) -> f64 { 1.0 } module Top() { } analog for Top { let y = f(0); }", "E0103"),
         ("module Top() { } analog for Top { let a = [1u8, 2u8, 3u8]; let y = match a { [x, .., z, ..] => x, _ => 0 }; }", "E0184"),
         ("module Top() { } analog for Top { let y = gnd.inflow(); }", "E0243"),
-        ("module R(a: Electrical = 0.0) { } module Top() { }", "E0311"),
+        // `R` is placed: a module nothing places is not checked
+        ("module R(a: Electrical = 0.0) { } module Top() { signal n: Electrical; let r = R(n); }", "E0311"),
     ] {
         let found = CheckedSource::standard_findings(src);
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{src}: {found:?}");

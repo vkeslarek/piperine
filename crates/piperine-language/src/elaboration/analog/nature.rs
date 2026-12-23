@@ -70,7 +70,7 @@ impl AnalogLowering<'_, '_, '_> {
         })?;
         let name = self.quantity_name(trait_path);
         let file = design.declaration_data(implementation).file;
-        self.repeated_quantity_keys(implementation);
+        self.repeated_quantity_keys(implementation, trait_declaration);
         let mut units = String::new();
         if let Some(expression) = self.capability_constant(implementation, trait_declaration, "UNITS") {
             let value_span = design.expression_node(expression).span;
@@ -94,15 +94,24 @@ impl AnalogLowering<'_, '_, '_> {
         Some(IrQuantity { name, access, units, abstol })
     }
 
-    /// `E0204` for each quantity key (`UNITS`, `ABSTOL`) `implementation` writes more than once (Part II §4 rule 5).
-    fn repeated_quantity_keys(&mut self, implementation: DeclarationId) {
+    /// `E0204` for each quantity key `implementation` writes more than once (Part II §4 rule 5): a key is a constant the
+    /// capability `capability` declares (`UNITS`, `ABSTOL`).
+    fn repeated_quantity_keys(&mut self, implementation: DeclarationId, capability: DeclarationId) {
         let design = self.state.design;
+        let constants = |of: DeclarationId| {
+            design.declaration_data(of).children.iter().filter_map(|child| {
+                let data = design.declaration_data(*child);
+                match (&data.kind, &data.name) {
+                    (DeclarationKind::Const(_), Some(name)) => Some((data.file, name)),
+                    _ => None,
+                }
+            })
+        };
+        let keys: std::collections::BTreeSet<&str> = constants(capability).map(|(_, name)| name.text.as_str()).collect();
         let mut written = std::collections::BTreeSet::new();
-        for child in &design.declaration_data(implementation).children {
-            let data = design.declaration_data(*child);
-            let (DeclarationKind::Const(_), Some(name)) = (&data.kind, &data.name) else { continue };
-            if matches!(name.text.as_str(), "UNITS" | "ABSTOL") && !written.insert(name.text.clone()) {
-                self.quantity_attribute_fault(data.file, name.span, &name.text, "is written twice");
+        for (file, name) in constants(implementation) {
+            if keys.contains(name.text.as_str()) && !written.insert(name.text.as_str()) {
+                self.quantity_attribute_fault(file, name.span, &name.text, "is written twice");
             }
         }
     }

@@ -564,6 +564,8 @@ impl GenericsSolver<'_, '_> {
         match self.expressions().evaluated_integer(file, expr, position) {
             EvaluatedInteger::Value(value) => return i128::try_from(value).ok().map(ConstTerm::Value),
             EvaluatedInteger::Reported => return None,
+            // a negative width was folded: the caller says a width is `>= 1`, not that the checker cannot fold it
+            EvaluatedInteger::Negative(value) if matches!(position, ConstPosition::Width) => return Some(ConstTerm::Value(value)),
             EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {}
         }
         let what = self.expressions().expression_name(expr);

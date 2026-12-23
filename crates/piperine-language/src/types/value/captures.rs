@@ -128,6 +128,11 @@ impl CaptureVariables {
         })
     }
 
+    /// Whether a value of type `found` may be a closure that captures, from what has fed its variables so far.
+    fn may_capture(&self, found: &CheckedType) -> bool {
+        matches!(found, CheckedType::Fn(.., capture) if self.captures(capture, &mut BTreeSet::new()))
+    }
+
     /// The conversions whose value may capture, once every variable is fed: where each is written and the type wanted.
     fn refused(&self) -> Vec<(FileId, Span, CheckedType)> {
         self.conversions.iter().filter(|conversion| self.captures(&conversion.capture, &mut BTreeSet::new())).map(|conversion| (conversion.file, conversion.span, conversion.wanted.clone())).collect()
@@ -145,6 +150,12 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         self.state.values.captures.convert(file, span, found, wanted);
+    }
+
+    /// Whether a value of type `found` may be a closure that captures: such a value has no function pointer type, so a
+    /// cast to one is not a cast to its own type.
+    pub(super) fn may_capture(&self, found: &CheckedType) -> bool {
+        self.state.values.captures.may_capture(found)
     }
 
     /// `E0180` for each value that may be a closure that captures where a written function pointer `fn(..) -> R` is wanted

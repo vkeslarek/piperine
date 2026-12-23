@@ -620,7 +620,10 @@ impl ExpressionTyping<'_, '_> {
             let file = self.file_of_expression(operand);
             let span = self.state.design.expression_node(operand).span;
             let name = target.name(self.state.design);
-            self.checker.warn(file, "W0101", span, format!("`as {name}` casts a `{name}` to its own type: the value is unchanged"), &format!("already a `{name}`"));
+            // a closure that captures has no function pointer type: its cast to one is `E0180`, not a cast to its own type
+            if !self.may_capture(&source) {
+                self.checker.warn(file, "W0101", span, format!("`as {name}` casts a `{name}` to its own type: the value is unchanged"), &format!("already a `{name}`"));
+            }
             self.convert_capture(operand, &source, &target);
         }
         Some(target)

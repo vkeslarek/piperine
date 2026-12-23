@@ -371,9 +371,17 @@ impl Literal {
     /// crate `std` only.
     pub const INTRINSIC_ABI: &'static str = "intrinsic";
 
+    /// The ABI string of a function written for C (§3 rule 10).
+    pub const C_ABI: &'static str = "C";
+
     /// Whether this literal is the ABI string `"intrinsic"`.
     pub fn is_intrinsic_abi(&self) -> bool {
         matches!(&self.kind, LiteralKind::Str { text, .. } if text == Self::INTRINSIC_ABI)
+    }
+
+    /// Whether this literal is the ABI string `"C"`.
+    pub fn is_c_abi(&self) -> bool {
+        matches!(&self.kind, LiteralKind::Str { text, .. } if text == Self::C_ABI)
     }
 
     /// The value of a string literal: escapes processed, a raw string verbatim.

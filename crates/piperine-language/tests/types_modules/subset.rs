@@ -101,12 +101,12 @@ fn unreached_items_are_not_reported() {
 }
 
 /// Constructs that only resolve against the real standard library: `Repr`, a trait of `std`, written as a type is refused
-/// as any trait is.
+/// as any trait is, with `E0189` since spec-closure T375 gave a trait used as a type its own code (it was `P0001`).
 const STD_ROWS: &[Row] = &[
     // `others()` on a one-driver carrier left this table when resolved-nets T3 typed it (`types_natures::others_on_a_one_driver_carrier_is_e0224`).
     // `element definition` left this table when composite-values T76 typed it (`types_carrier_arrays`).
     // `a resolved nature` left this table when resolved-nets T16 typed it (`types_natures::an_impl_resolve_makes_a_discrete_nature_resolved`); the elaborator still refuses it by name (`elab_unlowered`) until T18.
-    Row { construct: "Repr", source: "module Top() { }\nanalog for Top { let x: Repr = 1.0; }", names: "`trait` item used as a type" },
+    Row { construct: "Repr", source: "module Top() { }\nanalog for Top { let x: Repr = 1.0; }", names: "`Repr` is a trait, not a type" },
 ];
 
 #[test]
@@ -117,7 +117,7 @@ fn std_types_outside_the_subset_are_p0001() {
         assert!(design.diagnostics().is_empty(), "{}: the source must parse and resolve: {:?}\n{src}", row.construct, PomSource::codes(&design));
         let d = Types::check(&design, "Top").expect_err(row.construct);
         assert_eq!(d.len(), 1, "{}: {:?}", row.construct, d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert_eq!(d[0].diagnostic.code, "P0001", "{}: {}", row.construct, d[0].diagnostic.message);
+        assert_eq!(d[0].diagnostic.code, "E0189", "{}: {}", row.construct, d[0].diagnostic.message);
         assert!(d[0].diagnostic.message.contains(row.names), "{}: {}", row.construct, d[0].diagnostic.message);
     }
 }
