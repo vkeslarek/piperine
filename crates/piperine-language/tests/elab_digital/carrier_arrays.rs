@@ -152,9 +152,10 @@ fn element_reads_and_events_lower_per_element() {
     assert!(events.contains(&piperine_ir::EventSource::ElementChanged { carrier: mem, element: 3 }), "{events:?}");
     let rise = body.events().iter().find(|e| e.source == piperine_ir::EventSource::ElementChanged { carrier: lines, element: 2 }).expect("the rise event");
     assert!(rise.guard.is_some(), "a rise carries its edge guard (!prev && now)");
-    // §1 rule 11: a constant element past the end is E0104 naming it; an event head that does not fold is E0188 naming it
-    let past = SourceElaboration::run("module Top() { signal m: [Bit<u8>; 4] = [0; 4]; }\ndigital for Top { on m[0].changed() { let a = m[4]; } }", "Top").expect_err("past the end");
-    assert!(past.iter().any(|d| d.diagnostic.code == "E0104" && d.diagnostic.message.contains('4')), "{:?}", SourceElaboration::codes(&past));
+    // §1 rule 11: an element past the end read by a reaction fails the run that reaches it, a literal one included (C110,
+    // re-pinned from `E0104` at elaboration, PARA REVISAO); an event head that does not fold is E0188 naming it
+    let past = SourceElaboration::ir("module Top() { signal m: [Bit<u8>; 4] = [0; 4]; }\ndigital for Top { on m[0].changed() { let a = m[4]; } }", "Top").print_structural();
+    assert!(past.contains("panic"), "the read past the end is a fault of the run: {past}");
     let folding = SourceElaboration::run("module Top(in at: Bit<u2>) { signal l: [Bit; 4] = [false; 4]; }\ndigital for Top { on l[at].rise() { } }", "Top").expect_err("no fold");
     assert!(folding.iter().any(|d| d.diagnostic.code == "E0188" && d.diagnostic.message.contains("`l[at]`")), "{:?}", SourceElaboration::codes(&folding));
 }

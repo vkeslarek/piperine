@@ -157,6 +157,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The body of a reaction in `scope`, under `if cond` when `condition`, run once the body is
     /// lowered, gives one. `None` after a diagnostic.
     fn reaction_body_under(&mut self, scope: &mut ElaboratorScope, stmts: &[BodyStatementId], condition: impl FnOnce(&mut Self) -> Option<LoweredExpr>) -> Option<Vec<piperine_ir::StatementId>> {
+        scope.digital.in_reaction = true;
         let (mut lowered, value) = self.values().lower_statements(scope, stmts)?;
         if let Some(value) = value {
             lowered.push(self.statement(Statement::Expression(value)));

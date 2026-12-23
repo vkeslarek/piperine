@@ -162,13 +162,19 @@ impl DigitalLowering<'_, '_, '_> {
                 None => lowered.push(self.values().lower_expression(scope, *index)?),
             }
         }
-        let constants: Vec<Option<u64>> = lowered.iter().map(|e| self.constant_index(*e)).collect();
-        for (constant, length) in constants.iter().zip(&shape.dims) {
-            if let Some(at) = constant.filter(|at| at >= length) {
-                let message = format!("the element {at} is out of range for an array of {length} carriers (§1 rule 11)");
+        let mut constants: Vec<Option<u64>> = lowered.iter().map(|e| self.constant_index(*e)).collect();
+        for ((index, constant), length) in lowered.iter_mut().zip(&mut constants).zip(&shape.dims) {
+            let Some(at) = constant.filter(|at| at >= length) else { continue };
+            let message = format!("the element {at} is out of range for an array of {length} carriers (§1 rule 11)");
+            // code that runs fails where it is reached, as with an index of the run; anywhere else the element does not exist
+            if !scope.analog.in_analog_block && !scope.digital.in_reaction {
                 self.report(scope.values.file, Diagnostic::new("E0104", message, span, "index out of range"));
                 return None;
             }
+            let text = self.state.builder.text(&message);
+            let why = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
+            *index = self.values().emit_panic(why, &ValueType::UnsignedInteger(64), origin.clone());
+            *constant = None;
         }
         if let [only] = lowered[..] {
             return Some(ElementRef { carrier, index: only, constant: constants[0] });

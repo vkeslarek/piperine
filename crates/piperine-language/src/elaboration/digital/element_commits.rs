@@ -41,6 +41,12 @@ enum ElementCommitStep {
 }
 
 impl DigitalLowering<'_, '_, '_> {
+    /// Whether `place` names an element of an array of no carrier of the frame.
+    pub(super) fn writes_empty_array(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
+        let (root, steps) = self.place_steps(place);
+        !steps.is_empty() && self.root_declaration(scope, root).is_some_and(|d| self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&d)))
+    }
+
     /// The place `place` of a commit or a definition, lowered. `None` after a diagnostic.
     pub(super) fn place_target(&mut self, scope: &mut ElaboratorScope, place: BodyExpressionId) -> Option<PlaceTarget> {
         if let Some(reached) = self.structure().reached_place_target(scope, place) {

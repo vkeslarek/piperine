@@ -54,6 +54,8 @@ pub(in crate::elaboration) struct DigitalScope {
     pub(in crate::elaboration) records: BTreeMap<DeclarationId, Vec<BoundField>>,
     /// Code with no local of its own (a drive): a `match` reads its scrutinee again at each test.
     pub(in crate::elaboration) no_locals: bool,
+    /// Code of a reaction body: it runs, so a constant index past the end fails the run that reaches it (§1 rule 11).
+    pub(in crate::elaboration) in_reaction: bool,
     /// The generation `for`s the code being lowered sits in and the ordinal of the iteration in each (`generation.rs`).
     pub(in crate::elaboration) ordinals: Vec<(DeclarationId, u32)>,
 }

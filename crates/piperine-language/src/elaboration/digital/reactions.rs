@@ -4,7 +4,7 @@
 //! commit inside an `if` is a statement of the `if`'s block.
 
 use super::DigitalLowering;
-use piperine_ir::{Statement, StatementId as LoweredStmt};
+use piperine_ir::{Expression, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::BodyExpressionId;
@@ -18,6 +18,17 @@ impl DigitalLowering<'_, '_, '_> {
             Some((Some(bound), _)) => return self.lower_commit(scope, out, bound, value, after),
             Some((None, Some(reference))) => return self.lower_commit_through(scope, out, &reference, place, value, after),
             _ => {}
+        }
+        // no element of an empty array exists. Under a condition the commit fails the run that reaches it (§1 rule 11), and a
+        // condition that never holds (`if D > 0 { ys[0] <- acc; }` at `D = 0`) leaves it unreached
+        if scope.digital.in_reaction && !scope.analog.guards.is_empty() && self.writes_empty_array(scope, place) {
+            let span = self.state.design.expression_node(place).span;
+            let origin = self.state.locator.origin(scope.values.file, span);
+            let text = self.state.builder.text("the element is out of range for an array of 0 carriers (§1 rule 11)");
+            let why = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
+            let fault = self.values().emit_panic(why, &ValueType::Unit, origin);
+            out.push(self.statement(Statement::Expression(fault)));
+            return self.values().lower_expression(scope, value).is_some();
         }
         let target = self.place_target(scope, place);
         if let Some(target) = &target {

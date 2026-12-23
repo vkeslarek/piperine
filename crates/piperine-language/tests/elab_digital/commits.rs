@@ -27,7 +27,7 @@ fn elab02_ac3_index_dispatched_commit_read_out_range_run() {
 #[test]
 fn elab02_ac4_guarded_commit_d_0_ys_0_acc() {
     let source = "module Sum<const D: usize>(in clk: Bit, in acc: Bit<u8>) { signal ys: [Bit<u8>; D] = [0; D]; }\n\
-        digital for Sum { on clk.rise() { if D > 0 { ys[0] <- acc; } } }\n\
+        digital<D> for Sum<D> { on clk.rise() { if D > 0 { ys[0] <- acc; } } }\n\
         module Top(in clk: Bit, in acc: Bit<u8>) { let s = Sum::<0>(clk, acc); }\n";
     SourceElaboration::ir(source, "Top");
 }
