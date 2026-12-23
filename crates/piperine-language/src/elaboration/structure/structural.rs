@@ -114,7 +114,8 @@ pub(in crate::elaboration) struct StructuralParamReads<'a, 'd> {
     /// The placements, outermost first, between the body's own module and the frame the expression
     /// is written in; empty for an expression of the body's own module.
     placements: &'a [BodyExpressionId],
-    /// The names of taken arms whose constants are known, among other bindings (`choices.rs`); `None` when there is none.
+    /// The names of taken arms whose constants are known, among other bindings (`choices.rs`); `None` for a reader that asks which
+    /// params a selector reads, whatever the arguments of the instance.
     known: Option<&'a Bindings>,
     /// Whether a read went through a value input of a placement.
     through_input: std::cell::Cell<bool>,
@@ -190,6 +191,8 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
                     DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
                     // the variable of a generation `for` is a constant of each iteration (§8.2.23), no param of the body
                     DeclarationKind::Binding(binding) if binding.origin == crate::pom::BindingOrigin::GenerationFor => true,
+                    // a const parameter is a constant of the instance being elaborated (`if N > 2 { .. }`, §8.3.14)
+                    DeclarationKind::GenericParam(_) => self.known.is_some(),
                     // a name of a taken arm (`Some(n) => ..`) is the constant its pattern bound
                     DeclarationKind::Binding(_) => self.known.is_some_and(|known| known.get(decl).is_some()),
                     DeclarationKind::Port(_) => self.collect_input(decl, depth, params),
@@ -348,12 +351,15 @@ impl ContributionWalk<'_, '_, '_> {
                 continue;
             }
             let Some(callee) = self.elaboration.structure().hoisted_callee(call) else { continue };
-            // a module that places itself is reported when it is hoisted (`E0341`), not walked forever
+            // a module that places itself is walked once: what stops it is an argument of each instance (`endless_recursion`)
             if self.placements.iter().any(|p| self.elaboration.structure().hoisted_callee(*p) == Some(callee)) {
                 continue;
             }
             self.placements.push(call);
+            // the generic arguments of the body are not the callee's, which may be the same module: none is known there
+            let arguments = self.elaboration.state.constants.set_substitution(crate::types::Substitution::new());
             self.module(callee);
+            self.elaboration.state.constants.set_substitution(arguments);
             self.placements.pop();
         }
     }
@@ -1127,6 +1133,11 @@ impl StructureLowering<'_, '_, '_> {
     /// selects (after the folds), and whose flow no expression reads (§11 rule 3). Their
     /// contributions are not lowered and their two ends are one node in every instance.
     pub(super) fn merged_branches(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> Vec<(Terminal, Terminal)> {
+        // the contributions of a module that places itself are listed for one level of it, so nothing tells that a branch is a short
+        // at every level: none is merged, which gives the same solution with one unknown more each
+        if self.places_itself(module, &mut Vec::new()) {
+            return Vec::new();
+        }
         let found = self.written_contributions(module, &scope.values.keys);
         let read = self.flow_reads_in(module);
         let mut ends: Vec<[Option<DeclarationId>; 2]> = Vec::new();
@@ -1144,6 +1155,18 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         merged
+    }
+
+    /// Whether an operator that `module` places, at any depth, is placed inside itself; `around` are the modules the walk is in.
+    fn places_itself(&self, module: DeclarationId, around: &mut Vec<DeclarationId>) -> bool {
+        if around.contains(&module) {
+            return true;
+        }
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return false };
+        around.push(module);
+        let found = data.instances.iter().filter_map(|call| self.hoisted_callee(*call)).any(|callee| self.places_itself(callee, around));
+        around.pop();
+        found
     }
 
     /// Whether `expr` folds to the real zero.

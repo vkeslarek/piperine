@@ -27,6 +27,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
+use crate::stack::Stack;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, StructClass};
 
 /// A hoisted placement as the frame that writes it knows it: the call, and the ordinals of the iteration of the generation
@@ -150,7 +151,8 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.structure.frames[scope.values.frame].failed.contains(&key) {
             return None;
         }
-        let frame = self.hoist(scope, &key);
+        // a chain of operators may be as deep as the instance depth
+        let frame = Stack::wide(|| self.hoist(scope, &key));
         if frame.is_none() {
             self.state.structure.frames[scope.values.frame].failed.insert(key);
         }
@@ -159,6 +161,12 @@ impl StructureLowering<'_, '_, '_> {
 
     /// `call`'s result, lowered where it is read: the callee's result expression in its frame.
     pub(in crate::elaboration) fn lower_result(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<LoweredExpr> {
+        // the result of a chain of operators is one lowering inside another
+        Stack::wide(|| self.lower_result_in_frame(scope, call))
+    }
+
+    /// [`Self::lower_result`] on the stack it runs on.
+    fn lower_result_in_frame(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<LoweredExpr> {
         let frame = self.frame_of(scope, call)?;
         let module = self.state.structure.frames[frame].module;
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
@@ -179,6 +187,27 @@ impl StructureLowering<'_, '_, '_> {
         self.values().lower_expression(scope, value)
     }
 
+    /// The frame `frame` and the ones around it, innermost first.
+    fn enclosing_frames(&self, frame: usize) -> Vec<usize> {
+        std::iter::successors(Some(frame), |at| self.state.structure.frames[*at].parent).collect()
+    }
+
+    /// Why the operator whose frame is `placed`, in the frame `parent`, never ends; `None` when it may. It never ends when it is placed
+    /// inside itself with the generic arguments and the constants (params, and operands that fold) it was placed with, or deeper than
+    /// the instance depth. With others it is a recursion they bring to an end (§8.2.7), as for an instance that keeps its own body
+    /// (`place_instance`).
+    fn endless_recursion(&self, parent: usize, placed: &CarrierFrame) -> Option<String> {
+        let around = self.enclosing_frames(parent);
+        let name = || self.state.design.declaration_data(placed.module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let is_the_same = |frame: &CarrierFrame| frame.module == placed.module && frame.substitution == placed.substitution && frame.params == placed.params;
+        if around.iter().any(|k| is_the_same(&self.state.structure.frames[*k])) {
+            return Some(format!("module `{}` places itself with the arguments it was placed with", name()));
+        }
+        let placer = self.state.structure.lowering.as_ref().and_then(|body| self.state.structure.body_depths.get(body)).copied().unwrap_or(0);
+        let limits = self.state.constants.limits();
+        limits.passed_by_instance_depth(placer + around.len()).then(|| format!("placing module `{}` never ends: the chain of instances is deeper than {} (Appendix C.2)", name(), limits.instance_depth))
+    }
+
     /// Open the frame of `call`, placed in the frame `scope.frame`, and hoist what the callee
     /// holds into the body: its carriers, the drives of its discrete inputs and its definitions,
     /// its own placements, its reactions. `None` after a diagnostic.
@@ -188,14 +217,9 @@ impl StructureLowering<'_, '_, '_> {
         let parent = scope.values.frame;
         let node = self.state.design.expression_node(call).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        let mut chain = Some(parent);
-        while let Some(k) = chain {
-            if self.state.structure.frames[k].module == module {
-                let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                self.report(file, Diagnostic::new("E0341", format!("module `{name}` places itself through a hoisted placement"), node.span, "recursive placement"));
-                return None;
-            }
-            chain = self.state.structure.frames[k].parent;
+        // a recursion refused as endless is refused once, not at every level it reached
+        if self.state.structure.refused_modules.contains(&module) && self.enclosing_frames(parent).iter().any(|k| self.state.structure.frames[*k].module == module) {
+            return None;
         }
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
         let written: Vec<BodyFieldInitializer> = match &self.state.design.expression_node(self.state.design.same_value(*callee)).kind {
@@ -256,6 +280,11 @@ impl StructureLowering<'_, '_, '_> {
             } else if self.is_out_port(*port) {
                 out_ports.push((*port, argument));
             }
+        }
+        if let Some(message) = self.endless_recursion(parent, &frame) {
+            self.state.structure.refused_modules.insert(module);
+            self.report(file, Diagnostic::new("E0341", message, node.span, "recursive placement"));
+            return None;
         }
         // An `out` carrier port is the caller's own carrier for its argument: what the callee commits, the caller's carrier holds.
         for (port, arg) in out_ports {

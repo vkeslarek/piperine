@@ -100,6 +100,19 @@ fn an_operator_of_the_taken_arm_reads_the_name_it_binds() {
 }
 
 #[test]
+fn an_operator_may_place_itself_until_its_arguments_end_it() {
+    // CALL-03 AC 2: a recursion its const argument ends is one, for an operator as for an instance with a body of its own (§8.2.7)
+    let source = |module: &str, placed: &str| format!("{module}\nmodule Load(p: Electrical) {{ let y = {placed}(v(p, gnd)); }}\nanalog for Load {{ i(p, gnd) +> y; }}\nmodule Top() {{ signal a: Electrical; let c = Load(a); }}");
+    let ends = source("module Sum<const N: usize>(x: f64) -> f64 { if N > 0 { Sum::<{N - 1}>(x) + x } else { x } }", "Sum::<3>");
+    let ir = SourceElaboration::ir(&ends, "Top");
+    assert_eq!(ir.instance_at("Top.c").expect("the instance").body().hoisted().len(), 4, "one each for 3, 2, 1 and 0: {ir}");
+    // one that nothing ends is `E0341`, once
+    for (module, placed) in [("module Same(x: f64) -> f64 { Same(x) }", "Same"), ("module Up<const N: usize>(x: f64) -> f64 { Up::<{N + 1}>(x) + Up::<{N + 1}>(x) }", "Up::<0>")] {
+        assert_eq!(ChosenArm::codes(&source(module, placed)), ["E0341"], "{module}");
+    }
+}
+
+#[test]
 fn eval06_ac3_condition_range_statement_level_module_body_digital() {
     // EVAL-06 AC 3: `if` and `for` at the statement level of a module body and of a `digital` block
     let body = |items: &str| format!("module Top() {{ signal n: Bit<u8> = 2; signal s: Bit = false; {items} }}");
