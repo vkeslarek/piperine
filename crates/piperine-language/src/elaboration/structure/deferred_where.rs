@@ -101,6 +101,7 @@ impl StructureLowering<'_, '_, '_> {
                 found.entry(*index).or_insert_with(|| self.type_of(next));
             }
             pending.extend(kind.operands());
+            pending.extend(kind.statements().iter().filter_map(|id| self.state.builder.statement_kind(*id)).flat_map(|statement| statement.operands()));
         }
         found
     }

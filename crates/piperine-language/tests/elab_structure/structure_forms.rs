@@ -111,14 +111,14 @@ fn a_let_that_reads_itself_through_a_child_is_e0332() {
 
 #[test]
 fn a_recursion_of_an_analog_block_that_returns_early_is_unrolled() {
-    // §3 rule 12 (T326): `grown(v, 2)` is three bodies; the call after the `return` taken is not made, so the
-    // recursion ends where its decision folds. A decision the run makes does not fold: `E0126`
+    // §3 rule 12 (T326): the call after the `return` taken is not made, so a recursion ends where its decision folds. One the run
+    // decides makes no structure: a recursive function
     let recursion = "fn grown(x: f64, n: i32) -> f64 { if n == 0 { return x; } grown(2.0 * x, n - 1) }\nmodule Top() { signal a: Electrical; }\n";
     let ir = SourceElaboration::ir(&format!("{recursion}analog for Top {{ i(a, gnd) +> grown(v(a, gnd), 2); }}\n"), "Top");
     assert!(ir.check().is_empty(), "{:?}", ir.check());
-    let found = CellSources::refused(&format!("{recursion}analog for Top {{ i(a, gnd) +> grown(v(a, gnd), if v(a, gnd) > 0.5 {{ 2 }} else {{ 1 }}); }}\n"));
-    assert!(found.iter().any(|(code, message)| code == "E0126" && message.contains("the recursion of `grown` cannot be unrolled")), "{found:?}");
-    assert!(found.iter().all(|(code, _)| code != "P0001"), "{found:?}");
+    let decided = SourceElaboration::ir(&format!("{recursion}analog for Top {{ i(a, gnd) +> grown(v(a, gnd), if v(a, gnd) > 0.5 {{ 2 }} else {{ 1 }}); }}\n"), "Top");
+    assert!(decided.check().is_empty(), "{:?}", decided.check());
+    assert_eq!(decided.functions().filter(|function| function.name().starts_with("grown")).count(), 1, "{decided}");
 }
 
 #[test]
