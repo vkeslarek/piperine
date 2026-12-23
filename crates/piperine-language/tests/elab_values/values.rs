@@ -29,7 +29,7 @@ impl<'a> Read<'a> {
             match self.ir.expression(e) {
                 Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
                 Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
-                Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
+                Expression::Unwrap { expression, .. } => stack.push(*expression),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
                 Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
@@ -42,6 +42,27 @@ impl<'a> Read<'a> {
                     stack.extend(value.iter().copied());
                 }
                 _ => {}
+            }
+        }
+        out
+    }
+
+    /// Every expression reachable from `root` through the operands of each form, the statements of each block and the body of
+    /// each function it calls, each once.
+    fn reach_through_calls(&self, root: ExpressionId) -> Vec<ExpressionId> {
+        let (mut out, mut stack) = (Vec::new(), vec![root]);
+        while let Some(e) = stack.pop() {
+            if out.contains(&e) {
+                continue;
+            }
+            out.push(e);
+            let expression = self.ir.expression(e);
+            stack.extend(expression.operands());
+            if let Expression::Block { statements, .. } = expression {
+                stack.extend(statements.iter().flat_map(|s| self.ir.statement(*s).operands()));
+            }
+            if let Expression::Call { function, .. } = expression {
+                stack.push(self.ir.function(*function).body());
             }
         }
         out
@@ -339,9 +360,9 @@ fn an_enum_is_its_tag_and_a_match_is_an_if_chain() {
 
 #[test]
 fn an_option_is_a_flag_and_a_payload() {
-    // DIG-08 AC 10, rewritten for the explicit model (explicit-unknowns): an `Option<T>` is a `bool` (its presence)
-    // and a `T` (its payload) through `Some`, `None`, `is_some`, `is_none`, `unwrap_or`, `if let` and `match`; no IR
-    // type of value code is an `Option`. `supervise` holds `Supervisor`'s `fault_now` (examples/buck/src/supervisor.msl)
+    // DIG-08 AC 10, re-pinned by T250 (C148): an `Option<T>` is the ordinary IR enum through `Some`, `None`, `is_some`,
+    // `is_none`, `unwrap_or`, `if let` and `match` (the name is kept: the plan of msl-digital cites it).
+    // `supervise` holds `Supervisor`'s `fault_now` (examples/buck/src/supervisor.msl)
     let items = "#[derive(Repr, PartialEq)]\npub enum Fault { Clear, OverCurrent, OverVoltage }\n\
                  const OC_PERIODS: u4 = 8;\nconst OV_SAMPLES: u2 = 2;\n\
                  fn supervise(oc_n: u4, ov_n: u2) -> u8 {\n\
@@ -361,39 +382,43 @@ fn an_option_is_a_flag_and_a_payload() {
     let text = ir.print_structural();
     let read = Read { ir: &ir };
 
-    // A `let` of an `Option` binds its flag and its payload; `Some`/`None` give each.
+    // Re-pinned by T250 (C148): an `Option` is the arena enum of `std/option.msl`, not a flag and a payload. A `let` of one is
+    // one local of the enum; `Some`/`None` build its variants; `if let` and `match` test the variant and read `Some`'s field;
+    // `is_some`, `is_none` and `unwrap_or` are calls of the MSL methods, as any method of a generic enum is.
     let supervise = read.function_text("supervise");
     let locals = PrintedLocals::locals_in(&supervise);
-    // `Fault` is an IR enum: the payload local holds the enum, not its tag.
-    let fault = format!("t{}", ir.types().iter().position(|t| t.name == "Fault").expect("Fault is in the arena"));
-    for local in ["fault_now.is: bool".to_string(), format!("fault_now.val: {fault}"), format!("f: {fault}"), format!("latched: {fault}"), "quiet: bool".to_string(), "tripped: bool".to_string(), format!("cause: {fault}"), "match$0.is: bool".to_string(), format!("match$0.val: {fault}")] {
+    // `Fault` is an IR enum: the payload is the enum, not its tag.
+    let position = |name: &str| ir.types().iter().position(|t| t.name == name).unwrap_or_else(|| panic!("{name} is in the arena"));
+    let (fault, option) = (format!("t{}", position("Fault")), format!("t{}", position("Option<Fault>")));
+    for local in [format!("fault_now: {option}"), format!("f: {fault}"), format!("latched: {fault}"), "quiet: bool".to_string(), "tripped: bool".to_string(), format!("cause: {fault}")] {
         assert!(locals.contains(&local), "local {local} in:\n{supervise}");
     }
+    assert!(!locals.iter().any(|local| local.contains(".is:") || local.contains(".val:")), "no local is half of a pair:\n{supervise}");
     let (over_current, over_voltage, clear) = (format!("(Fault::OverCurrent() : {fault})"), format!("(Fault::OverVoltage() : {fault})"), format!("(Fault::Clear() : {fault})"));
+    let some = |value: &str| format!("(\"Option<Fault>\"::Some({value}) : {option})");
+    let (is_some, payload) = ("matches!(fault_now, \"Option<Fault>\"::Some)".to_string(), format!("(fault_now as variant 1 .0 : {fault})"));
     for line in [
-        "let fault_now.is = if (oc_n >= 8u4) { true } else { if (ov_n >= 2u2) { true } else { false } }".to_string(),
-        format!("let fault_now.val = if (oc_n >= 8u4) {{ {over_current} }} else {{ if (ov_n >= 2u2) {{ {over_voltage} }} else {{ {clear} }} }}"),
-        // `if let`: the flag decides, the binding reads the payload.
-        format!("let latched = if fault_now.is {{ let f = fault_now.val; f }} else {{ {clear} }}"),
-        "let quiet = (!fault_now.is)".to_string(),
-        "let tripped = fault_now.is".to_string(),
-        format!("let cause = if fault_now.is {{ fault_now.val }} else {{ {clear} }}"),
-        // `match`: `Some(v)` is the flag and the payload tested for `v`, `Some(f)` binds the payload, `None` the last arm.
-        "let match$0.is = fault_now.is".to_string(),
-        "let match$0.val = fault_now.val".to_string(),
-        "if (match$0.is && matches!(match$0.val, Fault::OverCurrent)) { 1u8 } else { if match$0.is { let f = match$0.val; if (f == latched) { 2u8 } else { 3u8 } } else { 0u8 } }".to_string(),
+        format!("let fault_now = if (oc_n >= 8u4) {{ {} }} else {{ if (ov_n >= 2u2) {{ {} }} else {{ (\"Option<Fault>\"::None() : {option}) }} }}", some(&over_current), some(&over_voltage)),
+        // `if let`: the variant decides, the binding reads `Some`'s field.
+        format!("let latched = if {is_some} {{ let f = {payload}; f }} else {{ {clear} }}"),
+        "let quiet = \"std::option::Option<T>.is_none::<Fault>\"(fault_now)".to_string(),
+        "let tripped = \"std::option::Option<T>.is_some::<Fault>\"(fault_now)".to_string(),
+        format!("let cause = \"std::option::Option<T>.unwrap_or::<Fault>\"(fault_now, {clear})"),
+        // `match`: `Some(v)` tests the variant and the field for `v`, `Some(f)` binds the field, `None` is the last arm.
+        format!("let code = if ({is_some} && matches!({payload}, Fault::OverCurrent)) {{ 1u8 }} else {{ if {is_some} {{ let f = {payload}; if (f == latched) {{ 2u8 }} else {{ 3u8 }} }} else {{ 0u8 }} }}"),
     ] {
         assert!(supervise.contains(&line), "`{line}` in:\n{supervise}");
     }
 
-    // `unwrap_or` of a literal `Some` is its payload; of a pair it is an `if` on the flag.
-    assert_eq!(ir.expression(read.body_of("literal")), &Expression::Integer(3));
+    // `unwrap_or` of a literal `Some` and of a param is the call of the method on the enum value.
+    let literal = read.function_text("literal");
+    assert!(literal.contains("\"std::option::Option<T>.unwrap_or::<u8>\"((\"Option<u8>\"::Some(3u8)"), "{literal}");
     let pick = read.function_text("pick");
-    assert!(pick.contains("if o.is { o.val } else { 5u8 }"), "{pick}");
+    assert!(pick.contains("\"std::option::Option<T>.unwrap_or::<u8>\"(o, 5u8)"), "{pick}");
     assert!(!text.contains("flagged"), "no value type carries a flag:\n{text}");
 
-    // The reaction form of `Supervisor` (supervisor.msl): `fault_now` is a flag and a payload, `if let Some(f) =
-    // fault_now` reads the pair, and no local is flagged.
+    // The reaction form of `Supervisor` (supervisor.msl): `fault_now` is one local of the enum, and `if let Some(f) =
+    // fault_now` tests its variant and reads its field.
     let spec = std::fs::read_to_string(format!("{}/../../examples/buck/src/spec.msl", env!("CARGO_MANIFEST_DIR"))).expect("spec.msl");
     let src = format!(
         "{spec}\n{}\n{}\n{}\n{}\n{}",
@@ -406,9 +431,10 @@ fn an_option_is_a_flag_and_a_payload() {
     let ir = SourceElaboration::ir(&src, "Supervisor");
     let text = ir.print_structural();
     let locals = PrintedLocals::locals_in(&text);
-    let (mode, fault) = (ir.types().iter().position(|t| t.name == "Mode").expect("Mode"), ir.types().iter().position(|t| t.name == "Fault").expect("Fault"));
-    assert!(locals.contains(&"fault_now.is: bool".to_string()) && locals.contains(&format!("fault_now.val: t{fault}")), "{text}");
-    assert!(text.contains(&format!("if fault_now.is {{ let f = fault_now.val; mode <- (Mode::Hiccup() : t{mode}); fault <- f;")), "{text}");
+    let position = |name: &str| ir.types().iter().position(|t| t.name == name).unwrap_or_else(|| panic!("{name} is in the arena"));
+    let (mode, fault, option) = (position("Mode"), position("Fault"), position("Option<Fault>"));
+    assert!(locals.contains(&format!("fault_now: t{option}")), "{text}");
+    assert!(text.contains(&format!("if matches!(fault_now, \"Option<Fault>\"::Some) {{ let f = (fault_now as variant 1 .0 : t{fault}); mode <- (Mode::Hiccup() : t{mode}); fault <- f;")), "{text}");
 }
 
 #[test]
@@ -437,8 +463,8 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     // CAT-01, CAT-02 (design C6): every f64 and integer row of Appendix H lowers to one
     // `Expr::Method` of its own, with the type H gives (`bool` for `is_nan`, `is_finite`,
     // `is_infinite`, the receiver's otherwise); `exp`, `ln`, `sqrt`, `abs` of an `f64` stay
-    // `Math` (the twins' text does not move). `checked_op(a, b)` is the pair
-    // `(!op_overflows(a, b), a op b)`, and no IR type is an `Option`.
+    // `Math` (the twins' text does not move). `checked_op(a, b)` is `Some(a op b)` when `!op_overflows(a, b)`, else `None`:
+    // re-pinned by T250 (C148), the `Option` is the arena enum, no pair (the name is kept as the plans cite it).
     let items = "fn real(x: f64, y: f64) -> f64 {\n\
                    let a = x.sin() + x.cos() + x.tan() + x.asin() + x.acos() + x.atan() + x.atan2(y) + x.sinh() + x.cosh() + x.tanh();\n\
                    let b = x.powf(y) + x.powi(3) + x.log10() + x.log2() + x.ceil() + x.round() + x.trunc() + x.fract() + x.signum() + x.rem_euclid(y) + x.hypot(y);\n\
@@ -454,7 +480,7 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
                  fn checked(a: u8, b: u8) -> u8 { let s = a.checked_add(b); let d = a.checked_sub(b); let m = a.checked_mul(b); s.unwrap_or(0) + d.unwrap_or(1) + m.unwrap_or(2) }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["real(1.0, 2.0)", "whole(1, 2)", "checked(1, 2)"]), "Top");
     let text = ir.print_structural();
-    assert!(!text.contains("Option"), "no IR type is an `Option`:\n{text}");
+    let option = format!("t{}", ir.types().iter().position(|t| t.path == "std::option::Option<u8>").unwrap_or_else(|| panic!("`Option<u8>` is in the arena:\n{text}")));
     let read = Read { ir: &ir };
     let methods = |name: &str| -> Vec<(ValueMethod, ValueType)> {
         let mut found: Vec<(ValueMethod, ValueType)> = read.reach(read.body_of(name)).into_iter().filter_map(|e| if let Expression::Method { method, .. } = ir.expression(e) { Some((*method, ir.expression_type(e).clone())) } else { None }).collect();
@@ -483,17 +509,11 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     let whole_text = read.function_text("whole");
     assert!(whole_text.contains("k.abs()") && whole_text.contains("k.pow(2u32)") && whole_text.contains("u.saturating_add(1u8)"), "{whole_text}");
 
-    // `checked_op`: the flag is `!overflows`, the payload the wrapping operation.
+    // `checked_op`: `Some` of the wrapping operation when it does not overflow, else `None`.
     let checked = read.function_text("checked");
-    for line in [
-        "let s.is = (!a.add_overflows(b))",
-        "let s.val = (a + b)",
-        "let d.is = (!a.sub_overflows(b))",
-        "let d.val = (a - b)",
-        "let m.is = (!a.mul_overflows(b))",
-        "let m.val = (a * b)",
-    ] {
-        assert!(checked.contains(line), "`{line}` in:\n{checked}");
+    for (local, overflows, operation) in [("s", "add", "+"), ("d", "sub", "-"), ("m", "mul", "*")] {
+        let line = format!("let {local} = if (!a.{overflows}_overflows(b)) {{ (\"Option<u8>\"::Some((a {operation} b)) : {option}) }} else {{ (\"Option<u8>\"::None() : {option}) }}");
+        assert!(checked.contains(&line), "`{line}` in:\n{checked}");
     }
     let overflows: Vec<(ValueMethod, ValueType)> = methods("checked");
     assert_eq!(overflows.iter().map(|(m, _)| *m).collect::<Vec<_>>(), [AddOverflows, MulOverflows, SubOverflows]);
@@ -592,12 +612,11 @@ fn expect_with_a_message_elaboration_cannot_read_is_p0001() {
 
 #[test]
 fn option_rows_lower_on_the_pair() {
-    // CAT-03 (design C6): an `Option` is the pair `(is, val)`; the rows lower on it. `unwrap` and
-    // `expect` are one `Unwrap`; `unwrap_or_else(|| d)` is `if is { val } else { d }`; `map` keeps
-    // the flag and binds the closure's parameter to the payload; `and_then` takes the pair of the
-    // closure's `Option` under that binding, only for `Some`; `a.or(b)` is `(a.is || b.is,
-    // if a.is { a.val } else { b.val })`; `c.then(|| v)` and `c.then_some(v)` are `(c, v)`. No IR
-    // type is an `Option` and no closure survives.
+    // CAT-03, as H.4 and C148 amend it (T250; the name is the one msl-fixes cites): an `Option` is the arena enum `std`
+    // declares, and its rows run their MSL bodies, each a `match` over the variant. `unwrap` and `expect` are the IR's
+    // `Unwrap` of `Some`'s payload with the message of the panic; `unwrap_or_else`, `map`, `and_then`, `or`, `then` and
+    // `then_some` build and test the enum's variants. A closure given to a row is an argument of the row's instance, as a
+    // closure given to any generic function is (§3.8.6): it is no longer inlined into a pair.
     let some = "let o = if c > 1 { Some(x) } else { None };";
     let items = format!(
         "fn unw(c: u8, x: u8) -> u8 {{ {some} o.unwrap() + o.expect(\"need the reading\") }}\n\
@@ -608,35 +627,26 @@ fn option_rows_lower_on_the_pair() {
          fn th(c: u8) -> u8 {{ let t = (c > 1).then(|| 7u8); let s = (c > 2).then_some(5u8); t.unwrap_or(0) + s.unwrap_or(0) }}"
     );
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(&items, &["unw(2, 1)", "els(2, 1)", "mp(2, 1)", "chain(2, 1)", "orr(2, 1)", "th(2)"]), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
     let text = ir.print_structural();
-    assert!(!text.contains("Option") && !text.contains("|"), "no `Option` and no closure in the IR:\n{text}");
+    for (row, closure) in [("unwrap_or_else::<u8, closure$els$0>\"(o, || 9u8)", "els"), ("map::<u8, u8, closure$mp$0>\"(o, |v| (v + 1u8))", "mp"), ("and_then::<u8, u8, closure$chain$0>\"(o, |v| if", "chain")] {
+        assert!(text.contains(&format!("\"std::option::Option<T>.{row}")), "`{closure}` gives its closure to the row:\n{text}");
+    }
     let read = Read { ir: &ir };
 
-    // `unwrap` and `expect`: an `Unwrap` of the flag and the payload; `expect` carries its text.
-    let unwraps: Vec<Option<String>> = read.reach(read.body_of("unw")).into_iter().filter_map(|e| if let Expression::Unwrap { message, .. } = ir.expression(e) { Some(message.clone()) } else { None }).collect();
+    // `unwrap` and `expect`: an `Unwrap` of `Some`'s payload each, with the text of its panic
+    let unwraps: Vec<String> = read.reach(read.body_of("unw")).into_iter().filter_map(|e| if let Expression::Unwrap { message, .. } = ir.expression(e) { Some(message.clone()) } else { None }).collect();
     assert_eq!(unwraps.len(), 2);
-    assert!(unwraps.contains(&None) && unwraps.contains(&Some("need the reading".to_string())), "{unwraps:?}");
-    let unw_text = read.function_text("unw");
-    assert!(unw_text.contains("let o.is =") && unw_text.contains("let o.val ="), "{unw_text}");
+    assert!(unwraps.contains(&"called `Option::unwrap()` on a `None` value".to_string()) && unwraps.contains(&"need the reading".to_string()), "{unwraps:?}");
 
-    let els = read.function_text("els");
-    assert!(els.contains("if o.is { o.val } else { 9u8 }"), "{els}");
-
-    let mp = read.function_text("mp");
-    assert!(mp.contains("let m.is = o.is"), "{mp}");
-    assert!(mp.contains("let m.val = if o.is { let v = o.val; (v + 1u8) } else { 0u8 }"), "{mp}");
-
-    let chain = read.function_text("chain");
-    assert!(chain.contains("let m.is = if o.is { let v = o.val; if (v > 3u8) { true } else { false } } else { false }"), "{chain}");
-    assert!(chain.contains("let m.val = if o.is { let v = o.val; if (v > 3u8) { v } else { 0u8 } } else { 0u8 }"), "{chain}");
-
-    let orr = read.function_text("orr");
-    assert!(orr.contains("let m.is = if o.is { true } else { p.is }"), "{orr}");
-    assert!(orr.contains("let m.val = if o.is { o.val } else { p.val }"), "{orr}");
-
-    let th = read.function_text("th");
-    assert!(th.contains("let t.is = (c > 1u8)") && th.contains("let t.val = if (c > 1u8) { 7u8 } else { 0u8 }"), "{th}");
-    assert!(th.contains("let s.is = (c > 2u8)") && th.contains("let s.val = 5u8"), "{th}");
+    // every other row builds the enum's variants and tests them, in its body as `std` writes it or, for `then` and
+    // `then_some`, as the intrinsic producer builds `Some` or `None`
+    for name in ["els", "mp", "chain", "orr", "th"] {
+        let reached = read.reach_through_calls(read.body_of(name));
+        let built = reached.iter().any(|e| matches!(ir.expression(*e), Expression::VariantOf { .. }));
+        let tested = reached.iter().any(|e| matches!(ir.expression(*e), Expression::IsVariant { .. } | Expression::Dispatch { .. }));
+        assert!(built && tested, "`{name}` builds and tests the variants of `Option`:\n{}", read.function_text(name));
+    }
 }
 
 #[test]

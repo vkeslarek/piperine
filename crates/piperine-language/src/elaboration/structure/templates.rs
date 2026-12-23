@@ -82,11 +82,11 @@ impl StructureLowering<'_, '_, '_> {
         {
             return self.import_template_numbers(expr, tree);
         }
-        let held = self.typed(expr).and_then(|ty| self.values().stored_type(&ty));
-        let ty = match held {
-            Some(held) if self.state.types.implicit_some(expr) => Some(ValueType::Option(Box::new(held))),
+        let checked = match self.typed(expr) {
+            Some(held) if self.state.types.implicit_some(expr) => crate::types::CheckedType::optional(self.state.design, held),
             other => other,
         };
+        let ty = checked.and_then(|ty| self.values().value_type(&ty));
         match (ty, tree) {
             (Some(ty), _) => self.values().import_tree(expr, tree, &ty),
             (None, ConstTree::Scalar(value)) => Ok(*value),

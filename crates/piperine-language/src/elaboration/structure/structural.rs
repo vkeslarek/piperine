@@ -161,6 +161,10 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             // a `match` over params and constants: the scrutinee, each guard and each arm read params only (SM-09)
             BodyExpressionKind::Match { scrutinee, arms } => self.collect(*scrutinee, depth, params) && arms.iter().all(|arm| arm.guard.is_none_or(|guard| self.collect(guard, depth, params)) && self.collect(arm.body, depth, params)),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.types.method(expr).is_some() => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
+            // a call of a function whose body reads nothing but its arguments is a value of what they read (§11 rule 3):
+            // `rsw.is_some()` runs `std`'s `Option::is_some`, a function like any other (C148)
+            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.calls_a_pure_function(expr) => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
+            BodyExpressionKind::Call { arguments: args, .. } if self.calls_a_pure_function(expr) => args.iter().all(|a| self.collect(a.value, depth, params)),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
                     // a param of a placed callee is a constant of its frame, not a read of the body
@@ -179,6 +183,47 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
                 _ => false,
             },
             _ => false,
+        }
+    }
+
+    /// Whether the call `call` names a function (or a method) whose body reads nothing but its arguments.
+    fn calls_a_pure_function(&self, call: BodyExpressionId) -> bool {
+        match self.types.callee(call) {
+            Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function, &mut Vec::new()),
+            _ => false,
+        }
+    }
+
+    /// Whether the body of the function `function` reads nothing but its arguments: it calls no core function (a probe, the
+    /// environment, `now()`), no module and no function value, and every function it calls is pure as well. A function with
+    /// no body (`extern`, `intrinsic`) is not; one being walked (`visiting`, a recursion) counts as pure, so the walk ends.
+    fn pure_function(&self, function: DeclarationId, visiting: &mut Vec<DeclarationId>) -> bool {
+        if visiting.contains(&function) {
+            return true;
+        }
+        let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
+        let Some(body) = &data.body else { return false };
+        let walk = crate::pom::BodyWalk::new(self.design);
+        let mut expressions = Vec::new();
+        for expression in walk.block_expressions(body) {
+            walk.descendants_depth_first(expression, &mut expressions);
+        }
+        visiting.push(function);
+        let pure = expressions.into_iter().all(|expression| self.pure_expression(expression, visiting));
+        visiting.pop();
+        pure
+    }
+
+    /// Whether the expression `expression` of a function body reads nothing but the function's arguments: a call in it is
+    /// a catalogue method or a call of a pure function.
+    fn pure_expression(&self, expression: BodyExpressionId, visiting: &mut Vec<DeclarationId>) -> bool {
+        match &self.design.expression_node(expression).kind {
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if self.types.method(expression).is_some() => true,
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => match self.types.callee(expression) {
+                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function, visiting),
+                _ => false,
+            },
+            _ => true,
         }
     }
 

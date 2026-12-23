@@ -85,9 +85,6 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) locals: Vec<Local>,
     /// The index in `locals` of each binding the code has declared so far.
     pub(in crate::elaboration) local_index: BTreeMap<DeclarationId, u32>,
-    /// The `Option` locals: a `let` binding of type `Option<T>` to its flag local and its
-    /// payload local.
-    pub(in crate::elaboration) options: BTreeMap<DeclarationId, (u32, u32)>,
     /// The frame whose names the code reads (`StructureTables::frames`): 0, the body's own module.
     pub(in crate::elaboration) frame: usize,
     /// The values of the key params of the body being lowered (`structural.rs`): a condition that
@@ -160,6 +157,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// of them, by its value: a later read takes the same expression, so the variables share what they read rather than
     /// each holding its own copy (`None` elsewhere).
     pub(in crate::elaboration) shared_lets: Option<BTreeMap<DeclarationId, LoweredExpr>>,
+    /// The argument being lowered as the payload of the `Option` input of an intrinsic (`optional_inputs.rs`): the value written,
+    /// never the `Some` the checker lifted it into (§3.2.3). `None` elsewhere.
+    pub(in crate::elaboration) payload: Option<BodyExpressionId>,
 }
 
 impl ValueScope {
@@ -172,7 +172,6 @@ impl ValueScope {
             params: BTreeMap::new(),
             locals: Vec::new(),
             local_index: BTreeMap::new(),
-            options: BTreeMap::new(),
             frame: 0,
             keys: Bindings::new(),
             unrolled: Bindings::new(),
@@ -199,6 +198,7 @@ impl ValueScope {
             inline_exits: Vec::new(),
             named: NamedValues::default(),
             shared_lets: None,
+            payload: None,
         }
     }
 }

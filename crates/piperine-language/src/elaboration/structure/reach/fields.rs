@@ -571,7 +571,7 @@ impl StructureLowering<'_, '_, '_> {
             self.internal_error("a drive of a reached resolved carrier picked no `impl Resolve`");
             return None;
         };
-        let Some(driven) = self.values().stored_type(&chosen.driven) else {
+        let Some(driven) = self.values().value_type(&chosen.driven) else {
             self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
             return None;
         };
@@ -590,8 +590,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
-            let CarrierRole::Resolved { driven: Some(driven), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
-            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), value_type: driven })
+            let CarrierRole::Resolved { driven: Some(_), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
+            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() })
         });
         Some(target)
     }

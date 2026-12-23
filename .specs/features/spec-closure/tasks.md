@@ -9427,7 +9427,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
+- [x] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/options.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9614,24 +9614,6 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T658: A function value held by a variant in a module-body `let` elaborates
-
-**What**: `let y = { let o = Some(early); 1.0 };` in a module body is `P0004` "elaboration produced an ill-formed IR" (the v6a-check verification, later item L3; pre-existing, found through T656): the checker accepts it now that a variant constructor holds the function value it is given, and the elaboration of the block lowers `Some(early)` as a value of a function type that has no IR form. A value that holds a function value and is never called builds nothing: its `let` is read where it is called, so the block lowers to `1.0`.
-**Where**: `crates/piperine-language/src/elaboration/value/`
-**Depends on**: T230
-**Requirement**: ELAB-01
-**Touches**: front end
-**Owner**: front end: elaboration lane of 6b
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
-
-**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
-**Gate**: Build; Run api-session
-**Commit**: `fix(lang): a function value held by a variant in a body let elaborates`
-
 #### T690: Text and reference leaves chosen at run time are leaf enums
 
 **What**: The rest of C108 that T248 left: an elaboration value chosen at run time whose leaves are texts or references (a carrier, a port, a signal) lowers as a leaf enum, and every read of it dispatches on the selector with the arguments evaluated once: a value that is probed, emitted as a text, used as the probe of `ddx`, or the target of a commit the module drives. Today these keep the lowering before T248.
@@ -9672,7 +9654,23 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-### Phase 6c: Const contexts through the evaluator
+#### T658: A function value held by a variant in a module-body `let` elaborates
+
+**What**: `let y = { let o = Some(early); 1.0 };` in a module body is `P0004` "elaboration produced an ill-formed IR" (the v6a-check verification, later item L3; pre-existing, found through T656): the checker accepts it now that a variant constructor holds the function value it is given, and the elaboration of the block lowers `Some(early)` as a value of a function type that has no IR form. A value that holds a function value and is never called builds nothing: its `let` is read where it is called, so the block lowers to `1.0`.
+**Where**: `crates/piperine-language/src/elaboration/value/`
+**Depends on**: T230
+**Requirement**: ELAB-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a function value held by a variant in a body let elaborates`
 
 #### T253: Every const position calls the evaluator
 
@@ -11073,8 +11071,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T296: The pair lowering of `Option` goes
 
-**What**: Delete the pair lowering of `Option` (about 28 files of `src/elaboration/`); `unwrap` (T73) runs from MSL.
-**Where**: `crates/piperine-language/src/elaboration/value/option_pairs.rs`
+**What**: Delete the pair lowering of `Option` (about 28 files of `src/elaboration/`); `unwrap` (T73) runs from MSL. T250 did the elaborator's part with its own: the IR has no `Option` type and no pair form (`OptionPack`, `OptionPart` and `ValueType::Option` are gone), every `Option` is the arena enum of `std/option.msl`, its methods run their MSL bodies (only `unwrap` and `expect` are `extern "intrinsic"`, lowered to the IR's `Unwrap` of `Some`'s payload), `?` is the call of `Try::branch` and the pair's twenty-three refusal forms are deleted; `opt(mk::<f64?>())` runs in an analog body. What is left to this task: the constant evaluator's own `CompositeKind::Option` (`constants/evaluator/options.rs` and the boundary in `elaborator/imports.rs` and `value/imported.rs` that maps it to and from the arena enum) becomes the evaluator's ordinary `Variant` of the enum.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/options.rs`
 **Depends on**: T250, T293, T593
 **Requirement**: EVAL-01, SM-14
 **Touches**: front end

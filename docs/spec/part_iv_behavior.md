@@ -122,6 +122,10 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   value inputs are substituted (§8.3.9).
   - When the selectors of a branch depend on params only, its kind is fixed at elaboration, and
     those params are structural (§8.1.2).
+  - A call of a function whose body reads nothing but its arguments (no probe, no environment
+    read, no module and no function value, and only functions of which the same holds) depends
+    on what its arguments depend on: `r.is_some()` depends on `r` only. *(PARA REVISÃO,
+    pending user review)*
   - A fixed potential branch whose contributions are all the constant zero merges its two nodes.
     It keeps a flow unknown only if the module probes that flow, directly or through `inflow()`.
   - Every other potential-capable branch keeps its flow unknown.

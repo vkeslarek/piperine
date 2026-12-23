@@ -1,0 +1,136 @@
+//! Scope: `Option` in the IR (H.4): the standard library's `enum Option<T> { None, Some(T) }` is an
+//! ordinary arena enum, a tag and the payload of `Some`, so `Option<Option<T>>`, a field `Bit<Option<T>>` read as a value and
+//! a function with an `Option` parameter used as a value elaborate to well-formed IR with no form of their own.
+
+use piperine_ir::{Expression, Ir, IrTypeId, ModelTypeKind, TypeFieldsForm, ValueType};
+use piperine_language_fixtures::elaboration::SourceElaboration;
+
+/// The design every check reads: the three forms C148 names, in one reaction.
+struct OptionDesign;
+
+impl OptionDesign {
+    /// `nest` builds an `Option<Option<u8>>` and `score` matches both levels; `get` takes an `Option<u8>` and is used as a
+    /// value (`let f = get;`); the carrier `o: Bit<Option<u8>>` is read whole as a value and matched.
+    const SOURCE: &'static str = "\
+fn nest(n: u8) -> Option<Option<u8>> { if n == 0 { None } else if n == 1 { Some(None) } else { Some(Some(n)) } }
+fn score(v: Option<Option<u8>>) -> u8 { match v { None => 1, Some(None) => 2, Some(Some(x)) => x } }
+fn get(o: Option<u8>) -> u8 { match o { Some(x) => x, None => 9 } }
+module Top(out clk: Bit = false, out o: Bit<Option<u8>> = None) { n: u8 = 7; }
+digital for Top {
+    on clk.changed() {
+        o <- Some(n);
+        let r = o;
+        let f = get;
+        emit(\"r\", v: score(nest(n)), w: match r { Some(x) => x, None => 0 }, x: f(r));
+        clk <- !clk after 0.001;
+    }
+}
+";
+
+    /// The elaborated design.
+    fn ir() -> Ir {
+        SourceElaboration::ir(Self::SOURCE, "Top")
+    }
+
+    /// The arena entry of the instance of `std::option::Option` at `argument` (its path `std::option::Option<argument>`).
+    fn option_entry(ir: &Ir, argument: &str) -> IrTypeId {
+        let path = format!("std::option::Option<{argument}>");
+        let at = ir.types().iter().position(|data| data.path == path).unwrap_or_else(|| panic!("no arena entry {path}: {:?}", ir.types().iter().map(|data| &data.path).collect::<Vec<_>>()));
+        IrTypeId(at as u32)
+    }
+
+    /// The variants of the enum `id` as `(name, discriminant, field types)`.
+    fn variants(ir: &Ir, id: IrTypeId) -> Vec<(String, i128, Vec<ValueType>)> {
+        let ModelTypeKind::Enum { variants, .. } = &ir.type_data(id).kind else { panic!("{} is no enum", ir.type_data(id).path) };
+        variants.iter().map(|variant| (variant.name.clone(), variant.discriminant, variant.fields.iter().map(|(_, ty)| ty.clone()).collect())).collect()
+    }
+
+    /// The parameter types of the one function named `name`.
+    fn function_params(ir: &Ir, name: &str) -> Vec<ValueType> {
+        let found: Vec<_> = ir.functions().filter(|function| function.name() == name).collect();
+        assert_eq!(found.len(), 1, "one function `{name}`: {:?}", ir.functions().map(|function| function.name().to_string()).collect::<Vec<_>>());
+        found[0].params().iter().map(|param| param.value_type.clone()).collect()
+    }
+}
+
+#[test]
+fn eval01_ac6_represent_option_ir_ordinary_enum_tag_payload() {
+    let ir = OptionDesign::ir();
+    assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+    // `Option<u8>` and `Option<Option<u8>>` are arena enums `{ None, Some(T) }`: a tag, and the payload of `Some`
+    let inner = OptionDesign::option_entry(&ir, "u8");
+    let outer = OptionDesign::option_entry(&ir, "std::option::Option<u8>");
+    assert_eq!(OptionDesign::variants(&ir, inner), vec![("None".to_string(), 0, vec![]), ("Some".to_string(), 1, vec![ValueType::UnsignedInteger(8)])]);
+    assert_eq!(OptionDesign::variants(&ir, outer), vec![("None".to_string(), 0, vec![]), ("Some".to_string(), 1, vec![ValueType::Enum(inner)])], "the payload of the outer `Some` is the inner enum");
+    let ModelTypeKind::Enum { variants, .. } = &ir.type_data(outer).kind else { panic!("the outer `Option` is an enum") };
+    assert_eq!(variants[1].form, TypeFieldsForm::Tuple, "`Some(T)` is a tuple variant");
+    // a function with an `Option` parameter takes the one enum value: no flag and payload of its own
+    assert_eq!(OptionDesign::function_params(&ir, "score"), vec![ValueType::Enum(outer)]);
+    assert_eq!(OptionDesign::function_params(&ir, "get"), vec![ValueType::Enum(inner)]);
+    // `let f = get;`: the function is a value, its type `fn(Option<u8>) -> u8`
+    let as_value = ir.expressions().zip(ir.expression_types()).any(|(expression, ty)| matches!(expression, Expression::FunctionRef(_)) && *ty == ValueType::Fn(vec![ValueType::Enum(inner)], Box::new(ValueType::UnsignedInteger(8))));
+    assert!(as_value, "`get` used as a value has the type `fn(Option<u8>) -> u8`:\n{ir}");
+    // the carrier `o: Bit<Option<u8>>` holds the enum, and the reaction reads it whole as a value
+    let top = ir.top().body();
+    let carrier = top.carriers().iter().find(|carrier| carrier.name == "o").expect("the carrier `o`");
+    assert_eq!(carrier.value_type, ValueType::Enum(inner), "a field `Bit<Option<u8>>` carries the enum");
+    let read_whole = ir.expressions().zip(ir.expression_types()).any(|(expression, ty)| matches!(expression, Expression::Carrier(_)) && *ty == ValueType::Enum(inner));
+    assert!(read_whole, "the carrier is read as one value of the enum:\n{ir}");
+    // every `Option` of the design is one of the two entries: no expression or local is typed anything else for it
+    let options: Vec<&ValueType> = ir.expression_types().filter(|ty| matches!(ty, ValueType::Enum(id) if ir.type_data(*id).path.starts_with("std::option::Option<"))).collect();
+    assert!(options.iter().all(|ty| **ty == ValueType::Enum(inner) || **ty == ValueType::Enum(outer)), "{options:?}");
+}
+
+#[test]
+fn an_option_of_a_type_without_repr_has_no_repr() {
+    // `std`'s `Option` derives `Repr`; a derive of a generic item holds where its parts have the trait (H.8 rule 6), so the
+    // instance at a struct with no `Repr` has none and the one at a struct that derives it keeps it
+    let source = "\
+struct Plain { x: f64 }
+#[derive(Repr, PartialEq)]
+struct Carried { x: f64 }
+fn plain(b: bool) -> Option<Plain> { if b { Some(Plain { x: 0.5 }) } else { None } }
+fn carried(b: bool) -> Option<Carried> { if b { Some(Carried { x: 0.5 }) } else { None } }
+module Top(out clk: Bit = false) {}
+digital for Top {
+    on clk.changed() {
+        let p = match plain(true) { Some(v) => v.x, None => 0.0 };
+        let c = match carried(true) { Some(v) => v.x, None => 0.0 };
+        emit(\"r\", p: p, c: c);
+        clk <- !clk after 0.001;
+    }
+}
+";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+    let plain = OptionDesign::option_entry(&ir, "Plain");
+    let carried = OptionDesign::option_entry(&ir, "Carried");
+    assert!(!ir.type_data(plain).derives.repr, "Option<Plain> has no Repr: {:?}", ir.type_data(plain).derives);
+    assert!(ir.type_data(carried).derives.repr, "Option<Carried> keeps Repr: {:?}", ir.type_data(carried).derives);
+}
+
+#[test]
+fn a_method_of_an_option_param_is_a_structural_selector() {
+    // `r.is_some()` runs `std`'s `Option::is_some`, a function whose body reads only its argument: the selector depends on
+    // the param only, so `r` is structural (§11 rule 3, §8.1.2) and the instance where `r` is `None` merges `a` and `s`
+    let source = "\
+module M(a: Electrical, k: Electrical) {
+    r: Option<f64> = None;
+    signal s: Electrical;
+}
+analog for M {
+    if r.is_some() {
+        i(a, s) +> v(a, s) / 3.0;
+    } else {
+        v(a, s) +> 0.0;
+    }
+    i(s, k) +> v(s, k) / 10.0;
+}
+module Top() { signal x: Electrical; let m1 = M { r: Some(3.0) }(x, gnd); let m2 = M { }(x, gnd); }
+";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+    let merges: Vec<usize> = ir.bodies().filter(|body| body.name().starts_with("M~")).map(|body| body.merges().len()).collect();
+    assert_eq!(merges.len(), 2, "one body of `M` per value of its structural param:\n{ir}");
+    assert!(merges.contains(&0) && merges.contains(&1), "the `None` body merges one branch, the `Some` body none: {merges:?}\n{ir}");
+}

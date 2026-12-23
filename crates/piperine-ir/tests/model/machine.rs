@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use piperine_ir::{BinaryOp, EmitField, Expression, ExpressionId, FunctionId, Ir, LevelPart, MathFn, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, EmitField, Expression, ExpressionId, FunctionId, Ir, MathFn, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
 
 /// A value the evaluator computes.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,8 +21,6 @@ pub enum Value {
     Parts(Vec<Value>),
     /// A variant of an enum and its fields.
     Variant(u32, Vec<Value>),
-    /// An `Option`.
-    Optional(Option<Box<Value>>),
     /// A function used as a value.
     Function(FunctionId),
     /// A closure used as a value: the local slots that receive its arguments, and its body, which runs over the locals
@@ -235,21 +233,10 @@ impl<'a> Machine<'a> {
                 Value::Variant(at, fields) if at == *variant => fields[*field as usize].clone(),
                 other => panic!("the value {other:?} is not the variant {variant}"),
             },
-            Expression::OptionPack { is, value } => {
-                let is = self.eval(*is, locals)?.truth();
-                let value = self.eval(*value, locals)?;
-                Value::Optional(is.then(|| Box::new(value)))
-            }
-            Expression::OptionPart { option, part } => match (self.eval(*option, locals)?, part) {
-                (Value::Optional(inner), LevelPart::Is) => Value::Bool(inner.is_some()),
-                (Value::Optional(Some(inner)), LevelPart::Value) => *inner,
-                (Value::Optional(None), LevelPart::Value) => Value::Real(0.0),
-                (other, _) => panic!("not an option: {other:?}"),
+            Expression::Unwrap { expression, variant, field, message } => match self.eval(*expression, locals)? {
+                Value::Variant(at, fields) if at == *variant => fields[*field as usize].clone(),
+                other => panic!("{message}: {other:?}"),
             },
-            Expression::Unwrap { is, value, .. } => {
-                assert!(self.eval(*is, locals)?.truth(), "an unwrap of None");
-                self.eval(*value, locals)?
-            }
             Expression::Loop { body } => self.repeat(body, locals)?,
             Expression::While { condition, body } => {
                 while self.eval(*condition, locals)?.truth() {

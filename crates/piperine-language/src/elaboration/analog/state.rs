@@ -119,8 +119,6 @@ pub(in crate::elaboration) struct AnalogScope {
     /// The parameters and `let`s of the `fn` being expanded in a differentiated value, each the lowered expression it holds
     /// (`expansion.rs`).
     pub(in crate::elaboration) values: BTreeMap<DeclarationId, LoweredExpr>,
-    /// The `Option` parameters and `let`s of the `fn` being expanded: the flag and the payload each holds.
-    pub(in crate::elaboration) option_values: BTreeMap<DeclarationId, (LoweredExpr, LoweredExpr)>,
     /// The forks the `fn` being expanded has made so far (`symbolic.rs`).
     pub(in crate::elaboration) forks: u32,
     /// Whether the code being lowered reads `freq()` from the solve (§14.4.4): the analog block

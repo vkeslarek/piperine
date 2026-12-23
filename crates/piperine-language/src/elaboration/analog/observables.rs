@@ -37,30 +37,12 @@ impl AnalogLowering<'_, '_, '_> {
         scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
     }
 
-    /// Notes the `let` `binding` of type `Option`, held by the pair of locals `is` and `is + 1` (`lower_option_let`), as an
-    /// observable when it sits at the top level of an `analog` block: its value is the pair packed (`OptionPack`), which the
-    /// host reads as the `Option` it is.
-    pub(in crate::elaboration) fn note_option_observable(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, is: u32, initializer: BodyExpressionId) {
-        let top_level = scope.analog.in_analog_block && scope.analog.top_level_initializers.contains(&initializer);
-        let Some(name) = self.state.design.declaration_data(binding).name.as_ref().map(|name| name.text.clone()) else { return };
-        let payload_type = scope.values.locals[is as usize + 1].value_type.clone();
-        let value_type = ValueType::Option(Box::new(payload_type.clone()));
-        if !top_level || !Self::has_repr(&value_type) || !self.typed_local(binding).is_some_and(|checked| self.checked_has_repr(&checked)) {
-            return;
-        }
-        let origin = self.state.locator.declaration(binding);
-        let flag = self.emit(Expression::Local(is), ValueType::Bool, origin.clone());
-        let payload = self.emit(Expression::Local(is + 1), payload_type, origin.clone());
-        let expression = self.emit(Expression::OptionPack { is: flag, value: payload }, value_type, origin.clone());
-        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
-    }
-
-    /// Whether a value of `value_type` has a `Repr`: a number, a `bool`, an integer, and an array, a tuple, an `Option`, a
-    /// struct or an enum of them. A function, `()` and the types that exist only while elaborating have none.
+    /// Whether a value of `value_type` has a `Repr`: a number, a `bool`, an integer, and an array, a tuple, a struct or an enum
+    /// of them. A function, `()` and the types that exist only while elaborating have none.
     fn has_repr(value_type: &ValueType) -> bool {
         match value_type {
             ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Bool | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::Struct(_) | ValueType::Enum(_) => true,
-            ValueType::Array(element, _) | ValueType::Option(element) => Self::has_repr(element),
+            ValueType::Array(element, _) => Self::has_repr(element),
             ValueType::Tuple(parts) => parts.iter().all(Self::has_repr),
             ValueType::Fn(..) | ValueType::Unit => false,
         }
@@ -111,7 +93,7 @@ impl AnalogLowering<'_, '_, '_> {
     fn bound_observable(&mut self, scope: &ElaboratorScope, binding: DeclarationId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
         let local = *scope.analog.bound_body_lets.get(&binding)?;
         let value_type = scope.values.locals.get(local as usize)?.value_type.clone();
-        if self.stored_value_type(checked).as_ref() != Some(&value_type) {
+        if self.value_type(checked).as_ref() != Some(&value_type) {
             return None;
         }
         let origin = self.state.locator.declaration(binding);
@@ -124,16 +106,16 @@ impl AnalogLowering<'_, '_, '_> {
     /// that gives no value has reported why, and one that has not is `P0004` too. `shared` holds the body `let`s the variables
     /// lowered so far, which this one reads as they are (`shared_lets`).
     fn observable_value(&mut self, scope: &ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType, shared: &mut BTreeMap<DeclarationId, piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
-        let Some(wanted) = self.stored_value_type(checked) else {
+        if self.value_type(checked).is_none() {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
-        };
+        }
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
         standalone.values.shared_lets = Some(std::mem::take(shared));
         let reported = self.state.diagnostics.len();
-        let lowered = self.values().lower_stored(&mut standalone, value, &wanted);
+        let lowered = self.values().lower_expression(&mut standalone, value);
         *shared = standalone.values.shared_lets.take().unwrap_or_default();
         let Some(expression) = lowered else {
             if self.state.diagnostics.len() == reported {

@@ -121,24 +121,10 @@ pub enum CalleeMethod {
     ExpM1,
     /// `x.ln_1p()` on a float.
     Ln1p,
-    /// `o.is_some()` on an `Option`.
-    IsSome,
-    /// `o.is_none()` on an `Option`.
-    IsNone,
-    /// `o.unwrap_or(d)` on an `Option`.
-    UnwrapOr,
     /// `o.unwrap()`: a fault on `None`.
     Unwrap,
     /// `o.expect("msg")`: a fault with `msg` on `None`.
     Expect,
-    /// `o.unwrap_or_else(|| d)`.
-    UnwrapOrElse,
-    /// `o.map(|x| e)`.
-    Map,
-    /// `o.and_then(|x| p)`.
-    AndThen,
-    /// `a.or(b)` on `Option`s.
-    Or,
     /// `c.then(|| v)` on a `bool`.
     Then,
     /// `c.then_some(v)` on a `bool`.
@@ -279,15 +265,8 @@ impl IntrinsicBinding {
             LanguageItem::SignedDivEuclid => Some(CalleeMethod::DivEuclid),
             LanguageItem::BoolThen => Some(CalleeMethod::Then),
             LanguageItem::BoolThenSome => Some(CalleeMethod::ThenSome),
-            LanguageItem::OptionIsSome => Some(CalleeMethod::IsSome),
-            LanguageItem::OptionIsNone => Some(CalleeMethod::IsNone),
             LanguageItem::OptionUnwrap => Some(CalleeMethod::Unwrap),
             LanguageItem::OptionExpect => Some(CalleeMethod::Expect),
-            LanguageItem::OptionUnwrapOr => Some(CalleeMethod::UnwrapOr),
-            LanguageItem::OptionUnwrapOrElse => Some(CalleeMethod::UnwrapOrElse),
-            LanguageItem::OptionMap => Some(CalleeMethod::Map),
-            LanguageItem::OptionAndThen => Some(CalleeMethod::AndThen),
-            LanguageItem::OptionOr => Some(CalleeMethod::Or),
             LanguageItem::ArrayLen => Some(CalleeMethod::ArrayLen),
             LanguageItem::ArrayIsEmpty => Some(CalleeMethod::ArrayIsEmpty),
             LanguageItem::ArrayIter => Some(CalleeMethod::ArrayIter),

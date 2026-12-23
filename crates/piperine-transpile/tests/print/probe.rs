@@ -21,7 +21,7 @@ pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 #[allow(unused_imports)]
 pub use pin::{Carried, LevelWords};
 #[allow(unused_imports)]
-pub use integer::{Integer, UnsignedInteger, Unwrap};
+pub use integer::{Integer, UnsignedInteger};
 #[allow(unused_imports)]
 pub use real::{RealDual, RuntimeReal};
 ";

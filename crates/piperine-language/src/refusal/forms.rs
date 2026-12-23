@@ -81,10 +81,6 @@ pub enum ValueForm {
     CarrierOfChildReadByItsParent,
     /// closure
     Closure,
-    /// an `and_then` argument that is not a closure literal: a function whose result is an `Option` is no function value, so only a closure literal is inlined
-    ClosureArgumentThatIsNotClosureLiteral,
-    /// a closure of more than one parameter
-    ClosureOfMoreThanOneParameter,
     /// a closure parameter that is not a name
     ClosureParameterThatIsNotName,
     /// a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)
@@ -145,16 +141,8 @@ pub enum ValueForm {
     ForOverAnythingButArrayRangeOr,
     /// a `for` pattern that is not a name
     ForPatternThatIsNotName,
-    /// this form of an `Option` value
-    FormOfOptionValue,
-    /// a function returning an `Option` whose payload has no value in the IR
-    FunctionReturningOptionWhosePayloadHasNo,
-    /// a function returning an `Option` with no tail value
-    FunctionReturningOptionWithNoTailValue,
     /// function type
     FunctionType,
-    /// a function with an `Option` parameter or result used as a value
-    FunctionWithOptionParameterOrResultUsed,
     /// function without a body
     FunctionWithoutBody,
     /// generic arguments on `{}`, which has no generic parameter
@@ -227,8 +215,6 @@ pub enum ValueForm {
     MatchWhoseLastArmHasGuard,
     /// method call
     MethodCall,
-    /// a method on a nature that returns an `Option`
-    MethodOnNatureThatReturnsOption,
     /// a method outside the catalogue
     MethodOutsideCatalogue,
     /// this name as a value
@@ -287,16 +273,6 @@ pub enum ValueForm {
     OperatorShiftRight,
     /// operator `-`
     OperatorSubtract,
-    /// an `Option` parameter whose payload has no value in the IR
-    OptionParameterWhosePayloadHasNoValue,
-    /// an `Option` parameter whose payload has no zero in the IR
-    OptionParameterWhosePayloadHasNoZero,
-    /// an `Option` record field whose payload has no value in the IR
-    OptionRecordFieldWhosePayloadHasNo,
-    /// an `Option` whose payload has no value in the IR
-    OptionWhosePayloadHasNoValueIn,
-    /// an `Option` whose payload has no zero in the IR
-    OptionWhosePayloadHasNoZeroIn,
     /// `?` outside a function that returns an `Option`
     OutsideFunctionThatReturnsOption,
     /// param block on a call
@@ -335,14 +311,10 @@ pub enum ValueForm {
     Return,
     /// a `return` outside a function that returns early
     ReturnOutsideFunctionThatReturnsEarly,
-    /// a `return` with no value in an inlined function that returns an `Option`
-    ReturnWithNoValueInInlinedFunction,
     /// a `rev` of an iterator that was filtered
     RevOfIteratorThatWasFiltered,
     /// a `{}` row read as a value
     RowReadAsValue,
-    /// a `{}` row read as a value rather than as an `Option`
-    RowReadAsValueRatherThanAs,
     /// `self` parameter
     SelfParameter,
     /// `signal` statement
@@ -413,8 +385,6 @@ pub enum ValueForm {
     ValueThatIsNotArray,
     /// a variant outside its enum
     VariantOutsideItsEnum,
-    /// `?` where the payload has no zero in the IR
-    WherePayloadHasNoZeroInIr,
     /// a `where` that is not a `bool`
     WhereThatIsNotBool,
     /// `while` loop
@@ -465,8 +435,6 @@ impl ValueForm {
         ValueForm::CalleeWhoseFunctionValueHasNoFunction,
         ValueForm::CarrierOfChildReadByItsParent,
         ValueForm::Closure,
-        ValueForm::ClosureArgumentThatIsNotClosureLiteral,
-        ValueForm::ClosureOfMoreThanOneParameter,
         ValueForm::ClosureParameterThatIsNotName,
         ValueForm::ClosureThatCapturesWhereFunctionPointerFn,
         ValueForm::ClosureWithAnotherNumberOfParametersThan,
@@ -497,11 +465,7 @@ impl ValueForm {
         ValueForm::ForLoop,
         ValueForm::ForOverAnythingButArrayRangeOr,
         ValueForm::ForPatternThatIsNotName,
-        ValueForm::FormOfOptionValue,
-        ValueForm::FunctionReturningOptionWhosePayloadHasNo,
-        ValueForm::FunctionReturningOptionWithNoTailValue,
         ValueForm::FunctionType,
-        ValueForm::FunctionWithOptionParameterOrResultUsed,
         ValueForm::FunctionWithoutBody,
         ValueForm::GenericArgumentsOnWhichHasNoGeneric,
         ValueForm::GenericFunction,
@@ -538,7 +502,6 @@ impl ValueForm {
         ValueForm::MatchExpressionOver,
         ValueForm::MatchWhoseLastArmHasGuard,
         ValueForm::MethodCall,
-        ValueForm::MethodOnNatureThatReturnsOption,
         ValueForm::MethodOutsideCatalogue,
         ValueForm::NameAsValue,
         ValueForm::NameOfChildThatIsNotOne,
@@ -568,11 +531,6 @@ impl ValueForm {
         ValueForm::OperatorShiftLeft,
         ValueForm::OperatorShiftRight,
         ValueForm::OperatorSubtract,
-        ValueForm::OptionParameterWhosePayloadHasNoValue,
-        ValueForm::OptionParameterWhosePayloadHasNoZero,
-        ValueForm::OptionRecordFieldWhosePayloadHasNo,
-        ValueForm::OptionWhosePayloadHasNoValueIn,
-        ValueForm::OptionWhosePayloadHasNoZeroIn,
         ValueForm::OutsideFunctionThatReturnsOption,
         ValueForm::ParamBlockOnCall,
         ValueForm::ParamOfAnotherModule,
@@ -592,10 +550,8 @@ impl ValueForm {
         ValueForm::ResolvedCarrierWhoseDriveTypeHasNo,
         ValueForm::Return,
         ValueForm::ReturnOutsideFunctionThatReturnsEarly,
-        ValueForm::ReturnWithNoValueInInlinedFunction,
         ValueForm::RevOfIteratorThatWasFiltered,
         ValueForm::RowReadAsValue,
-        ValueForm::RowReadAsValueRatherThanAs,
         ValueForm::SelfParameter,
         ValueForm::SignalStatement,
         ValueForm::SimparamNameThatIsNotTextLiteral,
@@ -631,7 +587,6 @@ impl ValueForm {
         ValueForm::ValueParameterInWhereOfFn,
         ValueForm::ValueThatIsNotArray,
         ValueForm::VariantOutsideItsEnum,
-        ValueForm::WherePayloadHasNoZeroInIr,
         ValueForm::WhereThatIsNotBool,
         ValueForm::WhileLoop,
         ValueForm::WithWidthThatIsNotIntegerLiteral,
@@ -677,8 +632,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CalleeWhoseFunctionValueHasNoFunction), text: "a callee whose function value has no function type once lowered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CarrierOfChildReadByItsParent), text: "a carrier of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Closure), text: "closure", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ClosureArgumentThatIsNotClosureLiteral), text: "an `and_then` argument that is not a closure literal: a function whose result is an `Option` is no function value, so only a closure literal is inlined", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ClosureOfMoreThanOneParameter), text: "a closure of more than one parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureParameterThatIsNotName), text: "a closure parameter that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureThatCapturesWhereFunctionPointerFn), text: "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)", owner: RefusalOwner::Gap("L85") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureWithAnotherNumberOfParametersThan), text: "a closure with another number of parameters than the row gives it", owner: RefusalOwner::Unswept },
@@ -709,11 +662,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ForLoop), text: "`for` loop", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ForOverAnythingButArrayRangeOr), text: "a `for` over anything but an array, a range or an iterator chain", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ForPatternThatIsNotName), text: "a `for` pattern that is not a name", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::FormOfOptionValue), text: "this form of an `Option` value", owner: RefusalOwner::Gap("L92") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::FunctionReturningOptionWhosePayloadHasNo), text: "a function returning an `Option` whose payload has no value in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::FunctionReturningOptionWithNoTailValue), text: "a function returning an `Option` with no tail value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionType), text: "function type", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::FunctionWithOptionParameterOrResultUsed), text: "a function with an `Option` parameter or result used as a value", owner: RefusalOwner::Gap("L86") },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionWithoutBody), text: "function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericArgumentsOnWhichHasNoGeneric), text: "generic arguments on `{}`, which has no generic parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericFunction), text: "generic function", owner: RefusalOwner::Unswept },
@@ -750,7 +699,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::MatchExpressionOver), text: "`match` expression over `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MatchWhoseLastArmHasGuard), text: "a `match` whose last arm has a guard", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodCall), text: "method call", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::MethodOnNatureThatReturnsOption), text: "a method on a nature that returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOutsideCatalogue), text: "a method outside the catalogue", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameAsValue), text: "this name as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameOfChildThatIsNotOne), text: "a name of a child that is not one of its nodes, as a node", owner: RefusalOwner::Gap("L96") },
@@ -780,11 +728,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorShiftLeft), text: "operator `<<`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorShiftRight), text: "operator `>>`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorSubtract), text: "operator `-`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionParameterWhosePayloadHasNoValue), text: "an `Option` parameter whose payload has no value in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionParameterWhosePayloadHasNoZero), text: "an `Option` parameter whose payload has no zero in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionRecordFieldWhosePayloadHasNo), text: "an `Option` record field whose payload has no value in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionWhosePayloadHasNoValueIn), text: "an `Option` whose payload has no value in the IR", owner: RefusalOwner::Gap("L92") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OptionWhosePayloadHasNoZeroIn), text: "an `Option` whose payload has no zero in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OutsideFunctionThatReturnsOption), text: "`?` outside a function that returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamBlockOnCall), text: "param block on a call", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamOfAnotherModule), text: "a param of another module", owner: RefusalOwner::Unswept },
@@ -804,10 +747,8 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ResolvedCarrierWhoseDriveTypeHasNo), text: "a resolved carrier whose drive type has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Return), text: "`return`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReturnOutsideFunctionThatReturnsEarly), text: "a `return` outside a function that returns early", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ReturnWithNoValueInInlinedFunction), text: "a `return` with no value in an inlined function that returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RevOfIteratorThatWasFiltered), text: "a `rev` of an iterator that was filtered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RowReadAsValue), text: "a `{}` row read as a value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::RowReadAsValueRatherThanAs), text: "a `{}` row read as a value rather than as an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SelfParameter), text: "`self` parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SignalStatement), text: "`signal` statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SimparamNameThatIsNotTextLiteral), text: "a `simparam` name that is not a text literal", owner: RefusalOwner::Unswept },
@@ -843,7 +784,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ValueParameterInWhereOfFn), text: "a value parameter in the `where` of a `fn`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ValueThatIsNotArray), text: "a value that is not an array", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::VariantOutsideItsEnum), text: "a variant outside its enum", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::WherePayloadHasNoZeroInIr), text: "`?` where the payload has no zero in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WhereThatIsNotBool), text: "a `where` that is not a `bool`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WhileLoop), text: "`while` loop", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WithWidthThatIsNotIntegerLiteral), text: "`{}` with a width that is not an integer literal", owner: RefusalOwner::Unswept },
@@ -869,34 +809,22 @@ pub enum PatternForm {
     ArrayPattern,
     /// {} as a pattern
     AsPattern,
-    /// an assignment to a local of type `Option`
-    AssignmentToLocalOfTypeOption,
-    /// a binding inside `Some` in a definition
-    BindingInsideSomeInDefinition,
     /// binding
     BindingPattern,
-    /// an `if let` of `Option` values whose block is more than its value
-    IfLetOfOptionValuesWhoseBlock,
     /// a `let` with a pattern and no value
     LetWithPatternAndNoValue,
     /// literal pattern
     LiteralPattern,
     /// this name as a pattern
     NameAsPattern,
-    /// a name bound by a pattern in a definition
-    NameBoundByPatternInDefinition,
     /// or-pattern
     OrPattern,
     /// path pattern
     PathPattern,
     /// `@` pattern
     Pattern,
-    /// this pattern inside `Some` in a definition
-    PatternInsideSomeInDefinition,
     /// a pattern naming something that is no struct or variant
     PatternNamingSomethingThatIsNoStruct,
-    /// this pattern of an `Option`
-    PatternOfOption,
     /// a pattern with fields over a value that is not a struct, a tuple or an enum
     PatternWithFieldsOverValueThatIs,
     /// range pattern
@@ -920,20 +848,14 @@ impl PatternForm {
     pub const ALL: &[PatternForm] = &[
         PatternForm::ArrayPattern,
         PatternForm::AsPattern,
-        PatternForm::AssignmentToLocalOfTypeOption,
-        PatternForm::BindingInsideSomeInDefinition,
         PatternForm::BindingPattern,
-        PatternForm::IfLetOfOptionValuesWhoseBlock,
         PatternForm::LetWithPatternAndNoValue,
         PatternForm::LiteralPattern,
         PatternForm::NameAsPattern,
-        PatternForm::NameBoundByPatternInDefinition,
         PatternForm::OrPattern,
         PatternForm::PathPattern,
         PatternForm::Pattern,
-        PatternForm::PatternInsideSomeInDefinition,
         PatternForm::PatternNamingSomethingThatIsNoStruct,
-        PatternForm::PatternOfOption,
         PatternForm::PatternWithFieldsOverValueThatIs,
         PatternForm::RangePattern,
         PatternForm::RestPattern,
@@ -948,20 +870,14 @@ impl PatternForm {
     const ROWS: &[RefusalRow] = &[
         RefusalRow { form: RefusedForm::Pattern(PatternForm::ArrayPattern), text: "array pattern", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::AsPattern), text: "{} as a pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::AssignmentToLocalOfTypeOption), text: "an assignment to a local of type `Option`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::BindingInsideSomeInDefinition), text: "a binding inside `Some` in a definition", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::BindingPattern), text: "binding", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::IfLetOfOptionValuesWhoseBlock), text: "an `if let` of `Option` values whose block is more than its value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::LetWithPatternAndNoValue), text: "a `let` with a pattern and no value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::LiteralPattern), text: "literal pattern", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::NameAsPattern), text: "this name as a pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::NameBoundByPatternInDefinition), text: "a name bound by a pattern in a definition", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::OrPattern), text: "or-pattern", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::PathPattern), text: "path pattern", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::Pattern), text: "`@` pattern", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::PatternInsideSomeInDefinition), text: "this pattern inside `Some` in a definition", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::PatternNamingSomethingThatIsNoStruct), text: "a pattern naming something that is no struct or variant", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Pattern(PatternForm::PatternOfOption), text: "this pattern of an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::PatternWithFieldsOverValueThatIs), text: "a pattern with fields over a value that is not a struct, a tuple or an enum", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::RangePattern), text: "range pattern", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Pattern(PatternForm::RestPattern), text: "rest pattern", owner: RefusalOwner::Unswept },
@@ -1431,8 +1347,6 @@ pub enum StructureForm {
     PortDefaultValue,
     /// a recursion reached from `analog` whose function returns early or returns an `Option`
     RecursionReachedFromAnalogWhoseFunctionReturns,
-    /// a recursion reached from `analog` with an `Option` parameter
-    RecursionReachedFromAnalogWithOptionParameter,
     /// a recursion through a function without a body
     RecursionThroughFunctionWithoutBody,
     /// a `str` that is not a text after expansion, inside a `ddx`
@@ -1480,7 +1394,6 @@ impl StructureForm {
         StructureForm::PlacementThroughTemplateValue,
         StructureForm::PortDefaultValue,
         StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns,
-        StructureForm::RecursionReachedFromAnalogWithOptionParameter,
         StructureForm::RecursionThroughFunctionWithoutBody,
         StructureForm::StrThatIsNotTextAfterExpansion,
         StructureForm::WindowOfArrayOfCarriersAtOut,
@@ -1524,7 +1437,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThroughTemplateValue), text: "a placement through a template value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PortDefaultValue), text: "port default value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns), text: "a recursion reached from `analog` whose function returns early or returns an `Option`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionReachedFromAnalogWithOptionParameter), text: "a recursion reached from `analog` with an `Option` parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionThroughFunctionWithoutBody), text: "a recursion through a function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::StrThatIsNotTextAfterExpansion), text: "a `str` that is not a text after expansion, inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::WindowOfArrayOfCarriersAtOut), text: "a window of an array of carriers at the `out` port of a hoisted module", owner: RefusalOwner::Unswept },

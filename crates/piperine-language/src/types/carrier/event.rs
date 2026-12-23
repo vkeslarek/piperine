@@ -84,11 +84,11 @@ impl CarrierTyping<'_, '_> {
         };
         let outer = self.state.values.enter_operand_closure(result);
         let typed = self.logical_right(whole, (is_and, in_event_position), (lhs, rhs), left);
-        let returned = self.state.values.leave_operand_closure(outer);
+        let frame = self.state.values.leave_operand_closure(outer);
         self.state.values.places.leave_closure();
         if let Some(body) = self.state.result.expressions[rhs.index()].clone() {
             let (file, span) = (self.file_of_expression(rhs), self.state.design.expression_node(rhs).span);
-            self.expressions().settle_result(file, span, body, returned);
+            self.expressions().settle_frame(file, span, body, frame);
         }
         typed
     }

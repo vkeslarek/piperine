@@ -252,9 +252,10 @@ fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
 
 #[test]
 fn a_delay_input_that_needs_a_local_of_its_own_keeps_it_with_the_site() {
-    // an `Option` compared, a loop (`iter().sum()`) and a closure passed as a value each bind a local the standalone input holds: the
-    // delay site keeps them in its own table (§14.6.1)
-    for form in ["if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) }", "[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
+    // a loop (`iter().sum()`) and a closure passed as a value each bind a local the standalone input holds: the delay site keeps
+    // them in its own table (§14.6.1). An `Option` compared bound one while it was a pair; since T250 (C148) it is the enum, whose
+    // `==` binds none, so it is no case of this test
+    for form in ["[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
         let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay({form}, 1n);")), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
         assert_eq!(body.delays().len(), 1, "{form}");

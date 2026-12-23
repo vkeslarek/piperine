@@ -10,36 +10,20 @@ use super::AnalogLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, UnaryOp, ValueAnalysisKind, ValueEnvironment, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::value::compound::Pair;
 use crate::pom::BodyExpressionId;
 use crate::refusal::forms::AnalogForm;
 use piperine_ir::LastAcceptedSite;
 
 impl AnalogLowering<'_, '_, '_> {
-    /// A `last_accepted` placement read as a value: the packed `Option<f64>`; `None` after a diagnostic.
+    /// A `last_accepted` placement read as a value: the `Option<f64>` (`ty`), `Some` of the site's pin when the analysis is a
+    /// transient one at a time point; `None` after a diagnostic.
     pub(super) fn lower_last_accepted_option(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let pair = self.lower_last_accepted_halves(scope, call, args, origin.clone())?;
-        Some(self.emit(Expression::OptionPack { is: pair.is, value: pair.value }, ty, origin))
-    }
-
-    /// The two halves an `Option` operation reads of a `last_accepted` placement; `None` after a diagnostic.
-    pub(in crate::elaboration) fn lower_last_accepted_pair(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, origin: IrOrigin) -> Option<Pair> {
-        let crate::pom::BodyExpressionKind::Call { arguments, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
-        let args: Vec<BodyExpressionId> = match self.state.types.binding(call) {
-            Some(slots) => slots.iter().map_while(|slot| *slot).collect(),
-            None => arguments.iter().map(|argument| argument.value).collect(),
-        };
-        self.lower_last_accepted_halves(scope, call, &args, origin)
-    }
-
-    /// The flag and the value of the call: whether the analysis is a transient one at a time point, and the site's pin.
-    fn lower_last_accepted_halves(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<Pair> {
         let value = self.lower_last_accepted_site(scope, call, args, origin.clone())?;
         let transient = self.emit(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::Transient)), ValueType::Bool, origin.clone());
         let at_rest = self.emit(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, origin.clone());
         let moving = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: at_rest }, ValueType::Bool, origin.clone());
-        let is = self.emit(Expression::Binary { operator: BinaryOp::And, left: transient, right: moving }, ValueType::Bool, origin);
-        Some(Pair { is, value, literal: None })
+        let present = self.emit(Expression::Binary { operator: BinaryOp::And, left: transient, right: moving }, ValueType::Bool, origin.clone());
+        self.values().option_when(&ty, present, value, origin)
     }
 
     /// The site of the call, made the first time it is read in the frame: `Expr::LastAccepted(k)`. A read of the call while

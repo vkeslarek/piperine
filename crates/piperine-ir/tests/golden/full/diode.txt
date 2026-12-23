@@ -1,6 +1,7 @@
 nature Electrical
   potential Voltage v "V" abstol 1e-6
   flow Current i "A" abstol 1e-12
+type t0 = enum "Option<f64>" [tag 1] { None = 0, Some(f64) = 1 }  path "std::option::Option<f64>"  derive Clone, Copy, PartialEq, PartialOrd, Debug, Repr  instance of Option  @option.msl:1:1
 body Diode  @devices.msl:31:1
   param is: f64 = 1e-14 where (is > 0.0)  @devices.msl:32:5
   param n: f64 = 1.0 where (n > 0.0)  @devices.msl:33:5
@@ -16,7 +17,7 @@ body Diode  @devices.msl:31:1
   local new: f64
   local old: f64
   analog
-    let nvt = (n * vt(if temperature_given() { temperature() } else { 300.15 }))
+    let nvt = (n * vt("std::option::Option<T>.unwrap_or::<f64>"(if temperature_given() { "Option<f64>"::Some(temperature()) } else { "Option<f64>"::None() }, 300.15)))
     let vcrit = (nvt * ln((nvt / (sqrt(2.0) * is))))
     let vd = limit L0 (probe(a, k), |new, old| pnjlim(new, old, nvt, vcrit), seed vcrit)
     let id = (is * (exp((vd / nvt)) - 1.0))
@@ -32,12 +33,18 @@ fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -> f64  @analog.msl:21:1
   local arg: f64
   local arg: f64
   if ((new > vcrit) && (abs((new - old)) > (2.0 * nvt))) { if (old > 0.0) { let arg = ((new - old) / nvt); if (arg > 0.0) { (old + (nvt * (2.0 + ln((arg - 2.0))))) } else { (old - (nvt * (2.0 + ln((2.0 - arg))))) } } else { (nvt * ln((new / nvt))) } } else { if (new < 0.0) { let arg = if (old > 0.0) { ((-old) - 1.0) } else { ((2.0 * old) - 1.0) }; if (new < arg) { arg } else { new } } else { new } }
+fn "std::option::Option<T>.unwrap_or::<f64>"(self: t0, d: f64) -> f64  @option.msl:1:1  // instance of std::option::Option<T>.unwrap_or
+  local self: t0
+  local d: f64
+  local v: f64
+  if matches!(self, "Option<f64>"::Some) { let v = self as variant 1 .0; v } else { d }
 instance diode: Diode  nodes (gnd, gnd)  params (is = 1e-14, n = 1.0, cj0 = 0.0)  top  @devices.msl:31:1
 arenas
   top 0
-  body 0: where (e85, e88, e91)  natures (0, 0)  branches ((0, 1))  children ()  analog (s2, s3, s4, s5, s6)
+  body 0: where (e85, e88, e91)  natures (0, 0)  branches ((0, 1))  children ()  analog (s3, s4, s5, s6, s7)
   fn 0: body e4
   fn 1: body e82
+  fn 2: body e99
   instance 0: name diode  body 0  parent -  children ()  nodes (gnd, gnd)
   e0: f64 = real 1.380649e-23  @analog.msl:10:24
   e1: f64 = local 0  @analog.msl:10:24
@@ -131,51 +138,63 @@ arenas
   e89: f64 = param 2  @devices.msl:34:18
   e90: f64 = real 0.0  @devices.msl:34:18
   e91: bool = ge e89 e90  @devices.msl:34:18
-  e92: f64 = param 1  @devices.msl:37:17
-  e93: bool = env temperature_given  @devices.msl:37:17
-  e94: f64 = env temperature  @devices.msl:37:17
-  e95: f64 = real 300.15  @devices.msl:37:17
-  e96: f64 = if e93 e94 e95  @devices.msl:37:17
-  e97: f64 = call fn 0 (e96)  @devices.msl:37:17
-  e98: f64 = mul e92 e97  @devices.msl:37:17
-  e99: f64 = local 0  @devices.msl:38:17
-  e100: f64 = local 0  @devices.msl:38:17
-  e101: f64 = real 2.0  @devices.msl:38:17
-  e102: f64 = sqrt (e101)  @devices.msl:38:17
-  e103: f64 = param 0  @devices.msl:38:17
-  e104: f64 = mul e102 e103  @devices.msl:38:17
-  e105: f64 = div e100 e104  @devices.msl:38:17
-  e106: f64 = ln (e105)  @devices.msl:38:17
-  e107: f64 = mul e99 e106  @devices.msl:38:17
-  e108: f64 = probe n0 n1  @devices.msl:39:28
-  e109: f64 = local 4  @devices.msl:39:28
-  e110: f64 = local 5  @devices.msl:39:28
-  e111: f64 = local 0  @devices.msl:39:28
-  e112: f64 = local 1  @devices.msl:39:28
-  e113: f64 = call fn 1 (e109, e110, e111, e112)  @devices.msl:39:28
-  e114: fn(f64, f64) -> f64 = closure (4, 5) e113  @devices.msl:39:28
-  e115: f64 = local 1  @devices.msl:39:28
-  e116: f64 = limit L0 e108 e114 e115  @devices.msl:39:28
-  e117: f64 = param 0  @devices.msl:40:17
-  e118: f64 = local 2  @devices.msl:40:17
-  e119: f64 = local 0  @devices.msl:40:17
-  e120: f64 = div e118 e119  @devices.msl:40:17
-  e121: f64 = exp (e120)  @devices.msl:40:17
-  e122: f64 = real 1.0  @devices.msl:40:17
-  e123: f64 = sub e121 e122  @devices.msl:40:17
-  e124: f64 = mul e117 e123  @devices.msl:40:17
-  e125: f64 = local 3  @devices.msl:41:17
-  e126: f64 = env gmin  @devices.msl:41:17
-  e127: f64 = local 2  @devices.msl:41:17
-  e128: f64 = mul e126 e127  @devices.msl:41:17
-  e129: f64 = add e125 e128  @devices.msl:41:17
-  e130: f64 = param 2  @devices.msl:41:17
-  e131: f64 = local 2  @devices.msl:41:17
-  e132: f64 = mul e130 e131  @devices.msl:41:17
+  e92: t0 = local 0  @option.msl:1:1
+  e93: bool = is_variant e92 v1  @option.msl:1:1
+  e94: t0 = local 0  @option.msl:1:1
+  e95: f64 = variant_field e94 v1 .0  @option.msl:1:1
+  e96: f64 = local 2  @option.msl:1:1
+  e97: f64 = block (s2) e96  @option.msl:1:1
+  e98: f64 = local 1  @option.msl:1:1
+  e99: f64 = if e93 e97 e98  @option.msl:1:1
+  e100: f64 = param 1  @devices.msl:37:17
+  e101: bool = env temperature_given  @devices.msl:37:17
+  e102: f64 = env temperature  @devices.msl:37:17
+  e103: t0 = variant_of t0 v1 (e102)  @devices.msl:37:17
+  e104: t0 = variant_of t0 v0 ()  @devices.msl:37:17
+  e105: t0 = if e101 e103 e104  @devices.msl:37:17
+  e106: f64 = real 300.15  @devices.msl:37:17
+  e107: f64 = call fn 2 (e105, e106)  @devices.msl:37:17
+  e108: f64 = call fn 0 (e107)  @devices.msl:37:17
+  e109: f64 = mul e100 e108  @devices.msl:37:17
+  e110: f64 = local 0  @devices.msl:38:17
+  e111: f64 = local 0  @devices.msl:38:17
+  e112: f64 = real 2.0  @devices.msl:38:17
+  e113: f64 = sqrt (e112)  @devices.msl:38:17
+  e114: f64 = param 0  @devices.msl:38:17
+  e115: f64 = mul e113 e114  @devices.msl:38:17
+  e116: f64 = div e111 e115  @devices.msl:38:17
+  e117: f64 = ln (e116)  @devices.msl:38:17
+  e118: f64 = mul e110 e117  @devices.msl:38:17
+  e119: f64 = probe n0 n1  @devices.msl:39:28
+  e120: f64 = local 4  @devices.msl:39:28
+  e121: f64 = local 5  @devices.msl:39:28
+  e122: f64 = local 0  @devices.msl:39:28
+  e123: f64 = local 1  @devices.msl:39:28
+  e124: f64 = call fn 1 (e120, e121, e122, e123)  @devices.msl:39:28
+  e125: fn(f64, f64) -> f64 = closure (4, 5) e124  @devices.msl:39:28
+  e126: f64 = local 1  @devices.msl:39:28
+  e127: f64 = limit L0 e119 e125 e126  @devices.msl:39:28
+  e128: f64 = param 0  @devices.msl:40:17
+  e129: f64 = local 2  @devices.msl:40:17
+  e130: f64 = local 0  @devices.msl:40:17
+  e131: f64 = div e129 e130  @devices.msl:40:17
+  e132: f64 = exp (e131)  @devices.msl:40:17
+  e133: f64 = real 1.0  @devices.msl:40:17
+  e134: f64 = sub e132 e133  @devices.msl:40:17
+  e135: f64 = mul e128 e134  @devices.msl:40:17
+  e136: f64 = local 3  @devices.msl:41:17
+  e137: f64 = env gmin  @devices.msl:41:17
+  e138: f64 = local 2  @devices.msl:41:17
+  e139: f64 = mul e137 e138  @devices.msl:41:17
+  e140: f64 = add e136 e139  @devices.msl:41:17
+  e141: f64 = param 2  @devices.msl:41:17
+  e142: f64 = local 2  @devices.msl:41:17
+  e143: f64 = mul e141 e142  @devices.msl:41:17
   s0: let 4 e24
   s1: let 5 e72
-  s2: let 0 e98
-  s3: let 1 e107
-  s4: let 2 e116
-  s5: let 3 e124
-  s6: contribute b0 flow (direct e129, ddt e132)
+  s2: let 2 e95
+  s3: let 0 e109
+  s4: let 1 e118
+  s5: let 2 e127
+  s6: let 3 e135
+  s7: contribute b0 flow (direct e140, ddt e143)

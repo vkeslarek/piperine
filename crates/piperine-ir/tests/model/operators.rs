@@ -205,9 +205,10 @@ fn a_session_parameter_is_built_checked_printed_and_round_tripped() {
 fn a_session_parameter_read_out_of_range_or_typed_as_a_real_is_broken() {
     let none = Operators::ir(|b| OperatorWrites { analog: vec![Operators::contribute_the_session_parameter(b, 0)], ..OperatorWrites::default() });
     assert!(Operators::names(&none.check(), "session parameter read 0, out of range (0 parameters)"), "{:?}", none.check());
-    // the read is an `Option<f64>`: an `f64` type on it is a mismatch
+    // the read of whether the run gave the parameter is a `bool`: an `f64` type on it is a mismatch (T250, C148: the read is
+    // of one part, the presence or the value, where it was the `Option<f64>` pair)
     let typed = Operators::ir(|b| {
-        let read = b.expression(Expression::SessionParameter { parameter: 0 }, ValueType::F64, Operators::at());
+        let read = b.expression(Expression::SessionParameter { parameter: 0, part: piperine_ir::PresencePart::Present }, ValueType::F64, Operators::at());
         OperatorWrites { analog: vec![Operators::contribute(b, read)], session_parameters: vec![Operators::gmin()], ..OperatorWrites::default() }
     });
     assert!(!typed.check().is_empty(), "{typed}");
@@ -447,7 +448,7 @@ fn results_of_other_instances_are_held_constant() {
         ("noise", Expression::Noise(0)),
         ("rate", Expression::Derivative(0)),
         ("env", Expression::Environment(ValueEnvironment::Temperature)),
-        ("simparam", Expression::SessionParameter { parameter: 0 }),
+        ("simparam", Expression::SessionParameter { parameter: 0, part: piperine_ir::PresencePart::Value }),
     ] {
         let mut b = IrBuilder::new();
         let read = b.expression(make, ValueType::F64, Operators::at());
@@ -514,7 +515,7 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     // a form with no row is a named error, never a silent 0: the levels of a value cast where an `f64` is read
     let cast = refused(&|b| {
         let expression = Calculus::variable(b);
-        b.expression(Expression::LevelCast { expression, to: ValueType::F64, tags: None }, ValueType::F64, Operators::at())
+        b.expression(Expression::LevelCast { expression, to: ValueType::F64, tags: None, part: piperine_ir::PresencePart::Value }, ValueType::F64, Operators::at())
     });
     assert_eq!(cast.form, "an `unwrap`, `same` or `cast::<..>`");
     assert_eq!(cast.origin, Operators::at());

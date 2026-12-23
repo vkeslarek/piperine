@@ -23,7 +23,8 @@ impl<'d, 't> Elaboration<'d, 't> {
         let kind = match (&data.value_type, data.variant) {
             (ValueType::Tuple(_), _) => CompositeKind::Tuple,
             (ValueType::Array(..), _) => CompositeKind::Array,
-            (ValueType::Option(_), _) => CompositeKind::Option,
+            // the evaluator folds an `Option` as its own composite: `Some` of its one part, `None` of none
+            (ValueType::Enum(type_id), Some(_)) if self.state.values.type_arena.declaration_of(*type_id) == self.state.design.language_items().optional_type_declaration() => CompositeKind::Option,
             (ValueType::Enum(type_id), Some(position)) => {
                 if self.state.values.type_arena.is_unit_only(*type_id) {
                     return ConstTree::Scalar(TypeConstant::Integer(i128::from(position)));

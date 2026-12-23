@@ -361,12 +361,11 @@ impl<'a> AnalogPrinter<'a> {
                 // a function used as a value reads the environment its closure passes on
                 Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source)),
                 Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
-                Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
                 Expression::Same { first: a, second: b } => stack.extend([*a, *b]),
                 Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
                 Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
+                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
@@ -391,7 +390,7 @@ impl<'a> AnalogPrinter<'a> {
                     sources.insert(PlanSource::Others(*c));
                 }
                 Expression::Resolve { drives, .. } => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
-                Expression::SessionParameter { parameter } => {
+                Expression::SessionParameter { parameter, .. } => {
                     sources.insert(PlanSource::SessionParameter(*parameter));
                 }
                 Expression::Delay(k) => {
@@ -1129,6 +1128,7 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     #[test]
     fn a_slice_holds_only_what_its_outputs_reach() {
         let (ir, [.., d]) = AnalogLibrary::library();
+        // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
         // devices.msl:36-42. The terms read the limited `vd` (the site's held value, slot 0), not
         // `v(a, k)`; `vcrit` reaches only the `limit` site's seed and closure, so the terms' slice
         // has no `let vcrit`, and `limit(…)` is the held value `vd_limit_`. Reads in the plan's
@@ -1137,11 +1137,11 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         let diode = "\
 // Diode.analog @ devices.msl:31:1
 fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
-    let nvt = n * vt(if temperature_given_ {
-        temperature_
+    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+        OptionGf64E::<R>::Some_(temperature_)
     } else {
-        R::constant(300.15)
-    });
+        OptionGf64E::<R>::None_
+    }, R::constant(300.15)));
     let vd = vd_limit_;
     let id = is * ((vd / nvt).exp() - R::constant(1.0));
     // contribution to i(a, k), branch b0 @ devices.msl:41:17

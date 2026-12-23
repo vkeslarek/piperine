@@ -38,12 +38,22 @@ pub(in crate::elaboration) enum OptionalInput {
 
 impl ValueLowering<'_, '_, '_> {
     /// The optional input `arg`, lowered as `read` says: `Some(None)` for one left out or given `None`, `Some(Some(value))` for a
-    /// value, `None` after a diagnostic. One whose presence is not settled is lowered as any expression, as it always was.
+    /// value, `None` after a diagnostic. Whether it is given is a choice of structure (§8.1.2): one no fold settles before the
+    /// run is `E0452`, as the `max` of a `delay` is.
     pub(in crate::elaboration) fn optional_input(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<Option<LoweredExpr>> {
         match self.optional_presence(scope, arg, read)? {
             OptionalInput::Left => Some(None),
             OptionalInput::Given(value) => Some(Some(value)),
-            OptionalInput::Unsettled(arg) | OptionalInput::Refused(arg, _) => Some(Some(self.lower_optional_value(scope, arg, read)?)),
+            OptionalInput::Unsettled(arg) => {
+                let span = self.state.design.expression_node(arg).span;
+                let message = "whether this optional input is given is not settled before the run; it is decided at elaboration (§8.1.2)".to_string();
+                self.report(scope.values.file, crate::msl::Diagnostic::new("E0452", message, span, "not settled before the run"));
+                None
+            }
+            OptionalInput::Refused(_, fault) => {
+                self.const_fault(&fault, "whether this optional input is given");
+                None
+            }
         }
     }
 
@@ -105,8 +115,8 @@ impl ValueLowering<'_, '_, '_> {
         tags
     }
 
-    /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload half of
-    /// the pair it lowers to (`compound.rs`); an event argument is read as one. `None` after a diagnostic.
+    /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload of the
+    /// `Some` of the enum it lowers to; an event argument is read as one. `None` after a diagnostic.
     fn given_value(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId, read: OptionalInputRead) -> Option<LoweredExpr> {
         if self.state.types.implicit_some(arg) {
             return self.lower_optional_value(scope, arg, read);
@@ -120,16 +130,27 @@ impl ValueLowering<'_, '_, '_> {
                 let value = arguments.first()?.value;
                 self.digital().event_argument(scope, value)
             }
-            _ => Some(self.lower_option(scope, arg)?.value),
+            _ => {
+                let option = self.lower_optional_value(scope, arg, read)?;
+                let checked = self.typed(arg)?;
+                let ty = self.value_type(&checked)?;
+                let (variant, payload) = (self.present_variant()?, self.option_payload(&ty)?);
+                let origin = self.expression_origin(arg);
+                let message = "an optional input the instance gives is `None`".to_string();
+                Some(self.emit(piperine_ir::Expression::Unwrap { expression: option, variant, field: 0, message }, payload, origin))
+            }
         }
     }
 
-    /// `arg` lowered as `read` says.
+    /// `arg` lowered as `read` says: a value the checker lifted into the `Some` the input's type asks (§3.2.3) as written.
     fn lower_optional_value(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId, read: OptionalInputRead) -> Option<LoweredExpr> {
-        match read {
+        let outer = scope.values.payload.replace(arg);
+        let lowered = match read {
             OptionalInputRead::EventArgument => self.digital().event_argument(scope, arg),
             OptionalInputRead::Expression => self.lower_expression(scope, arg),
-        }
+        };
+        scope.values.payload = outer;
+        lowered
     }
 
     /// The optional input `arg` read by its value when it is an `Option` that folds over the params of the frame: a param, a
@@ -145,5 +166,15 @@ impl ValueLowering<'_, '_, '_> {
         let parts = self.state.builder.aggregate_at(id).parts.clone();
         let origin = self.expression_origin(arg);
         Some(Some(parts.first().map(|payload| self.constant_expression(*payload, piperine_ir::ValueType::F64, origin))))
+    }
+
+    /// `arg`, a value given to the `Option` input of an intrinsic, lowered as the value written: the checker lifted it into the
+    /// `Some` the input's type asks (§3.2.3), and the intrinsic reads the payload. An argument the checker did not lift is
+    /// lowered as it is.
+    pub(in crate::elaboration) fn lower_payload(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
+        let outer = scope.values.payload.replace(arg);
+        let lowered = self.lower_expression(scope, arg);
+        scope.values.payload = outer;
+        lowered
     }
 }

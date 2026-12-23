@@ -8,7 +8,7 @@ use piperine_ir::{Ir, ValueType};
 use piperine_language::elaboration::LiteralText;
 use piperine_language::types::LogicPattern;
 
-use crate::composite::CellShape;
+use crate::composite::{CellShape, OptionType};
 use crate::failure::Failure;
 use crate::leaf_input::LeafInput;
 use crate::number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
@@ -44,12 +44,11 @@ pub enum ParamText {
         /// The pin's bytes, the value read from the text in its own format.
         bytes: Vec<u8>,
     },
-    /// An `Option` param: `None` (`some` false), or `Some` of the payload.
+    /// An `Option` param, `None` or `Some` of the payload, nested `Option`s included: the leaves of its pin to write, each tag
+    /// down to the payload, by the names of `piperine_plan::CompositeLayout` (`tag`, `Some.0.tag`, `Some.0.Some.0`).
     Option {
-        /// Whether the param holds a value.
-        some: bool,
-        /// The payload, zero for `None`.
-        value: ParamTextScalar,
+        /// The leaves and what each takes.
+        leaves: Vec<(String, LeafInput)>,
     },
     /// A `Logic<N>` param: the exact bytes of its pin, the planes `binary` and `value` its pattern lays out (ABI §4.2), at any
     /// `N`.
@@ -81,22 +80,18 @@ impl ParamText {
         let reading = ParamTextReading { ir, label: path.label(), text: text.trim() };
         match &ty {
             number if NumberCell::is_number_width(number) => reading.exact(number).map(|bytes| ParamText::Exact { bytes }),
-            ValueType::Option(payload) => reading.option(payload),
+            option if OptionType::variants(ir, option).is_some() => reading.option(option, "").map(|leaves| ParamText::Option { leaves }),
             other if CellShape::of(ir, other).and_then(|shape| shape.logic_planes()).is_some() => reading.pattern(other),
             other if ir.is_composite_value(other) => Err(reading.refused("a composite param, an enum with fields included, is set by its leaves, `<param>.<leaf>`".to_string())),
             other => reading.scalar(other).map(ParamText::Whole),
         }
     }
 
-    /// The leaves of an `Option` param's pin this text writes, `some` then `value`, each exactly (an integer payload as its
-    /// digits, never through an `f64`); `None` for a text that is no `Option`.
-    pub fn leaves(&self) -> Option<[(&'static str, LeafInput); 2]> {
-        let ParamText::Option { some, value } = self else { return None };
-        let payload = match value {
-            ParamTextScalar::Real(real) => LeafInput::Number(*real),
-            ParamTextScalar::Integer(integer) => LeafInput::Text(integer.to_string()),
-        };
-        Some([("some", LeafInput::Number(f64::from(u8::from(*some)))), ("value", payload)])
+    /// What this text writes to the leaves of an `Option` param's pin, each tag then the payload, each exactly (an integer
+    /// payload as its digits, never through an `f64`); `None` for a text that is no `Option`.
+    pub fn option_inputs(&self) -> Option<&[(String, LeafInput)]> {
+        let ParamText::Option { leaves } = self else { return None };
+        Some(leaves)
     }
 }
 
@@ -173,17 +168,31 @@ impl ParamTextReading<'_> {
         }
     }
 
-    /// `None`, or a value of the payload type, bare or as `Some(value)`.
-    fn option(&self, payload: &ValueType) -> Result<ParamText, Failure> {
+    /// The leaves of the `Option` `ty`, whose leaf names start with `prefix`, for the text `None`, or a value of the payload
+    /// type bare or as `Some(value)` (§3.2.3), read again for a payload that is an `Option` itself.
+    fn option(&self, ty: &ValueType, prefix: &str) -> Result<Vec<(String, LeafInput)>, Failure> {
+        let Some(variants) = OptionType::variants(self.ir, ty) else { return Err(self.refused(format!("{ty} is no `Option`"))) };
+        let tag = format!("{prefix}tag");
         if self.text == "None" {
-            return Ok(ParamText::Option { some: false, value: ParamTextScalar::Real(0.0) });
+            return Ok(vec![(tag, LeafInput::Number(variants.none as f64))]);
         }
         let inner = self.text.strip_prefix("Some(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(self.text);
         let reading = ParamTextReading { ir: self.ir, label: self.label.clone(), text: inner.trim() };
-        if self.ir.is_composite_value(payload) {
-            return Err(self.refused("the payload is a composite: set `some` and the leaves of `value`".to_string()));
+        let leaf = format!("{prefix}{}", variants.payload_leaf);
+        let mut leaves = vec![(tag, LeafInput::Number(variants.some as f64))];
+        if OptionType::variants(self.ir, &variants.payload).is_some() {
+            leaves.extend(reading.option(&variants.payload, &format!("{leaf}."))?);
+            return Ok(leaves);
         }
-        reading.scalar(payload).map(|value| ParamText::Option { some: true, value })
+        if self.ir.is_composite_value(&variants.payload) {
+            return Err(self.refused(format!("the payload is a composite: set `{prefix}tag` and the leaves of `{leaf}`")));
+        }
+        let payload = match reading.scalar(&variants.payload)? {
+            ParamTextScalar::Real(real) => LeafInput::Number(real),
+            ParamTextScalar::Integer(integer) => LeafInput::Text(integer.to_string()),
+        };
+        leaves.push((leaf, payload));
+        Ok(leaves)
     }
 }
 

@@ -165,26 +165,29 @@ pub enum Expression {
     /// in every solve and the source's unit-variance input in a noise sweep. Read in the `analog`
     /// block, a body `let` or an event argument; a reaction reads 0.
     Noise(u32),
-    /// `simparam(name)` (§14.4): the value of the body's session parameter `parameter`
-    /// (`Body::session_parameters`), an `Option<f64>`: `Some` of what the run gave it, else `None`.
-    /// Constant during an analysis; its parts are read through `OptionPart` like any packed option.
+    /// One read of the body's session parameter `parameter` (`Body::session_parameters`) that `simparam(name)` (§14.4)
+    /// names: `Present` is whether the run gave it a value, a `bool`; `Value` is that value, an `f64` (0 when the run gave
+    /// none). Constant during an analysis.
     SessionParameter {
         /// The index into the body's session parameters.
-        parameter: u32
+        parameter: u32,
+        /// Which of the two reads the form makes.
+        part: PresencePart
     },
     /// `fired(e)` in a reaction: whether the body's event `e` fired in this microstep (the
     /// `CHANGED` byte of its pin), a known `bool`.
     Fired(u32),
-    /// `unwrap`/`expect` of an `Option` carried as the pair `(is, value)`: `value` when `is`
-    /// holds, else a fault of the run naming `message` (Rust's `unwrap` text when absent). Its
-    /// type is the value's.
+    /// Field `field` of variant `variant` of the enum value `expression` when the value is that variant, else a fault of
+    /// the run naming `message` (`unwrap` and `expect`). Its type is the field's.
     Unwrap {
-        /// The option's presence flag.
-        is: ExpressionId,
-        /// The option's contained value.
-        value: ExpressionId,
-        /// The fault message, or the default unwrap message.
-        message: Option<String>
+        /// The enum value.
+        expression: ExpressionId,
+        /// The variant whose field the form reads.
+        variant: u32,
+        /// The field index within the variant.
+        field: u32,
+        /// The fault message when the value is another variant.
+        message: String
     },
     /// `same(a, b)` (§22.1.4): every level has the same value. `a` and `b` have one type; the
     /// result is a `bool`.
@@ -194,16 +197,19 @@ pub enum Expression {
         /// The second value.
         second: ExpressionId
     },
-    /// `cast::<A, B>(expression)` (§22.1.3): the levels of `expression` under type `to`, which has the same
-    /// number of levels; the result is an `Option<to>`, `None` for a tag that names no variant.
-    /// `tags` lists the tags `to` decodes when it is an enum.
+    /// One read of `cast::<A, B>(expression)` (§22.1.3), the levels of `expression` under type `to`, which has the same
+    /// number of levels: `Present` is whether they name a value of `to` (a tag that names no variant does not), a `bool`;
+    /// `Value` is that value, of type `to` (the zero of `to` when they name none). `tags` lists the tags `to` decodes
+    /// when it is an enum.
     LevelCast {
         /// The value whose levels are cast.
         expression: ExpressionId,
-        /// The destination value type inside the option.
+        /// The destination value type.
         to: ValueType,
         /// Valid destination enum tags, when the destination is an enum.
-        tags: Option<Vec<i128>>
+        tags: Option<Vec<i128>>,
+        /// Which of the two reads the form makes.
+        part: PresencePart
     },
     /// `loop { body }` (§1.8): runs `body` until a `Break`. Its type is its breaks' value type,
     /// `()` for a `break` with no value.
@@ -319,21 +325,6 @@ pub enum Expression {
         variant: u32,
         /// The field index within the variant.
         field: u32
-    },
-    /// The `Option<T>` made from the pair `(is, value)` that value code keeps (MD-67): `is` a
-    /// `bool`, `value` a `T`.
-    OptionPack {
-        /// The presence flag.
-        is: ExpressionId,
-        /// The contained value.
-        value: ExpressionId
-    },
-    /// One half of an `Option<T>` as the pair: `Is` gives a `bool`, `Value` the `T`.
-    OptionPart {
-        /// The option to inspect.
-        option: ExpressionId,
-        /// The part to extract.
-        part: LevelPart
     },
     /// `T::default()` (H.8 rule 4): the type is the one written.
     Default(ValueType),
@@ -471,7 +462,7 @@ impl Expression {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => Vec::new(),
             Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) => Vec::new(),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } | Expression::LevelCast { expression, .. } => vec![*expression],
-            Expression::Binary { left: a, right: b, .. } | Expression::Unwrap { is: a, value: b, .. } | Expression::Same { first: a, second: b } => vec![*a, *b],
+            Expression::Binary { left: a, right: b, .. } | Expression::Same { first: a, second: b } => vec![*a, *b],
             Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
             Expression::Block { value, .. } => value.iter().copied().collect(),
             Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
@@ -488,9 +479,7 @@ impl Expression {
             Expression::Dispatch { value, arms } => [*value].into_iter().chain(arms.iter().map(|arm| arm.body)).collect(),
             Expression::Tuple(parts) | Expression::Array(parts) | Expression::StructOf { fields: parts, .. } | Expression::VariantOf { fields: parts, .. } => parts.clone(),
             Expression::ArrayRepeat { element, .. } => vec![*element],
-            Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } => vec![*expression],
-            Expression::OptionPack { is, value } => vec![*is, *value],
-            Expression::OptionPart { option, .. } => vec![*option],
+            Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } | Expression::Unwrap { expression, .. } => vec![*expression],
             Expression::Default(_) => Vec::new(),
             Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
@@ -518,9 +507,9 @@ impl Expression {
         Some(match self {
             Expression::Unary { operator, .. } => Expression::Unary { operator: *operator, expression: at(0) },
             Expression::Cast { to, .. } => Expression::Cast { expression: at(0), to: to.clone() },
-            Expression::LevelCast { to, tags, .. } => Expression::LevelCast { expression: at(0), to: to.clone(), tags: tags.clone() },
+            Expression::LevelCast { to, tags, part, .. } => Expression::LevelCast { expression: at(0), to: to.clone(), tags: tags.clone(), part: *part },
             Expression::Binary { operator, .. } => Expression::Binary { operator: *operator, left: at(0), right: at(1) },
-            Expression::Unwrap { message, .. } => Expression::Unwrap { is: at(0), value: at(1), message: message.clone() },
+            Expression::Unwrap { variant, field, message, .. } => Expression::Unwrap { expression: at(0), variant: *variant, field: *field, message: message.clone() },
             Expression::Same { .. } => Expression::Same { first: at(0), second: at(1) },
             Expression::If { .. } => Expression::If { condition: at(0), then: at(1), otherwise: at(2) },
             Expression::Block { statements, .. } => Expression::Block { statements: statements.clone(), value: operands.first().copied() },
@@ -545,8 +534,6 @@ impl Expression {
             Expression::Length(_) => Expression::Length(at(0)),
             Expression::IsVariant { variant, .. } => Expression::IsVariant { expression: at(0), variant: *variant },
             Expression::VariantField { variant, field, .. } => Expression::VariantField { expression: at(0), variant: *variant, field: *field },
-            Expression::OptionPack { .. } => Expression::OptionPack { is: at(0), value: at(1) },
-            Expression::OptionPart { part, .. } => Expression::OptionPart { option: at(0), part: *part },
             Expression::Table { table, control, .. } => Expression::Table { abscissa: at(0), table: table.clone(), control: *control },
             Expression::TableSlope { table, control, .. } => Expression::TableSlope { abscissa: at(0), table: table.clone(), control: *control },
             Expression::TableDerivative { table, control, order, .. } => Expression::TableDerivative { abscissa: at(0), order: *order, table: table.clone(), control: *control },
@@ -559,12 +546,13 @@ impl Expression {
     }
 }
 
-/// Which half of a packed option an `Expression::OptionPart` reads.
+/// Which of its two reads a form whose value may be absent makes (`SessionParameter`, `LevelCast`): the elaborator builds
+/// the source's `Option` of the two, as it builds any enum value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LevelPart {
-    /// Whether the level is known: `true` for `Some`, `false` for `None`.
-    Is,
-    /// The level's value when it is known (`false` when it is not, the form `None` takes).
+pub enum PresencePart {
+    /// Whether the value is present: a `bool`.
+    Present,
+    /// The value when it is present, the zero of its type when it is not.
     Value,
 }
 
@@ -991,7 +979,7 @@ pub enum ValueEnvironment {
     /// the analysis (§14.4.1).
     Analysis(ValueAnalysisKind),
     /// Whether the run set its temperature, a `bool` constant during the analysis: with
-    /// `Temperature` it is the pair of `temperature() -> Option<f64>` (§8.5.2). `Temperature`
+    /// `Temperature` it makes the value of `temperature() -> Option<f64>` (§8.5.2). `Temperature`
     /// keeps its meaning: the run's temperature, the solver's 300.15 K when the run sets none.
     TemperatureGiven,
 }

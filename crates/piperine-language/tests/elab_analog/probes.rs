@@ -68,6 +68,12 @@ impl BranchReader {
     fn ir(items: &str, read: &str) -> String {
         SourceElaboration::ir(&Self::source(items, read), "Top").to_string()
     }
+
+    /// The IR's text of the source without its `type` lines: a function with an `Option<Electrical>` parameter reaches the arena
+    /// entry of that instance of the `std` enum which a probe written out does not; the bodies are what is compared.
+    fn bodies(items: &str, read: &str) -> String {
+        Self::ir(items, read).lines().filter(|line| !line.starts_with("type ")).collect::<Vec<_>>().join("\n")
+    }
 }
 
 /// Two probe functions over the branch of two nodes, the second node required in one and optional in the other.
@@ -79,7 +85,7 @@ fn a_probe_function_call_binds_its_arguments_as_every_call_does() {
     assert_eq!(BranchReader::ir(TWO, "two(p, q)"), BranchReader::ir(TWO, "v(p, q)"));
     assert_ne!(BranchReader::ir(TWO, "two(p, q)"), BranchReader::ir(TWO, "v(q, p)"), "the branch has a sign");
     // a named argument binds the optional parameter it names: the branch (p, q), whatever the order of the parameters
-    assert_eq!(BranchReader::ir(TWO, "upto(p, b: q)"), BranchReader::ir(TWO, "v(p, q)"));
+    assert_eq!(BranchReader::bodies(TWO, "upto(p, b: q)"), BranchReader::bodies(TWO, "v(p, q)"));
     // a required parameter is positional only, as at every call (§3.2.8): naming them in another order is `E0140`
     assert_eq!(BranchReader::codes(TWO, "two(b: q, a: p)"), ["E0140", "E0140"]);
     // more arguments than the function's parameters is `E0141`, the arity of every call

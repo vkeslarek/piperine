@@ -17,11 +17,7 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(target) = &target {
             self.record_drive_site(target, super::drive_overlaps::DriveWay::Commit, scope.values.file, self.state.design.expression_node(place).span);
         }
-        let wanted = target.as_ref().map(|t| t.value_type.clone());
-        let value = match &wanted {
-            Some(ty) => self.values().lower_stored(scope, value, ty),
-            None => self.values().lower_expression(scope, value),
-        };
+        let value = self.values().lower_expression(scope, value);
         let after = match after {
             Some(after) => self.values().lower_expression(scope, after).map(Some),
             None => Some(None),

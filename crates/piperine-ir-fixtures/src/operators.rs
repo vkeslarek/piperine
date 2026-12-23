@@ -181,10 +181,9 @@ impl Operators {
 
 /// Session parameters.
 impl Operators {
-    /// `i(a, gnd) +> simparam("gmin").unwrap_or_default();`
+    /// `i(a, gnd) +> simparam("gmin").unwrap_or_default();`: the value read of the session parameter, `0` when the run gave none.
     pub fn contribute_the_session_parameter(b: &mut IrBuilder, parameter: u32) -> StatementId {
-        let packed = b.expression(Expression::SessionParameter { parameter }, ValueType::Option(Box::new(ValueType::F64)), Self::at());
-        let value = b.expression(Expression::OptionPart { option: packed, part: piperine_ir::LevelPart::Value }, ValueType::F64, Self::at());
+        let value = b.expression(Expression::SessionParameter { parameter, part: piperine_ir::PresencePart::Value }, ValueType::F64, Self::at());
         Self::contribute(b, value)
     }
 

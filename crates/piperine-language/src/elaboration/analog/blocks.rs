@@ -229,7 +229,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_core_function(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         match item {
-            LanguageItem::Temperature => Some(self.lower_temperature(origin)),
+            LanguageItem::Temperature => self.lower_temperature(ty, origin),
             LanguageItem::Gmin => Some(self.emit(Expression::Environment(ValueEnvironment::Gmin), ty, origin)),
             LanguageItem::SourceScale => Some(self.emit(Expression::Environment(ValueEnvironment::SourceScale), ty, origin)),
             LanguageItem::Now => Some(self.emit(Expression::Environment(ValueEnvironment::Time), ty, origin)),
@@ -248,7 +248,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             LanguageItem::AcStim => self.lower_stimulus(scope, expr, args, ty, origin),
             LanguageItem::Ddx => self.lower_ddx(scope, expr, args, origin),
-            LanguageItem::Simparam => self.lower_simparam(scope, args, origin),
+            LanguageItem::Simparam => self.lower_simparam(scope, args, ty, origin),
             _ => {
                 let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
                 self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
@@ -318,8 +318,11 @@ impl AnalogLowering<'_, '_, '_> {
         let (x, f, seed) = match enabled {
             None => {
                 let mut lowered = Vec::new();
-                for arg in args {
+                for arg in args.iter().take(2) {
                     lowered.push(self.values().lower_expression(scope, *arg));
+                }
+                if let Some(seed) = args.get(2) {
+                    lowered.push(self.values().lower_payload(scope, *seed));
                 }
                 let mut lowered = lowered.into_iter();
                 (lowered.next()??, lowered.next()??, lowered.next().flatten())
@@ -330,7 +333,7 @@ impl AnalogLowering<'_, '_, '_> {
                 let x = self.values().lower_expression(&mut standalone, *args.first()?);
                 let f = self.values().lower_expression(scope, *args.get(1)?);
                 let seed = match args.get(2) {
-                    Some(seed) => Some(self.values().lower_expression(&mut standalone, *seed)),
+                    Some(seed) => Some(self.values().lower_payload(&mut standalone, *seed)),
                     None => None,
                 };
                 if !standalone.values.locals.is_empty() {
@@ -363,8 +366,10 @@ impl AnalogLowering<'_, '_, '_> {
         let guarded = !scope.analog.guards.is_empty();
         let mut standalone = Self::standalone_scope(scope);
         let mut lowered = Vec::new();
-        for arg in args {
-            let value = if guarded { self.values().lower_expression(&mut standalone, *arg) } else { self.values().lower_expression(scope, *arg) };
+        // the phase is the payload of the `Option` input it was given as
+        for (index, arg) in args.iter().enumerate() {
+            let at = if guarded { &mut standalone } else { &mut *scope };
+            let value = if index == 0 { self.values().lower_expression(at, *arg) } else { self.values().lower_payload(at, *arg) };
             lowered.push(value);
         }
         if guarded {
