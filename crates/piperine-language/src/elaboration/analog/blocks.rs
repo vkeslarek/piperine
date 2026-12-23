@@ -105,6 +105,10 @@ impl AnalogLowering<'_, '_, '_> {
         if flow {
             return self.lower_flow_read(scope, expr, plus, minus, origin);
         }
+        // an explicit node has no unknown to probe: its potential is its expression (`explicit_nodes.rs`)
+        if let Some(value) = self.lower_explicit_potential(scope, plus, minus, &origin) {
+            return value;
+        }
         Some(self.emit(Expression::Probe { plus, minus }, ty, origin))
     }
 

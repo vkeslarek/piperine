@@ -4,6 +4,7 @@
 mod analog;
 mod branch_flows;
 mod convolve;
+mod explicit_nodes;
 mod ground;
 mod last_accepted;
 mod mixed_design;

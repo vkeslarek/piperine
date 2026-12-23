@@ -27,7 +27,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Stat
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::environment::BoundEnvironment;
 use crate::elaboration::value::ValueLowering;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, PomResolution};
 
 /// The body `let`s of the function being lowered and the locals that hold the ones it binds.
 #[derive(Default)]
@@ -232,6 +232,10 @@ impl ValueLowering<'_, '_, '_> {
         let mut count = ReadCount { lowering: self, reads: BTreeMap::new(), shallow: false };
         let walk = crate::pom::BodyWalk::new(self.state.design);
         for stmt in stmts {
+            // the definition of an explicit node is no read of it: its value is lowered where the node is read
+            if matches!(self.state.design.statement_node(*stmt).kind, BodyStatementKind::Contribution { left, .. } if self.state.digital.structure.explicit_nodes.defines(left)) {
+                continue;
+            }
             for expr in walk.statement_children(*stmt) {
                 count.expression(expr, 1);
             }
@@ -244,9 +248,13 @@ impl ValueLowering<'_, '_, '_> {
     /// such a `let` is lowered in a number of expressions linear in its source.
     pub(in crate::elaboration) fn reserve_let_slots(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) {
         let mut reads: BTreeMap<DeclarationId, u32> = BTreeMap::new();
-        for child in self.state.design.declaration_data(module).children.clone() {
-            let DeclarationKind::Let(declared) = &self.state.design.declaration_data(child).kind else { continue };
-            for (binding, times) in self.direct_reads(declared.value) {
+        let lets = self.state.design.declaration_data(module).children.iter().filter_map(|child| match &self.state.design.declaration_data(*child).kind {
+            DeclarationKind::Let(declared) => Some(declared.value),
+            _ => None,
+        });
+        // the value of an explicit node reads as that of a `let` does
+        for value in lets.chain(self.state.digital.structure.explicit_nodes.body_values()) {
+            for (binding, times) in self.direct_reads(value) {
                 *reads.entry(binding).or_insert(0) += times;
             }
         }
@@ -442,6 +450,10 @@ impl ValueLowering<'_, '_, '_> {
     /// The value of `binding` when it is a module-body `let` that holds a value: not one written in generation, not the
     /// result of a placement.
     fn plain_let_value(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        // an explicit node reads as a `let` of its expression (`explicit_nodes.rs`)
+        if let Some(value) = self.state.digital.structure.explicit_nodes.body_value(binding) {
+            return Some(value);
+        }
         let value = self.body_let_value(binding)?;
         let parent = self.state.design.declaration_data(binding).parent;
         if parent.is_some_and(|item| self.state.structure.generated.of(item).is_some()) {
@@ -486,7 +498,9 @@ impl ValueLowering<'_, '_, '_> {
         // is not, since a flow read between two contributions is the sum so far
         let chain = self.state.digital.structure.let_slots.contains_key(&binding);
         let continuous = self.continuous(lowered);
-        let unbindable = continuous && (!chain || self.reads_flow(lowered));
+        // the search for explicit nodes admits a flow only when it is an unknown of the solve, which no contribution changes
+        let explicit = self.state.digital.structure.explicit_nodes.body_value(binding).is_some();
+        let unbindable = continuous && !explicit && (!chain || self.reads_flow(lowered));
         if !temporaries.is_empty() || unbindable || !self.evaluates_at_the_top(lowered, &bound, Hoisting::Faultless) {
             scope.values.pending.extend(temporaries);
             scope.values.named.in_place.insert(binding);

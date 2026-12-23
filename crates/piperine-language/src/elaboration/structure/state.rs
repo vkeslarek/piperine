@@ -58,6 +58,10 @@ pub(in crate::elaboration) struct StructureTables {
     /// The `where` of each param a hoisted placement defers, by the frame of the placement: a condition that does not fold, checked
     /// when the run starts (`hoist.rs`, `PlacementParams::deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<(usize, super::deferred_where::DeferredCondition)>,
+    /// The explicit nodes of each module asked about, found once (`explicit_nodes.rs`).
+    pub(in crate::elaboration) explicit_signals: BTreeMap<DeclarationId, std::rc::Rc<Vec<crate::elaboration::analog::explicit_nodes::ExplicitSignal>>>,
+    /// What the field reads of the design name, gathered once (`explicit_nodes.rs`).
+    pub(in crate::elaboration) reached_items: Option<std::rc::Rc<crate::elaboration::analog::explicit_nodes::ReachedItems>>,
 }
 
 impl StructureTables {
@@ -82,6 +86,8 @@ impl StructureTables {
             structural_choices: BTreeMap::new(),
             unrolled_names: BTreeMap::new(),
             deferred_conditions: Vec::new(),
+            explicit_signals: BTreeMap::new(),
+            reached_items: None,
         }
     }
 }

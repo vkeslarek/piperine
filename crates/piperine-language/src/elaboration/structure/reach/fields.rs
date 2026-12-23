@@ -430,9 +430,11 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let module = self.state.structure.frames[frame].module;
+        let explicit = self.analog().explicit_signals(module);
         let mut total = 0u32;
         for child in self.state.design.declaration_data(module).children.clone() {
             match &self.state.design.declaration_data(child).kind {
+                DeclarationKind::Signal(_) if explicit.iter().any(|signal| signal.declaration == child) => {}
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.types.carrier(child).is_none() => total += 1,
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.types.node_array(child).is_some() => {
                     let array = self.state.constants.typed_node_array(child)?;
@@ -548,7 +550,10 @@ impl StructureLowering<'_, '_, '_> {
         let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or("", |n| n.text.as_str()));
         let origin = self.state.locator.declaration(decl);
         let (child, child_node) = match self.state.structure.frames[frame].child {
-            Some(child) => (child, self.own_node_slot(self.state.structure.frames[frame].module, decl)?),
+            Some(child) => {
+                let module = self.state.structure.frames[frame].module;
+                (child, self.own_node_slot(module, decl)?)
+            }
             None => self.nested_slot(frame, decl, ReachedKind::Node)?,
         };
         let spec = BodyNode { name: name.clone(), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
@@ -626,12 +631,13 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The index the node `decl` of `module` takes among the nodes of the module's body: its node
-    /// ports, then its node signals, in declaration order (`lower_nodes`).
-    fn own_node_slot(&self, module: DeclarationId, decl: DeclarationId) -> Option<u32> {
+    /// ports, then its node signals but the explicit ones, in declaration order (`lower_nodes`).
+    fn own_node_slot(&mut self, module: DeclarationId, decl: DeclarationId) -> Option<u32> {
+        let explicit = self.analog().explicit_signals(module);
         let children = &self.state.design.declaration_data(module).children;
         let is = |c: &DeclarationId, port: bool| match self.state.design.declaration_data(*c).kind {
             DeclarationKind::Port(_) => port && self.state.types.carrier(*c).is_none(),
-            DeclarationKind::Signal(_) => !port && self.state.types.carrier(*c).is_none(),
+            DeclarationKind::Signal(_) => !port && self.state.types.carrier(*c).is_none() && !explicit.iter().any(|signal| signal.declaration == *c),
             _ => false,
         };
         children.iter().filter(|c| is(c, true)).chain(children.iter().filter(|c| is(c, false))).position(|c| *c == decl).map(|p| p as u32)

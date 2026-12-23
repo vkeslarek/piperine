@@ -485,8 +485,9 @@ the flow of a branch.
   binding of a value takes the name: an item of any kind (a `mod` included), a port, a signal, a `let`, a param, a function or closure
   parameter, a loop variable and a pattern binding named `gnd` are `E0457`. A field and an enum variant named `gnd` stay legal: they
   are read after `.` or `::`, never as a value name. This is **exception** 13.
-- **§6 rule 2.** A **signal-flow node** is a node no nature of which declares `flow`. It has
-  exactly one potential driver, checked at elaboration.
+- **§6 rule 2.** A **signal-flow node** is a node no nature of which implements `Flow<Q>` (§4). It has
+  exactly one potential driver, checked at elaboration. A signal-flow node whose driver does not read the node is
+  **explicit** (rule 19).
 - **§6 rule 3.** A module has one branch between two given nodes: every probe and contribution
   on `(a, b)` is that branch, and `(b, a)` is the same branch reversed. A second, independent
   branch between the same nodes goes through an internal node.
@@ -526,7 +527,8 @@ the flow of a branch.
 > **Resolution.** Rule 2 counts a node as signal-flow only when every nature meeting there
 > lacks `flow`. Its one potential driver is one module that contributes potential to
 > `(n, gnd)`; a flow contribution to such a node is `E0413`
-> ([§11](part_iv_behavior.md#11-analog) rule 11).
+> ([§11](part_iv_behavior.md#11-analog) rule 11). Rule 19 does not change what a signal-flow node is, only what the solver
+> holds for one whose driver is an expression of other nodes.
 
 > **Resolution.** Rule 9: two ports of a module may be connected to one net by the parent
 > (`Resistor(x, x)`). The branch still exists; a potential contribution on it then fails as a
@@ -554,6 +556,17 @@ the flow of a branch.
   ([§8.5](part_iii_structure.md#85-run-settings-and-extern-modules)).
 - **§6 rule 18.** A node's value is continuous in time except at a jump, where it has a left
   and a right value ([§15.2](part_v_execution.md#152-the-jump)).
+- **§6 rule 19.** A signal-flow node whose one potential contribution does not depend on the node's own potential within
+  the solve ([§8.3.5](part_iii_structure.md#83-instances-in-expressions)) is **explicit**: its potential is that
+  expression, and a read of the node is a read of the expression. The solver holds no unknown and no matrix row for an explicit
+  node that only its own module reads; it keeps the history of the expression for the functions that read its past in time
+  (`ddt`, `delay`, `last_accepted`, `convolve`, §14), one history for the node whatever the number of its readers. `cross` reads
+  the node's last two solutions and keeps one state per crossing (§14.9); `limit` keeps one last value per limiting site
+  (§14.7.2a). `last_accepted(q)` has no direct dependence on `q` (§14.15.3), so a node defined from its own
+  last value is explicit. A node whose contribution reads the node's own potential within the solve keeps its unknown. The test
+  is the one `E0353` uses. An explicit node has no error code of its own: the one-driver rule is rule 2
+  (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
+  solution ([§21](part_vi_io.md#21-metadata)).
 
 **Errors**
 

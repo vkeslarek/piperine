@@ -21,6 +21,7 @@ Structure is resolved at elaboration. A call is a residual call, lowered as writ
 | generation `for` / `if` | unrolling over params and constants | §8.2 |
 | value inputs, results, named expressions | a placement of a module with a result or a value input is an instance or is inlined into its placer, as C.1.2 says; its result is a named value that the placer may read any number of times, each read the same value (P5.4) | §8.2, §8.3 |
 | functions and closures | the partial evaluator of P3: a call whose signature has an elaboration-value type is specialised once per tuple of its type and const arguments and the leaf sets of its elaboration-value arguments, and the specialisation is memoised and called; every other call is a residual call | §3, §3.9 |
+| an explicit node (a signal-flow node whose one driver does not read it) | the substitution of its driver's expression at each read; one history for the node, kept as a term; no unknown | §6 rule 19 |
 
 > **Note (informative).** An implementation may inline a call, a value input or an instance into its placer. Inlining is a choice of the plan, not a fact of the language: no rule of the specification depends on it, and a known value is never substituted outside a required evaluation (P3.3, P3.10).
 | the standard library | it is ordinary source: lowered like user code | §22 |
@@ -62,6 +63,7 @@ Notes on single rows:
 4. **Switch branches.** When the selector depends on params only, the kind is fixed at elaboration and a zero-potential branch merges its nodes (§11 rule 3). Otherwise the branch keeps its flow as an unknown of the solve and the kind is chosen per solve.
 5. **`settle` commits.** The solver reads them before it takes the step, so the solve that arrives at the next time point already uses them (§15).
 6. **Records.** An `emit` record travels as a commit to a quiet pin: it is delivered stamped with the instant it was made and adds no microstep (§19 rule 1).
+7. **Explicit nodes.** An explicit node (§6 rule 19) that a port of an instance compiled apart reads gets an unknown from the plan: the meaning is the same and the choice is the plan's, as fusion is. So does one that the lowering cannot replace where it is read: read through a child (`c.q`), named as a value (a handle, the node of a `ddx`), given an initial value, contributed below the top level of its `analog` block or by an expression that places a module, a `limit` or a source, or contributed over a `let` of its block and read before the contribution or outside that block. The reactive term of `ddt(q)` is the term the expression of `q` would give under `ddt` written on it (the `TIME_DERIVATIVE` term of ABI §6).
 
 ## C.2 Reference implementation
 

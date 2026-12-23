@@ -25,6 +25,8 @@ pub(in crate::elaboration) struct Structure {
     /// The nodes of the body in the order the IR numbers them: its own ports, then its own signals,
     /// then the signals of the hoisted frames (`hoist.rs`), each with the plan placement reads.
     pub(in crate::elaboration) nodes: Vec<(BodyNode, NodePlan)>,
+    /// The explicit nodes of the body, which it has no node for (`explicit_nodes.rs`).
+    pub(in crate::elaboration) explicit_nodes: crate::elaboration::analog::explicit_nodes::ExplicitNodes,
     /// The windows of arrays of carriers each child binds: (child index, one entry per carrier port).
     pub(in crate::elaboration) child_windows: Vec<(u32, Vec<Option<piperine_ir::CarrierWindow>>)>,
     /// The arrays of nodes of the body, in declaration order (`carrier_arrays.rs`).

@@ -31,6 +31,10 @@ struct ChainTerm {
 impl AnalogLowering<'_, '_, '_> {
     /// A contribution statement `lhs +> rhs`, appended to `out`; `false` after a diagnostic.
     pub(in crate::elaboration) fn lower_contribution(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, lhs: BodyExpressionId, rhs: BodyExpressionId, span: Span) -> bool {
+        // the contribution that defines an explicit node gives the solver nothing (`explicit_nodes.rs`)
+        if let Some(lowered) = self.lower_explicit_definition(scope, out, lhs, span) {
+            return lowered;
+        }
         let Some((role, plus, minus)) = self.contribution_target(scope, lhs) else { return false };
         if plus == minus {
             let at = self.state.design.expression_node(lhs).span;

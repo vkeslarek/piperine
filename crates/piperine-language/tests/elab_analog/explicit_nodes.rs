@@ -1,0 +1,101 @@
+//! Scope: the explicit nodes of a module (Part II §6 rule 19): a signal-flow `signal` whose one potential contribution does not
+//! read it is its expression, so the body has no node, no branch and no contribution for it. Each source is a module `M` placed
+//! by `Top`; the node that keeps its unknown (it reads itself, or an instance compiled apart reads it) is pinned beside it.
+
+use piperine_ir::Ir;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::observable_lines::ObservableLines;
+
+/// The designs of the tests.
+struct Signals;
+
+impl Signals {
+    /// The design that places `M` once: `M` over the nodes `a` and `o`, its body `items`, its `analog` block `block`.
+    fn design(items: &str, block: &str) -> Ir {
+        let source = format!(
+            "module M(a: Electrical, o: Electrical) {{ c: f64 = 1p; {items} }}\nanalog for M {{ {block} }}\n\
+             module Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}"
+        );
+        SourceElaboration::ir(&source, "Top")
+    }
+
+    /// The names of the nodes of the body `M`, in order.
+    fn nodes(ir: &Ir) -> Vec<String> {
+        ir.bodies().find(|body| body.name() == "M").expect("the body M").nodes().iter().map(|node| node.name.clone()).collect()
+    }
+
+    /// The design's structural print without its `observable` lines, which name the values and not what the solver holds.
+    fn solved(ir: &Ir) -> String {
+        ObservableLines::split(&ir.print_structural()).0
+    }
+}
+
+#[test]
+fn hist02_ac1_signal_flow_node_explicit_no_unknown() {
+    let explicit = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> ddt(v(q));");
+    assert_eq!(Signals::nodes(&explicit), ["a", "o"], "the signal is no node of the body");
+    let body = explicit.bodies().find(|body| body.name() == "M").expect("the body M");
+    assert_eq!(body.branches().len(), 1, "the one branch is `(a, o)`: the definition of the signal is no row");
+}
+
+#[test]
+fn hist02_ac2_defined_last_accepted_itself_explicit() {
+    let past = Signals::design("signal q: VSignal;", "v(q) +> last_accepted(v(q)).unwrap_or(0.0) + v(a, gnd); i(a, o) +> c * v(q);");
+    assert_eq!(Signals::nodes(&past), ["a", "o"], "the last accepted value of the node is no read of it within the solve");
+    let within = Signals::design("signal q: VSignal;", "v(q) +> 0.5 * v(q) + v(a, gnd); i(a, o) +> c * v(q);");
+    assert_eq!(Signals::nodes(&within), ["a", "o", "q"], "a node that reads itself within the solve keeps its unknown");
+    let mutual = Signals::design("signal q: VSignal; signal r: VSignal;", "v(q) +> 0.5 * v(r); v(r) +> v(q) + v(a, gnd); i(a, o) +> c * v(q);");
+    assert_eq!(Signals::nodes(&mutual), ["a", "o", "q", "r"], "two nodes that read each other keep their unknowns");
+    let through_a_let = Signals::design("signal q: VSignal; let half = 0.5 * v(q);", "v(q) +> half + v(a, gnd); i(a, o) +> c * half;");
+    assert_eq!(Signals::nodes(&through_a_let), ["a", "o", "q"], "a `let` that reads the node is read through");
+}
+
+#[test]
+fn a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression() {
+    // the charge of a capacitor, written over the expression and over the signal: one `ddt` addend, the same rows
+    let expression = Signals::design("", "i(a, o) +> ddt(c * v(a, o));");
+    let signal = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> ddt(v(q));");
+    assert_eq!(Signals::solved(&signal), Signals::solved(&expression));
+    // against the reference and reversed, the probe is the value and its negation
+    let negated = Signals::design("", "i(a, o) +> ddt(-(c * v(a, o)));");
+    let reversed = Signals::design("signal q: VSignal;", "v(q, gnd) +> c * v(a, o); i(a, o) +> ddt(v(gnd, q));");
+    assert_eq!(Signals::solved(&reversed), Signals::solved(&negated));
+    // over a `let` of the block, read once after the contribution
+    let named = Signals::design("", "let vd = v(a, o); let k = 2.0 * c; i(a, o) +> ddt(k * vd);");
+    let bound = Signals::design("signal q: VSignal;", "let vd = v(a, o); let k = 2.0 * c; v(q) +> k * vd; i(a, o) +> ddt(v(q));");
+    assert_eq!(Signals::solved(&bound), Signals::solved(&named));
+}
+
+#[test]
+fn a_signal_over_a_let_of_its_block_read_twice_is_bound_once() {
+    // the local of the name is the one a `let` of the same place gives, so the two designs hold the same IR
+    let bound = Signals::design("", "let vd = v(a, o); let q = c * vd; i(a, o) +> ddt(q) + 1.0 * q;");
+    let signal = Signals::design("signal q: VSignal;", "let vd = v(a, o); v(q) +> c * vd; i(a, o) +> ddt(v(q)) + 1.0 * v(q);");
+    assert_eq!(Signals::solved(&signal), Signals::solved(&bound));
+    // a `let` the block assigns after the contribution leaves the node the value it was contributed
+    let assigned = Signals::design("", "let k = v(a, o); let q = c * k; k = 0.0; i(a, o) +> q + k;");
+    let contributed = Signals::design("signal q: VSignal;", "let k = v(a, o); v(q) +> c * k; k = 0.0; i(a, o) +> v(q) + k;");
+    assert_eq!(Signals::solved(&contributed), Signals::solved(&assigned));
+}
+
+#[test]
+fn a_node_connected_to_an_instance_compiled_apart_keeps_its_unknown() {
+    let source = "module Reader(q: VSignal, o: Electrical) { }\nanalog for Reader { v(o, gnd) +> v(q); }\n\
+                  module M(a: Electrical, o: Electrical) { c: f64 = 1p; signal q: VSignal; let r = Reader(q, o); }\nanalog for M { v(q) +> c * v(a, gnd); }\n\
+                  module Top() { signal a: Electrical; signal o: Electrical; let m = M { }(a, o); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert_eq!(Signals::nodes(&ir), ["a", "o", "q"]);
+}
+
+#[test]
+fn a_node_no_lowering_can_replace_keeps_its_unknown() {
+    let derived = Signals::design("signal q: VSignal;", "v(q) +> v(a, gnd); i(a, o) +> ddx(v(q) * v(q), v(q));");
+    assert_eq!(Signals::nodes(&derived), ["a", "o", "q"], "a derivative against the potential of the node needs it as an unknown");
+    let started = Signals::design("signal q: VSignal = 0.5;", "v(q) +> v(a, gnd); i(a, o) +> c * v(q);");
+    assert_eq!(Signals::nodes(&started), ["a", "o", "q"], "an initial value is that of an unknown");
+    let before = Signals::design("signal q: VSignal;", "let k = 2.0 * v(a, gnd); i(a, o) +> c * v(q); v(q) +> k;");
+    assert_eq!(Signals::nodes(&before), ["a", "o", "q"], "a node over a `let` of the block, read before its contribution");
+    let source = "module M(a: Electrical, o: Electrical) { pub signal q: VSignal; }\nanalog for M { v(q) +> 2.0 * v(a, gnd); i(o, gnd) +> v(q); }\n\
+                  module Top() { signal a: Electrical; signal o: Electrical; let m = M(a, o); let seen = v(m.q); }\nanalog for Top { i(o, gnd) +> 1n * seen; }";
+    assert_eq!(Signals::nodes(&SourceElaboration::ir(source, "Top")), ["a", "o", "q"], "a parent that reads the node reads an unknown of the child");
+}

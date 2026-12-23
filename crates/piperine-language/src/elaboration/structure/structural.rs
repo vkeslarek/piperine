@@ -1090,7 +1090,12 @@ impl StructureLowering<'_, '_, '_> {
             let all_zero = found.iter().filter(|c| c.ends == pair).all(|c| c.quantity == crate::pom::ProbeRole::Potential && c.conditions.is_empty() && self.is_constant_zero(c.right));
             if all_zero && !read.contains(&pair) {
                 let terminal = |end: Option<DeclarationId>| end.and_then(|d| self.state.structure.frames[0].nodes.get(&d).copied()).unwrap_or(Terminal::Ground);
-                merged.push((terminal(pair[0]), terminal(pair[1])));
+                let ends = (terminal(pair[0]), terminal(pair[1]));
+                // an explicit node held at zero is the expression `0.0`: there is no node to merge (`explicit_nodes.rs`)
+                let explicit = &self.state.digital.structure.explicit_nodes;
+                if explicit.at(ends.0).is_none() && explicit.at(ends.1).is_none() {
+                    merged.push(ends);
+                }
             }
         }
         merged

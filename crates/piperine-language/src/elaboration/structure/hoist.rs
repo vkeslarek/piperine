@@ -526,8 +526,13 @@ impl StructureLowering<'_, '_, '_> {
         children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_))));
         let signals: Vec<DeclarationId> = children.into_iter().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some())).collect();
         let prefix = self.state.structure.frames[frame].prefix.clone();
+        self.analog().open_explicit_nodes(frame, module);
         let mut gained = 0;
         for signal in signals {
+            // an explicit node is its expression: the body gains no node for it (`explicit_nodes.rs`)
+            if self.state.structure.frames[frame].nodes.contains_key(&signal) {
+                continue;
+            }
             if self.state.types.node_array(signal).is_some() {
                 // an array of nodes: one node of the body per element, its shape kept for `w[k]` (`carrier_arrays.rs`)
                 if let Some((shape, first)) = self.digital().add_node_array(signal, NodeRole::Signal, &prefix, frame) {

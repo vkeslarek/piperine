@@ -8,6 +8,7 @@ pub(super) mod core_sites;
 mod convolutions;
 mod delays;
 mod derivatives;
+pub(super) mod explicit_nodes;
 pub(super) mod expansion;
 pub(super) mod host_sources;
 mod inflow;

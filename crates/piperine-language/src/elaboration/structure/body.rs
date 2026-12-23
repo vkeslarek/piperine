@@ -231,6 +231,7 @@ impl StructureLowering<'_, '_, '_> {
                 param_specs.push(spec);
             }
         }
+        self.analog().open_explicit_nodes(0, module);
         self.values().reserve_let_slots(&mut scope, module);
         self.lower_nodes(module);
         self.lower_nested_demands(&scope, module);
@@ -411,6 +412,10 @@ impl StructureLowering<'_, '_, '_> {
         let ports = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && node(c));
         let signals = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && node(c));
         for (decl, role) in ports.map(|d| (d, NodeRole::Port)).chain(signals.map(|d| (d, NodeRole::Signal))).collect::<Vec<_>>() {
+            // an explicit node is its expression: the body has no node for it (`explicit_nodes.rs`)
+            if self.state.structure.frames[0].nodes.contains_key(&decl) {
+                continue;
+            }
             if self.state.types.node_array(decl).is_some() {
                 self.generated_items_complete(decl);
                 if let Some((shape, first)) = self.digital().add_node_array(decl, role, "", 0) {
