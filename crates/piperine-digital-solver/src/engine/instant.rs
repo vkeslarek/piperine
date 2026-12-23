@@ -294,8 +294,12 @@ impl EngineDigital {
     }
 
     /// `HORIZON`: the last tick before the earliest pending commit, before the time the host waits for and before `limit`, never
-    /// before the instant itself (ABI §7.1, Annex D).
+    /// before the instant itself (ABI §7.1, Annex D). It is the instant itself while the host watches a net: the watch may
+    /// fire at any instant after it, and the host then acts there. That holds in a look-ahead too, whose `limit` is its end.
     pub(crate) fn horizon(&self, at: DigitalTick, limit: DigitalTick) -> DigitalTick {
+        if self.host_waits.nets().next().is_some() {
+            return at;
+        }
         let limit = self.host_waits.stop_after(at).map_or(limit, |stop| stop.min(limit));
         let next = self.queue.next_due().map_or(limit, |(t, _)| t.min(limit));
         DigitalTick(next.0.saturating_sub(1)).max(at)

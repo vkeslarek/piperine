@@ -14,6 +14,7 @@ use piperine_abi::shape::view::ShapeView;
 use piperine_digital_solver::pin_tables::PinPlace;
 use piperine_digital_solver::plan::DigitalBinding;
 use piperine_digital_solver::advance::{AdvanceStep, DigitalAdvance};
+use piperine_digital_solver::host_watch::{HostWatch, WatchCondition};
 use piperine_digital_solver::landing::{DigitalLandingCause, LandingTest, TimePointRule};
 use piperine_digital_solver::run::{Firing, Phase};
 use piperine_digital_solver::store::Store;
@@ -250,6 +251,24 @@ fn horizon_is_before_the_earliest_pending_commit_and_the_limit() {
     d.fire(EngineBinding::net(&d, "go"), DigitalTick(90)).unwrap();
     d.run_instant(DigitalTick(90), &[], EngineHorizon::uniform(DigitalTick(90)), EngineMode::default()).unwrap();
     assert_eq!(seen(&d), (90, 90));
+}
+
+#[test]
+fn a_look_ahead_bounds_the_horizon_at_what_the_host_waits_for() {
+    // the host acts where a wait fires, so nothing is issued past it: the time waited for, and with a watch, which may
+    // fire at any instant, the instant itself
+    let horizon = |watched: bool, stop: Option<i64>| {
+        let mut d = EngineBinding::started(Landings::engine_with(vec![("w", ClockWatch::handle(), vec![("go", "go"), ("seen", "seen")])], &[]));
+        let place = (EngineBinding::net(&d, "seen"), None);
+        let watches = watched.then(|| (0, HostWatch { place, condition: WatchCondition::Equals(vec![0xff; 16]) }));
+        d.watch_host(watches.into_iter().collect(), stop.map(DigitalTick));
+        d.fire(EngineBinding::net(&d, "go"), DigitalTick(10)).unwrap();
+        assert_eq!(d.advance_instant(DigitalTick(1000)).unwrap(), AdvanceStep::Ran(DigitalTick(10)));
+        i64::from_le_bytes(d.read(place.0)[8..].try_into().unwrap())
+    };
+    assert_eq!(horizon(false, None), 999, "the end of the look-ahead");
+    assert_eq!(horizon(false, Some(300)), 299, "the time waited for");
+    assert_eq!(horizon(true, None), 10, "a watch may fire at any instant");
 }
 
 #[test]
