@@ -158,6 +158,7 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Call { .. } if guard.is_none() => {
                 let Some(Callee::Function(function)) = self.state.types.callee(expr) else { return self.unknown_reference(scope, expr) };
                 let slots = self.values().call_slots(expr);
+                self.refuse_optional_references(function)?;
                 let (statements, body) = self.bind_inlined_arguments(scope, (expr, &slots), function)?;
                 out.extend(statements);
                 self.block_reference(scope, out, &body, expr, guard, depth)

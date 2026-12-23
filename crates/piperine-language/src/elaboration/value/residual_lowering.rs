@@ -11,7 +11,6 @@ use crate::elaboration::constants::{ConstEval, ConstFault, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::evaluation::{EvaluationEnvironment, KnownValue, ResidualLowering};
 use crate::pom::BodyExpressionId;
-use crate::refusal::forms::ValueForm;
 use crate::types::PositionRow;
 
 /// The value lowering of one scope, as the evaluator writes a residual through it.
@@ -50,9 +49,10 @@ impl<'d, 't> ResidualLowering<'d, 't> for ResidualValueLowering<'_, '_, 'd, 't> 
     /// The value as the IR expression of the expression's type.
     fn known(&mut self, expression: BodyExpressionId, value: &KnownValue) -> Option<LoweredExpr> {
         let origin = self.lowering.expression_origin(expression);
-        let Some(ty) = self.lowering.typed(expression).and_then(|ty| self.lowering.value_type(&ty)) else {
+        let checked = self.lowering.typed(expression);
+        let Some(ty) = checked.as_ref().and_then(|ty| self.lowering.value_type(ty)) else {
             let span = self.lowering.state.design.expression_node(expression).span;
-            self.lowering.refuse(self.scope.values.file, span, ValueForm::ExpressionTypeCheckerGaveNoValueType);
+            self.lowering.refuse_type_with_no_value(self.scope.values.file, span, checked.as_ref());
             return None;
         };
         match value.tree() {

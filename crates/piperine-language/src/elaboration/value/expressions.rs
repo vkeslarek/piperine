@@ -11,6 +11,7 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::elements::DigitalElementPart;
+use crate::elaboration::digital::records::InlinedCall;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
@@ -162,7 +163,8 @@ impl ValueLowering<'_, '_, '_> {
             }),
         };
         let Some(ty) = ty else {
-            self.refuse(file, node.span, ValueForm::ExpressionTypeCheckerGaveNoValueType);
+            let checked = self.typed(expr);
+            self.refuse_type_with_no_value(file, node.span, checked.as_ref());
             return None;
         };
         // a value of a closure group lowered as an enum over its leaves has that enum's type (`leaf_values.rs`)
@@ -689,14 +691,11 @@ impl ValueLowering<'_, '_, '_> {
             let instance = self.functions().concrete_instance(expr)?;
             // a function generic over a nature takes handles, and one whose type parameter is `str` here takes a text: inlined for the
             // arguments it is instantiated at, which say whether it is
-            let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
-            if self.digital().is_inlined(instance.item) {
+            let under = self.instance_substitution(instance.item, &instance.arguments);
+            if self.is_inlined_under(instance.item, &under) {
                 let slots = self.call_slots(expr);
-                let inlined = self.digital().inline_emitting_value(scope, (expr, &slots), instance.item, origin);
-                self.state.constants.set_substitution(outer);
-                return inlined;
+                return self.digital().inline_emitting_value(scope, &InlinedCall { call: expr, slots: &slots, function: instance.item, under: Some(under) }, origin);
             }
-            self.state.constants.set_substitution(outer);
             let lowered = self.lower_arguments(scope, expr)?;
             // an argument chosen at run time specialises the function for its leaves too (P3.3, third class)
             let leaves = self.leaf_arguments(scope, expr, instance.item);
@@ -718,7 +717,7 @@ impl ValueLowering<'_, '_, '_> {
             // A function that emits is no IR function: its call is inlined where it stands (§19 rule 10).
             (_, Some(Callee::Function(function))) if self.digital().is_inlined(function) => {
                 let slots = self.call_slots(expr);
-                self.digital().inline_emitting_value(scope, (expr, &slots), function, origin)
+                self.digital().inline_emitting_value(scope, &InlinedCall { call: expr, slots: &slots, function, under: None }, origin)
             }
             // A recursion that makes structure, reached from an `analog` block, is expanded where it is called; any other is a
             // residual recursive function (§3 rule 12, `unroll.rs`).
@@ -812,6 +811,15 @@ impl ValueLowering<'_, '_, '_> {
         self.analog().bind_twins(scope, out, local, init, span);
     }
 
+    /// Refuses the value or the name at `span`, whose type `checked` the IR has no value of (an array of nodes): by name when the
+    /// checker typed it, as an internal error when it did not, for elaboration runs over a checked design alone.
+    pub(super) fn refuse_type_with_no_value(&mut self, file: FileId, span: Span, checked: Option<&CheckedType>) {
+        match checked {
+            Some(_) => self.refuse(file, span, ValueForm::TypeThatHasNoValueInIr),
+            None => self.report(file, crate::msl::Diagnostic::new("P0004", "internal error: a value the type checker gave no type reaches elaboration".to_string(), span, "this is a bug in the elaborator, not in the model")),
+        }
+    }
+
     /// Allocate the local a `Binding` declaration names: its name and its type, in declaration
     /// order, assignable exactly when the body assigns it (§1.5.12). `None` after a diagnostic
     /// when the checker typed it with a non-value type.
@@ -826,11 +834,12 @@ impl ValueLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(binding);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (file, span) = (data.file, data.span);
-        let Some(ty) = self.typed_local(binding).and_then(|t| {
-            self.register_instances(&t);
-            self.computed_value_type(&t)
+        let checked = self.typed_local(binding);
+        let Some(ty) = checked.as_ref().and_then(|t| {
+            self.register_instances(t);
+            self.computed_value_type(t)
         }) else {
-            self.refuse(file, span, ValueForm::NameWhoseTypeIsNotValueType);
+            self.refuse_type_with_no_value(file, span, checked.as_ref());
             return None;
         };
         let ty = self.leaf_type_of_binding(scope, binding).unwrap_or(ty);
@@ -1141,6 +1150,14 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
         }
+    }
+
+    /// Whether a call of `function` at the generic arguments `under` is inlined where it stands.
+    pub(super) fn is_inlined_under(&mut self, function: DeclarationId, under: &crate::types::Substitution) -> bool {
+        let outer = self.state.constants.set_substitution(under.clone());
+        let inlined = self.digital().is_inlined(function);
+        self.state.constants.set_substitution(outer);
+        inlined
     }
 
     /// The const parameter `decl` read at `expr`: the constant of its argument in the instance being lowered.

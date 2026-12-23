@@ -8,6 +8,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, TypeConstan
 
 use super::ValueLowering;
 use crate::elaboration::constants::Bindings;
+use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::callables::{CallableBody, CallableValue, ClosureEnvironment, EnvironmentEntry, EnvironmentRead, EnvironmentSource};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, FileId, PatternId, PomResolution};
@@ -81,14 +82,9 @@ impl ValueLowering<'_, '_, '_> {
         if self.analog().expands_call(scope, call, function) {
             return self.analog().expand_method_call(scope, call, function, slots, instance);
         }
-        let under = (!instance.is_empty()).then(|| self.instance_substitution(function, &instance));
-        let outer = under.map(|under| self.state.constants.set_substitution(under));
-        let inlined = if self.digital().is_inlined(function) { Some(self.digital().inline_emitting_value(scope, (call, &slots), function, origin.clone())) } else { None };
-        if let Some(outer) = outer {
-            self.state.constants.set_substitution(outer);
-        }
-        if let Some(inlined) = inlined {
-            return inlined;
+        let under = self.instance_substitution(function, &instance);
+        if self.is_inlined_under(function, &under) {
+            return self.digital().inline_emitting_value(scope, &InlinedCall { call, slots: &slots, function, under: (!instance.is_empty()).then_some(under) }, origin);
         }
         let lowered = arguments.iter().map(|argument| self.lower_expression(scope, *argument)).collect::<Option<Vec<_>>>()?;
         let (id, ret) = self.functions().request_instance(function, instance)?;

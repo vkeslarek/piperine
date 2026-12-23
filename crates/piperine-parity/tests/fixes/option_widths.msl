@@ -2,6 +2,7 @@
 //! bits of `E`, 4, in a param value (`a`), an analog body (`b`) and a reaction (`hit`).
 
 #[derive(Repr, PartialEq)]
+#[repr(u3)]
 enum E { A = 3, B = 7 }
 
 fn w<T: Repr>(x: T) -> f64 { T::WIDTH as f64 }

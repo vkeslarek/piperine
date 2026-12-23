@@ -111,8 +111,6 @@ pub enum ValueForm {
     ExpressionStatement,
     /// a cast to an integer width written as a const expression, in a const
     CastToWidthWrittenAsExpression,
-    /// an expression the type checker gave no value type
-    ExpressionTypeCheckerGaveNoValueType,
     /// `sum` at run time of a type whose `+` is a written `impl Add`
     SumThroughWrittenAdd,
     /// `extern` function
@@ -217,8 +215,6 @@ pub enum ValueForm {
     NameOfChildThatIsNotOne,
     /// the name of {}, which has fields, used as a value: build it with a call or a struct expression
     NameOfWhichHasFieldsUsedAs,
-    /// a name whose type is not a value type
-    NameWhoseTypeIsNotValueType,
     /// a name whose type is unknown
     NameWhoseTypeIsUnknown,
     /// a name with no value here
@@ -440,7 +436,6 @@ impl ValueForm {
         ValueForm::EventPassedAsSelf,
         ValueForm::ExpressionStatement,
         ValueForm::CastToWidthWrittenAsExpression,
-        ValueForm::ExpressionTypeCheckerGaveNoValueType,
         ValueForm::SumThroughWrittenAdd,
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
@@ -493,7 +488,6 @@ impl ValueForm {
         ValueForm::NameAsValue,
         ValueForm::NameOfChildThatIsNotOne,
         ValueForm::NameOfWhichHasFieldsUsedAs,
-        ValueForm::NameWhoseTypeIsNotValueType,
         ValueForm::NameWhoseTypeIsUnknown,
         ValueForm::NameWithNoValueHere,
         ValueForm::NodeDeclaredInGenerationOfModuleParent,
@@ -632,7 +626,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::EventPassedAsSelf), text: "an `Event` passed as `self` to a method of an `impl` for `Event`", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionStatement), text: "expression statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CastToWidthWrittenAsExpression), text: "a cast to an integer width written as a const expression", owner: RefusalOwner::Gap("L115") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionTypeCheckerGaveNoValueType), text: "an expression the type checker gave no value type", owner: RefusalOwner::Task("T582") },
         RefusalRow { form: RefusedForm::Value(ValueForm::SumThroughWrittenAdd), text: "`sum` at run time of a type whose `+` is a written `impl`", owner: RefusalOwner::Gap("L114") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern` module", owner: RefusalOwner::Unswept },
@@ -685,7 +678,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::NameAsValue), text: "this name as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameOfChildThatIsNotOne), text: "a name of a child that is not one of its nodes, as a node", owner: RefusalOwner::Gap("L96") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameOfWhichHasFieldsUsedAs), text: "the name of {}, which has fields, used as a value: build it with a call or a struct expression", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsNotValueType), text: "a name whose type is not a value type", owner: RefusalOwner::Task("T582") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsUnknown), text: "a name whose type is unknown", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeDeclaredInGenerationOfModuleParent), text: "a node declared in generation of a module a parent reads through", owner: RefusalOwner::Gap("L94") },

@@ -1300,6 +1300,15 @@ fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
     }
 }
 
+/// A generic function that takes a `str` is inlined at its call (§1.2.9), its arguments read under the arguments of the instance the
+/// call stands in and its body under its own: `g` is `[f64; 2]` there, `N` of `pick` as `N` of `first`, and `"b"` picks the second, 5.
+#[test]
+fn an_argument_of_an_inlined_generic_call_is_read_where_the_call_stands() {
+    let items = "fn pick<const N: usize>(m: [f64; N], name: str) -> f64 { if name == \"a\" { m[0] } else { m[N - 1] } }\n\
+        fn first<const N: usize>(g: [f64; N]) -> f64 { pick(g, \"b\") }";
+    BoundDispatchDesign::assert_in_every_position(items, "first([3.0, 5.0])", 5.0);
+}
+
 /// A path through an owner reaches the trait `impl` as the dot does (§3.7.8 rank 2): no inherent `impl` writes `k` for
 /// `G<u8>`, so `G::k(g)` and `G::<u8>::k(g)` run the trait's, 8, beside two inherent `impl`s that write `k`.
 #[test]

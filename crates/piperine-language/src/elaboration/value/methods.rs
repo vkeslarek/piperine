@@ -7,6 +7,7 @@
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 
+use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::constants::OperatorImplementation;
@@ -53,8 +54,9 @@ impl ValueLowering<'_, '_, '_> {
             return self.analog().expand_method_call(scope, expr, function, slots, impl_arguments);
         }
         // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`references.rs`)
-        if self.digital().is_inlined(function) {
-            return self.digital().inline_emitting_value(scope, (expr, &slots), function, origin);
+        let under = self.instance_substitution(function, &impl_arguments);
+        if self.is_inlined_under(function, &under) {
+            return self.digital().inline_emitting_value(scope, &InlinedCall { call: expr, slots: &slots, function, under: (!impl_arguments.is_empty()).then_some(under) }, origin);
         }
         // an `Event` has no value in the IR yet: one passed as `self` to a method of an `impl` for `Event` is refused by its own
         // row, owned by T279 (an `Event` bound, passed and returned like any value)
