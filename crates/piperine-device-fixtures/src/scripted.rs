@@ -141,6 +141,8 @@ pub struct ScriptedDiscrete {
     pub next: Option<Tick>,
     /// The net names behind boundary slots; an unnamed slot reads `slot <n>`.
     pub names: Vec<(u32, String)>,
+    /// Each `reopen`, in order: its tick, and whether the instant goes on at the next microstep or at its last.
+    pub reopens: Vec<(Tick, bool)>,
     buffer: Vec<SideObservation>,
     marks: StdCell<u32>,
 }
@@ -159,6 +161,7 @@ impl ScriptedDiscrete {
             instant_observations: VecDeque::new(),
             next: None,
             names: Vec::new(),
+            reopens: Vec::new(),
             buffer: Vec::new(),
             marks: StdCell::new(0),
         }
@@ -223,6 +226,9 @@ impl DigitalSide for ScriptedDiscrete {
         self.record(Call::RunInstant { at, samples: samples.to_vec(), limit, mode });
         self.buffer.extend(self.instant_observations.pop_front().unwrap_or_default());
         Ok(self.instants.pop_front().unwrap_or_default())
+    }
+    fn reopen(&mut self, at: Tick, next_microstep: bool) {
+        self.reopens.push((at, next_microstep));
     }
     fn land_settle_commits(&mut self, tick: Tick) {
         self.record(Call::LandSettleCommits(tick));

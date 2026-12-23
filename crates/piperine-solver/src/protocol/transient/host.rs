@@ -96,6 +96,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         let tick = at.map_or(now_tick, |t| self.tick(t)).max(now_tick);
         let outcome = Self::host_write(&mut self.discrete, self.in_transient, net, offset, bytes, tick)?;
         if outcome == SetOutcome::Committed && self.started && !self.in_transient && tick == now_tick {
+            self.deliver_held_settle();
             let samples = std::mem::take(&mut self.samples);
             let mode = InstantMode { is_static: false, settle: false };
             let ran = self.run_whole_instant(now_tick, &samples, SideHorizon { stop: now_tick, crossing: now_tick }, mode);

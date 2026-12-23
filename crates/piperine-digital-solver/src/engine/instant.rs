@@ -318,7 +318,12 @@ impl EngineDigital {
         // a transient instant run for the owner records the values its analog-read nets pass through
         let tracks_passing = !lookahead && !mode.is_static;
         let (mut opened, mut n) = self.first_microstep(at, lookahead);
-        loop {
+        let quiet = self.resumes_quiet((at, n));
+        if quiet {
+            n -= 1;
+            out.microsteps = n + 1;
+        }
+        while !quiet {
             let here = (at, n);
             let ambient = self.enter_microstep(opened.take(), here, limit, mode, &mut out);
             self.function_run().run(here, &ambient)?;
@@ -398,6 +403,13 @@ impl EngineDigital {
         let opened = self.opened_by_settle.take().filter(|(tick, _)| *tick == at && !lookahead);
         let n = if opened.is_some() { 0 } else { self.resume_microstep(at, lookahead) };
         (opened, n)
+    }
+
+    /// Whether the instant resumes at `next`, the microstep after the last one it ran, with nothing pending there: the
+    /// loop stays left (§15 step 3.4), so `next` is no microstep and the instant's last one stays its last.
+    fn resumes_quiet(&self, next: (DigitalTick, u32)) -> bool {
+        let follows = next.1 > 0 && self.last_run == Some((next.0, next.1 - 1));
+        follows && self.dirty.is_empty() && self.queue.due_at(next).next().is_none()
     }
 
     /// The microstep `here` of the loop: the one `settle_definitions` left open, with what it noted of a host write to a

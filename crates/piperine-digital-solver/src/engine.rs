@@ -512,6 +512,7 @@ impl EngineDigital {
     /// the microstep after the last one it ran (`next_microstep`, for a crossing the owner fires there,
     /// §15.2 rule 4) or at the last one (for the settle phase, whose records are stamped `(at, last)`,
     /// §19 Resolution). A host commit or `fire` made meanwhile is due at the microstep it resumes at.
+    /// With nothing due at the next microstep the instant runs none: its last one stays the last (§15 step 3.4).
     /// An instant `at` that did not just run to its end is left alone.
     pub fn reopen(&mut self, at: DigitalTick, next_microstep: bool) {
         if let Some((tick, last)) = self.last_run

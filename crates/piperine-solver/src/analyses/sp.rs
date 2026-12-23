@@ -212,10 +212,10 @@ impl<'a> SpSolver<'a> {
     }
 
     /// Sweeps every frequency, driving one port at a time, filling the `S`
-    /// matrix column by column.
+    /// matrix column by column. A `finish` at the operating point leaves no frequency to sweep (§19 rule 5).
     pub fn solve_sweep(&mut self) -> crate::circuit::result::Result<SpResult> {
         let n_ports = self.ports.len();
-        let frequencies = self.sweep.generate_frequencies();
+        let frequencies = if self.system.dc_point.is_finished() { Vec::new() } else { self.sweep.generate_frequencies() };
         let max_iter = self.policy.max_iter;
 
         let mut s_list = Vec::with_capacity(frequencies.len());

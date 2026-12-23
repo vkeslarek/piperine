@@ -149,6 +149,57 @@ fn finish_at_the_operating_point_ends_the_run() {
 }
 
 #[test]
+fn a_finish_lets_the_rounds_and_the_settle_phase_complete() {
+    // §19 rule 5, Resolution: the instant that finishes changed a value the analog side reads, so it is delivered and the
+    // equilibrium solved again before the settle phase; the rounds are one instant, whose microsteps go on (§16 O2)
+    let log = ScriptedLog::new();
+    let mut d = ScriptedDiscrete::new(&log);
+    let a = ScriptedAnalog::new(&log);
+    d.instants.push_back(InstantOutcome { finish: true, ..OperatingPointSequences::changing() });
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(0.5));
+    assert_eq!(p.operating_point().unwrap(), Ended::Finish(0.0));
+    let run = |mode| Call::RunInstant { at: 0, samples: vec![], limit: ScriptedLog::horizon(0, 0), mode };
+    let delivered = Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Restart::None);
+    assert_eq!(OperatingPointSequences::sequence(&log), [Call::Start, Call::Equilibrium, run(QUIET), delivered, Call::Equilibrium, run(QUIET), run(SETTLE)]);
+    assert_eq!(p.discrete().reopens, [(0, true), (0, false)], "round 2 goes on at the next microstep, the settle phase at the last");
+}
+
+#[test]
+fn what_a_settle_phase_changed_reaches_the_analog_side_when_a_time_point_follows() {
+    // §16.1 rule 4, §15 S3: a definition and a commit of the settle phase stay out of the analog side, which an analysis
+    // linearizes as it was solved; the transient that follows delivers both before its first step, the commit with the restart
+    let sides = || {
+        let log = ScriptedLog::new();
+        let mut d = ScriptedDiscrete::new(&log);
+        let settled = InstantOutcome { settle_boundary: vec![DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![1] }], ..OperatingPointSequences::changing() };
+        d.instants.extend([InstantOutcome::default(), settled]);
+        let a = ScriptedAnalog::new(&log);
+        (log, d, a)
+    };
+    let delivered = |log: &Log| ScriptedLog::calls(log, |c| matches!(c, Call::Deliver(..) | Call::Attempt { .. }));
+    let (log, d, a) = sides();
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(0.5));
+    p.operating_point().unwrap();
+    assert!(delivered(&log).is_empty(), "{:?}", delivered(&log));
+    p.transient(1.0).unwrap();
+    assert_eq!(
+        delivered(&log),
+        [
+            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Restart::None),
+            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![1] }], Restart::Integrator),
+            Call::Attempt { to: 1.0, landing: true },
+        ]
+    );
+    // the last point of a sweep drops them
+    let (log, d, a) = sides();
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(0.5));
+    p.operating_point().unwrap();
+    p.end_sweep();
+    p.transient(1.0).unwrap();
+    assert_eq!(delivered(&log), [Call::Attempt { to: 1.0, landing: false }]);
+}
+
+#[test]
 fn a_settle_commit_of_a_dc_point_lands_at_the_next_point() {
     // §15 S6, §16 O4: the settle phase of a point holds a commit; the next point of the sweep, a new
     // `operating_point` on the same engine, lands it at microstep 0 of its first instant, right after
