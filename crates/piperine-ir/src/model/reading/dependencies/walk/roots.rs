@@ -273,8 +273,15 @@ impl<'a> DependencyWalk<'a> {
         }
     }
 
-    /// What each observable `let` reads, where the `analog` block ended.
+    /// What each observable `let` reads, where the statements run for them after the `analog` block end. No sum and no fault of the
+    /// block is theirs.
     fn observable_sources(&mut self, data: &BodyData) -> Vec<Sources> {
+        for &statement in &data.observation {
+            self.evaluated = Some(Sources::default());
+            self.run(Task::Statement(statement));
+            let evaluated = self.evaluated.take().unwrap_or_default();
+            self.reach_writes(statement, evaluated);
+        }
         data.observables.iter().map(|observable| self.block_end_sources(observable.expression)).collect()
     }
 
@@ -304,12 +311,11 @@ impl<'a> DependencyWalk<'a> {
     /// flows into each of them is what the walk joined there, path by path and arm by arm; the statement's other reads are
     /// read by the function that computes them, never a partial.
     fn reach_writes(&mut self, statement: StatementId, evaluated: Sources) {
-        let written: Vec<u32> = match &self.ir.statements[statement.index()] {
-            Statement::Let { local, .. } => vec![*local],
-            Statement::Assign { place, .. } => vec![place.local],
-            Statement::Expression(expression) => self.ir.written_locals(*expression),
-            _ => Vec::new(),
-        };
+        let statement = &self.ir.statements[statement.index()];
+        let mut written = self.ir.locals_written_by(statement);
+        if let Statement::Let { local, .. } = statement {
+            written.push(*local);
+        }
         for local in written {
             let Some(Some(mut value)) = self.scope().locals.get(local as usize).cloned() else { continue };
             value.sources.run_with(&evaluated);

@@ -120,7 +120,7 @@ impl IdCheck<'_> {
                 }
             }
         }
-        for &statement in body.analog.iter().flatten() {
+        for &statement in body.analog.iter().flatten().chain(&body.observation) {
             self.statement_id(&item, &origin, statement);
         }
         self.observable_references(&item, body);

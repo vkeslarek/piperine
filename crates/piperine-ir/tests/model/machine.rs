@@ -495,6 +495,7 @@ impl<'a> Machine<'a> {
             ValueMethod::Cbrt => x.cbrt(),
             ValueMethod::ExpM1 => x.exp_m1(),
             ValueMethod::Ln1p => x.ln_1p(),
+            ValueMethod::FiniteOrZero => if x.is_finite() { x } else { 0.0 },
             other => panic!("the evaluator has no rule for {other:?}"),
         }))
     }

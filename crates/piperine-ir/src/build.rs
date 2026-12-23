@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 mod error;
+pub(crate) mod fault_free;
 
 pub use error::BuildError;
 
@@ -275,6 +276,7 @@ impl IrBuilder {
             partial_derivatives: Vec::new(),
             whole_derivatives: Vec::new(),
             observables: Vec::new(),
+            observation: Vec::new(),
             unlisted_observables: Vec::new(),
             hoisted: Vec::new(),
             merges: Vec::new(),
@@ -286,11 +288,6 @@ impl IrBuilder {
             dependencies: DependenciesMemo::default(),
         });
         BodyId(self.bodies.len() as u32 - 1)
-    }
-
-    /// The locals of the body `id`, empty for an id this builder has not handed out.
-    pub(crate) fn body_locals(&self, id: BodyId) -> Vec<Local> {
-        self.bodies.get(id.index()).map(|body| body.locals.clone()).unwrap_or_default()
     }
 
     /// The body `id` added before; an id this builder never handed out is a [`BuildError`].
@@ -480,6 +477,12 @@ impl IrBuilder {
         Ok(index.list(&mut data.observables, observable))
     }
 
+    /// Gives `body` the statements its observables read, run after its `analog` block at an accepted solution (`Body::observation`).
+    pub fn observation(&mut self, body: BodyId, statements: Vec<StatementId>) -> Result<(), BuildError> {
+        self.body_data(body)?.observation = statements;
+        Ok(())
+    }
+
     /// How many listed named `let`s the listings of [`observable`](Self::observable) read, over every body: the work they did.
     pub fn observable_entries_read(&self) -> usize {
         self.observable_indexes.values().map(ObservableIndex::entries_read).sum()
@@ -597,6 +600,18 @@ impl IrBuilder {
         match self.expressions.get_mut(id.index()) {
             Some(data) => {
                 data.kind = kind;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Gives expression `id`, added before, the type `value_type`: a value the tangent pass gave one part more. `false` for an id this
+    /// builder never handed out.
+    pub(crate) fn retype_expression(&mut self, id: ExpressionId, value_type: ValueType) -> bool {
+        match self.expressions.get_mut(id.index()) {
+            Some(data) => {
+                data.value_type = value_type;
                 true
             }
             None => false,

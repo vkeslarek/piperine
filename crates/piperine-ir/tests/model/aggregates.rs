@@ -3,6 +3,7 @@
 //! `Ir::check` demands of it (§1.3.7, §1.3.8, §2 rule 5, H.8), and how it prints. Each form is
 //! built by hand, checked (valid and refused) and printed.
 
+use piperine_ir_fixtures::devices::ExpressionBuilder;
 use piperine_ir_fixtures::digital;
 use crate::shape;
 
@@ -234,11 +235,13 @@ fn a_local_is_assignable_exactly_when_its_body_assigns_it() {
     let design = |assigned: Local| {
         Forms::design(vec![assigned, Shape::local("b", ValueType::F64)], |b| {
             let one = Shape::digital_expression_builder(b, 2).real(1.0);
-            let array = Forms::expression(b, Expression::ArrayRepeat { element: one, count: 3 }, array_type.clone(), 3);
+            let element = ExpressionBuilder::copy(b, one);
+            let array = Forms::expression(b, Expression::ArrayRepeat { element, count: 3 }, array_type.clone(), 3);
             let declare = Shape::digital_expression_builder(b, 3).let_(0, array);
             let index = Shape::digital_expression_builder(b, 4).integer(1, ValueAliases::unsigned(8));
             let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, operator: None, value: one });
-            let other = Shape::digital_expression_builder(b, 5).let_(1, one);
+            let again = ExpressionBuilder::copy(b, one);
+            let other = Shape::digital_expression_builder(b, 5).let_(1, again);
             vec![declare, set, other]
         })
     };
@@ -261,20 +264,23 @@ fn ir_check_types_every_aggregate_expression() {
         let (one, yes) = (Shape::digital_expression_builder(b, 2).real(1.0), Shape::digital_expression_builder(b, 2).boolean(true));
         let tuple = Forms::expression(b, Expression::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 3);
         let first = Forms::expression(b, Expression::Field { expression: tuple, index: 0 }, ValueType::F64, 3);
-        let array = Forms::expression(b, Expression::Array(vec![one, first, one]), array_type.clone(), 4);
+        let [low, high, each, value, added] = [(); 5].map(|()| ExpressionBuilder::copy(b, one));
+        let array = Forms::expression(b, Expression::Array(vec![low, first, high]), array_type.clone(), 4);
         let declare = Shape::digital_expression_builder(b, 4).let_(0, array);
-        let repeated = Forms::expression(b, Expression::ArrayRepeat { element: one, count: 3 }, array_type.clone(), 5);
+        let repeated = Forms::expression(b, Expression::ArrayRepeat { element: each, count: 3 }, array_type.clone(), 5);
         let index = Shape::digital_expression_builder(b, 5).integer(1, ValueAliases::unsigned(8));
         let element = Forms::expression(b, Expression::Index { expression: repeated, index }, ValueType::F64, 5);
+        let [set_at, add_at] = [(); 2].map(|()| ExpressionBuilder::copy(b, index));
         let read = Forms::expression(b, Expression::Local(0), array_type.clone(), 6);
         let total = Forms::total(b);
         let call = Forms::expression(b, Expression::Call { function: total, arguments: vec![read] }, ValueType::UnsignedInteger(64), 6);
-        let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![element, yes] }, ValueType::Struct(pair), 7);
+        let held = ExpressionBuilder::copy(b, yes);
+        let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![element, held] }, ValueType::Struct(pair), 7);
         let flag = Forms::expression(b, Expression::Field { expression: built, index: 1 }, ValueType::Bool, 7);
         let three = Shape::digital_expression_builder(b, 8).integer(3, ValueAliases::unsigned(3));
         let variant = Forms::expression(b, Expression::VariantOf { value_type: tagged_type, variant: 1, fields: vec![three] }, ValueType::Enum(tagged_type), 8);
-        let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, operator: None, value: one });
-        let add = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(index)] }, operator: Some(BinaryOp::Add), value: one });
+        let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(set_at)] }, operator: None, value });
+        let add = b.statement(Statement::Assign { place: Place { local: 0, path: vec![Projection::Index(add_at)] }, operator: Some(BinaryOp::Add), value: added });
         let mut statements = vec![declare, set, add];
         statements.extend([call, flag, variant].map(|e| b.statement(Statement::Expression(e))));
         statements
@@ -284,7 +290,7 @@ fn ir_check_types_every_aggregate_expression() {
     for form in ["array_repeat", "struct_of t0", "variant_of t1 v1", "length e", "index e", "field e", "tuple (e"] {
         assert!(text.contains(form), "the arena lines name `{form}`:\n{text}");
     }
-    for form in ["Pair(", "Tx::Data(", ".len()", "total(a)", "a[1u8] = e0", "a[e6] += e0"] {
+    for form in ["Pair(", "Tx::Data(", ".len()", "total(a)", "a[1u8] = 1.0", "a[1u8] += 1.0"] {
         assert!(text.contains(form), "the tree text writes `{form}`:\n{text}");
     }
 }
@@ -346,15 +352,18 @@ fn variant_tests_option_packs_and_comparisons_check() {
         let (one, yes) = (Shape::digital_expression_builder(b, 2).real(1.0), Shape::digital_expression_builder(b, 2).boolean(true));
         let three = Shape::digital_expression_builder(b, 3).integer(3, ValueAliases::unsigned(3));
         let data = Forms::expression(b, Expression::VariantOf { value_type: tagged_type, variant: 1, fields: vec![three] }, ValueType::Enum(tagged_type), 3);
+        let [read, taken] = [(); 2].map(|()| ExpressionBuilder::copy(b, data));
         let is_data = Forms::expression(b, Expression::IsVariant { expression: data, variant: 1 }, ValueType::Bool, 4);
-        let payload = Forms::expression(b, Expression::VariantField { expression: data, variant: 1, field: 0 }, ValueType::UnsignedInteger(3), 4);
-        let unwrapped = Forms::expression(b, Expression::Unwrap { expression: data, variant: 1, field: 0, message: "no data".into() }, ValueType::UnsignedInteger(3), 5);
+        let payload = Forms::expression(b, Expression::VariantField { expression: read, variant: 1, field: 0 }, ValueType::UnsignedInteger(3), 4);
+        let unwrapped = Forms::expression(b, Expression::Unwrap { expression: taken, variant: 1, field: 0, message: "no data".into() }, ValueType::UnsignedInteger(3), 5);
         let fresh = Forms::expression(b, Expression::Default(ValueType::Struct(pair)), ValueType::Struct(pair), 6);
         let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![one, yes] }, ValueType::Struct(pair), 6);
         let equal = Forms::expression(b, Expression::Binary { operator: BinaryOp::Eq, left: fresh, right: built }, ValueType::Bool, 7);
+        let [fresh, built, one, yes] = [fresh, built, one, yes].map(|value| ExpressionBuilder::copy(b, value));
         let ordered = Forms::expression(b, Expression::Binary { operator: BinaryOp::LessThan, left: fresh, right: built }, ValueType::Bool, 7);
         let tuple = Forms::expression(b, Expression::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 8);
-        let same_tuple = Forms::expression(b, Expression::Binary { operator: BinaryOp::Ne, left: tuple, right: tuple }, ValueType::Bool, 8);
+        let other = ExpressionBuilder::copy(b, tuple);
+        let same_tuple = Forms::expression(b, Expression::Binary { operator: BinaryOp::Ne, left: tuple, right: other }, ValueType::Bool, 8);
         [is_data, payload, unwrapped, equal, ordered, same_tuple].map(|e| b.statement(Statement::Expression(e))).to_vec()
     });
     assert_eq!(ir.check(), vec![], "well-typed variant, option and comparison forms check");
