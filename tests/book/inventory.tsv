@@ -331,13 +331,35 @@ block	simulation#5	f4efa84f41e9ebcd	held	piperine-cli/book::every_cli_listing_of
 block	simulation#6	a1603d260b6d4cec	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	simulation#7	f68ceb714f24d59f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#8	7fc4278be86675ec	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	simulation#9	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
-block	simulation#10	46c98d81de37db71	shown	-	-	-
-block	simulation#11	e1321167a89c888b	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run stuck.msl --analysis op
-block	simulation#12	5068c25da271a189	shown	-	-	-
-block	simulation#13	8a9e5cd263f938e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6
-block	simulation#14	e9f2e26422078619	shown	-	-	-
-block	simulation#15	eccb0882ef4ae8c2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b
+block	simulation#9	d87c4915a92dafe1	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
+block	simulation#10	18d1d3556bcc8bf9	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
+block	simulation#11	d40df0bed96503cb	shown	-	-	-
+block	simulation#12	d4823c815395116a	shown	-	-	-
+block	simulation#13	f805f2b244fee4f5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run grid --jobs 4
+block	simulation#14	bc24f6fc61d89b61	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	simulation#15	dd32db83782eedcb	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#16	bc0a4d48a0996b98	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#17	62f4bf36c72267ee	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
+block	simulation#18	219201353c57190b	shown	-	-	-
+block	simulation#19	1e7ffd6af1eeafd2	shown	-	-	-
+block	simulation#20	e317509a655375c9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run yield --mc draws=4,seed=7 --jobs 4
+block	simulation#21	29fd467d2d8377f7	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	simulation#22	3e0c17f3dbecddb3	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#23	f66ebb948a6bed7c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#24	ef22d8de7d5ad78d	run	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	-
+block	simulation#25	f1b92de6eae306a3	shown	-	-	-
+block	simulation#26	0a699b7ff6f72b5a	shown	-	-	-
+block	simulation#27	a79c1b9781f22267	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size_rc
+block	simulation#28	2b7784c6a5f3e557	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	simulation#29	d6ececc44ef3ca50	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#30	de5d492296aa687c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#31	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
+block	simulation#32	46c98d81de37db71	shown	-	-	-
+block	simulation#33	e1321167a89c888b	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run stuck.msl --analysis op
+block	simulation#34	5068c25da271a189	shown	-	-	-
+block	simulation#35	8a9e5cd263f938e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6
+block	simulation#36	e9f2e26422078619	shown	-	-	-
+block	simulation#37	eccb0882ef4ae8c2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print b
 block	cheatsheet#1	3e637f2a12dec223	run	piperine/book::cheat_sheet::the_nature_card_is_the_standard_librarys	-	-
 block	cheatsheet#2	7efaffdcd3353ec5	run	piperine/book::cheat_sheet::the_module_card_runs_with_its_param_and_its_out_carrier	-	-
 block	cheatsheet#3	46efd56252751d3d	run	piperine/book::cheat_sheet::the_body_items_card_runs_with_its_generation	-	-
@@ -882,6 +904,17 @@ claim	simulation~10fcbb44	10fcbb449738685a	prose	-	-	In step 2 the digital side 
 claim	simulation~72aa1cfc	72aa1cfcbb676de0	prose	-	-	It is the jump of step 5, with its short first step, and it is what closes the loop: the analog side raises the instant, the digital side answers in it, and the answer reaches the analog side in the step after.
 claim	simulation~ae949aba	ae949aba372a4557	prose	-	-	One operating point answers one question.
 claim	simulation~ebd92b3f	ebd92b3f8e22e5ce	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	The divider rule again, 5 V times r2 over r1 + r2: a half, four fifths, sixteen seventeenths.
+claim	simulation~417bb2f8	417bb2f8bf5a31dc	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	Now ask for the sweep you wrote, and for a second thing at the same time: each value of r2 with the source at 5 V and at 10 V.
+claim	simulation~c90e5e1b	c90e5e1bb0b9a365	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	The answer is one table, with a column for each axis, named by the param's full path, in front of the columns the analysis always gives.
+claim	simulation~e434c548	e434c548591974b9	prose	-	-	Suppose each of the two is off by about 1 %, and the node b has to stay within 20 mV of 4 V.
+claim	simulation~0aa2a0b3	0aa2a0b33120fccd	prose	-	-	vary names what is not exact: the r of every Resistor, drawn from a normal distribution around the value the design gives it, with a standard deviation of 1 % of that value. per = "instance" draws r1 and r2 apart, as two parts from a drawer are; per = "global" would move both by the same deviate, as two parts of one wafer move.
+claim	simulation~f1352d4d	f1352d4d2ec51105	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	The yield is the share of the draws that pass: here 93.5 %, so about one divider in fifteen misses the window.
+claim	simulation~5495a5fc	5495a5fc568dcb9f	holds	piperine/book::host::smo16_ac1_the_three_loops_are_listed_and_run	-	The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.
+claim	simulation~358165c7	358165c7e09428a5	prose	-	-	Its corner frequency, 1 / (2π r c), should be as low as you can get it, and at most 20 kHz.
+claim	simulation~706651f0	706651f0e2b70307	prose	-	-	Large parts cost board area: say r / 20k + c / 2n must not exceed 1.
+claim	simulation~ff2fb7ce	ff2fb7ceb796cd82	prose	-	-	Each wish is a margin again. bw_margin is zero when the corner is at 20 kHz and grows as the corner falls; area_margin is zero when the area is used up.
+claim	simulation~1cf5a0d5	1cf5a0d5301be49a	prose	-	-	It looks for r and c only inside their where clauses, which is why those are there. piperine run size_rc prints a line for every candidate it tries, some hundreds of them. piperine test prints only the end:
+claim	simulation~e3b7cc18	e3b7cc1873333cc9	prose	-	-	A lower corner needs a larger product r · c, and the area allows the two shares r / 20k and c / 2n a sum of 1.
 claim	cheatsheet~0c4c4497	0c4c4497d624d65d	holds	piperine/book::cheat_sheet::a_name_of_yours_hides_the_library_but_not_the_core	-	Yours hides both; nothing of yours takes gnd (E0457).
 claim	welcome~37aa8247	37aa824721bf86c4	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	At rest no current flows, so the output sits at the source's 1 V.
 claim	welcome~937d7801	937d7801efa02527	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The second run is a transient of 5 µs, printed every microsecond:
