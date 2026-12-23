@@ -28,6 +28,9 @@ pub(super) mod host;
 mod operating_point;
 mod retake;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use host::Waiter;
@@ -96,6 +99,8 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     pub(super) waiters: Vec<(EventNetId, Waiter)>,
     /// The host's observer of accepted steps.
     pub(super) observer: Option<Box<dyn StepObserver>>,
+    /// The host's flag that ends a transient after an accepted step.
+    cancel: Option<Arc<AtomicBool>>,
     /// A settle commit was delivered to the analog side: the step that arrives at the next time
     /// point reads a jump (is sized and tested by §15.2 rule 6), until one is accepted (§15 S3).
     pub(super) settle_delivered: bool,
@@ -168,6 +173,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
             samples: Vec::new(),
             waiters: Vec::new(),
             observer: None,
+            cancel: None,
             settle_delivered: false,
             statistics: StepStatistics::default(),
         }
@@ -184,6 +190,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// of a transient (called by its driver).
     pub(crate) fn observe_step(&mut self, time: f64) {
         StepView::observe(&mut self.observer, time, &self.discrete, &self.analog);
+    }
+
+    /// Ends a transient with `AnalogError::Cancelled` after the first accepted step at which `flag` is set.
+    pub fn with_cancel(mut self, flag: Arc<AtomicBool>) -> Protocol<'s, D, A> {
+        self.cancel = Some(flag);
+        self
     }
 
     /// Sends every observation to `sink` from now on.
@@ -437,12 +449,21 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 self.finished = Some(t_c);
                 return Ok(Ended::Finish(t_c));
             }
+            self.refuse_cancelled(t_c)?;
         }
         Ok(Ended::StopTime)
     }
 }
 
 impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
+    /// `AnalogError::Cancelled` when the host's flag is set, after the step accepted at `time`.
+    fn refuse_cancelled(&self, time: f64) -> Result<()> {
+        match &self.cancel {
+            Some(flag) if flag.load(Ordering::Relaxed) => Err(AnalogError::Cancelled { time }),
+            _ => Ok(()),
+        }
+    }
+
     /// The tick the run ends on: the tick nearest the stop, by rule T2 of §15, as every time the host gives is
     /// scheduled. Every step ends on the tick grid, so the instant run at a step's end is that tick's own.
     fn stop_tick(&self, stop: f64) -> Result<Tick> {

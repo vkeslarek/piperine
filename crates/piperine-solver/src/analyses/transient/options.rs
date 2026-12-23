@@ -1,5 +1,8 @@
 //! The options of a transient: its time span, its step bounds, what it records and keeps.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 /// What a transient keeps of the steps it takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Keep {
@@ -119,6 +122,10 @@ pub struct TransientAnalysisOptions {
     /// Whether the run ends at `stop_time` itself and not at the tick nearest it (§15): a shot of a periodic steady
     /// state, whose period is exact (§16.3). The instant of the stop's tick runs at the stop. `None` rounds the stop.
     pub exact_stop: Option<ExactStop>,
+
+    /// The host's flag that stops the run: read after each accepted step, and once set the run ends there with
+    /// `AnalogError::Cancelled`. `None` reads nothing.
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 impl TransientAnalysisOptions {
@@ -159,7 +166,14 @@ impl TransientAnalysisOptions {
             keep: Keep::Every,
             reentry: Reentry::EveryStep,
             exact_stop: None,
+            cancel: None,
         }
+    }
+
+    /// Stop the run after the first accepted step at which `flag` is set.
+    pub fn with_cancel(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(flag);
+        self
     }
 
     /// Set which steps carry a re-entry state.
