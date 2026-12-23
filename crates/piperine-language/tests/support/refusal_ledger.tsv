@@ -165,7 +165,6 @@ Analog	FunctionOfCalledWithWrongNumberOf	AnalysisOf, CorePrimitive, EncodeOn, Le
 Analog	GeneratedNodeOutsideGenerationThatDeclaresIt	unnamed by any sub-family (design D-1)	implemented (F7.1) (T303)	6
 Analog	IndexOfValueThatIsNoArray	unnamed by any sub-family (design D-1)	E0180 (T303)	6
 Analog	InsideOptionMethod	"binds a local" inputs	implemented	6
-Analog	DdxThroughSignalOutOfReach	under ddx and recursion	refused by name, GAPS L118 (a `ddx` that reads a signal where the value contributed to it is not known)	6
 Analog	LetInArgumentOfEvent	"binds a local" inputs	implemented	6
 Analog	LevelCastToTypeThatHasNo	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
 Analog	LogicCallWhoseTypeIsNotLogic	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6

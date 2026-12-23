@@ -7,7 +7,7 @@
 //! the derivative. A `ddt` of a value that moves with the variable has no derivative against the present value of the probe alone, so
 //! a derivative through one is refused.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::model::{BinaryOp, Expression, ExpressionId, IrOrigin, Statement, Terminal, ValueType};
 
@@ -30,8 +30,9 @@ pub struct SignalValues {
     pub held: BTreeMap<u32, u32>,
     /// The local that holds the sum of the values whose time derivatives are terms of each signal, by the number of its node.
     pub rates: BTreeMap<u32, u32>,
-    /// The nodes of the signals whose value the code cannot name: a derivative through one is refused.
-    pub out_of_reach: BTreeSet<u32>,
+    /// The node each number past the nodes of the body stands for: the code names by such a number the signal of another instance it
+    /// reads itself, which is the result of that instance, constant to a derivative against anything else (§14.2.3).
+    pub results: BTreeMap<u32, u32>,
     /// The value each `ddt` of the body that is a site differentiates, by the number of the site.
     pub states: Vec<ExpressionId>,
     /// What each `delay` of the body reads, by the number of the site.
@@ -39,6 +40,25 @@ pub struct SignalValues {
 }
 
 impl SignalValues {
+    /// The node `end` names, a number of `results` included.
+    fn node_named(&self, end: Terminal) -> Terminal {
+        match end {
+            Terminal::Node(number) => Terminal::Node(self.results.get(&number).copied().unwrap_or(number)),
+            _ => end,
+        }
+    }
+
+    /// Whether the potential between `plus` and `minus` is the variable `variable`: `Some(false)` as the variable names it,
+    /// `Some(true)` the other way round, `None` for another potential.
+    pub(crate) fn reverses(&self, variable: Variable, plus: Terminal, minus: Terminal) -> Option<bool> {
+        let Variable::Potential { plus: above, minus: below } = variable else { return None };
+        let named = (self.node_named(plus), self.node_named(minus));
+        if named == (above, below) {
+            return Some(false);
+        }
+        (named == (below, above)).then_some(true)
+    }
+
     /// The locals that hold the values of the ends `ends` of a probe, and the values its `ddt` terms differentiate.
     pub(crate) fn locals_of(&self, ends: [Terminal; 2]) -> impl Iterator<Item = u32> {
         ends.into_iter().flat_map(|end| match end {
@@ -57,17 +77,14 @@ impl SignalValues {
     }
 }
 
-impl Variable {
-    /// Whether the variable is the potential between `plus` and `minus`, in either direction.
-    pub(crate) fn is_between(self, plus: Terminal, minus: Terminal) -> bool {
-        matches!(self, Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) || (plus, minus) == (m, p))
-    }
-}
-
 impl Differentiation<'_> {
-    /// The form named when a derivative reads an explicit signal where the value contributed to it is not known: outside the code
-    /// that contributes it, or in a statement its value is made from.
-    pub const SIGNAL_OUT_OF_REACH: &'static str = "a read of a signal where the value contributed to it is not known";
+    /// The form named when a derivative reads an explicit signal before the code binds the local that holds the value contributed to it:
+    /// a broken invariant of the code given, never a silent 0.
+    pub const SIGNAL_NOT_BOUND: &'static str = "a read of a signal ahead of the value contributed to it";
+
+    /// The form named when a derivative reads a `delay` by zero whose operand the walk cannot write out where it stands: a broken
+    /// invariant of the code given, never a silent 0.
+    pub const DELAYED_CODE: &'static str = "a `delay` of code that stands in the table of its site";
 
     /// The form named when a derivative reads the time derivative of a value that moves with the variable.
     pub const RATE_OF_A_MOVING_VALUE: &'static str = "the `ddt` of a value that depends on the probe";
@@ -116,11 +133,11 @@ impl Differentiation<'_> {
     }
 
     /// The tangent of the operand `input` of a `delay` by zero. The walk writes out no statement of what stands in the table of a site,
-    /// so an operand that calls a function is one whose value has no name here.
+    /// so the code given names the value of an operand that calls a function by a local.
     fn delayed_input_tangent(&mut self, input: ExpressionId, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let writes = self.reached_from(input).into_iter().filter_map(|at| self.builder.expression_kind(at)).any(|kind| matches!(kind, Expression::Call { .. } | Expression::CallValue { .. }) || !kind.statements().is_empty());
         if writes && self.depends_on_the_variable(input)? {
-            return Err(NotDifferentiable { form: Self::SIGNAL_OUT_OF_REACH, origin: origin.clone(), pass: None });
+            return Err(NotDifferentiable { form: Self::DELAYED_CODE, origin: origin.clone(), pass: None });
         }
         if writes { Ok(Tangent::Zero) } else { self.tangent(input) }
     }
@@ -155,10 +172,6 @@ impl Differentiation<'_> {
     /// The tangent of the potential of `end`: that of the value contributed to an explicit signal, 0 for any other node.
     fn end_tangent(&mut self, end: Terminal, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let Terminal::Node(node) = end else { return Ok(Tangent::Zero) };
-        let out_of_reach = || NotDifferentiable { form: Self::SIGNAL_OUT_OF_REACH, origin: origin.clone(), pass: None };
-        if self.signals.out_of_reach.contains(&node) {
-            return Err(out_of_reach());
-        }
         if let Some(rate) = self.signals.rates.get(&node).copied()
             && self.held_tangent(rate, origin)? != Tangent::Zero
         {
@@ -172,10 +185,10 @@ impl Differentiation<'_> {
 
     /// The tangent of `local`, which holds a value of an explicit signal: refused where the code has not bound it yet.
     fn held_tangent(&mut self, local: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
-        let out_of_reach = || NotDifferentiable { form: Self::SIGNAL_OUT_OF_REACH, origin: origin.clone(), pass: None };
+        let not_bound = || NotDifferentiable { form: Self::SIGNAL_NOT_BOUND, origin: origin.clone(), pass: None };
         if !self.frame.as_ref().is_some_and(|frame| frame.is_bound(local)) {
-            return Err(out_of_reach());
+            return Err(not_bound());
         }
-        self.local(local, origin).map_err(|refused| if refused.form == Self::TANGENT_NOT_WRITTEN { out_of_reach() } else { refused })
+        self.local(local, origin).map_err(|refused| if refused.form == Self::TANGENT_NOT_WRITTEN { not_bound() } else { refused })
     }
 }

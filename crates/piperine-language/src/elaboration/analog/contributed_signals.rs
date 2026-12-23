@@ -1,6 +1,7 @@
 //! The signals of a module whose potential is what the module contributes, read off its source: the explicit signals of Part II §6
 //! rule 19, those that keep an unknown among them (Appendix C.1.2, note 7). A derivative through one is that of its one contribution
-//! (`signal_values.rs`), so code that reads such a signal and cannot name the value contributed is told apart here.
+//! (`signal_values.rs`): code that cannot name the value contributed computes it again from the statements found here
+//! (`reach/signal_copies.rs`), which also tells whether the signal has one contribution and whether it depends on itself.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -8,11 +9,10 @@ use std::rc::Rc;
 use piperine_ir::Terminal;
 
 use super::AnalogLowering;
-use super::explicit_nodes::ExplicitSearch;
 use crate::elaboration::elaborator::Elaboration;
-use crate::pom::{BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, LanguageItem, NatureKind, ProbeRole};
+use crate::pom::{BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, NatureKind, ProbeRole};
 
-/// Where the value of a signal is contributed: a statement at the top level of an `analog` block, to the signal alone.
+/// Where a value is contributed to a signal: a statement of an `analog` block, at any depth.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::elaboration) struct SignalSource {
     /// The `analog` block.
@@ -21,43 +21,32 @@ pub(in crate::elaboration) struct SignalSource {
     pub(in crate::elaboration) statement: BodyStatementId,
 }
 
-/// The signals of a module that one potential contribution of the module defines without reading them. An array of signals and a
-/// signal of a bundle type stand here whole when the module contributes to an element or a field of them.
+/// The potential contributions of a module, by the signal they name. An array of signals and a signal of a bundle type stand here whole,
+/// with the contributions to every element and field.
 #[derive(Debug, Default)]
 pub(in crate::elaboration) struct ContributedSignals {
-    /// Each signal, with its contribution where code that reads the signal may read the value there instead: `None` for one
-    /// contributed below the top level, for the node of a `ddx`, for an array and for a bundle.
-    pub(in crate::elaboration) sources: BTreeMap<DeclarationId, Option<SignalSource>>,
-}
-
-/// One potential contribution of a module.
-#[derive(Clone, Copy)]
-struct WrittenPotential {
-    /// The left side.
-    target: BodyExpressionId,
-    /// The right side.
-    value: BodyExpressionId,
-    /// Where it stands, when that is the top level of its block.
-    source: Option<SignalSource>,
+    /// The contributions to each signal that may have one contribution alone: a signal that is one node has one here.
+    pub(in crate::elaboration) sources: BTreeMap<DeclarationId, Vec<SignalSource>>,
+    /// Every potential contribution of the module, by its left side.
+    pub(in crate::elaboration) written: BTreeMap<BodyExpressionId, SignalSource>,
 }
 
 impl Elaboration<'_, '_> {
-    /// The potential contributions `module` writes, at any depth of its `analog` blocks.
-    fn written_potentials(&self, module: DeclarationId) -> Vec<WrittenPotential> {
+    /// The potential contributions `module` writes, at any depth of its `analog` blocks, by their left sides.
+    fn written_potentials(&self, module: DeclarationId) -> BTreeMap<BodyExpressionId, SignalSource> {
         let design = self.state.design;
-        let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return Vec::new() };
-        let mut written = Vec::new();
+        let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return BTreeMap::new() };
+        let mut written = BTreeMap::new();
         for block in &data.behaviors {
             let DeclarationKind::Behavior(behavior) = &design.declaration_data(*block).kind else { continue };
             if behavior.kind != BehaviorKind::Analog {
                 continue;
             }
             for statement in BodyWalk::new(design).nested_statements(&behavior.body) {
-                let BodyStatementKind::Contribution { left, right } = &design.statement_node(statement).kind else { continue };
+                let BodyStatementKind::Contribution { left, .. } = &design.statement_node(statement).kind else { continue };
                 let BodyExpressionKind::Call { callee, .. } = &design.expression_node(*left).kind else { continue };
                 if self.quantity_role(*callee) == Some(ProbeRole::Potential) {
-                    let source = behavior.body.contains(&statement).then_some(SignalSource { block: *block, statement });
-                    written.push(WrittenPotential { target: *left, value: *right, source });
+                    written.insert(*left, SignalSource { block: *block, statement });
                 }
             }
         }
@@ -73,34 +62,22 @@ impl Elaboration<'_, '_> {
     }
 
     /// The signals `module` contributes, found in its source.
-    fn find_contributed_signals(&self, module: DeclarationId) -> ContributedSignals {
-        let mut written: BTreeMap<DeclarationId, Vec<WrittenPotential>> = BTreeMap::new();
-        for potential in self.written_potentials(module) {
-            for signal in self.signals_named(potential.target) {
-                written.entry(signal).or_default().push(potential);
+    pub(super) fn find_contributed_signals(&self, module: DeclarationId) -> ContributedSignals {
+        let written = self.written_potentials(module);
+        let mut sources: BTreeMap<DeclarationId, Vec<SignalSource>> = BTreeMap::new();
+        let mut apart = BTreeSet::new();
+        for (target, source) in &written {
+            for signal in self.signals_named(*target) {
+                sources.entry(signal).or_default().push(*source);
+                if !self.contributes_a_potential_alone(*target) {
+                    apart.insert(signal);
+                }
             }
         }
-        if written.is_empty() {
-            return ContributedSignals::default();
-        }
-        let design = self.state.design;
-        let is_ddx = |expression: &BodyExpressionId| self.state.types.core_item(*expression) == Some(LanguageItem::Ddx);
-        let against: BTreeSet<DeclarationId> = self.module_expressions(module).into_iter().filter(is_ddx).filter_map(|ddx| self.call_arguments(ddx).get(1).copied()).flat_map(|probe| self.signals_named(probe)).collect();
-        let is_one_node = |signal: DeclarationId| self.state.types.node_array(signal).is_none() && !design.is_bundle_owner(signal);
-        let alone: BTreeMap<DeclarationId, BodyExpressionId> = written.iter().filter(|(signal, made)| made.len() == 1 && is_one_node(**signal)).map(|(signal, made)| (*signal, made[0].value)).collect();
-        let search = ExplicitSearch::of_values(self, module, &alone);
-        let mut found = ContributedSignals::default();
-        for (signal, made) in &written {
-            if !is_one_node(*signal) {
-                found.sources.insert(*signal, None);
-            } else if let [potential] = &made[..]
-                && !search.reads_itself(*signal, potential.value)
-            {
-                let follows = !against.contains(signal) && self.contributes_a_potential_alone(potential.target);
-                found.sources.insert(*signal, potential.source.filter(|_| follows));
-            }
-        }
-        found
+        // of the elements of an array and of the fields of a bundle, the values computed again tell which have one contribution
+        let is_one_node = |signal: &DeclarationId| self.state.types.node_array(*signal).is_none() && !self.state.design.is_bundle_owner(*signal);
+        sources.retain(|signal, made| !is_one_node(signal) || (made.len() == 1 && !apart.contains(signal)));
+        ContributedSignals { sources, written }
     }
 }
 
@@ -115,38 +92,38 @@ impl AnalogLowering<'_, '_, '_> {
         found
     }
 
-    /// Whether the code of `module` reaches a `ddx`, answered once for a run.
-    pub(in crate::elaboration) fn module_differentiates(&mut self, module: DeclarationId) -> bool {
-        if let Some(known) = self.state.structure.differentiating.get(&module) {
-            return *known;
+    /// The nodes of the body that are signals a module contributes, one of the module being lowered, of an operator it places or of a child
+    /// it reaches into, each with the frame of that module and the signal: an array or a bundle for a node of one.
+    pub(super) fn contributed_nodes(&mut self) -> BTreeMap<u32, (usize, DeclarationId)> {
+        let mut found = BTreeMap::new();
+        for frame in 0..self.state.structure.frames.len() {
+            let signals = self.contributed_signals(self.state.structure.frames[frame].module);
+            if !signals.sources.is_empty() {
+                found.extend(self.nodes_of_contributed(frame, &signals).into_iter().map(|(node, signal)| (node, (frame, signal))));
+            }
         }
-        let differentiates = self.code_reach(&self.module_expressions(module)).differentiates;
-        self.state.structure.differentiating.insert(module, differentiates);
-        differentiates
+        found
     }
 
-    /// The nodes of the body the signals `module_signals` of the module of the frame `frame` have, those of the elements of an array and
-    /// of the fields of a bundle included. A signal nothing of the body reads has none.
-    pub(in crate::elaboration) fn nodes_of_contributed(&self, frame: usize, module_signals: &ContributedSignals) -> BTreeSet<u32> {
+    /// The nodes the signals `signals` of the module of the frame `frame` have, each with its signal. A signal nothing of the body reads
+    /// has none.
+    fn nodes_of_contributed(&self, frame: usize, signals: &ContributedSignals) -> Vec<(u32, DeclarationId)> {
         let design = self.state.design;
-        let is_contributed = |declaration: DeclarationId| module_signals.sources.contains_key(&declaration) || design.leaf_owner(declaration).is_some_and(|owner| module_signals.sources.contains_key(&owner));
+        let contributed = |declaration: DeclarationId| [Some(declaration), design.leaf_owner(declaration)].into_iter().flatten().find(|named| signals.sources.contains_key(named));
         let frame = &self.state.structure.frames[frame];
-        let mut nodes = BTreeSet::new();
+        let mut nodes = Vec::new();
         for (declaration, terminal) in &frame.nodes {
-            if let Terminal::Node(first) = terminal
-                && is_contributed(*declaration)
-            {
+            if let (Terminal::Node(first), Some(signal)) = (terminal, contributed(*declaration)) {
                 let count = frame.node_shapes.get(declaration).map_or(1, |shape| shape.count());
-                nodes.extend((0..count).map(|element| first + element as u32));
+                nodes.extend((0..count).map(|element| (first + element as u32, signal)));
             }
         }
         for (declaration, elements) in &frame.node_elements {
-            if is_contributed(*declaration) {
-                nodes.extend(elements.iter().filter_map(|element| match element {
-                    Terminal::Node(node) => Some(*node),
-                    _ => None,
-                }));
-            }
+            let Some(signal) = contributed(*declaration) else { continue };
+            nodes.extend(elements.iter().filter_map(|element| match element {
+                Terminal::Node(node) => Some((*node, signal)),
+                _ => None,
+            }));
         }
         nodes
     }

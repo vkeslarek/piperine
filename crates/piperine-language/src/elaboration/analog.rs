@@ -17,6 +17,7 @@ pub(super) mod histories;
 pub(super) mod host_sources;
 mod idle_rates;
 mod inflow;
+mod instance_results;
 pub(super) mod intrinsic_reach;
 mod last_accepted;
 mod loop_passes;

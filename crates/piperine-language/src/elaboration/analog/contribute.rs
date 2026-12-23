@@ -35,9 +35,9 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(lowered) = self.lower_explicit_definition(scope, out, lhs) {
             return lowered;
         }
-        // a parent that reads a `let` of the block takes the value and contributes nothing (`signal_values.rs`)
+        // code that computes a part of the block again contributes nothing (`signal_values.rs`)
         if scope.analog.slice.is_some() {
-            return self.hold_signal_value(scope, out, lhs, rhs);
+            return self.assign_signal_copy(scope, out, lhs, rhs);
         }
         let Some((role, plus, minus)) = self.contribution_target(scope, lhs) else { return false };
         if plus == minus {

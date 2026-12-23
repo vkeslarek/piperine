@@ -421,7 +421,53 @@ fn a_derivative_of_a_read_follows_the_signals_of_the_child() {
     let values = bench.operating_point(&["s", "Top.slope"]);
     Bench::assert_close("s", 5.0, values[0]);
     Bench::assert_close("slope", 1.0e-2, values[1]);
-    // a signal of the child the reader probes itself, beside a read of its `let`s: no name for the value contributed to it
-    let refusal = Cell::bench(false, "    let slope = ddx(load.analog.seen * v(load.w), v(s));\n    i(s, gnd) +> 0.0 * slope;\n").refusal();
-    assert!(refusal.contains("a `ddx` that reads a signal where the value contributed to the signal is not known"), "{refusal}");
+    // `v(load.w)`, which the reader probes itself, is a result: constant against `v(s)`, the variable against itself. `1e3·2m·s·1m·s²` is
+    // 0.25 and `d(w·w)/dw = 2w` is 0.05
+    for (value, expected) in [("ddx(1.0e3 * load.analog.seen * v(load.w), v(s))", 0.25), ("ddx(load.analog.seen * v(load.w), v(load.w))", 0.05)] {
+        let bench = Cell::bench(false, &format!("    let slope = {value};\n    i(s, gnd) +> 0.0 * slope;\n"));
+        Bench::assert_close(value, expected, bench.operating_point(&["Top.slope"])[0]);
+    }
+    // a stimulus in the value contributed is 0 in the solve and in its derivative: `2s`
+    let slope = Shared::bench("v(a) * v(a) + ac_stim(1.0)").operating_point(&["Top.slope"])[0];
+    Bench::assert_close("a stimulus", 10.0, slope);
+    // a flow of the child is the child's: no value of it in the reader
+    let refusal = Shared::bench("1.0e3 * i(a, gnd)").refusal();
+    assert!(refusal.contains("E0459") && refusal.contains("a signal of an instance"), "{refusal}");
+}
+
+/// `Shared` is 1 kOhm and a signal `w` whose value its `let` `seen` reads.
+struct Shared;
+
+impl Shared {
+    /// The bench of the module, `value` contributed to `w`, whose reader differentiates `seen` against `v(s)`.
+    fn bench(value: &str) -> Bench {
+        let items = format!("pub module Shared(a: Electrical) {{ pub signal w: VSignal; }}\nanalog for Shared {{\n    v(w) +> {value};\n    i(a, gnd) +> 1.0e-3 * v(a);\n    let seen = v(w);\n}}\n");
+        Bench::new(&items, "    let load = Shared(s);\n", "    let slope = ddx(load.analog.seen, v(s));\n    i(s, gnd) +> 0.0 * slope;\n")
+    }
+}
+
+/// `Top` with a signal it contributes under a run condition, which no expression of the block stands for.
+struct Conditional;
+
+impl Conditional {
+    /// The operating-point value of `name` over the signals `signals`, `block` run where `k > 0.5`, the rest of the body `body`; `s` is loaded
+    /// by 1 kOhm, so it is 5 where `block` draws nothing.
+    fn value(signals: &str, body: &str, block: &str, name: &str) -> f64 {
+        let block = format!("    if k > 0.5 {{ {block} }}\n    i(s, gnd) +> 1.0e-3 * v(s);\n");
+        Bench::new("", &format!("    {signals}\n{body}"), &block).with_param("k: f64 = 1.0;").operating_point(&[name])[0]
+    }
+}
+
+#[test]
+fn a_derivative_follows_a_signal_whose_value_has_no_name_where_it_stands() {
+    let one = "signal x: VSignal;";
+    // in a body `let`, outside the block: `d(s⁴)/ds = 4s³`
+    let outside = Conditional::value(one, "    let slope = ddx(v(x) * v(x), v(s));\n", "v(x) +> v(s) * v(s);", "Top.slope");
+    Bench::assert_close("outside the block", 500.0, outside);
+    // through an element whose value reads another: `d(2s²)/ds = 4s`
+    let element = Conditional::value("signal x: [VSignal; 2];", "    let slope = ddx(v(x[1]), v(s));\n", "v(x[0]) +> v(s) * v(s); v(x[1]) +> 2.0 * v(x[0]);", "Top.slope");
+    Bench::assert_close("an element", 20.0, element);
+    // in the `if` that holds the contribution, ahead of it: `(10 - s)/1k = 1m·s + 0.1m·2s`, so `s = 10/2.2`
+    let beside = Conditional::value(one, "", "i(s, gnd) +> 1.0e-4 * ddx(v(x), v(s)); v(x) +> v(s) * v(s);", "s");
+    Bench::assert_close("beside the contribution", 10.0 / 2.2, beside);
 }

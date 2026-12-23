@@ -302,8 +302,7 @@ impl RefusalLedger {
     /// structure chosen by a value, guarded arms), counted on the joined tree.
     /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
     /// Plus the four a parent's read of a child's
-    /// `analog` `let` is refused by (GAPS L116), which their owners empty. Plus the `ddx` that reads a signal where the value
-    /// contributed to it is not known (GAPS L118).
+    /// `analog` `let` is refused by (GAPS L116), which their owners empty.
     /// with a result, or inside an `analog` block, is an instance (§8.3). Less two more: the feedback of a `let` whose value
     /// holds the placement, which is legal (§8.3.5), and an expression at an `out` port, which the checker refuses first (`E0314`).
     /// Less 49: the array with gaps, the reaches by name and the forms of structure.
@@ -316,7 +315,7 @@ impl RefusalLedger {
     /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
     /// expression like any other.
     fn family_sums() -> [(&'static str, usize); 4] {
-        [("Value", 148), ("Analog", 39), ("Structure", 1), ("Item", 23)]
+        [("Value", 148), ("Analog", 38), ("Structure", 1), ("Item", 23)]
     }
 }
 
@@ -333,7 +332,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 211, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 210, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -345,7 +344,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 211, "the four sums add up to 211 = 148 + 39 + 1 + 23; the table had 510 rows");
+    assert_eq!(total, 210, "the four sums add up to 210 = 148 + 38 + 1 + 23; the table had 510 rows");
 }
 
 /// The sixteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow`, `ThatIsNotConstantOrParam`,

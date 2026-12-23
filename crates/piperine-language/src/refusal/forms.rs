@@ -668,8 +668,6 @@ pub enum AnalogForm {
     IndexOfValueThatIsNoArray,
     /// a `{}` inside an `Option` method
     InsideOptionMethod,
-    /// a `ddx` that reads a signal where the value contributed to the signal is not known
-    DdxThroughSignalOutOfReach,
     /// a `let` in the argument of an event
     LetInArgumentOfEvent,
     /// a level cast to a type that has no value type in the IR
@@ -731,7 +729,6 @@ impl AnalogForm {
         AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt,
         AnalogForm::IndexOfValueThatIsNoArray,
         AnalogForm::InsideOptionMethod,
-        AnalogForm::DdxThroughSignalOutOfReach,
         AnalogForm::LetInArgumentOfEvent,
         AnalogForm::LevelCastToTypeThatHasNo,
         AnalogForm::LogicCallWhoseTypeIsNotLogic,
@@ -774,7 +771,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt), text: "a generated node outside the generation that declares it, without an index", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::IndexOfValueThatIsNoArray), text: "an index of a value that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::InsideOptionMethod), text: "a `{}` inside an `Option` method", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxThroughSignalOutOfReach), text: "a `ddx` that reads a signal where the value contributed to the signal is not known", owner: RefusalOwner::Gap("L118") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInArgumentOfEvent), text: "a `let` in the argument of an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicCallWhoseTypeIsNotLogic), text: "a `logic` call whose type is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
