@@ -4,6 +4,7 @@
 
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyTypeId, LanguageItem, ProbeRole, PomResolution};
 
+use crate::refusal::RefusedForm;
 use crate::types::check::TypeCheckContext;
 use crate::types::stage::{ConstArguments, ContinuousInputs, MisplacedPlacement, PlacementClass, StageContract};
 use super::AnalogTyping;
@@ -265,7 +266,15 @@ impl AnalogTyping<'_, '_> {
         };
         if !kind {
             let at = self.state.design.expression_node(arg.value).span;
-            self.mismatch_text(file, at, "a variant of `Analysis`, written by its name (§14.4)", "another expression");
+            let found = match resolution {
+                Some(PomResolution::Declaration(declaration)) => {
+                    let data = self.state.design.declaration_data(declaration);
+                    let name = data.name.as_ref().map_or_else(String::new, |name| format!("`{}`, a ", name.text));
+                    format!("{name}{}", RefusedForm::declaration_name(&data.kind))
+                }
+                _ => "another expression".to_string(),
+            };
+            self.mismatch_text(file, at, "a variant of `Analysis`, written by its name (§14.4)", &found);
             return None;
         }
         Some(CheckedType::Bool)

@@ -94,7 +94,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.65 | The `"cosim"` interface | Closed |
 | G.66 | Session parameter names of `simparam` | Open |
 | G.67 | Two blanket traits with one method name | Closed |
-| G.68 | `Tran` passed to `analysis` names a module | Open |
+| G.68 | `Tran` passed to `analysis` names a module | Closed |
 | G.69 | Implementation-defined float results: the bits of a NaN, the last place of the elementary functions | Resolved provisionally |
 | G.70 | The rules of the value language that were formerly taken from Rust | Resolved provisionally |
 | G.71 | Value semantics: no reference, no move, no `mut` | Closed |
@@ -342,12 +342,6 @@ In force: the contract of §8.5, and §8.5.16 (a step receives and commits the b
 **Status: Open.**
 `simparam(name)` (§14.4) reads a session parameter as an `Option<f64>`. This specification names none, so no name is portable between hosts.
 
-### G.68 `Tran` passed to `analysis` names a module
-
-**Status: Open.**
-`Transient` is the analysis kind (§22.3.7); `Tran` is the module that places a transmission gate in `std::nets`. Name resolution links `Tran` written as the argument of `analysis` to that module without a diagnostic, because the POM has no type checking: an argument of `analysis` is not required to be an `Analysis` value.
-In force: the specification spells the kind `Transient` everywhere. A later type pass (msl-typeck) should reject a module as the argument of `analysis`.
-
 ### G.69 Implementation-defined float results
 
 **Status: Resolved provisionally.** In force: the sign and payload of a NaN that an operation yields are implementation-defined (§1.1.8), and the elementary functions of H.2 rule 6 (`exp`, `ln`, the trigonometric and hyperbolic functions, `powf`, `powi`, `atan2`, `hypot`, `cbrt`, `exp_m1`, `ln_1p`) are accurate to one unit in the last place and implementation-defined within it.
@@ -435,6 +429,7 @@ In force: §8.1.4, §8.3, §22.13.
 | G.43 | A hold that agrees with a potential contribution on the same node | always an error: a hold is a potential source, and a loop of potential contributions is singular whether or not the values agree | §16 |
 | G.44 | Host actions between two runs of a continued transient; the old stop time | a host `set` or drive is a commit collected at the resume instant. The old stop time remains a time point. | §16.4.1 |
 | G.67 | Two blanket traits in scope with one method name | method lookup is two ranks (the inherent `impl`s of the receiver's type, then the traits implemented for it, the trait in scope or not); two candidates in one rank are `E0164` naming both, and the call is written by path (`Tr::f(x)`), which chooses the nature's impl first and the value's after. The first-in-declaration-order rule and the "report an ambiguity" review note are gone | §3.7.8, §3.1.7, `E0164` |
+| G.68 | `Tran` passed to `analysis` names a module | `analysis` takes an `Analysis` value (§11.1.1); `Tran`, a module of `std::nets`, written as its argument is a type error, `E0180`, naming the expected type `Analysis` and what was found. The kind stays spelled `Transient` | §14.4, §11.1.1, §1.4.4, `E0180` |
 | G1 | Whether the language has a fixed-point type (question 1 of the specification approved on 2026-11-18, not item G.1) | approved then as a core type with a literal and `as`; changed on 2026-12-11: a library in MSL. `SFix<const N: usize, const F: usize>` and `UFix<N, F>` of `std::values` are structs over `Int<N>` and `UInt<N>` with `#[derive(Repr)]`, no intrinsic, no literal, no `as`: `SFix::<16, 4>::from(2.5)` holds the bits of the `Int<16>` 40 and `to_f64()` gives 2.5. Two values of equal `N` and `F` add as their integers wrap; different `F` is `E0180` naming the missing `impl`; `SFix<N, F> * SFix<M, G>` is `SFix<{ N + M }, { F + G }>`, exact | §22.1.9, §22.7, `E0180` |
 | G2 | Where a signal may be checked (question 2 of the same specification, not item G.2) | `where` on a signal, kept as approved, with the code `E0231` (`E0230` is `prev()` or `changed()` on a node): `signal code: Bit<u8> = 0 where code <= 168;`. A commit that makes it false fails the analysis with `E0231` naming the carrier, the value and the reaction; a false initial value is `E0231` at elaboration | §5.1.11, §8.1.1, `E0231` |
 | D1 | Which forms a reader of Rust would expect are not in the language | Appendix B.3.6 is the complete list of what is removed: type aliases, associated types, `static` items, trait-bound `where`, `impl Trait`, qualified paths, restricted `pub(..)`, loop labels, pattern parameters, references and the markers `mut`, `ref` and `move` (V1, V2). In: function-pointer types `fn(T) -> U` and a negative literal as a const generic argument. | B.3.6, §1 rule 2, A.1 |
