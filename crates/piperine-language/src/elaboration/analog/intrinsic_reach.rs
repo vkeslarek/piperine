@@ -6,8 +6,8 @@
 //! is a site of the body too, of the node the caller names. So one rule holds for user and `std` functions alike: a call that reaches one is
 //! inlined as statements where it stands (`digital/records.rs`), its parameters locals that hold the arguments, never made a function
 //! of the IR. The name of such a function or closure stands for its source, read among the names it was bound among (a closure
-//! captures by value where it is made, §1.5.14); one that reaches a site has no value of its own, and one used
-//! as a value is refused by name.
+//! captures by value where it is made, §1.5.14); one that is a value of the run is the number of the function it is
+//! (`value/numbered_functions.rs`).
 
 use std::collections::BTreeSet;
 use std::rc::Rc;

@@ -301,7 +301,7 @@ impl RefusalLedger {
     /// rows the phase 6 lanes emptied (`Option` as an enum, function values, params of elaboration-value types, references,
     /// structure chosen by a value, guarded arms), counted on the joined tree.
     /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
-    /// Plus the one of a function that holds a site used as a value (GAPS L113) and the four a parent's read of a child's
+    /// Plus the four a parent's read of a child's
     /// `analog` `let` is refused by (GAPS L116), which their owners empty. Plus the `ddx` that reads a signal where the value
     /// contributed to it is not known (GAPS L118).
     /// with a result, or inside an `analog` block, is an instance (§8.3). Less two more: the feedback of a `let` whose value
@@ -311,12 +311,12 @@ impl RefusalLedger {
     /// emptied where a call of a declaration that is no function has the code of its rule. Less the whole `Digital` family, the port
     /// of a bundle signal's initial value and the read of a whole array of carriers: each form of phase 8 runs or has the code of its rule.
     /// Less the rows that went when a site input became a local of the block and a differentiated call a statement of it (T776, T291
-    /// and T757), plus the one they added: a `ddx` in a closure held as a value that reads a local around it. Less the whole `Pattern`
+    /// and T757). Less the whole `Pattern`
     /// family, which T271 emptied. Less the nineteen T278 emptied: the whole `EventFunction` family, the nine forms of a body run at
     /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
     /// expression like any other.
     fn family_sums() -> [(&'static str, usize); 4] {
-        [("Value", 148), ("Analog", 41), ("Structure", 1), ("Item", 23)]
+        [("Value", 148), ("Analog", 39), ("Structure", 1), ("Item", 23)]
     }
 }
 
@@ -333,7 +333,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 213, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 211, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -345,7 +345,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 213, "the four sums add up to 213 = 148 + 41 + 1 + 23; the table had 510 rows");
+    assert_eq!(total, 211, "the four sums add up to 211 = 148 + 39 + 1 + 23; the table had 510 rows");
 }
 
 /// The sixteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow`, `ThatIsNotConstantOrParam`,

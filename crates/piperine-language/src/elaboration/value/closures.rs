@@ -5,6 +5,7 @@
 //! by value. A function's name used as a value is `Expr::FunctionRef`; a call of a local of
 //! function type is `Expr::CallValue`. The IR types a call through a value by its function type.
 
+use super::numbered_functions::GivenValues;
 use super::ValueLowering;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::AnalogLowering;
@@ -18,14 +19,18 @@ use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressi
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
     pub(super) fn lower_closure(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, params: &[BodyClosureParam], body: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        // one of a type held as a number is the number of the closure it is (`numbered_functions.rs`)
+        if self.is_numbered(closure) {
+            return self.lower_numbered_closure(scope, closure, origin);
+        }
         if self.leaf_type_of_expression(scope, closure).is_some() {
             return self.lower_leaf(scope, closure, origin);
         }
         let span = self.state.design.expression_node(closure).span;
-        // a record is no part of a closure of `analog` or of a recursion that emits: a call of one runs where it stands, and any other
-        // use of one has no value (`digital/emitting_callables.rs`)
+        // a record is no part of a closure of `analog` or of a recursion that emits: a call of one runs where it stands
+        // (`digital/emitting_callables.rs`), and one that is a value of the run is held as a number
         if !DigitalLowering::closures_write_records(scope) && self.functions().expression_emits(scope, body) {
-            return self.refuse_site_value(scope, span);
+            return self.site_value_without_a_number();
         }
         let (copies, lets) = self.copy_captured(scope, body);
         let captured = if closure == body { Vec::new() } else { self.capture_limited_lets(scope, body)? };
@@ -40,7 +45,7 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         scope.analog.nesting += 1;
-        let lowered = self.analog().lower_closure_root(scope, span, &locals, |values, scope| values.lower_closure_body(scope, closure, body));
+        let lowered = self.analog().lower_closure_root(scope, &locals, |values, scope| values.lower_closure_body(scope, closure, body));
         scope.analog.nesting -= 1;
         for decl in captured {
             scope.analog.values.remove(&decl);
@@ -159,10 +164,12 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A function's name used as a value: `Expr::FunctionRef` of its function.
     pub(super) fn lower_function_value(&mut self, scope: &mut ElaboratorScope, (expr, function): (BodyExpressionId, DeclarationId), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.is_numbered(expr) {
+            return self.lower_numbered_name(scope, (expr, function), origin);
+        }
         let emits = self.functions().named_instance(expr).is_some_and(|(named, under)| self.digital().under_instance(Some(&under), |digital| digital.functions().call_reach(named)).emits);
         if emits || self.function_reach(function).holds_site() {
-            let span = self.state.design.expression_node(expr).span;
-            return self.refuse_site_value(scope, span);
+            return self.site_value_without_a_number();
         }
         // a generic function is held at the instance the check recorded where its name is written
         let (id, ret) = match self.state.types.instantiation(expr) {
@@ -191,7 +198,11 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(group) = self.leaf_group_of_local(scope, decl) {
             return self.lower_leaf_call(scope, decl, group, args, origin);
         }
-        let span = self.state.design.expression_node(expr).span;
+        let node = self.state.design.expression_node(expr);
+        let span = node.span;
+        if let BodyExpressionKind::Call { callee, .. } = node.kind && self.is_numbered(callee) {
+            return self.call_numbered_function(scope, callee, GivenValues::Written(args), origin);
+        }
         let mut lowered = Vec::new();
         for arg in args {
             lowered.push(self.lower_expression(scope, *arg)?);
@@ -338,6 +349,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `(callee)(args)` where `callee` is an expression whose value is a function: the value lowered, then called.
     pub(super) fn lower_expression_call(&mut self, scope: &mut ElaboratorScope, callee: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.is_numbered(callee) {
+            return self.call_numbered_function(scope, callee, GivenValues::Written(args), origin);
+        }
         let mut lowered = Vec::new();
         for arg in args {
             lowered.push(self.lower_expression(scope, *arg)?);
@@ -348,6 +362,9 @@ impl ValueLowering<'_, '_, '_> {
     /// The function value `callee` (a closure variable, a function's name, any expression of function type) called with the
     /// lowered `values`: how a row of Appendix H that takes an `Fn` runs an argument that is not a closure literal.
     pub(in crate::elaboration) fn call_function_value(&mut self, scope: &mut ElaboratorScope, callee: BodyExpressionId, values: &[LoweredExpr], origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.is_numbered(callee) {
+            return self.call_numbered_function(scope, callee, GivenValues::Computed(values), origin);
+        }
         let span = self.state.design.expression_node(callee).span;
         let function = self.lower_expression(scope, callee)?;
         let callee_ty = self.state.values.expression_types[function.index()].clone();

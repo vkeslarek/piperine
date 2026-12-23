@@ -35,7 +35,7 @@ pub(super) mod signal_flow;
 mod signal_values;
 mod site_inputs;
 pub(super) mod site_shadow;
-mod site_uses;
+pub(super) mod site_uses;
 pub(super) mod state;
 pub(super) mod symbolic;
 pub(super) mod unroll;

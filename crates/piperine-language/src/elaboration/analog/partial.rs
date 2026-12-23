@@ -20,7 +20,7 @@ use piperine_ir::{Differentiation, Expression, ExpressionId as LoweredExpr, IrOr
 use super::site_uses::SiteUses;
 use super::state::UndifferentiatedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::{Diagnostic, Span};
+use crate::msl::Diagnostic;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, ProbeRole};
 
@@ -127,10 +127,10 @@ impl AnalogLowering<'_, '_, '_> {
         self.differentiate_value(scope, lowered, &calls)
     }
 
-    /// The body of a closure held as a value, whose parameters are `parameters`, as a root of its own. A `ddx` in it is
-    /// differentiated in it alone, so one in a body that reads a local of the code around the closure is refused: the pass has no
-    /// tangent of what a closure captured. `None` after a diagnostic.
-    pub(in crate::elaboration) fn lower_closure_root(&mut self, scope: &mut ElaboratorScope, span: Span, parameters: &[u32], lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+    /// The body of a closure of the IR, whose parameters are `parameters`, as a root of its own. A `ddx` in it is differentiated in it
+    /// alone, so it reads no local of the code around the closure: one that does is held as a number, and its body is written out where
+    /// it is called (`value/numbered_functions.rs`). `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_closure_root(&mut self, scope: &mut ElaboratorScope, parameters: &[u32], lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut self.state.analog.undifferentiated);
         let lowered = self.values().lower_from_root(scope, lower);
         let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
@@ -139,7 +139,7 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(lowered);
         }
         if self.values().free_locals(lowered).iter().any(|local| !parameters.contains(local)) {
-            self.refuse(scope.values.file, span, AnalogForm::DdxInClosureValueThatCapturesLocal);
+            self.internal_error("a closure of the IR that differentiates reads a local of the code around it");
             return None;
         }
         self.differentiate_value(scope, lowered, &calls)

@@ -40,6 +40,8 @@ pub(in crate::elaboration) struct ExpressionTables {
     pub(in crate::elaboration) fault_free: piperine_ir::FaultFree,
     /// The closure groups lowered as enums over their leaves, and their enums (`leaf_values.rs`).
     pub(in crate::elaboration) leaf_values: super::leaf_values::LeafEnumTables,
+    /// The function types whose values are held as a number (`numbered_types.rs`).
+    pub(in crate::elaboration) numbered_types: super::numbered_types::NumberedFunctionTypes,
 }
 
 /// One loop of an `analog` block that is unrolled, as the code of its body sees it (`unroll.rs`): its iterations are lowered one by
@@ -218,6 +220,8 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) held: BTreeMap<BodyExpressionId, HeldOperand>,
     /// The number of the function value each name holds that the closure being lowered captured (`callable_params.rs`).
     pub(in crate::elaboration) callables: BTreeMap<DeclarationId, TypeConstant>,
+    /// The function values the code holds as a number (`numbered_functions.rs`).
+    pub(in crate::elaboration) numbered: super::numbered_functions::NumberedFunctions,
     /// The instance each parameter of a module type stands for in the `count` of an `InstanceMultiplicity` being lowered
     /// (`analog/multiplicity.rs`): its `self`, whose params the body holds as values of the run.
     pub(in crate::elaboration) receivers: BTreeMap<DeclarationId, crate::elaboration::structure::multipliers::InstanceReceiver>,
@@ -259,6 +263,7 @@ impl ValueScope {
             environment: ClosureEnvironment::default(),
             held: BTreeMap::new(),
             callables: BTreeMap::new(),
+            numbered: super::numbered_functions::NumberedFunctions::default(),
             receivers: BTreeMap::new(),
         }
     }

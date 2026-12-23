@@ -638,8 +638,6 @@ pub enum AnalogForm {
     AnalysisOfSomethingOtherThanAnAnalysisVariant,
     /// a `bound_step` inside a closure or an `Option` method
     BoundStepInsideClosureOrOptionMethod,
-    /// a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value
-    SiteFunctionUsedAsValue,
     /// this call as an event
     CallAsEvent,
     /// commit `<-` outside a reaction body
@@ -670,8 +668,6 @@ pub enum AnalogForm {
     IndexOfValueThatIsNoArray,
     /// a `{}` inside an `Option` method
     InsideOptionMethod,
-    /// a `ddx` in a closure held as a value that reads a local of the code around it
-    DdxInClosureValueThatCapturesLocal,
     /// a `ddx` that reads a signal where the value contributed to the signal is not known
     DdxThroughSignalOutOfReach,
     /// a `let` in the argument of an event
@@ -720,7 +716,6 @@ impl AnalogForm {
         AnalogForm::AnalogLetReadingBranchFlow,
         AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant,
         AnalogForm::BoundStepInsideClosureOrOptionMethod,
-        AnalogForm::SiteFunctionUsedAsValue,
         AnalogForm::CallAsEvent,
         AnalogForm::CommitOutsideReactionBody,
         AnalogForm::ContributionOutsideAnalogBlock,
@@ -736,7 +731,6 @@ impl AnalogForm {
         AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt,
         AnalogForm::IndexOfValueThatIsNoArray,
         AnalogForm::InsideOptionMethod,
-        AnalogForm::DdxInClosureValueThatCapturesLocal,
         AnalogForm::DdxThroughSignalOutOfReach,
         AnalogForm::LetInArgumentOfEvent,
         AnalogForm::LevelCastToTypeThatHasNo,
@@ -765,7 +759,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetReadingBranchFlow), text: "a parent's read of the `analog` `let` `{}`, whose value reads a branch flow or `inflow()`, which in the reader is the flow of the reader's own branch", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant), text: "`analysis` of something other than a variant of `Analysis`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CommitOutsideReactionBody), text: "commit `<-` outside a reaction body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionOutsideAnalogBlock), text: "contribution outside an `analog` block", owner: RefusalOwner::Unswept },
@@ -781,7 +774,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt), text: "a generated node outside the generation that declares it, without an index", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::IndexOfValueThatIsNoArray), text: "an index of a value that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::InsideOptionMethod), text: "a `{}` inside an `Option` method", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxInClosureValueThatCapturesLocal), text: "a `ddx` in a closure held as a value that reads a local of the code around it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxThroughSignalOutOfReach), text: "a `ddx` that reads a signal where the value contributed to the signal is not known", owner: RefusalOwner::Gap("L118") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInArgumentOfEvent), text: "a `let` in the argument of an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },

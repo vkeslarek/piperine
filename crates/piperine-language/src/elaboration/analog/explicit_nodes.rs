@@ -442,6 +442,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             Some(Callee::Core(item)) => matches!(item, LanguageItem::Limit | LanguageItem::Noise | LanguageItem::AcStim | LanguageItem::BoundStep),
             // a function, or a closure a `let` names, that limits: its site is of the block that calls it
             Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.elaboration.function_reach(function).limits,
+            // one the run chooses may be such a closure
+            None if let BodyExpressionKind::Call { callee, .. } = self.elaboration.state.design.expression_node(expression).kind && self.elaboration.is_numbered(callee) => true,
             None => self.elaboration.declaration_of_path(expression).is_some_and(|name| self.is_limiting_closure(name)),
         })
     }

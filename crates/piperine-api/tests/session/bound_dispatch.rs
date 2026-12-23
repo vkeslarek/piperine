@@ -1387,7 +1387,7 @@ fn a_record_written_through_a_bound_or_a_method_is_delivered() {
 /// `emit` in a closure of a recursion that emits is legal (§3 rule 12, §1.5.14): `echo(2)` and `passed(2)` write 2, 1 and 0 and give
 /// 2 * (2 + 1 + 0) = 6; `copied(2)` writes the same through a closure that captured `k` before it was assigned, 1, and gives 3. In
 /// `analog` a closure or a function given to a function writes one trace where it is called, as `note(1.0)` written directly does; one
-/// chosen by an `if` is a value of the run, refused by name (`GAPS.md` L113).
+/// chosen by an `if` is a value of the run, and the one chosen writes its trace (§14.2.1).
 #[test]
 fn a_closure_of_a_recursion_or_of_an_analog_block_writes_its_records() {
     for functions_first in [true, false] {
@@ -1402,8 +1402,13 @@ fn a_closure_of_a_recursion_or_of_an_analog_block_writes_its_records() {
         for call in ["({ let write = |x: f64| note(x); write(1.0) })", "apply(|x: f64| note(x), 1.0)", "apply(note, 1.0)", "({ let write = note; write(1.0) })"] {
             assert_eq!(analog(call), analog("note(1.0)"), "{call}");
         }
-        let chosen = EmittingRecursion::design(WRITERS, "({ let write = if depth > 1.0 { |x: f64| note(x) } else { |x: f64| x }; write(1.0) })", functions_first);
-        BoundDispatchDesign::assert_refused(&chosen, "op", "P0001");
+        for call in [
+            "({ let write = if depth > 1.0 { |x: f64| note(x) } else { |x: f64| x }; write(1.0) })",
+            "({ let write = if depth > 1.0 { note } else { |x: f64| note(x * 9.0) }; write(1.0) })",
+            "({ let held = (note, 1.0); held.0(held.1) })",
+        ] {
+            assert_eq!(analog(call), analog("note(1.0)"), "{call}");
+        }
     }
 }
 
