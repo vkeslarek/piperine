@@ -43,6 +43,14 @@ pub module VoltageControlledSwitch(p: Electrical, n: Electrical, cp: Electrical,
     initial: SwitchInitial = SwitchInitial::Off;
     /// The switch is closed.
     signal closed: Bit = initial == SwitchInitial::On;
+    /// Positive while the control voltage is above the band.
+    signal above_band: Tracked;
+    /// Positive while the control voltage is below the band.
+    signal below_band: Tracked;
+    /// Positive while the control voltage is under the upper edge of the band.
+    signal under_upper_edge: Tracked;
+    /// Positive while the control voltage is over the lower edge of the band.
+    signal over_lower_edge: Tracked;
 }
 
 analog for VoltageControlledSwitch {
@@ -54,22 +62,26 @@ analog for VoltageControlledSwitch {
         off_conductance
     };
     i(p, n) +> conductance * v(p, n) + white_noise(switch_noise_density(conductance), None);
+    potential(above_band) +> v(cp, cn) - (vt + vh.abs());
+    potential(below_band) +> (vt - vh.abs()) - v(cp, cn);
+    potential(under_upper_edge) +> (vt + vh.abs()) - v(cp, cn);
+    potential(over_lower_edge) +> v(cp, cn) - (vt - vh.abs());
 }
 
 digital for VoltageControlledSwitch {
     on init() && vh <= 0.0 && v(cp, cn) >= vt - vh.abs() && v(cp, cn) <= vt + vh.abs() {
         closed <- true;
     }
-    on above(v(cp, cn) - (vt + vh.abs())) {
+    on above(above_band) {
         closed <- true;
     }
-    on above((vt - vh.abs()) - v(cp, cn)) {
+    on above(below_band) {
         closed <- false;
     }
-    on above((vt + vh.abs()) - v(cp, cn)) && !init() && vh < 0.0 {
+    on above(under_upper_edge) && !init() && vh < 0.0 {
         closed <- false;
     }
-    on above(v(cp, cn) - (vt - vh.abs())) && !init() && vh < 0.0 {
+    on above(over_lower_edge) && !init() && vh < 0.0 {
         closed <- true;
     }
 }
