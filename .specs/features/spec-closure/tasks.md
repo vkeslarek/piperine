@@ -9960,6 +9960,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] C314 (REF-01 AC 1): `constants::ref01_ac1_row_constant_family_reached_evaluate_form_type` passes (`lang-elab-values`)
+- [ ] `fixes::rest_stands_for_the_parts_a_pattern_leaves_out` passes: `..` in every pattern, a const as the run (`parity-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/constants.rs` (one form per sub-family run, one refusal per code)
 **Gate**: Build; Run lang-elab-values

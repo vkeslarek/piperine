@@ -464,7 +464,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
         let kind = self.design.pattern_node(pat).kind.clone();
         match &kind {
-            BodyPatternKind::Wild => Ok(true),
+            BodyPatternKind::Wild | BodyPatternKind::Rest => Ok(true),
             BodyPatternKind::Identifier { resolution: res, sub, binding, .. } => match self.named_constant(*res) {
                 Some((named, own)) => self.scalar_equal(own.as_ref(), value, named).ok_or_else(|| ConstFault::internal(at, "a pattern compared with no type that reads it")),
                 None => {

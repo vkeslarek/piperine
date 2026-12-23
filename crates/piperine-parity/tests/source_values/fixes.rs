@@ -1156,3 +1156,10 @@ fn a_wide_index_saturates_at_run_time() {
     assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
     assert!(text.contains("the index 1237940039285380274899124224 is out of range for a length of 3"), "the index 2^90 and the length: {text}");
 }
+
+#[test]
+fn rest_stands_for_the_parts_a_pattern_leaves_out() {
+    // §8.3 (T264): `..` in a tuple (first, middle, last), a tuple struct, a variant, an array (with and without a name) and an
+    // `Option`, in a param value as in an analog body and a reaction
+    FixesReadings::assert_rows(&["rest_patterns.msl"], &[13_301.0, 13.0, 13.0, 14.0, 134.0, 7.0, 123.0]);
+}

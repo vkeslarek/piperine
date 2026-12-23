@@ -97,7 +97,7 @@ impl ConstEval<'_, '_> {
 
     /// Each sub-pattern against the part at its position; `..` skips what lies between.
     pub(super) fn matches_each(&mut self, pats: &[PatternId], parts: &[TypeConstant], at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
-        let rest = pats.iter().position(|p| matches!(self.design.pattern_node(*p).kind, BodyPatternKind::Range { low: None, high: None, .. }));
+        let rest = pats.iter().position(|p| self.is_rest(*p));
         let (before, after): (&[PatternId], &[PatternId]) = match rest {
             Some(at_rest) => (&pats[..at_rest], &pats[at_rest + 1..]),
             None => (pats, &[]),
@@ -150,7 +150,7 @@ impl ConstEval<'_, '_> {
     /// Whether `pat` is `..` or `name @ ..`.
     pub(super) fn is_rest(&self, pat: PatternId) -> bool {
         match &self.design.pattern_node(pat).kind {
-            BodyPatternKind::Range { low: None, high: None, .. } => true,
+            BodyPatternKind::Rest => true,
             BodyPatternKind::Identifier { sub: Some(sub), .. } => self.is_rest(*sub),
             _ => false,
         }
