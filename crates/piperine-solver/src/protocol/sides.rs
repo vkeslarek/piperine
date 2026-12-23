@@ -589,6 +589,13 @@ pub trait DigitalSide {
     fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.net(id).map(std::borrow::Cow::Borrowed)
     }
+    /// Whether `place` has the value `bytes` now, in the net's layout.
+    fn holds(&self, place: HostPlace, bytes: &[u8]) -> bool {
+        self.net_bytes(place.net).is_some_and(|whole| match place.element {
+            None => *whole == *bytes,
+            Some(element) => whole.chunks(bytes.len().max(1)).nth(element as usize) == Some(bytes),
+        })
+    }
 }
 
 /// What bounded the step the analog side last proposed.

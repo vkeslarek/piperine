@@ -124,8 +124,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         self.waiters.push((net, waiter));
     }
 
-    /// Runs the instant `at` to its end, whatever waits of the host's fire on the way: they are kept, to be reported
-    /// after the instant (an operating point's).
+    /// Runs the instant `at` to its end, whatever waits of the host's fire on the way: they are kept, to be judged and
+    /// reported after the operating point the instant is of.
     pub(super) fn run_whole_instant(&mut self, at: Tick, limit: SideHorizon, mode: InstantMode) -> Result<InstantOutcome> {
         let mut whole = InstantOutcome::default();
         while let Some(stop) = self.run_to_quiet(at, limit, mode, &mut whole)? {

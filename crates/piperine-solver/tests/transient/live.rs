@@ -12,7 +12,7 @@ use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy, SetOutcome, Solver,
+    ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy, SetOutcome, Solver,
     TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, StepObserver, StepView, Tick};
@@ -112,6 +112,21 @@ impl Live {
         CircuitBuilding::add_voltage_source(&mut b, "v1", 0.0, &input, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &input, &output);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &output, &gnd);
+        b.build().expect("build")
+    }
+
+    /// A net `set` that goes high at time 0, in the first round of the operating point, drives a DAC of 1 V, and a comparator
+    /// with 0.5 V writes `above`: low in the first round, high from the second on.
+    fn settling_in_two_rounds() -> CircuitInstance {
+        let net = |name: &str| BindPort::Net(name.to_string());
+        let mut b = CircuitBuilder::new("two rounds");
+        let (gnd, level, reference) = (b.ground(), b.node("level"), b.node("reference"));
+        b.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(0.0))], &[net("go")]);
+        b.device(digital::Setter::module(), "setter", &[], &[net("go"), net("set")]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[], &[net("set"), BindPort::Node(level.clone())]);
+        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &level, &gnd);
+        CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &reference, &gnd);
+        b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(level), BindPort::Node(reference), net("above")]);
         b.build().expect("build")
     }
 
@@ -274,6 +289,26 @@ fn a_force_refused_before_a_run_changes_nothing() {
     let refused = live.act(&LiveAction::ReleaseNode { node: "held".to_string() }, ActAt::Now).expect_err("the node is not held").to_string();
     assert!(refused.contains("node `held`") && refused.contains("not forced"), "{refused}");
     let stop = live.advance(&Until::default(), NoHands::lend()).expect("the run begins");
+    assert_eq!(stop.reason, LiveReason::End);
+}
+
+#[test]
+fn a_wait_at_time_zero_is_judged_on_the_settled_operating_point() {
+    // `above` has its initial 0 in the first round and goes to 1 in the second, whose solve is the settled one: it was
+    // never 0 for the host, and what it had between the rounds makes no edge
+    let mut live = Live::of(Live::settling_in_two_rounds(), Live::options());
+    let above = HostPlace { net: NetId(live.circuit().bound().names.nets["net:above"].0), element: None };
+    let waits = vec![HostWait::Rise(above), HostWait::Equals(above, vec![0]), HostWait::Equals(above, vec![1]), HostWait::Change(above)];
+    let stop = live.advance(&Until { waits: waits.clone(), stop: None }, NoHands::lend()).expect("the run begins");
+    assert_eq!((stop.reason, stop.at.tick), (LiveReason::Wait { index: 2, record: None }, 0));
+    assert_eq!(live.view().net(above.net), Some(&[1][..]), "the host reads the value it waited for");
+    let stop = live.advance(&Until { waits, stop: None }, NoHands::lend()).expect("the run goes on");
+    assert_eq!(stop.reason, LiveReason::End, "it is told once");
+
+    // alone, neither the edge nor the value of the first round fires
+    let mut live = Live::of(Live::settling_in_two_rounds(), Live::options());
+    let waits = vec![HostWait::Rise(above), HostWait::Equals(above, vec![0])];
+    let stop = live.advance(&Until { waits, stop: None }, NoHands::lend()).expect("the run goes on");
     assert_eq!(stop.reason, LiveReason::End);
 }
 

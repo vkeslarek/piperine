@@ -22,9 +22,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
 
     /// Solves the operating point at the current time (ABI Annex D).
     /// A reaction that returns `FINISH` there ends the run: the result is
-    /// `Ended::Finish` and a later `transient` does nothing. In a run a host pauses, what it waits for that comes
-    /// between the rounds is reported by the first `advance_until` after it: between two rounds a node voltage is an
-    /// iterate, not a value.
+    /// `Ended::Finish` and a later `transient` does nothing. In a run a host pauses, what it waits for is judged once,
+    /// after the last round, and reported by the first `advance_until` after it: between two rounds a node voltage, and
+    /// a net made from one, is an iterate, not a value.
     pub fn operating_point(&mut self) -> Result<Ended> {
         let at = self.now_tick;
         let analysis = SideAnalysisKind::OperatingPoint;
@@ -75,7 +75,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         self.deliver_settle_boundary(unknowns, &settled);
         self.jump = JumpRetake::new(self.settle_delivered);
         if let Some(host) = &mut self.host {
-            host.settled(at);
+            let discrete = &self.discrete;
+            host.settled(at, |place, bytes| discrete.holds(place, bytes));
         }
         finish |= settled.finish;
         self.collect(analysis);
