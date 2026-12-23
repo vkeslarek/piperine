@@ -13,8 +13,6 @@ pub enum ValueForm {
     ArrayOf,
     /// an array of carriers as a function parameter
     ArrayOfCarriersAsFunctionParameter,
-    /// an array of carriers as a `let` type
-    ArrayOfCarriersAsLetType,
     /// array repeat expression
     ArrayRepeatExpression,
     /// an array that is not an array value
@@ -385,7 +383,6 @@ impl ValueForm {
         ValueForm::ArrayExpression,
         ValueForm::ArrayOf,
         ValueForm::ArrayOfCarriersAsFunctionParameter,
-        ValueForm::ArrayOfCarriersAsLetType,
         ValueForm::ArrayRepeatExpression,
         ValueForm::ArrayThatIsNotArrayValue,
         ValueForm::ArrayType,
@@ -573,7 +570,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayExpression), text: "array expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayOf), text: "an array of `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayOfCarriersAsFunctionParameter), text: "an array of carriers as a function parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ArrayOfCarriersAsLetType), text: "an array of carriers as a `let` type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayRepeatExpression), text: "array repeat expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayThatIsNotArrayValue), text: "an array that is not an array value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ArrayType), text: "array type", owner: RefusalOwner::Unswept },

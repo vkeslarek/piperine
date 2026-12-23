@@ -2,6 +2,7 @@
 //! [`ValueScope`], what the value code being lowered names. Both go to `elab/value/` with the methods that read them.
 
 use crate::elaboration::analog::node_choice::ChosenOperand;
+use crate::elaboration::digital::references::ReferenceSelection;
 use crate::elaboration::analog::selectors::ExitStandalone;
 use std::collections::BTreeMap;
 
@@ -173,6 +174,8 @@ pub(in crate::elaboration) struct ValueScope {
     pub(super) inline_exits: Vec<InlineExit>,
     /// The probe the run-time choice being lowered gives the value of (`node_choice.rs`); `None` elsewhere.
     pub(in crate::elaboration) chosen_operand: Option<ChosenOperand>,
+    /// The reference being bound to a carrier the run chooses (`digital/references.rs`); `None` elsewhere.
+    pub(in crate::elaboration) reference_selection: Option<ReferenceSelection>,
     /// The body `let`s the function being lowered binds once (`bound_lets.rs`); inactive outside an `analog` block.
     pub(in crate::elaboration) named: NamedValues,
     /// While the operating-point variables of a body are lowered (`observables.rs`), each body `let` already lowered for one
@@ -220,6 +223,7 @@ impl ValueScope {
             pending: Vec::new(),
             inline_exits: Vec::new(),
             chosen_operand: None,
+            reference_selection: None,
             named: NamedValues::default(),
             shared_lets: None,
             payload: None,

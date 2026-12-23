@@ -11,6 +11,7 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::elements::DigitalElementPart;
+use crate::elaboration::digital::references::ReferenceSelection;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
@@ -152,15 +153,38 @@ impl ValueLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
+        // Where a reference is being bound, an expression that gives it is lowered as the pair of the place it names, and a call
+        // that does not is a value of its own (`digital/references.rs`).
+        let selects = scope.values.reference_selection.as_ref().map(|selection| selection.selects(expr) && self.typed(expr) != Some(CheckedType::Never));
+        match (selects, &node.kind) {
+            (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) => {}
+            (Some(true), BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }) => {
+                if !self.digital().note_returned_references(scope, expr) {
+                    return None;
+                }
+            }
+            (Some(true), _) => return self.digital().lower_selected_place(scope, expr),
+            (Some(false), BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Closure { .. }) => {
+                let selection = scope.values.reference_selection.take();
+                let lowered = self.lower_expression_unchecked(scope, expr);
+                scope.values.reference_selection = selection;
+                return lowered;
+            }
+            _ => {}
+        }
         // Under a probe of a node chosen at run time, the choice gives the probe: an arm that names a node is the probe of it
         // (`node_choice.rs`).
         let chosen = scope.values.chosen_operand.as_ref().and_then(|chosen| chosen.value_type_of(expr));
-        if chosen.is_some() && !matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) {
+        if chosen.is_some()
+            && !matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_))
+            && self.analog().node_function(expr).is_none()
+        {
             return self.analog().lower_chosen_node(scope, expr);
         }
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
         let ty = match self.typed(expr) {
             _ if chosen.is_some() => chosen,
+            _ if selects == Some(true) => Some(ReferenceSelection::value_type()),
             Some(CheckedType::Never) => Some(ValueType::Unit),
             // an instance of a generic type that only a module's parameters name (`A<N>` under `M<2>`) is entered in the
             // IR's types where its first value is read
@@ -580,7 +604,7 @@ impl ValueLowering<'_, '_, '_> {
         // a reference read: the carrier a parameter or a `let` of a reference type stands for (`references.rs`)
         if self.state.types.handle(decl) {
             if let Some(reference) = scope.digital.references.get(&decl).cloned() {
-                return Some(self.digital().read_reference(scope, &reference, origin));
+                return self.digital().read_reference(scope, &reference, origin);
             }
             if let Some(bound) = scope.digital.handles.get(&decl).copied() {
                 return self.lower_expression(scope, bound);
@@ -1008,6 +1032,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),
+            // A `let` of an array of carriers or of nodes stands for the array it names (§3.1.6, §5.1.3)
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Array(..))) => self.digital().lower_array_reference(scope, binding, init),
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
                 let node = self.digital().returned_argument(init).unwrap_or(init);

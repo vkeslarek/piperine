@@ -15,12 +15,9 @@ use crate::types::GenericBound;
 use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
-    /// What a read of a handle of type `ty` is: the value of a discrete carrier, the node itself.
+    /// What a read of a handle of type `ty` is: the value of a discrete carrier, the values of an array of them, the node itself.
     pub(in crate::types) fn handle_read_type(ty: &CheckedType) -> CheckedType {
-        match ty {
-            CheckedType::Carrier { value, .. } => (**value).clone(),
-            other => other.clone(),
-        }
+        ty.read_value()
     }
 
     /// Whether a parameter of type `ty` is a handle: the type is a node or a carrier of a nature.
@@ -69,7 +66,7 @@ impl ModuleTyping<'_, '_> {
     /// Whether the handle `decl` is a node (a continuous carrier): a read of it is the node itself, which no value holds.
     /// A discrete carrier's read is its value (§3.1.6), so using it as a value is no handle kept.
     fn is_node_handle(&self, decl: DeclarationId) -> bool {
-        !matches!(self.state.result.locals.get(&decl), Some(CheckedType::Carrier { .. }))
+        !self.state.result.locals.get(&decl).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Carrier { .. }))
     }
 
     /// Whether the handle `expr` names is one of a bundle.
@@ -99,16 +96,13 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// What a read of the handle `decl` is: the value of a discrete carrier (§3.1.6), the node itself for a
-    /// continuous one. `None` when `decl` is not a handle.
+    /// What a read of the handle `decl` is: the value of a discrete carrier (§3.1.6), the array of the values of an array of them
+    /// (§5.1.3), the node itself for a continuous one. `None` when `decl` is not a handle.
     pub(in crate::types) fn handle_read(&self, decl: DeclarationId) -> Option<CheckedType> {
         if !self.state.result.handles.contains(&decl) {
             return None;
         }
-        match self.state.result.locals.get(&decl)? {
-            CheckedType::Carrier { value, .. } => Some((**value).clone()),
-            node => Some(node.clone()),
-        }
+        self.state.result.locals.get(&decl).map(Self::handle_read_type)
     }
 
     /// The carrier type of the handle `decl`, for the carrier methods and the arguments that pass it on.
@@ -330,14 +324,16 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// What makes the value of the variable `decl` depend on the run, `None` when nothing does: a function parameter, a binding
+    /// What makes the value of the variable `decl` depend on the run, `None` when nothing does: a binding
     /// with no initializer known here (a pattern, a loop's variable), an initializer, an assigned value or a condition around an
     /// assignment that reads the run, or an assignment in a closure (coordinator ruling, finding 26: a `let` is a constant when its
     /// initializer, every value assigned to it and every condition around those fold at elaboration). A generation index is no
     /// variable of the run; a chain of `let`s deeper than 64 is taken as the run's.
     fn run_variable(&self, decl: DeclarationId, followed: &mut Vec<DeclarationId>) -> Option<String> {
         match &self.state.design.declaration_data(decl).kind {
-            DeclarationKind::FnParam(_) => Some("a parameter its caller binds".to_string()),
+            // a parameter holds what each call gives it: the elaborator folds the choice for the call, and one a call leaves to the
+            // run is `E0133` there
+            DeclarationKind::FnParam(_) => None,
             DeclarationKind::Binding(_) => {
                 let parent = self.state.design.declaration_data(decl).parent;
                 if parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Generation(_))) || followed.contains(&decl) {

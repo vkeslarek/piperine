@@ -471,6 +471,21 @@ impl DigitalLowering<'_, '_, '_> {
             let expanded = self.analog().lower_expanded_call(scope, call, function, origin)?;
             return Some((Vec::new(), Some(expanded)));
         }
+        // a call of `function` lowered while another is (`f(a, f(b, c))`) binds the same names: it leaves those of the outer call
+        // as they were
+        let outer = scope.digital.inlined.contains(&function).then(|| (scope.values.local_index.clone(), scope.digital.texts.clone(), scope.digital.handles.clone(), scope.digital.references.clone()));
+        scope.digital.inlined.push(function);
+        let parts = self.inline_bound_parts(scope, (call, slots), function);
+        scope.digital.inlined.pop();
+        if let Some((local_index, texts, handles, references)) = outer {
+            scope.values.local_index = local_index;
+            (scope.digital.texts, scope.digital.handles, scope.digital.references) = (texts, handles, references);
+        }
+        parts
+    }
+
+    /// [`Self::inline_emitting_parts`] of a function that does not reach itself.
+    fn inline_bound_parts(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         // the parameters stand for their arguments in the code of this body alone
         let outer = (scope.values.let_sources.clone(), scope.values.let_environment.clone());
         let (mut out, body) = self.bind_inlined_arguments(scope, (call, slots), function)?;
@@ -529,7 +544,13 @@ impl DigitalLowering<'_, '_, '_> {
     /// a `str` to its text, any other to a local holding it, whose `let` is appended to `out`. `false` after a diagnostic.
     fn bind_inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function_name: &str, param: DeclarationId, arg: BodyExpressionId) -> bool {
         if self.state.types.handle(param) {
-            scope.digital.handles.insert(param, self.functions().handle_argument_target(scope, arg));
+            let target = self.functions().handle_argument_target(scope, arg);
+            // a choice or a call gives the reference once, where the call stands (`references.rs`)
+            if self.gives_a_reference(target) && matches!(self.typed_local(param), Some(CheckedType::Carrier { .. })) {
+                return self.lower_reference_let(scope, out, param, target);
+            }
+            scope.digital.references.remove(&param);
+            scope.digital.handles.insert(param, target);
             return true;
         }
         // a `str` known here binds the parameter to its text; one chosen at run time is held by a local, as any value is

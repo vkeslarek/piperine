@@ -48,6 +48,9 @@ pub(in crate::elaboration) struct DigitalScope {
     /// The reference parameters of the functions inlined at a call (`references.rs`), each bound to the caller's argument: the
     /// name of a port or a signal of the frame, or `gnd`; and the `let`s bound to one carrier or node, each to its initializer.
     pub(in crate::elaboration) handles: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The functions being inlined, the innermost last: one inlined again within itself puts the names of the outer call back
+    /// (`records.rs`).
+    pub(in crate::elaboration) inlined: Vec<DeclarationId>,
     /// The `let`s of a discrete reference type whose carrier the run chooses (`references.rs`).
     pub(in crate::elaboration) references: BTreeMap<DeclarationId, BoundReference>,
     /// The names of an expanded body that hold an `Event`, alone or in an aggregate, where the event itself is asked for (a head, a

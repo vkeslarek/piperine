@@ -7,38 +7,76 @@
 //! read of a discrete one to a read of that carrier (its value), and a carrier method on it to the method on that carrier.
 //!
 //! A `let` of a reference type whose initializer names one carrier is bound the same way. One whose carrier the run chooses (an
-//! `if`, an element at an index the run computes, a function returning its argument under such a choice) is bound in
-//! `DigitalScope::references`: the condition and the index are evaluated once, where the `let` stands, and a read or a commit
-//! through the name dispatches on them.
+//! `if`, a `match`, an element at an index the run computes, a function that returns one of several) is bound in
+//! `DigitalScope::references`, and so is a reference parameter given such a choice. Its initializer is lowered as any value is, in
+//! place, once ([`ReferenceSelection`]): each expression that names a carrier gives the pair `(which, element)`, the place it is
+//! among those the choice can name and the element the run computed, so a guard, a `let`, an early `return` and a loop on the way
+//! run as they do for a value. A read or a commit through the name dispatches on the pair.
+
+use std::collections::BTreeSet;
 
 use super::DigitalLowering;
 use super::drive_overlaps::DriveWay;
 use super::element_commits::PlaceTarget;
 use super::elements::{ElementLookup, ElementRef};
-use piperine_ir::{CarrierRole, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
+use super::events::Disjunct;
+use piperine_ir::{BinaryOp, CarrierRole, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::msl::Diagnostic;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, PomResolution};
 use crate::refusal::forms::ValueForm;
-use crate::types::Callee;
+use crate::types::{Callee, CheckedType};
 
 /// The deepest chain of references followed (a reference of a reference, a function returning its argument).
 const DEEPEST_REFERENCE: usize = 32;
 
-/// What a `let` bound to a carrier the run chooses stands for.
+/// The element of an array of carriers a place is.
+#[derive(Clone, Copy)]
+enum PlaceElement {
+    /// An element fixed at elaboration.
+    Fixed(u64),
+    /// The one the run computed where the reference was bound: the second part of the pair.
+    Selected,
+}
+
+/// One place a reference the run chooses may stand for.
+#[derive(Clone, Copy)]
+struct ReferencePlace {
+    /// The carrier.
+    carrier: u32,
+    /// The element of it, when it is an array of carriers.
+    element: Option<PlaceElement>,
+}
+
+/// What a name bound to a carrier the run chooses stands for.
 #[derive(Clone)]
-pub(in crate::elaboration) enum BoundReference {
-    /// One place: a carrier, or one element of an array of carriers.
-    Place(PlaceTarget),
-    /// The place of one of two references, by a condition evaluated where the reference was bound.
-    Choice {
-        /// The condition, a read of the local that holds it.
-        condition: LoweredExpr,
-        /// What the name stands for where the condition holds.
-        then: Box<BoundReference>,
-        /// What it stands for where it does not.
-        otherwise: Box<BoundReference>,
-    },
+pub(in crate::elaboration) struct BoundReference {
+    /// The local that holds the pair `(which, element)`, evaluated where the reference was bound.
+    selection: u32,
+    /// The places it chooses among, in the order `which` counts them.
+    places: Vec<ReferencePlace>,
+}
+
+/// A reference being bound: the expressions that give it, each lowered as the pair of the place it names, and the places met.
+#[derive(Clone, Default)]
+pub(in crate::elaboration) struct ReferenceSelection {
+    /// The expressions of the choice that give the reference: the choices, and the names their arms end in.
+    positions: BTreeSet<BodyExpressionId>,
+    /// The places named so far.
+    places: Vec<ReferencePlace>,
+}
+
+impl ReferenceSelection {
+    /// Whether `expr` gives the reference; a condition, an index or an argument on the way does not.
+    pub(in crate::elaboration) fn selects(&self, expr: BodyExpressionId) -> bool {
+        self.positions.contains(&expr)
+    }
+
+    /// The type of the pair `(which, element)`.
+    pub(in crate::elaboration) fn value_type() -> ValueType {
+        ValueType::Tuple(vec![ValueType::UnsignedInteger(64), ValueType::UnsignedInteger(64)])
+    }
 }
 
 impl DigitalLowering<'_, '_, '_> {
@@ -72,20 +110,77 @@ impl DigitalLowering<'_, '_, '_> {
         self.state.types.handle(named).then_some(position)
     }
 
-    /// `let name: R = init;` of a discrete reference type `R`: the name stands for the carrier `init` names, or for the one of
-    /// those it chooses between. `false` after a diagnostic.
+    /// `let name: R = init;` of a discrete reference type `R`, or a parameter of one given `init`: the name stands for the carrier
+    /// `init` names, or for the one of those it chooses between. `false` after a diagnostic.
     pub(in crate::elaboration) fn lower_reference_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, binding: DeclarationId, init: BodyExpressionId) -> bool {
-        // a `let` in an unrolled loop is bound again each iteration: one of the two tables holds it
-        scope.digital.handles.remove(&binding);
-        scope.digital.references.remove(&binding);
         let init = self.returned_argument(init).unwrap_or(init);
+        // a `let` in an unrolled loop is bound again each iteration: one of the two tables holds it
+        if let Some(reference) = self.chosen_reference(scope, init) {
+            scope.digital.handles.remove(&binding);
+            scope.digital.references.insert(binding, reference);
+            return true;
+        }
         if self.names_one_carrier(scope, init, 0) {
+            scope.digital.references.remove(&binding);
             scope.digital.handles.insert(binding, init);
             return true;
         }
-        let Some(reference) = self.bound_reference(scope, out, init, None, 0) else { return false };
+        let Some(reference) = self.bound_reference(scope, out, init) else { return false };
+        scope.digital.handles.remove(&binding);
         scope.digital.references.insert(binding, reference);
         true
+    }
+
+    /// `let name: [R; N] = init;` of an array of carriers or of nodes: the name stands for the array `init` names, the one a choice
+    /// made at elaboration takes. `false` after a diagnostic: an array of carriers has no value that says which one it is, so a
+    /// choice the run makes is `E0133` (P2.4), and an index on the way that does not fold `E0188`.
+    pub(in crate::elaboration) fn lower_array_reference(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, init: BodyExpressionId) -> bool {
+        let span = self.state.design.expression_node(init).span;
+        let peeled = self.peel_parentheses(init);
+        let named = match self.analog().folded_node(scope, peeled) {
+            None => peeled,
+            Some(Some(array)) => array,
+            Some(None) => {
+                let message = "a `let` of an array of carriers chooses its array by a condition that does not fold at elaboration: an array of carriers is hardware, chosen at elaboration or named (§1.4.7)".to_string();
+                self.report(scope.values.file, Diagnostic::new("E0133", message, span, "an array of carriers chosen at run time"));
+                return false;
+            }
+        };
+        if !self.indexes_fold(scope, named) {
+            return false;
+        }
+        let array = self.referenced_array(scope, named).unwrap_or(named);
+        scope.digital.handles.insert(binding, array);
+        true
+    }
+
+    /// Whether every index of `named` (`g[k]`) folds at elaboration; one that does not is `E0188` naming it.
+    fn indexes_fold(&mut self, scope: &ElaboratorScope, named: BodyExpressionId) -> bool {
+        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        let mut at = named;
+        while let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(at).kind {
+            if self.state.constants.value(index, &bindings).is_err() {
+                let span = self.state.design.expression_node(index).span;
+                self.not_folded(scope, span, "the element of a reference to an array of carriers");
+                return false;
+            }
+            at = self.peel_parentheses(expression);
+        }
+        true
+    }
+
+    /// The array the name `name`, a `let` of an array of carriers or of nodes, stands for.
+    pub(super) fn referenced_array(&self, scope: &ElaboratorScope, name: BodyExpressionId) -> Option<BodyExpressionId> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(name).kind else { return None };
+        let PomResolution::Declaration(binding) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        let array = scope.digital.handles.get(&binding).copied()?;
+        matches!(self.typed_local(binding), Some(CheckedType::Array(..))).then_some(array)
+    }
+
+    /// Whether `argument`, given to a reference parameter, is a choice or a call and no name: the parameter is then bound to the
+    /// place it gives, where the call stands.
+    pub(in crate::elaboration) fn gives_a_reference(&self, argument: BodyExpressionId) -> bool {
+        matches!(self.state.design.expression_node(self.peel_parentheses(argument)).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. })
     }
 
     /// Whether `expr` names one carrier that no value of the run chooses: a name, a field, or an element at indexes fixed at
@@ -115,115 +210,179 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// What `expr` stands for, its conditions and indexes evaluated into locals appended to `out`. `guard` is the condition
-    /// under which this part is chosen: an index or a condition of a part not chosen is not evaluated. `None` after a
+    /// What `init` stands for: its value lowered as a pair, held by a local whose `let` is appended to `out`. `None` after a
     /// diagnostic.
-    fn bound_reference(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId, guard: Option<LoweredExpr>, depth: usize) -> Option<BoundReference> {
-        if depth > DEEPEST_REFERENCE {
-            return self.unknown_reference(scope, expr);
-        }
-        match self.state.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Parenthesized(inner) => self.bound_reference(scope, out, inner, guard, depth + 1),
-            BodyExpressionKind::Path(path) => {
-                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return self.unknown_reference(scope, expr) };
-                if let Some(reference) = scope.digital.references.get(&decl) {
-                    return Some(reference.clone());
-                }
-                match scope.digital.handles.get(&decl).copied() {
-                    Some(bound) if bound != expr => self.bound_reference(scope, out, bound, guard, depth + 1),
-                    _ => self.named_place(scope, expr),
-                }
+    fn bound_reference(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, init: BodyExpressionId) -> Option<BoundReference> {
+        let outer = scope.values.reference_selection.replace(ReferenceSelection::default());
+        self.note_reference_positions(scope, init);
+        let lowered = self.values().lower_expression(scope, init);
+        let selection = std::mem::replace(&mut scope.values.reference_selection, outer);
+        let selected = self.store_local(scope, out, "reference".to_string(), lowered?);
+        Some(BoundReference { selection: selected, places: selection?.places })
+    }
+
+    /// Records `root`, an expression that gives the reference being bound, and those that give it its value: through parentheses,
+    /// blocks and the arms of choices.
+    fn note_reference_positions(&self, scope: &mut ElaboratorScope, root: BodyExpressionId) {
+        let Some(selection) = scope.values.reference_selection.as_mut() else { return };
+        let mut open = vec![root];
+        while let Some(at) = open.pop() {
+            if !selection.positions.insert(at) {
+                continue;
             }
-            BodyExpressionKind::Field { .. } => self.named_place(scope, expr),
-            BodyExpressionKind::Index { .. } => match self.element_lookup(scope, expr) {
-                ElementLookup::Found(element) => {
-                    let origin = self.expression_origin(expr);
-                    Some(BoundReference::Place(self.element_place(scope, out, element, guard, &origin)))
-                }
-                ElementLookup::Failed => None,
-                ElementLookup::No => self.named_place(scope, expr),
-            },
-            BodyExpressionKind::If { condition, then, else_: Some(else_) } => {
-                let origin = self.expression_origin(condition);
-                let lowered = self.values().lower_expression(scope, condition)?;
-                let lowered = self.guarded_value(lowered, guard, Expression::Bool(false), ValueType::Bool, &origin);
-                let condition = self.held(scope, out, "reference.condition", lowered, &origin);
-                let not = self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: condition }, ValueType::Bool, origin.clone());
-                let (under_then, under_else) = (self.both(guard, condition, &origin), self.both(guard, not, &origin));
-                let then = self.block_reference(scope, out, &then, expr, Some(under_then), depth)?;
-                let otherwise = self.bound_reference(scope, out, else_, Some(under_else), depth + 1)?;
-                Some(BoundReference::Choice { condition, then: Box::new(then), otherwise: Box::new(otherwise) })
+            match &self.state.design.expression_node(at).kind {
+                BodyExpressionKind::Parenthesized(inner) => open.push(*inner),
+                BodyExpressionKind::If { then, else_, .. } => open.extend(self.block_value(then).into_iter().chain(*else_)),
+                BodyExpressionKind::Match { arms, .. } => open.extend(arms.iter().map(|arm| arm.body)),
+                BodyExpressionKind::Block(block) => open.extend(self.block_value(block)),
+                _ => {}
             }
-            BodyExpressionKind::Block(block) => self.block_reference(scope, out, &block, expr, guard, depth),
-            BodyExpressionKind::Call { .. } if guard.is_none() => {
-                let Some(Callee::Function(function)) = self.state.types.callee(expr) else { return self.unknown_reference(scope, expr) };
-                let slots = self.values().call_slots(expr);
-                let (statements, body) = self.bind_inlined_arguments(scope, (expr, &slots), function)?;
-                out.extend(statements);
-                self.block_reference(scope, out, &body, expr, guard, depth)
-            }
-            _ => self.unknown_reference(scope, expr),
         }
     }
 
-    /// What the value of the block `block` of `whole` stands for: the block holds one final expression.
-    fn block_reference(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, block: &BlockNode, whole: BodyExpressionId, guard: Option<LoweredExpr>, depth: usize) -> Option<BoundReference> {
-        let tail = match block.statements.as_slice() {
-            [statement] => match self.state.design.statement_node(*statement).kind {
-                BodyStatementKind::Expression { expression, semi: false } => Some(expression),
-                _ => None,
+    /// The expression `block` ends with, the one that gives it its value.
+    fn block_value(&self, block: &BlockNode) -> Option<BodyExpressionId> {
+        match self.state.design.statement_node(*block.statements.last()?).kind {
+            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
+            _ => None,
+        }
+    }
+
+    /// Makes the values the body of the function `call` runs gives, its last expression and that of each `return`, positions of
+    /// the reference being bound: the call is then inlined as any function that takes a reference is, and gives the pair. `false`
+    /// after a diagnostic.
+    pub(in crate::elaboration) fn note_returned_references(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> bool {
+        let (callee, operands) = (self.state.types.callee(call), self.functions().method_operands(call));
+        let function = match (callee, operands) {
+            (Some(Callee::Function(function) | Callee::Method(function)), _) => Some(function),
+            (Some(Callee::Bound { item }), Some((receiver, _))) => match self.typed(receiver) {
+                Some(held) => self.values().bound_implementation(call, item, &held),
+                None => None,
             },
             _ => None,
         };
-        match tail {
-            Some(tail) => self.bound_reference(scope, out, tail, guard, depth + 1),
-            None => self.unknown_reference(scope, whole),
+        let body = function.and_then(|function| match &self.state.design.declaration_data(function).kind {
+            DeclarationKind::Fn(written) => written.body.clone(),
+            _ => None,
+        });
+        let Some(body) = body else {
+            self.unknown_reference(scope, call);
+            return false;
+        };
+        let returned = self.body_expressions(&body).into_iter().filter_map(|inside| match self.state.design.expression_node(inside).kind {
+            BodyExpressionKind::Return(value) => value,
+            _ => None,
+        });
+        for given in self.block_value(&body).into_iter().chain(returned).collect::<Vec<_>>() {
+            self.note_reference_positions(scope, given);
         }
+        true
+    }
+
+    /// The pair `(which, element)` of the carrier `expr`, a name or an element that gives the reference being bound. `None`
+    /// after a diagnostic.
+    pub(in crate::elaboration) fn lower_selected_place(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        let origin = self.expression_origin(expr);
+        if let Some(reference) = self.chosen_reference(scope, expr) {
+            return self.selected_again(scope, &reference, &origin);
+        }
+        if let Some(bound) = self.bound_name(scope, expr) {
+            self.note_reference_positions(scope, bound);
+            return self.values().lower_expression(scope, bound);
+        }
+        if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Path(_) | BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. }) {
+            self.unknown_reference(scope, expr);
+            return None;
+        }
+        let (place, element) = match self.element_lookup(scope, expr) {
+            ElementLookup::Found(ElementRef { carrier, constant: Some(at), .. }) => (ReferencePlace { carrier, element: Some(PlaceElement::Fixed(at)) }, None),
+            ElementLookup::Found(ElementRef { carrier, index, .. }) => (ReferencePlace { carrier, element: Some(PlaceElement::Selected) }, Some(index)),
+            ElementLookup::Failed => return None,
+            ElementLookup::No => {
+                let carrier = self.carrier_of(scope, expr)?;
+                if self.state.digital.structure.carriers[carrier as usize].count.is_some() {
+                    self.unknown_reference(scope, expr);
+                    return None;
+                }
+                (ReferencePlace { carrier, element: None }, None)
+            }
+        };
+        let selection = scope.values.reference_selection.as_mut()?;
+        let which = selection.places.len() as u64;
+        selection.places.push(place);
+        let which = self.count(which, &origin);
+        let element = match element {
+            Some(index) => self.emit(Expression::Cast { expression: index, to: ValueType::UnsignedInteger(64) }, ValueType::UnsignedInteger(64), origin.clone()),
+            None => self.count(0, &origin),
+        };
+        Some(self.emit(Expression::Tuple(vec![which, element]), ReferenceSelection::value_type(), origin))
+    }
+
+    /// The pair of `reference`, one bound before, among the places of the one being bound: its places follow those met so far.
+    fn selected_again(&mut self, scope: &mut ElaboratorScope, reference: &BoundReference, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let selection = scope.values.reference_selection.as_mut()?;
+        let first = selection.places.len() as u64;
+        selection.places.extend(reference.places.iter().copied());
+        let (which, element) = (self.selected_part(reference, 0, origin), self.selected_part(reference, 1, origin));
+        let first = self.count(first, origin);
+        let which = self.emit(Expression::Binary { operator: BinaryOp::Add, left: which, right: first }, ValueType::UnsignedInteger(64), origin.clone());
+        Some(self.emit(Expression::Tuple(vec![which, element]), ReferenceSelection::value_type(), origin.clone()))
+    }
+
+    /// The expression the reference name `expr` was bound to, when it is one.
+    fn bound_name(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
+        let PomResolution::Declaration(name) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        scope.digital.handles.get(&name).copied().filter(|bound| *bound != expr)
     }
 
     /// The refusal of a reference whose carriers are not known where it is bound.
-    fn unknown_reference(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BoundReference> {
+    fn unknown_reference(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) {
         let span = self.state.design.expression_node(expr).span;
         self.elaboration.refuse(scope.values.file, span, ValueForm::ReferenceOfUnknownCarriers);
-        None
     }
 
-    /// The place of the carrier the name `expr` stands for.
-    fn named_place(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<BoundReference> {
-        let carrier = self.carrier_of(scope, expr)?;
-        let carried = &self.state.digital.structure.carriers[carrier as usize];
-        if carried.count.is_some() {
-            return self.unknown_reference(scope, expr);
-        }
-        Some(BoundReference::Place(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() }))
+    /// The constant `value`, a `u64`.
+    fn count(&mut self, value: u64, origin: &IrOrigin) -> LoweredExpr {
+        self.emit(Expression::Integer(i128::from(value)), ValueType::UnsignedInteger(64), origin.clone())
     }
 
-    /// The place of the element `element`, an index the run computes held in a local.
-    fn element_place(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, element: ElementRef, guard: Option<LoweredExpr>, origin: &IrOrigin) -> PlaceTarget {
-        let index = match element.constant {
-            Some(_) => element.index,
-            None => {
-                let ty = self.type_of(element.index);
-                let guarded = self.guarded_value(element.index, guard, Expression::Integer(0), ty, origin);
-                self.held(scope, out, "reference.index", guarded, origin)
-            }
+    /// The part `index` of the pair `reference` holds: 0 for `which`, 1 for `element`.
+    fn selected_part(&mut self, reference: &BoundReference, index: u32, origin: &IrOrigin) -> LoweredExpr {
+        let pair = self.emit(Expression::Local(reference.selection), ReferenceSelection::value_type(), origin.clone());
+        self.emit(Expression::Field { expression: pair, index }, ValueType::UnsignedInteger(64), origin.clone())
+    }
+
+    /// Whether `reference` chose its place `which`.
+    fn selects_place(&mut self, reference: &BoundReference, which: usize, origin: &IrOrigin) -> LoweredExpr {
+        let (chosen, wanted) = (self.selected_part(reference, 0, origin), self.count(which as u64, origin));
+        self.emit(Expression::Binary { operator: BinaryOp::Eq, left: chosen, right: wanted }, ValueType::Bool, origin.clone())
+    }
+
+    /// The element of an array of carriers `place` is; `None` for a carrier that is no array.
+    fn element_of_place(&mut self, reference: &BoundReference, place: ReferencePlace, origin: &IrOrigin) -> Option<ElementRef> {
+        let (index, constant) = match place.element? {
+            PlaceElement::Fixed(at) => (self.count(at, origin), Some(at)),
+            PlaceElement::Selected => (self.selected_part(reference, 1, origin), None),
         };
-        PlaceTarget { carrier: element.carrier, element: Some(index), constant: element.constant, path: Vec::new() }
+        Some(ElementRef { carrier: place.carrier, index, constant })
     }
 
-    /// `value` where `guard` holds, else `otherwise`; `value` itself with no guard.
-    fn guarded_value(&mut self, value: LoweredExpr, guard: Option<LoweredExpr>, otherwise: Expression, ty: ValueType, origin: &IrOrigin) -> LoweredExpr {
-        let Some(guard) = guard else { return value };
-        let otherwise = self.emit(otherwise, ty.clone(), origin.clone());
-        self.emit(Expression::If { condition: guard, then: value, otherwise }, ty, origin.clone())
-    }
-
-    /// `guard && condition`.
-    fn both(&mut self, guard: Option<LoweredExpr>, condition: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
-        match guard {
-            Some(guard) => self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::And, left: guard, right: condition }, ValueType::Bool, origin.clone()),
-            None => condition,
+    /// The value `read` gives for the place `reference` chose: a chain of tests of the places before the last.
+    fn dispatched(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: &IrOrigin, mut read: impl FnMut(&mut Self, &ElaboratorScope, ReferencePlace) -> LoweredExpr) -> Option<LoweredExpr> {
+        let mut chosen: Option<LoweredExpr> = None;
+        for (which, place) in reference.places.iter().enumerate().rev() {
+            let value = read(self, scope, *place);
+            chosen = Some(match chosen {
+                None => value,
+                Some(otherwise) => {
+                    let condition = self.selects_place(reference, which, origin);
+                    let ty = self.type_of(value);
+                    self.emit(Expression::If { condition, then: value, otherwise }, ty, origin.clone())
+                }
+            });
         }
+        chosen
     }
 
     /// A read of a new local named `name` holding `value`, its `let` appended to `out`.
@@ -233,43 +392,44 @@ impl DigitalLowering<'_, '_, '_> {
         self.emit(Expression::Local(local), ty, origin.clone())
     }
 
-    /// A read of the reference `reference`: the value of the carrier it stands for.
-    pub(in crate::elaboration) fn read_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> LoweredExpr {
-        match reference {
-            BoundReference::Place(place) => match place.element {
-                Some(index) => self.carrier_element_read(scope, ElementRef { carrier: place.carrier, index, constant: place.constant }, origin),
-                None => self.carrier_read(place.carrier, origin),
-            },
-            BoundReference::Choice { condition, then, otherwise } => {
-                let then = self.read_reference(scope, then, origin.clone());
-                let otherwise = self.read_reference(scope, otherwise, origin.clone());
-                let ty = self.type_of(then);
-                self.emit(Expression::If { condition: *condition, then, otherwise }, ty, origin)
-            }
-        }
+    /// A read of the reference `reference`: the value of the carrier it stands for. `None` for one that names no place, which
+    /// every path that would bind it left before.
+    pub(in crate::elaboration) fn read_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> Option<LoweredExpr> {
+        self.dispatched(scope, reference, &origin, |this, scope, place| match this.element_of_place(reference, place, &origin) {
+            Some(element) => this.carrier_element_read(scope, element, origin.clone()),
+            None => this.carrier_read(place.carrier, origin.clone()),
+        })
     }
 
-    /// What the name `expr` stands for when it is a `let` bound to a carrier the run chooses.
+    /// What the name `expr` stands for when it is bound to a carrier the run chooses, itself or through the name it was bound to.
     pub(super) fn chosen_reference(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BoundReference> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(expr)).kind else { return None };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
-        scope.digital.references.get(&decl).cloned()
+        match (scope.digital.references.get(&decl), scope.digital.handles.get(&decl)) {
+            (Some(reference), _) => Some(reference.clone()),
+            (None, Some(bound)) if *bound != expr => self.chosen_reference(scope, *bound),
+            _ => None,
+        }
     }
 
-    /// `prev()` through the reference `reference`: that of the carrier the conditions choose.
-    pub(super) fn previous_of_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> LoweredExpr {
-        match reference {
-            BoundReference::Place(place) => match place.element {
-                Some(index) => self.element_previous(scope, ElementRef { carrier: place.carrier, index, constant: place.constant }, origin),
-                None => self.previous(place.carrier, origin),
-            },
-            BoundReference::Choice { condition, then, otherwise } => {
-                let then = self.previous_of_reference(scope, then, origin.clone());
-                let otherwise = self.previous_of_reference(scope, otherwise, origin.clone());
-                let ty = self.type_of(then);
-                self.emit(Expression::If { condition: *condition, then, otherwise }, ty, origin)
+    /// `prev()` through the reference `reference`: that of the carrier it stands for.
+    pub(super) fn previous_of_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> Option<LoweredExpr> {
+        self.dispatched(scope, reference, &origin, |this, scope, place| match this.element_of_place(reference, place, &origin) {
+            Some(element) => this.element_previous(scope, element, origin.clone()),
+            None => this.previous(place.carrier, origin.clone()),
+        })
+    }
+
+    /// `changed()` through the reference `reference`, read in a reaction body: whether the carrier it stands for changed in this
+    /// microstep (§13 rule 2). A choice the run makes there has no place in a guard, so each carrier's own event is read.
+    pub(super) fn change_of_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> Option<LoweredExpr> {
+        self.dispatched(scope, reference, &origin, |this, scope, place| match this.element_of_place(reference, place, &origin) {
+            Some(element) => this.element_changed(scope, element, origin.clone()),
+            None => {
+                let event = this.read_event(&Disjunct { source: EventSource::Changed(place.carrier), discrete: Vec::new(), continuous: Vec::new(), origin: origin.clone() });
+                this.emit(Expression::Fired(event), ValueType::Bool, origin.clone())
             }
-        }
+        })
     }
 
     /// The reference a commit at `place` writes through: the name of a `let` of a reference type, followed to what it stands
@@ -302,35 +462,39 @@ impl DigitalLowering<'_, '_, '_> {
             }
             None => None,
         };
-        let statement = self.commit_statement(scope, reference, (span, &origin), value, after);
-        out.push(statement);
+        out.push(self.commit_statement(scope, reference, (span, &origin), value, after));
         true
     }
 
     /// Whether a place of `reference` is a resolved carrier.
     fn writes_resolved(&self, reference: &BoundReference) -> bool {
-        match reference {
-            BoundReference::Place(place) => matches!(self.state.digital.structure.carriers[place.carrier as usize].role, CarrierRole::Resolved { .. }),
-            BoundReference::Choice { then, otherwise, .. } => self.writes_resolved(then) || self.writes_resolved(otherwise),
-        }
+        reference.places.iter().any(|place| matches!(self.state.digital.structure.carriers[place.carrier as usize].role, CarrierRole::Resolved { .. }))
     }
 
-    /// The statement that commits `value` to the place of `reference` the conditions choose.
-    fn commit_statement(&mut self, scope: &ElaboratorScope, reference: &BoundReference, at: (crate::msl::Span, &IrOrigin), value: LoweredExpr, after: Option<LoweredExpr>) -> LoweredStmt {
-        let (span, origin) = at;
-        match reference {
-            BoundReference::Place(place) => {
-                self.record_drive_site(place, DriveWay::Commit, scope.values.file, span);
-                self.state.digital.structure.committed.insert(place.carrier);
-                self.statement(Statement::Commit { carrier: place.carrier, value, after, target: place.commit_target() })
-            }
-            BoundReference::Choice { condition, then, otherwise } => {
-                let then = self.commit_statement(scope, then, at, value, after);
-                let otherwise = self.commit_statement(scope, otherwise, at, value, after);
-                let then = self.emit(Expression::Block { statements: vec![then], value: None }, ValueType::Unit, origin.clone());
-                let otherwise = self.emit(Expression::Block { statements: vec![otherwise], value: None }, ValueType::Unit, origin.clone());
-                let chosen = self.emit(Expression::If { condition: *condition, then, otherwise }, ValueType::Unit, origin.clone());
-                self.statement(Statement::Expression(chosen))
+    /// The statement that commits `value` to the place `reference` chose: one commit of each place, under the test of it.
+    fn commit_statement(&mut self, scope: &ElaboratorScope, reference: &BoundReference, (span, origin): (crate::msl::Span, &IrOrigin), value: LoweredExpr, after: Option<LoweredExpr>) -> LoweredStmt {
+        let mut chosen: Option<LoweredStmt> = None;
+        for (which, place) in reference.places.iter().enumerate().rev() {
+            let element = self.element_of_place(reference, *place, origin);
+            let target = PlaceTarget { carrier: place.carrier, element: element.as_ref().map(|element| element.index), constant: element.and_then(|element| element.constant), path: Vec::new() };
+            self.record_drive_site(&target, DriveWay::Commit, scope.values.file, span);
+            self.state.digital.structure.committed.insert(target.carrier);
+            let commit = self.statement(Statement::Commit { carrier: target.carrier, value, after, target: target.commit_target() });
+            chosen = Some(match chosen {
+                None => commit,
+                Some(otherwise) => {
+                    let condition = self.selects_place(reference, which, origin);
+                    let [then, otherwise] = [commit, otherwise].map(|statement| self.emit(Expression::Block { statements: vec![statement], value: None }, ValueType::Unit, origin.clone()));
+                    let dispatched = self.emit(Expression::If { condition, then, otherwise }, ValueType::Unit, origin.clone());
+                    self.statement(Statement::Expression(dispatched))
+                }
+            });
+        }
+        match chosen {
+            Some(statement) => statement,
+            None => {
+                let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
+                self.statement(Statement::Expression(nothing))
             }
         }
     }

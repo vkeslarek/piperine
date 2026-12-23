@@ -39,9 +39,15 @@ impl CarrierTyping<'_, '_> {
             self.refuse(file, span, AnalogForm::CommitOutsideReactionBody);
             return;
         }
-        // a commit through a bound reference writes the carriers the reference may stand for (§3.1.6, P2.8)
+        // a commit through a bound reference writes the carriers the reference may stand for (§3.1.6, P2.8), and one to an element
+        // of a `let` of an array of carriers that element of the array it stands for
         if let Some(binding) = self.modules().reference_binding_named(place) {
-            self.commit_through_reference(file, place, binding, value, after);
+            let places = self.modules().referenced_places(binding);
+            self.commit_through_reference(file, place, places, value, after);
+            return;
+        }
+        if self.names_through_a_let(place) {
+            self.commit_through_reference(file, place, Some(vec![place]), value, after);
             return;
         }
         let place_span = self.state.design.expression_node(place).span;
@@ -71,16 +77,15 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// A commit written through the reference `binding`, the place `place`: each carrier the reference may stand for is a
+    /// A commit written through a reference, the place `place`: each carrier the reference may stand for, one of `places`, is a
     /// target of the commit.
-    fn commit_through_reference(&mut self, file: FileId, place: BodyExpressionId, binding: DeclarationId, value: BodyExpressionId, after: Option<BodyExpressionId>) {
-        let span = self.state.design.expression_node(place).span;
-        let Some(places) = self.modules().referenced_places(binding) else {
+    fn commit_through_reference(&mut self, file: FileId, place: BodyExpressionId, places: Option<Vec<BodyExpressionId>>, value: BodyExpressionId, after: Option<BodyExpressionId>) {
+        let Some(targets) = places.and_then(|places| self.referenced_targets(&places)) else {
+            let span = self.state.design.expression_node(place).span;
             self.refuse(file, span, ValueForm::ReferenceOfUnknownCarriers);
             self.committed_value(file, None, value, after);
             return;
         };
-        let targets: Vec<(BodyExpressionId, DriveTarget)> = places.into_iter().filter_map(|arm| self.drive_target(arm, "commit").map(|target| (arm, target))).collect();
         self.committed_value(file, targets.first().map(|(_, target)| target), value, after);
         if let Some((_, target)) = targets.first() {
             self.state.result.expressions[place.index()] = Some(target.held.clone());
@@ -89,6 +94,17 @@ impl CarrierTyping<'_, '_> {
             let arm_span = self.state.design.expression_node(arm).span;
             self.record_commit(file, arm_span, target);
         }
+    }
+
+    /// The target each of `places` is for a commit, with the place; one that may not be driven is reported and left out. `None` when
+    /// a place names an element of an array of carriers that is not known where it is written.
+    fn referenced_targets(&mut self, places: &[BodyExpressionId]) -> Option<Vec<(BodyExpressionId, DriveTarget)>> {
+        let mut targets = Vec::new();
+        for place in places.iter().copied() {
+            let found = if self.names_through_a_let(place) { self.targets_through_a_let(place, "commit")? } else { self.drive_target(place, "commit").into_iter().collect() };
+            targets.extend(found.into_iter().map(|target| (place, target)));
+        }
+        Some(targets)
     }
 
     /// Records the commit of `target`, written at `place_span`, and refuses it where the carrier has a definition (§5.2,

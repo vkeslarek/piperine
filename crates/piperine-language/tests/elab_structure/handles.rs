@@ -171,6 +171,32 @@ fn a_node_chosen_through_lets_and_arm_statements_folds_to_the_node() {
 }
 
 #[test]
+fn a_node_a_function_chooses_folds_to_the_node_it_gives() {
+    // T881 (C123, §1.4.7): the body of the function is folded for the arguments of each call, an early `return`, a `let` and a call of
+    // the same function among them; with `sel` false each form names `node`. Chosen by the run it is the probe of whichever node the
+    // function gives, and `E0133` where it makes structure
+    let items = "fn pick(s: bool, a: Electrical, b: Electrical) -> Electrical { if s { return a; } let t = s; let c = b; if t { a } else { c } }\n\
+                 fn byindex(n: u8, a: Electrical, b: Electrical) -> Electrical { let m = n + 1; match m { 1 => a, k if k > 4 => a, _ => b } }\n\
+                 module Top() { signal x: Electrical; signal p: Electrical; signal q: Electrical; sel: bool = false; }\nanalog for Top { i(x, gnd) +> v(x); i(p, gnd) +> v(p); ";
+    for (read, node) in [
+        ("v(pick(sel, x, p))", "p"),
+        ("v(pick(!sel, x, p))", "x"),
+        ("v(pick(sel, x, pick(!sel, x, p)))", "x"),
+        ("v(byindex(0, x, p))", "x"),
+        ("v(byindex(1, x, p))", "p"),
+        ("{ let y = pick(sel, x, p); v(y) }", "p"),
+    ] {
+        let printed = SourceElaboration::ir(&format!("{items}i(q, gnd) +> {read}; }}"), "Top").print_structural();
+        let contributed = printed.split_once("b2.flow +>").unwrap_or_else(|| panic!("no contribution to `q`: {printed}")).1.lines().next().unwrap_or_default();
+        assert!(contributed.contains(&format!("probe({node}, gnd)")), "{read}: {printed}");
+    }
+    let dispatched = SourceElaboration::ir(&format!("{items}i(q, gnd) +> v(pick(v(q) > 0.5, x, p)); }}"), "Top").print_structural();
+    assert_eq!(dispatched.matches("probe(q, gnd)").count(), 1, "the condition is read once: {dispatched}");
+    let diagnostics = SourceElaboration::run(&format!("{items}v(pick(v(q) > 0.5, x, p)) +> 1.0; }}"), "Top").expect_err("the choice is the run's");
+    assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_let_assigned_only_values_of_elaboration_folds_to_the_node_it_holds_there() {
     // §1.4.7 (coordinator ruling, finding 26): the statements before the choice run at elaboration, so with `sel` false and `k` 1
     // each `s` below holds the value written last where `if s` reads it, and the choice names `x` for true and `p` for false

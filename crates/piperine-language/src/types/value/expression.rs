@@ -65,7 +65,7 @@ impl ExpressionTyping<'_, '_> {
             self.report_found_mismatch(expr, file, node.span, found.clone(), expected, code);
             // the value of a branch or a block that stays a reference is read as what the carrier holds
             match expected {
-                CheckedType::Carrier { .. } if matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) => {
+                CheckedType::Carrier { .. } | CheckedType::Array(..) if expected.is_carrier_element() && matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) => {
                     self.state.result.expressions[expr.index()] = Some(crate::types::module::ModuleTyping::handle_read_type(expected));
                 }
                 _ => self.settle_checked(expr, found, expected),
@@ -1118,13 +1118,7 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         let annotated = match ty {
-            Some(t) => match self.lower_type(t).filter(|ty| {
-                let carriers = ty.is_carrier_element() && matches!(ty, CheckedType::Array(..));
-                if carriers {
-                    self.checker.refuse(file, self.checker.state.design.type_node(t).span, ValueForm::ArrayOfCarriersAsLetType);
-                }
-                !carriers
-            }) {
+            Some(t) => match self.lower_type(t) {
                 Some(t) => Some(t),
                 None => {
                     if let Some(init) = init {
@@ -1167,7 +1161,7 @@ impl ExpressionTyping<'_, '_> {
             return;
         }
         // a reference is bound where it is declared: it names what it stands for and is never assigned (§3.1.5)
-        if init.is_none() && matches!(annotated, Some(CheckedType::Carrier { .. })) {
+        if init.is_none() && annotated.as_ref().is_some_and(|ty| ty.is_carrier_element() && !matches!(ty, CheckedType::Node(_))) {
             let span = self.state.design.pattern_node(pat).span;
             self.coded(file, "E0133", span, "a `let` of a reference type binds its reference where it is declared".to_string(), "a reference with no initializer");
             self.state.values.poisoned.insert(*binding);

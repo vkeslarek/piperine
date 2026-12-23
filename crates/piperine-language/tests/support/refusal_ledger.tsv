@@ -3,7 +3,6 @@
 Value	ArrayExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ArrayOf	types	implemented or the code of the type rule	6
 Value	ArrayOfCarriersAsFunctionParameter	types	implemented or the code of the type rule	6
-Value	ArrayOfCarriersAsLetType	types	implemented or the code of the type rule	6
 Value	ArrayRepeatExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ArrayThatIsNotArrayValue	types	implemented or the code of the type rule	6
 Value	ArrayType	syntax kinds not typed here	unreachable, deleted	6

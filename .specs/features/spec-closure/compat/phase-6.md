@@ -190,3 +190,8 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
   `E0441`; it is accepted. An `on` head whose `Event` the run chooses runs, each arm's event guarded by what selects the arm (§13
   rule 8); only a head whose **carrier** the run chooses stays `E0133` (ELAB-03 AC 1). An `Event` found where another type is
   expected is `E0441` at the value in every context, where one passed to a function could be `E0180`.
+- T881: a reference bound to a `match` with a guard, to a call whose function returns early or binds a `let`, or to a method's result
+  was `P0001`; it is accepted. A node given by a function with more than one name in its body was `P0001`; it folds per call, is probed
+  by the arm the run takes, and is `E0133` where it makes structure. In a function, a node chosen by a parameter was `E0133` at the
+  definition; it is judged at each call. A `let` of an array of carriers was `P0001`; it names the array, and is `E0133` when the
+  run chooses it. `f(a, f(b, c))` of an inlined function read the parameters of the inner call in the outer body; it reads its own.

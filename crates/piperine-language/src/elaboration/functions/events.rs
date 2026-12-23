@@ -110,7 +110,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The receiver and the arguments of the call `call` of a method: `recv.f(arguments)`, or `Trait::f(recv, arguments)`.
-    fn method_operands(&self, call: BodyExpressionId) -> Option<(BodyExpressionId, Vec<BodyExpressionId>)> {
+    pub(in crate::elaboration) fn method_operands(&self, call: BodyExpressionId) -> Option<(BodyExpressionId, Vec<BodyExpressionId>)> {
         let values: Vec<BodyExpressionId> = match &self.state.design.expression_node(call).kind {
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => std::iter::once(*recv).chain(args.iter().map(|arg| arg.value)).collect(),
             BodyExpressionKind::Call { arguments: args, .. } => args.iter().map(|arg| arg.value).collect(),

@@ -440,7 +440,7 @@ impl DigitalLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(expr).span;
         match builtin {
             Builtin::Prev if let Some(param) = self.param_of(scope, recv) => Some(self.emit(Expression::ParamPrevious(param), base, origin)),
-            Builtin::Prev if let Some(reference) = self.chosen_reference(scope, recv) => Some(self.previous_of_reference(scope, &reference, origin)),
+            Builtin::Prev if let Some(reference) = self.chosen_reference(scope, recv) => self.previous_of_reference(scope, &reference, origin),
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,
