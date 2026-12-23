@@ -213,9 +213,13 @@ impl ModuleTyping<'_, '_> {
         }
         let BodyExpressionKind::Field { expression: receiver, .. } = self.state.design.expression_node(place).kind.clone() else { return None };
         self.infer_receiver(receiver)?;
-        let held = self.carriers().read_type(item, declared)?;
+        let written = self.carriers().read_type(item, declared)?;
+        // one written in generation is the array of its elements, seen from outside its loops (§8.2.23)
+        let (owner, own) = (self.state.design.leaf_owner(item).unwrap_or(item), written.array_levels());
+        let held = self.generated_type(owner, written);
+        let levels = ty.array_levels() + held.array_levels() - own;
         self.state.result.expressions[place.index()] = Some(held.clone());
-        Some(DriveTarget { carrier: item, held, element: Element::Whole, levels: Some(ty.array_levels()), reached: true })
+        Some(DriveTarget { carrier: item, held, element: Element::Whole, levels: Some(levels), reached: true })
     }
 
     /// The receiver of `inst.name`: an instance named there is the place a member is read from, not

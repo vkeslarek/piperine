@@ -607,16 +607,24 @@ impl StructureLowering<'_, '_, '_> {
     /// the child's net, bound to it once the child is placed (`place.rs`). `None` after a diagnostic.
     pub(in crate::elaboration) fn drivable_reached_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<u32> {
         let index = self.frame_carrier(frame, decl)?;
-        self.make_drivable(index, decl)?;
+        self.make_drivable(frame, index, decl)?;
         Some(index)
     }
 
     /// Makes the reached carrier `index`, which stands for the child's `pub` resolved signal `decl` or an element of its array, a
-    /// resolved carrier of the body. `None` after a diagnostic.
-    pub(in crate::elaboration) fn make_drivable(&mut self, index: u32, decl: DeclarationId) -> Option<()> {
+    /// resolved carrier of the body, of the nature it has in the instance of the reach frame `frame`. `None` after a diagnostic.
+    pub(in crate::elaboration) fn make_drivable(&mut self, frame: usize, index: u32, decl: DeclarationId) -> Option<()> {
         if matches!(self.state.digital.structure.carriers[index as usize].role, CarrierRole::Resolved { .. }) {
             return Some(());
         }
+        let outer = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let made = self.make_drivable_of_instance(index, decl);
+        self.state.constants.set_substitution(outer);
+        made
+    }
+
+    /// [`make_drivable`](Self::make_drivable) under the generic arguments of the instance that declares `decl`.
+    fn make_drivable_of_instance(&mut self, index: u32, decl: DeclarationId) -> Option<()> {
         let data = self.state.design.declaration_data(decl).clone();
         let Some(CheckedType::Carrier { nature, .. }) = self.state.constants.typed_carrier(decl).map(|ty| ty.innermost().clone()) else {
             self.internal_error("a drive of a child's item that is no carrier");
@@ -645,7 +653,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         // an array of resolved carriers of the child is written element by element (`separate_elements.rs`)
-        if self.digital().is_resolved_array(*item) {
+        if self.state.types.carrier_array(*item).is_some() {
             return None;
         }
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {

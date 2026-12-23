@@ -72,7 +72,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// declared initial value (§5.2.3), else the `Default` of the drive type (§5.2.12). `None` after a diagnostic.
     fn resolved_element_starts(&mut self, (frame, decl): (usize, DeclarationId), shape: &ArrayShape, drive: Option<&(ResolveImpl, ValueType)>) -> Option<Vec<Option<TypeConstant>>> {
         let count = shape.count() as usize;
-        let init = self.declared_start(decl).filter(|_| !self.state.structure.generated.refused.contains(&decl));
+        let init = self.declared_start(decl);
         let Some((chosen, driven)) = drive else {
             if init.is_some() {
                 self.internal_error("an initial value of an array of resolved carriers picked no `impl Resolve`");
@@ -172,11 +172,15 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn reached_resolved_array(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<(usize, DeclarationId)> {
         let BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } = &self.state.design.expression_node(expr).kind else { return None };
         let is_carrier = matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_));
-        // the length and the nature are the instance's: whether the item is an array of them is the declaration's
-        if !is_carrier || !self.state.types.carrier_array(*item).is_some_and(|array| self.state.types.resolved_nature(array).is_some()) {
+        if !is_carrier || self.state.types.carrier_array(*item).is_none() {
             return None;
         }
-        self.structure().reached_item(scope, expr)
+        let (frame, item) = self.structure().reached_item(scope, expr)?;
+        // whether the nature combines its drives is the instance's: a parameter of the module says it of no nature yet
+        let outer = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let resolved = self.is_resolved_array(item);
+        self.state.constants.set_substitution(outer);
+        resolved.then_some((frame, item))
     }
 
     /// The array of resolved carriers a place writes through its root expression `root`: one of this module, or of a placed child,
@@ -186,7 +190,7 @@ impl DigitalLowering<'_, '_, '_> {
             let Some((base, shape)) = self.separate_array(frame, item) else { return Some(None) };
             if self.state.structure.frames[frame].is_reached() {
                 for carrier in base.carrier..base.carrier + shape.count() as u32 {
-                    self.structure().make_drivable(carrier, item)?;
+                    self.structure().make_drivable(frame, carrier, item)?;
                 }
             }
             return Some(Some((base, shape)));

@@ -110,6 +110,46 @@ fn an_array_of_resolved_carriers_gives_each_element_its_own_drives() {
 }
 
 #[test]
+fn a_child_whose_nature_is_a_parameter_takes_the_drives_of_the_nature_its_placement_gives() {
+    // §4 rule 8, §5.2.2: the items of `Cells` are resolved by the bound of `W`; the drives `Top` writes of them are those of `Pad`,
+    // the nature of the instance, for one carrier and for each element of an array
+    let src = "nature Pad; impl Discrete<Driven> for Pad {}\n\
+               impl Resolve<Driven> for Pad { fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) } }\n\
+               module Cells<W: Nature + Resolve<Driven>>() { pub signal w: [W; 3]; pub signal one: W; w[0] = Driven::strong(true); one = Driven::Z; }\n\
+               module Top() { let c = Cells::<Pad>(); c.w[1] = Driven::pull(true); c.one = Driven::pull(true); }";
+    let read = DriveReading::of(src);
+    let holders = |path: &str| read.drives(path).map(|(_, holders)| holders.into_iter().flatten().collect::<Vec<_>>());
+    assert_eq!(holders("Top.c.w[0]"), Some(vec!["Top.c".to_string()]));
+    assert_eq!(holders("Top.c.w[1]"), Some(vec!["Top".to_string()]));
+    assert_eq!(holders("Top.c.w[2]"), Some(Vec::new()));
+    assert_eq!(holders("Top.c.one"), Some(vec!["Top".to_string(), "Top.c".to_string()]));
+}
+
+#[test]
+fn a_generated_array_of_resolved_carriers_with_a_gap_has_a_net_for_each_element_it_has() {
+    // §8.2.7, §8.2.23, §5.2.1: iteration 1 declares no `w`, so the array has `w[0]` and `w[2]`, each a net with the drives of the
+    // module, of the child it is handed to and of the parent that names it
+    let cells = |body: &str| format!("{}module One(a: Total) {{ a = 10.0; }}\n\
+                                      module Cells() {{ for k in 0..3 {{ if k != 1 {{ pub signal w: Total; w = 1.0; }} }} let one = One(w[2]); }}\n\
+                                      module Top() {{ let c = Cells(); {body} }}\n", DriveReading::TOTAL);
+    let read = DriveReading::of(&cells("c.w[2] = 5.0;"));
+    let holders = |path: &str| read.drives(path).map(|(_, holders)| holders.into_iter().flatten().collect::<Vec<_>>());
+    assert_eq!(holders("Top.c.w[0]"), Some(vec!["Top.c".to_string()]));
+    assert_eq!(holders("Top.c.w[2]"), Some(vec!["Top".to_string(), "Top.c".to_string(), "Top.c.one".to_string()]));
+    assert!(read.ir.nets().all(|net| net.path() != "Top.c.w[1]"), "iteration 1 declared no net");
+
+    // the element no iteration declared, and the array as a whole, are no value in any form
+    for body in ["c.w[1] = 5.0;", "signal r: Bit<f64>; r = c.w[1];", "signal r: [Bit<f64>; 3]; r = c.w;"] {
+        let refused = SourceElaboration::run(&cells(body), "Top").expect_err(body);
+        assert_eq!(SourceElaboration::codes(&refused), ["E0342"], "{body}: {refused:?}");
+    }
+    let whole = format!("{}module All(a: [Total; 3]) {{ a = [1.0, 2.0, 3.0]; }}\n\
+                         module Top() {{ for k in 0..3 {{ if k != 1 {{ signal w: Total; w = 1.0; }} }} let all = All(w); }}\n", DriveReading::TOTAL);
+    let refused = SourceElaboration::run(&whole, "Top").expect_err("the whole array has a gap");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0342"], "{refused:?}");
+}
+
+#[test]
 fn two_drive_types_of_one_array_are_e0225() {
     // §5.2.15: every drive of a carrier holds one type, and the elements of an array are declared together
     let src = "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n\
