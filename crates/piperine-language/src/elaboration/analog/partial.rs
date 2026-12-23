@@ -21,7 +21,6 @@ use super::site_uses::SiteUses;
 use super::state::UndifferentiatedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, ProbeRole};
 
 impl AnalogLowering<'_, '_, '_> {
