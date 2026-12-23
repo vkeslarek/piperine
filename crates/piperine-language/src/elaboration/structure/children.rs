@@ -294,7 +294,8 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let (_, body) = self.request_body(module, instance.as_ref(), &key_values)?;
-        let params = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
+        let params: Vec<(u32, TypeConstant)> = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
+        self.check_placed_initial_values((module, instance.as_ref()), &params, &name, (file, node.span));
         let origin = self.state.locator.origin(file, node.span);
         // The slots of the child's own nodes are added once every body is built (`pad_child_nodes`).
         let child = Child { name: name.clone(), body, nodes: terminals.clone(), params, origin };
