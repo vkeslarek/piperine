@@ -5,7 +5,7 @@ use piperine_abi::layout::NONE;
 use piperine_abi::raw::{
     GROUND, List, RawContinuousPin, RawCrossing, RawDiscretePin, RawEventPin, RawFunction, RawLimit, RawLinkage, RawOperatingPointVariable, RawPartial,
     RawRead, RawReaction, RawCommitSite, RawShape, RawSmallSignalSource, RawTerm, RawTrace, RawWrite, SESSION_DEFAULT, ShapeField, ShapeLayout, Str,
-    WHOLE_ARRAY, aspect, discrete_pin_flag, function_flag, leaf, linkage_kind, small_signal_source_kind, term_operator,
+    WHOLE_ARRAY, aspect, delay_interpolation, discrete_pin_flag, function_flag, leaf, linkage_kind, small_signal_source_kind, term_operator,
 };
 use piperine_abi::validate::{AccessUser, AccessMode, AccessTable, ValidationRefusal, Rule, Validator};
 
@@ -122,6 +122,7 @@ impl SpecifiedShape {
             maximum_delay: SESSION_DEFAULT,
             compaction_relative_tolerance: SESSION_DEFAULT,
             compaction_absolute_tolerance: SESSION_DEFAULT,
+            interpolation: delay_interpolation::LINEAR,
         };
         let partial = RawPartial { write: 0, write_offset: 0, read: 0, read_offset: 0 };
         let analog = Rows::function(
@@ -254,6 +255,8 @@ impl Cases {
         let n = Rule::NotApplicable;
         vec![
             Self::planted(r, "a constant outside its group", Self::changed(|s| s.terms[0].operator = 9), "terms", "i", "t.msl:7:1"),
+            Self::planted(r, "a linkage kind outside its group", Self::changed(|s| s.discrete_pins[1].linkage.linkage_kind = linkage_kind::ANALYSIS_DC_SWEEP + 1), "discrete_pins", "flag", "t.msl:4:1"),
+            Self::planted(r, "a delay interpolation outside its group", Self::changed(|s| s.terms[0].interpolation = 0), "terms", "i", "t.msl:7:1"),
             Self::planted(r, "a flag that is not defined", Self::changed(|s| s.discrete_pins[0].flags = 32), "discrete_pins", "r", "t.msl:3:1"),
             Self::planted(r, "a presence bit that is not defined", Self::changed(|s| s.continuous_pins[0].present = 8), "continuous_pins", "p", "t.msl:1:1"),
             Self::planted(i, "an index past a table", Self::changed(|s| s.terms[0].positive = 7), "terms", "i", "t.msl:7:1"),
@@ -335,7 +338,7 @@ fn every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin() {
         let refusal = SpecifiedShape::valid().tables_changed(plant).unwrap_or_else(|| panic!("{label} is not refused"));
         assert_eq!((refusal.rule, refusal.table, refusal.name.as_str()), (Rule::UnreadableList, "shape", list), "{label}");
     }
-    assert_eq!(cases.len() + Cases::unreadable().len(), 25, "the 23 cases of V1 to V7 and V9, and two more of V3: WHOLE_ARRAY on a single value and a commit site range");
+    assert_eq!(cases.len() + Cases::unreadable().len(), 27, "the 23 cases of V1 to V7 and V9, two more of V3: WHOLE_ARRAY on a single value and a commit site range, and two more of V2: a delay interpolation outside its group (SM-25) and a linkage kind outside its group (SC28)");
     for rule in Rule::ALL.into_iter().filter(|rule| *rule != Rule::AccessNotAllowed && *rule != Rule::UnreadableList) {
         assert!(cases.iter().any(|case| case.rule == rule), "a case of {rule}");
     }

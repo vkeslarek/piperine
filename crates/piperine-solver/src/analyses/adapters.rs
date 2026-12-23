@@ -109,9 +109,10 @@ impl DigitalSolverAdapter {
         Ok(EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()))
     }
 
-    /// The discrete side of `digital` for the analysis whose linkage is `analysis` (`AnalysisDc`,
-    /// `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`).
-    pub(crate) fn new(digital: EngineDigital, bound: &BindBound, analysis: LinkageKind) -> Result<DigitalSolverAdapter> {
+    /// The discrete side of `digital` for the analysis whose linkages are `analyses` (`AnalysisDc`,
+    /// `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`, and `AnalysisDcSweep` beside `AnalysisDc` at a point of a DC
+    /// sweep): each of their globals holds at the start.
+    pub(crate) fn new(digital: EngineDigital, bound: &BindBound, analyses: &[LinkageKind]) -> Result<DigitalSolverAdapter> {
         let names: &NameMap = &bound.names;
         let written = |net: DigitalNetId| {
             bound
@@ -139,7 +140,7 @@ impl DigitalSolverAdapter {
         let on_start = bound
             .analyses
             .iter()
-            .filter(|(g, _, _)| *g == analysis)
+            .filter(|(g, _, _)| analyses.contains(g))
             .map(|(_, n, b)| (*n, b.clone()))
             .chain(bound.temperature.iter().cloned())
             .chain(bound.host_writes.iter().cloned())

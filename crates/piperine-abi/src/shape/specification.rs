@@ -38,11 +38,13 @@ pub enum LinkageKind {
     Settle,
     /// The session parameter whose name is the pin's name.
     SessionParameter,
+    /// The analysis in course is a DC sweep.
+    AnalysisDcSweep,
 }
 
 impl LinkageKind {
     /// Every kind, in the order of their constants.
-    pub(crate) const ALL: [LinkageKind; 13] = [
+    pub(crate) const ALL: [LinkageKind; 14] = [
         LinkageKind::Private,
         LinkageKind::Port,
         LinkageKind::Parameter,
@@ -55,7 +57,8 @@ impl LinkageKind {
         LinkageKind::AnalysisNoise,
         LinkageKind::Start,
         LinkageKind::Settle,
-        LinkageKind::SessionParameter
+        LinkageKind::SessionParameter,
+        LinkageKind::AnalysisDcSweep
     ];
 
     /// The kind whose constant is `value`; `None` for a value the contract does not have.
@@ -79,6 +82,7 @@ impl LinkageKind {
             LinkageKind::Start => 11,
             LinkageKind::Settle => 12,
             LinkageKind::SessionParameter => 13,
+            LinkageKind::AnalysisDcSweep => 14,
         }
     }
 }
@@ -178,6 +182,11 @@ impl Linkage {
     /// The analysis in course is a noise analysis.
     pub const fn analysis_noise() -> Self {
         Self::of(LinkageKind::AnalysisNoise)
+    }
+
+    /// The analysis in course is a DC sweep.
+    pub const fn analysis_dc_sweep() -> Self {
+        Self::of(LinkageKind::AnalysisDcSweep)
     }
 
     /// Fires once when an analysis starts from initial values.
@@ -406,6 +415,37 @@ impl TermOperator {
     }
 }
 
+/// How a `DELAY` term reads its history between two accepted points (ABI §6.1, `delay_interpolation::*`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DelayInterpolation {
+    /// The line through the two neighbouring points.
+    #[default]
+    Linear,
+    /// The quadratic through the two neighbouring points and the point before them.
+    Quadratic,
+    /// The quadratic, or the line where the quadratic value leaves the range of the three points.
+    Mixed,
+}
+
+impl DelayInterpolation {
+    /// Every interpolation, in the order of their constants.
+    const ALL: [DelayInterpolation; 3] = [DelayInterpolation::Linear, DelayInterpolation::Quadratic, DelayInterpolation::Mixed];
+
+    /// The interpolation whose constant is `value`; `None` for a value the contract does not have.
+    pub(crate) fn of(value: u32) -> Option<DelayInterpolation> {
+        Self::ALL.into_iter().find(|interpolation| interpolation.value() == value)
+    }
+
+    /// The contract's `delay_interpolation::*` constant.
+    pub const fn value(self) -> u32 {
+        match self {
+            DelayInterpolation::Linear => 1,
+            DelayInterpolation::Quadratic => 2,
+            DelayInterpolation::Mixed => 3,
+        }
+    }
+}
+
 /// One end of a term: a continuous pin, or the reference node (ABI §6, `GROUND`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TermEnd {
@@ -471,6 +511,8 @@ pub struct TermSpecification<'a> {
     pub compaction_relative_tolerance: ToleranceSource,
     /// The absolute tolerance of the compaction of a convolution's history.
     pub compaction_absolute_tolerance: ToleranceSource,
+    /// How a delay reads its history between accepted points; `Linear` for every other operator.
+    pub interpolation: DelayInterpolation,
 }
 
 impl<'a> TermSpecification<'a> {
@@ -486,6 +528,7 @@ impl<'a> TermSpecification<'a> {
             maximum_delay: ToleranceSource::SessionDefault,
             compaction_relative_tolerance: ToleranceSource::SessionDefault,
             compaction_absolute_tolerance: ToleranceSource::SessionDefault,
+            interpolation: DelayInterpolation::Linear,
         }
     }
 
@@ -516,6 +559,12 @@ impl<'a> TermSpecification<'a> {
     /// The same term with the pin that gives the absolute tolerance of its history's compaction.
     pub fn compaction_absolute_tolerance(mut self, source: ToleranceSource) -> Self {
         self.compaction_absolute_tolerance = source;
+        self
+    }
+
+    /// The same term with the interpolation by which a delay reads its history.
+    pub fn interpolation(mut self, interpolation: DelayInterpolation) -> Self {
+        self.interpolation = interpolation;
         self
     }
 }
@@ -1340,6 +1389,7 @@ mod tests {
                 (Linkage::start(), LinkageKind::Start, 11),
                 (Linkage::settle(), LinkageKind::Settle, 12),
                 (Linkage::session_parameter(), LinkageKind::SessionParameter, 13),
+                (Linkage::analysis_dc_sweep(), LinkageKind::AnalysisDcSweep, 14),
             ]
         }
     }
@@ -1347,7 +1397,7 @@ mod tests {
     #[test]
     fn each_linkage_kind_has_a_constructor_and_its_constant() {
         let cases = LinkageCases::all();
-        assert_eq!(cases.len(), 13);
+        assert_eq!(cases.len(), 14);
         for (linkage, kind, value) in cases {
             assert_eq!(linkage.kind(), kind);
             assert_eq!(kind.value(), value);

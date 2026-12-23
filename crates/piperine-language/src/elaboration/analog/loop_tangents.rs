@@ -116,11 +116,12 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             let BodyExpressionKind::Call { arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-            let Some(probe) = arguments.get(1) else { continue };
+            let written: Vec<BodyExpressionId> = arguments.iter().map(|argument| argument.value).collect();
+            let Some(probe) = self.bound_arguments(expression, &written).get(1).copied() else { continue };
             let reported = self.state.diagnostics.len();
             // a probe of a node chosen at run time names the variable of each arm
-            for terminals in self.probe_terminals(scope, probe.value) {
-                if let Some((variable, _)) = self.ddx_variable_of(scope, probe.value, &terminals) && !variables.contains(&variable) {
+            for terminals in self.probe_terminals(scope, probe) {
+                if let Some((variable, _)) = self.ddx_variable_of(scope, probe, &terminals) && !variables.contains(&variable) {
                     variables.push(variable);
                 }
             }

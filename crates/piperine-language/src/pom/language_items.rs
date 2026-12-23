@@ -183,6 +183,14 @@ pub enum LanguageItem {
     AnalysisAc,
     /// `std::core::Analysis::Noise`, a noise sweep (§11.1.1).
     AnalysisNoise,
+    /// `std::core::DelayInterpolation`, how a `delay` reads its history (§14.6).
+    DelayInterpolation,
+    /// `std::core::DelayInterpolation::Linear`, the line through the two neighbouring points (§14.6).
+    DelayInterpolationLinear,
+    /// `std::core::DelayInterpolation::Quadratic`, the quadratic through them and the point before them (§14.6).
+    DelayInterpolationQuadratic,
+    /// `std::core::DelayInterpolation::Mixed`, the quadratic unless it leaves the range of the three values (§14.6).
+    DelayInterpolationMixed,
     /// `std::core::Probe`, the probe calls `ddx` differentiates by (§14.2.2).
     Probe,
     /// `std::core::temperature`, the run's temperature (§14.4).
@@ -207,6 +215,8 @@ pub enum LanguageItem {
     SourceScale,
     /// `std::core::solve::is_static`, whether the solve is an equilibrium solve (§11.1.1).
     IsStatic,
+    /// `std::core::solve::is_operating_point`, whether the solve is one of an operating point (§11.1.1).
+    IsOperatingPoint,
     /// `std::core::analog`, the namespace of the functions allowed in `analog` alone (§14.2.1, §14.3.1).
     CoreAnalog,
     /// `std::core::analog::ddx`, the partial derivative (§14.2).
@@ -524,7 +534,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 250] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 256] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -608,6 +618,10 @@ impl LanguageItem {
         (LanguageItem::AnalysisTransient, "core::Analysis::Transient", ItemShape::Variant),
         (LanguageItem::AnalysisAc, "core::Analysis::Ac", ItemShape::Variant),
         (LanguageItem::AnalysisNoise, "core::Analysis::Noise", ItemShape::Variant),
+        (LanguageItem::DelayInterpolation, "core::DelayInterpolation", ItemShape::Enum),
+        (LanguageItem::DelayInterpolationLinear, "core::DelayInterpolation::Linear", ItemShape::Variant),
+        (LanguageItem::DelayInterpolationQuadratic, "core::DelayInterpolation::Quadratic", ItemShape::Variant),
+        (LanguageItem::DelayInterpolationMixed, "core::DelayInterpolation::Mixed", ItemShape::Variant),
         (LanguageItem::Probe, "core::Probe", ItemShape::Trait),
         (LanguageItem::Temperature, "core::temperature", ItemShape::Function),
         (LanguageItem::Simparam, "core::simparam", ItemShape::Function),
@@ -620,6 +634,7 @@ impl LanguageItem {
         (LanguageItem::Gmin, "core::solve::gmin", ItemShape::Function),
         (LanguageItem::SourceScale, "core::solve::source_scale", ItemShape::Function),
         (LanguageItem::IsStatic, "core::solve::is_static", ItemShape::Function),
+        (LanguageItem::IsOperatingPoint, "core::solve::is_operating_point", ItemShape::Function),
         (LanguageItem::CoreAnalog, "core::analog", ItemShape::Namespace),
         (LanguageItem::Ddx, "core::analog::ddx", ItemShape::Function),
         (LanguageItem::AcStim, "core::analog::ac_stim", ItemShape::Function),
@@ -841,6 +856,7 @@ impl LanguageItem {
                 | LanguageItem::Gmin
                 | LanguageItem::SourceScale
                 | LanguageItem::IsStatic
+                | LanguageItem::IsOperatingPoint
                 | LanguageItem::Ddx
                 | LanguageItem::AcStim
                 | LanguageItem::BoundStep

@@ -450,6 +450,7 @@ impl<'a> PinRows<'a> {
             11 => Linkage::start(),
             12 => Linkage::settle(),
             13 => Linkage::session_parameter(),
+            14 => Linkage::analysis_dc_sweep(),
             _ => return None,
         };
         Some(if optional { made.optional() } else { made })

@@ -424,8 +424,7 @@ impl ValueLowering<'_, '_, '_> {
         let read = self.emit(Expression::Local(held), option_type, origin.clone());
         let payload = self.emit(Expression::Unwrap { expression: read, variant, field: 0, message: String::new() }, ty.clone(), origin.clone());
         let why = self.emit(Expression::Local(why), ValueType::Text, origin.clone());
-        let fault = self.emit_panic(why, origin.clone());
-        let fault = self.fit_to(fault, &ty);
+        let fault = self.emit_panic(why, &ty, origin.clone());
         let chosen = self.emit(Expression::If { condition: is_some, then: payload, otherwise: fault }, ty.clone(), origin.clone());
         Some(self.emit(Expression::Block { statements, value: Some(chosen) }, ty, origin))
     }

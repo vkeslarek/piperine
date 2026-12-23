@@ -6,7 +6,9 @@
 //! (the probes, `analysis` and the kinds of analysis, `bound_step`), the core modules (`ddt`,
 //! `delay`, `limit`, `noise`, `cross`, `at`) and the event `settle`; `sequences` declares the
 //! types of ranges and iterators (Appendix H.6, H.7); `option` declares the enum `Option`;
-//! `numbers` declares the methods of the number types and of `bool` (Appendix H.1 to H.3).
+//! `numbers` declares the methods of the number types and of `bool` (Appendix H.1 to H.3); `complex` declares the
+//! complex numbers and the functions of complex matrices (§22.14), a namespace read only when a file
+//! names it or one of its items (`#[on_demand]`, §3.6.2).
 //! `prelude` re-exports every `pub` item of the others, and the variants of `Option`: its items
 //! are visible in every file with no import. `spice` is the one namespace the prelude does not re-export: the SPICE model
 //! library (§22.13), whose files a design reads only when it names the path `std::spice` (§3.6.2).
@@ -48,6 +50,9 @@ pub mod sequences;
 pub mod option;
 
 pub mod numbers;
+
+#[on_demand]
+pub mod complex;
 
 pub mod prelude;
 

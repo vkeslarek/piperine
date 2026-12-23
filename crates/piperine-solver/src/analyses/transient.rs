@@ -549,7 +549,7 @@ impl TransientSolver<'_> {
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
         let net_records: std::sync::Arc<[bool]> = digital.plan().nets.iter().map(|n| n.record).collect();
-        let mut side = DigitalSolverAdapter::new(digital, bound, piperine_abi::shape::specification::LinkageKind::AnalysisTransient)?;
+        let mut side = DigitalSolverAdapter::new(digital, bound, &[piperine_abi::shape::specification::LinkageKind::AnalysisTransient])?;
         let settled = Settled::default();
         if self.options.reenters_every_step() {
             side.record_settled(settled.clone());

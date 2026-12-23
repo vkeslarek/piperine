@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use piperine_language::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::spec_tables::SpecTables;
@@ -659,8 +660,8 @@ fn monitors_resolve_into_std_monitor() {
 
 // ---- the library as a whole (STD-07 to STD-09, STD-17): layout, Index, intrinsics ----
 
-/// The sixteen namespaces of the library, the prelude last.
-const NAMESPACES: [&str; 16] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "prelude"];
+/// The seventeen namespaces of the library, the prelude last.
+const NAMESPACES: [&str; 17] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "complex", "prelude"];
 
 /// The namespaces the root declares and the prelude does not re-export: the SPICE model library (§22.13).
 const OUTSIDE_THE_PRELUDE: [&str; 1] = ["spice"];
@@ -699,7 +700,7 @@ impl IndexName {
             return "core::structure";
         }
         let k: usize = entry.strip_prefix("§22.").and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("entry `{entry}` names a §22 section"));
-        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "records", "sequences", "option", "numbers"][k - 1]
+        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "records", "sequences", "option", "numbers", "spice", "complex"][k - 1]
     }
 }
 
@@ -737,7 +738,7 @@ fn each_namespace_holds_its_section() {
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Voltage", "Current", "Temperature", "Power", "v", "i", "temp", "pwr", "Short"]), "carriers: §4 and §11");
-    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers"] {
+    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers", "complex"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
             assert!(wanted.remove(*name), "{space}::{name} is not an Index row any more: drop it from INDEX_AHEAD_OF_STD");
@@ -763,7 +764,7 @@ fn prelude_reexports_every_namespace() {
     }
     let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").chain(NESTED_NAMESPACES.iter()).chain(REEXPORTED_VARIANTS.iter()).map(|n| n.to_string()).collect();
     assert_eq!(globbed, expected);
-    assert_eq!(prelude.items().len(), 19, "one re-export per namespace, and the variants of `Option`");
+    assert_eq!(prelude.items().len(), 20, "one re-export per namespace, and the variants of `Option`");
 }
 
 #[test]
@@ -826,7 +827,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 51);
+    assert_eq!(intrinsics.len(), 52);
 }
 
 #[test]
@@ -1331,10 +1332,11 @@ impl OperatorImpls {
 fn every_number_type_implements_its_operators() {
     let design = StdDesign::embedded();
     let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
-    for operator in ["Add", "Sub", "Mul", "Div", "Rem"] {
-        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`{operator}` is implemented for each number family");
+    for operator in ["Add", "Sub", "Mul", "Div"] {
+        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex"]), "`{operator}` is implemented for each number family and for `Complex` (§22.14)");
     }
-    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>"]), "`Neg` has no unsigned impl");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Rem"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`Rem` is implemented for each number family");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>", "Complex"]), "`Neg` has no unsigned impl");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialEq"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Logic<N>", "bool", "str"]), "the numbers, `bool` and `str` in `std::numbers`, and `Logic<N>` in `std::logic`");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialOrd"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "str"]), "`bool` has no ordering");
 }
@@ -1674,4 +1676,81 @@ fn the_behavioral_sources_take_a_law_over_their_controls() {
         let body = ir.instance_at(path).map(|instance| instance.body().name().to_string()).unwrap_or_else(|| panic!("no instance {path}"));
         assert!(body.contains(law), "{path} is the source over its law: {body}");
     }
+}
+
+#[test]
+fn sm25_ac1_delay_declares_its_order() {
+    // SM-25 AC 1: `std::core` declares `DelayInterpolation { Linear, Quadratic, Mixed }`, the prelude makes it visible by its
+    // single name, and `delay` takes it as its fourth parameter, `#[stage(const)] order: Option<DelayInterpolation>`
+    let design = StdDesign::embedded();
+    let enumeration = design.std_crate().find("core::DelayInterpolation").and_then(|found| found.as_enum()).expect("std::core declares DelayInterpolation");
+    let variants: Vec<String> = enumeration.variants().into_iter().filter_map(|variant| variant.name().map(str::to_string)).collect();
+    assert_eq!(variants, ["Linear", "Quadratic", "Mixed"]);
+    assert!(StdDesign::pub_names(&design, "core").contains("DelayInterpolation"));
+    let delay = design.std_crate().find("core::structure::delay").and_then(|found| found.as_module()).expect("std::core::structure declares delay");
+    let names: Vec<String> = delay.ports().into_iter().filter_map(|port| port.name().map(str::to_string)).collect();
+    assert_eq!(names, ["x", "td", "max", "order"]);
+    let order = delay.port("order").expect("the parameter order");
+    assert_eq!(order.value_type().text(), "Option<DelayInterpolation>");
+    assert_eq!(order.attribute("stage").map(|stage| stage.text()), Some("#[stage(const)]"));
+    // the prelude names the enum by its single name, and a call that gives the order checks clean
+    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(v(a), 1n, None, Some(DelayInterpolation::Quadratic)); }\n";
+    assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn sm27_ac1_complex_is_declared_with_its_operators_and_methods() {
+    // SM-27 AC 1: `std::complex` declares `Complex { re: f64, im: f64 }` and the four matrix functions, the prelude makes them
+    // visible by their single names, `Complex` implements `Add`, `Sub`, `Mul`, `Div` and `Neg`, and a model that
+    // calls every method and function checks clean
+    let design = StdDesign::embedded();
+    let wanted: BTreeSet<String> = ["Complex", "matrix_exponential", "matrix_inverse", "matrix_product", "matrix_square_root"].iter().map(|name| name.to_string()).collect();
+    assert_eq!(StdDesign::pub_names(&design, "complex"), wanted);
+    let complex = design.std_crate().find("complex::Complex").and_then(|found| found.as_struct()).expect("std::complex declares Complex");
+    let fields: Vec<(String, String)> = complex.fields().into_iter().map(|field| (field.name().unwrap_or_default().to_string(), field.value_type().text().to_string())).collect();
+    assert_eq!(fields, [("re".to_string(), "f64".to_string()), ("im".to_string(), "f64".to_string())]);
+    for operator in ["Add", "Sub", "Mul", "Div", "Neg"] {
+        assert!(OperatorImpls::self_types(&design, &format!("traits::{operator}")).contains("Complex"), "`Complex` implements `{operator}`");
+    }
+    let model = "fn methods(z: Complex) -> f64 {
+    let w = Complex::from_polar(2.0, 0.5) + Complex::new(1.0, -1.0) - z * z / z;
+    let v = -w.conj().scale(2.0).exp().ln().sqrt();
+    v.abs() + v.arg()
+}
+fn matrices(m: [[Complex; 2]; 2]) -> f64 {
+    let p = matrix_exponential(matrix_product(m, m));
+    match matrix_inverse(p) {
+        Some(inverse) => match matrix_square_root(inverse) {
+            Some(root) => root[0][0].re,
+            None => 0.0,
+        },
+        None => 0.0,
+    }
+}
+module Top(a: Electrical) { }
+analog for Top { i(a) +> methods(Complex::new(v(a), 1.0)) + matrices([[Complex::new(v(a), 0.0); 2]; 2]); }
+";
+    assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn sm27_complex_is_read_only_by_a_design_that_names_it() {
+    // §3.6.2: `std::complex` is `#[on_demand]`: the re-export of the prelude reads no file, and a design that writes the
+    // name of the namespace or of one of its items reads `complex.msl`; `#[on_demand]` outside `std` is `E0904`
+    let reads = |body: &str| {
+        let design = Design::builder().source("top.msl", body).build();
+        assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{body}: {:?}", design.diagnostics());
+        design.std_crate().files().iter().any(|file| file.path().is_some_and(|path| path.ends_with("complex.msl")))
+    };
+    assert!(!reads("module Top(a: Electrical) { }\nanalog for Top { i(a) +> 1m * v(a).sqrt(); }\n"));
+    for named in [
+        "fn f(z: Complex) -> f64 { z.re }\n",
+        "fn f() -> bool { matrix_inverse([[1.0]]).is_some() }\n",
+        "use std::complex::*;\n",
+    ] {
+        let design = Design::builder().source("top.msl", named).build();
+        assert!(design.std_crate().files().iter().any(|file| file.path().is_some_and(|path| path.ends_with("complex.msl"))), "{named}");
+    }
+    let misplaced = CheckedSource::standard_findings("#[on_demand]\nmod own { }\nmodule Top(a: Electrical) { }\n");
+    assert_eq!(misplaced.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0904"], "{misplaced:?}");
 }

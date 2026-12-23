@@ -32,7 +32,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// The node arguments of the probe call `probe`, as written.
     pub(super) fn probe_nodes(&self, probe: BodyExpressionId) -> Option<Vec<BodyExpressionId>> {
         let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(probe).kind else { return None };
-        Some(arguments.iter().map(|argument| argument.value).collect())
+        let written: Vec<BodyExpressionId> = arguments.iter().map(|argument| argument.value).collect();
+        Some(self.bound_arguments(probe, &written))
     }
 
     /// `ddx` of `value` against the branch `terminals` name in the probe `probe`.

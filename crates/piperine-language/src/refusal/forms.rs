@@ -899,6 +899,12 @@ impl From<PatternForm> for RefusedForm {
 /// The analog forms the front end refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnalogForm {
+    /// a parent's read of an `analog` `let` in code that stands alone, whose computation binds a local
+    AnalogLetBindingLocalReadAlone,
+    /// a parent's read of an `analog` `let` whose value places a module, a noise source or an `ac_stim`
+    AnalogLetPlacingModuleOrSource,
+    /// a parent's read of an `analog` `let` whose value reads a branch flow or `inflow()`
+    AnalogLetReadingBranchFlow,
     /// `analysis` of something other than a variant of `Analysis`
     AnalysisOfSomethingOtherThanAnAnalysisVariant,
     /// an assignment to something that is no name of {}
@@ -907,6 +913,8 @@ pub enum AnalogForm {
     BoundStepInsideClosureOrOptionMethod,
     /// a contribution to a flow a primitive's input reads that binds a local
     FlowSumContributionThatBindsLocal,
+    /// a function or a closure that holds `ac_stim` or `bound_step` used as a value
+    SiteFunctionUsedAsValue,
     /// a `bound_step` under a condition whose step binds a local
     BoundStepUnderConditionWhoseStepBinds,
     /// a `break`, a `continue` or a nested `while` in a loop of {}
@@ -1008,10 +1016,14 @@ pub enum AnalogForm {
 impl AnalogForm {
     /// Every form of the family, in declaration order.
     pub const ALL: &[AnalogForm] = &[
+        AnalogForm::AnalogLetBindingLocalReadAlone,
+        AnalogForm::AnalogLetPlacingModuleOrSource,
+        AnalogForm::AnalogLetReadingBranchFlow,
         AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant,
         AnalogForm::AssignmentToSomethingThatIsNoName,
         AnalogForm::BoundStepInsideClosureOrOptionMethod,
         AnalogForm::FlowSumContributionThatBindsLocal,
+        AnalogForm::SiteFunctionUsedAsValue,
         AnalogForm::BoundStepUnderConditionWhoseStepBinds,
         AnalogForm::BreakContinueOrNestedWhileInLoop,
         AnalogForm::CallAsEvent,
@@ -1064,10 +1076,14 @@ impl AnalogForm {
 
     /// The rows of the family, one per form in declaration order.
     const ROWS: &[RefusalRow] = &[
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetBindingLocalReadAlone), text: "a parent's read of the `analog` `let` `{}` in code that stands alone, whose computation binds a local that code has nowhere to hold", owner: RefusalOwner::Gap("L116") },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetPlacingModuleOrSource), text: "a parent's read of the `analog` `let` `{}`, whose value places a module, a noise source or an `ac_stim`, which the reader would place a second time", owner: RefusalOwner::Gap("L116") },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetReadingBranchFlow), text: "a parent's read of the `analog` `let` `{}`, whose value reads a branch flow or `inflow()`, which in the reader is the flow of the reader's own branch", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant), text: "`analysis` of something other than a variant of `Analysis`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AssignmentToSomethingThatIsNoName), text: "an assignment to something that is no name of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowSumContributionThatBindsLocal), text: "the flow of a branch is read in the input of a primitive, and a contribution to it binds a local that input has nowhere to hold", owner: RefusalOwner::Gap("L108") },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `ac_stim` or `bound_step` used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepUnderConditionWhoseStepBinds), text: "a `bound_step` under a condition whose step binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
@@ -1271,6 +1287,8 @@ impl From<DigitalForm> for RefusedForm {
 /// The structure forms the front end refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StructureForm {
+    /// a parent's read of an `analog` `let` of a child placed through a callable param
+    AnalogLetThroughTemplate,
     /// an analog loop whose variable is not a name
     AnalogLoopWhoseVariableIsNotName,
     /// an array of templates inside an array of templates
@@ -1354,6 +1372,7 @@ pub enum StructureForm {
 impl StructureForm {
     /// Every form of the family, in declaration order.
     pub const ALL: &[StructureForm] = &[
+        StructureForm::AnalogLetThroughTemplate,
         StructureForm::AnalogLoopWhoseVariableIsNotName,
         StructureForm::ArrayOfTemplatesInsideArrayOfTemplates,
         StructureForm::ArrayOfTemplatesThatIsNotArray,
@@ -1397,6 +1416,7 @@ impl StructureForm {
 
     /// The rows of the family, one per form in declaration order.
     const ROWS: &[RefusalRow] = &[
+        RefusalRow { form: RefusedForm::Structure(StructureForm::AnalogLetThroughTemplate), text: "a parent's read of an `analog` `let` of a child placed through a callable param", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Structure(StructureForm::AnalogLoopWhoseVariableIsNotName), text: "an analog loop whose variable is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ArrayOfTemplatesInsideArrayOfTemplates), text: "an array of templates inside an array of templates", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ArrayOfTemplatesThatIsNotArray), text: "an array of templates that is not an array", owner: RefusalOwner::Unswept },

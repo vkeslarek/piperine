@@ -11,6 +11,7 @@ mod derivatives;
 pub(super) mod expansion;
 pub(super) mod host_sources;
 mod inflow;
+pub(super) mod intrinsic_reach;
 mod last_accepted;
 pub(super) mod loop_tangents;
 mod nature;

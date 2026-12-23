@@ -515,6 +515,7 @@ not executed.
 | `gmin()` | the session `gmin`; the shunt of the step in a gmin-stepping solve | the session `gmin` | the session `gmin` | the session `gmin` |
 | `source_scale()` | 1.0; the scale of the step in a source-stepping solve | 1.0 | 1.0 | 1.0 |
 | `is_static()` | true | false | false | false |
+| `is_operating_point()` | true; false at a point of a DC sweep (§11.1.1) | false | false | false: true at the operating point the sweep is linearized at |
 | `temperature()`, `simparam`, `analysis` of a kind | constant | constant | constant | constant |
 | a discrete carrier, a param | constant | constant | constant: its change is why the solve runs | constant: no response |
 | `emit` | at every evaluation | the same | the same | not run |

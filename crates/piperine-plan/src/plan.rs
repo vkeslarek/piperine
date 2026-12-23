@@ -27,7 +27,7 @@ use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
 use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, DelayInterpolation, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::index::{TermIndex, WritePosition};
 use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
 
@@ -719,8 +719,18 @@ impl BodyPlan {
             let (value, history) = (format!("delay{k}.value"), format!("delay{k}.history"));
             s.term(TermSpecification::new(&value, TermOperator::Direct, output, TermEnd::Ground).origin(&at));
             terms.push(PlanTerm::DelayOutput(k));
-            s.term(TermSpecification::new(&history, TermOperator::Delay, output, TermEnd::Ground).origin(&at).maximum_delay(maximum));
+            let interpolation = Self::delay_interpolation(site.interpolation);
+            s.term(TermSpecification::new(&history, TermOperator::Delay, output, TermEnd::Ground).origin(&at).maximum_delay(maximum).interpolation(interpolation));
             terms.push(PlanTerm::DelayHistory(k));
+        }
+    }
+
+    /// The ABI's `delay_interpolation` of the order a delay site was folded to (§14.6, ABI §6.1).
+    fn delay_interpolation(order: piperine_ir::HistoryInterpolation) -> DelayInterpolation {
+        match order {
+            piperine_ir::HistoryInterpolation::Linear => DelayInterpolation::Linear,
+            piperine_ir::HistoryInterpolation::Quadratic => DelayInterpolation::Quadratic,
+            piperine_ir::HistoryInterpolation::Mixed => DelayInterpolation::Mixed,
         }
     }
 
@@ -1082,6 +1092,7 @@ impl BodyPlan {
             ValueAnalysisKind::Transient => (Linkage::analysis_transient(), "analysis:tran"),
             ValueAnalysisKind::Ac => (Linkage::analysis_ac(), "analysis:ac"),
             ValueAnalysisKind::Noise => (Linkage::analysis_noise(), "analysis:noise"),
+            ValueAnalysisKind::DcSweep => (Linkage::analysis_dc_sweep(), "analysis:dc_sweep"),
         }
     }
 

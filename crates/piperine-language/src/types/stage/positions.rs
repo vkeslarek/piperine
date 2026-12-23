@@ -14,8 +14,9 @@ pub enum Admits {
     Stage(Stage),
     /// A reference to a carrier or a node, by identity only; its value is never read.
     Reference,
-    /// What the call site admits, and at most this stage (a body of a `fn`, a method or a closure).
-    CallSite(Stage),
+    /// What the call site admits (a body of a `fn`, a method or a closure): every stage, `linearized` included where the call
+    /// site admits it.
+    CallSite,
 }
 
 /// Whether `emit` may stand in a position (the "Emits" column).
@@ -72,7 +73,8 @@ impl PositionRow {
         &POSITIONS[usize::from(number) - 1]
     }
 
-    /// The code that reports an expression exceeding the row; `None` for a row that reports none (the `analog` block).
+    /// The code that reports an expression exceeding the row; `None` for a row that admits every stage and so reports none (the
+    /// `analog` block, a body `let`, the body of a `fn`).
     pub fn code(&self) -> Option<&'static str> {
         self.codes.first().copied()
     }
@@ -82,7 +84,7 @@ impl PositionRow {
         match self.admits {
             Admits::Stage(stage) => format!("`{}`", stage.spelling()),
             Admits::Reference => "a reference (identity only)".to_string(),
-            Admits::CallSite(stage) => format!("what the call site admits, at most `{}`", stage.spelling()),
+            Admits::CallSite => "what the call site admits".to_string(),
         }
     }
 
@@ -291,10 +293,10 @@ pub const POSITIONS: [PositionRow; 24] = [
         number: 20,
         position: "body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5)",
         structural: false,
-        admits: Admits::Stage(Stage::Continuous),
+        admits: Admits::Stage(Stage::Linearized),
         emits: Emits::No,
         places: InstancePlacement::Allowed,
-        codes: &["E0450"],
+        codes: &[],
     },
     PositionRow {
         number: 21,
@@ -327,9 +329,9 @@ pub const POSITIONS: [PositionRow; 24] = [
         number: 24,
         position: "body of a `fn`, a method, a closure",
         structural: false,
-        admits: Admits::CallSite(Stage::Continuous),
+        admits: Admits::CallSite,
         emits: Emits::AsCallSite,
         places: InstancePlacement::Refused("E0350", ""),
-        codes: &["E0450"],
+        codes: &[],
     },
 ];

@@ -1003,4 +1003,6 @@ pub enum ValueAnalysisKind {
     Ac,
     /// Noise analysis.
     Noise,
+    /// A DC sweep: every point of it, not the operating point of `op` or of another analysis.
+    DcSweep,
 }

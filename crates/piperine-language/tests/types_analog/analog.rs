@@ -131,14 +131,15 @@ fn limit_checks_its_input_function_and_seed() {
 
 #[test]
 fn a_core_primitive_in_a_fn_is_e0450() {
+    // the name is the one the msl-typeck proofs cite: since SM-23 the core modules are `E0350` in a `fn` and `ac_stim` stands there
     let (src, d) = ElectricalSource::diagnostics("fn f(x: f64) -> f64 { ddt(x) }", "let y = f(1.0);");
     // `ddt` is a core module: a placement in a `fn` is `E0350` (§14 errors, §8.3.4).
     assert_eq!(CheckedSource::codes(&d), ["E0350"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "ddt(x)");
 
-    let (src, d) = ElectricalSource::diagnostics("fn f() -> f64 { ac_stim(1.0) }", "let y = f();");
-    assert_eq!(CheckedSource::codes(&d), ["E0450"]);
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "ac_stim(1.0)");
+    // `ac_stim` in a `fn` called from `analog` stands there (SM-23, user-approved 2026-12-22)
+    let src = ElectricalSource::source("fn f() -> f64 { ac_stim(1.0) }", "let y = f();");
+    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&src)), Vec::<String>::new());
 
     // In a closure as well.
     let (src, d) = ElectricalSource::diagnostics("", "let y = limit(v(a), |new, old| ddt(new));");
@@ -165,17 +166,15 @@ fn the_std_vt_checks_clean() {
 
 #[test]
 fn bound_step_out_of_analog_is_refused_by_its_class_e0450() {
-    // code-clarity T107 (S12): `bound_step` is a function of `std::core::analog`, so a call in a reaction body or a `fn` is
-    // refused by the class of its namespace (§22.8 rule 3, `E0450`), no longer by a parse-time peek (`E0404`, `E0121`).
-    let cases = [
-        "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { bound_step(1.0); } }",
-        "fn cap() { bound_step(1.0); }\nmodule Top(in clk: Bit) { }\nanalog for Top { cap(); }",
-    ];
-    for src in cases {
-        let d = CheckedSource::standard_expected_diagnostics(src);
-        assert_eq!(CheckedSource::codes(&d), ["E0450"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert_eq!(CheckedSource::snippet(src, &d[0]), "bound_step(1.0)", "{src}");
-    }
+    // code-clarity T107 (S12): `bound_step` is a function of `std::core::analog`, judged by its stage, no longer by a
+    // parse-time peek (`E0404`, `E0121`): a call in a reaction body is `E0450`, and since SM-23 (user-approved 2026-12-22) a
+    // `fn` called from `analog` may call it
+    let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { bound_step(1.0); } }";
+    let d = CheckedSource::standard_expected_diagnostics(src);
+    assert_eq!(CheckedSource::codes(&d), ["E0450"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    assert_eq!(CheckedSource::snippet(src, &d[0]), "bound_step(1.0)", "{src}");
+    let src = "fn cap() { bound_step(1.0); }\nmodule Top(in clk: Bit) { }\nanalog for Top { cap(); }";
+    assert_eq!(CheckedSource::standard_outcome(src), Vec::new());
 }
 
 #[test]
@@ -279,10 +278,9 @@ fn a_declared_stage_is_the_result_stage() {
 
 #[test]
 fn last_accepted_is_refused_where_a_core_module_is() {
-    // §14.15.1: a `linearized` input is `E0450`
+    // §14.15.1: a `linearized` input stands there too (SM-23, user-approved 2026-12-22; it was `E0450`)
     let src = "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0, None)); }";
-    let found = CheckedSource::standard_expected_diagnostics(src);
-    assert_eq!(CheckedSource::codes(&found), ["E0450"], "{found:?}");
+    assert_eq!(CheckedSource::standard_outcome(&src), Vec::new());
     // an input of an earlier stage is clean
     let src = "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(v(p, gnd)); }";
     assert_eq!(CheckedSource::standard_outcome(&src), Vec::new());

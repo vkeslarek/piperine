@@ -199,6 +199,13 @@ spec-closure	C447	run api-session names no test explicit_nodes::hist02_ac4_host_
 spec-closure	C448	run parity-behavior names no test reactions::hist02_ac5_reaction_reads_ddt_q_instant_event
 spec-closure	C449	run lang-std names no test library::hist02_ac6_declare_charge_flux_tracked_operators_keep_operands
 spec-closure	C450	run parity-behavior names no test behavioral_sources::sm19_ac5_closure_calls_ddt_control_net_matches_ngspice
+spec-closure	C628	run api-session names no test analog_reach::sm29_ac9_a_read_of_a_branch_flow_gives_the_child_flow
+spec-closure	C629	run api-session names no test analog_reach::sm29_ac10_a_value_that_places_a_module_or_a_source_is_read
+spec-closure	C630	run api-session names no test analog_reach::sm29_ac11_a_read_where_the_reader_stands_alone_binds_what_it_needs
+spec-closure	C631	run api-session names no test analog_reach::sm29_ac12_a_child_placed_through_a_callable_param_is_read
+spec-closure	C632	run api-session names no test analog_reach::sm29_ac13_a_run_param_reaches_a_read_below_the_top
+spec-closure	C633	run lang-elab-analog names no test operators::a_function_that_holds_ac_stim_or_bound_step_is_used_as_a_value
+spec-closure	C634	run lang-elab-analog names no test operators::an_option_argument_of_a_core_module_is_read_whatever_its_spelling
 # host-ii C20 (done): the rule it proved, a resistor as tf input is P0010, was superseded by 48409594c (a non-source input is driven by a unit current); spec-closure phase 2 fix round 5 (V23R3-3) renamed the test to what it now proves, tf_input_is_a_voltage_source_or_an_instance_driven_by_a_unit_current.
 host-ii	C20	run apianalyses names no test tf_input_must_be_a_voltage_source
 # spec-closure T522: a device that lists a value type is E0324, so the test of analog-structure AC 2 is renamed to what it now proves, a_selector_read_through_a_value_input_of_a_device_is_e0324.

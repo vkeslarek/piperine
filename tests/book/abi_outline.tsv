@@ -1,5 +1,5 @@
 # The entries the chapter "The device ABI" defines: the nine kinds and, from the structures and the reference on, the
-# four closed catalogues (3 pins, 13 linkages, 6 analog tables, 24 aspects). Tab-separated, one entry per line:
+# four closed catalogues (3 pins, 14 linkages, 6 analog tables, 24 aspects). Tab-separated, one entry per line:
 #   group  name  value  how
 # how: `heading` (the chapter has an `<h4>` of `<value>. <name>` followed by a paragraph that opens with its question),
 # `strong` (the chapter sets the name in bold where it defines it), `row` (a table of the chapter has a row whose
@@ -35,6 +35,7 @@ linkage	ANALYSIS_NOISE	10	row
 linkage	START	11	row
 linkage	SETTLE	12	row
 linkage	SESSION_PARAMETER	13	row
+linkage	ANALYSIS_DC_SWEEP	14	row
 table	term	-	strong
 table	limit	-	strong
 table	small-signal source	-	strong

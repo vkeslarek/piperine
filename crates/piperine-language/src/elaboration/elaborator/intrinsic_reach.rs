@@ -1,0 +1,105 @@
+//! How deep a function reaches the analog intrinsics (§14.2.1): the calls of a body, its methods and the functions it names,
+//! followed until no new one is found.
+
+use std::collections::BTreeSet;
+
+use super::Elaboration;
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem, PomResolution};
+use crate::types::Callee;
+
+/// The analog intrinsics some code reaches, however deep the calls.
+#[derive(Debug, Clone, Copy, Default)]
+pub(in crate::elaboration) struct IntrinsicReach {
+    /// It reaches `ddx`.
+    pub(in crate::elaboration) differentiates: bool,
+    /// It reaches `ac_stim`.
+    pub(in crate::elaboration) holds_stimulus: bool,
+    /// It reaches `bound_step`.
+    pub(in crate::elaboration) bounds: bool,
+}
+
+impl IntrinsicReach {
+    /// Whether any of the three is reached.
+    pub(in crate::elaboration) fn any(self) -> bool {
+        self.differentiates || self.holds_site()
+    }
+
+    /// Whether a site of the `analog` block is reached: an `ac_stim` or a `bound_step`.
+    pub(in crate::elaboration) fn holds_site(self) -> bool {
+        self.holds_stimulus || self.bounds
+    }
+}
+
+impl Elaboration<'_, '_> {
+    /// The intrinsics a call of `function` reaches.
+    pub(in crate::elaboration) fn function_reach(&self, function: DeclarationId) -> IntrinsicReach {
+        if let Some(known) = self.state.analog.reaches.borrow().get(&function) {
+            return *known;
+        }
+        let mut reach = IntrinsicReach::default();
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![function];
+        while let Some(next) = pending.pop() {
+            if !seen.insert(next) {
+                continue;
+            }
+            let data = self.state.design.declaration_data(next);
+            let DeclarationKind::Fn(declared) = &data.kind else { continue };
+            match &declared.body {
+                Some(body) => self.note_reach(&self.body_expressions(body), &mut reach, &mut pending),
+                // a function of a trait with no body of its own runs the one an `impl` writes for the instance
+                None if declared.abi.is_none() => pending.extend(self.implementations_named(next)),
+                None => {}
+            }
+        }
+        self.state.analog.reaches.borrow_mut().insert(function, reach);
+        reach
+    }
+
+    /// The intrinsics the code of the expression `expression` reaches, itself and what it holds.
+    pub(in crate::elaboration) fn expression_reach(&self, expression: BodyExpressionId) -> IntrinsicReach {
+        let mut inside = vec![expression];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
+        let mut reach = IntrinsicReach::default();
+        let mut called = Vec::new();
+        self.note_reach(&inside, &mut reach, &mut called);
+        for function in called {
+            let further = self.function_reach(function);
+            reach.differentiates |= further.differentiates;
+            reach.holds_stimulus |= further.holds_stimulus;
+            reach.bounds |= further.bounds;
+        }
+        reach
+    }
+
+    /// Notes in `reach` the intrinsics `expressions` call, and pushes on `called` the functions they call or name.
+    fn note_reach(&self, expressions: &[BodyExpressionId], reach: &mut IntrinsicReach, called: &mut Vec<DeclarationId>) {
+        for expression in expressions {
+            match self.state.types.core_item(*expression) {
+                Some(LanguageItem::Ddx) => reach.differentiates = true,
+                Some(LanguageItem::AcStim) => reach.holds_stimulus = true,
+                Some(LanguageItem::BoundStep) => reach.bounds = true,
+                _ => {}
+            }
+            if let Some(Callee::Function(function) | Callee::Method(function)) = self.state.types.callee(*expression) {
+                called.push(function);
+            }
+            if let Some(Callee::Bound { item }) = self.state.types.callee(*expression) {
+                called.push(item);
+            }
+            if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*expression).kind
+                && let Some(PomResolution::Declaration(named)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)
+                && matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_))
+            {
+                called.push(named);
+            }
+        }
+    }
+
+    /// The functions the `impl`s write under the name of the trait's function `item`.
+    fn implementations_named(&self, item: DeclarationId) -> Vec<DeclarationId> {
+        let Some(name) = self.state.design.declaration_data(item).name.as_ref().map(|name| name.text.as_str()) else { return Vec::new() };
+        let written = self.state.impls.impls().iter().flat_map(|entry| self.state.design.declaration_data(entry.declaration).children.iter().copied());
+        written.filter(|child| *child != item && self.state.design.declaration_data(*child).name.as_ref().is_some_and(|other| other.text == name)).collect()
+    }
+}

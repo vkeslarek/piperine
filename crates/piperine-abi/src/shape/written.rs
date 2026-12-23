@@ -234,6 +234,7 @@ impl WrittenShape {
             maximum_delay: term.maximum_delay.value(),
             compaction_relative_tolerance: term.compaction_relative_tolerance.value(),
             compaction_absolute_tolerance: term.compaction_absolute_tolerance.value(),
+            interpolation: term.interpolation.value(),
         }
     }
 

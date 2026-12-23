@@ -9,6 +9,7 @@ use piperine_ir::{Branch, Condition, ExpressionId as LoweredExpr, NatureId, Anal
 use super::selectors::{ArmCondition, ContributionRecord};
 use super::unroll::{CallCycles, Expansion};
 use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
 
 /// What one run keeps of the analog code of every body: the IR natures, the ammeter branches, and what unrolling has
 /// learnt of loops and call cycles.
@@ -22,6 +23,8 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) looped: BTreeMap<DeclarationId, BTreeSet<BodyExpressionId>>,
     /// The functions on a call cycle (`unroll.rs`).
     pub(in crate::elaboration) cycles: CallCycles,
+    /// The analog intrinsics each function reaches, asked often and answered once (`intrinsic_reach.rs`).
+    pub(in crate::elaboration) reaches: std::cell::RefCell<BTreeMap<DeclarationId, crate::elaboration::elaborator::IntrinsicReach>>,
     /// For a `limit` node bound to a `let`, the expression its argument is where no local is readable: what a `ddx` reads
     /// the derivative of in place of the argument, which may read a local of the `analog` block (`results.rs`).
     pub(in crate::elaboration) limit_tangents: BTreeMap<LoweredExpr, LoweredExpr>,
@@ -92,6 +95,12 @@ pub(in crate::elaboration) struct AnalogScope {
     /// The body `let`s the `analog` blocks bound once, each with the local of the block that holds it (`bound_lets.rs`): the
     /// operating-point variable of such a `let` reads that local, as an `analog` `let`'s does (`observables.rs`).
     pub(in crate::elaboration) bound_body_lets: BTreeMap<DeclarationId, u32>,
+    /// The statements left out of the `analog` block being lowered for a parent's read of its `let`s (`analog_slice.rs`).
+    pub(in crate::elaboration) slice: Option<std::rc::Rc<AnalogSlice>>,
+    /// The statements that compute the children's `analog` `let`s the block reads, which run ahead of its own (`analog_reads.rs`).
+    pub(in crate::elaboration) prelude: Vec<LoweredStmt>,
+    /// What each child's `analog` `let` the block read is held as, by the child's frame and the binding.
+    pub(in crate::elaboration) reached_lets: BTreeMap<(usize, DeclarationId), LoweredExpr>,
     /// The initializers of the `let`s written directly in the `analog` block being lowered: the ones listed as observables.
     pub(in crate::elaboration) top_level_initializers: BTreeSet<BodyExpressionId>,
     /// The `let`s bound to the result of a `limit`, each the lowered expression it holds: a read of one in code that
@@ -148,6 +157,19 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) flow_sums: Vec<FlowSum>,
     /// The recursive calls being expanded, outermost first (`unroll.rs`).
     pub(in crate::elaboration) expanding: Vec<Expansion>,
+    /// Code whose calls are expanded where they stand because the body being expanded differentiates: a value `ddx` may
+    /// read holds no local (`expansion.rs`).
+    pub(in crate::elaboration) symbolic_calls: bool,
+    /// The call the expansion has no reading of, being lowered as a call is (`expansion.rs`).
+    pub(in crate::elaboration) kept_call: Option<BodyExpressionId>,
+    /// What the value of the body being expanded is (`symbolic.rs`).
+    pub(in crate::elaboration) result_shape: super::symbolic::ResultShape,
+    /// The conditions the code being expanded runs under that no arm of the `analog` block holds: a `bound_step` there
+    /// takes their conjunction as its `when`.
+    pub(in crate::elaboration) branch_conditions: Vec<LoweredExpr>,
+    /// The value of a body `let` as the host reads it at the accepted solution (§21 rule 5): an `ac_stim` there is 0
+    /// (§14.3.1) and a `bound_step` caps no step.
+    pub(in crate::elaboration) observed: bool,
 }
 
 /// The flow of a branch the module gives no potential contribution, kept as a local that the contributions to the branch
