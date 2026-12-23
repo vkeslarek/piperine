@@ -1128,7 +1128,7 @@ time
 /// True when `v` reads as high for the family `f`.
 fn reads_high(f: Family, v: f64, vdd: f64) -> bool { v > f.switches_at(vdd) }</pre>
 
-<p><code>f.switches_at(vdd)</code> and <code>Family::switches_at(f, vdd)</code> are the same call; the first reads in the order the data flows. A type may have several <code>impl</code> blocks. Two limits apply: the built-in types take no <code>impl</code> of yours, because their methods are a fixed list (chapter 13), and a <code>module</code> takes none either, because a module is hardware and what its blocks share is written in its body (chapter 7).</p>
+<p><code>f.switches_at(vdd)</code> and <code>Family::switches_at(f, vdd)</code> are the same call; the first reads in the order the data flows. A type may have several <code>impl</code> blocks. Two limits apply. The built-in types take no <code>impl</code> of yours, because their methods are a fixed list (chapter 13). And the <code>impl</code> of a <code>module</code> holds functions of its params, never behavior: what the blocks of a module share is written in its body (chapter 7).</p>
 
 <h3>Paths and visibility</h3>
 
@@ -1204,7 +1204,7 @@ fn mean<const N: usize>(xs: [f64; N]) -> f64 {
   <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
   <tbody>
   <tr><td>E0180</td><td><code>let limit: Option&lt;f64&gt; = Some(3.3); let x = limit + 1.0;</code></td><td>An <code>Option&lt;f64&gt;</code> is not an <code>f64</code>. Say what <code>None</code> means: <code>limit.unwrap_or(0.0) + 1.0</code>.</td></tr>
-  <tr><td>E0180</td><td>a <code>match</code> on a <code>Level</code> with no arm for <code>Level::Between</code></td><td>The arms cover every value. Add the arm, or a last arm <code>_ =&gt; …</code> for all the rest.</td></tr>
+  <tr><td>E0184</td><td>a <code>match</code> on a <code>Level</code> with no arm for <code>Level::Between</code></td><td>The arms cover every value. Add the arm, or a last arm <code>_ =&gt; …</code> for all the rest.</td></tr>
   <tr><td>E0143</td><td><code>fn scale(x: f64, k: f64 = 2.0)</code></td><td>No default arguments. <code>k: Option&lt;f64&gt;</code> and <code>k.unwrap_or(2.0)</code>.</td></tr>
   <tr><td>E0140</td><td><code>scale(v, gain: 3.0)</code></td><td>A named argument must name an optional parameter. It is called <code>k</code>.</td></tr>
   <tr><td>E0142</td><td><code>scale(v, limit: 1.0, 3.0)</code></td><td>A positional argument cannot follow a named one. <code>scale(v, 3.0, limit: 1.0)</code>.</td></tr>
@@ -1531,7 +1531,7 @@ fn clean(v: f64) -> f64 { corrected(v, remove_offset) }</pre>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>In <code>clip.msl</code>, change <code>gain</code> to <code>1.0</code> and predict <code>amplified</code> and <code>held</code> before you run. (Both 2.1: the reading is below the limit, so <code>min</code> leaves it.) Then read <code>larger</code> again and say why <code>larger(3u8, 2.5)</code> cannot be accepted. (Both arguments have the one type <code>T</code>, and a <code>u8</code> and an <code>f64</code> are two types.) Last, write the header of a function that takes a table of any length and any ordered type and yields its largest element. (<code>fn largest&lt;T: PartialOrd + Copy, const N: usize&gt;(xs: [T; N]) -&gt; T where N &gt;= 1</code>.)</p>
+  <p>In <code>clip.msl</code>, change <code>gain</code> to <code>1.0</code> and predict <code>amplified</code> and <code>held</code> before you run. (Both 2.1: the reading is below the limit, so <code>min</code> leaves it.) Then read <code>larger</code> again and say why <code>larger(3u8, 2.5)</code> cannot be accepted. (Both arguments have the one type <code>T</code>, and a <code>u8</code> and an <code>f64</code> are two types.) Last, write the header of a function that takes a table of any length and any ordered type and yields its largest element. (<code>fn largest&lt;T: PartialOrd, const N: usize&gt;(xs: [T; N]) -&gt; T where N &gt;= 1</code>.)</p>
 </div>
 </section>
 <!-- ===================================================== 5 -->
@@ -1737,7 +1737,7 @@ Blinky.ctr edge at 2.5 us: count 2</pre>
 <tr><td>8</td><td><code>analog for M</code></td><td><code>probe +> x</code> adds to a branch's flow or potential at every Newton iteration.</td><td>8</td></tr>
 <tr><td>9</td><td><code>digital for M</code></td><td>A reaction <code>on ev { q <- x; }</code> runs once when <code>ev</code> fires; its commits apply at the next microstep.</td><td>9</td></tr>
 <tr><td>10</td><td>event</td><td>A value of type <code>Event</code> that fires at instants: <code>changed</code>, <code>at</code>, <code>cross</code>, <code>settle</code>, combined with <code>||</code> and <code>&&</code>.</td><td>9</td></tr>
-<tr><td>11</td><td>instant</td><td><code>(t, n)</code>: at one time, microsteps run until nothing is pending, with the analog side solved in between.</td><td>10</td></tr>
+<tr><td>11</td><td>instant</td><td><code>(t, n)</code>: at one time, microsteps run until nothing is pending, after the analog side is solved once at that time.</td><td>10</td></tr>
 </tbody></table></div>
 
 <p>Three symbols write to something, and each belongs to one layer. <code>=</code> names a value, in a <code>let</code>, or defines what a signal always equals, in a module body. <code>&lt;-</code> schedules a new value for a digital signal, in a reaction. <code>+&gt;</code> adds a contribution to an analog branch, in an <code>analog</code> block.</p>
@@ -3707,7 +3707,7 @@ digital for MacPipe {
 <p>Mixed-signal in MSL is not a separate sublanguage. One module can have an <code>analog</code> block and a <code>digital</code> block, and they share the module's names. You have done it since chapter 1: <code>Step</code> had both. Two rules connect the worlds:</p>
 
 <ul>
-<li><strong>Analog reads digital</strong> directly, and a <code>Logic</code> through a function such as <code>to_volts(vdd)</code> or <code>is_high()</code>. A digital carrier is a constant of each solve. When it changes, the analog side sees a <em>jump</em> and is solved again.</li>
+<li><strong>Analog reads digital</strong> directly, and a <code>Logic</code> through a function such as <code>to_volts(vdd)</code> or <code>is_high()</code>. A digital carrier is a constant of each solve. When it changes, the analog side sees a <em>jump</em>: the next step reads the change.</li>
 <li><strong>Digital reads analog</strong> by probing in a reaction, or by an event on a node or a signal: <code>above(over)</code>, with <code>potential(over) +> v(vin) - vth;</code> in the <code>analog</code> block. A crossing is located in time by the solver.</li>
 </ul>
 
@@ -3758,11 +3758,11 @@ module CycleCounter() {
 
 <pre data-lang="text">stream CycleCounter.ctr.pulse
   instant            fields
-  (15.9 µs, 2)       t ≈ 1.59e-5    n = 1
-  (1.0159 ms, 2)     t ≈ 1.0159e-3  n = 2
-  (2.0159 ms, 2)     t ≈ 2.0159e-3  n = 3</pre>
+  (15.9 µs, 1)       t ≈ 1.59e-5    n = 1
+  (1.0159 ms, 1)     t ≈ 1.0159e-3  n = 2
+  (2.0159 ms, 1)     t ≈ 2.0159e-3  n = 3</pre>
 
-<p>The times are not multiples of the solver's step: each one is the located crossing. And the microstep is 2, not 0. That number is the story of the instant, which is the next section.</p>
+<p>The times are not multiples of the solver's step: each one is the located crossing. And the microstep is 1, not 0. That number is the story of the instant, which is the next section.</p>
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
@@ -3836,16 +3836,16 @@ period 1.000 ms</pre>
 
 <h3>The instant</h3>
 
-<p>Time in MSL is a pair <code>(t, n)</code>: a real time and a microstep. At one time, microsteps run until nothing is pending. For a time the solver lands on, the analog side is solved once, the first time the digital side goes quiet; a change made after that is seen by the next step.</p>
+<p>Time in MSL is a pair <code>(t, n)</code>: a real time and a microstep. At a time the solver lands on, the analog side goes first: it is solved once, on the digital values from just before that time. Then microsteps run until nothing is pending. What they change is not solved again at <code>t</code>: the next step reads it.</p>
 
 <pre class="mermaid">
 flowchart LR
-  A["land on time t<br/>collect what is due"] --> B["microstep n<br/>commits apply,<br/>definitions settle,<br/>reactions run"]
+  A["land on time t:<br/>solve analog, on the<br/>values before t"] --> D["collect what is due,<br/>a located crossing<br/>included"]
+  D --> B["microstep n<br/>commits apply,<br/>definitions settle,<br/>reactions run"]
   B --> C{"anything pending<br/>at n + 1?"}
   C -- "yes" --> B
-  C -- "no, first time" --> J["solve analog at t,<br/>fire located crossings"]
-  J --> C
-  C -- "no, already solved" --> S["settle reactions,<br/>then next time point"]
+  C -- "no" --> S["settle reactions"]
+  S --> N["next step, which<br/>reads the changes"]
 </pre>
 
 <p>Follow the first pulse of the cycle counter through that loop:</p>
@@ -3853,28 +3853,25 @@ flowchart LR
 <div class="table-wrap"><table>
 <thead><tr><th>Instant</th><th>What happens</th></tr></thead>
 <tbody>
-<tr><td>15.9 µs</td><td>The solver, stepping along the sine, finds that <code>v(a) − 0.1</code> changes sign and lands on the crossing.</td></tr>
-<tr><td><code>(15.9 µs, 0)</code></td><td>Nothing digital is due. The analog side is solved at this time. The crossing fires for the next microstep.</td></tr>
-<tr><td><code>(15.9 µs, 1)</code></td><td><code>A2D</code>'s first reaction runs and commits <code>d <- true</code>.</td></tr>
-<tr><td><code>(15.9 µs, 2)</code></td><td>The commit applies: <code>hit</code> rises. <code>EdgeCounter</code>'s reaction runs, emits the record and commits <code>count</code>.</td></tr>
-<tr><td><code>(15.9 µs, 3)</code></td><td><code>count</code> becomes 1. Nobody reacts to it, nothing is pending: the loop ends.</td></tr>
+<tr><td>15.9 µs</td><td>The solver, stepping along the sine, finds that <code>v(a) − 0.1</code> changes sign and lands on the crossing: the analog side is solved at this time.</td></tr>
+<tr><td><code>(15.9 µs, 0)</code></td><td>The crossing fires. <code>A2D</code>'s first reaction runs and commits <code>d <- true</code>.</td></tr>
+<tr><td><code>(15.9 µs, 1)</code></td><td>The commit applies: <code>hit</code> rises. <code>EdgeCounter</code>'s reaction runs, emits the record and commits <code>count</code>.</td></tr>
+<tr><td><code>(15.9 µs, 2)</code></td><td><code>count</code> becomes 1. Nobody reacts to it, nothing is pending: the loop ends.</td></tr>
 </tbody></table></div>
 
-<p>All four microsteps happen at the same time <code>t</code>. The record's <code>(15.9 µs, 2)</code> tells you it was written two hops after the crossing: one for the comparator, one for the counter.</p>
+<p>All three microsteps happen at the same time <code>t</code>. The record's <code>(15.9 µs, 1)</code> tells you it was written one hop after the crossing: the comparator reacted at 0, and its commit reached the counter at 1.</p>
 
 <h3>Which analog value does a reaction read?</h3>
 
-<p>This is the question behind every mixed-signal debug print, and the answer has two cases.</p>
+<p>This is the question behind every mixed-signal debug print, and it has one answer: every reaction at <code>(t, n)</code> reads the solution of <code>t</code>. There is one such solution, and it was found before anything at <code>t</code> ran. What changes from one reaction to another is only what you use the value for:</p>
 
-<div class="table-wrap"><table>
-<thead><tr><th>The reaction runs because of…</th><th>A probe in it reads…</th><th>Think of it as…</th></tr></thead>
-<tbody>
-<tr><td>a digital event at a scheduled time: a clock edge, <code>at</code>, a delayed commit</td><td>the last accepted solution, from just before this time</td><td>a sampler: it captures the value the edge found</td></tr>
-<tr><td>a located crossing, or anything that follows it in later microsteps</td><td>the solution at this time</td><td>a comparator: the expression has just crossed</td></tr>
-<tr><td><code>settle</code></td><td>the solution at this time, with the final digital state</td><td>an oscilloscope: one sample per time point</td></tr>
-</tbody></table></div>
+<ul>
+<li><strong>At a scheduled time</strong> (a clock edge, <code>at</code>, a delayed commit) the reaction is a sampler: it captures the value the edge found. If the same edge switches a source, the sample is the voltage from before the switch.</li>
+<li><strong>At a located crossing</strong>, and in the microsteps that follow it, the reaction is a comparator: the expression has just crossed.</li>
+<li><strong>On <code>settle()</code></strong> the reaction is an oscilloscope: one sample per time point, beside the final digital state.</li>
+</ul>
 
-<p>The first row is why a flip-flop that samples a comparator output on the same instant gets the old value, as hardware does. A reaction that probes also makes its time a <strong>time point</strong>: the solver lands on it exactly instead of stepping across it. The opposite also holds: a change to a digital carrier that <code>analog</code> does not read is not a jump, and the analog solution is not recomputed for it. Falling clock edges that nothing listens to cost the solver nothing.</p>
+<p>The digital values follow their own rule, the one of chapter 9: a reaction reads them as its microstep found them. That is why a flip-flop clocked at the very instant a comparator switches gets the comparator's old output, as hardware does. A reaction that probes also makes its time a <strong>time point</strong>: the solver lands on it exactly instead of stepping across it. The opposite also holds: a change to a digital carrier that <code>analog</code> does not read is not a jump, and no step restarts for it. Falling clock edges that nothing listens to cost the solver nothing.</p>
 
 <h3>A comparator without hysteresis</h3>
 
@@ -7651,7 +7648,7 @@ module Step() {
 
 <p><strong>A bench</strong> is a module without ports that places a design with its sources, its stimulus and its monitors. It is MSL, in a file under <code>benches/</code>. Each bench file is the root of a small crate named <code>bench</code>, which depends on your package under the package's name and on each of the package's direct dependencies under theirs. So a bench of the package <code>rc</code> begins with <code>use rc::…</code>, and sees what the library marks <code>pub</code>.</p>
 
-<p><strong>The top.</strong> A run simulates one top module. It is the module the run's <code>top</code> key names, or else the one module without ports of the run's root crate: the bench file when the run has a <code>bench</code>, the library when it has none. If there is no such module, or more than one, the run fails with P0011 and the candidates are listed. A top may have digital <code>in</code> ports; they are left undriven and read as unknown. A top with an analog port is refused.</p>
+<p><strong>The top.</strong> A run simulates one top module. It is the module the run's <code>top</code> key names, or else the one module without ports of the run's root crate: the bench file when the run has a <code>bench</code>, the library when it has none. If there is no such module, or more than one, the run fails with P0011 and the candidates are listed. A top may have digital <code>in</code> ports. Such a port starts at its <code>= value</code>, else at the value a host program gave it, else at the <code>Default</code> of its type; with none of the three the run is refused with E0187. A top with an analog port is refused.</p>
 
 <h3>The run table</h3>
 
@@ -12114,7 +12111,7 @@ flowchart TD
 
 <p>Every <code>ddt</code> is integrated with <strong>TR-BDF2</strong>: each step is a trapezoidal stage followed by a second-order backward-difference stage. It is accurate like the trapezoidal rule and does not ring on stiff circuits. You never choose a method; there is only this one.</p>
 
-<p>The error of each step is estimated by comparing the solution with a straight-line prediction through the two stages. A PI controller then grows or shrinks the step from that estimate, smoothly, so it does not oscillate on a stiff edge. A step that lands on a scheduled event or right after a jump is exempt from the error test, because what it measures there is the jump, not an integration error.</p>
+<p>The error of each step is estimated by comparing the solution with a straight-line prediction through the two stages. A PI controller then grows or shrinks the step from that estimate, smoothly, so it does not oscillate on a stiff edge. A step that lands on a scheduled event is tested like any other. The step that reads a jump has no slope from before it to compare with, so it is tested with a first-order estimate. Only a step taken again at the same instant is exempt.</p>
 
 <p>The tolerances this section names, and every other number that steers a step, are options of a run. The section "Every option of a run" below lists them with their defaults.</p>
 
@@ -12230,7 +12227,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <li><strong>Only what changed runs.</strong> A function whose inputs did not change is not called. A free-running clock costs only what it actually touches.</li>
 <li><strong>Combinational loops must say so.</strong> A loop of functions is accepted only if it passes through a net marked to relax, which is iterated until it stops changing; a net that still moves after its bounded passes stops the run with E0511, naming the loop's drives. Any other loop is refused when the design is built, naming its functions.</li>
 <li><strong>Only the settled value is seen.</strong> Several commits to one net in the same microstep are applied in order and the net is written once. <code>changed()</code> and the previous value compare with the value before the microstep, so <code>x <- 1; x <- 0;</code> on a net that was 0 changes nothing.</li>
-<li><strong>Reactions see the environment.</strong> A reaction or a definition may read <code>temperature()</code>, <code>gmin()</code> and <code>source_scale()</code>; they get the values in force at that instant, the same ones the analog side uses.</li>
+<li><strong>Reactions see the environment.</strong> A reaction may read <code>temperature()</code>, <code>gmin()</code> and <code>source_scale()</code>; it gets the values in force at that instant, the same ones the analog side uses. A definition may read only <code>temperature()</code>, the one that stays the same for a whole analysis.</li>
 <li><strong>An instant must go quiet.</strong> After 1000 microsteps the solver stops with <code>E0501</code> and names the nets that keep changing.</li>
 <li><strong>Running ahead is safe.</strong> The digital side runs ahead of the analog side on checkpoints. If an instant turns out to touch the analog side, it is undone and becomes the next landing.</li>
 </ul>

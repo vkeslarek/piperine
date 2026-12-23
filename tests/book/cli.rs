@@ -240,6 +240,20 @@ fn a_bench_with_no_top_or_with_several_is_p0011_and_the_candidates_are_listed() 
 }
 
 #[test]
+fn a_digital_port_of_the_top_starts_at_its_value_else_at_its_default_else_is_refused() {
+    // cli~c9c476b5 "Such a port starts at its = value, else at the value a host program gave it, else at the Default of its
+    // type; with none of the three the run is refused with E0187" (CD-126, §23.1 rule 9): the value a program gives is a drive
+    // at 0, held in `piperine-api` by `an_undriven_top_port_without_default_refuses_the_analysis`
+    let top = |port: &str| Model::written("m.msl", &format!("module Top(in d: {port}) {{ signal q: Bit = false; }}\n")).run(Faulty::operating_point_of("Top"));
+    let (code, message) = Codes::single(top("Bit"), "cli~c9c476b5");
+    assert_eq!(code, "E0187");
+    assert!(message.starts_with("the `in` port `d` of the top `Top` has no initial value, no `Default` and no value from the host"), "{message}");
+    for port in ["Bit = true", "Bit<Option<u8>>"] {
+        top(port).unwrap_or_else(|failure| panic!("`{port}` has a value to start at: {failure}"));
+    }
+}
+
+#[test]
 fn the_bounds_of_the_solver_have_the_defaults_and_the_keys_the_chapter_gives() {
     // cli~253dec67 "The most rounds an operating point may take before it fails, 20 by default."; cli~b9333d20
     // "The most microsteps one instant of the digital engine may take before it fails."; cli~7e41462d "The

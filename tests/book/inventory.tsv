@@ -167,7 +167,7 @@ block	digital#26	d7e1731297196c91	run	piperine/book::digital::the_flip_flop_runs
 block	digital#27	5857ae3c7d886c0f	run	piperine/book::digital::a_pipeline_in_one_reaction_reads_every_register_before_the_edge	-	-
 block	mixed#1	32472dafd3b66dbb	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
 block	mixed#2	7cf5caf26b7f1a09	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
-block	mixed#3	5558eb3502685c8b	shown	-	-	-
+block	mixed#3	cbcd56f92219969e	shown	-	-	-
 block	mixed#4	deaaff1240929f70	shown	-	-	-
 block	mixed#5	cb23d9d451509546	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse
 block	mixed#6	d5fcfa7d5b798fce	shown	-	-	-
@@ -413,6 +413,7 @@ claim	types~39acbd1d	39acbd1dbc06bd6f	holds	piperine/book::types::e0140_a_named_
 claim	types~39acbf1d	39acbf1dbc06c0d5	holds	piperine/book::types::e0142_a_positional_argument_cannot_follow_a_named_one	-	E0142
 claim	types~399f441d	399f441dbbfb6578	holds	piperine/book::types::e0101_nothing_is_lent	-	E0101
 claim	types~39a5d01d	39a5d01dbc00bf0a	holds	piperine/book::types::e0161_there_are_no_heap_types	-	E0161
+claim	types~39ba391d	39ba391dbc121a7f	holds	piperine/book::types::a_match_that_misses_a_variant_stops_the_build	-	E0184
 claim	generics~90d26ff4	90d26ff435a1e2de	prose	-	-	Hardware repeats itself with small differences: a register is the same circuit for 8 bits or for an enum, a filter is the same loop for 3 taps or for 64, a comparison is the same test for volts or for codes.
 claim	generics~872b633d	872b633d84cd1ace	holds	piperine/book::generics::the_methods_of_a_trait_run_where_a_top_reaches_them	-	An item with a body, like reads_high, is a default: a type gets it as written unless it gives its own.
 claim	generics~feb63716	feb63716adc7e66b	prose	-	-	It gives every item that has no default, with the signature the trait states.
@@ -1008,6 +1009,7 @@ claim	errors~272e5a91	272e5a9182287a3b	binary	piperine-cli/book::every_cli_listi
 claim	errors~da9a4a2a	da9a4a2ad1973127	prose	-	-	A DiagnosticsError is the kind this chapter is about: it carries the stage that found the mistakes and the diagnostics in the order the command prints them, each with its code, its message and its place (file, line, column). str(error) is the whole text of the shell tab, for the day you only want to show it.
 claim	cli~d8ef198c	d8ef198c3a5817c1	prose	-	-	A real has six decimals and an exponent, 7.500000e0; a bool is true or false; an integer is decimal; a four-state Logic is its characters, 0, 1, x and z, highest level first, as in 10xz; an absent Option is None; a text field is in double quotes.
 claim	cli~eb7d875e	eb7d875ed080bf13	prose	-	-	What info prints, a program reads from a session as metadata, without running it:
+claim	cli~c9c476b5	c9c476b5e6606512	holds	piperine/book::cli::a_digital_port_of_the_top_starts_at_its_value_else_at_its_default_else_is_refused	-	Such a port starts at its = value, else at the value a host program gave it, else at the Default of its type; with none of the three the run is refused with E0187.
 claim	solver~95d8c226	95d8c226ae3825f3	prose	-	-	A loop of functions is accepted only if it passes through a net marked to relax, which is iterated until it stops changing; a net that still moves after its bounded passes stops the run with E0511, naming the loop's drives.
 claim	welcome~174ddaf4	174ddaf4b9e1a9cd	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The first line under the header is the record the bench wrote: one time constant after the step, vout is 1 − 1/e to the digit, at 0.07 ns before 2 µs.
 claim	welcome~b0c40b8f	b0c40b8ffffc1d30	prose	-	-	The command printed the table of step; the two programs below run the same step and ask the table three questions: which columns it has, how many rows, and where the output ends.

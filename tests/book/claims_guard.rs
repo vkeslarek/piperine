@@ -8,6 +8,7 @@
 use crate::support;
 
 use support::book::{Book, Sentence};
+use support::decisions::Decisions;
 use support::inventory::{Coverage, Inventory, Kind, Row, Verdict};
 
 /// Decides whether a sentence of the Book states a value, a record or an outcome. The three lists
@@ -247,6 +248,20 @@ fn binary_claims_name_command_line_tests() {
 fn no_claim_row_is_pending() {
     // RE-03 AC 2: at close every claim row has a verdict, in every chapter
     ClaimGuard::expect_none("no claim row is pending", Tree::read().guard().pending_claims());
+}
+
+#[test]
+fn every_decision_row_is_a_sentence_of_its_chapter() {
+    // TEXT-03 AC 1: the Book states each decision from CD-121 on, in the sentence its row names
+    let decisions = Decisions::read();
+    ClaimGuard::expect_none("every decision row is a sentence of its chapter", decisions.rows_that_are_no_sentence(&Book::read()));
+    let numbers = decisions.numbers();
+    let last = numbers.last().copied().expect("the decisions have rows");
+    assert!(numbers.iter().copied().eq(121..=last), "from CD-121 to CD-{last} each decision has a row: {numbers:?}");
+    // the control: a sentence the chapter does not have is found, and so is a chapter the Book does not have
+    let planted = Decisions::parse("CD-121\tdemo\tA rule holds.\nCD-122\tdemo\tA rule bends.\nCD-123\tnowhere\tA rule holds.\n");
+    let found = planted.rows_that_are_no_sentence(&Planted::book());
+    assert_eq!(found, ["CD-122: the chapter `demo` does not say: A rule bends.", "CD-123: the chapter `nowhere` does not say: A rule holds."]);
 }
 
 #[test]

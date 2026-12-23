@@ -1,0 +1,18 @@
+# The sentences of the Book that state the decisions CD-121 to CD-148 of spec-closure (TEXT-03 AC 1).
+# decision<TAB>chapter<TAB>sentence, as `Book::sentences` of `support/book.rs` reads it. A decision that corrects several
+# places has a row for each place whose correction is a sentence. `claims_guard` holds every row to the Book's text.
+CD-121	mixed	When it changes, the analog side sees a jump: the next step reads the change.
+CD-121	mixed	And the microstep is 1, not 0.
+CD-121	mixed	At a time the solver lands on, the analog side goes first: it is solved once, on the digital values from just before that time.
+CD-121	mixed	What they change is not solved again at t: the next step reads it.
+CD-121	mixed	The crossing fires.
+CD-121	mixed	All three microsteps happen at the same time t.
+CD-121	mixed	This is the question behind every mixed-signal debug print, and it has one answer: every reaction at (t, n) reads the solution of t.
+CD-122	types	E0184
+CD-123	generics	In clip.msl, change gain to 1.0 and predict amplified and held before you run. (Both 2.1: the reading is below the limit, so min leaves it.) Then read larger again and say why larger(3u8, 2.5) cannot be accepted. (Both arguments have the one type T, and a u8 and an f64 are two types.) Last, write the header of a function that takes a table of any length and any ordered type and yields its largest element. (fn largest<T: PartialOrd, const N: usize>(xs: [T; N]) -> T where N >= 1.)
+CD-124	types	And the impl of a module holds functions of its params, never behavior: what the blocks of a module share is written in its body (chapter 7).
+CD-125	solver	A definition may read only temperature(), the one that stays the same for a whole analysis.
+CD-126	cli	Such a port starts at its = value, else at the value a host program gave it, else at the Default of its type; with none of the three the run is refused with E0187.
+CD-127	solver	A step that lands on a scheduled event is tested like any other.
+CD-127	solver	The step that reads a jump has no slope from before it to compare with, so it is tested with a first-order estimate.
+CD-127	solver	Only a step taken again at the same instant is exempt.
