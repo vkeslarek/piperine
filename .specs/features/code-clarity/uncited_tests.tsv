@@ -1015,3 +1015,12 @@ piperine-language	types_values	a_discriminant_of_a_wide_tag_is_the_value_a_cast_
 piperine-parity	source_behavior	eval01_ac2_a_compound_index_runs_once_and_hides_no_name	kept: asserts the run of a compound assignment through a two-level index (each index once) and with parameters named like the printer's own locals, where its neighbour asserts a plain element write
 piperine-language	elab_values	a_literal_open_through_two_lets_is_the_value_a_const_gives	kept: asserts the value 7 the evaluator gives a const whose literal stays open through two lets, where the types_values test asserts only that the block checks
 piperine-solver	transient	a_step_that_ends_on_a_due_instant_is_solved_at_its_tick	kept: asserts §15 T7 where the controller's own proposal ends on the tick of a due instant: the step is a landing; its nearest test in the file, core01_ac4_step_clamp_acts_scheduled_reaction_solver_land, asserts the case where the step clamp raised a proposal under a tick to that tick.
+piperine-analog-solver	boundary	a_crossing_value_written_by_two_functions_is_refused_naming_both	kept: a second writer of a crossing value is refused at bind, naming both functions
+piperine-analog-solver	boundary	a_limit_proposal_written_by_two_functions_is_refused_naming_both	kept: a second writer of a limit's proposed value is refused at bind, naming both functions
+piperine-analog-solver	boundary	a_limit_value_written_by_two_functions_is_refused_naming_both	kept: a second writer of a limit's value is refused at bind, naming both functions
+piperine-analog-solver	boundary	a_term_delay_written_by_two_functions_is_refused_naming_both	kept: a second writer of a term's delay is refused at bind, naming both functions
+piperine-analog-solver	boundary	an_operating_point_variable_written_by_two_functions_is_refused_naming_both	kept: a second writer of an operating-point variable is refused at bind, naming both functions
+piperine-api	session	a_looser_ttol_locates_a_crossing_later	kept: the run key ttol moves where a crossing is located
+piperine-api	session	a_stop_under_one_tick_is_a_named_error_and_a_stop_of_a_few_ticks_runs	kept: a stop under one tick and a max_step under the smallest step are refused, and stops of one to three ticks run
+piperine-api	session	a_transient_ends_at_the_tick_of_a_stop_off_the_grid	kept: a transient through the host is complete at the tick of a stop that rounds down or up, on a print grid too
+piperine-api	session	e0502_says_whether_an_at_or_a_commit_scheduled_the_time	kept: E0502 says whether an at or a commit scheduled the time
