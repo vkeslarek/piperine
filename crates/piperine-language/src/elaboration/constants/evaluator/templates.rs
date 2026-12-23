@@ -55,10 +55,15 @@ impl ConstEval<'_, '_> {
             GenericValue::Const(term) => match self.substitution.apply_term(term) {
                 ConstTerm::Value(number) => Ok(ConcreteValue::Const(number)),
                 ConstTerm::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
-                ConstTerm::Expression(folded) => match self.value(folded, bindings)? {
-                    TypeConstant::Integer(number) => Ok(ConcreteValue::Const(number)),
-                    TypeConstant::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
-                    _ => Err(ConstFault::mistyped(expr, "a const argument of a template that is not an integer or a `bool`")),
+                // an integer expression over the const parameters is folded as the argument of a call is (`substitution_here`):
+                // the check gives its literals no type of their own where the template is read as a value
+                ConstTerm::Expression(folded) => match self.integer(folded).and_then(|count| i128::try_from(count).ok()) {
+                    Some(count) => Ok(ConcreteValue::Const(count)),
+                    None => match self.value(folded, bindings)? {
+                        TypeConstant::Integer(number) => Ok(ConcreteValue::Const(number)),
+                        TypeConstant::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
+                        _ => Err(ConstFault::mistyped(expr, "a const argument of a template that is not an integer or a `bool`")),
+                    },
                 },
                 ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => Err(ConstFault::without_row(expr, "a generic argument of a template that is still a parameter")),
             },

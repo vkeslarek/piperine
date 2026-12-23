@@ -1184,3 +1184,9 @@ fn a_wide_integer_has_its_layout_in_a_const() {
     // value in a param value and a `const` item
     FixesReadings::assert_rows(&["wide_levels.msl"], &[3.0, 3.0, 14.0, 1.0]);
 }
+
+#[test]
+fn a_template_value_takes_a_const_expression_argument() {
+    // §8.4.3 (T264): `R::<{N + 1}>` held in a `let` places `R::<3>`: 1 mA into 1 ohm over 3
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", "v(a)", Coordinate::OperatingPoint), 1.0e-3 / 3.0, FixesReadings::source_op("template_value.msl", "Bench"));
+}

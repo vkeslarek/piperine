@@ -153,6 +153,8 @@ pub enum LanguageItem {
     LogicalAndFunction,
     /// `std::traits::Add::add`, the function of `a + b` (H.10).
     AddFunction,
+    /// `std::traits::Zero::ZERO`, the value `sum` starts from (H.7).
+    ZeroConstant,
     /// `std::traits::Sub::sub`, the function of `a - b` (H.10).
     SubFunction,
     /// `std::traits::Mul::mul`, the function of `a * b` (H.10).
@@ -520,7 +522,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 249] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 250] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -589,6 +591,7 @@ impl LanguageItem {
         (LanguageItem::LogicalOrFunction, "traits::LogicalOr::logical_or", ItemShape::Function),
         (LanguageItem::LogicalAndFunction, "traits::LogicalAnd::logical_and", ItemShape::Function),
         (LanguageItem::AddFunction, "traits::Add::add", ItemShape::Function),
+        (LanguageItem::ZeroConstant, "traits::Zero::ZERO", ItemShape::Const),
         (LanguageItem::SubFunction, "traits::Sub::sub", ItemShape::Function),
         (LanguageItem::MulFunction, "traits::Mul::mul", ItemShape::Function),
         (LanguageItem::DivFunction, "traits::Div::div", ItemShape::Function),
