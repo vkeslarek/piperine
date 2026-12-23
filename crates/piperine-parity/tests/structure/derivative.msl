@@ -1000,3 +1000,14 @@ analog for SelfWrapped { let y = v(a, gnd); v(o1, gnd) +> ddx(self_wrapped(y, 2)
 
 module SelfWrappedBench() { signal a: Electrical; signal o1: Electrical; signal o2: Electrical; let c = SelfWrapped(a, o1, o2); }
 analog for SelfWrappedBench { v(a, gnd) +> 0.7; }
+
+/// The same wrapping, where the closure it starts from calls a function value it captured: the value of a group of its own
+/// holds a function value beside itself.
+fn triple(x: f64) -> f64 { 3.0 * x }
+fn self_wrapped_over(y: f64, h: fn(f64) -> f64, n: u8) -> f64 { let g = |x: f64| h(x) * x; let i = 0u8; while i < n { g = |x: f64| g(x) * y; i += 1; } g(y) }
+
+module SelfWrappedOver(a: Electrical, o1: Electrical) {}
+analog for SelfWrappedOver { let y = v(a, gnd); v(o1, gnd) +> ddx(self_wrapped_over(y, triple, 2), v(a, gnd)); }
+
+module SelfWrappedOverBench() { signal a: Electrical; signal o1: Electrical; let c = SelfWrappedOver(a, o1); }
+analog for SelfWrappedOverBench { v(a, gnd) +> 0.7; }

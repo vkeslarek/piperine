@@ -17,6 +17,7 @@ use crate::build::{BuildFunctionSpec, IrBuilder};
 use crate::ids::{ExpressionId, IrTypeId};
 use crate::model::{DispatchArm, Expression, IrOrigin, Local, ModelTypeKind, ValueType};
 
+use super::statements::TangentFrame;
 use super::{Differentiation, NotDifferentiable};
 
 /// The tangent of a value against the leaf of a `ddx`.
@@ -99,11 +100,6 @@ impl TangentShape {
             }
             _ => false,
         }
-    }
-
-    /// Whether a variant of the enum `id` holds a function value in a field.
-    fn holds_function_field(builder: &IrBuilder, id: IrTypeId) -> bool {
-        builder.type_entry(id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| matches!(field, ValueType::Fn(..))))
     }
 
     /// The type of the part `part` of a value of `value_type`; `None` where the type has no such part.
@@ -203,13 +199,13 @@ impl Differentiation<'_> {
         if !self.carries(value_type) {
             return values[0];
         }
-        // an enum that holds a value of itself is rebuilt by a function that calls itself. Only the zero tangent is written
-        // over one value of such a type (no arithmetic reaches a function value), so two values, or a field that is itself a
-        // function, refuse the differentiation (`written`)
+        // an enum that holds a value of itself is rebuilt by a function that calls itself. Only the zero tangent is written,
+        // over one value: two values are the operands of arithmetic, which no value of such a type is, so that arm only keeps
+        // the rebuilding from never ending (`written` reports it)
         if let ValueType::Enum(id) = value_type
             && TangentShape::is_recursive(self.builder, value_type)
         {
-            if values.len() == 1 && !TangentShape::holds_function_field(self.builder, *id) {
+            if values.len() == 1 {
                 return self.zero_by_function(values[0], *id, origin, leaf);
             }
             self.unwritable = Some(origin.clone());
@@ -244,15 +240,29 @@ impl Differentiation<'_> {
         let placeholder = self.add_expression(Expression::Unit, ValueType::Unit, origin);
         let spec = BuildFunctionSpec { name: format!("zero$tangent{}", id.index()), origin: origin.clone(), params: vec![param.clone()], return_type: value_type.clone(), locals: vec![param.clone()], body: placeholder };
         let function = self.builder.begin_zero_tangent(id, spec);
-        let mut locals = vec![param];
+        // the function has a frame of its own, so a function value it holds binds its arguments there
+        let frame = TangentFrame::of_function(self.builder, vec![param], placeholder);
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: Default::default(), unwritable: None };
+        let (locals, body) = inner.zero_body(id, &value_type, origin, leaf);
+        let unwritable = inner.unwritable.take();
+        self.unwritable = unwritable.or_else(|| self.unwritable.take());
+        self.builder.define_tangent(function, locals, body);
+        self.add_expression(Expression::Call { function, arguments: vec![value] }, value_type, origin)
+    }
+
+    /// The locals and the body of the zero-tangent function of the enum `id`, written in its frame: a dispatch over the
+    /// variants that rebuilds each with the zero tangent of every field.
+    fn zero_body(&mut self, id: IrTypeId, value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> (Vec<Local>, ExpressionId) {
         let mut arms = Vec::new();
-        for variant in 0..TangentShape::variant_count(self.builder, &value_type) {
+        for variant in 0..TangentShape::variant_count(self.builder, value_type) {
             let mut environment = Vec::new();
             let mut fields = Vec::new();
-            for (_, part_type) in TangentShape::variant_parts(self.builder, &value_type, variant) {
-                environment.push(locals.len() as u32);
-                locals.push(Local { name: "held".into(), value_type: part_type.clone(), mutable: false });
-                let held = self.add_expression(Expression::Local(locals.len() as u32 - 1), part_type.clone(), origin);
+            for (_, part_type) in TangentShape::variant_parts(self.builder, value_type, variant) {
+                let Some(frame) = self.frame.as_mut() else { break };
+                let slot = frame.locals.len() as u32;
+                frame.locals.push(Local { name: "held".into(), value_type: part_type.clone(), mutable: false });
+                environment.push(slot);
+                let held = self.add_expression(Expression::Local(slot), part_type.clone(), origin);
                 fields.push(self.rebuild_by_parts(&[held], &part_type, origin, leaf));
             }
             let body = self.add_expression(Expression::VariantOf { value_type: id, variant, fields }, value_type.clone(), origin);
@@ -260,8 +270,7 @@ impl Differentiation<'_> {
         }
         let read = self.add_expression(Expression::Local(0), value_type.clone(), origin);
         let body = self.add_expression(Expression::Dispatch { value: read, arms }, value_type.clone(), origin);
-        self.builder.define_tangent(function, locals, body);
-        self.add_expression(Expression::Call { function, arguments: vec![value] }, value_type, origin)
+        (self.frame.take().map(|frame| frame.locals).unwrap_or_default(), body)
     }
 
     /// The function values `values` of the type `(params, result)` rebuilt as one function of that type: a closure whose

@@ -355,6 +355,13 @@ fn a_ddx_through_a_closure_that_wraps_itself_is_the_slope_of_every_pass() {
 }
 
 #[test]
+fn a_ddx_through_a_self_wrapping_closure_that_holds_a_function_value_is_the_slope() {
+    // §14.2.3: `h(x) = 3x`, so `g(x) = 3x^2` wrapped twice by `y` leaves `3 y^4` and the derivative `12 y^3` = 4.116 at 0.7
+    let found = DerivativeOperatingPoint::outputs_of("SelfWrappedOverBench", &["o1"]);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("self wrapped over", "v(o1)", Coordinate::Time(0.0)), 4.116, found[0]);
+}
+
+#[test]
 fn a_ddx_of_an_assignment_under_a_guarded_arm_follows_the_arm_taken() {
     // T507: an assignment under an arm of a `match` with a guard. At x = 0.7 and k = 1: `n if n == 1` takes x^2 (2 x = 1.4);
     // `n if n == 2` does not, so 3 x (3); `_ if x > 0.5` takes x^3 before the arm of `1` (3 x^2 = 1.47); `_ if x > 1.0` does
