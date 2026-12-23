@@ -499,14 +499,14 @@ mod startup {
 
     /// The `checks` of the run: how many were written and how many did not pass (S10).
     #[derive(Default)]
-    struct Checks {
+    struct StartUpChecks {
         /// The records of the stream.
         seen: u64,
         /// The ones whose `pass` is not true.
         failed: u64,
     }
 
-    impl RunSink for Checks {
+    impl RunSink for StartUpChecks {
         fn record(&mut self, record: &Record) {
             if record.stream == "checks" {
                 self.seen += 1;
@@ -524,7 +524,7 @@ mod startup {
         /// The whole table, to [`StartUp::END`].
         table: Table,
         /// The checks of the run.
-        checks: Checks,
+        checks: StartUpChecks,
     }
 
     impl StartUp {
@@ -549,7 +549,7 @@ mod startup {
                 session.drive(port, value, At::Start).unwrap_or_else(|failure| panic!("startup: `{port}`: {failure}"));
             }
             session.drive("en", HostValue::Bool(true), At::Time(StartUp::ENABLE)).unwrap_or_else(|failure| panic!("startup: `en`: {failure}"));
-            let mut checks = Checks::default();
+            let mut checks = StartUpChecks::default();
             let regulate = Wait::Equals("mode".into(), HostValue::Text("Regulate".into()));
             let regulating = session.run_until(&[regulate], None, &mut checks).unwrap_or_else(|failure| panic!("startup: {failure}"));
             assert_eq!(session.read("mode").expect("a read of `mode`"), TableCell::Text("Regulate".into()));
