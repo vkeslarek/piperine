@@ -579,16 +579,8 @@ impl TransientSolver<'_> {
     /// smallest step follows a largest step under it (a resolution finer than 1 fs).
     fn round_steps(&mut self) -> Result<()> {
         let resolution = self.system.circuit.abi.digital.plan().resolution;
-        let spt = resolution.seconds_per_tick;
         let given = self.options.max_time_step;
-        let written = given.to_bits() != (self.options.stop_time / 100.0).to_bits();
-        if written && (given.is_nan() || resolution.tick_of(given).is_ok_and(|ticks| ticks.0 < 1)) {
-            return Err(AnalogError::simple(
-                SolverDomain::Transient,
-                format!("the largest step, {given:e} s, is zero ticks of {spt:e} s"),
-            ));
-        }
-        let largest = TransientAnalysisOptions::grid_time(given, spt).max(spt);
+        let largest = StopTick::largest_step(given, self.options.writes_max_time_step(), resolution)?;
         if self.options.time_step.to_bits() == given.to_bits() {
             self.options.time_step = largest;
         }

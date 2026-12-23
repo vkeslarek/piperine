@@ -239,6 +239,8 @@ pub struct LiveTransient {
     /// What the host did before the run and the circuit cannot keep, in order: nothing of it is lost, for the engine starts
     /// empty and is given it after.
     given: Vec<GivenAction>,
+    /// The largest step the host wrote; `None` for the default, which follows the stop.
+    pub(super) written_step: Option<f64>,
     /// The run between two calls; `None` before the first.
     pub(crate) parts: Option<RunParts>,
     /// The failure that ended the run, for good.
@@ -253,7 +255,8 @@ impl LiveTransient {
             return Err(LiveTransient::refused("a run that lives between two calls stops on a tick: it takes no exact stop"));
         }
         TransientSolver::new(&mut circuit, options.clone(), context.clone())?;
-        Ok(LiveTransient { circuit, options, context, policy, given: Vec::new(), parts: None, failure: None })
+        let written_step = options.writes_max_time_step().then_some(options.max_time_step);
+        Ok(LiveTransient { circuit, options, context, policy, given: Vec::new(), written_step, parts: None, failure: None })
     }
 
     /// Runs until one of the waits of `until` fires, its stop, the stop of the run or its finish. The first call begins
@@ -338,12 +341,6 @@ impl LiveTransient {
         let (outcome, parts) = self.with_protocol(parts, None, |protocol| protocol.act(&work, time));
         self.parts = Some(parts);
         outcome
-    }
-
-    /// Moves the stop of the run to the later time `stop`; `max_step` is its largest step from there, `stop / 100` when
-    /// `None`.
-    pub fn extend(&mut self, _stop: f64, _max_step: Option<f64>) -> Result<()> {
-        Err(LiveTransient::refused("`LiveTransient::extend` is not written yet: host-iii T13 writes it"))
     }
 
     /// The instant the run is at: its start before the first call.

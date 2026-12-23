@@ -14,7 +14,7 @@ use piperine_solver::prelude::{
     ActAt, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, Policy, SetOutcome, Solver,
     TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
-use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, StepObserver, StepView};
+use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, StepObserver, StepView, Tick};
 
 use super::host_crossing::NoHands;
 
@@ -130,10 +130,15 @@ impl Live {
         solution
     }
 
-    /// The times the net `code` changed at, seconds.
-    fn edges(tape: &[SideObservation]) -> Vec<f64> {
-        let changes = tape.iter().filter(|o| o.path == "code" && matches!(o.kind, ObservationKind::Change { .. }));
-        changes.map(|o| o.time).collect()
+    /// The ticks the clock committed its next edge at.
+    fn edges(tape: &[SideObservation]) -> Vec<Tick> {
+        let made = tape.iter().filter_map(|o| match o.kind {
+            ObservationKind::Commit { made, .. } => Some(made),
+            _ => None,
+        });
+        let mut ticks: Vec<Tick> = made.collect();
+        ticks.dedup();
+        ticks
     }
 
     /// Whether a run may be sent to another thread.
@@ -176,7 +181,7 @@ fn a_paused_run_reads_the_flow_of_a_term() {
     let mut live = Live::charging();
     assert_eq!(live.view().term_value("c1", "q"), None, "nothing is solved before the first call");
     let stop = live.advance(&Until { waits: Vec::new(), stop: Some(3.0e-4) }, NoHands::lend()).expect("the run goes on");
-    assert_eq!((stop.reason, stop.at.time), (LiveReason::Stop, 3.0e-4));
+    assert_eq!((stop.reason, stop.at.tick), (LiveReason::Stop, 300_000_000_000));
     Live::assert_charging_current(3.0e-4, live.view().term_value("c1", "q"));
     assert_eq!(live.view().term_value("c1", "nothing"), None);
 }
@@ -227,5 +232,55 @@ fn a_live_transient_is_send() {
     live.advance(&Until { waits: Vec::new(), stop: Some(HALF) }, NoHands::lend()).expect("the run goes on");
     // it goes on in another thread, from where it is
     let stop = std::thread::spawn(move || live.advance(&Until::default(), NoHands::lend()).expect("the run goes on")).join().expect("the thread ends");
-    assert_eq!((stop.reason, stop.at.time), (LiveReason::End, STOP));
+    assert_eq!((stop.reason, stop.at.tick), (LiveReason::End, 1_000_000_000_000));
+}
+
+#[test]
+fn a_continued_run_commits_no_initial_value() {
+    let whole = Rc::new(RefCell::new(Vec::new()));
+    let mut live = Live::of(Live::clocked(HALF), Live::options());
+    Live::run_to(&mut live, None, &whole);
+
+    let pieces = Rc::new(RefCell::new(Vec::new()));
+    let mut live = Live::of(Live::clocked(HALF), TransientAnalysisOptions::new(2.5e-4, 1.0e-5));
+    let early = live.extend(STOP, None).expect_err("the run has not got to its stop").to_string();
+    assert!(early.contains("its stop"), "{early}");
+    assert_eq!(Live::run_to(&mut live, None, &pieces).reason, LiveReason::End);
+    let before = pieces.borrow().len();
+    let refused = live.extend(2.5e-4, None).expect_err("the stop is where the run is").to_string();
+    assert!(refused.contains("2.5e-4"), "{refused}");
+    live.extend(STOP, None).expect("a later stop");
+    let stop = Live::run_to(&mut live, None, &pieces);
+    assert_eq!((stop.reason, stop.at.tick), (LiveReason::End, 1_000_000_000_000));
+    assert!(pieces.borrow()[before..].iter().all(|o| o.time > 2.5e-4), "nothing of the old stop runs again");
+    assert_eq!(*pieces.borrow(), *whole.borrow());
+}
+
+#[test]
+fn a_continued_run_crosses_an_epoch() {
+    // 2^52 ticks of 1 fs are 4.5 s: the first stop lies past them, and the edges are at whole seconds
+    let tape = Rc::new(RefCell::new(Vec::new()));
+    let mut live = Live::of(Live::clocked(1.0), TransientAnalysisOptions::new(4.0, 1.0e-3));
+    for stop in [5.0, 7.0, 8.0] {
+        assert_eq!(Live::run_to(&mut live, None, &tape).reason, LiveReason::End);
+        live.extend(stop, None).expect("a later stop");
+    }
+    let stop = Live::run_to(&mut live, None, &tape);
+    assert_eq!((stop.reason, stop.at.tick), (LiveReason::End, 8_000_000_000_000_000));
+    let seconds: Vec<Tick> = (0..=8).map(|second| second * 1_000_000_000_000_000).collect();
+    assert_eq!(Live::edges(&tape.borrow()), seconds);
+}
+
+#[test]
+fn the_flow_of_a_term_is_there_at_the_first_new_step() {
+    let mut live = Live::charging();
+    live.advance(&Until::default(), NoHands::lend()).expect("the run goes on");
+    live.extend(1.0e-3, None).expect("a later stop");
+    let first = Rc::new(Cell::new(None));
+    let hands = HostHands { sink: Box::new(NoHands), observer: Box::new(FirstCurrent(Rc::clone(&first))) };
+    live.advance(&Until::default(), hands).expect("the run goes on");
+    let (time, current) = first.get().expect("a step");
+    // the largest step the host wrote holds after the old stop, whose row is not made again
+    assert!(time > 5.0e-4 && time <= 5.0e-4 + 1.0e-6 + 1.0e-15, "{time:e}");
+    Live::assert_charging_current(time, current);
 }
