@@ -100,7 +100,7 @@ impl<'a> IrPrinter<'a> {
         for observable in &body.observables {
             let at = self.at(&observable.origin);
             let value = self.render(scope, PrintPiece::Expression(observable.expression));
-            self.line(1, &format!("observable {:?} {:?} = {value}{at}", observable.name, observable.scope));
+            self.line(1, &format!("observable {:?} {:?} = {value}{at}", observable.host_name(), observable.scope));
         }
     }
 

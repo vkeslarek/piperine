@@ -1055,7 +1055,7 @@ impl Session {
             .filter_map(|probe| match probe {
                 Probe::Variable { instance, name, .. } => {
                     let body = ir.instance_at(instance)?.body();
-                    body.observables().iter().position(|observable| observable.name == *name).map(|k| (body.id(), k))
+                    body.observables().iter().position(|observable| observable.host_name() == *name).map(|k| (body.id(), k))
                 }
                 _ => None,
             })

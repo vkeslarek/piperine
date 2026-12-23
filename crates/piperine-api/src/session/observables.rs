@@ -1,12 +1,13 @@
 //! The operating-point variables a host names by path (§21 rules 5 and 6): `Top.g.id` names the observable
 //! `let` `id` of the instance `Top.g`, a `let` at the top level of its body or of its `analog` block (`Body::observables`),
-//! of a type with `Repr`. Its value is the one the solver kept at the last accepted solution (ABI §6.5): a row of `op`, a
+//! of a type with `Repr`; `Top.g.analog.id` names a top-level `let` of its `analog` block, the one that shadows a param, a port,
+//! a signal or a body `let` of `g` included. Its value is the one the solver kept at the last accepted solution (ABI §6.5): a row of `op`, a
 //! point of `dc`, a step of a transient, of the orbit of a periodic steady state, the operating point of `ac`. The bytes
 //! are the value laid out as a pin of its type holds it, decoded by that type: a scalar as `TableCell::decode` reads a
 //! carrier, a tuple, an array, a struct, an enum or an `Option` by its `CellShape`. A `let` of a nested block or of a type
 //! with no `Repr` is not listed, so its path names nothing (`E0801`, the fall-through of `Probe::resolve`).
 
-use piperine_ir::{InstanceHandle, Ir, UnlistedPlacement, ValueType};
+use piperine_ir::{InstanceHandle, Ir, Observable, ObservableScope, UnlistedPlacement, ValueType};
 use piperine_plan::BodyPlan;
 
 use crate::composite::CellShape;
@@ -19,21 +20,36 @@ pub(crate) struct ObservablePath;
 
 impl ObservablePath {
     /// The probe of the operating-point variable `entry` names, written in full or relative to `top`; `None` when no
-    /// instance of that path lists an observable of that name. An observable the device library does not carry (one whose
-    /// value reads an array carrier, which no analog function reads, ABI §7.3 condition 3) is refused by name, `P0001`,
-    /// never an empty column.
+    /// instance of that path lists an observable of that name. `<instance>.<name>` names a `let` listed under its own name,
+    /// and `<instance>.analog.<name>` a top-level `let` of an `analog` block, one that shadows an item of the body included
+    /// (§21 rule 5). An observable the device library does not carry (one whose value reads an array carrier, which no
+    /// analog function reads, ABI §7.3 condition 3) is refused by name, `P0001`, never an empty column.
     pub(crate) fn resolve(ir: &Ir, top: &str, entry: &str) -> Option<Result<Probe, Failure>> {
         let (instance, name) = entry.rsplit_once('.')?;
-        let found = [instance.to_string(), format!("{top}.{instance}")].into_iter().find_map(|path| Self::listed(ir, &path, name))?;
-        Some(found)
+        let (paths, analog) = match instance.rsplit_once('.') {
+            Some((owner, component)) if component == Observable::ANALOG_COMPONENT => (vec![owner.to_string(), format!("{top}.{owner}")], true),
+            None if instance == Observable::ANALOG_COMPONENT => (vec![top.to_string()], true),
+            _ => (vec![instance.to_string(), format!("{top}.{instance}")], false),
+        };
+        paths.into_iter().find_map(|path| Self::listed(ir, &path, name, analog))
     }
 
-    /// The probe of the observable `name` of the instance at `path`; `None` when the instance lists none of that name.
-    fn listed(ir: &Ir, path: &str, name: &str) -> Option<Result<Probe, Failure>> {
+    /// The probe of the observable `name` of the instance at `path`, read under `analog` when `analog` says so; `None` when the
+    /// instance lists none of that name there.
+    fn listed(ir: &Ir, path: &str, name: &str, analog: bool) -> Option<Result<Probe, Failure>> {
         let instance: InstanceHandle<'_> = ir.instance_at(path)?;
         let body = instance.body();
-        let label = format!("{}.{name}", instance.path());
-        let Some(k) = body.observables().iter().position(|observable| observable.name == name) else {
+        let written = if analog { format!("{}.{name}", Observable::ANALOG_COMPONENT) } else { name.to_string() };
+        let label = format!("{}.{written}", instance.path());
+        let found = if analog {
+            body.observables().iter().position(|observable| observable.scope == ObservableScope::Analog && observable.name == name)
+        } else {
+            body.observables().iter().position(|observable| !observable.shadowed && observable.name == name)
+        };
+        let Some(k) = found else {
+            if analog {
+                return None;
+            }
             return body.unlisted_observables().iter().find(|unlisted| unlisted.name == name).map(|unlisted| {
                 let message = match &unlisted.placement {
                     UnlistedPlacement::Primitive => format!(
@@ -55,7 +71,8 @@ impl ObservablePath {
         let value_type = ir.expression_type(body.observables()[k].expression).clone();
         let composite = matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Option(_) | ValueType::Struct(_) | ValueType::Enum(_));
         let shape = if composite { CellShape::of(ir, &value_type) } else { None };
-        Some(Ok(Probe::Variable { path: label, instance: instance.path().to_string(), name: name.to_string(), value_type, shape }))
+        let host_name = body.observables()[k].host_name();
+        Some(Ok(Probe::Variable { path: label, instance: instance.path().to_string(), name: host_name, value_type, shape }))
     }
 
     /// The cell of the bytes the solver kept for the operating-point variable `label`, a value of `value_type`: a composite

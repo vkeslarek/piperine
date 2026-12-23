@@ -73,7 +73,8 @@ pub enum Probe {
         path: String,
         /// Full path of the instance.
         instance: String,
-        /// Name of the `let`.
+        /// The name of the `let` below its instance, its operating-point variable's: `analog.<name>` for an `analog` `let` that
+        /// shadows an item of its module (§21 rule 5).
         name: String,
         /// The type of the `let`'s value, which decodes its bytes.
         value_type: ValueType,

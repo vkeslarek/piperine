@@ -49,7 +49,7 @@ contracts differ in more than a word share a table, by judgement, and here is th
 | --- | --- | --- |
 | the four term operators | what the solver keeps (nothing; a history of values and currents; a history of values; a history of values and the kernel's weights over it) and what can follow (nothing; a rejected step; a failed solve; a failed solve) | Every term ends in the same two equations with the same signs (6.1), and only what the solver keeps differs. The first three share every field but one tolerance each and every aspect but `TERM_DELAY`; `CONVOLUTION` adds two compaction tolerances and the four kernel aspects (6.1.1), which the other operators leave unused as they leave each other's tolerance. Split, they are four tables for one idea that every circuit simulator calls a contribution, and a convolution table would repeat every field of a term. |
 | analog and digital functions | the caller, the schedule, the partials wanted, the statuses, the error report (7.2) | They share the struct, the frame, the entry point and the purity contract, and they are one table today. Split, a second entry point returns and a function index needs a table beside it. |
-| the thirteen linkages | a port has a position, windows and absence; a parameter has host writes and the shadow; a session net is set by the owner | One question, "which net?", with one answer per pin. Split, they are three tables that can name a pin twice or not at all. |
+| the fourteen linkages | a port has a position, windows and absence; a parameter has host writes and the shadow; a session net is set by the owner | One question, "which net?", with one answer per pin. Split, they are three tables that can name a pin twice or not at all. |
 
 ---
 

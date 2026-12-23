@@ -34,7 +34,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let origin = self.state.locator.declaration(binding);
         let expression = self.emit(Expression::Local(local), value_type, origin.clone());
-        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
+        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false, shadowed: false });
     }
 
     /// Notes the `let` `binding` of type `Option`, held by the pair of locals `is` and `is + 1` (`lower_option_let`), as an
@@ -52,7 +52,7 @@ impl AnalogLowering<'_, '_, '_> {
         let flag = self.emit(Expression::Local(is), ValueType::Bool, origin.clone());
         let payload = self.emit(Expression::Local(is + 1), payload_type, origin.clone());
         let expression = self.emit(Expression::OptionPack { is: flag, value: payload }, value_type, origin.clone());
-        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
+        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false, shadowed: false });
     }
 
     /// Whether a value of `value_type` has a `Repr`: a number, a `bool`, an integer, and an array, a tuple, an `Option`, a
@@ -94,11 +94,11 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             if let Some(expression) = self.bound_observable(scope, child, &checked) {
-                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
+                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
                 continue;
             }
             if let Some(expression) = self.observable_value(scope, &name, value, &checked, &mut shared) {
-                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
+                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
             }
         }
         (listed, unlisted)

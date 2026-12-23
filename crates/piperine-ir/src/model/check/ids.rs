@@ -42,12 +42,13 @@ impl IdCheck<'_> {
         }
     }
 
-    /// The observables table of `body`: each name is listed once, and each expression is in the arena.
+    /// The observables table of `body`: each host name is listed once (a shadowed `analog` `let` under `analog.<name>`, §21
+    /// rule 5), and each expression is in the arena.
     fn observable_references(&mut self, item: &str, body: &BodyData) {
         let mut names = BTreeSet::new();
         for observable in &body.observables {
-            if !names.insert(observable.name.as_str()) {
-                self.findings.report(item.to_string(), observable.origin.clone(), format!("observable `{}` is listed twice", observable.name));
+            if !names.insert(observable.host_name()) {
+                self.findings.report(item.to_string(), observable.origin.clone(), format!("observable `{}` is listed twice", observable.host_name()));
             }
             self.expression_id(item, &observable.origin, observable.expression);
         }

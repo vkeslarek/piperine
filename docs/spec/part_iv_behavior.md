@@ -129,7 +129,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   function calls, value inputs and results. An `if` on a probe chooses between expressions, never
   between kinds (§11 rule 3). How smooth the model is there is the author's business.
 - **§11 rule 6** Every named `let` of an `analog` block is an **operating-point variable**: the host
-  reads it by path after an analysis (§21).
+  reads it by path after an analysis, at `<instance>.analog.<name>` and, when it shadows no item of its module, at
+  `<instance>.<name>` too (§21 rule 5; PARA REVISÃO, SM-24).
 - **§11 rule 7** An `analog` block has no reactions. Events on analog quantities are written in
   `digital` (§13).
 - **§11 rule 8** The left side of `+>` **MUST** be a call of `potential` or `flow`, or of a probe function over them (§6 rule 4), with one or two

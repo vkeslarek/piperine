@@ -1,6 +1,6 @@
 //! Scope: the named `let`s of a body in the IR (§21 rule 5): one entry per name with its last
 //! binding, and an `analog` `let` that shadows a param, a port, a signal or a body `let`
-//! is not listed (D-14). Each test builds a body by hand and reads its table.
+//! is listed under `analog.<name>` alone (D-14). Each test builds a body by hand and reads its table.
 
 use piperine_ir::{BodyId, BodySpec, BodyNode, BodyParam, Ir, IrBuilder, IrOrigin, Expression, Observable, ObservableScope, NodeRole, ValueType};
 use piperine_ir_fixtures::devices::Devices;
@@ -36,14 +36,14 @@ impl Shape {
     /// Lists the `let` `name` of `scope` holding `value`; whether it was listed.
     fn list(&mut self, name: &str, scope: ObservableScope, value: f64) -> bool {
         let expression = self.real(value);
-        self.builder.observable(self.body, Observable { name: name.into(), scope, expression, origin: Self::origin(), observed: false }).expect("body in range")
+        self.builder.observable(self.body, Observable { name: name.into(), scope, expression, origin: Self::origin(), observed: false, shadowed: false }).expect("body in range")
     }
 
-    /// The names listed, in order, each with the real its expression holds.
+    /// The host names listed, in order, each with the real its expression holds.
     fn listed(mut self) -> Vec<(String, f64)> {
         let top = Devices::alone(&mut self.builder, self.body, "Shape", 1, vec![]);
         let ir: Ir = self.builder.finish(top);
-        ir.bodies().next().expect("body").observables().iter().map(|o| (o.name.clone(), Self::value_of(&ir, o.expression))).collect()
+        ir.bodies().next().expect("body").observables().iter().map(|o| (o.host_name(), Self::value_of(&ir, o.expression))).collect()
     }
 
     /// The real constant `expression` holds.
@@ -63,7 +63,20 @@ fn sm03_ac3_analog_let_has_name_param_port_signal() {
     assert!(!shape.list("p", ObservableScope::Analog, 3.0), "a port's name is not listed");
     assert!(shape.list("rs", ObservableScope::Body, 4.0), "a body let is listed");
     assert!(!shape.list("rs", ObservableScope::Analog, 5.0), "a body let's name is not listed by an analog let");
-    assert_eq!(shape.listed(), vec![("id".to_string(), 1.0), ("rs".to_string(), 4.0)]);
+    // SM-24 (the coordinator's ruling of 2026-12-22): each shadowing `let` is listed under `analog.<name>`, never under its name
+    let listed = vec![("id", 1.0), ("analog.gain", 2.0), ("analog.p", 3.0), ("rs", 4.0), ("analog.rs", 5.0)];
+    assert_eq!(shape.listed(), listed.into_iter().map(|(name, value)| (name.to_string(), value)).collect::<Vec<_>>());
+}
+
+#[test]
+fn sm24_an_analog_let_listed_before_the_body_let_of_its_name_moves_under_analog() {
+    // SM-24: an `analog` `let` listed first, then a body `let` of its name: the body `let` takes the name, the `analog` one is
+    // listed under `analog.<name>`, and a later binding of that `analog` name replaces it there
+    let mut shape = Shape::new();
+    assert!(shape.list("rd", ObservableScope::Analog, 1.0));
+    assert!(shape.list("rd", ObservableScope::Body, 2.0));
+    assert!(!shape.list("rd", ObservableScope::Analog, 3.0));
+    assert_eq!(shape.listed(), vec![("analog.rd".to_string(), 3.0), ("rd".to_string(), 2.0)]);
 }
 
 #[test]
@@ -80,7 +93,7 @@ fn an_observable_reads_what_its_expression_reads() {
     // SM-03: the plan declares what the writer of an operating-point variable reads by the body's dependency walk
     let mut shape = Shape::new();
     let gain = shape.builder.expression(Expression::Param(0), ValueType::F64, Shape::origin());
-    let observable = Observable { name: "twice".into(), scope: ObservableScope::Body, expression: gain, origin: Shape::origin(), observed: false };
+    let observable = Observable { name: "twice".into(), scope: ObservableScope::Body, expression: gain, origin: Shape::origin(), observed: false, shadowed: false };
     assert!(shape.builder.observable(shape.body, observable).expect("body in range"));
     let top = Devices::alone(&mut shape.builder, shape.body, "Shape", 1, vec![]);
     let ir: Ir = shape.builder.finish(top);
