@@ -1,6 +1,6 @@
 //! Scope: the elaborator's generic module instances (part III §8): one body per distinct list of
-//! generic arguments, a false module `where` reported for the instance, a chain of growing arguments bounded, and the POM
-//! left as written.
+//! generic arguments, a false module `where` reported for the instance, a chain of growing arguments bounded, the lengths
+//! over the params of a module compared in each body, and the POM left as written.
 
 use piperine_ir::{CarrierRole, Ir};
 use piperine_language::elaboration::Elaborator;
@@ -207,4 +207,57 @@ fn what_a_generic_module_writes_folds_under_the_arguments_of_its_instance() {
     // the same `where` at three elements is false, and is the refusal of a `where`
     let found = ModuleElaboration::refused(&top("let p = Pair(trio) { r: [1.0, 1.0, 1.0] };"), "Top");
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0317"], "{found:?}");
+}
+
+/// A module `D` with a length over its param `n`, placed by `Top` with the block `given`.
+struct SizedModule;
+
+impl SizedModule {
+    /// The source of `D`, whose items are `items`, placed with `given` (` { n: 2 }`, or nothing).
+    fn source(items: &str, given: &str) -> String {
+        format!("{items}\nmodule Top() {{ signal a: Electrical; let d = D(a){given}; }}\n")
+    }
+}
+
+#[test]
+fn a_length_over_a_param_is_compared_in_each_body() {
+    // §1.2.3 with §8.1.2: `[f64; n]` has its length in the body `n` is known for, so the two that met in the module are compared
+    // there: one body of `D` agrees and another does not
+    let expected = "an array of 3 elements is expected, found one of 2";
+    let differ = |found: &[(String, String)]| found.iter().any(|(code, message)| code == "E0180" && message.contains("mismatched types in `D`") && message.contains(expected));
+    let forms = [
+        "module D(p: Electrical) { n: usize = 3; }\nanalog for D { let x: [f64; n] = [1.0, 2.0]; i(p) +> x[0]; }",
+        "module D(p: Electrical) { n: usize = 3; t: [f64; n] = [1.0, 2.0]; }\nanalog for D { i(p) +> t[0]; }",
+        "module D(p: Electrical) { n: usize = 1; }\nanalog for D { let x: [f64; n + 2] = [1.0, 2.0]; i(p) +> x[0]; }",
+    ];
+    for form in forms {
+        let found = ModuleElaboration::refused(&SizedModule::source(form, ""), "Top");
+        assert!(differ(&found), "{form}: {found:?}");
+    }
+    assert!(ModuleElaboration::run(&SizedModule::source(forms[0], " { n: 2 }"), "Top").is_ok(), "two elements where `n` is 2");
+    // the length found is the one over the param, handed to a function and as the argument of a generic type
+    let passed = "fn first(x: [f64; 3]) -> f64 { x[0] }\nmodule D(p: Electrical) { n: usize = 2; }\nanalog for D { i(p) +> first([1.0; n]); }";
+    let found = ModuleElaboration::refused(&SizedModule::source(passed, ""), "Top");
+    assert!(differ(&found), "{found:?}");
+    let argument = "struct Tail<const N: usize> { w: [f64; N] }\nmodule D(p: Electrical) { n: usize = 3; }\nanalog for D { let t: Tail<{ n }> = Tail { w: [1.0, 2.0] }; i(p) +> t.w[0]; }";
+    let found = ModuleElaboration::refused(&SizedModule::source(argument, ""), "Top");
+    assert!(differ(&found), "{found:?}");
+    // inside the type argument of an `Option`
+    let held = "module D(p: Electrical) { n: usize = 3; }\nanalog for D { let x: Option<[f64; n]> = Some([1.0, 2.0]); i(p) +> v(p); }";
+    let found = ModuleElaboration::refused(&SizedModule::source(held, ""), "Top");
+    assert!(differ(&found), "{found:?}");
+}
+
+#[test]
+fn a_value_given_to_a_module_is_compared_with_the_length_its_params_give() {
+    // §8.1.2 and §8.1.13: the length wanted reads the params of the module placed, the one found those of the module that places it
+    let param = "module D(p: Electrical) { n: usize = 2; t: [f64; n]; }\nanalog for D { i(p) +> t[0]; }";
+    assert!(ModuleElaboration::run(&SizedModule::source(param, " { t: [1.0, 2.0] }"), "Top").is_ok());
+    let found = ModuleElaboration::refused(&SizedModule::source(param, " { n: 3, t: [1.0, 2.0] }"), "Top");
+    assert!(found.iter().any(|(code, message)| code == "E0180" && message == "mismatched types in `D`: an array of 3 elements is expected, found one of 2"), "{found:?}");
+    // a value input of a module with a result, whose body is part of the one that places it
+    let input = |length: u32| format!("module H(x: [f64; n]) -> f64 {{ n: usize = {length}; x[0] }}\nmodule D(p: Electrical) {{ }}\nanalog for D {{ i(p) +> H([v(p), v(p)]); }}");
+    assert!(ModuleElaboration::run(&SizedModule::source(&input(2), ""), "Top").is_ok());
+    let found = ModuleElaboration::refused(&SizedModule::source(&input(3), ""), "Top");
+    assert!(found.iter().any(|(code, message)| code == "E0180" && message == "mismatched types in `H`: an array of 3 elements is expected, found one of 2"), "{found:?}");
 }

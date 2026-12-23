@@ -446,6 +446,16 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         }
+        let values: Vec<BodyExpressionId> = through.iter().flat_map(|template| template.fields.iter().map(|(_, _, value)| *value)).chain(fields.iter().map(|field| field.value)).chain(args.iter().map(|argument| argument.value)).collect();
+        let (caller, params) = (self.frame_bindings(parent), self.frame_bindings(index));
+        // what the placement gives is read as the caller reads it
+        let placed = self.state.constants.set_substitution(outer.clone());
+        let lengths_agree = self.functions().given_lengths_agree((module, instance.as_ref()), (&caller, &params), &values);
+        self.state.constants.set_substitution(placed);
+        if !lengths_agree {
+            self.state.constants.set_substitution(outer);
+            return None;
+        }
         let hoisted = self.hoist_frame(scope, OpenedFrame { call, index, module, name: &name, ports: &ports, bound: &bound });
         self.state.constants.set_substitution(outer);
         hoisted
@@ -481,6 +491,7 @@ impl StructureLowering<'_, '_, '_> {
         let outer_params = self.state.constants.set_frame_params(keys);
         self.expand_generation_of(module, index);
         self.state.constants.set_frame_params(outer_params);
+        self.functions().discharge_body(module);
         let lowered = self.hoist_contents(scope, &opened, &caller);
         self.state.structure.body_keys = outer_keys;
         self.state.structure.frames[index].generated = std::mem::take(&mut self.state.structure.generated);

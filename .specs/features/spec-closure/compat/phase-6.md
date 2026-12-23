@@ -275,3 +275,9 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
   `E0104` where it is declared; its count wrapped to 0 for 2^32 nodes and the array was left with no node, silently. A nested array of
   carriers whose count is past 64 bits is `E0104` as well; the product overflowed. PARA REVISAO (Appendix C.2.1, new row): the nodes of
   one module's body are at most 2^32 - 1.
+- T897, refused-after: two array lengths of which one reads a param of a module (`let x: [f64; n] = [1.0, 2.0]`, a `Tail<{ n }>`, a param
+  default, an argument) are compared in each body the module is lowered to, and a value given to a param or a port of a placed module is
+  compared where it is placed: `E0180` naming the two lengths. Before, such a pair was an internal error `P0004` of the IR check, or
+  passed: `H([v(p), v(p)])` with `x: [f64; n]` and `n = 3` elaborated. Lengths inside the type arguments of an `Option` or of another
+  generic type, a range, an iterator and a function type are compared as well, for a generic function too.
+- T897, accepted-after: `[f64; N + n]` in a generic module, over a generic parameter and a param, folds in the body; it was `E0104`.

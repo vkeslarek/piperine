@@ -307,6 +307,11 @@ impl StructureLowering<'_, '_, '_> {
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
         }
+        let values: Vec<BodyExpressionId> = given.iter().map(|(_, _, value)| *value).chain(args.iter().map(|argument| argument.value)).collect();
+        let caller = self.frame_bindings(scope.values.frame);
+        if !self.functions().given_lengths_agree((module, instance.as_ref()), (&caller, &key_values), &values) {
+            return None;
+        }
         let passed = self.lower_given_environment(scope, file, (module, index), &key_values, &mut given)?;
         let (_, body) = self.request_body(module, instance.as_ref(), &key_values)?;
         let params = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
