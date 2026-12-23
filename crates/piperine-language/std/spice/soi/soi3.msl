@@ -11,7 +11,7 @@ use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_
 
 use std::spice::junction::{band_gap_energy, built_in_potential_shift, potential_at_temperature, reference_potential, thermal_voltage};
 
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The type of an SOI3 transistor: the sign of its voltages and currents.
 pub enum Soi3Polarity {
@@ -747,6 +747,44 @@ module Soi3Device(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, 
     signal tout3: Thermal;
     /// The fourth internal node of the thermal network (`tout4`).
     signal tout4: Thermal;
+    /// The front gate-source voltage of an n-channel device before its limit.
+    signal unlimited_front_gate_source: Tracked;
+    /// The front gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_front_gate_drain: Tracked;
+    /// The voltage between the drain and the source of an n-channel device in the direction of its mode, from the limited gate voltage, before its limit.
+    signal unlimited_mode_drain_source: Tracked;
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The body-drain voltage of an n-channel device before its limit.
+    signal unlimited_body_drain: Tracked;
+    /// The rise of the temperature node, not below zero, before its limit.
+    signal unlimited_temperature_rise: Tracked;
+    /// The charge of the branch from the body to the inner source, kept for its rate.
+    signal stored_source_branch_charge: Charge;
+    /// The charge of the branch from the body to the inner drain, kept for its rate.
+    signal stored_drain_branch_charge: Charge;
+    /// The charge of the front gate, kept for its rate.
+    signal stored_front_gate_charge: Charge;
+    /// The charge of the back gate, kept for its rate.
+    signal stored_back_gate_charge: Charge;
+    /// The heat of the first stage of the thermal network, kept for its rate.
+    signal first_heat: StoredHeat;
+    /// The heat of the second stage of the thermal network, kept for its rate.
+    signal second_heat: StoredHeat;
+    /// The heat of the third stage of the thermal network, kept for its rate.
+    signal third_heat: StoredHeat;
+    /// The heat of the fourth stage of the thermal network, kept for its rate.
+    signal fourth_heat: StoredHeat;
+    /// The heat of the fifth stage of the thermal network, kept for its rate.
+    signal fifth_heat: StoredHeat;
+    /// The charge of the drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the source, kept for its rate.
+    signal stored_source_charge: Charge;
+    /// The charge of the drain junction, kept for its rate.
+    signal stored_drain_junction_charge: Charge;
+    /// The charge of the source junction, kept for its rate.
+    signal stored_source_junction_charge: Charge;
 }
 
 analog for Soi3Device {
@@ -1089,26 +1127,39 @@ analog for Soi3Device {
     } else {
         polarity_sign * icvbs.unwrap_or(0.0)
     };
-    let (vgfs, vds) = if vds_raw >= 0.0 {
-        let gate = limit(vgfs_raw, |new, old| fetlim(new, old, threshold), seed_vgfs);
-        let drain_voltage = limit(gate - vgfd_raw, limvds, seed_vds);
-        (gate, drain_voltage)
+    potential(unlimited_front_gate_source) +> vgfs_raw;
+    potential(unlimited_front_gate_drain) +> vgfd_raw;
+    let limited_gate = if vds_raw >= 0.0 {
+        limit(unlimited_front_gate_source, |new, old| fetlim(new, old, threshold), seed_vgfs)
     } else {
-        let gate_drain = limit(vgfd_raw, |new, old| fetlim(new, old, threshold), seed_vgfs - seed_vds);
-        let drain_voltage = -limit(gate_drain - vgfs_raw, limvds, -seed_vds);
-        (gate_drain + drain_voltage, drain_voltage)
+        limit(unlimited_front_gate_drain, |new, old| fetlim(new, old, threshold), seed_vgfs - seed_vds)
     };
+    potential(unlimited_mode_drain_source) +> if vds_raw >= 0.0 {
+        limited_gate - vgfd_raw
+    } else {
+        limited_gate - vgfs_raw
+    };
+    let (vgfs, vds) = if vds_raw >= 0.0 {
+        let drain_voltage = limit(unlimited_mode_drain_source, limvds, seed_vds);
+        (limited_gate, drain_voltage)
+    } else {
+        let drain_voltage = -limit(unlimited_mode_drain_source, limvds, -seed_vds);
+        (limited_gate + drain_voltage, drain_voltage)
+    };
+    potential(unlimited_body_source) +> vbs_raw;
+    potential(unlimited_body_drain) +> vbd_raw;
     let (vbs, vbd) = if vds >= 0.0 {
-        let body_source = limit(vbs_raw, |new, old| soi_junction_limit(new, old, vt, source_critical), seed_vbs);
+        let body_source = limit(unlimited_body_source, |new, old| soi_junction_limit(new, old, vt, source_critical), seed_vbs);
         (body_source, body_source - vds)
     } else {
-        let body_drain = limit(vbd_raw, |new, old| soi_junction_limit(new, old, vt, drain_critical), seed_vbs - seed_vds);
+        let body_drain = limit(unlimited_body_drain, |new, old| soi_junction_limit(new, old, vt, drain_critical), seed_vbs - seed_vds);
         (body_drain + vds, body_drain)
     };
 
     // soi3load.c 434-475 and 789-833: the temperature rise of the node and the rises of the stages of the network
+    potential(unlimited_temperature_rise) +> potential(t).max(0.0);
     let temperature_rise = if thermal_stages > 0 {
-        limit(potential(t).max(0.0), temperature_rise_limit, 0.0)
+        limit(unlimited_temperature_rise, temperature_rise_limit, 0.0)
     } else {
         0.0
     };
@@ -1442,10 +1493,14 @@ analog for Soi3Device {
         i(b, s) +> 0.0;
     }
     // ngspice's stamp takes `gbs - gmin`, `gbd - gmin` (`soi3load.c`): the converged junction currents hold `gmin` twice.
-    i(b, source) +> multiplier * polarity_sign * (source_junction + gmin() * vbs - impact_source - bipolar_source + ddt(qbs_junction + charge_bipolar_source - charge_source));
-    i(b, drain) +> multiplier * polarity_sign * (drain_junction + gmin() * vbd - impact_drain - bipolar_drain + ddt(qbd_junction + charge_bipolar_drain - charge_drain));
-    i(gf, b) +> multiplier * polarity_sign * ddt(charge_front_gate);
-    i(gb, b) +> multiplier * polarity_sign * ddt(charge_back_gate);
+    charge(stored_source_branch_charge) +> qbs_junction + charge_bipolar_source - charge_source;
+    i(b, source) +> multiplier * polarity_sign * (source_junction + gmin() * vbs - impact_source - bipolar_source + ddt(stored_source_branch_charge));
+    charge(stored_drain_branch_charge) +> qbd_junction + charge_bipolar_drain - charge_drain;
+    i(b, drain) +> multiplier * polarity_sign * (drain_junction + gmin() * vbd - impact_drain - bipolar_drain + ddt(stored_drain_branch_charge));
+    charge(stored_front_gate_charge) +> charge_front_gate;
+    i(gf, b) +> multiplier * polarity_sign * ddt(stored_front_gate_charge);
+    charge(stored_back_gate_charge) +> charge_back_gate;
+    i(gb, b) +> multiplier * polarity_sign * ddt(stored_back_gate_charge);
     if icvgfs.is_some() && held {
         v(gf, s) +> icvgfs.unwrap_or(0.0);
     } else {
@@ -1463,36 +1518,41 @@ analog for Soi3Device {
     } else {
         flow(t) +> -multiplier * power;
     }
+    potential(first_heat) +> ct_value * first_rise;
     if thermal_stages == 1 {
-        flow(t) +> multiplier * ((1.0 / rt_value) * potential(t) + ddt(ct_value * first_rise));
+        flow(t) +> multiplier * ((1.0 / rt_value) * potential(t) + ddt(first_heat));
     }
     if thermal_stages > 1 {
-        flow(t, tout1) +> multiplier * ((1.0 / rt_value) * potential(t, tout1) + ddt(ct_value * first_rise));
+        flow(t, tout1) +> multiplier * ((1.0 / rt_value) * potential(t, tout1) + ddt(first_heat));
     } else {
         potential(tout1) +> 0.0;
     }
+    potential(second_heat) +> ct1 * second_rise;
     if thermal_stages == 2 {
-        flow(tout1) +> multiplier * ((1.0 / rt1) * potential(tout1) + ddt(ct1 * second_rise));
+        flow(tout1) +> multiplier * ((1.0 / rt1) * potential(tout1) + ddt(second_heat));
     }
     if thermal_stages > 2 {
-        flow(tout1, tout2) +> multiplier * ((1.0 / rt1) * potential(tout1, tout2) + ddt(ct1 * second_rise));
+        flow(tout1, tout2) +> multiplier * ((1.0 / rt1) * potential(tout1, tout2) + ddt(second_heat));
     } else {
         potential(tout2) +> 0.0;
     }
+    potential(third_heat) +> ct2 * third_rise;
     if thermal_stages == 3 {
-        flow(tout2) +> multiplier * ((1.0 / rt2) * potential(tout2) + ddt(ct2 * third_rise));
+        flow(tout2) +> multiplier * ((1.0 / rt2) * potential(tout2) + ddt(third_heat));
     }
     if thermal_stages > 3 {
-        flow(tout2, tout3) +> multiplier * ((1.0 / rt2) * potential(tout2, tout3) + ddt(ct2 * third_rise));
+        flow(tout2, tout3) +> multiplier * ((1.0 / rt2) * potential(tout2, tout3) + ddt(third_heat));
     } else {
         potential(tout3) +> 0.0;
     }
+    potential(fourth_heat) +> ct3 * fourth_rise;
     if thermal_stages == 4 {
-        flow(tout3) +> multiplier * ((1.0 / rt3) * potential(tout3) + ddt(ct3 * fourth_rise));
+        flow(tout3) +> multiplier * ((1.0 / rt3) * potential(tout3) + ddt(fourth_heat));
     }
+    potential(fifth_heat) +> ct4 * fifth_rise;
     if thermal_stages > 4 {
-        flow(tout3, tout4) +> multiplier * ((1.0 / rt3) * potential(tout3, tout4) + ddt(ct3 * fourth_rise));
-        flow(tout4) +> multiplier * ((1.0 / rt4) * potential(tout4) + ddt(ct4 * fifth_rise));
+        flow(tout3, tout4) +> multiplier * ((1.0 / rt3) * potential(tout3, tout4) + ddt(fourth_heat));
+        flow(tout4) +> multiplier * ((1.0 / rt4) * potential(tout4) + ddt(fifth_heat));
     } else {
         potential(tout4) +> 0.0;
     }
@@ -1519,15 +1579,19 @@ analog for Soi3Device {
     let cbd0 = zero_bias_drain * multiplier;
     let cbs0 = zero_bias_source * multiplier;
     let qgf = charge_front_gate * multiplier;
-    let iqgf = ddt(charge_front_gate) * multiplier;
+    let iqgf = ddt(stored_front_gate_charge) * multiplier;
     let qd = charge_drain * multiplier;
-    let iqd = ddt(charge_drain) * multiplier;
+    charge(stored_drain_charge) +> charge_drain;
+    let iqd = ddt(stored_drain_charge) * multiplier;
     let qs = charge_source * multiplier;
-    let iqs = ddt(charge_source) * multiplier;
+    charge(stored_source_charge) +> charge_source;
+    let iqs = ddt(stored_source_charge) * multiplier;
     let qbd = qbd_junction * multiplier;
-    let iqbd = ddt(qbd_junction) * multiplier;
+    charge(stored_drain_junction_charge) +> qbd_junction;
+    let iqbd = ddt(stored_drain_junction_charge) * multiplier;
     let qbs = qbs_junction * multiplier;
-    let iqbs = ddt(qbs_junction) * multiplier;
+    charge(stored_source_junction_charge) +> qbs_junction;
+    let iqbs = ddt(stored_source_junction_charge) * multiplier;
     // soi3ask.c 140-141, 340-341: `vfbf` and `vfbb` report the flat-band voltages at the temperature under ngspice's names;
     // bound last, they shadow the params of the same names, which no line after them reads (the host reads them at
     // `<instance>.analog.vfbf`, spec-closure 6i)
