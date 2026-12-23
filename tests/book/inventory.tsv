@@ -1047,13 +1047,13 @@ claim	analog~3599e11c	3599e11cc16bf136	prose	-	-	A program answers "how high doe
 claim	analog~1f1038bd	1f1038bde9d5646f	prose	-	-	A flag that may be given several times, --print or --stream, is a list in a program. table.to_pandas() keeps the columns, their names and their order; from there on it is ordinary pandas. table.plot() draws every numeric column against the first one and gives back the Matplotlib axes, so the last line saves the picture next to the script.
 claim	analog~1e48cd2a	1e48cd2a5a1eae02	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	The source swings 2 V and the output stops at 0.66 V, one diode drop: the clipper clips.
 claim	analog~5b38ab39	5b38ab39de63d95f	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	With no print_step the table has one row per step the solver accepted, 113 of them here, which is the table the command printed.
-claim	host~cbdcd614	cbdcd61464ac5675	prose	-	-	By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and what the library does not do yet.
+claim	host~2c50fa3c	2c50fa3c506c46a5	prose	-	-	By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and how a program stops a transient in the middle, acts on it and goes on.
 claim	host~7cfd2eb2	7cfd2eb2a86dcf9c	prose	-	-	It repeats none of them; it gives the whole of each part, and the differences between the two languages.
 claim	host~ced697a7	ced697a7988e886c	prose	-	-	A Rust program reaches it as the crate piperine.
 claim	host~20e8cce8	20e8cce89699a412	prose	-	-	The table gives the pairs once; the sections below use both.
 claim	host~a05cecec	a05cecec27a21858	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	A check that finds faults gives all of them.
 claim	host~9820f291	9820f2911c3000f6	holds	piperine/book::host::the_python_only_claims_are_held_by_the_installed_package_test	-	In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so.
-claim	host~c3ca6aa0	c3ca6aa00dd158b1	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	Run, once. run executes the request's analysis and gives its table.
+claim	host~57e4b360	57e4b3607c75ed68	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	Run. run executes the request's analysis and gives its table.
 claim	host~a88812e8	a88812e81ca65c25	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	Gives a node port of the top a source to ground before the run: a NodeSource with a DC value, optionally an AC magnitude and phase (with_ac) and the corners of a piecewise-linear waveform (with_corners).
 claim	host~57ed94f5	57ed94f5dbed34a2	holds	piperine/book::host::the_library_refuses_and_fails_as_the_chapter_says	-	A name that is no port, no param or no stream of the design is E0801, and a value the design refuses is E0802; a refused action changes nothing.
 claim	host~47fbff4c	47fbff4c041c41b7	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	Up to 20 µs the node charges toward the 4 V of chapter 11.
@@ -1069,6 +1069,23 @@ claim	host~7c1064cf	7c1064cfdfaf3077	holds	piperine/book::host::the_python_only_
 claim	host~24c5f4c1	24c5f4c199ac8127	holds	piperine/book::host::the_library_refuses_and_fails_as_the_chapter_says	-	A refusal with a code and no place in a source: a param path that names nothing, a value the design refuses, an action on a port that does not exist.
 claim	host~fd0455cc	fd0455cc6ce98b99	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	The design cannot be built or run: a Rust compiler that is missing or fails.
 claim	host~44f20c77	44f20c77f6d34b02	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	The library never prints it by itself.
-block	host#1	a649b94ad86cbfdb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	host#2	e49fb2ef48ca72c6	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+claim	host~c5526d8a	c5526d8a6f0e7d05	holds	piperine/book::host::a_session_takes_what_its_state_allows	-	What has run does not run again: a second run is refused with P0012, a HostError.
+claim	host~950db861	950db8612f0b66b2	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	Look. read gives the value of any signal at that instant, whether the run prints it or not.
+claim	host~1cbc3fc9	1cbc3fc9e5650db7	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The program waits until b has climbed to 3 V, holds it at 0.5 V until 20 µs, as a heavy load would, lets go, and waits for 3 V again:
+claim	host~21de2f0f	21de2f0f1dce7573	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The solver found the instant at which v(b) passed 3 V, the way it locates a cross of the model.
+claim	host~34f5710a	34f5710aa9d080c6	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The divider pulls toward 4 V, and the node stays at 0.5 V.
+claim	host~4913d29d	4913d29d7a22b341	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The output needed 10 µs to come back to 3 V.
+claim	host~0e8fe412	0e8fe41291bd975a	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	The first climb took 11.1 µs, because it began at 0 V and not at 0.5 V.
+claim	host~829664ec	829664ec24b3471c	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	A node you did not name is refused with P0013.
+claim	host~a8c9379c	a8c9379c2345bd5e	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	Read b right after force, and it is still 3 V: time has not moved, and nothing was solved.
+claim	host~256baabf	256baabf3fed788c	holds	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	It is one run. session.table() gives the rows from 0 s to where the run is now, in one table, with no gap at the stops.
+claim	host~2940309f	2940309fb33896ae	holds	piperine/book::host::a_session_takes_what_its_state_allows	-	Give several waits in a list, and the run stops at the first that happens.
+claim	host~cff1c530	cff1c530c675f3a3	holds	piperine/book::host::a_session_takes_what_its_state_allows	-	After a transient, continue_to(t) gives it a later end and the next run_until goes on. analyze_here runs an operating point, a DC sweep, an AC sweep or a noise run on the circuit as the transient left it, and changes nothing in the transient.
+claim	host~1e8d98ff	1e8d98ff32605770	holds	piperine/book::host::a_session_takes_what_its_state_allows	-	A call the state does not take is refused with P0012, and the session stays as it was.
+claim	host~dfb8d8c8	dfb8d8c89c5b80c3	holds	piperine/book::host::a_run_that_began_with_no_wait_keeps_its_digital_units	-	A run that began without any of these keeps its units, and a later wait on a discrete signal is refused with P0014.
+block	host#1	1689a9b92180750b	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	host#2	5c30c42fd120b5af	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	host#3	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	host#4	434a328eb1fd1753	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	host#5	cee9e841dcea7052	held	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	-
+block	host#6	7151aa0332c15e3b	held	piperine/book::host::the_sequence_of_the_chapter_prints_its_output	-	-
