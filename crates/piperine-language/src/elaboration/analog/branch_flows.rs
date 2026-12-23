@@ -328,7 +328,8 @@ impl AnalogLowering<'_, '_, '_> {
         let mut within = Self::standalone_scope(scope);
         let reported = self.state.diagnostics.len();
         let mut found = Vec::new();
-        for pass in passes {
+        // a loop `scope` stands in is at the iteration it holds
+        for pass in passes.into_iter().filter(|pass| pass.agrees_with(&scope.values.unrolled)) {
             within.values.unrolled = pass.over(&scope.values.unrolled);
             found.extend(self.branch_named(&within, &arguments));
         }

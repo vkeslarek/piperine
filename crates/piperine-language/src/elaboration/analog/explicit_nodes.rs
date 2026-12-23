@@ -219,8 +219,17 @@ pub(super) struct Definition {
 struct Reached {
     /// The nodes named within the solve: a read under `last_accepted` is of the last accepted solution (§14.15.3).
     nodes: BTreeSet<DeclarationId>,
+    /// The nodes whose last accepted potential alone is read.
+    past: BTreeSet<DeclarationId>,
     /// The probes of a flow.
     flows: Vec<BodyExpressionId>,
+}
+
+impl Reached {
+    /// Every node named, within the solve or in the last accepted solution: one that reads the value elsewhere needs each of them.
+    fn named(self) -> impl Iterator<Item = DeclarationId> {
+        self.nodes.into_iter().chain(self.past)
+    }
 }
 
 /// The search for the explicit nodes of one module.
@@ -329,14 +338,14 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         for child in &design.declaration_data(self.module).children {
             for binding in design.declaration_data(*child).children.iter().filter(|binding| is_reached(**binding)) {
                 if let Some(value) = self.elaboration.body_let_value(*binding) {
-                    read.extend(self.reach(&[value]).nodes);
+                    read.extend(self.reach(&[value]).named());
                 }
             }
         }
         for block in &self.blocks {
             let bound: BTreeSet<DeclarationId> = reached.items.iter().copied().filter(|item| design.analog_let_block(*item) == Some(*block)).collect();
             if !bound.is_empty() {
-                read.extend(self.reach(&self.sliced(*block, &bound)).nodes);
+                read.extend(self.reach(&self.sliced(*block, &bound)).named());
             }
         }
         read
@@ -361,6 +370,8 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             if let BodyExpressionKind::Call { callee, .. } = kind {
                 // the last accepted solution is no part of this one
                 if self.elaboration.state.types.core_item(expression) == Some(LanguageItem::LastAccepted) {
+                    let carrier = self.inside(expression).into_iter().filter_map(|inside| self.elaboration.declaration_of_path(inside));
+                    reached.past.extend(carrier.filter(|named| matches!(design.declaration_data(*named).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_))));
                     continue;
                 }
                 if self.elaboration.quantity_role(*callee) == Some(ProbeRole::Flow) {

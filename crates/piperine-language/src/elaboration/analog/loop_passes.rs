@@ -55,6 +55,12 @@ impl LoopPass {
         self.variables.integers().into_iter().all(|(variable, value)| unrolled.get(variable) == Some(TypeConstant::Integer(value)))
     }
 
+    /// Whether this iteration is one of the loops as `unrolled` holds them: each of its variables counts there what it counts here, or
+    /// is not bound there.
+    pub(super) fn agrees_with(&self, unrolled: &Bindings) -> bool {
+        self.variables.integers().into_iter().all(|(variable, value)| unrolled.get(variable).is_none_or(|bound| bound == TypeConstant::Integer(value)))
+    }
+
     /// How a place in this iteration and one in `other` stand by the loops around both: `Less` when an earlier iteration of one of
     /// them holds this place, `Equal` when the same iteration holds both.
     pub(super) fn order(&self, other: &LoopPass) -> std::cmp::Ordering {

@@ -399,6 +399,12 @@ impl StructureLowering<'_, '_, '_> {
         let mut offset = 0u32;
         for earlier in ordered {
             if earlier == decl {
+                // the search for explicit nodes keeps the node of a signal another module names: one it took has no slot to bind
+                if self.has_explicit_node(frame, decl) {
+                    let name = self.name_of_value(decl);
+                    self.internal_error(&format!("`{name}` is read by the module that places it and has no node in its own body"));
+                    return None;
+                }
                 return Some(offset);
             }
             offset += self.nodes_of(frame, earlier)?;
@@ -416,6 +422,12 @@ impl StructureLowering<'_, '_, '_> {
         let Some(array) = self.state.constants.typed_node_array(decl) else { return Some(1) };
         let explicit = self.analog().explicit_elements(frame).iter().filter(|element| element.declaration == decl).count() as u32;
         Some(self.digital().shape_in(&array, frame)?.count() as u32 - explicit)
+    }
+
+    /// Whether the node port or signal `decl` of the module of the reach frame `frame`, or an element of it, is an explicit node.
+    fn has_explicit_node(&mut self, frame: usize, decl: DeclarationId) -> bool {
+        let module = self.state.structure.frames[frame].module;
+        self.analog().explicit_signals(module).iter().any(|signal| signal.declaration == decl) || self.analog().explicit_elements(frame).iter().any(|element| element.declaration == decl)
     }
 
     /// Whether the module of the reach frame `frame` declares a node or a carrier in generation, which only the module's own

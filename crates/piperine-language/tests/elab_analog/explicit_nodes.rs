@@ -192,3 +192,16 @@ fn a_signal_another_module_reads_keeps_its_unknown() {
     assert_eq!(nodes("let c = Cell(a);", "v(c.seen)"), ["p", "seen"], "read by the name of the instance");
     assert_eq!(nodes("let bank = Bank::<_>(a) { cell: Cell {} };", "v(bank.c0.seen)"), ["p", "seen"], "read through a template");
 }
+
+#[test]
+fn a_signal_whose_past_another_module_reads_keeps_its_unknown() {
+    // §8.2.25: `m.past` is evaluated in the reader's context, which reaches the node `q` of the placement for its last accepted value
+    let source = "module M(a: Electrical) { signal q: VSignal; signal r: VSignal; pub let past = last_accepted(r).unwrap_or(0.0); }\n\
+                  analog for M { v(q) +> 2.0 * v(a, gnd); v(r) +> 3.0 * v(a, gnd); i(a, gnd) +> 1m * (v(q) + v(r)); }\n\
+                  module Top() { signal a: Electrical; signal o: Electrical; let m = M(a); }\nanalog for Top { v(a, gnd) +> 1.0; v(o, gnd) +> m.past; }";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert_eq!(Signals::nodes(&ir), ["a", "r"], "`q` is read by its module alone");
+    let top = ir.instance_at("Top").expect("the top");
+    let reached = top.body().nodes().iter().position(|node| node.name == "m.r").expect("`Top` reaches `m.r`");
+    assert_eq!(top.node(reached).expect("a bound node").path(), "Top.m.r");
+}

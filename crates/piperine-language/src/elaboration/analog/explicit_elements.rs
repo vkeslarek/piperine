@@ -420,7 +420,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
     fn indexed(&mut self, array: DeclarationId, indexes: &[BodyExpressionId], pass: &LoopPass) -> Indexed {
         let Some(shape) = self.shape(array).filter(|shape| indexes.len() <= shape.dims.len()) else { return Indexed::Unknown };
         let bindings = pass.over(&self.params);
-        let mut flat = 0;
+        let mut flat: u64 = 0;
         for (index, length) in indexes.iter().zip(&shape.dims) {
             let Ok(TypeConstant::Integer(at)) = self.elaboration.state.constants.value(*index, &bindings) else { return Indexed::Unknown };
             let Some(at) = u64::try_from(at).ok().filter(|at| at < length) else { return Indexed::Outside };
