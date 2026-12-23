@@ -19,6 +19,7 @@ pub mod carriers;
 pub mod chunks;
 pub mod inputs;
 pub mod limit;
+mod open_blocks;
 pub mod param_only;
 pub mod site;
 
@@ -34,6 +35,7 @@ use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use inputs::InputBindings;
 use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
+use open_blocks::OpenBlocks;
 use param_only::ParamOnlyLets;
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
@@ -370,13 +372,15 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The locals and the reads `e` uses in `mode`.
     pub(crate) fn reads(&self, e: ExpressionId, mode: PlanMode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<PlanSource>) {
-        // a local a block binds with a `let` is the block's own, no read of the code around it
-        let (mut read, mut bound) = (BTreeSet::new(), BTreeSet::new());
-        let mut stack = vec![e];
-        while let Some(e) = stack.pop() {
+        let mut blocks = OpenBlocks::default();
+        let mut open = vec![(e, None)];
+        while let Some((e, mut block)) = open.pop() {
+            let mut stack = Vec::new();
             match self.ir.expression(e) {
                 Expression::Local(i) => {
-                    read.insert(*i);
+                    if !blocks.binds(block, *i) {
+                        locals.insert(*i);
+                    }
                 }
                 Expression::Param(p) => {
                     sources.insert(PlanSource::Param(*p));
@@ -419,10 +423,8 @@ impl<'a> AnalogPrinter<'a> {
                 aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
+                    block = Some(blocks.enter(block, self.ir, stmts));
                     for s in stmts {
-                        if let Statement::Let { local, .. } = self.ir.statement(*s) {
-                            bound.insert(*local);
-                        }
                         stack.extend(self.ir.statement(*s).operands());
                     }
                     stack.extend(value);
@@ -481,8 +483,8 @@ impl<'a> AnalogPrinter<'a> {
                     sources.insert(PlanSource::CarrierPrevious(*c));
                 }
             }
+            open.extend(stack.into_iter().map(|under| (under, block)));
         }
-        locals.extend(read.difference(&bound).copied());
     }
 
     /// The plan read of an environment read.
