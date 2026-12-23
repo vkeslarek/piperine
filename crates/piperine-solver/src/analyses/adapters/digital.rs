@@ -21,6 +21,7 @@ use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
 use crate::circuit::bind::{BindBound, NameMap};
+use crate::circuit::forceable::BoundForce;
 use crate::protocol::{
     AdvanceOutcome, AnalogCopySlot, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
     SideHorizon, SideLandingCause, SideObservations, SinkInterest, Tick,
@@ -52,6 +53,9 @@ pub(crate) struct DigitalSolverAdapter {
     net_slots: HashMap<DigitalNetId, Vec<AnalogCopySlot>>,
     /// The net behind each slot.
     slot_nets: Vec<DigitalNetId>,
+    /// The first net of the nodes the host may hold (`NameMap::forces`), the last nets of the plan; past every net when
+    /// there is none. A sink reads a change of one as a force or a release of its node.
+    first_force_net: DigitalNetId,
     /// The elements `(first, length)` of its array net each slot holds; `None` for a whole net.
     slot_windows: Vec<Option<(u32, u32)>>,
     /// Where each slot's bytes lie in the bytes the engine hands the analog side for its net (`Digital::read_analog`): the range of
@@ -145,7 +149,8 @@ impl DigitalSolverAdapter {
                 base += bytes;
             }
         }
-        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None })
+        let first_force_net = names.forces.first().map_or(DigitalNetId(u32::MAX), |force| force.net);
+        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), first_force_net, slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None })
     }
 
     /// This side as the next point of a sweep: the engine holds what the point before left, `changes` are the nets the
@@ -468,7 +473,12 @@ impl DigitalSide for DigitalSolverAdapter {
                 WatchSet::everything()
             }
             SinkInterest::Everything => WatchSet::everything(),
-            SinkInterest::Selected { nets, streams, .. } => WatchSet::selecting(self.digital.plan().observation_names(), nets, streams, false),
+            SinkInterest::Selected { nets, streams, .. } => {
+                // a force or a release of a node is observed whatever the sink selects
+                let forces = self.digital.plan().nets.iter().skip(self.first_force_net.0 as usize).map(|net| net.name.clone());
+                let nets: Vec<String> = nets.iter().cloned().chain(forces).collect();
+                WatchSet::selecting(self.digital.plan().observation_names(), &nets, streams, false)
+            }
         };
         self.digital.watch(watch);
     }
@@ -476,11 +486,13 @@ impl DigitalSide for DigitalSolverAdapter {
     fn drain(&mut self, out: &mut SideObservations) {
         let seconds_per_tick = self.digital.plan().resolution.seconds_per_tick;
         let names = Arc::clone(self.digital.plan().observation_names());
+        let first_force_net = self.first_force_net;
         self.digital.drain_each(|plan, event| {
             let mut o = out.reused();
             let mut bytes = o.take_bytes();
             names.write_name(&event, &mut o.path);
             let (at, kind) = match event {
+                ObservedEvent::Change { net, at, bytes: changed, .. } if net >= first_force_net => (at.0, BoundForce::observed(&mut o.path, changed)),
                 ObservedEvent::Change { at, bytes: changed, .. } => {
                     bytes.extend_from_slice(changed);
                     (at.0, ObservationKind::Change { bytes })

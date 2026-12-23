@@ -594,7 +594,8 @@ impl Assembly {
 impl Assembly {
     /// The stamps of an equilibrium solve at iterate `x`: every `FLOW` and
     /// `DELAY` term in its Norton form; a `DDT` or `LAST_ACCEPTED` term adds
-    /// nothing (its positions carry 0).
+    /// nothing (its positions carry 0). The row of a node the host may hold
+    /// is stamped in every solve, whether it holds the node or not.
     pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
         self.assemble(x, amb, None, &mut out)?;
@@ -679,6 +680,9 @@ impl Assembly {
                 }
             }
         }
+        for force in &self.plan.forces {
+            force.stamp(&self.slots, amb.source_scale, out);
+        }
         Ok(())
     }
 
@@ -696,7 +700,8 @@ impl Assembly {
 
     /// The small-signal system at operating point `op` and sweep frequency
     /// `amb.freq`: the matrix `Σ resp(ω)·∂v` and the stimulus right side
-    /// `−Σ w·g·(RE + j·IM)`. Every limit holds `x̂ = x`.
+    /// `−Σ w·g·(RE + j·IM)`. Every limit holds `x̂ = x`. A node the host
+    /// holds has no small signal.
     pub fn assemble_ac(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<(ComplexStamps, ComplexStamps), AnalogError> {
         self.evaluate_for(op, amb, Need::AC)?;
         let omega = 2.0 * std::f64::consts::PI * amb.frequency;
@@ -706,6 +711,9 @@ impl Assembly {
             for t in &inst.terms {
                 small_signal.stamp_term(t, &mut matrix, &mut rhs);
             }
+        }
+        for force in &self.plan.forces {
+            force.stamp_small_signal(&self.slots, &mut matrix);
         }
         Ok((matrix, rhs))
     }
