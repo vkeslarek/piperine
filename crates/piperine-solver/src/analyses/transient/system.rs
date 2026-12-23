@@ -1,7 +1,7 @@
 //! The nonlinear system of one transient stage: the device assembly, the solver's shunts and the UIC hold clamps.
 
 use ndarray::ArrayView1;
-use piperine_analog_solver::device::{SolveEnvironment, DdtStage};
+use piperine_analog_solver::device::{DdtStage, LimitState, SolveEnvironment};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::linear::Stamp;
@@ -99,8 +99,8 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         self.circuit.netlist()
     }
 
-    fn any_limiting_report(&self) -> bool {
-        !self.circuit.abi.analog.limiting_active().is_empty()
+    fn limiting_report(&self) -> Vec<LimitState> {
+        self.circuit.abi.analog.limiting_active()
     }
 
     /// Every Newton iteration but the first ends here (ABI §6.2).

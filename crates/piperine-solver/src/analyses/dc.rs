@@ -2,7 +2,7 @@
 //! the device assembly, with gmin/source-stepping homotopy escalation, and the
 //! operating point of a mixed design through the owner protocol.
 use piperine_abi::shape::specification::LinkageKind;
-use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot};
+use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironment};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
@@ -62,8 +62,8 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         true
     }
 
-    fn any_limiting_report(&self) -> bool {
-        !self.circuit.abi.analog.limiting_active().is_empty()
+    fn limiting_report(&self) -> Vec<LimitState> {
+        self.circuit.abi.analog.limiting_active()
     }
 
     /// Every Newton iteration but the first ends here: each limit's `LAST`
