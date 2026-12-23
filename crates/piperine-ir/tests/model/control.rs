@@ -363,6 +363,28 @@ fn a_function_value_is_called_through_its_reference() {
     assert_eq!(Entries::with(&broken, "calls a function value with 0 args, it takes 1").len(), 1, "{broken:?}");
 }
 
+#[test]
+fn a_comparison_of_two_function_values_is_refused() {
+    // `let f = scale; if f == f { 1.0 } else { 0.0 }`: two function values have no equality, whichever operator asks.
+    for (operator, name) in [(BinaryOp::Eq, "Eq"), (BinaryOp::Ne, "Ne"), (BinaryOp::LessThan, "LessThan")] {
+        let ir = Shape::ir(|b| {
+            let scale = {
+                let read = Shape::digital_expression_builder(b, 9).local(0, ValueType::F64);
+                Shape::function(b, "scale", read)
+            };
+            let signature = ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64));
+            let reference = Shape::expression(b, Expression::FunctionRef(scale), signature, 2);
+            let compared = Shape::digital_expression_builder(b, 3).bin(operator, reference, reference, ValueType::Bool);
+            let (one, zero) = (Shape::digital_expression_builder(b, 3).real(1.0), Shape::digital_expression_builder(b, 3).real(0.0));
+            let value = Shape::digital_expression_builder(b, 3).if_(compared, one, zero, ValueType::F64);
+            Written { locals: vec![], statements: vec![], value }
+        });
+        let broken = ir.check();
+        let message = format!("`{name}` does not apply to function pointers");
+        assert_eq!(Entries::with(&broken, &message).len(), 1, "{broken:?}");
+    }
+}
+
 /// `fn name(x) = if x > 0.0 { name(x - 1.0) + temperature() } else { x }`: the function is
 /// recursive and reads what the recursion reaches.
 struct Counting;
