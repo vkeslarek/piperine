@@ -23,6 +23,8 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) looped: BTreeMap<DeclarationId, BTreeSet<BodyExpressionId>>,
     /// The functions on a call cycle (`unroll.rs`).
     pub(in crate::elaboration) cycles: CallCycles,
+    /// The analog intrinsics each function reaches, asked often and answered once (`intrinsic_reach.rs`).
+    pub(in crate::elaboration) reaches: std::cell::RefCell<BTreeMap<DeclarationId, crate::elaboration::elaborator::IntrinsicReach>>,
     /// For a `limit` node bound to a `let`, the expression its argument is where no local is readable: what a `ddx` reads
     /// the derivative of in place of the argument, which may read a local of the `analog` block (`results.rs`).
     pub(in crate::elaboration) limit_tangents: BTreeMap<LoweredExpr, LoweredExpr>,
@@ -154,6 +156,19 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) flow_sums: Vec<FlowSum>,
     /// The recursive calls being expanded, outermost first (`unroll.rs`).
     pub(in crate::elaboration) expanding: Vec<Expansion>,
+    /// Code whose calls are expanded where they stand because the body being expanded differentiates: a value `ddx` may
+    /// read holds no local (`expansion.rs`).
+    pub(in crate::elaboration) symbolic_calls: bool,
+    /// The call the expansion has no reading of, being lowered as a call is (`expansion.rs`).
+    pub(in crate::elaboration) kept_call: Option<BodyExpressionId>,
+    /// What the value of the body being expanded is (`symbolic.rs`).
+    pub(in crate::elaboration) result_shape: super::symbolic::ResultShape,
+    /// The conditions the code being expanded runs under that no arm of the `analog` block holds: a `bound_step` there
+    /// takes their conjunction as its `when`.
+    pub(in crate::elaboration) branch_conditions: Vec<LoweredExpr>,
+    /// The value of a body `let` as the host reads it at the accepted solution (§21 rule 5): an `ac_stim` there is 0
+    /// (§14.3.1) and a `bound_step` caps no step.
+    pub(in crate::elaboration) observed: bool,
 }
 
 /// The flow of a branch the module gives no potential contribution, kept as a local that the contributions to the branch

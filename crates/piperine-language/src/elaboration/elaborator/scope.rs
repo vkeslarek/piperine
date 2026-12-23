@@ -34,6 +34,7 @@ impl ElaboratorScope {
         self.analog.branches = standalone.analog.branches.clone();
         self.analog.flow_leaves.append(&mut standalone.analog.flow_leaves);
         self.analog.hoisted_steps.append(&mut standalone.analog.hoisted_steps);
+        self.analog.bounds = standalone.analog.bounds;
     }
 
     /// A scope for code of the body outside its `analog` block and its functions (a drive, a

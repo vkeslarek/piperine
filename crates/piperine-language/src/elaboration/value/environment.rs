@@ -33,7 +33,7 @@ pub(in crate::elaboration) struct BoundEnvironment {
 impl ValueLowering<'_, '_, '_> {
     /// Binds the `let` `binding` to its source `source`: what the name held before is forgotten, and the values the `let`s hold
     /// here are what its source reads from now on.
-    pub(super) fn bind_source(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, source: BodyExpressionId) {
+    pub(in crate::elaboration) fn bind_source(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, source: BodyExpressionId) {
         scope.values.assigned_values.remove(&binding);
         scope.values.unreadable.remove(&binding);
         scope.values.replay_held.remove(&binding);

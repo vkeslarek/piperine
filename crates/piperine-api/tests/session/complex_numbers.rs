@@ -82,9 +82,14 @@ struct ComplexRun;
 impl ComplexRun {
     /// The values `op` gives the operating-point variables `names` of `Top.c`, in order, each a real.
     fn operating_point(names: &[&str]) -> Vec<f64> {
+        Self::operating_point_of(SOURCE, names)
+    }
+
+    /// The values `op` gives the operating-point variables `names` of `Top.c` of the design `source`, in order, each a real.
+    fn operating_point_of(source: &str, names: &[&str]) -> Vec<f64> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("complex.msl");
-        std::fs::write(&file, SOURCE).expect("write");
+        std::fs::write(&file, source).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = names.iter().map(|name| format!("Top.c.{name}")).collect();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
@@ -133,4 +138,131 @@ fn sm27_ac3_matrix_functions_give_their_closed_forms() {
     for ((name, found), expected) in names.iter().zip(found).zip(expected) {
         assert!((found - expected).abs() <= 1e-12, "{name}: {found}, wanted {expected}");
     }
+}
+
+/// The matrices whose eigenvalues stand near the cut of the square root, or whose entries stand near the ends of the range
+/// of `f64`, read at `x = v(a) = 2`: the run computes each, and no value of it folds.
+const HARD: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+fn number(re: f64, im: f64) -> Complex { Complex::new(re, im) }
+fn root_of(m: [[Complex; 2]; 2]) -> [[Complex; 2]; 2] {
+    match matrix_square_root(m) { Some(found) => found, None => [[number(0.0, 0.0); 2]; 2] }
+}
+fn has_root(m: [[Complex; 2]; 2]) -> f64 { match matrix_square_root(m) { Some(_) => 1.0, None => 0.0 } }
+fn inverse_of(m: [[Complex; 2]; 2]) -> [[Complex; 2]; 2] {
+    match matrix_inverse(m) { Some(found) => found, None => [[number(0.0, 0.0); 2]; 2] }
+}
+fn has_inverse(m: [[Complex; 2]; 2]) -> f64 { match matrix_inverse(m) { Some(_) => 1.0, None => 0.0 } }
+pub module C(a: Electrical) {
+    let h = 0.5 * v(a);
+    let small = number(-h, 1.0e-8).sqrt().re;
+    let small_too = number(-h, 1.0e-6).sqrt().re;
+    let small_im = number(h, 1.0e-10).sqrt().im;
+    let split = root_of([[number(-2.0 * v(a), 0.5 * h), number(0.0, 0.0)], [number(0.0, 0.0), number(0.0, -h)]]);
+    let split_00_re = split[0][0].re;
+    let split_00_im = split[0][0].im;
+    let split_11_re = split[1][1].re;
+    let split_11_im = split[1][1].im;
+    let turned = root_of([[number(-5.0 * v(a), 0.0), number(0.1 * h, 0.0)], [number(-0.1 * h, 0.0), number(-5.0 * v(a), 0.0)]]);
+    let turned_00_re = turned[0][0].re;
+    let turned_00_im = turned[0][0].im;
+    let turned_01_re = turned[0][1].re;
+    let turned_01_im = turned[0][1].im;
+    let turned_10_re = turned[1][0].re;
+    let coupled = root_of([[number(-2.0 * v(a), 0.001), number(h, 0.0)], [number(0.0, 0.0), number(-2.0 * v(a), -0.001)]]);
+    let coupled_00_re = coupled[0][0].re;
+    let coupled_00_im = coupled[0][0].im;
+    let coupled_01_re = coupled[0][1].re;
+    let dense = root_of([[number(-3.5 * v(a), 0.25), number(v(a), 0.0)], [number(1.5 * h, 0.0), number(-3.0 * v(a), -0.125)]]);
+    let dense_00_re = dense[0][0].re;
+    let dense_00_im = dense[0][0].im;
+    let dense_01_im = dense[0][1].im;
+    let dense_10_re = dense[1][0].re;
+    let dense_11_re = dense[1][1].re;
+    let negative = has_root([[number(-v(a), 0.0), number(0.0, 0.0)], [number(0.0, 0.0), number(h, 0.0)]]);
+    let negative_full = has_root([[number(-h, 0.0), number(2.0 * h, 0.0)], [number(2.0 * h, 0.0), number(-h, 0.0)]]);
+    let tiny = inverse_of([[number(0.5e-200 * v(a), 0.0), number(0.0, 0.0)], [number(0.0, 0.0), number(0.5e-200 * v(a), 0.0)]]);
+    let tiny_00 = tiny[0][0].re;
+    let tiny_01 = tiny[0][1].re;
+    let huge = inverse_of([[number(0.5e200 * v(a), 0.0), number(0.0, 0.0)], [number(0.0, 0.0), number(0.5e200 * v(a), 0.0)]]);
+    let huge_11 = huge[1][1].re;
+    let spread = inverse_of([[number(0.5e200 * v(a), 0.0), number(0.0, 0.0)], [number(0.0, 0.0), number(0.5e-200 * v(a), 0.0)]]);
+    let spread_00 = spread[0][0].re;
+    let spread_11 = spread[1][1].re;
+    let edge = inverse_of([[number(0.5e308 * v(a), 0.5e308 * v(a)), number(0.0, 0.0)], [number(0.0, 0.0), number(h, 0.0)]]);
+    let edge_re = edge[0][0].re;
+    let edge_im = edge[0][0].im;
+    let beyond = has_inverse([[number(0.5e-310 * v(a), 0.0), number(0.0, 0.0)], [number(0.0, 0.0), number(h, 0.0)]]);
+    let by_zero = (number(h, 0.0) / number(0.0, 0.0)).re;
+    let by_zero_im = (number(h, 0.0) / number(0.0, 0.0)).im;
+}
+analog for C {
+    i(a) +> 1.0e-3 * v(a);
+}
+module Top() {
+    signal a: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 2.0 };
+    let c = C(a);
+}
+";
+
+/// Whether `found` is `expected` within 1e-12 of its magnitude.
+struct Close;
+
+impl Close {
+    /// Asserts each of `expected`, a name and the value it is wanted at, against the run of `HARD`.
+    fn check(expected: &[(&str, f64)]) {
+        let names: Vec<&str> = expected.iter().map(|(name, _)| *name).collect();
+        let found = ComplexRun::operating_point_of(HARD, &names);
+        for ((name, expected), found) in expected.iter().zip(found) {
+            assert!((found - expected).abs() <= 1e-12 * expected.abs(), "{name}: {found:e}, wanted {expected:e}");
+        }
+    }
+}
+
+#[test]
+fn sm27_the_square_root_of_a_complex_number_keeps_its_small_part() {
+    // Expected values from 60-digit decimal arithmetic over the doubles the source writes:
+    // sqrt(-1 + 1e-8j) = (5e-09, 1.0), sqrt(-1 + 1e-6j) = (4.999999999999375e-07, 1.000000000000125),
+    // sqrt(1 + 1e-10j) = (1.0, 5e-11)
+    Close::check(&[("small", 5e-09), ("small_too", 4.999999999999375e-07), ("small_im", 5e-11)]);
+}
+
+#[test]
+fn sm27_the_square_root_of_a_matrix_has_eigenvalues_of_positive_real_part() {
+    // Expected values from 60-digit decimal arithmetic, `(M + r1 r2 I) / (r1 + r2)` with r1 and r2 the principal roots of
+    // the two eigenvalues:
+    // diag(-4 + 0.5j, -j): (0.12475751309896095, 2.003887331432243) and (0.7071067811865476, -0.7071067811865476)
+    // [[-10, 0.1], [-0.1, -10]]: real, [[0.01581119066713448, 3.1623171874039318], [-3.1623171874039318, 0.01581119066713448]]
+    Close::check(&[
+        ("split_00_re", 0.12475751309896095),
+        ("split_00_im", 2.003887331432243),
+        ("split_11_re", 0.7071067811865476),
+        ("split_11_im", -0.7071067811865476),
+    ]);
+    Close::check(&[("turned_00_re", 0.01581119066713448), ("turned_01_re", 3.1623171874039318), ("turned_10_re", -3.1623171874039318)]);
+    let imaginary = ComplexRun::operating_point_of(HARD, &["turned_00_im", "turned_01_im"]);
+    assert!(imaginary.iter().all(|part| part.abs() <= 1e-12), "{imaginary:?}");
+    // [[-4 + 0.001j, 1], [0, -4 - 0.001j]], a root on each side of the cut: (0.00024999999804687506, 2.0000000156249995)
+    // and (2000.0000156249996, 0.0) above the diagonal
+    Close::check(&[("coupled_00_re", 0.00024999999804687506), ("coupled_00_im", 2.0000000156249995), ("coupled_01_re", 2000.0000156249996)]);
+    // [[-7 + 0.25j, 2], [1.5, -6 - 0.125j]]
+    Close::check(&[
+        ("dense_00_re", 0.047837678902290244),
+        ("dense_00_im", 2.6238577176236944),
+        ("dense_01_im", -0.39608317779494795),
+        ("dense_10_re", 0.0013109947861690502),
+        ("dense_11_re", -0.025553920410149793),
+    ]);
+    // an eigenvalue on the negative real axis has no principal root: diag(-2, 1), and [[-1, 2], [2, -1]] (1 and -3)
+    assert_eq!(ComplexRun::operating_point_of(HARD, &["negative", "negative_full"]), [0.0, 0.0]);
+}
+
+#[test]
+fn sm27_the_inverse_stays_in_range_where_its_entries_are() {
+    // diag(1e-200) and diag(1e200) invert to diag(1e200) and diag(1e-200), a matrix of both to both, and
+    // 1 / (1e308 (1 + j)) = (5e-309, -5e-309) (60-digit decimal arithmetic); 1 / 1e-310 is beyond `f64`: no inverse
+    Close::check(&[("tiny_00", 1e200), ("huge_11", 1e-200), ("spread_00", 1e-200), ("spread_11", 1e200)]);
+    Close::check(&[("edge_re", 5e-309), ("edge_im", -5e-309)]);
+    assert_eq!(ComplexRun::operating_point_of(HARD, &["tiny_01", "beyond"]), [0.0, 0.0]);
 }

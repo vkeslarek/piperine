@@ -17,7 +17,7 @@ use crate::elaboration::functions::variants::Half;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::{StructureForm, ValueForm};
+use crate::refusal::forms::{AnalogForm, StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
@@ -566,6 +566,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
             None if self.body_let_value(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
+            // A function or a closure that holds a site is called, never read (`intrinsic_reach.rs`)
+            None if scope.values.let_sources.get(&decl).copied().or_else(|| self.body_let_value(decl)).is_some_and(|source| self.analog().holds_site_callable(scope, source)) => self.refuse_site_value(scope, span),
             // A module-body `let`: bound once by the function that reads it twice, else lowered at its read (Appendix
             // C.1.1, `bound_lets.rs`, `hoist.rs`).
             None if self.body_let_value(decl).is_some() => {
@@ -598,6 +600,12 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// A function or a closure that holds `ac_stim` or `bound_step`, used where a value is read.
+    pub(in crate::elaboration) fn refuse_site_value(&mut self, scope: &ElaboratorScope, span: crate::msl::Span) -> Option<LoweredExpr> {
+        self.refuse(scope.values.file, span, AnalogForm::SiteFunctionUsedAsValue);
+        None
+    }
+
     /// A call: of a function of the reachable set (one `Call` node, the function lowered once
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
     fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
@@ -623,15 +631,24 @@ impl ValueLowering<'_, '_, '_> {
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function the instance dispatches to, for its instance (`methods.rs`)
         if let Some(dispatched) = self.associated_function(scope, expr) {
             let (function, instance) = dispatched?;
-            if scope.analog.differentiated {
+            if self.analog().expands_call(scope, expr, function) {
                 return self.analog().expand_associated_call(scope, expr, function, instance);
             }
             let lowered = self.lower_arguments(scope, expr, function, &instance)?;
             let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
-        // a `fn` called in a value that is differentiated is expanded where it stands (`expansion.rs`)
-        if scope.analog.differentiated && !self.state.design.call_is_probe(expr) && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
+        // a `fn` called in a value that is differentiated, or one that reaches an analog intrinsic, is expanded where it stands
+        // (`expansion.rs`)
+        if let Some(Callee::Function(function)) = self.state.types.callee(expr)
+            && !self.state.design.call_is_probe(expr)
+            && self.analog().expands_call(scope, expr, function)
+            && let Some(expanded) = self.analog().expand_function_call(scope, expr)
+        {
+            return expanded;
+        }
+        // so is a call of a function or a closure value that reaches one (`intrinsic_reach.rs`)
+        if let Some(expanded) = self.analog().lower_intrinsic_value_call(scope, expr, args) {
             return expanded;
         }
         // a call of a generic function is typed (generics T20 to T23) and instantiated by T33 and T34: until
@@ -942,8 +959,8 @@ impl ValueLowering<'_, '_, '_> {
         match self.state.design.pattern_node(pat).kind.clone() {
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) => self.digital().lower_text_let(scope, binding, init),
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.typed_local(binding).is_some_and(|ty| ty.is_optional(self.state.design)) => self.lower_option_let(scope, out, binding, init),
-            // An iterator or a range holds no value: the name stands for the chain it was bound to (`iterators.rs`).
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) => {
+            // An iterator, a range, or a function or closure that holds a site holds no value: the name stands for its source
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) || self.analog().holds_site_callable(scope, init) => {
                 self.bind_source(scope, binding, init);
                 true
             }

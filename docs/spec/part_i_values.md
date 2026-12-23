@@ -1646,6 +1646,10 @@ A **package** is a directory with a manifest. It holds one crate.
   the `extern "intrinsic"` items of [§22](part_vii_stdlib.md#22-standard-library)). A file not read is no part of the design:
   its items are not declared and its errors are not reported. Reading it would change no meaning,
   since every path that reaches an item of a namespace writes the namespace's name.
+  A namespace of `std` marked `#[on_demand]` (`std::complex`, §22.14) is re-exported by the prelude, so its items are
+  reached with no path: its file is also read when a file writes the name of one of its `pub` items, and the prelude's
+  re-export of it writes no name that reads it. (PARA REVISÃO, 6i fix round 1, 2026-12-23: every design read `complex.msl`,
+  about a fifth more memory and time to read a design.)
 - **§3.6.3** The manifest holds the tables and keys of the table below and no other (`E0171`).
   The `[run]` table is allowed: its content belongs to the host and is not defined by the
   language, and the `[run]` table of a dependency's manifest is not read.

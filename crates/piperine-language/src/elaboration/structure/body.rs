@@ -261,7 +261,7 @@ impl StructureLowering<'_, '_, '_> {
         let reaches = self.state.digital.structure.reaches.clone();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
-        let (mut observables, unlisted) = self.analog().body_observables(&scope, module);
+        let (mut observables, unlisted) = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,

@@ -1697,3 +1697,25 @@ analog for Top { i(a) +> methods(Complex::new(v(a), 1.0)) + matrices([[Complex::
 ";
     assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
 }
+
+#[test]
+fn sm27_complex_is_read_only_by_a_design_that_names_it() {
+    // §3.6.2: `std::complex` is `#[on_demand]`: the re-export of the prelude reads no file, and a design that writes the
+    // name of the namespace or of one of its items reads `complex.msl`; `#[on_demand]` outside `std` is `E0904`
+    let reads = |body: &str| {
+        let design = Design::builder().source("top.msl", body).build();
+        assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{body}: {:?}", design.diagnostics());
+        design.std_crate().files().iter().any(|file| file.path().is_some_and(|path| path.ends_with("complex.msl")))
+    };
+    assert!(!reads("module Top(a: Electrical) { }\nanalog for Top { i(a) +> 1m * v(a).sqrt(); }\n"));
+    for named in [
+        "fn f(z: Complex) -> f64 { z.re }\n",
+        "fn f() -> bool { matrix_inverse([[1.0]]).is_some() }\n",
+        "use std::complex::*;\n",
+    ] {
+        let design = Design::builder().source("top.msl", named).build();
+        assert!(design.std_crate().files().iter().any(|file| file.path().is_some_and(|path| path.ends_with("complex.msl"))), "{named}");
+    }
+    let misplaced = CheckedSource::standard_findings("#[on_demand]\nmod own { }\nmodule Top(a: Electrical) { }\n");
+    assert_eq!(misplaced.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0904"], "{misplaced:?}");
+}

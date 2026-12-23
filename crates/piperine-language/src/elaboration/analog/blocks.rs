@@ -193,14 +193,17 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// A placement of a core module of `std::core::structure` read as a value: a `limit`, a `ddt`, a `delay` or a `noise`
-    /// site, or a `convolve` site. Its arguments are read in the order of its ports, as the checker bound them (§3.2). A site is numbered when it
+    /// site, or a `convolve` site. Its arguments are read port by port, as the checker bound them (§3.2): one left out never
+    /// moves a later one into its place. A site is numbered when it
     /// is met, so numbering follows the source.
     pub(in crate::elaboration) fn lower_core_module(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, written: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
-        let args: Vec<BodyExpressionId> = match self.state.types.binding(expr) {
-            Some(slots) => slots.iter().map_while(|slot| *slot).collect(),
-            None => written.to_vec(),
+        let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
+            Some(slots) => slots.to_vec(),
+            None => written.iter().copied().map(Some).collect(),
         };
+        // every module but `delay` and `convolve` leaves only trailing ports out, so its arguments stay in place without them
+        let args: Vec<BodyExpressionId> = slots.iter().flatten().copied().collect();
         match item {
             LanguageItem::Limit => self.lower_limit(scope, expr, &args, ty, origin),
             // `abstol` written as an `Option` (`Some(x)`, `None`) is not lowered as a value: an `f64` is its `Some` (§3.2.3)
@@ -209,15 +212,11 @@ impl AnalogLowering<'_, '_, '_> {
                 None
             }
             LanguageItem::Ddt => self.lower_derivative(scope, expr, &args, origin),
-            LanguageItem::Delay => self.lower_delay(scope, expr, &args, origin),
+            LanguageItem::Delay => self.lower_delay(scope, expr, &slots, origin),
             LanguageItem::LastAccepted => self.lower_last_accepted_option(scope, expr, &args, ty, origin),
             LanguageItem::Noise => self.lower_noise(scope, expr, &args, origin),
             // `reltol` may be left out while `abstol` is given: the arguments are read slot by slot
             LanguageItem::Convolve => {
-                let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
-                    Some(slots) => slots.to_vec(),
-                    None => written.iter().copied().map(Some).collect(),
-                };
                 let args = super::convolutions::ConvolveArguments::of(&slots)?;
                 self.lower_convolve(scope, expr, &args, origin)
             }
@@ -226,6 +225,15 @@ impl AnalogLowering<'_, '_, '_> {
                 self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
                 None
             }
+        }
+    }
+
+    /// The arguments of the call `call`, written `written`, in the order of the parameters of its callee as the checker
+    /// bound them (§3.2), those left out omitted.
+    pub(in crate::elaboration) fn bound_arguments(&self, call: BodyExpressionId, written: &[BodyExpressionId]) -> Vec<BodyExpressionId> {
+        match self.state.types.binding(call) {
+            Some(slots) => slots.iter().flatten().copied().collect(),
+            None => written.to_vec(),
         }
     }
 
@@ -242,6 +250,9 @@ impl AnalogLowering<'_, '_, '_> {
     /// `simparam`.
     pub(in crate::elaboration) fn lower_core_function(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // the arguments in the order of the parameters, however they are written; only a trailing one is left out
+        let bound = self.bound_arguments(expr, args);
+        let args = bound.as_slice();
         match item {
             LanguageItem::Temperature => Some(self.lower_temperature(origin)),
             LanguageItem::Gmin => Some(self.emit(Expression::Environment(ValueEnvironment::Gmin), ty, origin)),
@@ -371,6 +382,10 @@ impl AnalogLowering<'_, '_, '_> {
         if !self.core_site_allowed(scope, span, "ac_stim") {
             return None;
         }
+        // read by the host at the accepted solution, a stimulus is its large-signal value, 0 (§14.3.1)
+        if scope.analog.observed {
+            return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin));
+        }
         let site = scope.analog.stimuli.len() as u32;
         // the first site is the analysis `ac`; a later one is numbered, since the transpiler prints a site by its name
         let name = if site == 0 { "ac".to_string() } else { format!("ac{site}") };
@@ -425,11 +440,24 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(false);
         }
         let [arg] = &args[..] else { return Some(false) };
+        // the value the host reads caps no step
+        if scope.analog.observed {
+            return Some(true);
+        }
         // Under a condition or in a nested block the call moves to the top of the analog block with
         // `when`, the conjunction of its conditions (§14.10.2), its step lowered standalone.
-        let nested = !scope.analog.guards.is_empty() || scope.analog.block_depth > 0;
+        let nested = !scope.analog.guards.is_empty() || !scope.analog.branch_conditions.is_empty() || scope.analog.block_depth > 0;
         let when = if nested { self.standalone_guard(scope, node.span, "a `bound_step`") } else { Some(None) };
-        let Some(when) = when else { return Some(false) };
+        let Some(mut when) = when else { return Some(false) };
+        for condition in scope.analog.branch_conditions.clone() {
+            when = Some(match when {
+                Some(held) => {
+                    let origin = self.expression_origin(expr);
+                    self.emit(Expression::Binary { operator: BinaryOp::And, left: held, right: condition }, ValueType::Bool, origin)
+                }
+                None => condition,
+            });
+        }
         let mut standalone = Self::standalone_scope(scope);
         let value = if nested { self.values().lower_expression(&mut standalone, arg.value) } else { self.values().lower_expression(scope, arg.value) }?;
         if !standalone.values.locals.is_empty() {

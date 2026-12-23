@@ -151,6 +151,14 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.digital.texts = scope.digital.texts.clone();
         standalone.digital.handles = scope.digital.handles.clone();
         standalone.values.unrolled = scope.values.unrolled.clone();
+        // what is being expanded and what the expansion runs under are the same in a value nested in it
+        standalone.analog.expanding = scope.analog.expanding.clone();
+        standalone.analog.forks = scope.analog.forks;
+        standalone.analog.symbolic_calls = scope.analog.symbolic_calls;
+        standalone.analog.kept_call = scope.analog.kept_call;
+        standalone.analog.branch_conditions = scope.analog.branch_conditions.clone();
+        standalone.analog.observed = scope.analog.observed;
+        standalone.analog.bounds = scope.analog.bounds;
         // the stimulus sites and the branches of the enclosing scope stay numbered as they are: one the code adds is the next
         standalone.analog.stimuli = scope.analog.stimuli.clone();
         standalone.analog.branches = scope.analog.branches.clone();

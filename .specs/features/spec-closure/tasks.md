@@ -11311,10 +11311,10 @@ The four forms the `spice-models` lanes asked for after the plan (`## Needs from
 
 **Done when**:
 
-- [ ] C604 (SM-24 AC 1): `operating_point_lets::sm24_ac1_shadowing_analog_let_is_read_under_analog` passes (`api-session`)
-- [ ] C605 (SM-24 AC 2): `operating_point_lets::sm24_ac2_an_analog_let_that_shadows_nothing_reads_the_same_under_both_paths` passes (`api-session`)
-- [ ] C606 (SM-24 AC 3): `operating_point_lets::sm24_ac3_analog_path_with_no_let_is_e0801` passes (`api-session`)
-- [ ] C7 (SM-03 AC 3, as SM-24 amends it): `observables::sm03_ac3_analog_let_has_name_param_port_signal` passes as re-pinned (`ir-model`)
+- [x] C604 (SM-24 AC 1): `operating_point_lets::sm24_ac1_shadowing_analog_let_is_read_under_analog` passes (`api-session`)
+- [x] C605 (SM-24 AC 2): `operating_point_lets::sm24_ac2_an_analog_let_that_shadows_nothing_reads_the_same_under_both_paths` passes (`api-session`)
+- [x] C606 (SM-24 AC 3): `operating_point_lets::sm24_ac3_analog_path_with_no_let_is_e0801` passes (`api-session`)
+- [x] C7 (SM-03 AC 3, as SM-24 amends it): `observables::sm03_ac3_analog_let_has_name_param_port_signal` passes as re-pinned (`ir-model`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/operating_point_lets.rs`
 **Gate**: Build; Run ir-model; Run api-session
@@ -11358,8 +11358,8 @@ The four forms the `spice-models` lanes asked for after the plan (`## Needs from
 
 **Done when**:
 
-- [ ] C611 (SM-26 AC 1): `site_functions::sm26_ac1_kernel_with_unbounded_step_response_runs` passes (`api-session`)
-- [ ] C612 (SM-26 AC 2): `site_functions::sm26_ac2_square_root_kernel_on_a_ramp_is_k_of_t` passes (`api-session`)
+- [x] C611 (SM-26 AC 1): `site_functions::sm26_ac1_kernel_with_unbounded_step_response_runs` passes (`api-session`)
+- [x] C612 (SM-26 AC 2): `site_functions::sm26_ac2_square_root_kernel_on_a_ramp_is_k_of_t` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/site_functions.rs`
 **Gate**: Build; Run api-session
@@ -11401,9 +11401,9 @@ The four forms the `spice-models` lanes asked for after the plan (`## Needs from
 
 **Done when**:
 
-- [ ] C616 (SM-28 AC 1): `operating_point_solves::sm28_ac1_op_is_an_operating_point` passes (`api-session`)
-- [ ] C617 (SM-28 AC 2): `operating_point_solves::sm28_ac2_no_point_of_a_dc_sweep_is_an_operating_point` passes (`api-session`)
-- [ ] C618 (SM-28 AC 3): `operating_point_solves::sm28_ac3_the_operating_point_of_a_transient_is_one_and_its_steps_are_not` passes (`api-session`)
+- [x] C616 (SM-28 AC 1): `operating_point_solves::sm28_ac1_op_is_an_operating_point` passes (`api-session`)
+- [x] C617 (SM-28 AC 2): `operating_point_solves::sm28_ac2_no_point_of_a_dc_sweep_is_an_operating_point` passes (`api-session`)
+- [x] C618 (SM-28 AC 3): `operating_point_solves::sm28_ac3_the_operating_point_of_a_transient_is_one_and_its_steps_are_not` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/operating_point_solves.rs`
 **Gate**: Build; Run abi-contract; Run api-session

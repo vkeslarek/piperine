@@ -24,18 +24,22 @@ use crate::refusal::ConstantForm;
 impl AnalogLowering<'_, '_, '_> {
     /// A `delay` call read as a value: `Expr::Delay(k)`. The site is made the first time the call
     /// is read in the frame; `None` after a diagnostic.
-    pub(super) fn lower_delay(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_delay(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, slots: &[Option<BodyExpressionId>], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&call).copied() {
             return Some(self.emit(Expression::Delay(site), ValueType::F64, origin));
         }
-        let [input, time, rest @ ..] = args else { return None };
+        // one slot per port: `x`, `td`, `max`, `order`
+        let [Some(input), Some(time), maximum, order] = slots else {
+            self.internal_error("a `delay` was not bound port by port");
+            return None;
+        };
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
         let input = self.values().lower_expression(&mut standalone, *input)?;
         let time_expression = time;
         let time = self.values().lower_expression(&mut standalone, *time)?;
-        let maximum = match self.values().optional_presence(&mut standalone, rest.first().copied(), OptionalInputRead::Expression)? {
+        let maximum = match self.values().optional_presence(&mut standalone, *maximum, OptionalInputRead::Expression)? {
             OptionalInput::Left => None,
             OptionalInput::Given(value) => Some(value),
             OptionalInput::Unsettled(max) => return self.refuse_unsettled_max(scope, *time_expression, max),
@@ -49,7 +53,7 @@ impl AnalogLowering<'_, '_, '_> {
         if maximum.is_none() {
             self.refuse_late_time(scope, *time_expression)?;
         }
-        let interpolation = self.delay_interpolation(scope, rest.get(1).copied())?;
+        let interpolation = self.delay_interpolation(scope, *order)?;
         // what the three bind is kept with the site: a `Local` read in them indexes its table
         let locals = std::mem::take(&mut standalone.values.locals);
         let site = self.state.digital.structure.delays.len() as u32;
@@ -129,7 +133,13 @@ impl AnalogLowering<'_, '_, '_> {
             Some(bindings) => bindings,
             None => self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled),
         };
-        let tag = match self.state.constants.tree(order, &bindings) {
+        let written = self.state.constants.tree(order, &bindings);
+        // a plain variant given to the `Option` port is its `Some` (§3.2.3)
+        let written = match written {
+            Ok(variant) if self.state.types.implicit_some(order) => Ok(ConstTree::Composite { kind: CompositeKind::Option, parts: vec![variant] }),
+            other => other,
+        };
+        let tag = match written {
             Ok(ConstTree::Composite { kind: CompositeKind::Option, parts }) => match parts.first() {
                 None => return Some(HistoryInterpolation::Linear),
                 Some(ConstTree::Scalar(TypeConstant::Integer(tag))) => Some(*tag),

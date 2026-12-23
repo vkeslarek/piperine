@@ -190,3 +190,57 @@ fn sm26_ac2_square_root_kernel_on_a_ramp_is_k_of_t() {
     let wanted = 2.0 * (1e-3 / std::f64::consts::PI).sqrt();
     assert!((found - wanted).abs() < 1e-9 * wanted, "{found} at 1 ms, wanted {wanted}");
 }
+
+/// A ramp of `v(a) = 1e6 t^2` read 0.23 ms back at 1 ms, in steps of 0.1 ms, where the orders of a delay give different
+/// values: 0.595 between the accepted points by a line, 0.5929 = 0.77^2 by a parabola.
+struct DelayedSquare;
+
+impl DelayedSquare {
+    /// `v(o)` at 1 ms of the module `L`, its `analog` block driving `o` with `value` over `v(a)`.
+    fn at_one_millisecond(value: &str) -> f64 {
+        let source = format!(
+            "module L(a: Electrical, o: Electrical) {{ order: DelayInterpolation = DelayInterpolation::Quadratic; }}\nanalog for L {{ v(o) +> {value}; }}\n\
+             module Top() {{ signal a: Electrical; signal o: Electrical; let q = L(a, o); }}\nanalog for Top {{ v(a) +> 1e6 * now() * now(); }}\n\
+             digital for Top {{ on at(1m) {{ emit(\"read\", o: v(o)); }} }}\n"
+        );
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("delayed.msl");
+        std::fs::write(&file, &source).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1e-3), max_step: Some(1e-4), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let records = kept.borrow().0.clone();
+        let read = records.iter().find(|record| record.stream == "read").expect("the record at 1 ms");
+        match read.fields.iter().find(|(name, _)| name == "o") {
+            Some((_, ApiRecordField::Real(value))) => *value,
+            other => panic!("{source}: a real `o`, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_delay_reads_by_its_order_when_an_argument_before_it_is_left_out() {
+    // §3.2: an argument left out in the middle leaves every later one in its place, positional, named or mixed, and a plain
+    // variant is the `Some` of the `Option` order (§3.2.3)
+    let quadratic = DelayedSquare::at_one_millisecond("delay(v(a), 0.23m, None, Some(DelayInterpolation::Quadratic))");
+    assert!((quadratic - 0.5929).abs() < 1e-4, "{quadratic}");
+    for value in [
+        "delay(v(a), 0.23m, order: Some(DelayInterpolation::Quadratic))",
+        "delay(v(a), 0.23m, order: DelayInterpolation::Quadratic)",
+        "delay(v(a), 0.23m, order: order)",
+        "delay(v(a), 0.23m, None, DelayInterpolation::Quadratic)",
+        "delay(v(a), 0.23m, order: DelayInterpolation::Quadratic, max: 0.3m)",
+        "delay(v(a), 0.23m, 0.3m, order: DelayInterpolation::Quadratic)",
+        "delay(v(a), 0.23m, 0.3m, DelayInterpolation::Quadratic)",
+    ] {
+        assert_eq!(DelayedSquare::at_one_millisecond(value), quadratic, "{value}");
+    }
+    let linear = DelayedSquare::at_one_millisecond("delay(v(a), 0.23m)");
+    assert!((linear - 0.595).abs() < 1e-3, "{linear}");
+    for value in ["delay(v(a), 0.23m, order: None)", "delay(v(a), 0.23m, max: 0.3m)", "delay(v(a), 0.23m, order: DelayInterpolation::Linear)"] {
+        assert_eq!(DelayedSquare::at_one_millisecond(value), linear, "{value}");
+    }
+}
