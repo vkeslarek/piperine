@@ -1,7 +1,8 @@
 //! One point of a batch, run: a session of its design opened, its values written, its analysis run and judged.
 //!
 //! This is the one place a value of a batch is written: a structural value is a param of the point's request, which its design
-//! was built with; every other is a `set` before the run, which the param's `where` may refuse.
+//! was built with; a value the library of an extern module reads when the instance is created is a param of the request too, and
+//! builds nothing; every other is a `set` before the run, which the param's `where` may refuse.
 
 use piperine_ir::Ir;
 
@@ -70,7 +71,8 @@ impl BatchPoint {
     /// [`BatchPoint::run`] up to its first failure.
     fn simulate(&self, design: &CompiledDesign, spec: &RunSpec, cancel: Option<&CancelToken>) -> Result<PointResult, Failure> {
         let structural = StructuralValues::of(design.ir(), &self.values)?;
-        let mut request = structural.request_on(design, spec)?;
+        let created = self.values_at_creation(design)?;
+        let mut request = structural.request_on(design, spec)?.with_values_in(design.ir(), &created)?;
         if let Some(token) = cancel {
             request.options.cancel = Some(token.clone());
         }
@@ -78,12 +80,26 @@ impl BatchPoint {
             return Err(Failure::Cancelled);
         }
         let mut session = design.session(&request)?;
-        for (path, value) in self.values.iter().filter(|(path, _)| !structural.gives(path)) {
+        for (path, value) in self.values.iter().filter(|(path, _)| !structural.gives(path) && !created.iter().any(|(given, _)| given == path)) {
             session.set_value(path, value)?;
         }
         let mut kept = PointRecords::default();
         let table = session.run(&mut kept)?;
         Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records })
+    }
+
+    /// The values whose param does not select a body of `design` and is structural all the same: the descriptor of its extern
+    /// module marks it, so only a request gives it (Part III §8.5.10).
+    fn values_at_creation(&self, design: &CompiledDesign) -> Result<Vec<(String, HostValue)>, Failure> {
+        let (ir, external) = (design.ir(), design.compiled().external_structure());
+        let mut created = Vec::new();
+        for (path, value) in &self.values {
+            let param = StructuralValue::target_of(ir, path, value)?.param;
+            if !param.selects_body(ir) && param.is_structural(ir, external) {
+                created.push((path.clone(), value.clone()));
+            }
+        }
+        Ok(created)
     }
 }
 
@@ -114,16 +130,12 @@ struct StructuralValue {
 }
 
 impl StructuralValues {
-    /// The ones among `values` whose param `ir` marks structural; `E0801` for a path that names no param.
+    /// The ones among `values` whose param selects a body of `ir`; `E0801` for a path that names no param.
     pub(crate) fn of(ir: &Ir, values: &[(String, HostValue)]) -> Result<StructuralValues, Failure> {
-        let top = ir.top().path();
         let mut given = Vec::new();
         for (path, value) in values {
-            let target = match value {
-                HostValue::Real(_) => ParamTarget::resolve(ir, top, path)?,
-                _ => ParamTarget::resolve_text(ir, top, path)?,
-            };
-            if target.param.is_structural(ir) {
+            let target = StructuralValue::target_of(ir, path, value)?;
+            if target.param.selects_body(ir) {
                 given.push(StructuralValue { path: path.clone(), target, value: value.clone() });
             }
         }
@@ -178,6 +190,14 @@ impl StructuralValues {
 }
 
 impl StructuralValue {
+    /// The param, or the leaf of a composite one, that `path` names in `ir` for `value`.
+    fn target_of(ir: &Ir, path: &str, value: &HostValue) -> Result<ParamTarget, Failure> {
+        match value {
+            HostValue::Real(_) => ParamTarget::resolve(ir, ir.top().path(), path),
+            _ => ParamTarget::resolve_text(ir, ir.top().path(), path),
+        }
+    }
+
     /// Whether `elaborated`, the params of `ir`, has this value for its param.
     fn is_held(&self, ir: &Ir, elaborated: &Params) -> bool {
         if self.target.leaf.is_some() {

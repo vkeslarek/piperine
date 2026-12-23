@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use piperine_abi::raw::REVISION_BUILD;
-use piperine_api::{Project, Failure, RequestOverrides, Session};
+use piperine_api::{CancelToken, Failure, Project, Record, RequestOverrides, RunSink, Session};
 use piperine_mcu_fixtures::fixture_libraries::FixtureLibraries;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
@@ -73,9 +73,15 @@ struct McuIo {
 
     /// The request `overrides` of the design, its top `Top`, opened.
     fn open_with(&self, overrides: RequestOverrides) -> Result<Session, Failure> {
+        self.open_cancelled_by(overrides, None)
+    }
+
+    /// [`CosimDesign::open_with`], the run stopped by `cancel` when one is given.
+    fn open_cancelled_by(&self, overrides: RequestOverrides, cancel: Option<CancelToken>) -> Result<Session, Failure> {
         let project = Project::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), ..overrides };
-        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        spec.options.cancel = cancel;
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 
@@ -100,6 +106,21 @@ struct McuIo {
         let text = files[found[0].file.index()].text();
         let covered = text.get(found[0].diagnostic.span().range()).unwrap_or_default();
         (found[0].diagnostic.code.to_string(), found[0].diagnostic.message.clone(), covered.lines().next().unwrap_or_default().to_string())
+    }
+}
+
+/// A sink that cancels its token at the first record and counts them.
+struct CancelAtFirstRecord {
+    /// The token of the run.
+    token: CancelToken,
+    /// The records so far.
+    records: usize,
+}
+
+impl RunSink for CancelAtFirstRecord {
+    fn record(&mut self, _record: &Record) {
+        self.records += 1;
+        self.token.cancel();
     }
 }
 
@@ -165,6 +186,23 @@ fn spinning_firmware_trips_the_watchdog() {
         assert!(report.contains(&fault), "the watchdog, the last firmware time and the detached thread: {report}");
         assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
     }
+}
+
+#[test]
+fn a_cancelled_run_stops_the_firmware_blocked_in_its_call() {
+    // `SerialHello` prints at 0 and then once a millisecond; the token is cancelled at the first record, with the firmware
+    // thread blocked in a HAL call for its next turn. The run ends before the next steps, and its end unwinds and joins that
+    // thread at once: a drop that had to give the thread up would last the whole watchdog
+    let token = CancelToken::new();
+    let transient = RequestOverrides { analysis: Some("transient".into()), stop: Some(1.0), ..RequestOverrides::default() };
+    let mut session = CosimDesign::firmware(McuFixtureLibrary::SERIAL, 60.0).open_cancelled_by(transient, Some(token.clone())).unwrap_or_else(|f| panic!("{}", f.report()));
+    let mut sink = CancelAtFirstRecord { token, records: 0 };
+    let started = std::time::Instant::now();
+    let ended = session.run(&mut sink);
+    drop(session);
+    assert!(matches!(ended, Err(Failure::Cancelled)), "{ended:?}");
+    assert!((1..100).contains(&sink.records), "{} records of the thousand of the whole run", sink.records);
+    assert!(started.elapsed() < std::time::Duration::from_secs(30), "the firmware thread ended with the run, not at its watchdog of 60 s");
 }
 
 #[test]

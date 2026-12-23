@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use piperine_api::{BatchOptions, BatchSink, CancelToken, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, RunSpec, Settings, Sweep, SweepAxis, Table, TableCell, Verdict};
+use piperine_api::{BatchOptions, BatchSink, CancelToken, CompiledDesign, Failure, HostValue, PointResult, Project, RecordField, RequestOverrides, RunSpec, Settings, Sweep, SweepAxis, Table, TableCell, Verdict};
+use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::{CompileCache, FreshCache};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Kept;
@@ -18,8 +19,12 @@ struct EngineRun {
 impl EngineRun {
     /// `overrides` on the fixture `name`, built with `settings`.
     fn built(name: &str, overrides: &RequestOverrides, settings: &Settings) -> EngineRun {
-        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
-        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        EngineRun::of_file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name), overrides, settings)
+    }
+
+    /// `overrides` on the design of `file`, built with `settings`.
+    fn of_file(file: &Path, overrides: &RequestOverrides, settings: &Settings) -> EngineRun {
+        let project = Project::file(file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, overrides).unwrap_or_else(|f| panic!("{f}"));
         let design = CompiledDesign::build(&project, &spec, settings).unwrap_or_else(|f| panic!("{f}"));
         EngineRun { spec, design }
@@ -76,6 +81,57 @@ impl EngineRun {
         let mut designs: Vec<String> = names.filter(|name| !name.starts_with("abi-") && !name.contains('.')).collect();
         designs.sort();
         designs
+    }
+}
+
+/// Designs that place the firmware `mcu_live`, which prints how many of its kind are alive in the process.
+struct FirmwareBatch;
+
+impl FirmwareBatch {
+    /// The interface of the generic MCU, its library linked at `{library}`, a part that is no firmware, and `Top`, which places
+    /// a firmware for each of its `boards`; `Bare` places one directly.
+    const SOURCE: &'static str = "\
+struct McuIo {
+    out drive: [Bit<u8>; 16] = [2; 16],
+    out pull: [Bit<u8>; 16] = [0; 16],
+    in level: [Bit<u8>; 16] = [0; 16],
+    out adc_request: [Bit<u32>; 4] = [0; 4],
+    in adc_reply: [Bit<u32>; 4] = [0; 4],
+    in adc_code: [Bit<u32>; 4] = [0; 4],
+    out dac_code: [Bit<u32>; 2] = [0; 2],
+    in adc_bits: Bit<u8> = 12,
+    in dac_bits: Bit<u8> = 8,
+}
+#[link(\"{library}\")]
+extern \"cosim\" module Core(io: McuIo) { watchdog: f64 = 10.0; }
+module Clock(out tick: Bit = false) {}
+digital for Clock { on tick.changed() { tick <- !tick after 1m; } }
+module Board() { signal io: McuIo; let core = Core(io); }
+module Top() { boards: usize = 0; signal tick: Bit; let clock = Clock(tick); for k in 0..boards { let board = Board(); } }
+module Bare() { signal io: McuIo; let core = Core(io); }
+";
+
+    /// A transient of 200 ms of the module `top`, in which each firmware prints 200 lines.
+    fn built(top: &str) -> EngineRun {
+        let directory = tempfile::tempdir().expect("a directory for the design");
+        let file = directory.path().join("firmware.msl");
+        let library = McuFixtureLibrary::path(McuFixtureLibrary::LIVE);
+        std::fs::write(&file, FirmwareBatch::SOURCE.replace("{library}", &library.display().to_string())).expect("the design is written");
+        let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("transient".into()), stop: Some(0.2), ..RequestOverrides::default() };
+        EngineRun::of_file(&file, &overrides, &CompileCache::shared().settings())
+    }
+
+    /// The sweep of `axis` on `run`, no number of threads given.
+    fn swept(run: &EngineRun, axis: SweepAxis) -> Watch {
+        let mut watch = Watch::default();
+        Sweep { axes: vec![axis] }.run(&run.design, &run.spec, &BatchOptions::default(), &mut watch).unwrap_or_else(|f| panic!("{f}"));
+        watch
+    }
+
+    /// The lines the firmware of `point` printed.
+    fn lines(point: &PointResult) -> Vec<String> {
+        let texts = point.records.iter().flat_map(|record| record.fields.iter());
+        texts.map(|(_, field)| if let RecordField::Text(text) = field { text.clone() } else { panic!("a text, found {field:?}") }).collect()
     }
 }
 
@@ -268,4 +324,43 @@ fn smo19_ac9_a_cancelled_batch_delivers_its_finished_points_first() {
     assert_eq!(watch.indices()[0], 0);
     assert!(watch.indices().is_sorted(), "{:?}", watch.indices());
     assert!(watch.seen.iter().all(|point| point.result.is_ok()));
+}
+
+/// The guard of the two tests that count the firmwares alive in this process: one of them at a time.
+static FIRMWARE_ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn a_firmware_batch_runs_on_one_thread_unless_told() {
+    let _alone = FIRMWARE_ALONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let run = FirmwareBatch::built("Bare");
+    assert!(run.design.shares_state_between_sessions());
+    assert_eq!(BatchOptions::default().points_at_once(&run.design, &run.spec), 1);
+    assert_eq!(BatchOptions { jobs: Some(3), ..BatchOptions::default() }.points_at_once(&run.design, &run.spec), 3, "a number given is taken");
+    // the descriptor marks `watchdog` STRUCTURAL: each point's value is the one its core is created with, so 0 is refused there
+    let watch = FirmwareBatch::swept(&run, EngineRun::reals("Bare.core.watchdog", &[5.0, 0.0, 6.0]));
+    assert_eq!(watch.indices(), [0, 1, 2]);
+    for place in [0, 2] {
+        let lines = FirmwareBatch::lines(watch.ran(place));
+        assert!(lines.len() > 100 && lines.iter().all(|line| line == "live=1"), "point {place}: {lines:?}");
+    }
+    match &watch.seen[1].result {
+        Err((_, text)) => assert!(text.contains("watchdog") && !text.contains("structural param"), "{text}"),
+        Ok(_) => panic!("a watchdog of 0 s lets no firmware run"),
+    }
+}
+
+#[test]
+fn a_point_whose_structure_places_a_firmware_runs_alone() {
+    // the base places no firmware, so its points may run side by side; the ones of `boards = 1` may not, whatever is beside them
+    let _alone = FIRMWARE_ALONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let run = FirmwareBatch::built("Top");
+    assert!(!run.design.shares_state_between_sessions());
+    let boards = [0, 1, 1, 0, 1];
+    let watch = FirmwareBatch::swept(&run, EngineRun::integers("Top.boards", &boards));
+    assert_eq!(watch.indices(), [0, 1, 2, 3, 4]);
+    for (place, boards) in boards.into_iter().enumerate() {
+        let lines = FirmwareBatch::lines(watch.ran(place));
+        assert_eq!(lines.is_empty(), boards == 0, "point {place}: {lines:?}");
+        assert!(lines.iter().all(|line| line == "live=1"), "point {place}: {lines:?}");
+    }
 }
