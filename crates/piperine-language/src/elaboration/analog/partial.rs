@@ -115,8 +115,9 @@ impl AnalogLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(probe).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
         let mut terminals = Vec::new();
-        for arg in args {
-            terminals.push(self.lower_terminal(scope, arg.value)?);
+        let written: Vec<BodyExpressionId> = args.iter().map(|argument| argument.value).collect();
+        for arg in self.bound_arguments(probe, &written) {
+            terminals.push(self.lower_terminal(scope, arg)?);
         }
         let (plus, minus) = match terminals[..] {
             [plus] => (plus, Terminal::Ground),

@@ -43,6 +43,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The first argument of the `limit` call `call`.
     fn limit_argument(&self, call: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(call).kind else { return None };
-        arguments.first().map(|argument| argument.value)
+        let written: Vec<BodyExpressionId> = arguments.iter().map(|argument| argument.value).collect();
+        self.bound_arguments(call, &written).first().copied()
     }
 }

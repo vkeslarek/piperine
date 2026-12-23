@@ -116,9 +116,10 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             let BodyExpressionKind::Call { arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-            let Some(probe) = arguments.get(1) else { continue };
+            let written: Vec<BodyExpressionId> = arguments.iter().map(|argument| argument.value).collect();
+            let Some(probe) = self.bound_arguments(expression, &written).get(1).copied() else { continue };
             let reported = self.state.diagnostics.len();
-            let named = self.ddx_variable(scope, probe.value);
+            let named = self.ddx_variable(scope, probe);
             self.state.diagnostics.truncate(reported);
             if let Some((variable, _)) = named && !variables.contains(&variable) {
                 variables.push(variable);
