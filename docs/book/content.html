@@ -7868,7 +7868,7 @@ module Step() {
 
 <p><strong>A bench</strong> is a module without ports that places a design with its sources, its stimulus and its monitors. It is MSL, in a file under <code>benches/</code>. Each bench file is the root of a small crate named <code>bench</code>, which depends on your package under the package's name and on each of the package's direct dependencies under theirs. So a bench of the package <code>rc</code> begins with <code>use rc::…</code>, and sees what the library marks <code>pub</code>.</p>
 
-<p><strong>The top.</strong> A run simulates one top module. It is the module the run's <code>top</code> key names, or else the one module without ports of the run's root crate: the bench file when the run has a <code>bench</code>, the library when it has none. If there is no such module, or more than one, the run fails with P0011 and the candidates are listed. A top may have digital <code>in</code> ports; they are left undriven and read as unknown. A top with an analog port is refused.</p>
+<p><strong>The top.</strong> A run simulates one top module. It is the module the run's <code>top</code> key names, or else the one module without ports and without a result of the run's root crate: the bench file when the run has a <code>bench</code>, the library when it has none. If there is no such module, or more than one, the run fails with P0011 and the candidates are listed. A top may have digital <code>in</code> ports; they are left undriven and read as unknown. A top with an analog port is refused.</p>
 
 <h3>The run table</h3>
 

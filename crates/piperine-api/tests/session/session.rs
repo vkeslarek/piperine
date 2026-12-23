@@ -149,6 +149,17 @@ fn no_top_or_several_is_p0011_with_candidates() {
 }
 
 #[test]
+fn a_module_with_a_result_is_no_candidate_top() {
+    // §23.1 rule 1: `ramp` has no ports and a result, so the lone `Only` is the top; alone, it leaves no candidate
+    let ramp = "module ramp() -> f64 { 1.0 }";
+    let text = format!("{DEVICES}\n{ramp}\n{}", LoneSource::portless("Only"));
+    let session = SessionOpening::open(&text, &SessionOpening::flags("op", None), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(session.top(), "Only");
+    let none = SessionOpening::p0011(SessionOpening::open(ramp, &SessionOpening::flags("op", None), &SessionOpening::shared()));
+    assert!(none.contains("no module without ports"), "{none}");
+}
+
+#[test]
 fn a_missing_rustc_names_rustc() {
     // CLI-04 AC 5, IR-P2 AC 9: the failure names `rustc` and no other way to run the design
     let cache = tempfile::tempdir().expect("tmp");
