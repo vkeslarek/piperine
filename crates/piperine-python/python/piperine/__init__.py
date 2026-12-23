@@ -21,6 +21,7 @@ from .errors import (
     SolverError,
     StructureError,
 )
+from .fourier import Fourier, FourierTable, Harmonic
 from .metadata import AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, CompiledDesign, Project
 from .record import Record
@@ -44,6 +45,9 @@ __all__ = [
     "DiagnosticsError",
     "ExactFloat",
     "Failure",
+    "Fourier",
+    "FourierTable",
+    "Harmonic",
     "HostError",
     "InfeasibleError",
     "IoError",

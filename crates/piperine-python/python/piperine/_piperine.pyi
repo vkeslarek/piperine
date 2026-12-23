@@ -5,6 +5,14 @@ from typing import Any
 
 __version__: str
 
+class _Fourier:
+    """The Fourier computation of the Rust host."""
+
+    @staticmethod
+    def of(
+        table: "_Table", signal: str, fundamental: float, harmonics: int
+    ) -> tuple[str, list[tuple[int, float, float, float, float, float]], float, float, float]: ...
+
 class _Checked:
     """What a passing check covered."""
 
@@ -72,7 +80,13 @@ class _Session:
     @property
     def records(self) -> list[_Record]: ...
     @property
-    def outcome(self) -> tuple[_NoiseReport | None, tuple[dict[str, int], dict[str, int]] | None]: ...
+    def outcome(
+        self,
+    ) -> tuple[
+        _NoiseReport | None,
+        list[tuple[str, list[tuple[int, float, float, float, float, float]], float, float, float]],
+        tuple[dict[str, int], dict[str, int]] | None,
+    ]: ...
     def run(self) -> _Table: ...
     def verdict(self) -> _Verdict: ...
     def close(self) -> None: ...

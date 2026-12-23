@@ -21,7 +21,7 @@ use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt};
 
-use crate::analyses::NativeNoiseReport;
+use crate::analyses::{FourierSections, NativeFourier, NativeNoiseReport};
 use crate::design::NativeCompiledDesign;
 use crate::failure::{FailureMap, MappedFailure};
 use crate::metadata::NativeMetadata;
@@ -148,8 +148,9 @@ enum Answer {
 /// Counts by name.
 type NamedCounts = HashMap<&'static str, u64>;
 
-/// The sections of an outcome as the facade reads them: the noise report, and the protocol's and the analog side's counts.
-type OutcomeSections = (Option<NativeNoiseReport>, Option<(NamedCounts, NamedCounts)>);
+/// The sections of an outcome as the facade reads them: the noise report, the Fourier tables in print order, and the
+/// protocol's and the analog side's counts.
+type OutcomeSections = (Option<NativeNoiseReport>, Vec<FourierSections>, Option<(NamedCounts, NamedCounts)>);
 
 /// The counts of one transient as owned numbers, by name: the protocol's count of its steps and the
 /// analog side's count of its attempts.
@@ -483,8 +484,9 @@ impl NativeSession {
         }
     }
 
-    /// What the run gives beside its table: the report of a noise run, and how the steps of a transient were spent as
-    /// `(protocol counts, analog counts)` by name. Each is `None` before the run and for any other analysis.
+    /// What the run gives beside its table: the report of a noise run, the Fourier tables of a run with the key
+    /// `fourier`, and how the steps of a transient were spent as `(protocol counts, analog counts)` by name. Before the run
+    /// and for any other analysis the report and the counts are `None` and there is no table.
     #[getter]
     fn outcome(&self, py: Python<'_>) -> PyResult<OutcomeSections> {
         let state = self.locked(py)?;
@@ -492,7 +494,8 @@ impl NativeSession {
         match NativeSession::wait(py, commands, Command::Outcome)? {
             Answer::Outcome(Ok(outcome)) => {
                 let counts = outcome.statistics.as_ref().map(StatisticsSnapshot::of).map(|snapshot| (snapshot.steps, snapshot.analog));
-                Ok((outcome.noise.map(|report| NativeNoiseReport { report }), counts))
+                let fourier = outcome.fourier.iter().map(NativeFourier::sections).collect();
+                Ok((outcome.noise.map(|report| NativeNoiseReport { report }), fourier, counts))
             }
             Answer::Outcome(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
             _ => Err(FailureMap::state(py, "the session worker gave no outcome reply")),
