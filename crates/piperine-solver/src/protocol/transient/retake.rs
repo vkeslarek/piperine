@@ -105,12 +105,14 @@ pub(super) struct Readings {
     changed: Vec<DeliveredChange>,
     /// The solves made at `t` after the first.
     rounds: u32,
+    /// The crossings the host waits for that those solves made.
+    host_crossings: Vec<u32>,
 }
 
 impl Readings {
     /// The readings of an instant whose step read a jump or not (`reads_jump`) and whose first round is `first`.
     pub(super) fn new(reads_jump: bool, first: &Round) -> Readings {
-        Readings { fired: first.made.clone(), reads_jump, zero_width: false, retaken: Vec::new(), changed: first.boundary.clone(), rounds: 0 }
+        Readings { fired: first.made.clone(), reads_jump, zero_width: false, retaken: Vec::new(), changed: first.boundary.clone(), rounds: 0, host_crossings: Vec::new() }
     }
 
     /// What `round` asks to be read at `t`, if anything: what it passed through, else rule 4's
@@ -124,6 +126,11 @@ impl Readings {
             return None;
         }
         Some(if self.zero_width { RetakeReading::ZeroWidth(round.boundary.clone(), ZeroWidthCause::CrossingChange) } else { RetakeReading::Retake })
+    }
+
+    /// Takes the crossings the host waits for that the solves so far made.
+    pub(super) fn take_host_crossings(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.host_crossings)
     }
 
     /// What the first step after `t` reads, the last round left `unread`: every change of the
@@ -178,6 +185,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let accepted = self.read_round(mark, tick, reading, readings, round)?;
         let made: Vec<EventNetId> = accepted.fired.iter().copied().filter(|net| !readings.fired.contains(net)).collect();
         self.samples = accepted.samples;
+        readings.host_crossings.extend(accepted.host_crossings);
         if made.is_empty() {
             return Ok(false);
         }

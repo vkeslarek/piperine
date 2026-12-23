@@ -337,7 +337,7 @@ impl TransientSolver<'_> {
         falls_to_floor && at_floor
     }
 
-    /// The locator of §17.3 at the converged attempt `t1`: each `CROSS` watch that went from
+    /// The locator of §17.3 at the converged attempt `t1`: each `CROSS` watch and each crossing the host waits for that went from
     /// `≤ 0` at the last accepted solution to `> 0` here is within its tolerance when its value
     /// is under its `etol` or `t1` exceeds its estimated crossing by at most its `ttol` (a
     /// watch's own pins, else the session's `ttol` and potential `abstol`). When one is not, the
@@ -352,7 +352,8 @@ impl TransientSolver<'_> {
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time: run.time_loop.origin + t1, ..self.system.ambient() };
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
-        let rising = self.device_bound().analog.rising(&x, amb)?;
+        let mut rising = self.device_bound().analog.rising(&x, amb)?;
+        rising.extend(run.host_crossings.rising(&x));
         let (from, attempt) = ((t0 / run.sample_point).round(), (t1 / run.sample_point).round());
         if let Some(missed) = run.located.as_ref().and_then(|located| located.missed_at(from, attempt, &rising, run.missed.as_ref())) {
             run.missed = Some(missed);

@@ -42,7 +42,8 @@ pub(super) struct StepInProgress<D, A> {
     /// The crossings its solution made.
     pub(super) crossings: Vec<EventNetId>,
     /// The waits its arrival fires: the crossings of the host's it made, and the times waited for. The stop after
-    /// microstep 0 reports them.
+    /// microstep 0 reports them. A crossing only a later solve at the same time made is reported by the next stop, or
+    /// once the instant is over.
     pub(super) arrival: Vec<u32>,
     /// Both sides at the start of the step.
     pub(super) checkpoint: TransientCheckpoint<D, A>,
@@ -107,8 +108,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             self.step = Some(progress);
             return Ok(Some(PausedAt { time, tick, microstep: stop.microstep, reason: PauseReason::Wait(first) }));
         }
+        let late = std::mem::take(&mut progress.arrival);
         self.close_step(progress);
-        Ok(None)
+        Ok(late.into_iter().min().map(|first| self.paused_at(PauseReason::Wait(first))))
     }
 
     /// Runs the instant stage by stage to its end (`None`), or to where it is suspended for the host.
@@ -150,11 +152,13 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// The readings of the instant (`retake`), then the stage after them.
     fn run_readings(&mut self, progress: &mut StepInProgress<D::Mark, A::Mark>) -> Result<Option<HostStop>> {
         let limit = self.horizon(&progress.step);
-        let StepInProgress { step, checkpoint, outcome, stage, deferred, .. } = progress;
-        if let InstantStage::Reading(reading) = stage
-            && let Some(stop) = self.read_instant(&checkpoint.analog, step.tick, reading, outcome, limit)?
-        {
-            return Ok(Some(stop));
+        let StepInProgress { step, checkpoint, outcome, stage, deferred, arrival, .. } = progress;
+        if let InstantStage::Reading(reading) = stage {
+            let stop = self.read_instant(&checkpoint.analog, step.tick, reading, outcome, limit)?;
+            arrival.extend(reading.readings.take_host_crossings());
+            if stop.is_some() {
+                return Ok(stop);
+            }
         }
         *stage = self.stage_after_readings(step.tick, *deferred);
         Ok(None)

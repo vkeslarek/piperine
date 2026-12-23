@@ -95,7 +95,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let fired = std::mem::take(&mut host.fired);
         let settled = std::mem::take(&mut host.settled);
         if let Some(first) = fired.into_iter().min() {
-            return Ok(Some(self.paused(PauseReason::Wait(first))));
+            return Ok(Some(Ended::Paused(self.paused_at(PauseReason::Wait(first)))));
         }
         if settled && self.finished.is_none() { self.refuse_cancelled(self.now) } else { Ok(None) }
     }

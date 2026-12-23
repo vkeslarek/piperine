@@ -11,10 +11,11 @@
 //! One file per responsibility: `options` (what a run asks for), `system` (the stage's nonlinear
 //! system and the UIC clamps), `scheduled_sets` (the host's timed writes), `step_control` (the
 //! step, its error test and the next step's size), `attempt` (the analog side the protocol calls),
-//! `live` (a run that lives between two calls of its host);
+//! `host_crossing` (the crossings a host waits for), `live` (a run that lives between two calls of its host);
 //! this file holds the solver, its setup and `solve`'s stages.
 
 mod attempt;
+mod host_crossing;
 mod live;
 mod options;
 mod scheduled_sets;

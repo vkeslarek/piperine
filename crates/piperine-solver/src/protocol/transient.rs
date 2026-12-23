@@ -494,7 +494,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 return Ok(ended);
             }
         }
-        Ok(if target < stop_tick { self.paused(PauseReason::Stop) } else { Ended::StopTime })
+        Ok(if target < stop_tick { Ended::Paused(self.paused_at(PauseReason::Stop)) } else { Ended::StopTime })
     }
 
     /// Runs what is left of the instant of `progress`: how the run ended or paused there, `None` when it goes on.
@@ -516,7 +516,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     fn refuse_cancelled(&self, time: f64) -> Result<Option<Ended>> {
         match &self.cancel {
             Some(flag) if flag.load(Ordering::Relaxed) => match self.host {
-                Some(_) => Ok(Some(self.paused(PauseReason::Cancelled))),
+                Some(_) => Ok(Some(Ended::Paused(self.paused_at(PauseReason::Cancelled)))),
                 None => Err(AnalogError::Cancelled { time }),
             },
             _ => Ok(None),
@@ -524,8 +524,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// A pause between two steps, where the run is.
-    fn paused(&self, reason: PauseReason) -> Ended {
-        Ended::Paused(PausedAt { time: self.now, tick: self.now_tick, microstep: self.discrete.last_microstep(), reason })
+    fn paused_at(&self, reason: PauseReason) -> PausedAt {
+        PausedAt { time: self.now, tick: self.now_tick, microstep: self.discrete.last_microstep(), reason }
     }
 
     /// The tick the run ends on: the tick nearest the stop, by rule T2 of §15, as every time the host gives is

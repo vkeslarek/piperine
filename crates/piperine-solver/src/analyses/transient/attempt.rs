@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 use super::{Keep, StopTick, TransientAnalysisOptions, TransientSolver, UicClamp};
 use piperine_digital_solver::tick::TickResolution;
+use super::host_crossing::HostCrossings;
 use super::step_control::{StepControlRejection, StepKind, StepPrediction, TimeLoop};
 
 /// What the protocol's analog side of a circuit of devices carries between
@@ -47,8 +48,12 @@ pub(crate) struct DeviceRun {
     pub(super) net_names: std::sync::Arc<[String]>,
     /// Whether each digital net is a record stream's, by net id.
     pub(super) net_records: std::sync::Arc<[bool]>,
-    /// The circuit has a `CROSS` watch: every step ends on its tick and a crossing is located.
+    /// A crossing is located, of a `CROSS` watch of the circuit or one the host waits for: every step ends on its tick.
     pub(super) locates: bool,
+    /// The circuit has a `CROSS` watch.
+    pub(super) design_locates: bool,
+    /// The crossings the host waits for.
+    pub(super) host_crossings: HostCrossings,
     /// The attempts of the current step that went past a crossing.
     pub(super) located: Option<Located>,
     /// The last landing whose solution did not cross: the step from it, once it missed again,
@@ -85,6 +90,8 @@ impl DeviceRun {
             net_names,
             net_records: std::sync::Arc::from([]),
             locates,
+            design_locates: locates,
+            host_crossings: HostCrossings::default(),
             located: None,
             missed: None,
             retaken: None,
@@ -107,6 +114,7 @@ pub(super) struct AcceptUndo {
     pub(super) delivered: Vec<String>,
     pub(super) last_time_step: f64,
     pub(super) stepper: piperine_analog_solver::convergence::StepperMemory,
+    pub(super) host_crossings: HostCrossings,
 }
 
 /// The attempts of one step that went past a crossing (§17.3): the accepted time the step
@@ -271,8 +279,9 @@ impl TransientSolver<'_> {
         Ok(())
     }
 
-    /// The start is recorded.
+    /// The start is recorded, and the crossings the host waits for are counted from it.
     pub(super) fn device_record_start(&mut self, run: &mut DeviceRun) {
+        run.host_crossings.follow(self.device_solution());
         let start_time = self.options.start_time;
         if self.options.keep == Keep::Every && start_time >= self.options.record_from {
             run.steps.push(self.snapshot(start_time));
@@ -550,6 +559,7 @@ impl TransientSolver<'_> {
             delivered: run.delivered.clone(),
             last_time_step: run.last_time_step,
             stepper: self.plan.stepper().memory(),
+            host_crossings: run.host_crossings.clone(),
         });
         let StepPrediction { time_next: t_next, time_step_actual: dt_actual, time_step_proposed: dt_proposed, kind, .. } = prediction;
         let st = &mut run.time_loop;
@@ -563,7 +573,8 @@ impl TransientSolver<'_> {
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
-        let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        accepted.host_crossings = run.host_crossings.accept(&x);
         run.cap = cap;
         let st = &mut run.time_loop;
         self.terms_evaluated = true;
@@ -609,6 +620,7 @@ impl TransientSolver<'_> {
         run.retaken = undo.retaken;
         run.delivered = undo.delivered;
         run.last_time_step = undo.last_time_step;
+        run.host_crossings = undo.host_crossings;
         self.plan.stepper_mut().resume(&undo.stepper);
     }
 
@@ -642,7 +654,8 @@ impl TransientSolver<'_> {
         self.record_step(&mut run.steps, time, snapshot);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time, ..self.system.ambient() };
-        let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        accepted.host_crossings = run.host_crossings.accept(&x);
         self.keep_variables(&mut run.steps, time);
         self.terms_evaluated = true;
         self.keep_terms(&mut run.steps, time);
