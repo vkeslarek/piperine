@@ -47,14 +47,14 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the series resistances as internal nodes, corsrd = -1, rsh = 1, nrd and nrs, with a reverse body bias (qaSpec test 2): the drain voltage"
+condition = "pmos, the series resistances as internal nodes, corsrd = -1, rsh = 1, nrd and nrs, with a reverse body bias (qaSpec test 2): the drain voltage; at rest here (nrd, nrs)"
 analysis = "op"
 case = "pmos_series"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, the series resistances as internal nodes, corsrd = -1, rsh = 1, nrd and nrs, with a reverse body bias (qaSpec test 2): the supply current"
+condition = "pmos, the series resistances as internal nodes, corsrd = -1, rsh = 1, nrd and nrs, with a reverse body bias (qaSpec test 2): the supply current; at rest here (nrd, nrs)"
 analysis = "op"
 case = "pmos_series"
 quantities = ["i(v1)"]

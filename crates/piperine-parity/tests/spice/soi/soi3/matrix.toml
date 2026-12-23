@@ -29,35 +29,35 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body floating and its default self-heating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vgf 3.0 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body floating and its default self-heating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vgf 3.0 V: the drain current through the linear region into saturation; at rest here (js)"
 analysis = "dc"
 case = "output_vg30"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at -0.5 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 0.05 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at -0.5 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 0.05 V: the drain current from subthreshold to strong inversion; at rest here (js)"
 analysis = "dc"
 case = "transfer_low_vbm05"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at -0.5 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 2 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at -0.5 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 2 V: the drain current from subthreshold to strong inversion; at rest here (js, rd)"
 analysis = "dc"
 case = "transfer_high_vbm05"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at 0.0 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 0.05 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at 0.0 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 0.05 V: the drain current from subthreshold to strong inversion; at rest here (js)"
 analysis = "dc"
 case = "transfer_low_vb00"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at 0.0 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 2 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at 0.0 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 2 V: the drain current from subthreshold to strong inversion; at rest here (js, rd)"
 analysis = "dc"
 case = "transfer_high_vb00"
 quantities = ["i(vd)", "i(vb)"]
@@ -71,14 +71,14 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at 0.3 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 2 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at 0.3 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 2 V: the drain current from subthreshold to strong inversion; at rest here (rd)"
 analysis = "dc"
 case = "transfer_high_vb03"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), the back gate at -5.0 V, vds 0.05 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), the back gate at -5.0 V, vds 0.05 V: the drain current from subthreshold to strong inversion; at rest here (js)"
 analysis = "dc"
 case = "transfer_back_gate_m5"
 quantities = ["i(vd)"]
@@ -92,7 +92,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source and impact ionisation (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, alpha0 1e6, lm 100 nm), vgf 1.5 V: no kink: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at the source and impact ionisation (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, alpha0 1e6, lm 100 nm), vgf 1.5 V: no kink: the drain current through the linear region into saturation; at rest here (js)"
 analysis = "dc"
 case = "kink_body"
 quantities = ["i(vd)", "i(vb)"]
@@ -148,35 +148,35 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body and its temperature node as terminals (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), the five-stage thermal network rt, ct, rt1 to rt4, ct1 to ct4 given on the instance, vgf 2 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body and its temperature node as terminals (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), the five-stage thermal network rt, ct, rt1 to rt4, ct1 to ct4 given on the instance, vgf 2 V: the drain current through the linear region into saturation; held as well (rt2, rt3); at rest here (ct, ct1, ct4, js)"
 analysis = "dc"
 case = "self_heating_network"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body and its temperature node as terminals (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) and the five-stage thermal network of self_heating_network with each stage at a time constant of 1 to 16 ns (ct 2e-13, ct1 1e-12, ct2 4e-12, ct3 1.6e-11, ct4 6.4e-11), fed through 1 kOhm, its gate pulsed to 2 V: the heating through the stages: the drain voltage"
+condition = "an nsoi with its body and its temperature node as terminals (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) and the five-stage thermal network of self_heating_network with each stage at a time constant of 1 to 16 ns (ct 2e-13, ct1 1e-12, ct2 4e-12, ct3 1.6e-11, ct4 6.4e-11), fed through 1 kOhm, its gate pulsed to 2 V: the heating through the stages: the drain voltage; at rest here (js, rd)"
 analysis = "tran"
 case = "self_heating_network_transient"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, rta 5e-8 and cta 1e-3 scaling the thermal area, kox 1.2, shsi 750, dsi 2400), vgf 2 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, rta 5e-8 and cta 1e-3 scaling the thermal area, kox 1.2, shsi 750, dsi 2400), vgf 2 V: the drain current through the linear region into saturation; at rest here (cta, dsi, kox, shsi)"
 analysis = "dc"
 case = "self_heating_area"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body floating and its default thermal network (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kox 1.2, shsi 750, dsi 2400) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant: the drain voltage"
+condition = "an nsoi with its body floating and its default thermal network (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kox 1.2, shsi 750, dsi 2400) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant: the drain voltage; at rest here (kox, rd)"
 analysis = "tran"
 case = "self_heating_transient"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, rta 5e-8 and cta 1e-2 scaling the thermal area) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant: the drain voltage"
+condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, rta 5e-8 and cta 1e-2 scaling the thermal area) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant: the drain voltage; at rest here (rd)"
 analysis = "tran"
 case = "self_heating_area_transient"
 quantities = ["v(d)"]
@@ -190,35 +190,35 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) forward biased from its body, drain, source and gates at 0 V: the body, drain and source currents"
+condition = "the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) forward biased from its body, drain, source and gates at 0 V: the body, drain and source currents; at rest here (lambda, theta, u0, vto)"
 analysis = "dc"
 case = "junction_forward"
 quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, js 1e-6 in place of 1e-10) reverse biased from its body, drain, source and gates at 0 V: the body, drain and source currents"
+condition = "the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, js 1e-6 in place of 1e-10) reverse biased from its body, drain, source and gates at 0 V: the body, drain and source currents; at rest here (lambda, nsub, rd, rs, theta, u0, vto)"
 analysis = "dc"
 case = "junction_reverse"
 quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js 0, is 1e-15, is1 1e-14, etad 1.1, etad1 1.8, chid 1.3e4, chid1 1.4e4, dvt 0) forward biased from its body: the body current"
+condition = "the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js 0, is 1e-15, is1 1e-14, etad 1.1, etad1 1.8, chid 1.3e4, chid1 1.4e4, dvt 0) forward biased from its body: the body current; held as well (is); at rest here (chid, chid1, lambda, theta, u0, vto)"
 analysis = "dc"
 case = "junction_saturation_currents"
 quantities = ["i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js1 1e-9, a second density) forward biased from its body, at 75 °C: the body current"
+condition = "the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js1 1e-9, a second density) forward biased from its body, at 75 °C: the body current; at rest here (lambda, theta, u0, vto)"
 analysis = "dc"
 case = "junction_densities"
 quantities = ["i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in accumulation, the drain fed from 0 V through 10 kOhm and the gate from -1 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
+condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in accumulation, the drain fed from 0 V through 10 kOhm and the gate from -1 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (theta, u0)"
 analysis = "ac"
 case = "ac_accumulation"
 quantities = ["v(g)", "v(d)"]
@@ -232,7 +232,7 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in the linear region, the drain fed from 0.1 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
+condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in the linear region, the drain fed from 0.1 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (js)"
 analysis = "ac"
 case = "ac_linear"
 quantities = ["v(g)", "v(d)"]
@@ -253,14 +253,14 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in reverse mode, the drain fed from -0.5 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
+condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in reverse mode, the drain fed from -0.5 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (js)"
 analysis = "ac"
 case = "ac_reverse"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
+condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; held as well (cgfbo, cgfdo, cgfso, level); at rest here (nplus)"
 analysis = "ac"
 case = "ac_overlaps"
 quantities = ["v(g)", "v(d)"]
@@ -274,14 +274,14 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charges of an nsoi with its body held at -1 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cj 5e-4, mj 0.4, pb 0.7, fc 0.4), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
+condition = "the charges of an nsoi with its body held at -1 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cj 5e-4, mj 0.4, pb 0.7, fc 0.4), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (fc, js)"
 analysis = "ac"
 case = "ac_junction_grading"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charges of an nsoi with its body held at -1 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cbd and cbs given), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
+condition = "the charges of an nsoi with its body held at -1 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cbd and cbs given), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm: the gate and drain voltages, magnitude and phase; at rest here (cbs, js)"
 analysis = "ac"
 case = "ac_junction_given"
 quantities = ["v(g)", "v(d)"]
@@ -295,63 +295,63 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charges of an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cgbso, cgbdo and cgbbo 1e-2 on areas as, ad and ab of 2e-11, 2e-11 and 1e-11 m^2), its back gate driven through 1 MOhm and its drain fed from 2 V through 10 kOhm, the gate at 1.5 V: the back gate and drain voltages, magnitude and phase"
+condition = "the charges of an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cgbso, cgbdo and cgbbo 1e-2 on areas as, ad and ab of 2e-11, 2e-11 and 1e-11 m^2), its back gate driven through 1 MOhm and its drain fed from 2 V through 10 kOhm, the gate at 1.5 V: the back gate and drain voltages, magnitude and phase; at rest here (js)"
 analysis = "ac"
 case = "ac_back_gate_driven"
 quantities = ["v(gb)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the junction charges of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cbd 2e-13, cbs 3e-13, pb 0.7, mj 0.4, fc 0.4), its body driven through 1 MOhm at 0.4 V, its drain and source at 0 V and its gate at -1 V: the body voltage, magnitude and phase"
+condition = "the junction charges of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with cbd 2e-13, cbs 3e-13, pb 0.7, mj 0.4, fc 0.4), its body driven through 1 MOhm at 0.4 V, its drain and source at 0 V and its gate at -1 V: the body voltage, magnitude and phase; at rest here (lambda, theta, u0, vto)"
 analysis = "ac"
 case = "ac_body_driven_given"
 quantities = ["v(b)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the junction charges of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with nplus 1e18, the junction capacitances the doping gives), its body driven through 1 MOhm at 0.4 V, its drain and source at 0 V and its gate at -1 V: the body voltage, magnitude and phase"
+condition = "the junction charges of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with nplus 1e18, the junction capacitances the doping gives), its body driven through 1 MOhm at 0.4 V, its drain and source at 0 V and its gate at -1 V: the body voltage, magnitude and phase; at rest here (lambda, rd, rs, theta, u0, vto)"
 analysis = "ac"
 case = "ac_body_driven_grading"
 quantities = ["v(b)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 0) in saturation, the drain fed through 2 kOhm: the output noise density and its total"
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 0) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd)"
 analysis = "noise"
 case = "noise_nlev0"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 1) in saturation, the drain fed through 2 kOhm: the output noise density and its total"
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 1) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd)"
 analysis = "noise"
 case = "noise_nlev1"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm: the output noise density and its total"
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm: the output noise density and its total; at rest here (rd)"
 analysis = "noise"
 case = "noise_nlev2"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at -40 °C, vgf 1.5 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at -40 °C, vgf 1.5 V: the drain current through the linear region into saturation; at rest here (js)"
 analysis = "dc"
 case = "temperature_m40_output"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at -40 °C, vds 0.05 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at -40 °C, vds 0.05 V: the drain current from subthreshold to strong inversion; at rest here (js)"
 analysis = "dc"
 case = "temperature_m40_transfer"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at 125 °C, vgf 1.5 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at 125 °C, vgf 1.5 V: the drain current through the linear region into saturation; at rest here (js)"
 analysis = "dc"
 case = "temperature_125_output"
 quantities = ["i(vd)"]
@@ -365,84 +365,84 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with tnom 50 °C, k 1.8, chifb 1e-3, chiphi 5e-4, chibeta 100) at 27 °C, vds 2 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with tnom 50 °C, k 1.8, chifb 1e-3, chiphi 5e-4, chibeta 100) at 27 °C, vds 2 V: the drain current from subthreshold to strong inversion; held as well (k); at rest here (chibeta, js, rd)"
 analysis = "dc"
 case = "tnom_50"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kox 0, so the instance temperature is read) given temp 75 °C in a run at 27 °C: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kox 0, so the instance temperature is read) given temp 75 °C in a run at 27 °C: the drain current from subthreshold to strong inversion; at rest here (js, rd)"
 analysis = "dc"
 case = "instance_temperature"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-07 m and w 1e-06 m, vds 2 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-07 m and w 1e-06 m, vds 2 V: the drain current from subthreshold to strong inversion; at rest here (js, rd)"
 analysis = "dc"
 case = "geometry_short_narrow"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-07 m and w 2e-05 m, vds 2 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-07 m and w 2e-05 m, vds 2 V: the drain current from subthreshold to strong inversion; at rest here (js, rd)"
 analysis = "dc"
 case = "geometry_short_wide"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-06 m and w 1e-06 m, vds 2 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-06 m and w 1e-06 m, vds 2 V: the drain current from subthreshold to strong inversion; at rest here (js, rd, rs)"
 analysis = "dc"
 case = "geometry_long_narrow"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-06 m and w 2e-05 m, vds 2 V: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-06 m and w 2e-05 m, vds 2 V: the drain current from subthreshold to strong inversion; at rest here (js, rd)"
 analysis = "dc"
 case = "geometry_long_wide"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto, the gate type tpg -1 with nqff 1e10, nssf 1e10, nqfb 2e10 and nssb 1e10): the threshold from the doping: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto, the gate type tpg -1 with nqff 1e10, nssf 1e10, nqfb 2e10 and nssb 1e10): the threshold from the doping: the drain current from subthreshold to strong inversion; at rest here (js, nqfb, rd)"
 analysis = "dc"
 case = "threshold_tpgm1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto, the gate type tpg 0 with nqff 1e10, nssf 1e10, nqfb 2e10 and nssb 1e10): the threshold from the doping: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto, the gate type tpg 0 with nqff 1e10, nssf 1e10, nqfb 2e10 and nssb 1e10): the threshold from the doping: the drain current from subthreshold to strong inversion; at rest here (js, nqfb, rd)"
 analysis = "dc"
 case = "threshold_tpg0"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto, the gate type tpg 1 with nqff 1e10, nssf 1e10, nqfb 2e10 and nssb 1e10): the threshold from the doping: the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto, the gate type tpg 1 with nqff 1e10, nssf 1e10, nqfb 2e10 and nssb 1e10): the threshold from the doping: the drain current from subthreshold to strong inversion; at rest here (js, nqfb, rd)"
 analysis = "dc"
 case = "threshold_tpg1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto: the front flat-band voltage vfbf -0.9 V, the back one vfbb -0.5 V, gammab 0.4): the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto: the front flat-band voltage vfbf -0.9 V, the back one vfbb -0.5 V, gammab 0.4): the drain current from subthreshold to strong inversion; at rest here (js, rd, vfbb)"
 analysis = "dc"
 case = "threshold_flat_band"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto: vtex 0.6 V extracted at vdex 0.1 V, delta0 0.1): the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto: vtex 0.6 V extracted at vdex 0.1 V, delta0 0.1): the drain current from subthreshold to strong inversion; at rest here (js, rd)"
 analysis = "dc"
 case = "threshold_extracted"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with kp 4e-5, gamma 0.5 and phi 0.7 given): the drain current from subthreshold to strong inversion"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with kp 4e-5, gamma 0.5 and phi 0.7 given): the drain current from subthreshold to strong inversion; at rest here (js, nsub, rd, u0)"
 analysis = "dc"
 case = "given_kp_gamma_phi"
 quantities = ["i(vd)"]
@@ -456,35 +456,35 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with vsat 1e7 cm/s, eta 0.8), vgf 2 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with vsat 1e7 cm/s, eta 0.8), vgf 2 V: the drain current through the linear region into saturation; at rest here (eta)"
 analysis = "dc"
 case = "velocity_saturation"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, beta0 2e6, lm 1e-7, lm1 1e-8, lm2 1e-9), vgf 1.5 V: the body current: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, beta0 2e6, lm 1e-7, lm1 1e-8, lm2 1e-9), vgf 1.5 V: the body current: the drain current through the linear region into saturation; at rest here (js)"
 analysis = "dc"
 case = "impact_ionisation"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, beta0 2e6, lm 1e-7, eta 0.8 and chibeta 2000), vgf 2 V: the body current of a device that heats: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, beta0 2e6, lm 1e-7, eta 0.8 and chibeta 2000), vgf 2 V: the body current of a device that heats: the drain current through the linear region into saturation; at rest here (js)"
 analysis = "dc"
 case = "impact_ionisation_heated"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at 0.7 V and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 1e-12, betaexp 2.2: a gain of 16 at 1 um), vgf 1.5 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at 0.7 V and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 1e-12, betaexp 2.2: a gain of 16 at 1 um), vgf 1.5 V: the drain current through the linear region into saturation; at rest here (alpha0)"
 analysis = "dc"
 case = "parasitic_bipolar"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body floating and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 10, tauf 1e-11, taur 1e-10, tauexp 0.5) fed through 1 kOhm, its gate pulsed to 2 V: the drain voltage"
+condition = "an nsoi with its body floating and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 10, tauf 1e-11, taur 1e-10, tauexp 0.5) fed through 1 kOhm, its gate pulsed to 2 V: the drain voltage; at rest here (theta)"
 analysis = "tran"
 case = "parasitic_bipolar_transient"
 quantities = ["v(d)"]
@@ -505,10 +505,24 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at vds 2 V and vgf 1.5 V: the drain current, the conductances, the threshold and the saturation voltage ngspice reports of the instance (soi3ask.c): the reported id, gmf, gmbs, gds, von and vdsat"
+condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at vds 2 V and vgf 1.5 V: the drain current, the conductances, the threshold and the saturation voltage ngspice reports of the instance (soi3ask.c): the reported id, gmf, gmbs, gds, von and vdsat; at rest here (rd)"
 analysis = "op"
 case = "reported_quantities"
 quantities = ["@m1[id=device.id]", "@m1[gmf=device.gmf]", "@m1[gmbs=device.gmbs]", "@m1[gds=device.gds]", "@m1[von=device.von]", "@m1[vdsat=device.vdsat]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto) at vds 2 V and vgf 1.5 V, the flat-band voltages vfbf -0.9 V and vfbb -0.5 V given, gammab 0.4: the two ngspice reports of the instance (soi3ask.c 140, 340): the reported vfbf and vfbb; at rest here (js, lambda, rd, rs, theta, u0)"
+analysis = "op"
+case = "reported_flat_bands_given"
+quantities = ["@m1[vfbf=device.vfbf]", "@m1[vfbb=device.vfbb]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto) at vds 2 V and vgf 1.5 V, the flat-band voltages from the doping with nqff 1e10, nqfb 2e10 and nssb 1e10: the two ngspice reports of the instance (soi3ask.c 140, 340): the reported vfbf and vfbb; at rest here (js, lambda, rd, rs, theta, u0)"
+analysis = "op"
+case = "reported_flat_bands_doping"
+quantities = ["@m1[vfbf=device.vfbf]", "@m1[vfbb=device.vfbb]"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -519,14 +533,14 @@ quantities = ["@m1[id=device.id]", "@m1[gmf=device.gmf]", "@m1[gmbs=device.gmbs]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at vds 2 V and vgf 1.5 V given m 2 and off, which only seeds the first iteration: the drain and body currents"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at vds 2 V and vgf 1.5 V given m 2 and off, which only seeds the first iteration: the drain and body currents; at rest here (js, rd)"
 analysis = "op"
 case = "instance_parameters"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held through 1 MOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the voltages of the terminals (ngspice: .ic on the same nodes), the back gate on 10 MOhm: the drain on 1 pF fed through 10 kOhm, the gate through 1 kOhm: the drain, body and back gate voltages"
+condition = "an nsoi with its body held through 1 MOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the voltages of the terminals (ngspice: .ic on the same nodes), the back gate on 10 MOhm: the drain on 1 pF fed through 10 kOhm, the gate through 1 kOhm: the drain, body and back gate voltages; at rest here (js, rd)"
 analysis = "tran"
 case = "initial_conditions"
 quantities = ["v(d)", "v(b)", "v(gb)"]
@@ -547,28 +561,28 @@ quantities = ["v(n1)", "v(n2)", "v(n3)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, beta0 2e6, lm 1e-7, lm1 1e-8, lm2 1e-9), vgf 1.5 V: the body current; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, beta0 2e6, lm 1e-7, lm1 1e-8, lm2 1e-9), vgf 1.5 V: the body current; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation; at rest here (js)"
 analysis = "dc"
 case = "turned_impact_ionisation"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held at 0.7 V and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 1e-12, betaexp 2.2: a gain of 16 at 1 um), vgf 1.5 V; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at 0.7 V and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 1e-12, betaexp 2.2: a gain of 16 at 1 um), vgf 1.5 V; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation; at rest here (alpha0)"
 analysis = "dc"
 case = "turned_parasitic_bipolar"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the gate and drain voltages, magnitude and phase"
+condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the gate and drain voltages, magnitude and phase; at rest here (nplus)"
 analysis = "ac"
 case = "turned_ac_overlaps"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the output noise density and its total"
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the output noise density and its total; at rest here (rs)"
 analysis = "noise"
 case = "turned_noise_nlev2"
 quantities = ["onoise", "onoise_total"]

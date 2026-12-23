@@ -14,11 +14,12 @@ TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1'
 # an operating point, a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to 0.99 of the
 # bound from the solution, and with its own iteration limits it would step the sources where Newton ends
 POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))]
 from params import read
 from card import card
 from values import VALUES
 import qa
+from claims import Claims
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
 NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'))  # ngspice-47's source tree, read only
 
@@ -203,6 +204,10 @@ add('gate_current_accumulation', 'the gate-to-bulk current in accumulation (coii
 STI = perturb('nsti', 'wsti', 'wstil', 'wstilp', 'wstiw', 'wstiwp', 'scsti1', 'scsti2', 'vthsti', 'vdsti', 'nsubpsti3', 'saref', 'sbref',
               coisti=1, muesti1=1e-4, muesti2=-0.5, muesti3=2.0, nsubpsti1=1e-4, nsubpsti2=3.0, nsubcsti1=1e-4, nsubcsti2=1.0, nsubcsti3=2.0)
 add('sti', 'the STI and its stress (coisti 1, every STI parameter moved, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=dc('vg', -0.3, 1.0, 0.02), overrides=STI, instance={'sa': 2e-7, 'sb': 3e-7, 'sd': 1e-6, 'nf': 2.0}, cells=DC_I('i(vd)'))
+# wl1p acts through wl1 / WL^wl1p in the length the STI width reads (hsm2temp.c 295, 299), and W L of the QA device is 1 um^2, whose every power is 1:
+# the device is 2 um wide
+add('coverage_sti_length', 'the length the STI width reads, on a device 2 um wide (coisti 1, sa = 0.2 um, sb = 0.3 um): the exponents muesti3 = 1.5 and wl1p = 0.8 with wl1 = 5e-8: id-vgs at vds = 1.5 V',
+    bias=dict(vd=1.5), analysis=VG_SWEEP, w=2e-6, overrides=STI | dict(muesti3=1.5, wl1=5e-8, wl1p=0.8), instance={'sa': 2e-7, 'sb': 3e-7}, cells=DC_I('i(vd)'))
 add('dfm', 'the DFM model (codfm 1, nsubcdfm = 1e17, mphdfm moved): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=perturb('mphdfm', codfm=1), instance={'nsubcdfm': 1e17}, cells=DC_I('i(vd)'))
 # the well proximity: nsubc, nsubp and Npext grow by x (sca + web scb + wec scc) (hsm2temp.c lines 217-234); with the instance's
 # scb = 2.6e-9 and scc = 3.2e-18, web = 1e8 and wec = 1e17 make each term a fraction of sca. Npext acts only with lpext at L = 500 nm
@@ -808,9 +813,10 @@ def main():
     if DROPPED:
         head.append(f'# The QA card entries ngspice-47 hisim2 does not know are left out: {", ".join(DROPPED)}.')
     head.append('')
+    claims = Claims('hisim/hisim2')
     for name, cond, analysis, q, c in rows:
         qs = ', '.join(f'"{x}"' for x in q)
-        head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
+        head += ['[[cell]]', f'condition = "{claims.condition(name, cond)}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
     for cond, analysis, reason in REFUSED + DEVIATIONS + qa_notes:
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason}"', '']
     open(f'{OUT}/matrix.toml', 'w').write('\n'.join(head))

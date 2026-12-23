@@ -22,28 +22,28 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, five terminals, the body behind rbody to the contact: the drain voltage"
+condition = "nmos, five terminals, the body behind rbody to the contact: the drain voltage; at rest here (rbody)"
 analysis = "op"
 case = "nmos_body_contact"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, five terminals, the body behind rbody to the contact: the supply current"
+condition = "nmos, five terminals, the body behind rbody to the contact: the supply current; at rest here (rbody)"
 analysis = "op"
 case = "nmos_body_contact"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at 0.3 V: the drain voltage"
+condition = "nmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at 0.3 V: the drain voltage; at rest here (rbody)"
 analysis = "op"
 case = "nmos_body_node"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at 0.3 V: the supply current"
+condition = "nmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at 0.3 V: the supply current; at rest here (rbody)"
 analysis = "op"
 case = "nmos_body_node"
 quantities = ["i(v1)"]
@@ -120,28 +120,28 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, five terminals, the body behind rbody to the contact: the drain voltage"
+condition = "pmos, five terminals, the body behind rbody to the contact: the drain voltage; at rest here (rbody)"
 analysis = "op"
 case = "pmos_body_contact"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, five terminals, the body behind rbody to the contact: the supply current"
+condition = "pmos, five terminals, the body behind rbody to the contact: the supply current; at rest here (rbody)"
 analysis = "op"
 case = "pmos_body_contact"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at -0.3 V: the drain voltage"
+condition = "pmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at -0.3 V: the drain voltage; at rest here (rbody)"
 analysis = "op"
 case = "pmos_body_node"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at -0.3 V: the supply current"
+condition = "pmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at -0.3 V: the supply current; at rest here (rbody)"
 analysis = "op"
 case = "pmos_body_node"
 quantities = ["i(v1)"]

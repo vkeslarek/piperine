@@ -30,7 +30,8 @@ Ten checks, one verdict each per deck:
 - `fallback`      an operating point ngspice reached by source stepping, as its log says, against one reached without.
 
 An eleventh runs only when it is named, `--check params`: each param a cell names in its condition, taken off the deck, has to move what the
-cell compares by its contract. A param that rests on purpose has a row of `AT_REST`.
+cell compares by its contract. A param that rests on purpose has a row of `AT_REST`, or stands in the list `at rest here (…)` that ends the condition: the
+deck then has to be the same without it, and another cell of the family has to hold it.
 
 The verdicts: `pass`; `n/a`, with the reason; `fail`; `small`, a deviation measured to move every compared quantity by less than its contract, the
 size printed (half of it, `Contract.ROOM`, where the golden itself is off, so the twin keeps room; the same half holds for a transient's steps); `model`, a property of the model of which neither side is wrong and which the
@@ -44,6 +45,7 @@ at a time, each under `nice` and a time limit of `TIME_LIMIT` seconds. Exits 1 w
 import argparse
 import collections
 import dataclasses
+import functools
 import itertools
 import math
 import os
@@ -261,6 +263,7 @@ EXPLANATIONS = [
                 options="gmin=1e-16"),
     Explanation("heating", "hisim/hisim_hv[12]", "nmos_qa_dcsw_nf_rth0w_t27", 3.5, "the rise nears shemax, whose smooth clamp takes from the power (hsmhvld.c 1416-1419, hsmhv2ld.c 1560-1562)", (("shemax", 1e5),)),
     Explanation("polarity", "soi/soi3", "threshold_tpg0", 1001.0, "tpg 0 is an aluminium gate in both polarities, its work function the 3.2 eV of soi3temp.c 156", (("tpg", 1),)),
+    Explanation("polarity", "soi/soi3", "reported_flat_bands_doping", 700.0, "the back work function is that of a p substrate in both polarities (soi3temp.c 176)", (("vfbb", -0.5),)),
     Explanation("polarity", "soi/(smoke_)?bsim3_soi_(pd|fd|dd)", ".*self_heating.*|full_card_(ac|noise|output|transfer)|instance_parameters", 400.0,
                 "the thermal terms of the load carry no polarity, so a p-channel device solves another circuit (ledger B3SOIFD-5, B3SOIDD-4, B3SOIPD-6)", (("shmod", 0),), wrong="p"),
     Explanation("heating", "soi/(smoke_)?bsim3_soi_(fd|dd)", ".*self_heating.*|full_card_(noise|output|transfer)|instance_parameters", 100.0,
@@ -273,6 +276,8 @@ EXPLANATIONS = [
     Explanation("polarity", "bsim/bsim4(_v[567])?", "mobmod_.*|coverage_mobility_.*", 200.0, "vtfbphi1 has a sum of its own per polarity (b4temp.c 1766-1770)", (("mobmod", 0),)),
     Explanation("polarity", "bsim/bsim4(_v[67])?", "mtrl.*|coverage_material.*", 400.0, "the work functions of mtrlmod 1 are measured from the vacuum level (b4temp.c 1441)", (("mtrlmod", 0),)),
     Explanation("conservation", "soi/bsim3_soi_fd", ".*transient.*|initial_conditions|sidewall_.*_alone", 3e8, "the load puts no current in the row of the body: the charge of the body leaves through no terminal (b3soifdld.c 3131-3139)", (("debug", -1),), where="bsim3_soi_fd.msl, the one-node flows of the charges"),
+    Explanation("conservation", "soi/bsim3_soi_fd", "coverage_minimum_current_.*", 60.0, "half the least body current is loaded at the drain and half at the source, and none at the body, which has no row (b3soifdld.c 2181, 2193, 3131-3139)",
+                tuple((term + name, 0) for name in ("isdif", "isrec") for term in ("", "l", "w", "p")), where="bsim3_soi_fd.msl, the one-node flows of `minimum_isub`"),
     Explanation("polarity", "soi/bsim3_soi_pd", "back_gate_transient_doping", 80.0, "the mirror's nsub, vsdfb and vsdth are those of the base doping, not of its size terms", (("lnsub", 0), ("wnsub", 0), ("pnsub", 0))),
     Explanation("polarity", "soi/bsim3_soi_(fd|dd)|soi/bsim4_soi", "binned_.*|[np]mos_binned_soimod1_full_depletion_params", 42.0,
                 "the flat band of the back channel has one sign per polarity (b3soi*temp.c 587, b4soitemp.c 1241); the mirror's nsub undoes that of the base doping, not of its size terms",
@@ -1276,31 +1281,63 @@ AT_REST = [
     AtRest("bsim/bsim4(_v[567])?", "coverage_(stress|proximity).*", "[lwp]?ku0(we)?|tku0|sc[abc]|[lw]lodku0|wlod|kvsat", "ngspice-47 drops the mobility factors of the layout (ledger BSIM4-1), so the deck gives them by its mulu0, which stays when the param is taken off"),
     AtRest("bsim/bsim4_v[567]", "rgeomod_outside", "rsh|dmcg", "the instance rgeomod 3 takes the model's 0, which reads neither; rgeomod 1 would, as the condition says"),
     AtRest("bsim/bsim4(_v[567])?", "coverage_at_rest", ".*", "no equation of an operating point reads them, as the condition says"),
+    # what the load, the noise and the size block read of these is no current, charge or density: a flag that prints, a limit ngspice warns of, a value overwritten or read by no line
+    AtRest("hisim/.*", ".*", "info|show|coerrrep|[lw]m(in|ax)|v(bd|bdr|bs|bsr|ds|gb|gbr|gd|gdr|gs|gsr)_max",
+           "a flag that prints or a limit whose excess ngspice warns of (hsm2set.c 76-92, 1002; hsmhvset.c 1097; hsmhv2set.c 1318; hsm*soachk.c)"),
+    AtRest("hisim/.*", ".*", "byptol|coiprv|copprv", "the bypass and the first guess of the surface potential, which the converged value does not keep (hsm2ld.c 68, hsm2eval.c 1265, 1329, hsmhveval.c 1088, hsmhv2eval.c 1155)"),
+    AtRest("hisim/.*", ".*", "noise", "set to 1 whatever the card gives (hsm2set.c 130, hsmhvset.c 74, hsmhv2set.c 134)"),
+    AtRest("hisim/.*", "[np]mos_instance_flags_op", "ic", "a .op ignores the initial conditions, as the condition says; initial_conditions holds them"),
+    AtRest("hisim/hisim_hv[12]", ".*", "rbdb|rbsb|rth0r|dlyov|vbsmin", "not used in this version: rbdb, rbsb (hsmhvset.c 822-823, hsmhv2set.c 459-460), rth0r and dlyov set to 0 (hsmhvset.c 418, 391, hsmhv2set.c 519, 493), vbsmin a comment (hsmhveval.c 433, hsmhv2eval.c 515)"),
+    AtRest("hisim/hisim_hv[12]", ".*", "qdftvd|qovsm|rd26|isbreak|rwell", "given a default and read by no line (hsmhvset.c 392, 396, 737; hsmhv2set.c 494, 577-578)"),
+    AtRest("hisim/hisim_hv[12]", ".*", "[lwp]falph", "the noise reads the falph of the card and not the binned one (hsmhvnoi.c 144; hsmhvset.c 1186, hsmhv2set.c 1410)"),
+    AtRest("hisim/hisim_hv2", ".*", "coldrift|cvbk", "inactivated by this release, with a warning (hsmhv2set.c 183-185, 993-994)"),
+    AtRest("hisim/hisim_hv2", ".*", "scp2[12]", "scp22 is reset to 0 (hsmhv2set.c 1563), and scp21 enters by its term alone (hsmhv2eval.c 1856-1862)"),
+    AtRest("soi/soi3", ".*", "gammab|nssb", "SOI3cap ignores the back body factor (soi3cap.c 75), and the charge of nssb is read by no line (soi3temp.c 112)"),
+    AtRest("soi/bsim4_soi", ".*", "toxp", "overwritten before it is read, by tox - dtoxcv or by the eot iteration (b4soitemp.c 1687, 1912)"),
+    AtRest("soi/bsim4_soi", "[np]mos_instance_flags_op", "ic", "a .op ignores the initial conditions, as the condition says"),
+    AtRest("soi/bsim3_soi_(fd|dd)", ".*", "[lwp]adice0", "the size block keeps the binned value and the charges read that of the card (b3soifdset.c 1000, b3soifdtemp.c 346; b3soiddset.c 997, b3soiddtemp.c 347)"),
+    AtRest("soi/(smoke_)?bsim3_soi_fd", ".*", "[lwp]?(aii|bii|cii|dii|alpha[01]|beta0|agidl|bgidl|ngidl|edl|isbjt|istun|kbjt1|ndiode|ntun)|xbjt|xrec|xtun|nrb|tt|cjswg|mjswg|pbswg",
+           "a term of the current or the charge of the body, which the load never puts in the circuit (b3soifdld.c 3131-3139)"),
+    AtRest("soi/smoke_bsim3_soi_fd", "[np]mos_body_contact", "rbody|rbsh", "0, as the condition says: the ideal tie, the one ngspice solves (ledger B3SOIFD-8)"),
+    AtRest("soi/bsim3_soi_fd", ".*", "[lwp]?abp", "it divides Vbsdio - Vbs0eff, which b3soifdld.c 1090 makes 0 (1119, 1493-1494)"),
+    AtRest("soi/bsim3_soi_fd", ".*", "bjtoff|noif", "stored and read by no line; b3soifdnoi.c has no noise of the body current"),
+    AtRest("soi/bsim4_soi", "[np]mos_safe_operating_area(_soimod2)?", "v[gdb][sdb]r?_max", "ngspice only warns of a limit, so the operating point is the one without it; the records are held by a test"),
     AtRest("mosfet/vdmos", "safe_operating_area_self_heating", "te_max|rth_ext", "ngspice only warns of a limit, so the operating point is the one without it, as the condition says"),
 ]
 
 
 class ParamsCheck:
     """Each param a cell names in its condition, against the same deck without it: at its default the cell has to give another answer,
-    or it would pass whatever the module did with the param. A name is a word of the condition, or `word*` for all that begin so."""
+    or it would pass whatever the module did with the param. A name is a word of the condition, or `word*` for all that begin so. A condition says
+    what its deck gives and does not hold in the list `REST` opens: such a param has to move nothing there and to be held by another cell of the family."""
 
     NAME = "params"
     LIMIT = 60  # seconds
-    # names that are words of the text as well: a param only where a value or a list follows
-    WORDS = ("is", "as", "a", "b", "m", "at", "in", "on", "off", "area", "temp", "level", "type", "version")
+    REST = "at rest here ("
+    # in how many matrices without such a param a name has to stand in the text to be a word of it
+    WORD_OF = 3
 
     def __init__(self):
         self.used = set()
-        self.named_in, self.held_in = collections.defaultdict(set), collections.defaultdict(set)
+        self.named_in, self.held_in, self.rest_in = (collections.defaultdict(set) for _ in range(3))
 
     def judge(self, case):
         """The verdict on `case`, its size that of the param that moves least."""
-        moved, given = {}, self.given(case.deck)
+        moved, idle, given = {}, {}, self.given(case.deck)
         for cell in case.cells:
-            for name in self.named(case.deck, cell["condition"]):
-                moved.setdefault(name, []).append(self.moves(case, cell, name, given[name]))
+            claimed, _, rest = cell["condition"].partition(self.REST)
+            resting = self.named(case.deck, rest)
+            for name in resting:
+                idle.setdefault(name, []).append(self.moves(case, cell, name, given[name]))
+            for name in self.named(case.deck, claimed):
+                if name not in resting:
+                    moved.setdefault(name, []).append(self.moves(case, cell, name, given[name]))
+        idle = {name: sizes for name, sizes in idle.items() if name not in moved}
+        self.rest_in[case.matrix] |= set(idle)
+        if awake := [f"{name}={given[name]} {how or f'moves {size:.3g}'}" for name, sizes in idle.items() for size, how in [max(sizes)] if size >= 1.0 and "selector" not in how]:
+            return Verdict("fail", max(max(sizes)[0] for sizes in idle.values()), f"said to rest: {'; '.join(awake)}")
         self.named_in[case.matrix] |= set(moved)
-        self.held_in[case.matrix] |= {name for name in moved if any(row.covers(case.matrix, case.name, name) for row in AT_REST)}
+        self.held_in[case.matrix] |= {name for name in {**moved, **idle} if any(row.covers(case.matrix, case.name, name) for row in AT_REST)}
         self.held_in[case.matrix] |= {name for name, sizes in moved.items() if any(size >= 1.0 and "selector" not in how for size, how in sizes)}
         if not moved:
             return Verdict("n/a", note="no cell names a param the deck gives")
@@ -1336,10 +1373,33 @@ class ParamsCheck:
             return math.inf, f"is a selector, and moves {size:.2g} without it"
         return (other, f"moves {size:.2g} without it and {other:.3g} {'a fifth above' if given else 'at 1'}") if other > size else (size, f"moves {size:.2g}")
 
+    def held(self, matrix):
+        """The params the cells of the family of `matrix` hold or a row of `AT_REST` explains, its smoke matrix and its own together."""
+        return set().union(*(held for other, held in self.held_in.items() if Family.name(other) == Family.name(matrix)))
+
     @staticmethod
     def nowhere(checks):
-        """The params each matrix names that no cell of it holds and no row of `AT_REST` explains."""
-        return [(matrix, sorted(names - check.held_in[matrix])) for check in checks if isinstance(check, ParamsCheck) for matrix, names in check.named_in.items() if names - check.held_in[matrix]]
+        """The params each matrix names, or says rest, that no cell of its family holds and no row of `AT_REST` explains: two lists of matrices."""
+        named, resting = [], []
+        for check in checks:
+            if isinstance(check, ParamsCheck):
+                for found, names_in in ((named, check.named_in), (resting, check.rest_in)):
+                    found += [(matrix, sorted(left)) for matrix, names in names_in.items() if (left := names - check.held(matrix))]
+        return named, resting
+
+    @staticmethod
+    @functools.cache
+    def words():
+        """The names that are words of the conditions as well: params of one matrix that stand, with no value and in no list, in the text of
+        `WORD_OF` others whose decks give no such param. They name a param only where a value or a list follows."""
+        given, bare = {}, collections.Counter()
+        for path in MATRICES.glob("*/*/matrix.toml"):
+            given[path] = {name.lower() for deck in path.parent.rglob("*.cir") for name in re.findall(r"(\w+)=", deck.read_text())}
+        params = set().union(*given.values())
+        for path, own in given.items():
+            text = "\n".join(cell["condition"].lower() for cell in tomllib.loads(path.read_text())["cell"])
+            bare.update((set(re.findall(r"(?<![\w.])[a-z][a-z0-9_]*(?![\w*])(?!\s*(?:=|,|\)|-?\d))", text)) & params) - own)
+        return frozenset(name for name, matrices in bare.items() if matrices >= ParamsCheck.WORD_OF)
 
     @staticmethod
     def given(deck):
@@ -1353,17 +1413,17 @@ class ParamsCheck:
         given, text = cls.given(deck), condition.lower()
         text = re.sub(r"(?<=\d) +ps\b", "", text)  # a time, not the perimeter
         found = {word for word in re.findall(r"(?<![\w.])[a-z][a-z0-9_]*(?![\w*])", text)}
-        found -= {word for word in cls.WORDS if not re.search(rf"\b{word}\s*(=|,|\))", text)}
+        found -= {word for word in found & cls.words() if not re.search(rf"(?<![\w.]){word}\s*(=|,|\))", text)}
         starts = tuple(re.findall(r"(?<![\w.])([a-z][a-z0-9_]*)\*", text))
         return [name for name in given if name in found or starts and name.startswith(starts)]
 
     @staticmethod
     def without(deck, name, value=None):
         """The deck with the param `name` given nowhere, or with `value` where it is given. An initial condition goes with the `.ic` card, which
-        sets the nodes to the same voltages in ngspice; the twin has the params alone."""
+        sets the nodes to the same voltages in ngspice; the twin has the params alone. BSIM1 and BSIM2 name theirs `vds`, `vgs`, `vbs`."""
         lines = []
         for line in deck.lines:
-            if name.startswith("ic") and value is None and re.match(r"(?i)\.ic\s", line):
+            if (name.startswith("ic") or name in ("vds", "vgs", "vbs")) and value is None and re.match(r"(?i)\.ic\s", line):
                 continue
             if line.lower().startswith(".model") or deck.is_device(line):
                 words = [f"{name}={value}" if value and word.partition("=")[0].lower() == name else word for word in re.sub(r"([()])", r" \1 ", line).split()]
@@ -1631,11 +1691,14 @@ class Audit:
             print(f"{matrix:28} {check:13}" + "".join(f"{counts[status]:10}" for status in self.STATUSES))
         names = {check.NAME for check in self.checks}
         idle = [row for row in EXPLANATIONS if row not in self.used and row.check in names and set() < {name for name in self.on_disk() if re.fullmatch(row.matrix, name)} <= set(self.matrices)] if not self.prefix else []
-        for matrix, named in ParamsCheck.nowhere(self.checks):
+        claimed, resting = ParamsCheck.nowhere(self.checks)
+        for matrix, named in claimed:
             print(f"named in {matrix} and held by no cell: {', '.join(named)}")
+        for matrix, named in resting:
+            print(f"at rest in {matrix} and held by no cell of the family: {', '.join(named)}")
         for row in idle:
             print(f"explains nothing: {row.check} {row.matrix} {row.case}")
-        return sum(counts["fail"] for counts in self.totals.values()) + len(idle)
+        return sum(counts["fail"] for counts in self.totals.values()) + len(idle) + (0 if self.prefix else len(resting))
 
 
 class CommandLine:

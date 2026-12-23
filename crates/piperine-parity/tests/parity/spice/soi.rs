@@ -45,7 +45,7 @@ impl SoiMatrix {
 #[test]
 fn the_soi3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("soi3");
-    assert!(cells >= 81 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 83 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
@@ -57,13 +57,13 @@ fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_i
 #[test]
 fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
     let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_fd", &["ring51_transient"]);
-    assert!(cells >= 97 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 98 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_dd");
-    assert!(cells >= 111 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 113 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
