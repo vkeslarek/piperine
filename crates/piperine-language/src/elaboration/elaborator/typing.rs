@@ -30,6 +30,13 @@ impl<'d, 't> Elaboration<'d, 't> {
         ValueTypes { arena: &self.state.values.type_arena }.of(ty)
     }
 
+    /// The IR type of what value code computes, binds or returns of type `ty`: [`Self::value_type`], and for a `str` the
+    /// index of its text in the design's table (`ValueType::Text`). A `str` param has no IR value: it is bound to its text
+    /// where the function is inlined.
+    pub(in crate::elaboration) fn computed_value_type(&self, ty: &CheckedType) -> Option<ValueType> {
+        if matches!(ty, CheckedType::Str) { Some(ValueType::Text) } else { self.value_type(ty) }
+    }
+
     /// `ty` with each `[_; T::WIDTH]` that is still generic (the consts evaluator folds the built-in layouts) folded
     /// to the `WIDTH` of the hand-written `impl Repr` of the type `T` is given.
     pub(in crate::elaboration) fn with_hand_written_widths(&self, ty: &CheckedType) -> CheckedType {

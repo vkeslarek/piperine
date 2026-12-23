@@ -2,13 +2,13 @@
 //! `Statement::Emit` naming the body's stream and its fields in source order. A string literal field
 //! is text kept on the site, never sent (ABI §4.2); every other field is a value field of the
 //! stream, typed by its first site, among them a `str` chosen at run time, which travels as the index of its text
-//! (ABI §1.7). A `str` known at elaboration (§1.2.9) is a literal, a
+//! (ABI §1.7); a `str` `let` or `str` param of an inlined call chosen at run time is a local holding that index. A `str`
+//! known at elaboration (§1.2.9) is a literal, a
 //! `const` of that type, a `let` bound to a text or a `str` param of an inlined call; `==` and `!=`
 //! between texts are known at elaboration too. A function that reaches `emit` (`log`, `require`)
 //! or takes a `str` is no IR function, IR functions being pure values: it is inlined at its call,
 //! its `str` params bound to the texts the call gives and its other params to locals of the
-//! reaction holding the arguments. A `str` param of an inlined call, a `str` `let` or an operand of a text comparison
-//! that is no text after inlining is `P0001`.
+//! reaction holding the arguments. An operand of a text comparison that is no text after inlining is `P0001`.
 
 use super::DigitalLowering;
 use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
@@ -285,6 +285,12 @@ impl DigitalLowering<'_, '_, '_> {
         EmitField::Value { field: at as u32, value }
     }
 
+    /// Whether the `str` expression `expr` is a text fixed here, or one that names a file that could not be read, which
+    /// is reported where the text is asked for; else it is chosen at run time.
+    pub(in crate::elaboration) fn is_text_known(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        !matches!(self.text_reading(scope, expr), Err(MissingText::NoText))
+    }
+
     /// The text a `str` expression stands for after inlining: a string literal, a `const` of type `str` (its literal, or the
     /// file its `include_str` reads, once, §20 rule 3), a call of `include_str` wherever it stands (§20 rule 1), a module-body
     /// `let`, a `let` bound to a text, a `str` param of an inlined function bound to one, or any other `str` expression the
@@ -340,6 +346,8 @@ impl DigitalLowering<'_, '_, '_> {
                         Some(value) => self.constant_text(decl, value),
                         None => Err(MissingText::NoText),
                     },
+                    // a `str` param of a module: the text its placement bound (`templates.rs`)
+                    DeclarationKind::Param(_) if let Some(text) = self.structure().bound_param_text(scope, decl) => Ok(text),
                     _ => match (scope.digital.texts.get(&decl), ConstEval::body_let_value(design, decl)) {
                         (Some(text), _) => Ok(text.clone()),
                         (None, Some(value)) => self.text_reading(scope, value),
@@ -491,7 +499,8 @@ impl DigitalLowering<'_, '_, '_> {
             scope.digital.handles.insert(param, self.functions().handle_argument_target(scope, arg));
             return true;
         }
-        if matches!(self.typed(arg), Some(CheckedType::Str)) {
+        // a `str` known here binds the parameter to its text; one chosen at run time is held by a local, as any value is
+        if matches!(self.typed(arg), Some(CheckedType::Str)) && self.is_text_known(scope, arg) {
             let Some(text) = self.inlined_text(scope, arg) else { return false };
             scope.digital.texts.insert(param, text);
             return true;

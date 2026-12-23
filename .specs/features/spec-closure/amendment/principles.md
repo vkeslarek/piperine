@@ -275,7 +275,8 @@ D-18 is stated in P5.1.
    an `Event` `E0441`), and the host cannot `set` one (P2.10). A record field takes a type that implements
    `RecordValue`, and `str` has that impl in `std` (P1.4); what travels is the selector (P2.3) and the record writer
    prints the text of the leaf. ABI Part I's field leaves (`BOOL` to `F64`) gain a **text leaf**, an index into the texts
-   of the site, and `EmitField::Text` of the IR takes that index; a field that is an enum without `Repr`
+   of the design; in the IR that field is an `EmitField::Value` of `ValueType::Text`, and `EmitField::Text` stays the fixed
+   text (PARA REVISAO, 2026-12-22); a field that is an enum without `Repr`
    (`enum R { T(str), N(u8) }`) is laid out as its tag and then the leaves of every variant side by side. [ELAB-08;
    CD-134]
 10. A param or an operand of an elaboration-value type is legal. The value bound to such a param is a bound param

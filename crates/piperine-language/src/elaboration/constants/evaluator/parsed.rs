@@ -91,6 +91,8 @@ impl ConstEval<'_, '_> {
                 let held = &self.texts[index as usize];
                 Ok((held.name.clone(), held.text.clone()))
             }
+            // a `str` param holds the index of its text in the design's table (`ValueType::Text`)
+            _ if let TypeConstant::Integer(index) = value && let Some(text) = self.remembered_text(index) => Ok(("a `str` param".to_string(), text)),
             _ => Err(ConstFault::mistyped(expr, "a text read from a value that is no `str`")),
         }
     }

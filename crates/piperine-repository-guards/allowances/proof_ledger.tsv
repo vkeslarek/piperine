@@ -244,6 +244,8 @@ msl-stdlib	C88	run resolve names no test the_constants_are_not_builtin
 msl-stdlib	C91	run resolve names no test the_core_rows_are_unchanged
 msl-stdlib	C95	run docs names no test the_builtin_table_doc_has_no_const_row
 value-semantics	C32	run resolve names no test resolve::builtin_table_matches_appendix_methods
+# msl-digital C103: the program is accepted since spec-closure ELAB-06 binds a `str` chosen at run time, and its test is re-pinned under a new name.
+msl-digital	C103	run eres names no test a_text_field_that_is_not_a_literal_is_p0001
 msl-digital	C165	run tcar names no test a_single_variant_enum_cannot_be_carried
 # test-suite-speed C5 to C9: the compile cache of the tests is no longer kept in generations; it is bounded by the least recently used entries, the one rule of the user's cache (its tests are in piperine-transpile, `cache::`). The finished feature's proofs still name the generation tests.
 test-suite-speed	C5	run harness names no test harness::two_calls_of_the_shared_cache_give_one_generation_under_the_target_directory

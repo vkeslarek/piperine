@@ -17,7 +17,7 @@
 
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, ValueMethod as IrMethod, IrOrigin, StatementId, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, StatementId, UnaryOp, ValueType};
 
 use super::patterns::PatternSubject;
 use crate::elaboration::analog::selectors::ArmCondition;
@@ -258,9 +258,26 @@ impl ValueLowering<'_, '_, '_> {
                 let parts = self.state.values.type_arena.variant_field_types(*id, 0).to_vec();
                 Expression::VariantOf { value_type: *id, variant: 0, fields: parts.iter().map(|part| self.zero(part, origin.clone())).collect::<Option<_>>()? }
             }
+            // a function pointer no path assigned is never called (`E0183`): it holds a function of its type that stops by name
+            ValueType::Fn(params, result) => Expression::FunctionRef(self.unassigned_function(params, result, &origin)?),
             _ => return None,
         };
         Some(self.emit(kind, ty.clone(), origin))
+    }
+
+    /// The function a deferred `let` of a function type holds before its assignment. No program calls it, a call before
+    /// assignment being `E0183`; one that did would stop the run by name, never a silent value. `None` when the result
+    /// has no zero.
+    fn unassigned_function(&mut self, params: &[ValueType], result: &ValueType, origin: &IrOrigin) -> Option<FunctionId> {
+        let zero = self.zero(result, origin.clone())?;
+        let never = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
+        let message = Some("a function pointer was called before any assignment".to_string());
+        let body = self.emit(Expression::Unwrap { is: never, value: zero, message }, result.clone(), origin.clone());
+        let id = self.state.functions.variants.reserve_synthetic(result.clone());
+        let locals: Vec<Local> = params.iter().enumerate().map(|(at, ty)| Local { name: format!("unused{at}"), value_type: ty.clone(), mutable: false }).collect();
+        let name = format!("unassigned$fn{}", id.index());
+        self.state.functions.variants.fill_synthetic(id, BuildFunctionSpec { name, origin: origin.clone(), params: locals.clone(), return_type: result.clone(), locals, body });
+        Some(id)
     }
 
     /// The argument `expr`, lowered as `written`, passed through the `lift` function the checker chose for it (§3.2.3), for the

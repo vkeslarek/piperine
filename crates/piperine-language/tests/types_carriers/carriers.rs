@@ -578,3 +578,22 @@ fn exc01_ac3_connect_discrete_natures_name_continuous_natures_quantity() {
     assert_eq!(NatureConnection::codes("", "p: Electrical", "VSignal"), Vec::<String>::new(), "`std`'s `VSignal` meets `Electrical` by `Voltage`");
     assert_eq!(NatureConnection::codes("", "p: Electrical", "Thermal"), ["E0251"], "another quantity");
 }
+
+#[test]
+fn elab08_ac1_elaboration_value_carried_type_carrier_committed_payload() {
+    // ELAB-08 AC 1: an elaboration value as a carried type, committed, or as the payload of a carried value is `E0112`
+    // (`E0441` for an `Event`)
+    for (source, want) in [
+        ("module Top() { signal s: Bit<str>; }", "E0112"),
+        ("module Top() { signal s: Bit<fn(f64) -> f64>; }", "E0112"),
+        ("module Top() { signal s: Bit<Event>; }", "E0441"),
+        ("module Top() { signal s: Bit<Option<str>>; }", "E0112"),
+        ("module Top() { signal s: Bit<(u8, str)>; }", "E0112"),
+        ("module Top(in c: Bit) { signal s: Bit<u8> = 0; }\ndigital for Top { on c.rise() { s <- \"up\"; } }", "E0112"),
+        ("module Top(in c: Bit) { signal s: Bit<u8> = 0; }\ndigital for Top { on c.rise() { s <- 0..4; } }", "E0112"),
+        ("module Top(in c: Bit) { signal s: Bit<u8> = 0; }\ndigital for Top { on c.rise() { s <- |x: u8| x; } }", "E0112"),
+    ] {
+        let diagnostics = CheckedSource::standard_expected_diagnostics(source);
+        assert_eq!(CheckedSource::codes(&diagnostics), [want], "{source}: {:?}", diagnostics.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    }
+}

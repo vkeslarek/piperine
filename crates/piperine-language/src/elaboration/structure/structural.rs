@@ -421,13 +421,14 @@ impl StructureLowering<'_, '_, '_> {
         found.into_iter().filter(|c| potential.contains(&c.ends)).collect()
     }
 
-    /// A param of module type is structural (§8.4.6): its template selects what is placed. Every reached module has such keys, a
+    /// A param of an elaboration-value type is structural: a param of module type (§8.4.6: its template selects what is
+    /// placed) and a `str` param (§8.1.19: its text is fixed at elaboration). Every reached module has such keys, a
     /// generic module's too: each instance of it is one body per template (`modules` holds the generic ones).
     pub(in crate::elaboration) fn classify_module_param_keys(&mut self, modules: &[DeclarationId]) {
         for module in modules {
             let order = self.params_of(*module);
             for param in order.clone() {
-                if self.is_template_param(param) {
+                if self.is_template_param(param) || self.is_text_param(param) {
                     self.state.structure.keys.add(*module, param, &order);
                 }
             }
@@ -1146,6 +1147,12 @@ impl StructureLowering<'_, '_, '_> {
         }
         let top = path.split('.').next().unwrap_or(path);
         let given = self.state.overrides.value(top, path, &plans[index].name).cloned()?;
+        // a `str` param is fixed at elaboration: the host gives it no value (§23.1 rule 7, D-15)
+        if self.is_text_param(key) {
+            let message = format!("`{path}.{}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it", plans[index].name);
+            self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a `str` param is bound in the source"));
+            return None;
+        }
         // D13: the host has no text for a template; the param is bound in the source.
         if self.is_template_param(key) {
             let message = format!("`{path}.{}` is a module-typed param: it is bound in the source, a host cannot give it the value {given:?}", plans[index].name);

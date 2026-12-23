@@ -223,8 +223,8 @@ fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
         let given = Refusal::of(model.run(overrides), row);
         assert!(given.iter().any(|(code, text)| code == "P0001" && text == message), "{source:?} gives {given:?}");
     };
-    let row = "welcome~777e5270";
-    p0001(row, "module Top() { label: str = \"hi\"; }\n", "param of type `str` is not supported yet");
+    let row = "welcome~01f50d77";
+    p0001(row, "module Top() { f: fn(f64) -> f64; }\n", "param of type `fn(f64) -> f64` is not supported yet");
     // an array of module templates runs since generics phase E: `fs[1](x)` places the element at its params
     let templates = Model::written("templates.msl", "module A(a: Electrical) { r: f64 = 1.0; }\nanalog for A { i(a, gnd) +> v(a, gnd) / r; }\nmodule Top() { signal x: Electrical; let fs = [A {}, A { r: 2.0 }]; let r1 = fs[1](x); }\n");
     templates.run(RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{row}: an array of module templates is refused: {:?}", Refusal::of(Err(failure), row)));

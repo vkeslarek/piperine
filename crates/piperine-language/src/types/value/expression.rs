@@ -84,6 +84,7 @@ impl ExpressionTyping<'_, '_> {
             }
             BodyExpressionKind::Block(block) => self.statements_as(&block.statements, Some(expected), code),
             BodyExpressionKind::Closure { .. } => self.closure(expr, expected),
+            BodyExpressionKind::Path(_) if let CheckedType::Fn(params, result, _) = expected && let Some(function) = self.generic_function_named(expr) => self.expected_generic_function(expr, function, params, result),
             BodyExpressionKind::If { condition: cond, then, else_: Some(else_) } => self.if_as(*cond, then, *else_, expected, code),
             // `100` where an `f64` is required: an integer literal with no suffix never converts (§1 rule 7); a suffixed one has
             // its own type, which the mismatch names.
@@ -198,6 +199,10 @@ impl ExpressionTyping<'_, '_> {
         {
             if self.state.result.event_reads.contains(&expr) {
                 self.carriers().event_where_another_type_is_expected(expr, expected);
+            } else if code == "E0432" && found.is_elaboration_value() && found != CheckedType::Event {
+                // `E0432` is the code of a committed value alone: an elaboration value has no `Repr` to be committed by
+                let message = format!("`{}` has no `Repr`: a carrier holds only a type that implements it (part I §2)", found.name(self.state.design));
+                self.coded(file, "E0112", span, message, "no `Repr`");
             } else {
                 let (expected_name, found_name) = (expected.name(self.state.design), found.name(self.state.design));
                 self.mismatch_coded(file, span, code, &expected_name, &found_name);
@@ -228,6 +233,22 @@ impl ExpressionTyping<'_, '_> {
         self.reach(decl);
         let (params, ret) = self.signature(decl)?;
         Some(CheckedType::Fn(params, Box::new(ret), Capture::nothing()))
+    }
+
+    /// The generic function `expr` names, `None` for any other expression.
+    pub(super) fn generic_function_named(&self, expr: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
+        self.function_named(expr).filter(|decl| self.state.design.declaration_data(*decl).generics_span.is_some())
+    }
+
+    /// A generic function's name where a function type is expected: its arguments are what the expected type gives
+    /// (§1.4.4, §3.8.6). `None` after a diagnostic.
+    fn expected_generic_function(&mut self, expr: BodyExpressionId, function: crate::pom::DeclarationId, params: &[CheckedType], result: &CheckedType) -> Option<CheckedType> {
+        self.require_visible_at(expr, function);
+        self.reach(function);
+        let params: Vec<Option<CheckedType>> = params.iter().cloned().map(Some).collect();
+        let found = self.generics().generic_function_value(expr, function, &params, Some(result))?;
+        self.state.result.expressions[expr.index()] = Some(found.clone());
+        Some(found)
     }
 
     /// The type of `expr` from the expression alone; `None` after a diagnostic.
@@ -899,6 +920,11 @@ impl ExpressionTyping<'_, '_> {
         if self.read_before_assignment(file, span, decl) {
             return local;
         }
+        if self.state.values.pending_functions.contains_key(&decl) {
+            let message = "a generic function held by a `let` with no written type takes its arguments from its first call: call it before using it as a value (§1.4.4)".to_string();
+            self.coded(file, "E0181", span, message, "generic arguments unknown");
+            return None;
+        }
         if self.state.values.pending_closures.contains_key(&decl) {
             let message = "a closure whose parameters have no written type is typed by its first call: call it before using it as a value (§1.4.4)".to_string();
             self.coded(file, "E0181", span, message, "parameter type unknown");
@@ -1023,6 +1049,14 @@ impl ExpressionTyping<'_, '_> {
             && closure == init
         {
             self.defer_closure(*binding, closure);
+            return;
+        }
+        // `let g = idf;` of a generic function waits for its first call as a closure does (§1.4.4)
+        if annotated.is_none()
+            && let Some(init) = init
+            && self.generic_function_named(init).is_some()
+        {
+            self.state.values.pending_functions.insert(*binding, init);
             return;
         }
         let bound = match (annotated, init) {

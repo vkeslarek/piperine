@@ -102,8 +102,15 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A function's name used as a value: `Expr::FunctionRef` of its function.
-    pub(super) fn lower_function_value(&mut self, function: DeclarationId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let (id, ret) = self.functions().request(function)?;
+    pub(super) fn lower_function_value(&mut self, (expr, function): (BodyExpressionId, DeclarationId), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // a generic function is held at the instance the check recorded where its name is written
+        let (id, ret) = match self.state.types.instantiation(expr) {
+            Some(_) => {
+                let instance = self.functions().concrete_instance(expr)?;
+                self.functions().request_instance(instance.item, instance.arguments)?
+            }
+            None => self.functions().request(function)?,
+        };
         let ValueType::Fn(types, _) = ty else { return None };
         Some(self.emit(Expression::FunctionRef(id), ValueType::Fn(types, Box::new(ret)), origin))
     }

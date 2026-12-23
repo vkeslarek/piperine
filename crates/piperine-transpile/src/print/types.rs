@@ -57,9 +57,9 @@ impl<'a> TypeItems<'a> {
                 Self::collect_aggregates(ir, &carrier.value_type, &mut lifted);
             }
         }
-        // a record field whose type holds a `str` chosen at run time is written through its `Carried` form (ABI §1.7)
+        // every type a record field holds is written through its `Carried` form, one without `Repr` among them (ABI §1.7)
         for body in ir.bodies() {
-            for field in body.streams().iter().flat_map(|stream| &stream.fields).filter(|field| ir.holds_text(&field.value_type)) {
+            for field in body.streams().iter().flat_map(|stream| &stream.fields) {
                 Self::collect_aggregates(ir, &field.value_type, &mut pinned);
             }
         }
@@ -470,7 +470,7 @@ impl TypeItems<'_> {
         Ok(())
     }
 
-    /// The associated items of an enum's `Carried`: the tag, then the widest payload. An enum that holds a text writes each
+    /// The associated items of an enum's `Carried`: the tag, then the widest payload. An enum without `Repr` writes each
     /// variant's fields at offsets of their own instead (ABI §1.7).
     fn enum_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: IrTypeId, tag_levels: u32, variants: &[TypeVariantData]) -> Result<(), TranspileError> {
         let data = self.ir.type_data(id);
@@ -482,8 +482,8 @@ impl TypeItems<'_> {
             shapes.push((variant, self.shape(printer, data, name, variant.form, &variant.fields)?));
         }
         let widths: Vec<String> = shapes.iter().map(|(_, shape)| Self::sum(&shape.types, "WIDTH")).collect();
-        // where the fields of each variant start: after the tag, or for an enum that holds a text after the variants before
-        let disjoint = self.ir.holds_text(&ValueType::Enum(id));
+        // where the fields of each variant start: after the tag, or for an enum without `Repr` after the variants before
+        let disjoint = self.ir.lays_variants_apart(id);
         let starts: Vec<String> = (0..shapes.len())
             .map(|k| {
                 if !disjoint {

@@ -58,7 +58,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
         };
-        self.value_type(&declared?)
+        self.computed_value_type(&declared?)
     }
 
     /// Whether `body` holds a `return` or a `?`.

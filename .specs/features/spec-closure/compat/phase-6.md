@@ -147,3 +147,15 @@ arms; §8.1.2 says so in one sentence.
 The check refuses a `td` later than `analysis` only where the `max` is `None` in every reading (§14.6.2: with a `max`, `td` MAY be
 any expression of stage at most `continuous`). A `max` it cannot settle is folded per instance by elaboration, which says `E0452` at
 the `td` where an instance holds `None`, never `P0004`.
+
+**T288 (2026-12-22).** A closure that captures where a written function pointer is wanted is `E0180`, where it was `P0001`
+(L85 closed). Re-pinned with no other assertion changed: `types_patterns/control.rs` (the capture cases),
+`source_behavior/derivative.rs` (`CapturingFunctionFieldsBench`, four codes).
+
+**T287 (2026-12-22).** A param of type `str` is accepted where it was `P0001` (L93 closed): it is fixed at elaboration, the
+metadata lists it `structural`, and a host `set` of it is `E0803`. The `P0001` pins that used a `str` param now use a param of a
+function pointer type: `tests/book/welcome.rs`, `tests/book/compiler.rs`, `elab_values/entry_points.rs`, the Book's status
+sentence and its inventory row.
+
+**T599 (2026-12-22).** A generic function named as a value was `P0001`; it is instantiated at the function type expected of it
+or at the arguments of the first call of the `let` that holds it, and a `let` of one never called is `E0181`.

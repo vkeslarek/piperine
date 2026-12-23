@@ -41,6 +41,9 @@ pub enum CellShape {
         name: String,
         /// The bytes of the tag, 0 for a one-variant enum (§2 rule 5).
         tag_width: usize,
+        /// Whether the variants' fields lie apart, each at offsets of its own, as an enum without `Repr` lays them out
+        /// (ABI §1.7); else they overlap at the payload's first byte.
+        apart: bool,
         /// The variants.
         variants: Vec<VariantShape>,
     },
@@ -95,7 +98,7 @@ impl CellShape {
                     .iter()
                     .map(|v| Some(VariantShape { name: v.name.clone(), discriminant: v.discriminant, form: v.form, fields: CellShape::fields(ir, &v.fields)? }))
                     .collect::<Option<Vec<_>>>()?;
-                Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), variants })
+                Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), apart: ir.lays_variants_apart(*id), variants })
             }
             ValueType::Fn(..) => None,
         }
@@ -183,20 +186,6 @@ impl CellShape {
         }
     }
 
-    /// Whether a value of this shape holds a `str` chosen at run time: an enum that does lays each variant's fields at
-    /// offsets of their own (ABI §1.7).
-    fn holds_text(&self) -> bool {
-        match self {
-            CellShape::Text(_) => true,
-            CellShape::Scalar(_) => false,
-            CellShape::Struct { fields, .. } => fields.iter().any(|(_, shape)| shape.holds_text()),
-            CellShape::Tuple(parts) => parts.iter().any(CellShape::holds_text),
-            CellShape::Array(element, _) => element.holds_text(),
-            CellShape::Option(inner) => inner.holds_text(),
-            CellShape::Enum { variants, .. } => variants.iter().any(|variant| variant.fields.iter().any(|(_, shape)| shape.holds_text())),
-        }
-    }
-
     /// The bytes of the fields of a variant.
     fn variant_width(variant: &VariantShape) -> usize {
         variant.fields.iter().map(|(_, shape)| shape.width()).sum()
@@ -210,7 +199,7 @@ impl CellShape {
             CellShape::Struct { fields, .. } => fields.iter().map(|(_, shape)| shape.width()).sum(),
             CellShape::Tuple(parts) => parts.iter().map(CellShape::width).sum(),
             CellShape::Array(element, length) => element.width() * length,
-            CellShape::Enum { tag_width, variants, .. } if self.holds_text() => tag_width + variants.iter().map(Self::variant_width).sum::<usize>(),
+            CellShape::Enum { tag_width, variants, apart: true, .. } => tag_width + variants.iter().map(Self::variant_width).sum::<usize>(),
             CellShape::Enum { tag_width, variants, .. } => tag_width + variants.iter().map(Self::variant_width).max().unwrap_or(0),
             CellShape::Option(inner) => 1 + inner.width(),
         }
@@ -265,7 +254,7 @@ impl CellShape {
                 *at = start + 1 + inner.width();
                 Some(CompositeCell::Option(if present { Some(Box::new(payload?)) } else { None }))
             }
-            CellShape::Enum { name, tag_width, variants } => {
+            CellShape::Enum { name, tag_width, apart, variants } => {
                 let start = *at;
                 let tag = CompositeTag::read(&bytes[start..start + tag_width]);
                 *at = start + tag_width;
@@ -275,7 +264,7 @@ impl CellShape {
                     None if *tag_width == 0 && variants.len() == 1 => &variants[0],
                     None => return None,
                 };
-                if self.holds_text() {
+                if *apart {
                     // the fields of the variants before this one lie between the tag and its own
                     *at += variants.iter().take_while(|other| other.discriminant != variant.discriminant).map(Self::variant_width).sum::<usize>();
                 }
@@ -603,6 +592,7 @@ mod tests {
             CellShape::Enum {
                 name: "Tx".into(),
                 tag_width: 1,
+                apart: false,
                 variants: vec![
                     VariantShape { name: "Idle".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
                     VariantShape { name: "Data".into(), discriminant: 1, form: TypeFieldsForm::Named, fields: vec![("n".into(), CellShape::Scalar(ValueType::UnsignedInteger(3)))] },
@@ -645,9 +635,28 @@ mod tests {
         let units = CellShape::Enum {
             name: "Mode".into(),
             tag_width: 1,
+            apart: false,
             variants: vec![VariantShape { name: "Off".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] }, VariantShape { name: "Run".into(), discriminant: 2, form: TypeFieldsForm::Unit, fields: vec![] }],
         };
         assert_eq!(units.decode(&[2]).expect("decodes"), TableCell::Text("Run".into()), "an enum with no payload reads as its variant's name");
+    }
+
+    #[test]
+    fn an_enum_without_repr_reads_each_variant_at_its_own_offsets() {
+        // ABI §1.7: `enum R { A { n: u8 }, B { m: u8 } }` without `Repr` is the tag, `A.n` at 1 and `B.m` at 2: three bytes
+        let field = |name: &str| vec![(name.to_string(), CellShape::Scalar(ValueType::UnsignedInteger(8)))];
+        let shape = CellShape::Enum {
+            name: "R".into(),
+            tag_width: 1,
+            apart: true,
+            variants: vec![
+                VariantShape { name: "A".into(), discriminant: 0, form: TypeFieldsForm::Named, fields: field("n") },
+                VariantShape { name: "B".into(), discriminant: 1, form: TypeFieldsForm::Named, fields: field("m") },
+            ],
+        };
+        assert_eq!(shape.width(), 3);
+        let TableCell::Composite(value) = shape.decode(&[1, 0, 7]).expect("decodes") else { panic!("a composite") };
+        assert_eq!(value.leaves().iter().map(|(n, c)| format!("{n}={}", Shapes::text(c))).collect::<Vec<_>>(), ["=B", "B.m=7"]);
     }
 
     #[test]

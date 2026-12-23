@@ -53,7 +53,7 @@ trace. Its fields are the leaves of the record, each named by its path in the va
   and no field: the stream and field names carry it. The index is below the number of texts the
   producer kept; a value past it is a defect of the producer, and the host names the field. A field of
   leaf `TEXT` MUST have `count` 1.
-- **An enum that holds a text.** Such an enum has no `Repr`. The record carries the **tag** of the
+- **An enum without `Repr` as a field.** The record carries the **tag** of the
   variant, a field of the least unsigned leaf that holds the number of variants, at the field's own
   path, then one field per leaf of each variant, at the path `<field>.<Variant>.<leaf>`, each at an
   offset of its own. The leaves of the variant the tag names hold the payload; the leaves of the other

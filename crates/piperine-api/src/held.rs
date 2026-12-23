@@ -39,6 +39,8 @@ impl ApiHeld {
         match &self.value_type {
             ValueType::Bool => TableCell::Bool(value != 0.0),
             ValueType::UnsignedInteger(_) | ValueType::Integer(_) => TableCell::Integer(value as i128),
+            // a `str` param is never held: its text is a constant of the design (`Probe::Constant`)
+            ValueType::Text => TableCell::Absent,
             _ => TableCell::Real(value),
         }
     }
@@ -53,6 +55,8 @@ impl ApiHeld {
                 let width = (*n as usize).div_ceil(8).next_power_of_two();
                 (value as i64).to_le_bytes()[..width].to_vec()
             }
+            // never held (`cell_at`): no bytes, which no decode accepts
+            ValueType::Text => Vec::new(),
             _ => value.to_le_bytes().to_vec(),
         }
     }

@@ -351,6 +351,34 @@ impl GenericsSolver<'_, '_> {
         finished
     }
 
+    /// The generic function `function` used as a value by the name `expr`: its arguments learnt from the types `params` of the
+    /// function type wanted or of the arguments of its first call, and from the `result` wanted. Records the instantiation
+    /// at `expr` and gives the function type. `None` when an argument cannot be found (`E0181`) or does not satisfy its
+    /// bound (`E0187`).
+    pub(in crate::types) fn generic_function_value(&mut self, expr: BodyExpressionId, function: DeclarationId, params: &[Option<CheckedType>], result: Option<&CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
+        let span = self.state.design.expression_node(expr).span;
+        let signature = self.generic_signature(function);
+        let (declared, ret) = self.expressions().declared_signature(function)?;
+        let mut inference = Inference::new(&signature);
+        self.explicit_arguments(&mut inference, &signature, expr, function, file, span)?;
+        for (declared, given) in declared.iter().zip(params) {
+            if let Some(given) = given {
+                inference.unify(declared, given);
+            }
+        }
+        if let Some(result) = result {
+            inference.unify(&ret, result);
+        }
+        let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
+        self.arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
+        self.state.result.instantiations.insert(expr, Instantiation { item: function, arguments });
+        let declared: Vec<CheckedType> = declared.iter().map(|param| self.substitute(&substitution, param)).collect();
+        let ret = self.substitute(&substitution, &ret);
+        Some(CheckedType::Fn(declared, Box::new(ret), Capture::nothing()))
+    }
+
     /// The arguments a call of the generic method `function` gives its own parameters (§3.8.5): learnt from the arguments
     /// `args` of the parameters `params` after `self` (the `impl`'s parameters already replaced, by `outer`) and from the type
     /// the call is expected to have, as for a generic function; a closure or a function passed for a parameter bounded by

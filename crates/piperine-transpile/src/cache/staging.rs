@@ -131,6 +131,7 @@ impl StagingDirectory {
     pub(super) fn placed_at(self, target: &Path) {
         // best effort: a lock file left in an entry is never read
         let _ = std::fs::remove_file(target.join(Self::LOCK));
+        drop(self.held);
     }
 
     /// Removes the directory `path` when no build holds its lock; held while it is removed.

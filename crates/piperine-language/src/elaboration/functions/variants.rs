@@ -160,7 +160,7 @@ impl FunctionLowering<'_, '_, '_> {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)),
             _ => None,
         };
-        declared.and_then(|ty| self.value_type(&ty)).unwrap_or(ValueType::Unit)
+        declared.and_then(|ty| self.computed_value_type(&ty)).unwrap_or(ValueType::Unit)
     }
 
     /// The body of the variant `id`, lowered again with the result it came out with while a

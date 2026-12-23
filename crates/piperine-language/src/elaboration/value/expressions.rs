@@ -153,9 +153,7 @@ impl ValueLowering<'_, '_, '_> {
         let ty = match self.typed(expr) {
             _ if chosen.is_some() => chosen,
             Some(CheckedType::Never) => Some(ValueType::Unit),
-            // a `str` value is the index of its text in the design's table
-            Some(CheckedType::Str) => Some(ValueType::Text),
-            other => other.and_then(|t| self.value_type(&t)),
+            other => other.and_then(|t| self.computed_value_type(&t)),
         };
         let Some(ty) = ty else {
             self.refuse(file, node.span, ValueForm::ExpressionTypeCheckerGaveNoValueType);
@@ -800,7 +798,7 @@ impl ValueLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(binding);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (file, span) = (data.file, data.span);
-        let Some(ty) = self.typed_local(binding).and_then(|t| self.value_type(&t)) else {
+        let Some(ty) = self.typed_local(binding).and_then(|t| self.computed_value_type(&t)) else {
             self.refuse(file, span, ValueForm::NameWhoseTypeIsNotValueType);
             return None;
         };
@@ -930,7 +928,8 @@ impl ValueLowering<'_, '_, '_> {
     /// `let pat = init;`: a name or a tuple (one local per component). `false` after a diagnostic.
     fn lower_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: crate::pom::PatternId, init: BodyExpressionId, file: FileId, span: Span) -> bool {
         match self.state.design.pattern_node(pat).kind.clone() {
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) => self.digital().lower_text_let(scope, binding, init),
+            // a `str` chosen at run time is no text of the name's own: it falls through to a local holding its index
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) && self.digital().is_text_known(scope, init) => self.digital().lower_text_let(scope, binding, init),
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.holds_function_in_a_module_body(binding) => {
                 self.bind_source(scope, binding, init);
                 true
@@ -1134,7 +1133,7 @@ impl ValueLowering<'_, '_, '_> {
                     None
                 }
             },
-            DeclarationKind::Fn(_) => self.lower_function_value(decl, ty, origin),
+            DeclarationKind::Fn(_) => self.lower_function_value((expr, decl), ty, origin),
             DeclarationKind::Struct(_) => self.lower_unit_struct(ty, origin),
             _ => {
                 self.refuse(scope.values.file, node.span, ValueForm::NameAsValue);
