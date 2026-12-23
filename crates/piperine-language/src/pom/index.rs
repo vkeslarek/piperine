@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind};
+use super::body::{BlockNode, BodyExpressionKind, BodyPatternKind, BodyStatementKind};
 use super::declaration::DeclarationKind;
 use super::Design;
 use super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId};
@@ -28,7 +28,7 @@ pub enum ReferenceId {
 pub enum WriterId {
     /// `place = value;` in a module body.
     Definition(DeclarationId),
-    /// `place <- value;` in a reaction.
+    /// `place <- value;` in a reaction, its place the carrier or a reference that may name it.
     Commit(BodyStatementId),
 }
 
@@ -96,6 +96,19 @@ impl PomIndex {
     }
 }
 
+/// How many references a reference is followed through: a function that returns itself stops here.
+const DEEPEST_REFERENCE: usize = 32;
+
+/// Where a walk of the places a reference may name stands.
+struct ReferenceWalk<'lets> {
+    /// The initializer of each `let` statement.
+    lets: &'lets BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The argument each parameter of the functions followed stands for.
+    arguments: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// How many expressions the walk has entered.
+    depth: usize,
+}
+
 /// Computes the reference, writer and instantiation tables of one resolved design.
 pub(super) struct IndexBuilder<'design> {
     design: &'design Design,
@@ -147,6 +160,103 @@ impl<'design> IndexBuilder<'design> {
         }
     }
 
+
+    /// The initializer of each `let` statement that binds one name.
+    fn statement_lets(&self) -> BTreeMap<DeclarationId, BodyExpressionId> {
+        (0..self.design.statement_count())
+            .filter_map(|index| match &self.design.statement_node(BodyStatementId(index as u32)).kind {
+                BodyStatementKind::Let { pattern, initial_value: Some(value), .. } => match &self.design.pattern_node(*pattern).kind {
+                    BodyPatternKind::Identifier { binding, sub: None, .. } => Some((*binding, *value)),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The initializer of the `let` that binds `name`, in a statement or in a module's body.
+    fn initializer(&self, name: DeclarationId, lets: &BTreeMap<DeclarationId, BodyExpressionId>) -> Option<BodyExpressionId> {
+        if let Some(value) = lets.get(&name) {
+            return Some(*value);
+        }
+        let parent = self.design.declaration_data(name).parent?;
+        let DeclarationKind::Let(written) = &self.design.declaration_data(parent).kind else { return None };
+        matches!(&self.design.pattern_node(written.pattern).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == name).then_some(written.value)
+    }
+
+    /// The declaration a path expression names.
+    fn named(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
+        match self.design.path_node(*path).segments.last()?.resolution {
+            PomResolution::Declaration(found) => Some(found),
+            _ => None,
+        }
+    }
+
+    /// Adds to `out` the declarations a commit through `walk.root` writes besides the name itself: where the name is a `let`,
+    /// a commit through it is a commit through a reference (§3.1.6), so the places its initializer may name are written.
+    fn referred(&self, expr: BodyExpressionId, walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
+        if walk.depth == DEEPEST_REFERENCE {
+            return;
+        }
+        walk.depth += 1;
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.referred(*inner, walk, out),
+            BodyExpressionKind::Path(_) => match self.named(expr) {
+                Some(name) => match walk.arguments.get(&name).copied().or_else(|| self.initializer(name, walk.lets)) {
+                    Some(value) => self.referred(value, walk, out),
+                    None => out.push(name),
+                },
+                None => {}
+            },
+            BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { .. } => out.extend(self.place_targets(expr)),
+            BodyExpressionKind::If { then, else_, .. } => {
+                self.referred_by_block(then, walk, out);
+                if let Some(else_) = else_ {
+                    self.referred(*else_, walk, out);
+                }
+            }
+            BodyExpressionKind::Match { arms, .. } => arms.iter().for_each(|arm| self.referred(arm.body, walk, out)),
+            BodyExpressionKind::Block(block) => self.referred_by_block(block, walk, out),
+            BodyExpressionKind::Call { callee, arguments, .. } => {
+                let Some(function) = self.named(*callee) else { return };
+                let data = self.design.declaration_data(function);
+                let DeclarationKind::Fn(written) = &data.kind else { return };
+                let Some(body) = &written.body else { return };
+                let parameters = data.children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
+                // an argument is read where the call is written: a parameter of the caller stands for its own argument
+                for (parameter, argument) in parameters.zip(arguments) {
+                    let written = self.named(argument.value).and_then(|name| walk.arguments.get(&name).copied()).unwrap_or(argument.value);
+                    walk.arguments.insert(parameter, written);
+                }
+                self.referred_by_block(body, walk, out);
+            }
+            _ => {}
+        }
+        walk.depth -= 1;
+    }
+
+    /// [`Self::referred`] of the final expression of `block`.
+    fn referred_by_block(&self, block: &BlockNode, walk: &mut ReferenceWalk<'_>, out: &mut Vec<DeclarationId>) {
+        if let Some(BodyStatementKind::Expression { expression, semi: false }) = block.statements.last().map(|last| &self.design.statement_node(*last).kind) {
+            self.referred(*expression, walk, out);
+        }
+    }
+
+    /// The declarations the commit to `place` writes: those of the place and, through a reference, those it may name.
+    fn commit_targets(&self, place: BodyExpressionId, lets: &BTreeMap<DeclarationId, BodyExpressionId>) -> Vec<DeclarationId> {
+        let mut targets = self.place_targets(place);
+        if let Some(value) = self.place_root(place).and_then(|root| self.initializer(root, lets)) {
+            let mut referred = Vec::new();
+            self.referred(value, &mut ReferenceWalk { lets, arguments: BTreeMap::new(), depth: 0 }, &mut referred);
+            for target in referred {
+                if !targets.contains(&target) {
+                    targets.push(target);
+                }
+            }
+        }
+        targets
+    }
 
     /// Compute the tables of a resolved self.design.
     pub(super) fn build(&self) -> PomIndex {
@@ -202,11 +312,12 @@ impl<'design> IndexBuilder<'design> {
                 _ => {}
             }
         }
+        let lets = self.statement_lets();
         for i in 0..self.design.statement_count() {
             let id = BodyStatementId(i as u32);
             let node = self.design.statement_node(id);
             if let BodyStatementKind::Commit { place, .. } = &node.kind {
-                for target in self.place_targets(*place) {
+                for target in self.commit_targets(*place, &lets) {
                     writers[target.index()].push((file_of(node.owner), node.span.start, WriterId::Commit(id)));
                 }
             }

@@ -382,6 +382,35 @@ module M(o: Bit, bus: Bus) {
     assert_eq!(m.port("bus").unwrap().writers().len(), 1, "a field place is rooted at its carrier");
 }
 
+/// A commit through a reference writes the carriers the reference may name, so each of them has it among its writers
+/// (§3.1.6): through a `let`, an `if` that chooses and a call that returns its argument.
+#[test]
+fn a_commit_through_a_reference_is_a_writer_of_the_carriers_it_may_name() {
+    let src = "\
+fn same(a: Bit) -> Bit { a }
+module M(clk: Bit, c: Bit) {
+    signal x: Bit;
+    signal y: Bit;
+    signal z: Bit;
+}
+digital for M {
+    on clk.rise() {
+        let r = x;
+        r <- true;
+        let chosen = if c == true { x } else { y };
+        chosen <- false;
+        let returned = same(z);
+        returned <- true;
+    }
+}
+";
+    let design = ReflectionDesigns::with_prelude(src);
+    let m = design.module("M").unwrap();
+    assert_eq!(m.signal("x").unwrap().writers().len(), 2, "the `let` and the choice");
+    assert_eq!(m.signal("y").unwrap().writers().len(), 1, "the choice");
+    assert_eq!(m.signal("z").unwrap().writers().len(), 1, "the call");
+}
+
 /// A parent's `c.w = ..` and `c.w <- ..` are writers of `C.w`.
 #[test]
 fn parent_drive_is_a_writer_of_the_child_carrier() {
