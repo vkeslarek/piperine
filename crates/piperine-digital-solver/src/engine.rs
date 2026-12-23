@@ -662,6 +662,25 @@ impl EngineDigital {
         Ok(self.first_false_check(&store))
     }
 
+    /// Every net whose value differs from the present one when the param on `net` holds `bytes`, with the bytes the analog
+    /// side then reads: the definitions downstream of the param run on a copy of the store, no reaction does, and nothing
+    /// of the engine changes. The param's own net is among them when its value differs.
+    pub fn definitions_at(&self, net: DigitalNetId, bytes: &[u8]) -> Result<Vec<(DigitalNetId, Vec<u8>)>, DigitalError> {
+        let mut store = self.store.clone();
+        let mut dirty = self.dirty.clone();
+        let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
+        let here = (self.now, 0);
+        let ambient = InstantEnvironment { is_static: true, ..self.ambient(self.now) };
+        let mut definitions = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs);
+        definitions.write_net(net, 0, bytes, here);
+        definitions.run(here, &ambient)?;
+        let values = self.plan.nets.iter().enumerate().map(|(index, spec)| {
+            let id = DigitalNetId(index as u32);
+            (id, self.store.analog_value(id, spec), store.analog_value(id, spec))
+        });
+        Ok(values.filter(|(_, now, moved)| now != moved).map(|(id, _, moved)| (id, moved)).collect())
+    }
+
     /// The name of `net` as the user reads it, for error reports.
     pub fn net_name(&self, net: DigitalNetId) -> String {
         self.plan.nets[net.0 as usize].name.clone()

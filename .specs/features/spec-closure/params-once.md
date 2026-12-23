@@ -54,9 +54,19 @@ exact rule wanted, and already serves `check:<p>`, `ddt<k>.abstol` and `delay<k>
 | host `set` between analyses | the store holds the param's new bytes; the cone runs at the start of the next analysis |
 | a point of a `dc` sweep, of a Monte Carlo, of an optimizer | the same: each point is a host write and a start |
 | temperature | the `GLOBAL` pin is a read of the function, so its change marks it |
-| the kind of the analysis | the same, by the `GLOBAL` pin of the kind |
+| the kind of the analysis | the same, by the `GLOBAL` pin of the kind (below) |
 | a structural change | the instance is bound again, with a new pin |
 | a Newton iteration, a step, a `gmin` or source ramp | nothing |
+
+**The kind of the analysis inside one run.** An analog function reads `analysis(..)` from a net of the digital store too
+(`ANALYSIS_*`), through the same copy as every other net, so a prepared value cannot be older than the kind it was
+computed under: what brings the new kind to the analog side brings the new values with it. The kind is committed when an
+analysis starts (`DigitalSolverAdapter::start`), and `Protocol::operating_point` settles the definitions, the cone among
+them, before the first solve (`settle_before_first_solve`). It holds for the operating point an analysis starts from as
+well (§11.1): the one of a transient is `Transient`, of an `ac` is `Ac`; `sp`, `tf` and `pz` take their operating point as
+`Dc` and keep that copy for the sweep. A point of a `dc` sweep that continues from the one before keeps its kind and
+commits what the host changed (`continue_point`). `is_operating_point()` is `is_static()` and not a sweep: `is_static()`
+does change inside a run, so it is not constant and stays in the function with what reads it.
 
 The values are per instance: two instances of one body have other params. The function runs twice at a start (ABI
 Annex D: the check on the copy, then the instant), never per iteration.
@@ -83,12 +93,14 @@ holds a fault.
 
 ## 5. Sensitivities
 
-`d(value)/d(param)` still exists, in the two forms:
+`d(value)/d(param)` still exists, in each form:
 
-- **Today's `sens`.** A generated device declares no partial by a param, so the solver differences the stamps
-  (`StampPerturbation`). It moved the param's own slot of the analog side alone, so it saw neither a prepared value
-  nor, before this change, a drive over params. It now moves the param on a copy of the digital store, runs the cone
-  there, and gives the analog side every net the cone changed. This is the one solver change (T911).
+- **Today's `sens`** solves the operating point again at `p ± dp`, two host writes, so each solve runs the cone.
+- **Today's adjoint** (a call of the solver's library, which the host does not offer) differences the stamps at one
+  operating point. It moved the param's own slot of the analog side alone, so it saw no value a discrete function
+  computes from the param: a drive over params before this change (0 for 2.5e-4 in the device of T911, on `main` too),
+  the prepared values after it. It now moves the param on a copy of the digital store, runs the definitions there, and
+  gives the analog side every net they changed. This is the one solver change (T911).
 - **Forward gradients.** The computation is printed as one generic function, `prepared_block<R>`, which
   `prepared_values` calls at `f64`. The gradients feature calls it at a dual of one derivative, per param asked:
   the narrow number, not one as wide as the device's unknowns.

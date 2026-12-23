@@ -11663,9 +11663,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T911: A sensitivity moves a param through the cone
+#### T911: The adjoint moves a param through the discrete functions
 
-**What**: The difference of the stamps by a param moved the param's own slot alone and missed every value the parameter cone computes from it: a drive over params today, the prepared values with T912. The param is moved on a copy of the digital store, the cone runs there, and every net it changes reaches the analog side.
+**What**: The adjoint (`CircuitInstance::adjoint`, a call of the library, on `main` too) takes `dF/dp` by moving the param's own slot of the analog side, so it missed every value a discrete function computes from the param: `d v(o) / d r` of a device `g = 1.0 / r` that reads `g` alone came out 0 for 2.5e-4. The `sens` of the host solves again and was right. The param is moved on a copy of the digital store, the definitions downstream of it run there, and every net they change reaches the analog side. The declared partials are taken alone only where no function on the way is silent about the param (`ParameterReach`).
 **Where**: `crates/piperine-solver/src/analyses/sensitivity.rs`
 **Depends on**: T897
 **Requirement**: EVAL-01
@@ -11679,7 +11679,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Tests**: integration: `crates/piperine-parity/tests/source_execution/params_once.rs`
 **Gate**: Build; Run parity-execution
-**Commit**: `fix(solver): sensitivities follow the parameter cone`
+**Commit**: `fix(solver): the adjoint follows the discrete functions`
 
 ---
 

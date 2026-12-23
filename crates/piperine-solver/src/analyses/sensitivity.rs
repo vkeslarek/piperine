@@ -7,7 +7,10 @@
 //! The fallback differences two assemblies at the **same** operating point
 //! (the parameter is perturbed, the voltages are not) — never a re-solve — so
 //! the adjoint economy (one transpose solve for every parameter) survives: only
-//! `∂F/∂p` becomes approximate, never the solve count.
+//! `∂F/∂p` becomes approximate, never the solve count. The param moves as it
+//! does in a run: every net the discrete functions compute from it moves with
+//! it (a drive over params, the prepared values of an `analog` body), so a
+//! term that reads the param only through one of them is differenced too.
 //!
 //! Every derivative carries the engine that produced it, and the collector
 //! names each instance that needed the fallback, by path — never a
@@ -15,6 +18,7 @@
 //! the real transpose solve.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use piperine_abi::raw::leaf;
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
@@ -22,11 +26,13 @@ use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification};
 use piperine_abi::shape::view::ShapeView;
 use piperine_analog_solver::device::{Assembly, SolveEnvironment};
+use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::net::DigitalNetId;
 use crate::circuit::bind::{BindBound, BoundNet};
 use crate::circuit::bind_pins::BindShapePins;
 
 use crate::analyses::context::AnalysisContext;
+use crate::analyses::parameter_reach::ParameterReach;
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::Result;
@@ -48,7 +54,8 @@ pub struct ParamRequest {
 pub enum SensitivityEngine {
     /// Analytic `∂F/∂p` from the partials the shape declares against the param.
     Analytic,
-    /// Stamp perturbation at the operating point — no declared path reaches a term.
+    /// Stamp perturbation at the operating point — no declared path reaches a term, or a function on the way declares no
+    /// partial.
     StampPerturbation,
     /// The declared partials, and a central difference of the steady gain of a `CONVOLUTION` term whose kernel
     /// functions declare none (ABI §7.3, condition 4): analytic but for that one difference.
@@ -343,6 +350,53 @@ impl<'a> ParamStampCollector<'a> {
         Ok(edges)
     }
 
+    /// The DC stamps at `op` with the param on `moved.0` holding the bytes `moved.1`: each analog slot whose net moves with
+    /// the param, its own among them, takes the moved bytes for the evaluation and its present ones back after it.
+    fn stamps_with(bound: &mut BindBound, moved: (DigitalNetId, &[u8]), op: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>> {
+        let digital = |error: DigitalError| AnalogError::simple(SolverDomain::Sensitivity, error.to_string());
+        let mut present = Vec::new();
+        for (net, bytes) in bound.digital.definitions_at(moved.0, moved.1).map_err(digital)? {
+            let now = bound.digital.read_analog(net);
+            for (slot, range) in Self::slots_of(bound, net) {
+                let (Some(from), Some(to)) = (Self::part(&now, &range), Self::part(&bytes, &range)) else {
+                    return Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: slot {slot} of `{}` lies outside its bytes", bound.digital.net_name(net))));
+                };
+                present.push((slot, from.to_vec()));
+                bound.analog.set_discrete(slot, to);
+            }
+        }
+        let stamps = bound.analog.assemble_dc(op, amb);
+        for (slot, bytes) in &present {
+            bound.analog.set_discrete(*slot, bytes);
+        }
+        stamps
+    }
+
+    /// The bytes of `whole` in `range`, or all of them with none.
+    fn part<'b>(whole: &'b [u8], range: &Option<Range<usize>>) -> Option<&'b [u8]> {
+        match range {
+            Some(range) => whole.get(range.clone()),
+            None => Some(whole),
+        }
+    }
+
+    /// The analog slots that hold `net`, each with its range in the bytes the engine hands the analog side for the net: none for
+    /// a net that is no array, whose one slot holds them all.
+    fn slots_of(bound: &BindBound, net: DigitalNetId) -> Vec<(u32, Option<Range<usize>>)> {
+        let spec = &bound.digital.plan().nets[net.0 as usize];
+        if spec.count == 0 {
+            return bound.names.slots.get(&net).map(|slot| (*slot, None)).into_iter().collect();
+        }
+        let mut base = 0;
+        let mut slots = Vec::new();
+        for (slot, _, length) in bound.names.array_slots(net, spec.count) {
+            let bytes = length as usize * spec.size as usize;
+            slots.push((slot.position() as u32, Some(base..base + bytes)));
+            base += bytes;
+        }
+        slots
+    }
+
     /// Prepares a collector over the circuit and its analysis context.
     pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> Self {
         Self { circuit, context, fallback_users: HashSet::new(), force_fallback: false }
@@ -369,8 +423,9 @@ impl<'a> ParamStampCollector<'a> {
     /// the param's pin and, chained through the declared partials of the
     /// discrete functions between it and the terms, against every pin the
     /// param reaches (ABI Annex D); where no declared path
-    /// reaches a term the derivative is a finite difference by re-evaluation at
-    /// the same operating point (F5). A `STRUCTURAL` param fails loud: a
+    /// reaches a term, or a function on the way declares no partial, the
+    /// derivative is a finite difference by re-evaluation at
+    /// the same operating point (F5), every net computed from the param moved with it. A `STRUCTURAL` param fails loud: a
     /// derivative across a rebuild is not a sensitivity.
     fn collect_device(&mut self, req: &ParamRequest, op: &[f64]) -> Result<ParamDerivative> {
         let tolerances = self.context.tolerances.clone();
@@ -379,7 +434,8 @@ impl<'a> ParamStampCollector<'a> {
         let net = Self::requested_net(bound, req)?;
         let amb = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
 
-        if !self.force_fallback {
+        // the declared partials are the derivative only where no function on the way from the param is silent about it
+        if !self.force_fallback && ParameterReach::of(bound, net)?.is_declared(bound)? {
             let (stamps, differenced) = Self::analytic_stamps(bound, net, op, amb)?;
             if !stamps.is_empty() {
                 // an instance whose steady gain was differenced is named as a fallback user, never reported analytic
@@ -391,15 +447,6 @@ impl<'a> ParamStampCollector<'a> {
 
         // No declared path (or forced): difference two evaluations at the same iterate.
         self.fallback_users.insert(req.label.clone());
-        let Some(slot) = bound.names.slots.get(&net).copied() else {
-            // No analog function reads the param: the residual does not depend on it.
-            return Ok(ParamDerivative {
-                label: req.label.clone(),
-                param: req.param.clone(),
-                stamps: Vec::new(),
-                engine: SensitivityEngine::StampPerturbation,
-            });
-        };
         // The param's present value: the host's last write, else the net's `init`.
         let init = bound
             .host_writes
@@ -414,11 +461,9 @@ impl<'a> ParamStampCollector<'a> {
         let mut at = |v: f64| -> Result<Vec<Stamp<AnalogReference, f64>>> {
             let mut moved = init.clone();
             moved[..8].copy_from_slice(&v.to_le_bytes());
-            bound.analog.set_discrete(slot, &moved);
-            bound.analog.assemble_dc(op, amb)
+            Self::stamps_with(bound, (net, &moved), op, amb)
         };
         let (plus, minus) = (at(value + dp), at(value - dp));
-        bound.analog.set_discrete(slot, &init);
         let stamps = Self::diff_residual(&minus?, &plus?, op, 2.0 * dp, &ref_map);
         Ok(ParamDerivative {
             label: req.label.clone(),
