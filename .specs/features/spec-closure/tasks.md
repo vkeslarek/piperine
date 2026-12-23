@@ -1634,8 +1634,8 @@ T895 -> T896
 
 #### T893: Functions of one name are named by their paths
 
-**What**: Fault F10 of the SPICE models: private functions of one name in two files of the library printed as one name, so any design with a `Resistor` and a `Jfet` was refused by the printer. The IR name of a free function is decided once from the declarations: its written name while no other function has it, else its path; a function of the library yields to one of a project; one in a namespace below a namespace of `std` always has its path, because the files a design reads may not decide a name; two crates that hold one path are told apart by the crate; two functions of one path in the blocks of one body by their place. A function given as a generic argument and a closure's owner are spelled by the same name.
-**Where**: `crates/piperine-language/src/elaboration/`, `crates/piperine-language/src/types/`
+**What**: Fault F10 of the SPICE models: private functions of one name in two files of the library printed as one name, so any design with a `Resistor` and a `Jfet` was refused by the printer. The IR name of a free function is decided once from the declarations: its written name while no other function has it, else its path; a function of the library yields to one of a project; one in a namespace below a namespace of `std` always has its path, because the files a design reads may not decide a name; two crates that hold one path are told apart by the crate; two functions of one path in the blocks of one body by their place. A function given as a generic argument and a closure's owner are spelled by the same name. Two names that differ only in letter case print apart: a front-end name the printer lowercases ends in the places of its capitals (`Lag$0.y` is `lag_s0_dy_k0`).
+**Where**: `crates/piperine-language/src/elaboration/`, `crates/piperine-language/src/types/`, `crates/piperine-transpile/src/print/`
 **Depends on**: T850
 **Requirement**: NAME-01
 **Touches**: front end
@@ -1646,8 +1646,9 @@ T895 -> T896
 
 - [ ] `generics::functions_of_one_name_are_named_by_their_paths` passes (`lang-elab-structure`)
 - [ ] `generics::functions_of_one_path_in_two_crates_are_named_by_their_crates` passes (`lang-elab-structure`)
+- [ ] `generics::functions_whose_names_differ_only_in_letter_case_print_distinct_rust_names` passes (`transpile-print`)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_structure/generics.rs`
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/generics.rs`, `crates/piperine-transpile/tests/print/generics.rs`
 **Gate**: Build; Run lang-elab-structure; Run lang-elab-values; Run transpile-print
 **Commit**: `fix(lang): functions of one name are named by their paths`
 

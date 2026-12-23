@@ -1221,7 +1221,7 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         let diode = "\
 // Diode.analog @ devices.msl:31:1
 fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
-    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
         OptionGf64E::<R>::Some_(temperature_)
     } else {
         OptionGf64E::<R>::None_
