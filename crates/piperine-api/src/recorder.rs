@@ -8,6 +8,10 @@
 //! as it was after the last instant at or before `k*h`, however many instants lay between two
 //! analog steps. At every step the value the changes add up to must be the one the solver
 //! reads; a difference is a change the solver did not report, and the run fails naming the net.
+//!
+//! A row is settled once no later change can reach it. Settled rows leave in order, to the table file and to the sink of the
+//! host (`Recorder::hand_settled`). A run that reached its stop closes the recorder and may still go on to a later stop: the
+//! last step stays the left end of the next row, so a continued grid repeats no row and misses none.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -17,7 +21,8 @@ use piperine_solver::prelude::{NetId, StepObserver, StepView, StopTick};
 
 use crate::failure::Failure;
 use crate::probe::{Column, Probe};
-use crate::run_sink::RunSink;
+use crate::run_control::{Instant, Progress};
+use crate::run_sink::{RunSink, LentSink};
 use crate::session::observables::ObservablePath;
 use crate::table::{TableCell, Table};
 use crate::table_file::TableFile;
@@ -49,6 +54,20 @@ struct PendingChanges {
     per_column: Vec<Vec<(u64, TableCell)>>,
     /// The columns that hold an entry.
     columns_with_changes: Vec<usize>,
+}
+
+impl RecorderGrid {
+    /// The grid of step `step` from the first multiple not before `from` to the last not past `stop`.
+    fn new(step: f64, from: f64, stop: f64) -> RecorderGrid {
+        // the tolerance on the multiple absorbs the rounding of `from / step`
+        let multiple = (from / step - 1e-9).ceil().max(0.0) as u64;
+        RecorderGrid { step, step_limit: RecorderGrid::last_multiple(step, stop), slack: 1e-9 * step, multiple, prev: None }
+    }
+
+    /// The last multiple of `step` not past `stop`; the tolerance absorbs the rounding of `stop / step`.
+    fn last_multiple(step: f64, stop: f64) -> u64 {
+        (stop / step + 1e-9).floor() as u64
+    }
 }
 
 impl PendingChanges {
@@ -117,10 +136,10 @@ impl PendingChanges {
 /// The rows of one transient, made step by step.
 pub(crate) struct Recorder {
     columns: Vec<Column>,
-    labels: Vec<String>,
+    /// The rows made and still held, under the column `time` and one column per printed signal.
+    table: Table,
     from: f64,
     grid: Option<RecorderGrid>,
-    rows: Vec<Vec<TableCell>>,
     /// The columns of each printed net, by its path (a net printed twice is two columns).
     by_path: HashMap<String, Vec<usize>>,
     /// Each net column's value as the changes so far make it; a placeholder for a column that is no
@@ -130,15 +149,21 @@ pub(crate) struct Recorder {
     changes: PendingChanges,
     /// Whether a step has been seen: the first seeds `held` from the net reader.
     started: bool,
-    /// The rows already made whose time plus the slack is still past the last step: the index in
-    /// `rows` and the time. A change that arrives with a time inside one's slack reaches it, so
+    /// The rows already made whose time plus the slack is still past the last step: the place among all rows
+    /// and the time. A change that arrives with a time inside one's slack reaches it, so
     /// at most the rows of one slack window are held here.
     pending: Vec<(usize, f64)>,
-    /// The file the rows go to as they are made, when the run names one: a row leaves `rows` once no late change can reach it.
+    /// The file the rows go to as they settle, when the run names one: a row leaves `table` once it is written and handed on.
     file: Option<TableFile>,
-    /// How many rows were written to `file`: `rows` holds the ones after them, and a pending row is named by its place among all.
-    flushed: usize,
-    /// The first failure of the run: the recorder makes no row after it and `finish` reports it.
+    /// How many rows were written to `file`.
+    written: usize,
+    /// How many rows were handed to a sink.
+    handed: usize,
+    /// How many rows left `table`, which holds the ones after them: a row is named by its place among all.
+    dropped: usize,
+    /// How many times the observer was called: once for the start of the run, then once per accepted step.
+    observed: u64,
+    /// The first failure of the run: the recorder makes no row after it and `close` reports it.
     failure: Option<Failure>,
     /// The time of the last step the observer saw: how far the run got, with or without an
     /// analog unknown to step.
@@ -162,8 +187,27 @@ impl Recorder {
         }
         // every net column is seeded by the first step, and no other column reads `held`
         let held = vec![TableCell::Real(0.0); columns.len()];
-        let columns_count = columns.len();
-        Recorder { columns, labels, from, grid: None, rows: Vec::new(), file: None, flushed: 0, by_path, held, changes: PendingChanges::new(columns_count), started: false, pending: Vec::new(), failure: None, reached: None, stop: None }
+        let changes = PendingChanges::new(columns.len());
+        let table = Table { columns: std::iter::once("time".to_string()).chain(labels).collect(), rows: Vec::new() };
+        Recorder {
+            columns,
+            table,
+            from,
+            grid: None,
+            by_path,
+            held,
+            changes,
+            started: false,
+            pending: Vec::new(),
+            file: None,
+            written: 0,
+            handed: 0,
+            dropped: 0,
+            observed: 0,
+            failure: None,
+            reached: None,
+            stop: None,
+        }
     }
 
     /// The paths of the printed nets: the only changes `change` takes.
@@ -189,7 +233,7 @@ impl Recorder {
             };
             match decoded {
                 Ok(cell) => {
-                    Recorder::reach_pending(&mut self.rows, self.flushed, &self.pending, slack, column, time, &cell);
+                    Recorder::reach_pending(&mut self.table.rows, self.dropped, &self.pending, slack, column, time, &cell);
                     self.changes.push(column, time, cell, self.grid.as_ref().map(|grid| (grid.step, grid.slack)));
                 }
                 Err(failure) => {
@@ -202,10 +246,10 @@ impl Recorder {
 
     /// A change at `time` reaches every row already made whose time plus the slack is not before
     /// it: the row shows the net as the last instant within rounding of it left it.
-    fn reach_pending(rows: &mut [Vec<TableCell>], flushed: usize, pending: &[(usize, f64)], slack: f64, column: usize, time: f64, cell: &TableCell) {
+    fn reach_pending(rows: &mut [Vec<TableCell>], dropped: usize, pending: &[(usize, f64)], slack: f64, column: usize, time: f64, cell: &TableCell) {
         for &(row, at) in pending {
             if time <= at + slack {
-                rows[row - flushed][column + 1] = cell.clone();
+                rows[row - dropped][column + 1] = cell.clone();
             }
         }
     }
@@ -213,14 +257,11 @@ impl Recorder {
     /// The recorder of a run with a print grid of step `h` up to `stop`: one row per multiple
     /// of `h` from the first not before `from`.
     pub(crate) fn with_grid(mut self, h: f64, stop: f64) -> Recorder {
-        // the tolerance on k absorbs the rounding of `stop / h` and `from / h`
-        let kmin = (self.from / h - 1e-9).ceil().max(0.0) as u64;
-        let kmax = (stop / h + 1e-9).floor() as u64;
-        self.grid = Some(RecorderGrid { step: h, step_limit: kmax, slack: 1e-9 * h, multiple: kmin, prev: None });
+        self.grid = Some(RecorderGrid::new(h, self.from, stop));
         self
     }
 
-    /// The run is over: `stop` is the tick it was to reach, which the grid's last multiples are read against, and
+    /// The run got to its end: `stop` is the tick it was to reach, which the grid's last multiples are read against, and
     /// `finished` the time a `finish` before the stop ended it at, past which the grid has no multiple.
     pub(crate) fn reaching(&mut self, stop: StopTick, finished: Option<f64>) {
         self.stop = Some(stop);
@@ -232,25 +273,99 @@ impl Recorder {
         }
     }
 
-    /// The rows so far.
+    /// The rows so far. A run with a table file holds only the rows that have not left for it yet.
     pub(crate) fn table(&self) -> &Table {
-        unimplemented!("the recorder does not hold its rows as a table yet: host-iii T22 writes it")
+        &self.table
     }
 
-    /// Moves the stop of the grid to the later time `stop`: the multiples after the last row made are still to come.
-    pub(crate) fn extend_stop(&mut self, _stop: f64) {
-        unimplemented!("the recorder's stop does not move yet: host-iii T22 writes it")
+    /// Moves the stop of the grid to the later time `stop`: the multiples after the last row made are still to come, and the
+    /// first of them is read between the last step and the next one.
+    pub(crate) fn extend_stop(&mut self, stop: f64) {
+        self.stop = None;
+        if let Some(grid) = self.grid.as_mut() {
+            grid.step_limit = RecorderGrid::last_multiple(grid.step, stop);
+        }
     }
 
-    /// The checks of the end, each time a run reaches its stop: the grid's last rows are made, a file is written out and
-    /// its number of rows given. The recorder stays open (`extend_stop`).
+    /// The checks of the end, each time a run reaches its stop: the grid's last rows are made, every row is settled, a file is
+    /// written out and its number of rows given. The recorder stays open (`extend_stop`), and `hand_settled` still has the last
+    /// rows to give. A failure of the run is given again at each call.
     pub(crate) fn close(&mut self) -> Result<Option<u64>, Failure> {
-        Err(Failure::Host { code: "P0001", message: "the recorder does not close and stay open yet: host-iii T22 writes it".to_string() })
+        if let Some(failure) = &self.failure {
+            return Err(failure.duplicate());
+        }
+        let closed = self.settle_all();
+        if let Err(failure) = &closed {
+            self.failure = Some(failure.duplicate());
+        }
+        closed
     }
 
-    /// Hands `sink` the rows settled since the last call, those no late change can reach any more, in order.
-    pub(crate) fn hand_settled(&mut self, _sink: &mut dyn RunSink) {
-        unimplemented!("the recorder hands no row to a sink yet: host-iii T22 writes it")
+    /// Makes the last rows, settles every row and writes out the file, whose number of rows it gives.
+    fn settle_all(&mut self) -> Result<Option<u64>, Failure> {
+        self.make_last_rows()?;
+        // the host has the table now: a change that comes later is of the rows after it
+        self.pending.clear();
+        self.write_rows(self.made())?;
+        self.file.as_mut().map(TableFile::write_out).transpose()
+    }
+
+    /// The rows of the multiples within rounding of the last step, which take that step's values. A multiple further past it
+    /// is a run that stopped short.
+    fn make_last_rows(&mut self) -> Result<(), Failure> {
+        let Some(grid) = self.grid.as_mut() else { return Ok(()) };
+        let Some((last, cells)) = &grid.prev else { return Ok(()) };
+        while grid.multiple <= grid.step_limit {
+            let at = grid.multiple as f64 * grid.step;
+            if at > last + grid.slack && !self.stop.is_some_and(|stop| stop.reaches(*last, at)) {
+                return Err(Failure::Backend(format!("the print grid reaches {at}, past the last step of the run at {last}")));
+            }
+            self.table.rows.push(Recorder::row(at, cells.clone()));
+            grid.multiple += 1;
+        }
+        Ok(())
+    }
+
+    /// How many rows were made, the ones that left included.
+    fn made(&self) -> usize {
+        self.dropped + self.table.rows.len()
+    }
+
+    /// Hands `sink` the rows settled since the last call, those no late change can reach any more, in order, and writes them to
+    /// the file when the run names one. After a failure no row is handed.
+    pub(crate) fn hand_settled(&mut self, sink: &mut dyn RunSink) {
+        if self.failure.is_some() {
+            return;
+        }
+        let settled = self.pending.first().map_or_else(|| self.made(), |(row, _)| *row);
+        for row in &self.table.rows[self.handed - self.dropped..settled - self.dropped] {
+            sink.row(row);
+        }
+        self.handed = settled;
+        if let Err(failure) = self.write_rows(settled) {
+            self.failure = Some(failure);
+            return;
+        }
+        if self.file.is_some() {
+            // written and handed: nothing reads them again
+            self.table.rows.drain(..settled - self.dropped);
+            self.dropped = settled;
+        }
+    }
+
+    /// Writes to the file, when there is one, the rows up to the place `settled` that are not in it yet.
+    fn write_rows(&mut self, settled: usize) -> Result<(), Failure> {
+        let Some(file) = self.file.as_mut() else { return Ok(()) };
+        while self.written < settled {
+            file.row(&self.table.rows[self.written - self.dropped])?;
+            self.written += 1;
+        }
+        Ok(())
+    }
+
+    /// The steps accepted since the run began: the start of the run is none.
+    pub(crate) fn accepted_steps(&self) -> u64 {
+        self.observed.saturating_sub(1)
     }
 
     /// The time of the last step the observer saw; `None` before the first.
@@ -261,6 +376,7 @@ impl Recorder {
     /// One accepted step at `time`, its values read by `read`.
     pub(crate) fn step(&mut self, time: f64, read: &Read<'_>) {
         self.reached = Some(time);
+        self.observed += 1;
         if self.failure.is_some() {
             return;
         }
@@ -285,10 +401,9 @@ impl Recorder {
         if self.grid.is_some() {
             self.on_grid(time, &cells);
         } else if time >= self.from {
-            self.rows.push(Recorder::row(time, cells.clone()));
+            self.table.rows.push(Recorder::row(time, cells.clone()));
         }
         self.settle(time, cells);
-        self.write_settled_rows();
     }
 
     /// Whether every column holds one value in each cell, so a row can be written the moment it is made. A column of composite
@@ -298,29 +413,11 @@ impl Recorder {
         self.columns.iter().all(|column| !matches!(column, Column::Array { .. } | Column::Shaped { leaf: None, .. }))
     }
 
-    /// The recorder with the rows of the run written to `file` as they are made, and none kept: the header is the table's own.
+    /// The recorder with the rows of the run written to the file at `path` as they settle, and none kept: the header is the
+    /// table's own.
     pub(crate) fn with_file(mut self, path: &std::path::Path) -> Result<Recorder, Failure> {
-        let mut columns = vec!["time".to_string()];
-        columns.extend(self.labels.iter().cloned());
-        self.file = Some(TableFile::create(path, &columns)?);
+        self.file = Some(TableFile::create(path, &self.table.columns)?);
         Ok(self)
-    }
-
-    /// Writes to the file, in order, the rows no late change can reach any more: those before the first pending row.
-    fn write_settled_rows(&mut self) {
-        let Some(file) = self.file.as_mut() else { return };
-        if self.failure.is_some() {
-            return;
-        }
-        let first_pending = self.pending.first().map_or(self.flushed + self.rows.len(), |(row, _)| *row);
-        let settled = first_pending - self.flushed;
-        for row in self.rows.drain(..settled) {
-            if let Err(failure) = file.row(&row) {
-                self.failure = Some(failure);
-                return;
-            }
-        }
-        self.flushed += settled;
     }
 
     /// The end of a step: every change of the step is applied, and each net the changes make
@@ -333,7 +430,7 @@ impl Recorder {
                     let (held, read) = (&self.held[at], &cells[at]);
                     self.failure = Some(Failure::Backend(format!(
                         "the net `{}` changed without a change reaching the recorder: its changes make {held:?} at {time} and the solver reads {read:?}",
-                        self.labels[at]
+                        self.table.columns[at + 1]
                     )));
                     return;
                 }
@@ -393,9 +490,9 @@ impl Recorder {
             });
             let row = Recorder::row(at, values.collect());
             if at + slack > time {
-                self.pending.push((self.flushed + self.rows.len(), at));
+                self.pending.push((self.made(), at));
             }
-            self.rows.push(row);
+            self.table.rows.push(row);
             k += 1;
         }
         if let Some(grid) = self.grid.as_mut() {
@@ -407,37 +504,18 @@ impl Recorder {
     fn cells(&self, time: f64, read: &Read<'_>) -> Result<Vec<TableCell>, Failure> {
         self.columns
             .iter()
-            .zip(&self.labels)
+            .zip(&self.table.columns[1..])
             .map(|(column, label)| read(column)?.ok_or_else(|| Failure::Backend(format!("the step at {time} holds no value for `{label}`"))))
             .collect()
     }
 
-    /// The table of the run: the column `time`, then one per label; and, when its rows went to a file, how many: such a table holds no row.
+    /// The table of a run that goes no further; and, when its rows went to a file, how many: such a table holds no row.
     pub(crate) fn finish(mut self) -> Result<(Table, Option<u64>), Failure> {
-        if let Some(failure) = self.failure {
-            return Err(failure);
+        let written = self.close()?;
+        if written.is_some() {
+            self.table.rows.clear();
         }
-        if let Some(RecorderGrid { step: h, step_limit: kmax, slack, multiple: k, prev: Some((last, cells)) }) = self.grid {
-            // a multiple within rounding of the last step takes that step's values; one further
-            // past is a run that stopped short
-            for k in k..=kmax {
-                let at = k as f64 * h;
-                if at > last + slack && !self.stop.is_some_and(|stop| stop.reaches(last, at)) {
-                    return Err(Failure::Backend(format!("the print grid reaches {at}, past the last step of the run at {last}")));
-                }
-                self.rows.push(Recorder::row(at, cells.clone()));
-            }
-        }
-        let mut written = None;
-        if let Some(mut file) = self.file.take() {
-            for row in self.rows.drain(..) {
-                file.row(&row)?;
-            }
-            written = Some(file.finish()?);
-        }
-        let mut columns = vec!["time".to_string()];
-        columns.extend(self.labels);
-        Ok((Table { columns, rows: self.rows }, written))
+        Ok((self.table, written))
     }
 }
 
@@ -468,6 +546,31 @@ impl Tap {
 impl StepObserver for Tap {
     fn step(&mut self, step: &StepView<'_>) {
         self.0.borrow_mut().step(step.time(), &|column| Tap::cell(column, step));
+    }
+}
+
+/// The step observer of a call whose host observes it: each accepted step goes to `next`, the recorder's own observer, then
+/// the sink of the host gets the rows the step settled and how far the run got.
+pub(crate) struct SinkTap<'s> {
+    /// The observer that reads the step into `recorder`.
+    pub(crate) next: Box<dyn StepObserver + 's>,
+    /// The recorder of the run's rows.
+    pub(crate) recorder: Rc<RefCell<Recorder>>,
+    /// The sink of the host, which the records of the run reach too.
+    pub(crate) sink: LentSink<'s>,
+    /// The stop of the run, seconds.
+    pub(crate) stop: f64,
+}
+
+impl StepObserver for SinkTap<'_> {
+    fn step(&mut self, step: &StepView<'_>) {
+        self.next.step(step);
+        self.recorder.borrow_mut().hand_settled(&mut self.sink);
+        let steps = self.recorder.borrow().accepted_steps();
+        // the start of the run is a row and no step
+        if steps > 0 {
+            self.sink.progress(&Progress { at: Instant { time: step.time(), microstep: step.microstep() }, stop: self.stop, steps });
+        }
     }
 }
 
@@ -554,6 +657,12 @@ mod tests {
     struct RecordedTable;
 
     impl RecordedTable {
+        /// The table of `recorder` once its run reached the stop.
+        fn of(mut recorder: Recorder) -> Result<Table, Failure> {
+            recorder.close()?;
+            Ok(recorder.table().clone())
+        }
+
         fn times(table: &Table) -> Vec<f64> {
             table.rows.iter().map(|r| if let TableCell::Real(t) = r[0] { t } else { panic!("a time") }).collect()
         }
@@ -596,7 +705,7 @@ mod tests {
         for (t, a, b) in [(0.0, 1.0, 10.0), (0.4, 2.0, 20.0), (1.0, 3.0, 30.0)] {
             recorder.step(t, &SolverReading::solution(&[a, b]));
         }
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         assert_eq!(table.columns, ["time", "b", "a"]);
         assert_eq!(table.rows, [
             vec![TableCell::Real(0.0), TableCell::Real(10.0), TableCell::Real(1.0)],
@@ -612,7 +721,7 @@ mod tests {
         for (t, a) in [(0.0, 1.0), (0.3, 2.0), (0.4, 3.0), (0.9, 4.0)] {
             recorder.step(t, &SolverReading::solution(&[a]));
         }
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         assert_eq!(RecordedTable::times(&table), [0.4, 0.9]);
         assert_eq!(table.rows[0][1], TableCell::Real(3.0));
     }
@@ -623,7 +732,7 @@ mod tests {
         let mut recorder = Recorder::new(vec![ColumnSample::unknown(0), ColumnSample::unknown(0)], vec!["a".into(), "a".into()], 0.0);
         recorder.step(0.0, &SolverReading::solution(&[5.0]));
         recorder.step(1.0, &SolverReading::solution(&[6.0]));
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         assert_eq!(table.columns, ["time", "a", "a"]);
         for row in &table.rows {
             assert_eq!(row[1], row[2]);
@@ -636,7 +745,7 @@ mod tests {
         // zero or a skipped cell
         let mut recorder = Recorder::new(vec![ColumnSample::unknown(0), ColumnSample::unknown(7)], vec!["a".into(), "ghost".into()], 0.0);
         recorder.step(0.0, &SolverReading::solution(&[1.0]));
-        match recorder.finish().map(|(table, _)| table) {
+        match RecordedTable::of(recorder) {
             Err(Failure::Backend(message)) => assert!(message.contains("`ghost`"), "{message}"),
             other => panic!("a Failure naming ghost, found {other:?}"),
         }
@@ -646,10 +755,10 @@ mod tests {
     fn grid_rows_run_from_the_first_multiple_not_before_from_to_stop() {
         // LR-05 AC 1: 0.5 on a grid from 0.6 to 2.0: the multiples 1.0, 1.5 and 2.0
         let steps = [(0.0, 0.0), (0.7, 7.0), (1.3, 13.0), (2.0, 20.0)];
-        let table = RecorderBuild::gridded(&steps, 0.5, 0.6, 2.0).finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(RecorderBuild::gridded(&steps, 0.5, 0.6, 2.0)).expect("table");
         assert_eq!(RecordedTable::times(&table), [1.0, 1.5, 2.0]);
         // a `from` that is a multiple keeps it
-        assert_eq!(RecordedTable::times(&RecorderBuild::gridded(&steps, 0.5, 1.0, 2.0).finish().map(|(table, _)| table).expect("table")), [1.0, 1.5, 2.0]);
+        assert_eq!(RecordedTable::times(&RecordedTable::of(RecorderBuild::gridded(&steps, 0.5, 1.0, 2.0)).expect("table")), [1.0, 1.5, 2.0]);
     }
 
     #[test]
@@ -663,7 +772,7 @@ mod tests {
         };
         for (h, from) in [(0.01, 0.0), (0.0137, 0.0), (0.01, 0.25), (0.0137, 0.3331), (0.1, 0.0), (0.25, 0.2)] {
             let expected = all.on_grid(h, from, 1.0).unwrap_or_else(|f| panic!("{f}"));
-            let table = RecorderBuild::gridded(&steps, h, from, 1.0).finish().map(|(table, _)| table).unwrap_or_else(|f| panic!("{f}"));
+            let table = RecordedTable::of(RecorderBuild::gridded(&steps, h, from, 1.0)).unwrap_or_else(|f| panic!("{f}"));
             assert_eq!(table.rows.len(), expected.rows.len(), "h {h} from {from}");
             for (row, want) in table.rows.iter().zip(&expected.rows) {
                 for (cell, want) in row.iter().zip(want) {
@@ -680,7 +789,7 @@ mod tests {
         // interpolation (1/3 + (0.9 - 1/3) is 0.8999999999999999, not 0.9)
         let a = 1.0 / 3.0;
         assert_ne!(a + (0.9 - a), 0.9, "the interpolation would differ from the value");
-        let table = RecorderBuild::gridded(&[(0.0, 0.0), (0.25, a), (0.5, 0.9)], 0.5, 0.0, 0.5).finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(RecorderBuild::gridded(&[(0.0, 0.0), (0.25, a), (0.5, 0.9)], 0.5, 0.0, 0.5)).expect("table");
         assert_eq!(table.rows[1], vec![TableCell::Real(0.5), TableCell::Real(0.9)]);
     }
 
@@ -694,7 +803,7 @@ mod tests {
             recorder.step(t, &SolverReading::solution(&[v]));
             let held = recorder.grid.as_ref().and_then(|g| g.prev.as_ref()).map(|(t, cells)| (*t, cells.len()));
             assert_eq!(held, Some((t, 1)), "the step just taken is the one held");
-            counts.push(recorder.rows.len());
+            counts.push(recorder.table().rows.len());
         }
         // 0.0 at once; none at 0.3; 0.5 and 1.0 at 1.2; none at 1.4; 1.5 and 2.0 at 2.0
         assert_eq!(counts, [1, 1, 3, 3, 5]);
@@ -705,7 +814,7 @@ mod tests {
         // LR-05 AC 5: a multiple a hair past the last step (within 1e-9 of the step) is a row of
         // the last step's values; the run's last step is 0.3 less a rounding
         let last = 0.3 - 1e-12;
-        let table = RecorderBuild::gridded(&[(0.0, 0.0), (0.1, 1.0), (last, 3.0)], 0.1, 0.0, 0.3).finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(RecorderBuild::gridded(&[(0.0, 0.0), (0.1, 1.0), (last, 3.0)], 0.1, 0.0, 0.3)).expect("table");
         assert_eq!(RecordedTable::times(&table).len(), 4, "0, 0.1, 0.2 and 3 * 0.1");
         assert_eq!(table.rows[3][1], TableCell::Real(3.0));
     }
@@ -714,7 +823,7 @@ mod tests {
     fn a_row_past_the_last_step_fails() {
         // LR-05 AC 6: a multiple further past the last step than rounding is a failure with
         // `on_grid`'s message, never a row held past the run's end
-        match RecorderBuild::gridded(&[(0.0, 0.0), (1.0, 1.0)], 0.5, 0.0, 2.0).finish().map(|(table, _)| table) {
+        match RecordedTable::of(RecorderBuild::gridded(&[(0.0, 0.0), (1.0, 1.0)], 0.5, 0.0, 2.0)) {
             Err(Failure::Backend(message)) => assert!(message.contains("the print grid reaches 1.5, past the last step of the run at 1"), "{message}"),
             other => panic!("a failure, found {other:?}"),
         }
@@ -723,7 +832,7 @@ mod tests {
     #[test]
     fn a_print_step_past_stop_gives_the_row_at_zero() {
         // edge case: a print step greater than stop gives the one row at 0
-        let table = RecorderBuild::gridded(&[(0.0, 4.0), (1.0, 8.0), (2.5, 9.0)], 10.0, 0.0, 2.5).finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(RecorderBuild::gridded(&[(0.0, 4.0), (1.0, 8.0), (2.5, 9.0)], 10.0, 0.0, 2.5)).expect("table");
         assert_eq!(table.rows, [vec![TableCell::Real(0.0), TableCell::Real(4.0)]]);
     }
 
@@ -738,7 +847,7 @@ mod tests {
             recorder.change("T.q", time, &RecordedTable::bytes(&ty, &TableCell::Bool(value)));
         }
         recorder.step(1.5, &SolverReading::reading(0.0, &[TableCell::Bool(true)]));
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(false), TableCell::Bool(false), TableCell::Bool(true), TableCell::Bool(true)]);
     }
 
@@ -751,7 +860,7 @@ mod tests {
         recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
         recorder.change("T.q", 0.5, &RecordedTable::bytes(&ty, &TableCell::Bool(true)));
         recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Bool(true)]));
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         let want = [false, false, true, true, true].map(TableCell::Bool);
         assert_eq!(RecordedTable::cells(&table), want);
     }
@@ -777,7 +886,7 @@ mod tests {
                     recorder.step(*t, &SolverReading::reading(*v, &[cell(n)]));
                 }
                 let want = all.on_grid(h, from, 1.0).unwrap_or_else(|f| panic!("{f}"));
-                let got = recorder.finish().map(|(table, _)| table).unwrap_or_else(|f| panic!("{f}"));
+                let got = RecordedTable::of(recorder).unwrap_or_else(|f| panic!("{f}"));
                 assert_eq!(got.rows.len(), want.rows.len(), "{ty} h {h}");
                 for (row, want) in got.rows.iter().zip(&want.rows) {
                     assert_eq!(row[0], want[0], "{ty} h {h}");
@@ -797,7 +906,7 @@ mod tests {
             recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
             recorder.change("T.q", 0.5 + late, &RecordedTable::bytes(&ty, &TableCell::Bool(true)));
             recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Bool(true)]));
-            let table = recorder.finish().map(|(table, _)| table).expect("table");
+            let table = RecordedTable::of(recorder).expect("table");
             assert_eq!(RecordedTable::cells(&table)[1], TableCell::Bool(at_row), "a change {late} past the row");
             assert_eq!(RecordedTable::cells(&table)[2], TableCell::Bool(true));
         }
@@ -814,7 +923,7 @@ mod tests {
         recorder.step(0.5, &SolverReading::reading(2.0, &[TableCell::Bool(false)]));
         recorder.change("T.q", 0.5 + 1e-10, &RecordedTable::bytes(&ty, &TableCell::Bool(true)));
         recorder.step(1.0, &SolverReading::reading(4.0, &[TableCell::Bool(true)]));
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(false), TableCell::Bool(true), TableCell::Bool(true)]);
         let v: Vec<TableCell> = table.rows.iter().map(|r| r[1].clone()).collect();
         assert_eq!(v, [TableCell::Real(1.0), TableCell::Real(2.0), TableCell::Real(4.0)]);
@@ -838,7 +947,7 @@ mod tests {
         recorder.change("T.q", 0.5 + 4e-10, &RecordedTable::bytes(&ty, &TableCell::Bool(false)));
         recorder.change("T.r", 0.5 + 1e-6, &RecordedTable::bytes(&ty, &TableCell::Bool(false)));
         recorder.step(1.0, &SolverReading::reading(4.0, &[TableCell::Bool(false), TableCell::Bool(false)]));
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         let col = |at: usize| table.rows.iter().map(|r| r[at].clone()).collect::<Vec<_>>();
         assert_eq!(col(2), [TableCell::Bool(false), TableCell::Bool(false), TableCell::Bool(false)]);
         assert_eq!(col(3), [TableCell::Bool(false), TableCell::Bool(true), TableCell::Bool(false)]);
@@ -854,7 +963,7 @@ mod tests {
         recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Real(1.0)]));
         recorder.change("T.q", 1.0, &RecordedTable::bytes(&ty, &TableCell::Real(5.0)));
         recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Real(5.0)]));
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         assert_eq!(RecordedTable::cells(&table), [TableCell::Real(1.0), TableCell::Real(1.0), TableCell::Real(5.0)]);
     }
 
@@ -868,7 +977,7 @@ mod tests {
         recorder.change("T.q", 0.5, &RecordedTable::bytes(&ty, &TableCell::Bool(true)));
         recorder.change("T.q", 0.75, &RecordedTable::bytes(&ty, &TableCell::Bool(false)));
         recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(false), TableCell::Bool(true), TableCell::Bool(false)]);
     }
 
@@ -884,7 +993,7 @@ mod tests {
             }
             recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
             recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Bool(true)]));
-            match recorder.finish().map(|(table, _)| table) {
+            match RecordedTable::of(recorder) {
                 Err(Failure::Backend(message)) => assert!(message.contains("`T.q`") && message.contains("at 1"), "{message}"),
                 other => panic!("a failure naming the net, found {other:?}"),
             }
@@ -900,7 +1009,7 @@ mod tests {
         recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(true)]));
         recorder.change("T.q", 0.75, &RecordedTable::bytes(&ty, &TableCell::Bool(false)));
         recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
-        let table = recorder.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(recorder).expect("table");
         assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(true), TableCell::Bool(true), TableCell::Bool(false)]);
     }
 
@@ -936,7 +1045,7 @@ mod tests {
             }
             recorder.step(1.0, &SolverReading::reading(0.0, &[value(999)]));
         }
-        let table = gridded.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(gridded).expect("table");
         let slack = 1e-9 * 0.25;
         let want: Vec<TableCell> = (0..=4)
             .map(|k| {
@@ -945,7 +1054,112 @@ mod tests {
             })
             .collect();
         assert_eq!(RecordedTable::cells(&table), want);
-        let table = bare.finish().map(|(table, _)| table).expect("table");
+        let table = RecordedTable::of(bare).expect("table");
         assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(false), value(999)], "one row per step, the last change at the second");
+    }
+
+    // -- a host that observes and goes on ----------------------------------------------------
+
+    /// A sink that keeps the rows it is handed.
+    #[derive(Default)]
+    struct KeptRows(Vec<Vec<TableCell>>);
+
+    impl RunSink for KeptRows {
+        fn row(&mut self, row: &[TableCell]) {
+            self.0.push(row.to_vec());
+        }
+    }
+
+    #[test]
+    fn a_settled_row_is_handed_once_and_in_order() {
+        // HIII-17 AC 62: a row a late change can still reach waits; what the sink got at the end is the table
+        let ty = ValueType::Bool;
+        let mut recorder = RecorderBuild::with_net(&ty, 0.5, 1.0);
+        let mut sink = KeptRows::default();
+        recorder.step(0.0, &SolverReading::reading(1.0, &[TableCell::Bool(false)]));
+        recorder.step(0.5, &SolverReading::reading(2.0, &[TableCell::Bool(false)]));
+        recorder.hand_settled(&mut sink);
+        assert_eq!(sink.0.len(), 1, "the row at 0.5 waits for the changes within its slack");
+        recorder.change("T.q", 0.5 + 1e-10, &RecordedTable::bytes(&ty, &TableCell::Bool(true)));
+        recorder.step(1.0, &SolverReading::reading(4.0, &[TableCell::Bool(true)]));
+        recorder.hand_settled(&mut sink);
+        assert_eq!(sink.0.len(), 2);
+        assert_eq!(sink.0[1][2], TableCell::Bool(true), "the late change is in the row the sink got");
+        assert_eq!(recorder.close().expect("the run reached its stop"), None);
+        recorder.hand_settled(&mut sink);
+        assert_eq!(sink.0, recorder.table().rows);
+        recorder.hand_settled(&mut sink);
+        assert_eq!(sink.0.len(), 3, "a second call hands nothing again");
+    }
+
+    #[test]
+    fn a_continued_grid_goes_on_from_the_last_step() {
+        // HIII-11 AC 47: the stop at 0.7 lies between two multiples; the row at 1.0 is read between the step at 0.7 and the
+        // one at 1.2, and the multiple 0.5 is not made again
+        let mut recorder = RecorderBuild::gridded(&[(0.0, 0.0), (0.7, 7.0)], 0.5, 0.0, 0.7);
+        recorder.close().expect("the first stop");
+        assert_eq!(RecordedTable::times(recorder.table()), [0.0, 0.5]);
+        recorder.extend_stop(2.0);
+        recorder.step(1.2, &SolverReading::solution(&[12.0]));
+        recorder.step(2.0, &SolverReading::solution(&[20.0]));
+        recorder.close().expect("the second stop");
+        assert_eq!(RecordedTable::times(recorder.table()), [0.0, 0.5, 1.0, 1.5, 2.0]);
+        assert_eq!(recorder.table().rows[2][1], TableCell::Real(7.0 + (12.0 - 7.0) * (1.0 - 0.7) / (1.2 - 0.7)));
+        assert_eq!(recorder.accepted_steps(), 3, "the start is no step");
+    }
+
+    #[test]
+    fn a_row_made_at_the_stop_by_rounding_is_not_made_again() {
+        // HIII-11 AC 47: the multiple 3 * 0.1 lies a rounding past the stop, so the close makes its row; the continuation
+        // starts at the next one
+        let last = 0.3 - 1e-12;
+        let mut recorder = RecorderBuild::gridded(&[(0.0, 0.0), (0.1, 1.0), (last, 3.0)], 0.1, 0.0, 0.3);
+        recorder.close().expect("the first stop");
+        assert_eq!(recorder.table().rows.len(), 4);
+        recorder.close().expect("a second close");
+        assert_eq!(recorder.table().rows.len(), 4, "a close makes a row once");
+        recorder.extend_stop(0.5);
+        recorder.step(0.5, &SolverReading::solution(&[5.0]));
+        recorder.close().expect("the second stop");
+        assert_eq!(RecordedTable::times(recorder.table()), (0..=5).map(|k| f64::from(k) * 0.1).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_change_after_the_stop_is_of_the_rows_after_it() {
+        // the host has the row of the stop: an action there changes the net from the next row on
+        let ty = ValueType::Bool;
+        let mut recorder = RecorderBuild::with_net(&ty, 0.5, 0.5);
+        recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
+        recorder.step(0.5, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
+        recorder.close().expect("the first stop");
+        recorder.change("T.q", 0.5, &RecordedTable::bytes(&ty, &TableCell::Bool(true)));
+        recorder.extend_stop(1.0);
+        recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Bool(true)]));
+        let table = RecordedTable::of(recorder).expect("table");
+        assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(false), TableCell::Bool(false), TableCell::Bool(true)]);
+    }
+
+    #[test]
+    fn a_table_file_goes_on_after_a_stop() {
+        // DP-38 and HIII-11 AC 47: the rows of the continuation follow those of the run in the file, each count is of the
+        // whole file, and the sink gets the rows the table does not keep
+        let directory = tempfile::tempdir().expect("tmp");
+        let path = directory.path().join("table.csv");
+        let mut recorder = Recorder::new(vec![ColumnSample::unknown(0)], vec!["v".into()], 0.0).with_grid(0.5, 0.5).with_file(&path).expect("the file");
+        let mut sink = KeptRows::default();
+        recorder.step(0.0, &SolverReading::solution(&[0.0]));
+        recorder.step(0.5, &SolverReading::solution(&[5.0]));
+        assert_eq!(recorder.close().expect("the first stop"), Some(2));
+        recorder.hand_settled(&mut sink);
+        assert_eq!(std::fs::read_to_string(&path).expect("the file").lines().count(), 3, "the header and two rows");
+        assert!(recorder.table().rows.is_empty(), "a row written and handed is not kept");
+        recorder.extend_stop(1.0);
+        recorder.step(1.0, &SolverReading::solution(&[10.0]));
+        assert_eq!(recorder.close().expect("the second stop"), Some(3));
+        recorder.hand_settled(&mut sink);
+        let mut whole = Vec::new();
+        let table = Table { columns: vec!["time".into(), "v".into()], rows: sink.0 };
+        crate::csv_table::CsvTable::write(&table, &mut whole).expect("a vector takes writes");
+        assert_eq!(std::fs::read(&path).expect("the file"), whole);
     }
 }
