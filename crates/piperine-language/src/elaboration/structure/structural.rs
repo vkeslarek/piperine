@@ -17,6 +17,7 @@
 //!   that reads only key params and constants folds (`lower.rs`).
 
 use super::StructureLowering;
+use super::choices::ReducedArm;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use piperine_ir::{BodyId, TypeConstant};
@@ -113,6 +114,9 @@ pub(in crate::elaboration) struct StructuralParamReads<'a, 'd> {
     /// The placements, outermost first, between the body's own module and the frame the expression
     /// is written in; empty for an expression of the body's own module.
     placements: &'a [BodyExpressionId],
+    /// The names of taken arms whose constants are known, among other bindings (`choices.rs`); `None` for a reader that asks which
+    /// params a selector reads, whatever the arguments of the instance.
+    known: Option<&'a Bindings>,
     /// Whether a read went through a value input of a placement.
     through_input: std::cell::Cell<bool>,
     /// Whether each function asked about reads nothing but its arguments.
@@ -127,7 +131,12 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
 
     /// A reader of expressions written in the frame that `placements` lead to.
     pub(in crate::elaboration) fn within(design: &'d Design, types: &'a Types<'d>, placements: &'a [BodyExpressionId]) -> Self {
-        StructuralParamReads { design, types, placements, through_input: std::cell::Cell::new(false), pure_functions: std::cell::RefCell::default() }
+        StructuralParamReads { design, types, placements, known: None, through_input: std::cell::Cell::new(false), pure_functions: std::cell::RefCell::default() }
+    }
+
+    /// The reader, with a name the pattern of a taken arm binds read as the constant `known` holds for it.
+    pub(super) fn knowing(self, known: &'a Bindings) -> Self {
+        StructuralParamReads { known: Some(known), ..self }
     }
 
     /// Whether the type `ty` names a nature parameter of a generic module: a node of the nature a placement gives.
@@ -182,6 +191,10 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
                     DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
                     // the variable of a generation `for` is a constant of each iteration (§8.2.23), no param of the body
                     DeclarationKind::Binding(binding) if binding.origin == crate::pom::BindingOrigin::GenerationFor => true,
+                    // a const parameter is a constant of the instance being elaborated (`if N > 2 { .. }`, §8.3.14)
+                    DeclarationKind::GenericParam(_) => self.known.is_some(),
+                    // a name of a taken arm (`Some(n) => ..`) is the constant its pattern bound
+                    DeclarationKind::Binding(_) => self.known.is_some_and(|known| known.get(decl).is_some()),
                     DeclarationKind::Port(_) => self.collect_input(decl, depth, params),
                     _ => false,
                 },
@@ -313,6 +326,8 @@ struct ContributionWalk<'e, 'd, 't> {
     found: Vec<WrittenContribution>,
     /// The placements the walk is beneath: empty in the module's own `analog` blocks.
     placements: Vec<BodyExpressionId>,
+    /// The names the patterns of the arms around the walk bind, each with its constant.
+    names: Bindings,
 }
 
 impl ContributionWalk<'_, '_, '_> {
@@ -330,26 +345,37 @@ impl ContributionWalk<'_, '_, '_> {
         }
         // beneath a placement the walk holds no params of the frame: only a condition over constants is reduced there
         let bindings = if self.placements.is_empty() { self.keys.clone() } else { Bindings::new() };
-        let pruned = self.elaboration.structure().pruned_placements(module, &bindings);
+        let pruned = self.elaboration.structure().reduced_choices(module, &bindings).pruned;
         for call in calls {
             if pruned.contains(&call) {
                 continue;
             }
             let Some(callee) = self.elaboration.structure().hoisted_callee(call) else { continue };
-            // a module that places itself is reported when it is hoisted (`E0341`), not walked forever
+            // a module that places itself is walked once: what stops it is an argument of each instance (`endless_recursion`)
             if self.placements.iter().any(|p| self.elaboration.structure().hoisted_callee(*p) == Some(callee)) {
                 continue;
             }
             self.placements.push(call);
+            // the generic arguments of the body are not the callee's, which may be the same module: none is known there
+            let arguments = self.elaboration.state.constants.set_substitution(crate::types::Substitution::new());
             self.module(callee);
+            self.elaboration.state.constants.set_substitution(arguments);
             self.placements.pop();
         }
     }
 
     /// The arm a condition that chooses structure takes where the walk stands (`choices.rs`).
-    fn reduced_arm(&mut self, choice: BodyExpressionId) -> Option<usize> {
-        let bindings = if self.placements.is_empty() { self.keys.clone() } else { Bindings::new() };
+    fn reduced_arm(&mut self, choice: BodyExpressionId) -> Option<ReducedArm> {
+        let bindings = if self.placements.is_empty() { self.keys.overlaid(&self.names) } else { self.names.clone() };
         self.elaboration.structure().reduced_arm(&bindings, choice)
+    }
+
+    /// Walks the arm `body` of a choice with the names of `arm` known.
+    fn within_arm(&mut self, arm: &ReducedArm, body: impl FnOnce(&mut Self)) {
+        let known = self.names.overlaid(&arm.names);
+        let outer = std::mem::replace(&mut self.names, known);
+        body(self);
+        self.names = outer;
     }
 
     /// The contributions among `stmts` and what they hold, in source order.
@@ -370,9 +396,9 @@ impl ContributionWalk<'_, '_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.expression(inner),
             BodyExpressionKind::Block(block) => self.statements(&block.statements),
             // A condition over the key params folds: only the arm it selects is written (`lower.rs`).
-            BodyExpressionKind::If { condition: cond, then, else_ } => match self.elaboration.structure().folded_condition(&self.keys, &self.placements, cond).or_else(|| self.reduced_arm(expr).map(|taken| taken == 0)) {
-                Some(true) => self.statements(&then.statements),
-                Some(false) => {
+            BodyExpressionKind::If { condition: cond, then, else_ } => match self.elaboration.structure().folded_condition(&self.keys, &self.placements, cond).map(|holds| ReducedArm::at(usize::from(!holds))).or_else(|| self.reduced_arm(expr)) {
+                Some(arm) if arm.position == 0 => self.within_arm(&arm, |walk| walk.statements(&then.statements)),
+                Some(_) => {
                     if let Some(otherwise) = else_ {
                         self.expression(otherwise);
                     }
@@ -388,8 +414,8 @@ impl ContributionWalk<'_, '_, '_> {
             },
             // A scrutinee over the key params folds like an `if` condition (§11 rule 3): only the
             // arm it selects is written.
-            BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms).or_else(|| self.reduced_arm(expr)) {
-                Some(selected) => self.expression(arms[selected].body),
+            BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms).map(ReducedArm::at).or_else(|| self.reduced_arm(expr)) {
+                Some(arm) => self.within_arm(&arm, |walk| walk.expression(arms[arm.position].body)),
                 None => {
                     self.conditions.push(scrutinee);
                     for arm in arms {
@@ -446,7 +472,7 @@ impl StructureLowering<'_, '_, '_> {
     /// hoists (a module with a value input or a result), with the conditions that enclose each; a
     /// condition over the key params `keys` folds and is not one of them.
     pub(in crate::elaboration) fn written_contributions(&mut self, module: DeclarationId, keys: &Bindings) -> Vec<WrittenContribution> {
-        let mut walk = ContributionWalk { elaboration: self, keys: keys.clone(), conditions: Vec::new(), found: Vec::new(), placements: Vec::new() };
+        let mut walk = ContributionWalk { elaboration: self, keys: keys.clone(), conditions: Vec::new(), found: Vec::new(), placements: Vec::new(), names: Bindings::new() };
         walk.module(module);
         walk.found
     }
@@ -1107,6 +1133,11 @@ impl StructureLowering<'_, '_, '_> {
     /// selects (after the folds), and whose flow no expression reads (§11 rule 3). Their
     /// contributions are not lowered and their two ends are one node in every instance.
     pub(super) fn merged_branches(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> Vec<(Terminal, Terminal)> {
+        // the contributions of a module that places itself are listed for one level of it, so nothing tells that a branch is a short
+        // at every level: none is merged, which gives the same solution with one unknown more each
+        if self.places_itself(module, &mut Vec::new()) {
+            return Vec::new();
+        }
         let found = self.written_contributions(module, &scope.values.keys);
         let read = self.flow_reads_in(module);
         let mut ends: Vec<[Option<DeclarationId>; 2]> = Vec::new();
@@ -1124,6 +1155,18 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         merged
+    }
+
+    /// Whether an operator that `module` places, at any depth, is placed inside itself; `around` are the modules the walk is in.
+    fn places_itself(&self, module: DeclarationId, around: &mut Vec<DeclarationId>) -> bool {
+        if around.contains(&module) {
+            return true;
+        }
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return false };
+        around.push(module);
+        let found = data.instances.iter().filter_map(|call| self.hoisted_callee(*call)).any(|callee| self.places_itself(callee, around));
+        around.pop();
+        found
     }
 
     /// Whether `expr` folds to the real zero.

@@ -3,66 +3,160 @@
 //! constants and the params `bindings` holds reduces nothing.
 //!
 //! The arms of a `match` are tried as the evaluator tries them, a guard and a pattern that tests a part included
-//! (`ConstEval::taken_arm`). An arm whose pattern binds a name reduces nothing: its code reads the name, which the arms that
-//! are lowered bind.
+//! (`ConstEval::taken_arm`), and an `if let` as the `match` of one pattern it is. The names the pattern of the taken arm binds are
+//! constants of that arm: its placements and its code read what they hold ([`ReducedArm`]), the condition of a choice inside it too.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::TypeConstant;
 
 use super::structural::StructuralParamReads;
 use super::StructureLowering;
-use crate::elaboration::constants::Bindings;
+use crate::elaboration::constants::{ArmValue, Bindings, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::evaluation::ConditionalPosition;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
+use crate::types::CheckedType;
+
+/// The arm a condition known at elaboration takes.
+#[derive(Default)]
+pub(in crate::elaboration) struct ReducedArm {
+    /// Its position among the arms (`ConditionalPosition::arms`). An `if` with no `else` whose condition is false takes position 1,
+    /// which holds no arm.
+    pub(in crate::elaboration) position: usize,
+    /// The names its pattern binds, each with its constant.
+    pub(in crate::elaboration) names: Bindings,
+    /// The text of each of them that is a `str`.
+    texts: BTreeMap<DeclarationId, String>,
+}
+
+/// What a scope held before it entered a taken arm.
+pub(in crate::elaboration) struct OutsideArm {
+    /// The constants its names stood for.
+    unrolled: Bindings,
+    /// The texts its names stood for.
+    texts: BTreeMap<DeclarationId, String>,
+}
+
+impl ReducedArm {
+    /// The arm at `position`, whose pattern binds no name.
+    pub(in crate::elaboration) fn at(position: usize) -> ReducedArm {
+        ReducedArm { position, ..ReducedArm::default() }
+    }
+
+    /// The names of the arm bound in `scope`, for the code of the arm; what `scope` held before, for [`OutsideArm::restore`].
+    pub(in crate::elaboration) fn enter(self, scope: &mut ElaboratorScope) -> OutsideArm {
+        let outside = OutsideArm { unrolled: scope.values.unrolled.clone(), texts: scope.digital.texts.clone() };
+        scope.values.unrolled = scope.values.unrolled.overlaid(&self.names);
+        scope.digital.texts.extend(self.texts);
+        outside
+    }
+}
+
+impl OutsideArm {
+    /// Gives `scope` back what it held.
+    pub(in crate::elaboration) fn restore(self, scope: &mut ElaboratorScope) {
+        scope.values.unrolled = self.unrolled;
+        scope.digital.texts = self.texts;
+    }
+}
+
+/// What the conditions of a module that are known at elaboration leave of its structure.
+#[derive(Default)]
+pub(in crate::elaboration) struct ReducedChoices {
+    /// The placements in the arms not taken.
+    pub(in crate::elaboration) pruned: BTreeSet<BodyExpressionId>,
+    /// The names the patterns of the taken arms bind, each with its constant.
+    pub(in crate::elaboration) names: Bindings,
+}
 
 impl StructureLowering<'_, '_, '_> {
-    /// The position of the arm (`ConditionalPosition::arms`) that the condition of `choice` takes over `bindings`, where an
-    /// arm of it makes structure. An `if` with no `else` whose condition is false takes position 1, which holds no arm.
-    pub(in crate::elaboration) fn reduced_arm(&mut self, bindings: &Bindings, choice: BodyExpressionId) -> Option<usize> {
+    /// The arm that the condition of `choice` takes over `bindings`, where an arm of it makes structure.
+    pub(in crate::elaboration) fn reduced_arm(&mut self, bindings: &Bindings, choice: BodyExpressionId) -> Option<ReducedArm> {
         if !ConditionalPosition::new(self.state.design, self.state.types).makes_structure(choice) {
             return None;
         }
         match self.state.design.expression_node(choice).kind.clone() {
-            BodyExpressionKind::If { condition, .. } => match self.constant_of(bindings, condition)? {
-                TypeConstant::Bool(holds) => Some(usize::from(!holds)),
-                _ => None,
+            BodyExpressionKind::If { condition, .. } => match self.state.design.expression_node(condition).kind {
+                BodyExpressionKind::Let { pattern, expression } => {
+                    if !self.reads_known(bindings, expression) {
+                        return None;
+                    }
+                    let taken = self.state.constants.taken_let(pattern, expression, bindings)?;
+                    Some(self.arm_with_names(expression, taken.position, taken.names))
+                }
+                _ => match self.constant_of(bindings, condition)? {
+                    TypeConstant::Bool(holds) => Some(ReducedArm::at(usize::from(!holds))),
+                    _ => None,
+                },
             },
             BodyExpressionKind::Match { scrutinee, arms } => {
                 if !self.reads_known(bindings, scrutinee) {
                     return None;
                 }
-                self.state.constants.taken_arm(scrutinee, &arms, bindings)
+                let taken = self.state.constants.taken_arm(scrutinee, &arms, bindings)?;
+                Some(self.arm_with_names(scrutinee, taken.position, taken.names))
             }
             _ => None,
         }
     }
 
+    /// The arm at `position` with what the `names` of its pattern hold as constants, `at` the expression matched. A name whose value
+    /// has no constant form is left out, so a read of it is refused by name.
+    fn arm_with_names(&mut self, at: BodyExpressionId, position: usize, names: Vec<(DeclarationId, ArmValue)>) -> ReducedArm {
+        let mut arm = ReducedArm::at(position);
+        for (name, value) in names {
+            match value {
+                ArmValue::Text(text) => {
+                    let index = self.intern_text(&text);
+                    arm.names.bind(name, index);
+                    arm.texts.insert(name, text.to_string());
+                }
+                ArmValue::Constant(ConstTree::Scalar(value)) if !matches!(self.typed_local(name), Some(CheckedType::Enum(_))) => arm.names.bind(name, value),
+                ArmValue::Constant(tree) => {
+                    let Some(ty) = self.typed_local(name).and_then(|held| self.value_type(&held)) else { continue };
+                    if let Ok(value) = self.values().import_tree(at, &tree, &ty) {
+                        self.bind_param(&mut arm.names, name, value);
+                    }
+                }
+            }
+        }
+        arm
+    }
+
     /// [`Self::reduced_arm`] over what the frame of `scope` holds, its params and the loop variables an unrolling bound.
-    pub(in crate::elaboration) fn reduced_arm_of(&mut self, scope: &ElaboratorScope, choice: BodyExpressionId) -> Option<usize> {
+    pub(in crate::elaboration) fn reduced_arm_of(&mut self, scope: &ElaboratorScope, choice: BodyExpressionId) -> Option<ReducedArm> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         self.reduced_arm(&bindings, choice)
     }
 
-    /// Whether the placement `call`, written in `module`, sits in an arm that a condition reduced over `bindings` does not take.
-    pub(in crate::elaboration) fn is_pruned(&mut self, module: DeclarationId, call: BodyExpressionId, bindings: &Bindings) -> bool {
-        self.pruned_placements(module, bindings).contains(&call)
-    }
-
-    /// The placements of `module` that sit in an arm a condition reduced over `bindings` does not take.
-    pub(in crate::elaboration) fn pruned_placements(&mut self, module: DeclarationId, bindings: &Bindings) -> BTreeSet<BodyExpressionId> {
-        let mut pruned = BTreeSet::new();
-        for choice in self.structural_choices(module) {
-            let Some(taken) = self.reduced_arm(bindings, choice) else { continue };
-            let position = ConditionalPosition::new(self.state.design, self.state.types);
-            for (at, arm) in position.arms(choice).iter().enumerate() {
-                if at != taken {
-                    pruned.extend(position.placements(arm));
+    /// What the conditions of `module` reduced over `bindings` leave: the placements that sit in an arm not taken, and the names the
+    /// arms taken bind. A condition inside a taken arm that reads one of those names is reduced over it, however deep.
+    pub(in crate::elaboration) fn reduced_choices(&mut self, module: DeclarationId, bindings: &Bindings) -> ReducedChoices {
+        let mut reduced = ReducedChoices::default();
+        let mut open = self.structural_choices(module);
+        loop {
+            let known = bindings.overlaid(&reduced.names);
+            let before = open.len();
+            let mut later = Vec::new();
+            for choice in open {
+                let Some(taken) = self.reduced_arm(&known, choice) else {
+                    later.push(choice);
+                    continue;
+                };
+                let position = ConditionalPosition::new(self.state.design, self.state.types);
+                for (at, arm) in position.arms(choice).iter().enumerate() {
+                    if at != taken.position {
+                        reduced.pruned.extend(position.placements(arm));
+                    }
                 }
+                reduced.names = reduced.names.overlaid(&taken.names);
             }
+            if later.is_empty() || later.len() == before {
+                return reduced;
+            }
+            open = later;
         }
-        pruned
     }
 
     /// The `if`s and `match`es of `module` that have an arm that makes structure, found once.
@@ -85,9 +179,9 @@ impl StructureLowering<'_, '_, '_> {
         self.state.constants.value(expression, bindings).ok()
     }
 
-    /// Whether `expression` reads only constants and params `bindings` holds.
+    /// Whether `expression` reads only constants, and params and names of taken arms `bindings` holds.
     fn reads_known(&self, bindings: &Bindings, expression: BodyExpressionId) -> bool {
-        let read = StructuralParamReads::new(self.state.design, self.state.types).of(expression);
+        let read = StructuralParamReads::new(self.state.design, self.state.types).knowing(bindings).of(expression);
         read.is_some_and(|read| read.iter().all(|param| bindings.get(*param).is_some()))
     }
 }
