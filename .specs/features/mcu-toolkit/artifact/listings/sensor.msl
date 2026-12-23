@@ -8,20 +8,23 @@ pub module Sht4xModel(sda: Electrical, scl: Electrical, vdd: Electrical, vss: El
     humidity: f64 = 50.0;
     signal ready: Bit = false;
     signal frame: [Bit<u8>; 6] = [0; 6];
-    let port = I2cTarget(sda, scl, vdd, vss) { address: 0x44, ron: 40.0 };
+    signal received: Bit<u8>;                  // o último byte que o mestre escreveu
+    signal written: Bit<u32>;                  // quantos bytes ele já escreveu
+    // Enquanto `ready` é falso, o sensor não reconhece o endereço de leitura: NACK.
+    let port = I2cTarget(sda, scl, vdd, vss, ready, frame, received, written) { address: 0x44, ron: 40.0 };
 }
 
 digital for Sht4xModel {
-    on port.written() {
-        if port.received == 0xFD {
+    on written.changed() {
+        if received == 0xFD {
             ready <- false;
             ready <- true after 8.3m;
-            frame <- Sht4xFrame::of(celsius, humidity);
+            let bytes = Sht4xFrame::of(celsius, humidity);
+            for k in 0..6 {
+                frame[k] <- bytes[k];
+            }
         }
     }
-    // Antes de a medida ficar pronta, o sensor não reconhece o endereço de leitura: NACK.
-    port.acknowledge = ready;
-    port.reply = frame;
 }
 
 pub struct Sht4xFrame {}
@@ -36,7 +39,7 @@ impl Sht4xFrame {
 
     /// CRC-8 do SHT4x: polinômio 0x31, início 0xFF.
     pub fn crc(word: u16) -> u8 {
-        let mut crc: u8 = 0xFF;
+        let crc: u8 = 0xFF;
         for byte in [(word >> 8) as u8, word as u8] {
             crc = crc ^ byte;
             for _ in 0..8 {
