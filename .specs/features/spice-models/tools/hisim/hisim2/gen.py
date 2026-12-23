@@ -5,7 +5,12 @@ One table of cases; each case writes a `.cir` (ngspice-47, level 68) and a `.msl
 cells of `matrix.toml`. The decks of `tests/hisim/{nmos,pmos}/qaSpec` are translated by `qa.py`.
 Run: python3 gen.py (from this directory), then python3 coverage.py.
 """
+import copy
 import os, sys, shutil
+
+# ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
+# at the corners of a pulse: every transient deck solves each step to these
+TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from params import read
 from card import card
@@ -82,7 +87,8 @@ class Case:
 
     def __init__(self, name, condition, kind='direct', bias=None, analysis=None, overrides=None, instance=None, cells=None,
                  temp=None, l=L0, w=W0, ac=None, ic=None, off=False, base_card=True, polarities=('nmos', 'pmos'), signed=True,
-                 resistor=100.0, pulse=(1e-9, 1e-10, 1e-10, 2.5e-8, 5e-8), high=1.8, gate_resistor=1000.0):
+                 resistor=100.0, pulse=(1e-9, 1e-10, 1e-10, 1e-9, 1.0), high=1.8, gate_resistor=1000.0, drain_resistor=1000.0):
+        self.turned = False
         self.name, self.condition, self.kind = name, condition, kind
         self.bias = dict(vd=0.0, vg=0.0, vs=0.0, vb=0.0) | (bias or {})
         self.analysis, self.cells, self.temp, self.l, self.w, self.ac = analysis, cells, temp, l, w, ac
@@ -92,7 +98,7 @@ class Case:
         self.overrides = dict(overrides or {})
         self.instance = dict(instance or {})
         self.ic, self.off, self.base_card, self.polarities = ic, off, base_card, polarities
-        self.signed, self.resistor, self.pulse, self.high, self.gate_resistor = signed, resistor, pulse, high, gate_resistor
+        self.signed, self.resistor, self.pulse, self.high, self.gate_resistor, self.drain_resistor = signed, resistor, pulse, high, gate_resistor, drain_resistor
 
 
 CASES = []
@@ -100,6 +106,16 @@ CASES = []
 
 def add(*args, **kwargs):
     CASES.append(Case(*args, **kwargs))
+
+
+def turn(*names):
+    """The named cases again with the drain and the source of the device exchanged, so the same rig holds the mode the C reaches by
+    swapping them: which side each current, charge, resistance and noise source lands on, and which side's params it reads."""
+    for name in names:
+        case = copy.copy(next(c for c in CASES if c.name == name))
+        case.name, case.turned = f'turned_{name}', True
+        case.condition = f'{case.condition}; the drain and the source of the device exchanged, so the sources of the drain drive its source'
+        CASES.append(case)
 
 
 def dc(source, start, stop, step):
@@ -230,7 +246,7 @@ add('depletion_features', 'the depletion-mode device with coisub, cogidl, coiigs
 add('ac_depletion', 'the depletion-mode device: the admittances from the gate at vgs = 0 V, vds = 1 V', bias=dict(vd=1.0), analysis=AC_GRID, ac='vg', overrides={'codep': 1}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)', 'i(vb)'))
 add('ac_depletion_on', 'the depletion-mode device: the admittances from the drain at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vd', overrides={'codep': 1}, cells=AC_I('i(vd)', 'i(vg)', 'i(vs)'))
 add('ac_depletion_nqs', 'the depletion-mode device with conqs 1: the admittances from the gate at vgs = 0.5 V, vds = 1 V', bias=dict(vg=0.5, vd=1.0), analysis=('ac', 'dec 5 1e3 1e11'), ac='vg', overrides=perturb('dly1', 'dly2', codep=1, conqs=1), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-add('transient_depletion', 'the depletion-mode device in a transient: the gate steps from 0 to 1.8 V, the drain behind 1 kOhm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '1e-10 5e-08 0 1e-10'), overrides={'codep': 1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_depletion', 'the depletion-mode device in a transient: the gate steps from 0 to 1.8 V, the drain behind 100 Ohm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '5e-11 3.2e-09 0 5e-12'), overrides={'codep': 1}, drain_resistor=100.0, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 
 # ---------------------------------------------------------------- AC: the admittances, the charge selectors and NQS
 for vg, vd in ((0.0, 0.0), (0.6, 0.0), (1.2, 0.0), (0.6, 1.2), (1.2, 1.8)):
@@ -266,12 +282,12 @@ NQS = perturb('dly1', 'dly2', 'dly3', conqs=1)
 for vg, vd in ((0.6, 1.0), (1.2, 1.0), (1.2, 0.0)):
     add(f'ac_nqs_vg{int(round(vg * 10))}_vd{int(round(vd * 10))}', f'the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = {vg} V, vds = {vd} V', bias=dict(vg=vg, vd=vd), analysis=('ac', 'dec 5 1e3 1e11'), ac='vg', overrides=NQS, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)', 'i(vb)'))
 add('ac_nqs_overlap_off', 'the non-quasi-static model with coadov 0: the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=('ac', 'dec 5 1e3 1e11'), ac='vg', overrides=NQS | {'coadov': 0}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-add('transient_nqs', 'the non-quasi-static model in a transient (conqs 1, dly1, dly2, dly3 moved): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '1e-10 5e-08 0 1e-10'),
-    overrides=NQS, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
-add('transient_nqs_card', 'the non-quasi-static model in a transient with the card\'s delays (conqs 1): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '1e-10 5e-08 0 1e-10'),
-    overrides={'conqs': 1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
-add('transient_quasi_static', 'the quasi-static model in the same transient (conqs 0): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '1e-10 5e-08 0 1e-10'),
-    cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_nqs', 'the non-quasi-static model in a transient (conqs 1, dly1, dly2, dly3 moved): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '5e-11 3.2e-09 0 5e-12'),
+    overrides=NQS, drain_resistor=300.0, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_nqs_card', 'the non-quasi-static model in a transient with the card\'s delays (conqs 1): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '5e-11 3.2e-09 0 5e-12'),
+    overrides={'conqs': 1}, drain_resistor=300.0, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_quasi_static', 'the quasi-static model in the same transient (conqs 0): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '5e-11 3.2e-09 0 5e-12'),
+    drain_resistor=300.0, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 JCAP = perturb('cj', 'cjsw', 'cjswg', 'mj', 'mjsw', 'mjswg', 'pbsw', 'pbswg', 'tcjbd', 'tcjbs', 'tcjbdsw', 'tcjbssw', 'tcjbdswg', 'tcjbsswg', pb=0.6)
 for temp, ttag in ((None, 'room'), (150.0, 'hot')):
     add(f'ac_junction_capacitance_{ttag}', 'the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk, so both junctions show, at vgs = 0 V, vds = 1 V' + (' at 150 C' if temp else ''), bias=dict(vd=1.0), analysis=AC_GRID, ac='vb',
@@ -285,7 +301,6 @@ NOISE_CASES = [
     ('flicker', 'coflick 1 with nftrp, nfalp, falph moved and cit = 1e-6 (the card has 0)', perturb('nftrp', 'nfalp', 'falph', coflick=1, cit=1e-6), 1.0),
     ('flicker_trap', 'coflick 1 with nftrp moved alone (nfalp = 0 as the card: the trap term without the mobility fluctuation)', perturb('nftrp', coflick=1), 1.0),
     ('series_resistances', 'cothrml 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5 (the rd and rs thermal noise)', perturb('rs', 'rd', 'rsh', cothrml=1, corsrd=-1), 1.0),
-    ('gate_shot', 'cothrml 1, coiigs 1 (the shot noise of igs, igd, igb)', GATE | {'cothrml': 1}, 1.5),
     ('gate_resistance', 'cothrml 1, corg 1 with rshg = 10, ngcon = 0.1 (the gate resistance noise)', {'cothrml': 1, 'corg': 1, 'rshg': 10.0}, 1.0),
     ('body_network', 'cothrml 1, corbnet 1 (the body resistances noise)', RBNET | {'cothrml': 1}, 1.0),
     ('noise_selector', 'cothrml 1, coflick 1 with nftrp, nfalp moved and noise = 0 on the card (hsm2set.c 130 sets it to 1 whatever the card gives)', perturb('nftrp', 'nfalp', cothrml=1, coflick=1, noise=0), 1.0),
@@ -297,16 +312,19 @@ for tag, desc, ov, vg in NOISE_CASES:
 # the induced gate noise with the series resistances inside the bias loop (corsrd 1, 2), where the channel noise G is the
 # series of noithrml, Gd and Gs (hsm2noi.c lines 185-196): rd = rs = 1e-3 (100 Ohm each at W = 10 um) put G at 0.35 and 0.27 of
 # noithrml and rho^2 = ci^2 noithrml / G at about 0.38 (measured in ngspice-47 by fitting its ign), inside the region where
-# the library's pair of sources is the C's density exactly (deviation HSM-1). The gate is fed through 1 kOhm, so the
+# the library's pair of sources is the C's density exactly (deviation HSM-1). The gate is fed through 300 Ohm, so the
 # induced gate noise and its cross part reach the drain (coign 1 moves onoise by 2.2 % and 2.9 % at 100 GHz); both polarities,
 # and once in reverse mode (the drain supply at -1 V, so the mode's drain is the source terminal). rho^2 measured in ngspice-47 from
 # its printed noithrml and crl_f (info = 5) with Gd = Gs = 1e-2 S: nmos 0.37 (corsrd 1), 0.36 reverse; pmos 0.23, 0.22, 0.19 reverse.
 INDUCED_GATE = {'cothrml': 1, 'coign': 1, 'rd': 1e-3, 'rs': 1e-3, 'rsh': 0.0}
 for corsrd in (1, 2):
-    add(f'noise_induced_gate_corsrd{corsrd}', f'the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd {corsrd} with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)',
+    add(f'noise_induced_gate_corsrd{corsrd}', f'the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 300 Ohm from 1 V, cothrml 1, coign 1, corsrd {corsrd} with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)',
         kind='noise_gated', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=INDUCED_GATE | {'corsrd': corsrd}, cells=NOISE)
 add('noise_induced_gate_reverse', 'reverse mode: the output noise at the drain behind 100 Ohm from -1 V, the gate fed through 1 kOhm from 0 V (1 V above the mode\'s source, the drain), cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (rho^2 0.36 in ngspice-47)',
     kind='noise_gated', bias=dict(vg=0.0, vd=-1.0), analysis=NOISE_GRID, overrides=INDUCED_GATE | {'corsrd': 1}, cells=NOISE)
+# the shot noise of the gate currents is a noise of the gate's node: a gate on a source hides it
+add('noise_gate_shot', 'the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 100 kOhm from 1.5 V, cothrml 1, coiigs 1 (the shot noise of igs, igd, igb)',
+    kind='noise_gated', bias=dict(vg=1.5, vd=1.0), analysis=NOISE_GRID, overrides=GATE | {'cothrml': 1}, gate_resistor=100000.0, cells=NOISE)
 for temp, ttag in ((150.0, 'hot'), (-55.0, 'cold')):
     add(f'noise_{ttag}', f'the output noise at {temp:g} C, cothrml 1, coflick 1 with nftrp, nfalp moved, coign 1, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=perturb('nftrp', 'nfalp', cothrml=1, coflick=1, coign=1), temp=temp, cells=NOISE)
 
@@ -418,7 +436,7 @@ add('instance_flags_op', 'the operating point with off, the initial conditions i
 # the walker solves a twin from its operating point, where the library holds the branches of a given ic (§16 H7): the start ngspice's
 # uic run takes; each terminal but the source is behind a resistor, so the holds close no loop of potentials
 add('initial_conditions', 'the initial conditions ic = 0.5 V, 0.3 V, -0.4 V (drain, gate and bulk to source) released in a transient with uic, the drain, the gate and the bulk each fed through 10 kOhm from 1.2 V, 1 V, 0 V', kind='tran_release', bias=dict(vd=1.2, vg=1.0),
-    ic=(0.5, 0.3, -0.4), analysis=('tran', '1e-11 4e-09 uic'), cells=[(['v(d)', 'v(g)', 'v(b)'], 'TRAN_VOLTAGE')])
+    ic=(0.5, 0.3, -0.4), analysis=('tran', '2e-12 4e-10 2e-12 2e-13 uic'), cells=[(['v(d)', 'v(g)', 'v(b)'], 'TRAN_VOLTAGE')])
 
 
 # ---------------------------------------------------------------- binned cards
@@ -486,6 +504,10 @@ add('ac_binned_overlap', 'the binned lover, nover, vfbover, pgd1 with the overla
 add('noise_binned', 'the output noise with the binned nftrp, nfalp, cothrml 1, coflick 1, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=binned_overrides(L0, W0, BIN_NOISE, perturb('nftrp', 'nfalp', cothrml=1, coflick=1)), cells=NOISE)
 add('binned_hot', 'the binned card with the binned temperature bases (bgtmp1, bgtmp2, eg0, muetmp, vtmp) at 150 C: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=binned_overrides(L0, W0, BIN_CORE + BIN_TEMP, CORE_BASE), temp=150.0, cells=DC_I('i(vd)'))
 
+# ---------------------------------------------------------------- the reverse mode of the mechanisms above
+turn('substrate_current', 'gidl_idvg', 'gate_current_room', 'body_diode_reverse_room', 'ac_body_network', 'ac_nqs_vg12_vd10', 'noise_flicker')
+
+
 
 # ================================================================ writing
 def camel(s):
@@ -525,8 +547,11 @@ def model_values(case, pol):
     return values + list(over.items())
 
 
-def device(case, pol, name='m1', nodes='d g s b', msl_nodes='d, g, s, b', width=None, length=None, model='hm'):
+def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, length=None, model='hm'):
     """The .cir line and the MSL placement of the transistor of `case`."""
+    drain, source = ('s', 'd') if case.turned else ('d', 's')
+    nodes = nodes or f'{drain} g {source} b'
+    msl_nodes = msl_nodes or f'{drain}, g, {source}, b'
     inst = {'l': length or case.l, 'w': width or case.w} | {k: v for k, v in case.instance.items()} | {k: v for k, v in case.overrides.items() if k in INSTANCE_ONLY}
     cir_inst = ' '.join(f'{k}={cir_value(k, v)}' for k, v in inst.items())
     if case.off:
@@ -601,7 +626,7 @@ def write_case(case, pol, name=None):
                  f'let r1 = NoisyResistor {{ r: {number(case.resistor)} }}(supply, d);', f'let r2 = NoisyResistor {{ r: {number(case.gate_resistor)} }}(gate_supply, g);']
     else:
         sig.append('supply')
-        r = case.resistor if case.kind == 'noise' else 1000.0
+        r = case.resistor if case.kind == 'noise' else case.drain_resistor
         cir.append(f'VDD supply 0 DC {number(b["vd"])}')
         body.append(f'let vdd = Source {{ dc: {number(b["vd"])} }}(supply, gnd);')
         if case.kind == 'noise':
@@ -634,7 +659,7 @@ def write_case(case, pol, name=None):
         out = 'v(g)' if case.kind == 'noise_gate' else 'v(d)'
         cir.append(f'.noise {out} vg {rest[0]}')
     elif kind == 'tran':
-        cir.append(f'.tran {rest[0]}')
+        cir += [TRANSIENT_OPTIONS, f'.tran {rest[0]}']
     cir.append('.end')
     decls = [f'    signal {x}: Electrical;' for x in sorted(set(sig))]
     note = ' The resistor carries its thermal noise, as ngspice\'s does.' if case.kind in ('noise', 'noise_gate') else (' The resistors carry their thermal noise, as ngspice\'s do.' if case.kind == 'noise_gated' else '')
@@ -652,25 +677,31 @@ def write_circuits():
         n_cir, n_msl = device(base, 'nmos', name=f'mn{nm}', nodes=f'{out} {inp} 0 0', msl_nodes=f'{out}, {inp}, gnd, gnd', model='hn')
         p_cir, p_msl = device(base, 'pmos', name=f'mp{nm}', nodes=f'{out} {inp} supply supply', msl_nodes=f'{out}, {inp}, supply, supply', width=2e-6, model='hp')
         return [n_cir, p_cir], [n_msl, p_msl]
+    def load(value, nodes):
+        """A load capacitor at each node: the edges then last many steps, so a run at a finer step gives the same waveform."""
+        cir.extend(f'C{node} {node} 0 {value}' for node in nodes)
+        msl.extend(f'let c{node} = Capacitor {{ c: {value} }}({node}, gnd);' for node in nodes)
     cards = model_card(base, 'nmos', 'hn') + model_card(base, 'pmos', 'hp')
-    uses = ['use std::spice::mosfet::MosfetPolarity;', f'use std::spice::hisim::{BASE};']
+    uses = ['use std::spice::passive::Capacitor;', 'use std::spice::mosfet::MosfetPolarity;', f'use std::spice::hisim::{BASE};']
     name = 'inverter_chain'
-    cond = 'an inverter driving an inverter at 1.8 V (nmos and pmos, L = 100 nm, W = 1 um and 2 um): a pulse at the input'
-    cir = [f'* {cond}', 'VDD supply 0 DC 1.8', 'VIN input 0 PULSE(0.0 1.8 1e-10 2e-11 2e-11 5e-10 1.2e-09)']
-    msl = ['let vdd = Source { dc: 1.8 }(supply, gnd);', 'let vin = VoltageSource(input, gnd) { waveform: pulse { v1: 0.0, v2: 1.8, td: 1e-10, tr: 2e-11, tf: 2e-11, pw: Some(5e-10), per: Some(1.2e-09) } };']
+    cond = 'an inverter driving an inverter at 1.8 V (nmos and pmos, L = 100 nm, W = 1 um and 2 um): a pulse at the input, 2e-14 F at each output'
+    cir = [f'* {cond}', 'VDD supply 0 DC 1.8', 'VIN input 0 PULSE(0.0 1.8 1e-10 1e-10 1e-10 3e-10 1.0)']
+    msl = ['let vdd = Source { dc: 1.8 }(supply, gnd);', 'let vin = VoltageSource(input, gnd) { waveform: pulse { v1: 0.0, v2: 1.8, td: 1e-10, tr: 1e-10, tf: 1e-10, pw: Some(3e-10), per: Some(1.0) } };']
     for nm, a, o in (('1', 'input', 'a'), ('2', 'a', 'z')):
         c, m = pair(nm, a, o); cir += c; msl += m
-    cir += cards + ['.tran 1e-12 2.4e-09 0 1e-12', '.end']
+    load('2e-14', ('a', 'z'))
+    cir += cards + [TRANSIENT_OPTIONS.replace('1e-15', '1e-12'), '.tran 2e-12 8e-10 0 2e-13', '.end']
     text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{VoltageSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('a', 'input', 'supply', 'z')] + [f'    {l}' for l in msl] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
     rows.append((name, cond, 'tran', ['v(a)', 'v(z)'], 'TRAN_VOLTAGE'))
     name = 'ring_oscillator'
-    cond = 'a ring oscillator of three inverters at 1.8 V, started by a current pulse into the first node'
-    cir = [f'* {cond}', 'VDD supply 0 DC 1.8', 'I1 0 n1 PULSE(0.0 5e-05 0.0 1e-11 1e-11 5e-11 1.0)']
-    msl = ['let vdd = Source { dc: 1.8 }(supply, gnd);', 'let i1 = CurrentSource(gnd, n1) { waveform: pulse { v1: 0.0, v2: 5e-05, td: 0.0, tr: 1e-11, tf: 1e-11, pw: Some(5e-11), per: Some(1.0) } };']
+    cond = 'a ring oscillator of three inverters at 1.8 V, started by a current pulse into the first node, 2e-14 F at each node'
+    cir = [f'* {cond}', 'VDD supply 0 DC 1.8', 'I1 0 n1 PULSE(0.0 0.0001 0.0 2e-11 2e-11 3e-10 1.0)']
+    msl = ['let vdd = Source { dc: 1.8 }(supply, gnd);', 'let i1 = CurrentSource(gnd, n1) { waveform: pulse { v1: 0.0, v2: 0.0001, td: 0.0, tr: 2e-11, tf: 2e-11, pw: Some(3e-10), per: Some(1.0) } };']
     for nm, a, o in (('1', 'n1', 'n2'), ('2', 'n2', 'n3'), ('3', 'n3', 'n1')):
         c, m = pair(nm, a, o); cir += c; msl += m
-    cir += cards + ['.tran 1e-12 1e-09 0 5e-13', '.end']
+    load('2e-14', ('n1', 'n2', 'n3'))
+    cir += cards + [TRANSIENT_OPTIONS, '.tran 2.5e-12 1e-09 0 2.5e-13', '.end']
     text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{CurrentSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('n1', 'n2', 'n3', 'supply')] + [f'    {l}' for l in msl] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
     rows.append((name, cond, 'tran', ['v(n1)', 'v(n2)', 'v(n3)'], 'TRAN_VOLTAGE'))
@@ -710,6 +741,7 @@ PMOS_UNDER_CONTRACT = ('depleaklp', 'ibpc2', 'libpc1', 'libpc2', 'lmuecb0', 'lmu
                        'pscp2', 'wibpc1', 'wibpc2', 'wmuecb0', 'wmuecb1', 'wnsubcsti1', 'wnsubcsti2', 'wnsubcsti3', 'wscp2')
 
 REFUSED = [
+    ('ic with conqs 1 or series resistances, in a transient with uic', 'tran', 'ngspice starts such a transient from no state of the device (ledger HSM-8): the first step takes the past of the two non-quasi-static charges as 0 (hsm2eval.c 7015-7026, 7059-7079) and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice\'s own transient from an operating point held at the same voltages: 1230 times the bound with conqs 1; with corbnet 1 ngspice ends at the first step (Timestep too small). initial_conditions compares ic without them'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list HiSIM2 as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 0.2 um, vfbc = -0.9) and hm.2 (lmin = 0.2 um, lmax = 1 um, vfbc = -1.1) at vgs = vds = 1 V, W = 10 um: L = 100 nm gives i(vd) = -3.726717586e-03 A, that of hm.1 alone, and L = 500 nm -2.850456450e-03 A, that of hm.2 alone. The device itself only checks the instance against lmin-lmax, wmin-wmax (hsm2set.c line 1002); the binned rows are the l, w, p parameters of one card, and the range parameters are set in `instance_flags_op`'),
 ]
 

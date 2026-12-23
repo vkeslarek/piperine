@@ -973,14 +973,14 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the depletion-mode device in a transient: the gate steps from 0 to 1.8 V, the drain behind 1 kOhm from 1.8 V"
+condition = "nmos, the depletion-mode device in a transient: the gate steps from 0 to 1.8 V, the drain behind 100 Ohm from 1.8 V"
 analysis = "tran"
 case = "nmos_transient_depletion"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "pmos, the depletion-mode device in a transient: the gate steps from 0 to 1.8 V, the drain behind 1 kOhm from 1.8 V"
+condition = "pmos, the depletion-mode device in a transient: the gate steps from 0 to 1.8 V, the drain behind 100 Ohm from 1.8 V"
 analysis = "tran"
 case = "pmos_transient_depletion"
 quantities = ["v(d)"]
@@ -1337,42 +1337,42 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the non-quasi-static model in a transient (conqs 1, dly1, dly2, dly3 moved): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V"
+condition = "nmos, the non-quasi-static model in a transient (conqs 1, dly1, dly2, dly3 moved): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V"
 analysis = "tran"
 case = "nmos_transient_nqs"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "pmos, the non-quasi-static model in a transient (conqs 1, dly1, dly2, dly3 moved): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V"
+condition = "pmos, the non-quasi-static model in a transient (conqs 1, dly1, dly2, dly3 moved): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V"
 analysis = "tran"
 case = "pmos_transient_nqs"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "nmos, the non-quasi-static model in a transient with the card's delays (conqs 1): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V"
+condition = "nmos, the non-quasi-static model in a transient with the card's delays (conqs 1): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V"
 analysis = "tran"
 case = "nmos_transient_nqs_card"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "pmos, the non-quasi-static model in a transient with the card's delays (conqs 1): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V"
+condition = "pmos, the non-quasi-static model in a transient with the card's delays (conqs 1): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V"
 analysis = "tran"
 case = "pmos_transient_nqs_card"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "nmos, the quasi-static model in the same transient (conqs 0): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V"
+condition = "nmos, the quasi-static model in the same transient (conqs 0): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V"
 analysis = "tran"
 case = "nmos_transient_quasi_static"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "pmos, the quasi-static model in the same transient (conqs 0): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V"
+condition = "pmos, the quasi-static model in the same transient (conqs 0): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 300 Ohm from 1.8 V"
 analysis = "tran"
 case = "pmos_transient_quasi_static"
 quantities = ["v(d)"]
@@ -1491,20 +1491,6 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, cothrml 1, coiigs 1 (the shot noise of igs, igd, igb), vgs = 1.5 V"
-analysis = "noise"
-case = "nmos_noise_gate_shot"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, cothrml 1, coiigs 1 (the shot noise of igs, igd, igb), vgs = 1.5 V"
-analysis = "noise"
-case = "pmos_noise_gate_shot"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
 condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, cothrml 1, corg 1 with rshg = 10, ngcon = 0.1 (the gate resistance noise), vgs = 1.0 V"
 analysis = "noise"
 case = "nmos_noise_gate_resistance"
@@ -1561,28 +1547,28 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 300 Ohm from 1 V, cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
 analysis = "noise"
 case = "nmos_noise_induced_gate_corsrd1"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
+condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 300 Ohm from 1 V, cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
 analysis = "noise"
 case = "pmos_noise_induced_gate_corsrd1"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd 2 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 300 Ohm from 1 V, cothrml 1, coign 1, corsrd 2 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
 analysis = "noise"
 case = "nmos_noise_induced_gate_corsrd2"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd 2 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
+condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 300 Ohm from 1 V, cothrml 1, coign 1, corsrd 2 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
 analysis = "noise"
 case = "pmos_noise_induced_gate_corsrd2"
 quantities = ["onoise", "onoise_total"]
@@ -1599,6 +1585,20 @@ contract = "NOISE"
 condition = "pmos, reverse mode: the output noise at the drain behind 100 Ohm from -1 V, the gate fed through 1 kOhm from 0 V (1 V above the mode's source, the drain), cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (rho^2 0.36 in ngspice-47)"
 analysis = "noise"
 case = "pmos_noise_induced_gate_reverse"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 100 kOhm from 1.5 V, cothrml 1, coiigs 1 (the shot noise of igs, igd, igb)"
+analysis = "noise"
+case = "nmos_noise_gate_shot"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 100 kOhm from 1.5 V, cothrml 1, coiigs 1 (the shot noise of igs, igd, igb)"
+analysis = "noise"
+case = "pmos_noise_gate_shot"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
@@ -2546,6 +2546,104 @@ analysis = "dc"
 case = "pmos_binned_hot"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svds, slg, their length and width dependences moved: id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_substrate_current"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svds, slg, their length and width dependences moved: id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_substrate_current"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, GIDL (cogidl 1): vgs from -1 V to 0.5 V at vds = 1.5 V, drain and bulk currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_gidl_idvg"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, GIDL (cogidl 1): vgs from -1 V to 0.5 V at vds = 1.5 V, drain and bulk currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_gidl_idvg"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_gate_current_room"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_gate_current_room"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_body_diode_reverse_room"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_body_diode_reverse_room"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb at a few kOhm, gbmin = 1e-3 S): the admittances from the drain at vgs = 1.2 V, vds = 1 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "nmos_turned_ac_body_network"
+quantities = ["i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb at a few kOhm, gbmin = 1e-3 S): the admittances from the drain at vgs = 1.2 V, vds = 1 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "pmos_turned_ac_body_network"
+quantities = ["i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = 1.2 V, vds = 1.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "nmos_turned_ac_nqs_vg12_vd10"
+quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3 moved): the admittances from the gate at vgs = 1.2 V, vds = 1.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "pmos_turned_ac_nqs_vg12_vd10"
+quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, coflick 1 with nftrp, nfalp, falph moved and cit = 1e-6 (the card has 0), vgs = 1.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "nmos_turned_noise_flicker"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V, coflick 1 with nftrp, nfalp, falph moved and cit = 1e-6 (the card has 0), vgs = 1.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "pmos_turned_noise_flicker"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
 
 [[cell]]
 condition = "nmos, tests/hisim 1_dcSweep_CORSRD=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; corsrd = 0, gdld = 0.001"
@@ -5964,18 +6062,23 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an inverter driving an inverter at 1.8 V (nmos and pmos, L = 100 nm, W = 1 um and 2 um): a pulse at the input"
+condition = "an inverter driving an inverter at 1.8 V (nmos and pmos, L = 100 nm, W = 1 um and 2 um): a pulse at the input, 2e-14 F at each output"
 analysis = "tran"
 case = "inverter_chain"
 quantities = ["v(a)", "v(z)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a ring oscillator of three inverters at 1.8 V, started by a current pulse into the first node"
+condition = "a ring oscillator of three inverters at 1.8 V, started by a current pulse into the first node, 2e-14 F at each node"
 analysis = "tran"
 case = "ring_oscillator"
 quantities = ["v(n1)", "v(n2)", "v(n3)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ic with conqs 1 or series resistances, in a transient with uic"
+analysis = "tran"
+reason = "ngspice starts such a transient from no state of the device (ledger HSM-8): the first step takes the past of the two non-quasi-static charges as 0 (hsm2eval.c 7015-7026, 7059-7079) and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice's own transient from an operating point held at the same voltages: 1230 times the bound with conqs 1; with corbnet 1 ngspice ends at the first step (Timestep too small). initial_conditions compares ic without them"
 
 [[cell]]
 condition = "binned cards selected by geometry (lmin, lmax, wmin, wmax)"

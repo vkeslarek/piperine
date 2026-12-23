@@ -12,3 +12,6 @@ python3 -I gen.py && python3 -I coverage.py
 
 ngspice-47's source tree is read from `~/Git/ngspice-47` (override with `NGSPICE_SOURCE`); nothing is written there. A run on an
 unchanged tree gives no diff.
+
+`tools/golden_audit.py` runs every deck again in forms whose answer is known (a finer step, tighter tolerances, the sum of the terminal
+currents, the other polarity, the thermal resistance); run it after a change of the decks.

@@ -1,4 +1,4 @@
-//! Twin of `pmos_noise_induced_gate_corsrd2.cir`: pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd 2 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1). The resistors carry their thermal noise, as ngspice's do.
+//! Twin of `pmos_noise_induced_gate_corsrd2.cir`: pmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 300 Ohm from 1 V, cothrml 1, coign 1, corsrd 2 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1). The resistors carry their thermal noise, as ngspice's do.
 mod devices;
 use devices::*;
 use std::spice::hisim::Hisim2;

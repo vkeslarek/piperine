@@ -1,10 +1,12 @@
-* an inverter driving an inverter at 1.8 V (nmos and pmos, L = 100 nm, W = 1 um and 2 um): a pulse at the input
+* an inverter driving an inverter at 1.8 V (nmos and pmos, L = 100 nm, W = 1 um and 2 um): a pulse at the input, 2e-14 F at each output
 VDD supply 0 DC 1.8
-VIN input 0 PULSE(0.0 1.8 1e-10 2e-11 2e-11 5e-10 1.2e-09)
+VIN input 0 PULSE(0.0 1.8 1e-10 1e-10 1e-10 3e-10 1.0)
 MN1 a input 0 0 hn l=1e-07 w=1e-06
 MP1 a input supply supply hp l=1e-07 w=2e-06
 MN2 z a 0 0 hn l=1e-07 w=1e-06
 MP2 z a supply supply hp l=1e-07 w=2e-06
+Ca a 0 2e-14
+Cz z 0 2e-14
 .model hn nmos level=68
 + corsrd=0
 + corg=0
@@ -416,5 +418,6 @@ MP2 z a supply supply hp l=1e-07 w=2e-06
 + muephw2=0
 + muepwp2=1
 + sc3vbs=-2.5
-.tran 1e-12 2.4e-09 0 1e-12
+.options reltol=1e-6 abstol=1e-12 vntol=1e-9
+.tran 2e-12 8e-10 0 2e-13
 .end
