@@ -508,7 +508,7 @@ impl AnalogLowering<'_, '_, '_> {
         let file = self.state.design.declaration_data(node.owner).file;
         if let BodyExpressionKind::Field { .. } = &node.kind {
             // a node field of an element of an array of bundles (`d[k].p`) is that node of its leaf (struct of arrays, `bundles.rs`)
-            if self.structure().bundle_leaf(scope, arg).is_some_and(|place| !place.elements.is_empty()) {
+            if self.structure().is_bundle_element_field(scope, arg) {
                 return self.digital().node_element(scope, arg)?.or_else(|| {
                     self.refuse(file, node.span, AnalogForm::FieldOfElementOfArrayOfBundles);
                     None

@@ -8084,7 +8084,7 @@ time         Steady.vout
 
 <h3>Describing a design: <code>piperine info</code></h3>
 
-<p><strong><code>piperine info [&lt;run&gt;]</code></strong> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, <code>where</code> condition, origin and whether they are structural; the ports; the record streams; and the aliases with the instances placed through each. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
+<p><strong><code>piperine info [&lt;run&gt;]</code></strong> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, <code>where</code> condition, origin and whether they are structural; the ports; the record streams; the aliases with the instances placed through each; the <code>pub</code> items of every instance; and the <code>emit</code> sites with the fields each gives. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
 
 <pre data-lang="sh">piperine info lowpass.msl</pre>
 
@@ -8104,9 +8104,15 @@ streams
 stream  fields
 
 aliases
-alias  target  bindings  instances</pre>
+alias  target  bindings  instances
 
-<p>The top of <code>lowpass.msl</code> has no ports, writes no records and places nothing through an alias, so those three tables are empty. The <code>origin</code> column says where each value came from: <code>default</code> is the module's default, <code>placement</code> is the block of the placement, <code>alias &lt;path&gt;</code> is the block of an alias, and <code>host</code> is a <code>set</code> made since the design was built.</p>
+items
+item  kind  type
+
+sites
+site  fields</pre>
+
+<p>The top of <code>lowpass.msl</code> has no ports, and the design writes no records, places nothing through an alias and has no <code>pub</code> item, so those five tables are empty. The <code>origin</code> column says where each value came from: <code>default</code> is the module's default, <code>placement</code> is the block of the placement, <code>alias &lt;path&gt;</code> is the block of an alias, and <code>host</code> is a <code>set</code> made since the design was built.</p>
 
 <p>What <code>info</code> prints, a program reads from a session as <strong>metadata</strong>, without running it:</p>
 
@@ -8133,7 +8139,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }</pre>
 </div>
 
-<p>The metadata has the four tables of <code>info</code> as four lists, <code>params</code>, <code>ports</code>, <code>streams</code> and <code>aliases</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
+<p>The metadata has the six tables of <code>info</code> as six lists, <code>params</code>, <code>ports</code>, <code>streams</code>, <code>aliases</code>, <code>items</code> and <code>sites</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
 
 <pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
 Lowpass.r1.r: f64, where (r > 0.0)
@@ -12580,7 +12586,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <h3>The metadata</h3>
 
-<p><code>session.metadata()</code> describes the design of an open session, before or after its run, and is what <code>piperine info</code> prints (chapter 15). It has four lists, each in the order of the declarations:</p>
+<p><code>session.metadata()</code> describes the design of an open session, before or after its run, and is what <code>piperine info</code> prints (chapter 15). It has six lists, each in the order of the declarations:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>List</th><th>Each entry has</th></tr></thead>
@@ -12589,6 +12595,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>ports</code></td><td>The ports of the top: <code>name</code>, <code>direction</code> (<code>in</code>, <code>out</code> or <code>inout</code>) and <code>value_type</code>, a type or a nature.</td></tr>
 <tr><td><code>streams</code></td><td><code>path</code>, the stream under its instance, and <code>fields</code>, each value field's name with its type.</td></tr>
 <tr><td><code>aliases</code></td><td>Each alias of the design: <code>path</code>, <code>target</code> as written, <code>bindings</code> of its own block as written (the param's name and the text of its value), and <code>instances</code>, the paths of the instances placed through it.</td></tr>
+<tr><td><code>items</code></td><td>Each <code>pub</code> item of each instance: <code>path</code>; <code>kind</code>, one of <code>node</code>, <code>carrier</code>, <code>let</code> and <code>instance</code>; and <code>value_type</code>, its nature, type or module. A probe reads the items that are not <code>pub</code> too.</td></tr>
+<tr><td><code>sites</code></td><td>Each <code>emit</code> of each instance: <code>stream</code>, the path of its stream, and <code>fields</code>, the fields of the site with their types, a text as <code>str</code>.</td></tr>
 </tbody></table></div>
 
 <p>A structural param can be bound by the request, before the design is built, and cannot be set while a transient runs: a design has one shape per session.</p>

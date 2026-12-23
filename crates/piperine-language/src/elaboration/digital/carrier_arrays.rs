@@ -213,6 +213,15 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
+    /// What the carrier `decl` of the reach frame `frame` holds: its value type, and the number of its elements when it is an array of
+    /// carriers. `None` after a diagnostic.
+    pub(in crate::elaboration) fn reached_carrier_type(&mut self, frame: usize, decl: DeclarationId) -> Option<(ValueType, Option<u64>)> {
+        match self.state.constants.typed_carrier_array(decl).is_some() {
+            true => self.carrier_array_shape(decl, frame).map(|(shape, element)| (element, Some(shape.count()))),
+            false => self.carried_type(decl).map(|value| (value, None)),
+        }
+    }
+
     /// The initial value of the array carrier `decl` (`init` written), folded: `[x; K]` is one element's value, every
     /// element starting at `x`; `[a, b, c]` an array constant of every element's. `None` after a diagnostic.
     pub(super) fn array_initial_value(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<TypeConstant> {

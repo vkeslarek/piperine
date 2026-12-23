@@ -11,6 +11,7 @@ use crate::elaboration::analog::observables::BodyLets;
 use crate::elaboration::constants::{Bindings, ConstFault};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
+use super::reach::demands::ReachedKind;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
@@ -56,6 +57,10 @@ pub(in crate::elaboration) struct ModulePlan {
     pub(in crate::elaboration) children: Vec<ChildPlan>,
     /// The nodes and carriers of children the body reads: placement binds each once the child is placed.
     pub(in crate::elaboration) reaches: Vec<piperine_ir::Reach>,
+    /// The nodes and carriers of children the body reads whose slot in the child's body is not looked up yet (`reach/slots.rs`).
+    pub(in crate::elaboration) reached: Vec<super::reach::slots::ReachedSlot>,
+    /// What the ports of the body's operators are, by name (`reach/slots.rs`).
+    pub(in crate::elaboration) operator_ports: Vec<(String, super::reach::slots::OwnItem)>,
 }
 
 impl ModulePlan {
@@ -209,13 +214,15 @@ impl StructureLowering<'_, '_, '_> {
         param_specs.extend(self.inherited_params());
         self.values().reserve_let_slots(&mut scope, module);
         self.lower_nodes(module);
-        self.lower_nested_demands(&scope, module);
+        self.lower_nested_demands(module, &[ReachedKind::Node], false);
         let ammeters = self.analog().lower_ammeters(&mut scope, module);
         scope.analog.merged = self.merged_branches(&scope, module);
         self.digital().lower_carriers(0, module);
-        self.lower_nested_carrier_demands(&scope, module);
+        self.lower_nested_demands(module, &[ReachedKind::Carrier], false);
         self.digital().lower_definitions(&scope);
         self.hoist_placements(&scope);
+        // the children of the operators have their frames now (`reach/demands.rs`)
+        self.lower_nested_demands(module, &ReachedKind::ALL, true);
         scope.analog.addend_lets = self.analog().addend_only_ddt_lets(&scope, module);
         let mut analog = self.analog().lower_analog(&mut scope, module);
         if !ammeters.is_empty() {
@@ -243,7 +250,8 @@ impl StructureLowering<'_, '_, '_> {
         let port_carriers = self.state.digital.structure.port_carriers;
         let resolved = self.resolved_plans();
         let (children, child_plans) = self.take_children();
-        let reaches = self.state.digital.structure.reaches.clone();
+        let reached = std::mem::take(&mut self.state.digital.structure.reaches);
+        let operator_ports = self.operator_ports();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
         let BodyLets { listed: mut observables, unlisted } = self.analog().body_observables(&mut scope, module);
@@ -275,7 +283,7 @@ impl StructureLowering<'_, '_, '_> {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);
         }
-        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches });
+        self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports });
     }
 
     /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of
@@ -355,6 +363,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn enter_frame(&mut self, scope: &mut ElaboratorScope, frame: usize) -> FrameEntry {
         let params = self.frame_bindings(frame);
         let substitution = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        self.expand_reached_generation(frame);
         let outer = std::mem::replace(&mut scope.values.frame, frame);
         self.switch_generation(outer, frame);
         // the loops around the code left are not loops of the frame entered

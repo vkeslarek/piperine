@@ -243,14 +243,20 @@ impl CarrierTyping<'_, '_> {
             // a field of a bundle port or signal: the carrier or node its leaf stands for (§7 rule 12), at an element of an array of
             // bundles the element of the leaf (`rx[k].valid`)
             BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => self.modules().bundle_field_type(&place),
-            // `c.state`: a `pub` port or signal of a placed child (§8.2.8).
+            // a field of a `pub` bundle of a placed child (`c.bus.valid`)
+            BodyExpressionKind::Field { .. } if let Some((_, place)) = self.state.design.child_bundle_place(expr) => match self.state.design.leaf_owner(place.declaration).is_some() {
+                true => self.modules().bundle_field_type(&place),
+                false => None,
+            },
+            // `c.state`: a `pub` port or signal of a placed child (§8.2.8), one written in generation the array of its elements.
             BodyExpressionKind::Field { resolution: PomResolution::Declaration(decl), .. } => {
                 let ty = match &self.state.design.declaration_data(*decl).kind {
                     DeclarationKind::Port(p) => p.value_type,
                     DeclarationKind::Signal(s) => s.value_type,
                     _ => return None,
                 };
-                self.port_type(ty).map(|t| (*decl, t))
+                let (decl, declared) = (*decl, self.port_type(ty)?);
+                Some((decl, self.modules().generated_type(decl, declared)))
             }
             _ => None,
         }

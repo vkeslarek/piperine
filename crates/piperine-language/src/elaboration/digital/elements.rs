@@ -12,7 +12,7 @@ use super::carrier_arrays::ArrayShape;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::DigitalForm;
 use crate::msl::Diagnostic;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, PomResolution};
 
 /// One element of an array carrier a source form names, lowered.
 #[derive(Clone, Copy, Debug)]
@@ -83,7 +83,7 @@ impl DigitalLowering<'_, '_, '_> {
         // a field of an element of an array of bundles (`rx[k].valid`) is that element of its leaf (struct of arrays, `bundles.rs`)
         let bundled = self.structure().bundle_leaf(scope, at);
         // a handle bound to an element is that element
-        if indexes.is_empty() && generated.is_empty() && bundled.as_ref().is_none_or(|place| place.elements.is_empty()) {
+        if indexes.is_empty() && generated.is_empty() && !self.structure().is_bundle_element_field(scope, at) {
             let bound = match &self.state.design.expression_node(at).kind {
                 BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                     Some(PomResolution::Declaration(decl)) => scope.digital.handles.get(&decl).copied(),
@@ -97,25 +97,34 @@ impl DigitalLowering<'_, '_, '_> {
             };
         }
         indexes.reverse();
-        let decl = match bundled {
+        let (frame, decl) = match bundled {
             Some(place) => {
                 indexes.splice(0..0, place.elements);
-                place.declaration
+                (scope.values.frame, place.declaration)
+            }
+            // an array of carriers of a placed child (`c.q[1]`, §8.2.8)
+            None if self.structure().names_child_item(at) => {
+                let Some((frame, item, elements)) = self.structure().reached_place(scope, at) else { return ElementLookup::Failed };
+                indexes.splice(0..0, elements);
+                (frame, item)
             }
             None => {
                 let BodyExpressionKind::Path(path) = self.state.design.expression_node(at).kind.clone() else { return ElementLookup::No };
                 let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else { return ElementLookup::No };
-                decl
+                (scope.values.frame, decl)
             }
         };
-        let Some(array) = self.state.constants.typed_carrier_array(decl) else { return ElementLookup::No };
+        if self.state.types.carrier_array(decl).is_none() {
+            return ElementLookup::No;
+        }
         let span = self.state.design.expression_node(expr).span;
-        if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
-            self.element_of_empty_array(scope, decl, &indexes, span);
+        let held = self.structure().frame_carrier(frame, decl);
+        if !indexes.is_empty() && self.state.structure.frames.get(frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
+            self.element_of_empty_array(scope, (frame, decl), &indexes, span);
             return ElementLookup::Failed;
         }
-        let Some(carrier) = self.structure().frame_carrier(scope.values.frame, decl) else { return ElementLookup::No };
-        let Some(shape) = self.shape_in(&array, scope.values.frame, decl) else {
+        let Some(carrier) = held else { return ElementLookup::No };
+        let Some(shape) = self.carrier_shape_in(scope, frame, decl) else {
             self.refuse(scope.values.file, span, DigitalForm::ElementOfArrayWhoseLengthIsNot);
             return ElementLookup::Failed;
         };
@@ -127,6 +136,17 @@ impl DigitalLowering<'_, '_, '_> {
             Some(found) => ElementLookup::Found(found),
             None => ElementLookup::Failed,
         }
+    }
+
+    /// The shape of the array of carriers `decl` of the frame `frame`, read from `scope`: another frame than its own is read under that
+    /// frame's generic arguments. `None` when a length does not fold.
+    fn carrier_shape_in(&mut self, scope: &ElaboratorScope, frame: usize, decl: DeclarationId) -> Option<ArrayShape> {
+        let outer = (frame != scope.values.frame).then(|| self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone()));
+        let shape = self.state.constants.typed_carrier_array(decl).and_then(|array| self.shape_in(&array, frame, decl));
+        if let Some(outer) = outer {
+            self.state.constants.set_substitution(outer);
+        }
+        shape
     }
 
     /// The levels of the carrier `root` names that the generation `for`s around the code being lowered fix: the ordinals of
@@ -397,7 +417,8 @@ impl DigitalLowering<'_, '_, '_> {
                 (scope.values.frame, place.declaration)
             }
             BodyExpressionKind::Field { .. } => {
-                let (frame, item) = self.structure().reached_item(scope, at)?;
+                let (frame, item, elements) = self.structure().reached_place(scope, at)?;
+                indexes.splice(0..0, elements);
                 if !self.structure().reach_node_array(frame, item) {
                     return Some(None);
                 }
@@ -501,7 +522,7 @@ impl DigitalLowering<'_, '_, '_> {
         let array = self.state.constants.typed_carrier_array(decl)?;
         let span = self.state.design.expression_node(arg).span;
         if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
-            self.element_of_empty_array(scope, decl, &indexes, span);
+            self.element_of_empty_array(scope, (scope.values.frame, decl), &indexes, span);
             return Some(None);
         }
         let carrier = self.structure().frame_carrier(scope.values.frame, decl)?;

@@ -1,5 +1,5 @@
 //! `piperine info`: the real binary elaborates the top of a run and prints its name,
-//! then the tables `params`, `ports`, `streams` and `aliases`, building nothing and simulating
+//! then the tables `params`, `ports`, `streams`, `aliases`, `items` and `sites`, building nothing and simulating
 //! nothing; a design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::path::Path;
@@ -7,7 +7,7 @@ use super::process::PiperineProcess;
 
 #[test]
 fn info_prints_params_ports_and_streams() {
-    // Book claims held here: cli~c796cd27
+    // Book claims held here: cli~d77d128e
     // HII-11 AC 1: in `examples/rc`, the top, then the tables: `r` and `c`
     // of the low-pass are among the params; nothing was compiled
     let cache = tempfile::tempdir().expect("tmp");
@@ -32,6 +32,10 @@ fn info_prints_params_ports_and_streams() {
     let aliases = at("aliases");
     assert!(streams < aliases, "{stdout}");
     assert_eq!(PiperineProcess::cells(lines[aliases + 1]), ["alias", "target", "bindings", "instances"]);
+    let (items, sites) = (at("items"), at("sites"));
+    assert!(aliases < items && items < sites, "{stdout}");
+    assert_eq!(PiperineProcess::cells(lines[items + 1]), ["item", "kind", "type"]);
+    assert_eq!(PiperineProcess::cells(lines[sites + 1]), ["site", "fields"]);
     assert!(PiperineProcess::cells(row("Step.r1.r")).contains(&"placement"), "a param the placement wrote has that origin: {stdout}");
     assert!(std::fs::read_dir(cache.path()).expect("cache").next().is_none(), "nothing was compiled");
 }

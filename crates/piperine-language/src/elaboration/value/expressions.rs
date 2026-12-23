@@ -455,7 +455,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_field_value(scope, recv, name, ty, origin);
         }
         // a field of an element of an array of bundles (`ps[k].b`) is one element of its leaf (struct of arrays, `elements.rs`)
-        if self.structure().bundle_leaf(scope, expr).is_some_and(|place| !place.elements.is_empty()) {
+        if self.structure().is_bundle_element_field(scope, expr) {
             return self.structure().lower_bundle_element(scope, expr, origin);
         }
         self.structure().lower_field(scope, expr, ty, origin)
@@ -537,8 +537,13 @@ impl ValueLowering<'_, '_, '_> {
             (_, Some(value)) => Some(self.constant_expression(value, ty, origin)),
             // a param of a reach frame whose given value does not fold is read in place (`reach/placement_params.rs`)
             _ if scope.values.frame != 0 && self.state.structure.frames.get(scope.values.frame).is_some_and(|frame| frame.deferred_params.contains_key(&decl)) => self.structure().lower_deferred_param(scope, decl),
+            // a placement of the frame that leaves the param out (`reach/fields.rs`)
+            _ if scope.values.frame != 0 => {
+                self.structure().report_unbound_param(scope, scope.values.frame, decl, span);
+                None
+            }
             _ => {
-                self.refuse(scope.values.file, span, ValueForm::ParamOfAnotherModule);
+                self.internal_error("a param of another module read by its name");
                 None
             }
         }
@@ -546,7 +551,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a port or a signal: an element of the carrier a generation made, the carrier itself, the expression a
     /// hoisted module's caller gave it, or the empty array.
-    fn lower_carrier_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_carrier_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         // a carrier declared inside generation, read inside its loops, is the iteration's element (§8.2.23)
         if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) && !self.digital().generated_carrier_levels(scope, expr).is_empty() {
@@ -753,7 +758,8 @@ impl ValueLowering<'_, '_, '_> {
             // A module with a result is hoisted: its result is read where the placement stands.
             (_, Some(Callee::Module(_)) | None) if self.structure().result_callee(expr).is_some() => self.structure().lower_result(scope, expr),
             (_, Some(Callee::Module(_))) => {
-                self.refuse(scope.values.file, span, ValueForm::PlacementUsedAsValue);
+                // the checker reports the ones it types; the module a template gives is known here only
+                self.report(scope.values.file, crate::msl::Diagnostic::new("E0333", "a module without a result is not a value (§8.2.14)".to_string(), span, "an instance without a result used as a value"));
                 None
             }
             // A method of the project is typed (generics T25) and lowered by its own task (T35).

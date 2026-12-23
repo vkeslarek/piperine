@@ -51,7 +51,7 @@ use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::{NoiseProbe, NoiseReport};
 use crate::held::ApiHeld;
 use crate::host::{HostAction, TimedChange, TimedSet};
-use crate::metadata::{DeclaredAlias, Metadata};
+use crate::metadata::{DeclaredItems, Metadata};
 use crate::leaf_input::LeafInput;
 use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
 use crate::pins::{PinPins, Unbound};
@@ -131,8 +131,8 @@ pub struct Session {
     table_rows: Option<u64>,
     /// Whether the run is fused, and the report of the design's fusion plan.
     fusion: FusionRunReport,
-    /// Every alias of the design as its source declares it, for the metadata's list of aliases.
-    aliases: Vec<DeclaredAlias>,
+    /// What the source of the design declares, for the metadata's lists of aliases and of `pub` items.
+    declared: DeclaredItems,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -469,7 +469,7 @@ impl Session {
     /// while the build runs, not after.
     pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
         let opening = std::time::Instant::now();
-        let (ir, top, aliases, front) = Session::elaborate_timed(project, spec)?;
+        let (ir, top, declared, front) = Session::elaborate_timed(project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
         let ir = Session::with_observed(ir, &probes);
         let mut streams = Streams::of(ir.clone());
@@ -499,7 +499,7 @@ impl Session {
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, &compiled, &mut circuit)?;
         let compile_timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, aliases })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, declared })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -746,20 +746,20 @@ impl Session {
     /// The stages before the design is built: the design of `spec` read, every item type-checked, its top
     /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
     /// finds what a run would.
-    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>), Failure> {
-        let (ir, top, aliases, _) = Session::elaborate_timed(project, spec)?;
-        Ok((ir, top, aliases))
+    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
+        let (ir, top, declared, _) = Session::elaborate_timed(project, spec)?;
+        Ok((ir, top, declared))
     }
 
     /// [`Session::elaborate`], with the time of its load, check and elaboration stages.
-    pub(crate) fn elaborate_timed(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>, FrontEndTiming), Failure> {
+    pub(crate) fn elaborate_timed(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems, FrontEndTiming), Failure> {
         let mut clock = StageClock::start();
         let design = project.design(spec)?;
         let load = clock.since_last();
         let (design, top) = Session::checked_design(design, spec)?;
         let check = clock.since_last();
-        let (ir, top, aliases) = Session::elaborated(design, top, spec)?;
-        Ok((ir, top, aliases, FrontEndTiming { load, check, elaborate: clock.since_last() }))
+        let (ir, top, declared) = Session::elaborated(design, top, spec)?;
+        Ok((ir, top, declared, FrontEndTiming { load, check, elaborate: clock.since_last() }))
     }
 
     /// A loaded design checked: its diagnostics empty, every item typed (reached from the top or not: a run fails as a
@@ -781,10 +781,10 @@ impl Session {
 
     /// A checked design elaborated at `top`. The before-run bindings of key params are elaboration inputs: the
     /// elaborator lowers the variant of their values; every other binding is written after.
-    fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>), Failure> {
+    fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
         let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts).with_observed(&spec.print);
         match Elaborator::new(&design).run_with(&top, &bound) {
-            Ok(ir) => Ok((Arc::new(ir), top, DeclaredAlias::of_design(&design))),
+            Ok(ir) => Ok((Arc::new(ir), top, DeclaredItems::of_design(&design))),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
         }
     }
@@ -1043,7 +1043,7 @@ impl Session {
     /// session's own table, `set`s and what they derive included), the top's ports and every
     /// record stream. No analysis runs, and none is needed.
     pub fn metadata(&self) -> Metadata {
-        Metadata::of(&self.ir, &self.params, &self.aliases)
+        Metadata::of(&self.ir, &self.params, &self.declared)
     }
 
     /// The top of `spec` and what its design declares, elaborated and nothing else: no analysis
@@ -1053,7 +1053,7 @@ impl Session {
     /// otherwise, and nothing is built. Diagnostics are the `Failure` of a design that does not elaborate, as `Session::open`
     /// gives them.
     pub fn describe(project: &ApiProject, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
-        let (ir, top, aliases) = Session::elaborate(project, spec)?;
+        let (ir, top, declared) = Session::elaborate(project, spec)?;
         let mut table = Params::of(&ir);
         let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
         let compiled = if sets_a_param && !table.plan().bindings().is_empty() {
@@ -1075,7 +1075,7 @@ impl Session {
             let target = ParamTarget::resolve_text(&ir, ir.top().path(), entry)?;
             Session::set_target_text(&mut table, derive, &mut unbound, &ir, &target, text)?;
         }
-        Ok((top, Metadata::of(&ir, &table, &aliases)))
+        Ok((top, Metadata::of(&ir, &table, &declared)))
     }
 
     /// The plot of the run that has completed, drawn from the rows of its table: every accepted

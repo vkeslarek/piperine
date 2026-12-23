@@ -533,8 +533,9 @@ impl ValueLowering<'_, '_, '_> {
                 }
                 self.lower_consumer(scope, stmts, sequence, consumer, ty, origin, span)
             }
+            // an adaptor gives an iterator, which has no value type: refused before its row is looked at
             other => {
-                self.refuse_with(scope.values.file, span, ValueForm::RowReadAsValue, [format!("{:?}", other)]);
+                self.internal_error(&format!("the row `{other:?}` is read as a value"));
                 None
             }
         }

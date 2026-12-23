@@ -51,6 +51,12 @@ impl StructureLowering<'_, '_, '_> {
         self.bundle_place_in(scope, expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some())
     }
 
+    /// Whether `expr` is a field of an element of an array of bundles, of this module (`ps[k].b`) or of a placed child
+    /// (`c.ps[k].b`): one element of the array of its leaf.
+    pub(in crate::elaboration) fn is_bundle_element_field(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        self.bundle_leaf(scope, expr).is_some_and(|place| !place.elements.is_empty()) || self.state.design.child_bundle_place(expr).is_some_and(|(_, place)| !place.elements.is_empty())
+    }
+
     /// The read of a field of an element of an array of bundles (`ps[k].b`): the element `k` of the leaf `ps.b`. `None` after a
     /// diagnostic.
     pub(in crate::elaboration) fn lower_bundle_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {

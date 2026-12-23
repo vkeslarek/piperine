@@ -75,8 +75,6 @@ pub enum ValueForm {
     CallWhoseArgumentsTypeCheckerDidNot,
     /// a callee whose function value has no function type once lowered
     CalleeWhoseFunctionValueHasNoFunction,
-    /// a carrier of a child read by its parent that the child's body could not place where the parent expects it
-    CarrierOfChildReadByItsParent,
     /// closure
     Closure,
     /// a closure parameter that is not a name
@@ -97,8 +95,6 @@ pub enum ValueForm {
     DeferredLetOfTypeWithNoZero,
     /// a deferred `let` whose pattern is not a name
     DeferredLetWhosePatternIsNotName,
-    /// a drive of a child's carrier that is not of a resolved nature
-    DriveOfChildCarrierThatIsNot,
     /// empty statement
     EmptyStatement,
     /// an enum of one variant, whose tag has no level,
@@ -121,14 +117,6 @@ pub enum ValueForm {
     ExternModule,
     /// field access
     FieldAccess,
-    /// a field access that is not an item of a placed module
-    FieldAccessThatIsNotItemOf,
-    /// a field of a child of a child
-    FieldOfChildOfChild,
-    /// a field of an element of an array of bundles in this position
-    FieldOfElementOfArrayOfBundles,
-    /// a field of something that is not a name bound to a placement
-    FieldOfSomethingThatIsNotName,
     /// a field of type `{}` in a value type
     FieldOfTypeInValueType,
     /// `flip` type
@@ -175,8 +163,6 @@ pub enum ValueForm {
     IsEmptyOfRangeWithMissingBound,
     /// item inside a block
     ItemInsideBlock,
-    /// an item of a child placed in generation, read without naming its iteration: index every loop
-    ItemOfChildPlacedInGenerationRead,
     /// an iterator consumer with other arguments than the row takes
     IteratorConsumerWithOtherArgumentsThanRow,
     /// an iterator method outside Appendix H.7
@@ -217,8 +203,6 @@ pub enum ValueForm {
     MethodOutsideCatalogue,
     /// this name as a value
     NameAsValue,
-    /// a name of a child that is not one of its nodes, as a node
-    NameOfChildThatIsNotOne,
     /// the name of {}, which has fields, used as a value: build it with a call or a struct expression
     NameOfWhichHasFieldsUsedAs,
     /// a name whose type is not a value type
@@ -227,12 +211,8 @@ pub enum ValueForm {
     NameWhoseTypeIsUnknown,
     /// a name with no value here
     NameWithNoValueHere,
-    /// a node declared in generation of a module a parent reads through
-    NodeDeclaredInGenerationOfModuleParent,
     /// a node of a child read as a value
     NodeOfChildReadAsValue,
-    /// a node of a child read by its parent that the child's body could not place where the parent expects it
-    NodeOfChildReadByItsParent,
     /// a node or a port read as a value
     NodeOrPortReadAsValue,
     /// a {} of a whole array of carriers or of a part of one: name an element
@@ -275,22 +255,14 @@ pub enum ValueForm {
     OutsideFunctionThatReturnsOption,
     /// param block on a call
     ParamBlockOnCall,
-    /// a param of another module
-    ParamOfAnotherModule,
-    /// a param of a child that no placement value fixes
-    ParamOfChildThatNoPlacementValue,
     /// parenthesized expression
     ParenthesizedExpression,
-    /// a part of an array of generated instances as the receiver of a field: name an instance
-    PartOfArrayOfGeneratedInstancesAs,
     /// path expression
     PathExpression,
     /// a pattern other than a name, `_` or a tuple of them here
     PatternOtherThanNameOrTupleOf,
     /// a pattern with fields that names no variant
     PatternWithFieldsThatNamesNoVariant,
-    /// a placement used as a value
-    PlacementUsedAsValue,
     /// whether an `Option` is given, read through {}
     PresenceReadThroughFormProbeDoesNotFollow,
     /// range expression
@@ -313,8 +285,6 @@ pub enum ValueForm {
     ReturnOutsideFunctionThatReturnsEarly,
     /// a `rev` of an iterator that was filtered
     RevOfIteratorThatWasFiltered,
-    /// a `{}` row read as a value
-    RowReadAsValue,
     /// `self` parameter
     SelfParameter,
     /// `signal` statement
@@ -430,7 +400,6 @@ impl ValueForm {
         ValueForm::CallTypeCheckerDidNotResolve,
         ValueForm::CallWhoseArgumentsTypeCheckerDidNot,
         ValueForm::CalleeWhoseFunctionValueHasNoFunction,
-        ValueForm::CarrierOfChildReadByItsParent,
         ValueForm::Closure,
         ValueForm::ClosureParameterThatIsNotName,
         ValueForm::ClosureWithAnotherNumberOfParametersThan,
@@ -441,7 +410,6 @@ impl ValueForm {
         ValueForm::Contribution,
         ValueForm::DeferredLetOfTypeWithNoZero,
         ValueForm::DeferredLetWhosePatternIsNotName,
-        ValueForm::DriveOfChildCarrierThatIsNot,
         ValueForm::EmptyStatement,
         ValueForm::EnumOfOneVariantWhoseTagHas,
         ValueForm::EnumWhoseTagHasMoreThan64Levels,
@@ -453,10 +421,6 @@ impl ValueForm {
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
         ValueForm::FieldAccess,
-        ValueForm::FieldAccessThatIsNotItemOf,
-        ValueForm::FieldOfChildOfChild,
-        ValueForm::FieldOfElementOfArrayOfBundles,
-        ValueForm::FieldOfSomethingThatIsNotName,
         ValueForm::FieldOfTypeInValueType,
         ValueForm::FlipType,
         ValueForm::ForLoop,
@@ -480,7 +444,6 @@ impl ValueForm {
         ValueForm::IntegerType,
         ValueForm::IsEmptyOfRangeWithMissingBound,
         ValueForm::ItemInsideBlock,
-        ValueForm::ItemOfChildPlacedInGenerationRead,
         ValueForm::IteratorConsumerWithOtherArgumentsThanRow,
         ValueForm::IteratorMethodOutsideAppendix,
         ValueForm::IteratorThatIsNotChainWrittenWhere,
@@ -501,14 +464,11 @@ impl ValueForm {
         ValueForm::MethodCall,
         ValueForm::MethodOutsideCatalogue,
         ValueForm::NameAsValue,
-        ValueForm::NameOfChildThatIsNotOne,
         ValueForm::NameOfWhichHasFieldsUsedAs,
         ValueForm::NameWhoseTypeIsNotValueType,
         ValueForm::NameWhoseTypeIsUnknown,
         ValueForm::NameWithNoValueHere,
-        ValueForm::NodeDeclaredInGenerationOfModuleParent,
         ValueForm::NodeOfChildReadAsValue,
-        ValueForm::NodeOfChildReadByItsParent,
         ValueForm::NodeOrPortReadAsValue,
         ValueForm::OfWholeArrayOfCarriersOrOf,
         ValueForm::OperatorAdd,
@@ -530,14 +490,10 @@ impl ValueForm {
         ValueForm::OperatorSubtract,
         ValueForm::OutsideFunctionThatReturnsOption,
         ValueForm::ParamBlockOnCall,
-        ValueForm::ParamOfAnotherModule,
-        ValueForm::ParamOfChildThatNoPlacementValue,
         ValueForm::ParenthesizedExpression,
-        ValueForm::PartOfArrayOfGeneratedInstancesAs,
         ValueForm::PathExpression,
         ValueForm::PatternOtherThanNameOrTupleOf,
         ValueForm::PatternWithFieldsThatNamesNoVariant,
-        ValueForm::PlacementUsedAsValue,
         ValueForm::PresenceReadThroughFormProbeDoesNotFollow,
         ValueForm::RangeExpression,
         ValueForm::RangeOfAnythingButIntegers,
@@ -549,7 +505,6 @@ impl ValueForm {
         ValueForm::Return,
         ValueForm::ReturnOutsideFunctionThatReturnsEarly,
         ValueForm::RevOfIteratorThatWasFiltered,
-        ValueForm::RowReadAsValue,
         ValueForm::SelfParameter,
         ValueForm::SignalStatement,
         ValueForm::SimparamNameThatIsNotTextLiteral,
@@ -626,7 +581,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CallTypeCheckerDidNotResolve), text: "a call the type checker did not resolve", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallWhoseArgumentsTypeCheckerDidNot), text: "a call whose arguments the type checker did not bind", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CalleeWhoseFunctionValueHasNoFunction), text: "a callee whose function value has no function type once lowered", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::CarrierOfChildReadByItsParent), text: "a carrier of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Closure), text: "closure", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureParameterThatIsNotName), text: "a closure parameter that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureWithAnotherNumberOfParametersThan), text: "a closure with another number of parameters than the row gives it", owner: RefusalOwner::Unswept },
@@ -637,7 +591,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::Contribution), text: "contribution", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetOfTypeWithNoZero), text: "a deferred `let` of a type with no zero in the IR", owner: RefusalOwner::Task("T298") },
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetWhosePatternIsNotName), text: "a deferred `let` whose pattern is not a name", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::DriveOfChildCarrierThatIsNot), text: "a drive of a child's carrier that is not of a resolved nature", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EmptyStatement), text: "empty statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumOfOneVariantWhoseTagHas), text: "an enum of one variant, whose tag has no level,", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumWhoseTagHasMoreThan64Levels), text: "an enum whose tag has more than 64 levels, which no device lays out", owner: RefusalOwner::Gap("L110") },
@@ -649,10 +602,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern` module", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldAccess), text: "field access", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::FieldAccessThatIsNotItemOf), text: "a field access that is not an item of a placed module", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfChildOfChild), text: "a field of a child of a child", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfElementOfArrayOfBundles), text: "a field of an element of an array of bundles in this position", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfSomethingThatIsNotName), text: "a field of something that is not a name bound to a placement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfTypeInValueType), text: "a field of type `{}` in a value type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FlipType), text: "`flip` type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ForLoop), text: "`for` loop", owner: RefusalOwner::Unswept },
@@ -676,7 +625,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::IntegerType), text: "integer type `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IsEmptyOfRangeWithMissingBound), text: "`is_empty` of a range with a missing bound", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ItemInsideBlock), text: "item inside a block", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ItemOfChildPlacedInGenerationRead), text: "an item of a child placed in generation, read without naming its iteration: index every loop", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorConsumerWithOtherArgumentsThanRow), text: "an iterator consumer with other arguments than the row takes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorMethodOutsideAppendix), text: "an iterator method outside Appendix H.7", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorThatIsNotChainWrittenWhere), text: "an iterator that is not a chain written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
@@ -697,14 +645,11 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodCall), text: "method call", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::MethodOutsideCatalogue), text: "a method outside the catalogue", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameAsValue), text: "this name as a value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NameOfChildThatIsNotOne), text: "a name of a child that is not one of its nodes, as a node", owner: RefusalOwner::Gap("L96") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameOfWhichHasFieldsUsedAs), text: "the name of {}, which has fields, used as a value: build it with a call or a struct expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsNotValueType), text: "a name whose type is not a value type", owner: RefusalOwner::Task("T582") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsUnknown), text: "a name whose type is unknown", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NodeDeclaredInGenerationOfModuleParent), text: "a node declared in generation of a module a parent reads through", owner: RefusalOwner::Gap("L94") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadByItsParent), text: "a node of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOrPortReadAsValue), text: "a node or a port read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OfWholeArrayOfCarriersOrOf), text: "a {} of a whole array of carriers or of a part of one: name an element", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorAdd), text: "operator `+`", owner: RefusalOwner::Unswept },
@@ -726,14 +671,10 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorSubtract), text: "operator `-`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OutsideFunctionThatReturnsOption), text: "`?` outside a function that returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamBlockOnCall), text: "param block on a call", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ParamOfAnotherModule), text: "a param of another module", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ParamOfChildThatNoPlacementValue), text: "a param of a child that no placement value fixes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParenthesizedExpression), text: "parenthesized expression", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::PartOfArrayOfGeneratedInstancesAs), text: "a part of an array of generated instances as the receiver of a field: name an instance", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PathExpression), text: "path expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PatternOtherThanNameOrTupleOf), text: "a pattern other than a name, `_` or a tuple of them here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PatternWithFieldsThatNamesNoVariant), text: "a pattern with fields that names no variant", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::PlacementUsedAsValue), text: "a placement used as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PresenceReadThroughFormProbeDoesNotFollow), text: "whether an `Option` is given, read through {}", owner: RefusalOwner::Gap("L111") },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeExpression), text: "range expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeOfAnythingButIntegers), text: "a range of anything but integers", owner: RefusalOwner::Unswept },
@@ -745,7 +686,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::Return), text: "`return`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReturnOutsideFunctionThatReturnsEarly), text: "a `return` outside a function that returns early", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RevOfIteratorThatWasFiltered), text: "a `rev` of an iterator that was filtered", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::RowReadAsValue), text: "a `{}` row read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SelfParameter), text: "`self` parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SignalStatement), text: "`signal` statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SimparamNameThatIsNotTextLiteral), text: "a `simparam` name that is not a text literal", owner: RefusalOwner::Unswept },

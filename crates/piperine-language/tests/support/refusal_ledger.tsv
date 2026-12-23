@@ -34,7 +34,6 @@ Value	CallThatIsNotFunctionCall	syntax kinds not typed here	unreachable, deleted
 Value	CallTypeCheckerDidNotResolve	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	CallWhoseArgumentsTypeCheckerDidNot	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	CalleeWhoseFunctionValueHasNoFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	CarrierOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	Closure	syntax kinds not typed here	unreachable, deleted	6
 Value	ClosureParameterThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -45,7 +44,6 @@ Value	Continue	syntax kinds not typed here	unreachable, deleted	6
 Value	Contribution	syntax kinds not typed here	unreachable, deleted	6
 Value	DeferredLetOfTypeWithNoZero	control flow and let forms	implemented; break/continue/return outside its target E0185 (T298)	6
 Value	DeferredLetWhosePatternIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	DriveOfChildCarrierThatIsNot	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	EmptyStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	EnumWhoseTagHasMoreThan64Levels	types	unimplemented; L110	6
@@ -57,10 +55,6 @@ Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elabo
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
 Value	FieldAccess	syntax kinds not typed here	unreachable, deleted	6
-Value	FieldAccessThatIsNotItemOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	FieldOfChildOfChild	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	FieldOfElementOfArrayOfBundles	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	FieldOfSomethingThatIsNotName	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	FieldOfTypeInValueType	types	implemented or the code of the type rule	6
 Value	FlipType	syntax kinds not typed here	unreachable, deleted	6
 Value	ForLoop	syntax kinds not typed here	unreachable, deleted	6
@@ -84,7 +78,6 @@ Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6
 Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
 Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	ItemInsideBlock	items in odd positions	implemented	6
-Value	ItemOfChildPlacedInGenerationRead	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorThatIsNotChainWrittenWhere	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -105,14 +98,11 @@ Value	MatchWhoseLastArmHasGuard	control flow and let forms	implemented; break/co
 Value	MethodCall	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodOutsideCatalogue	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameAsValue	syntax kinds not typed here	unreachable, deleted	6
-Value	NameOfChildThatIsNotOne	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameWhoseTypeIsNotValueType	control flow and let forms	implemented; break/continue/return outside its target E0185 (T582)	6
 Value	NameWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161 (T302)	6
-Value	NodeDeclaredInGenerationOfModuleParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180 (T302)	6
-Value	NodeOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	6
 Value	OfWholeArrayOfCarriersOrOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	OperatorAdd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
@@ -134,14 +124,10 @@ Value	OperatorShiftRight	syntax kinds not typed here (operators)	implemented as 
 Value	OperatorSubtract	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	6
 Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
-Value	ParamOfAnotherModule	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	ParamOfChildThatNoPlacementValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	ParenthesizedExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	PartOfArrayOfGeneratedInstancesAs	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161 (T302)	6
-Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -153,7 +139,6 @@ Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	
 Value	Return	syntax kinds not typed here	unreachable, deleted	6
 Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RevOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	RowReadAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	SelfParameter	syntax kinds not typed here	unreachable, deleted	6
 Value	SignalStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	SimparamNameThatIsNotTextLiteral	types	implemented or the code of the type rule	6

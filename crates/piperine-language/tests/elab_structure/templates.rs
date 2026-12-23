@@ -132,14 +132,15 @@ fn instance_name_through_a_template_param_reads_the_concrete_module() {
 
 #[test]
 fn a_missing_item_through_a_template_param_is_e0343() {
-    // §8.4.8: an item the concrete module lacks, or keeps private, is `E0343` at elaboration
-    for item in ["missing", "hidden"] {
+    // §8.2.8, §8.4.8: at elaboration, an item the concrete module lacks is `E0161` (re-pinned from `E0343` by GEN-02 AC 2), one it
+    // keeps private `E0343`
+    for (item, code) in [("missing", "E0161"), ("hidden", "E0343")] {
         let source = format!(
             "{BANK}module Top() {{ signal x: Electrical; let bank = Bank::<_>(x) {{ cell: Dram {{ cs: 2.0 }} }}; signal probe: Electrical; }}\n\
              analog for Top {{ i(probe, gnd) +> v(probe, gnd) - v(bank.c0.{item}); }}"
         );
         let diagnostics = SourceElaboration::run(&source, "Top").expect_err("the item is out of reach");
-        assert!(SourceElaboration::codes(&diagnostics).contains(&"E0343".to_string()), "{item}: {diagnostics:?}");
+        assert!(SourceElaboration::codes(&diagnostics).contains(&code.to_string()), "{item}: {diagnostics:?}");
     }
 }
 

@@ -120,28 +120,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.report(file, refusal.diagnostic(span));
     }
 
-    /// [`refuse`](Self::refuse) unless the read through the frame `frame` passes through a module refused for its own
-    /// cause (`refused_modules`): that refusal is the read's, reported once. Any other refusal of the run, of another module or of
-    /// another read, hides nothing.
-    pub(in crate::elaboration) fn refuse_unless_refused(&mut self, frame: usize, file: FileId, span: Span, form: impl Into<RefusedForm>) {
-        if !self.reads_through_refused(frame) {
-            self.refuse(file, span, form);
-        }
-    }
-
-    /// Whether the frame `frame`, or a frame it hangs from, is of a module refused for its own cause (`refused_modules`).
-    pub(in crate::elaboration) fn reads_through_refused(&self, frame: usize) -> bool {
-        let mut at = Some(frame);
-        while let Some(index) = at {
-            let Some(held) = self.state.structure.frames.get(index) else { return false };
-            if self.state.structure.refused_modules.contains(&held.module) {
-                return true;
-            }
-            at = held.parent;
-        }
-        false
-    }
-
     /// `P0001` for something that failed to lower while no diagnostic was reported: the one place the elaborator says
     /// "nothing vanishes silently".
     pub(in crate::elaboration) fn refuse_silent_failure(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>) {

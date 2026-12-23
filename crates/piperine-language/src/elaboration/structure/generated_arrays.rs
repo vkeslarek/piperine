@@ -183,7 +183,8 @@ impl GeneratedItems {
 
 impl StructureLowering<'_, '_, '_> {
     /// The generation of the module of the frame `frame`.
-    fn generation_of_frame(&mut self, frame: usize) -> &mut GeneratedItems {
+    pub(in crate::elaboration) fn generation_of_frame(&mut self, frame: usize) -> &mut GeneratedItems {
+        self.expand_reached_generation(frame);
         let structure = &mut self.elaboration.state.structure;
         match structure.generated.frame == frame {
             true => &mut structure.generated,
@@ -283,11 +284,11 @@ impl DigitalLowering<'_, '_, '_> {
         None
     }
 
-    /// The diagnostic for the element `indexes` name of the array `decl`, which holds none: `E0342` for a generated array,
+    /// The diagnostic for the element `indexes`, read from `scope`, name of the array `decl` of the frame `frame`, which holds none: `E0342` for a generated array,
     /// `E0104` for one declared with length 0, since no index is in range (§1 rule 11).
-    pub(in crate::elaboration) fn element_of_empty_array(&mut self, scope: &ElaboratorScope, decl: DeclarationId, indexes: &[BodyExpressionId], span: Span) {
+    pub(in crate::elaboration) fn element_of_empty_array(&mut self, scope: &ElaboratorScope, (frame, decl): (usize, DeclarationId), indexes: &[BodyExpressionId], span: Span) {
         let file = scope.values.file;
-        if let Some(places) = self.structure().generated_places(decl, scope.values.frame) {
+        if let Some(places) = self.structure().generated_places(decl, frame) {
             let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
             // an index only the run knows is out of range whatever it is: the first element stands for it
             let known = |this: &mut Self, index: &BodyExpressionId| match this.state.constants.value(*index, &bindings) {

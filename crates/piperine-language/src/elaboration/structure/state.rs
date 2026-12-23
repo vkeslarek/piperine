@@ -54,9 +54,11 @@ pub(in crate::elaboration) struct StructureTables {
     pub(super) reach_frames: BTreeMap<(usize, PlacementKey), usize>,
     /// What the design reads through a child of a child, by module (`reach/demands.rs`).
     pub(in crate::elaboration) nested_demands: NestedDemands,
-    /// The modules refused for a cause of their own that a read through them meets: one that declares a node in generation
-    /// (`reach/fields.rs`). A read through one of them adds no second diagnostic.
+    /// The modules whose placement as an operator never ends, refused once (`hoist.rs`).
     pub(in crate::elaboration) refused_modules: BTreeSet<DeclarationId>,
+    /// The operators being opened, by the frame that places each: an argument that reads the instance it places meets one
+    /// (`hoist.rs`).
+    pub(super) operators_opening: BTreeSet<(usize, PlacementKey)>,
     /// The `if`s and `match`es of each module whose arms make structure, found once (`choices.rs`).
     pub(super) structural_choices: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
     /// The path component of each placement of a module as its source writes it, found once (`anonymous.rs`).
@@ -87,6 +89,7 @@ impl StructureTables {
             reach_frames: BTreeMap::new(),
             nested_demands: NestedDemands::known(demands),
             refused_modules: BTreeSet::new(),
+            operators_opening: BTreeSet::new(),
             structural_choices: BTreeMap::new(),
             written_placements: BTreeMap::new(),
             deferred_conditions: Vec::new(),

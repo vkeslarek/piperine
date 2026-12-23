@@ -250,3 +250,36 @@ fn elab02_ac6_param_only_chooses_node_probe_reads_v() {
         assert!((found - read).abs() < 1e-9, "q = {value}: v(o) = {found}");
     }
 }
+
+/// A design whose children have items of every kind, `pub` and not: a node, a `let` and a carrier each, and one `emit` site.
+const ITEMS: &str = "module Cell(a: Electrical) { pub signal sn: Electrical; signal hid: Electrical; pub let gain = 2.0; let secret = 3.0; }\n\
+analog for Cell { v(sn, gnd) +> 1.0; v(hid, gnd) +> 4.0; i(a, gnd) +> v(a, gnd) * 1m; }\n\
+module Count(in clk: Bit) { pub signal n: Bit<u8> = 3; signal m: Bit<u8> = 4; }\n\
+digital for Count { on clk.rise() { n <- n + 1; emit(\"tick\", n: n, note: \"up\"); } }\n\
+module Top() { signal a: Electrical; signal clk: Bit = false; pub let c = Cell(a); let d = Count(clk); }\n\
+";
+
+#[test]
+fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
+    // GEN-02 AC 3 (C301), §21 rule 5: the host reads every item of a child, `pub` or not; the values are the ones the design
+    // writes (the nodes held at 1 V and 4 V, the `let`s 2 and 3, the carriers at their initial 3 and 4)
+    let print = ["c.sn", "c.hid", "c.gain", "c.secret", "d.n", "d.m"];
+    let table = MetadataRun::run_text(ITEMS, MetadataRun::op(&print)).unwrap_or_else(|f| panic!("{f}"));
+    let names: Vec<&TableCell> = table.rows.iter().map(|row| &row[0]).collect();
+    let wanted: Vec<TableCell> = print.iter().map(|name| TableCell::Text(format!("Top.{name}"))).collect();
+    assert_eq!(names, wanted.iter().collect::<Vec<_>>());
+    for (row, value) in table.rows.iter().zip([1.0, 4.0, 2.0, 3.0]) {
+        assert!((RealCell::real(&row[1]) - value).abs() < 1e-9, "{row:?}");
+    }
+    assert_eq!((&table.rows[4][1], &table.rows[5][1]), (&TableCell::Integer(3), &TableCell::Integer(4)));
+    let Err(Failure::Host { code, .. }) = MetadataRun::run_text(ITEMS, MetadataRun::op(&["c.nothing"])) else { panic!("a name of no item is refused") };
+    assert_eq!(code, "E0801");
+    // §21's table: the `pub` items and the `emit` sites are listed, in the order of the instances
+    let metadata = MetadataRun::opened(ITEMS, MetadataRun::op(&[])).metadata();
+    let items: Vec<(&str, &str, Option<&str>)> = metadata.items.iter().map(|item| (item.path.as_str(), item.kind, item.value_type.as_deref())).collect();
+    assert_eq!(items, [("Top.c", "instance", Some("Cell")), ("Top.c.sn", "node", Some("Electrical")), ("Top.c.gain", "let", Some("f64")), ("Top.d.n", "carrier", Some("u8"))]);
+    assert_eq!(metadata.sites.len(), 1, "{:?}", metadata.sites);
+    assert_eq!(metadata.sites[0].stream, "Top.d.tick");
+    assert_eq!(metadata.sites[0].fields, [("n".to_string(), "u8".to_string()), ("note".to_string(), "str".to_string())]);
+    assert_eq!(metadata.streams[0].fields, [("n".to_string(), "u8".to_string())], "a stream has the fields that cross the device's boundary");
+}

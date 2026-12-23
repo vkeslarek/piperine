@@ -17,7 +17,7 @@ from .errors import (
     RequestError,
     SolverError,
 )
-from .metadata import AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo
+from .metadata import AliasInfo, ItemInfo, Metadata, ParamInfo, PortInfo, SiteInfo, StreamInfo
 from .project import Checked, Project
 from .record import Record
 from .session import AnalogCounts, NoiseReport, Session, StepCounts, TransientStatistics
@@ -39,6 +39,7 @@ __all__ = [
     "Failure",
     "HostError",
     "IoError",
+    "ItemInfo",
     "Metadata",
     "NoRunError",
     "NodeSource",
@@ -50,6 +51,7 @@ __all__ = [
     "Record",
     "RequestError",
     "Session",
+    "SiteInfo",
     "StepCounts",
     "TransientStatistics",
     "Some",

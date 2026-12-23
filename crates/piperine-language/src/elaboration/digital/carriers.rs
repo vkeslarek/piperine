@@ -10,7 +10,7 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, FrozenParam, Hoisted, Reach, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, FrozenParam, Hoisted, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
@@ -78,8 +78,9 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) child_carriers: Vec<(u32, Vec<Option<u32>>)>,
     /// The param values of children that read the parent's params: (child, param, value).
     pub(in crate::elaboration) child_params: Vec<(u32, u32, ChildValue)>,
-    /// The `pub` nodes and carriers of children the body reads (`reach/fields.rs`).
-    pub(in crate::elaboration) reaches: Vec<Reach>,
+    /// The `pub` nodes and carriers of children the body reads (`reach/fields.rs`), each by its name in the child's body
+    /// (`reach/slots.rs`).
+    pub(in crate::elaboration) reaches: Vec<crate::elaboration::structure::reach::slots::ReachedSlot>,
     /// The params of children whose value a read of the body took while it was elaborated (`reach/frozen_params.rs`).
     pub(in crate::elaboration) frozen_params: Vec<FrozenParam>,
     /// The `p.inflow()` ammeters of the body (`inflow.rs`).
@@ -583,10 +584,6 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for (child, param, value) in std::mem::take(&mut structure.child_params) {
             let built = self.state.builder.child_param(body, child, param, value);
-            self.built(built);
-        }
-        for reach in std::mem::take(&mut structure.reaches) {
-            let built = self.state.builder.reach(body, reach);
             self.built(built);
         }
         for frozen in std::mem::take(&mut structure.frozen_params) {

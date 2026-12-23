@@ -55,7 +55,7 @@ impl DigitalLowering<'_, '_, '_> {
                     ElementCommitStep::Field { .. } => None,
                 })
                 .collect();
-            self.element_of_empty_array(scope, decl, &indexes, self.state.design.expression_node(place).span);
+            self.element_of_empty_array(scope, (scope.values.frame, decl), &indexes, self.state.design.expression_node(place).span);
             return None;
         }
         let carrier = self.drive_target(scope, root)?;

@@ -1,4 +1,4 @@
-"""What a session's design declares: params, top ports and record streams.
+"""What a session's design declares: params, top ports, record streams, aliases, ``pub`` items and ``emit`` sites.
 
 The values are the Rust host's ``Metadata``: every param keeps its full path, type, exact value,
 ``where`` text, structural flag and origin (``default``, ``alias <path>``, ``placement``, ``host``); the
@@ -73,6 +73,33 @@ class AliasInfo:
 
 
 @dataclass(frozen=True)
+class ItemInfo:
+    """One ``pub`` item: its path, `node`/`carrier`/`let`/`instance`, and its nature, type or module."""
+
+    path: str
+    kind: str
+    value_type: str | None
+
+    @classmethod
+    def _from_native(cls, native: _piperine._ItemInfo) -> ItemInfo:
+        """Wrap the native mirror of one item."""
+        return cls(native.path, native.kind, native.value_type)
+
+
+@dataclass(frozen=True)
+class SiteInfo:
+    """One ``emit`` site: the pin path of the stream it writes and the fields it gives with their types."""
+
+    stream: str
+    fields: tuple[tuple[str, str], ...]
+
+    @classmethod
+    def _from_native(cls, native: _piperine._SiteInfo) -> SiteInfo:
+        """Wrap the native mirror of one site."""
+        return cls(native.stream, tuple(native.fields))
+
+
+@dataclass(frozen=True)
 class Metadata:
     """The current Rust ``Metadata`` of a session."""
 
@@ -80,6 +107,8 @@ class Metadata:
     ports: tuple[PortInfo, ...]
     streams: tuple[StreamInfo, ...]
     aliases: tuple[AliasInfo, ...]
+    items: tuple[ItemInfo, ...]
+    sites: tuple[SiteInfo, ...]
 
     @classmethod
     def _from_native(cls, native: _piperine._Metadata) -> Metadata:
@@ -89,7 +118,9 @@ class Metadata:
             tuple(PortInfo._from_native(port) for port in native.ports),
             tuple(StreamInfo._from_native(stream) for stream in native.streams),
             tuple(AliasInfo._from_native(alias) for alias in native.aliases),
+            tuple(ItemInfo._from_native(item) for item in native.items),
+            tuple(SiteInfo._from_native(site) for site in native.sites),
         )
 
 
-__all__ = ["AliasInfo", "Metadata", "ParamInfo", "PortInfo", "StreamInfo"]
+__all__ = ["AliasInfo", "ItemInfo", "Metadata", "ParamInfo", "PortInfo", "SiteInfo", "StreamInfo"]

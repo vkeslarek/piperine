@@ -27,6 +27,16 @@ impl ModuleTyping<'_, '_> {
             self.element_indexes(&place);
             return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
         }
+        // a field of a `pub` bundle of a placed child (`c.bus.valid`): the leaf, reached through the child
+        if let Some((bundle, place)) = self.state.design.child_bundle_place(expr).filter(|(_, place)| self.state.design.leaf_owner(place.declaration).is_some()) {
+            let BodyExpressionKind::Field { expression: instance, .. } = self.state.design.expression_node(bundle).kind.clone() else { return None };
+            self.infer_receiver(instance)?;
+            if self.state.design.is_bundle_group(place.declaration) {
+                return self.bundle_as_value(expr);
+            }
+            self.element_indexes(&place);
+            return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
+        }
         // a field of a bundle handle (`self.p`): read through the handle (`references.rs`)
         if let Some((_, ty)) = self.bundle_handle_field(expr) {
             return if self.is_bundle_type(&ty) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) { self.bundle_as_value(expr) } else { Some(Self::handle_read_type(&ty)) };
@@ -265,7 +275,11 @@ impl ModuleTyping<'_, '_> {
     fn item_type(&mut self, item: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Port(p) => self.carriers().read_type(item, p.value_type),
-            DeclarationKind::Signal(s) => self.carriers().read_type(item, s.value_type),
+            // one written in generation is the array of its elements, seen from outside its loops (§8.2.23)
+            DeclarationKind::Signal(s) => {
+                let read = self.carriers().read_type(item, s.value_type)?;
+                Some(self.generated_type(self.state.design.leaf_owner(item).unwrap_or(item), read))
+            }
             DeclarationKind::Param(p) => self.expressions().lower_type(p.value_type),
             _ => {
                 let module = self.module_of_let(item)?;

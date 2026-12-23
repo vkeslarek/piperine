@@ -974,6 +974,7 @@ impl StructureLowering<'_, '_, '_> {
         while let Some((key, values, id)) = self.state.structure.body_variants.next_pending() {
             self.lower_body(key.module, &values, key, id);
         }
+        self.resolve_reaches();
     }
 
     /// The plan of the body that `module` gets under `multipliers` when its params hold `values`, lowering the

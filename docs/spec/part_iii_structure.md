@@ -776,7 +776,7 @@ written.
 > says nothing about a result, so a placement through `C` is not read as a value.
 
 > **Resolution.** §8.4.8: elaboration is fully concrete, so `bank.cells[3][5].sn` (F.3) is checked
-> against the module actually bound. A missing or non-`pub` item is `E0343`.
+> against the module actually bound. An item that is not `pub` is `E0343`, one the module lacks `E0161`.
 
 > **Resolution.** §8.4.8 in a body checked once (§3 rule 9): an item read through a template param
 > that is not a node takes the type its context wants, as an open literal does (§1.4.4), and

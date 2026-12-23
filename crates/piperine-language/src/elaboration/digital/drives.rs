@@ -4,7 +4,7 @@
 //! parent named `<instance>.<port>`, its drive, and the child's port bound to it.
 
 use super::DigitalLowering;
-use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr};
+use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};
 
 use super::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use super::element_commits::PlaceTarget;
@@ -115,7 +115,12 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.expression_origin(value);
         let (lowered, _) = self.lower_drive_value(scope, value, None)?;
         let name = format!("{}{instance}.{port_name}", self.state.structure.frames[scope.values.frame].prefix);
-        let carrier = self.add_carrier(Carrier { name, value_type: ty, role: CarrierRole::Signal, initial_value: None, origin: origin.clone(), count: None });
+        // an array handed whole (`S(c.q)`) is an array of carriers, as long as the value
+        let count = match self.type_of(lowered) {
+            ValueType::Array(element, count) if self.state.types.carrier_array(port).is_some() && *element == ty => Some(count),
+            _ => None,
+        };
+        let carrier = self.add_carrier(Carrier { name, value_type: ty, role: CarrierRole::Signal, initial_value: None, origin: origin.clone(), count });
         self.state.digital.structure.drives.push(Drive { carrier, value: lowered, after: None, origin, element: None, path: vec![] });
         Some(carrier)
     }

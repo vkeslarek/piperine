@@ -14,7 +14,6 @@ use crate::elaboration::constants::{AssociatedItem, Bindings};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::FunctionInstance;
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, LanguageItem};
-use crate::refusal::forms::ValueForm;
 use crate::types::{CheckedType, GenericSignature, Nominal, Substitution};
 
 /// An instance that implements `InstanceMultiplicity`, above the body that is lowered.
@@ -229,7 +228,7 @@ impl StructureLowering<'_, '_, '_> {
         };
         let Some(position) = params.iter().position(|param| self.written_name(*param) == name) else {
             let span = self.state.design.expression_node(read).span;
-            self.refuse(scope.values.file, span, ValueForm::ParamOfAnotherModule);
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0161", format!("no param `{name}` in the module this instance is of"), span, "no such item"));
             return None;
         };
         match receiver {

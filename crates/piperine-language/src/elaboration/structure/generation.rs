@@ -143,6 +143,33 @@ impl StructureLowering<'_, '_, '_> {
         self.expand_items(&children, None);
     }
 
+    /// Unrolls the generation of the module of the reach frame `frame` (`reach/fields.rs`) the first time something of it is read,
+    /// over the params and the generic arguments of the frame: what the child's own body unrolls. The state of the frame being
+    /// lowered is put back after. Any other frame unrolled its own when it was opened.
+    pub(super) fn expand_reached_generation(&mut self, frame: usize) {
+        let structure = &self.state.structure;
+        if structure.generated.frame == frame || structure.frames.get(frame).is_none_or(|held| !held.is_reached() || held.generated.frame == frame) {
+            return;
+        }
+        let module = structure.frames[frame].module;
+        let children = &self.state.design.declaration_data(module).children;
+        if !children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::Generation(_))) {
+            self.state.structure.frames[frame].generated.frame = frame;
+            return;
+        }
+        let keys = self.frame_bindings(frame);
+        let substitution = self.state.structure.frames[frame].substitution.clone();
+        let outer_generated = std::mem::take(&mut self.state.structure.generated);
+        let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
+        let outer_params = self.state.constants.set_frame_params(keys);
+        let outer_substitution = self.state.constants.set_substitution(substitution);
+        self.expand_generation_of(module, frame);
+        self.state.constants.set_substitution(outer_substitution);
+        self.state.constants.set_frame_params(outer_params);
+        self.state.structure.body_keys = outer_keys;
+        self.state.structure.frames[frame].generated = std::mem::replace(&mut self.state.structure.generated, outer_generated);
+    }
+
     /// The items `items` of a body or an arm, elaborated under `now` (`None` outside every `for`).
     fn expand_items(&mut self, items: &[DeclarationId], now: Option<&Iteration>) {
         for item in items {
@@ -335,15 +362,16 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The element `expr` reads of a `let` written in generation, outside loops of its own: `c[1]`, `c[i][j]`. `None` when `expr`
-    /// is no such read, or reads a `let` whose iterations all declare it at an index the run computes, which the array of the
-    /// values answers; `Some(None)` after a diagnostic.
+    /// The element `expr` reads of a `let` written in generation, outside loops of its own: `c[1]`, `c[i][j]`, `m.c[1]` of a placed
+    /// child. `None` when `expr` is no such read, or reads a `let` whose iterations all declare it at an index the run computes,
+    /// which the array of the values answers; `Some(None)` after a diagnostic.
     pub(in crate::elaboration) fn generated_let_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
-        let (binding, indexes) = self.indexed_let(expr)?;
+        let (frame, binding, indexes) = self.indexed_let(scope, expr)?;
         let item = self.state.design.declaration_data(binding).parent?;
-        let frame = self.state.structure.generated.frame;
         let places = self.generated_places(item, frame)?;
-        let fixed = self.implicit_ordinals(item, &scope.digital.ordinals);
+        // the loops around the reader are none of a child's
+        let reached = frame != self.state.structure.generated.frame;
+        let fixed = if reached { Vec::new() } else { self.implicit_ordinals(item, &scope.digital.ordinals) };
         if fixed.len() + indexes.len() > places.levels() {
             return None;
         }
@@ -356,15 +384,21 @@ impl StructureLowering<'_, '_, '_> {
             })
             .collect();
         let ty = self.typed(expr).and_then(|ty| self.values().value_type(&ty))?;
-        match folded {
-            Some(folded) => Some(self.lower_generated_let_below(scope, expr, binding, &folded, ty, origin.clone())),
-            None if places.held().is_none() => None,
-            None => Some(self.gapped_let_element(scope, expr, (binding, &indexes), &places.naming(binding), ty, origin)),
-        }
+        let Some(folded) = folded else {
+            // the array of the values answers an index of an array with no gap
+            places.held()?;
+            return Some(self.gapped_let_element(scope, expr, (frame, binding, &indexes), &places.naming(binding), ty, origin));
+        };
+        let element = match reached {
+            true => self.in_child(scope, frame, |this, scope| this.lower_generated_let_below(scope, expr, binding, &folded, ty, origin.clone())),
+            false => self.lower_generated_let_below(scope, expr, binding, &folded, ty, origin.clone()),
+        };
+        Some(element)
     }
 
-    /// The `let` written in generation whose array the chain of indexes `expr` reads, with the indexes from the outermost in.
-    fn indexed_let(&self, expr: BodyExpressionId) -> Option<(DeclarationId, Vec<BodyExpressionId>)> {
+    /// The `let` written in generation whose array the chain of indexes `expr` reads, with the frame that holds it (the reader's, or
+    /// that of a placed child) and the indexes from the outermost in.
+    fn indexed_let(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<(usize, DeclarationId, Vec<BodyExpressionId>)> {
         let mut at = self.peel_parentheses(expr);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(at).kind {
@@ -375,21 +409,30 @@ impl StructureLowering<'_, '_, '_> {
             at = self.peel_parentheses(expression);
         }
         indexes.reverse();
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(at).kind else { return None };
-        let PomResolution::Declaration(binding) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        let (frame, binding) = match &self.state.design.expression_node(at).kind {
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last()?.resolution {
+                PomResolution::Declaration(binding) => (self.state.structure.generated.frame, binding),
+                _ => return None,
+            },
+            BodyExpressionKind::Field { .. } if self.names_child_item(at) => self.reached_item(scope, at)?,
+            _ => return None,
+        };
         self.body_let_value(binding)?;
-        self.state.structure.generated.of(self.state.design.declaration_data(binding).parent?)?;
-        Some((binding, indexes))
+        let written = self.state.design.declaration_data(binding).parent?;
+        self.generation_of_frame(frame).of(written)?;
+        Some((frame, binding, indexes))
     }
 
     /// The element of the `let` `binding`, an array of `places` with a gap, at the indexes `indexes` the run computes: the values
     /// that exist, read at the place the map gives. A part of the array (fewer indexes than levels) has no value: `E0342`.
-    fn gapped_let_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, (binding, indexes): (DeclarationId, &[BodyExpressionId]), places: &GeneratedPlaces, ty: ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+    fn gapped_let_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, (frame, binding, indexes): (usize, DeclarationId, &[BodyExpressionId]), places: &GeneratedPlaces, ty: ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
         let value = self.body_let_value(binding)?;
         let loops = self.generation_loops(item);
+        let reached = frame != self.state.structure.generated.frame;
         let mut lowered = Vec::with_capacity(loops.len());
-        for ordinal in self.implicit_ordinals(item, &scope.digital.ordinals) {
+        let fixed = if reached { Vec::new() } else { self.implicit_ordinals(item, &scope.digital.ordinals) };
+        for ordinal in fixed {
             lowered.push(self.emit(Expression::Integer(i128::from(ordinal)), ValueType::UnsignedInteger(64), origin.clone()));
         }
         for index in indexes {
@@ -401,10 +444,16 @@ impl StructureLowering<'_, '_, '_> {
             self.report_absent_element(scope.values.file, self.state.design.expression_node(expr).span, places, &absent);
             return None;
         }
-        let iterations = self.state.structure.generated.of(item)?.clone();
+        let iterations = self.generation_of_frame(frame).of(item)?.clone();
+        let site = GeneratedLet { expression: expr, value, loops: &loops, origin };
         let mut parts = Vec::with_capacity(iterations.len());
         for iteration in &iterations {
-            parts.push(self.generated_let_level(scope, &GeneratedLet { expression: expr, value, loops: &loops, origin }, loops.len(), std::slice::from_ref(iteration), ty.clone())?);
+            let level = |this: &mut Self, scope: &mut ElaboratorScope| this.generated_let_level(scope, &site, loops.len(), std::slice::from_ref(iteration), ty.clone());
+            let part = match reached {
+                true => self.in_child(scope, frame, level),
+                false => level(self, scope),
+            };
+            parts.push(part?);
         }
         let count = parts.len() as u64;
         let array = self.emit(Expression::Array(parts), ValueType::Array(Box::new(ty.clone()), count), origin.clone());

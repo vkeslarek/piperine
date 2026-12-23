@@ -571,6 +571,21 @@ impl<'a> Body<'a> {
         }
     }
 
+    /// Every `emit` of the body, with the stream it writes (its index in `streams`) and its fields in source order: those of the
+    /// reactions, then those of the `analog` block.
+    pub fn emit_sites(&self) -> Vec<(u32, &'a [EmitField])> {
+        let reactions = self.data().reactions.iter().flat_map(|reaction| Statements::of(self.ir, &reaction.statements));
+        let analog = self.data().analog.iter().flat_map(|statements| Statements::of(self.ir, statements));
+        reactions
+            .chain(analog)
+            .filter_map(|id| match &self.ir.statements[id.index()] {
+                Statement::Emit { stream, fields } => Some((*stream, fields.as_slice())),
+                Statement::Trace { site, fields } => self.data().traces.get(*site as usize).map(|trace| (trace.stream, fields.as_slice())),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Where a record delivered by the solver came from: the stream and the text fields of the
     /// emit that is statement `statement` of reaction `reaction`. `None` when that statement is a
     /// non-emit, or there is none (a host decodes a record from the instance, the reaction and the

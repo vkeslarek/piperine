@@ -262,8 +262,8 @@ impl TopBody {
 }
 
 #[test]
-fn an_item_only_some_iterations_elaborate_is_an_array_with_a_gap() {
-    // re-pinned by GEN-01 (§8.2.7): `s` of `if k == 0` in `for k in 0..2` was refused `P0001`; it is an array of 2 places that
+fn an_item_only_some_iterations_elaborate_is_refused_by_name() {
+    // re-pinned by GEN-01 (§8.2.7), its name kept for the proofs that cite it: `s` of `if k == 0` in `for k in 0..2` was refused `P0001`; it is an array of 2 places that
     // holds the element 0 alone
     let gaps = "module Top(in clk: Bit) { for k in 0..2 { if k == 0 { signal s: Bit = false; } } }\n";
     let ir = GenerationSources::ir(gaps);
@@ -283,6 +283,14 @@ fn gen01_ac1_item_declared_under_generation_declare_array_keyed() {
     // nested loops nest the array: its record names `g[i][j]`, every place held
     let nested = "module Top(in clk: Bit) { for i in 0..2 { for j in 0..3 { signal g: Bit = false; } } }\n";
     assert_eq!(TopBody::element_names(&GenerationSources::ir(nested), "g"), Some((vec![2, 3], None)));
+    // a parent reaches the element, by an index known at elaboration or computed by the run, and one element of a generated `let`
+    let made = "module Made() { for k in 0..3 { pub signal q: Bit<u8> = (k as u8) + 5; pub let c = (k as f64) + 1.0; } }\n";
+    let read = format!("{made}module Top(in at: Bit<u8>) {{ let m = Made(); signal y: Bit<u8>; signal z: Bit<u8>; y = m.q[1]; z = m.q[at as usize]; let r = Resistor(gnd, gnd) {{ r: m.c[1] }}; }}\n");
+    let ir = GenerationSources::ir(&read);
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let reached = TopBody::carrier(&ir, "m.q");
+    assert_eq!((reached.count, &reached.role), (Some(3), &piperine_ir::CarrierRole::Reached));
+    assert_eq!(ir.instance_at("Top.r").expect("the resistor").params().first().map(|p| p.to_string().parse::<f64>().ok()), Some(Some(2.0)), "c[1] = 1 + 1");
 }
 
 #[test]
@@ -350,6 +358,10 @@ fn edge4_generated_array_has_no_element_k_0() {
     let src = "module Top(in clk: Bit) { for k in 0..0 { pub signal q: Bit = false; } signal z: Bit; z = q[0]; }\n";
     let found = GenerationSources::refused(src);
     assert!(found.iter().any(|(code, message)| code == "E0342" && message.contains("the element 0 of the generated array `q` does not exist: it has 0")), "{found:?}");
+    // the same through a child
+    let through = "module Made() { for k in 0..0 { pub signal q: Bit = false; } }\nmodule Top() { let m = Made(); signal z: Bit; z = m.q[0]; }\n";
+    let found = GenerationSources::refused(through);
+    assert!(found.iter().any(|(code, _)| code == "E0342"), "{found:?}");
 }
 
 #[test]

@@ -82,6 +82,8 @@ mod binding {
         crate::metadata::NativePortInfo::register(module)?;
         crate::metadata::NativeStreamInfo::register(module)?;
         crate::metadata::NativeAliasInfo::register(module)?;
+        crate::metadata::NativeItemInfo::register(module)?;
+        crate::metadata::NativeSiteInfo::register(module)?;
         crate::source::NativeNodeSource::register(module)?;
         crate::analyses::NativeNoiseReport::register(module)?;
         crate::table::NativeTable::register(module)?;

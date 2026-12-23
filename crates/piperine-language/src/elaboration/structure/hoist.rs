@@ -64,7 +64,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The argument in the slot of each port of the placement `call` written with `args`: the binding the checker's one binder
     /// recorded (§3.2), or, for a placement through an `Fn` bound, whose connections are positional only (§3.2.16), the
     /// arguments in their order.
-    fn placement_slots(&self, call: BodyExpressionId, args: &[crate::pom::BodyArgument]) -> Vec<Option<BodyExpressionId>> {
+    pub(in crate::elaboration) fn placement_slots(&self, call: BodyExpressionId, args: &[crate::pom::BodyArgument]) -> Vec<Option<BodyExpressionId>> {
         match self.state.types.binding(call) {
             Some(slots) => slots.to_vec(),
             None => args.iter().map(|arg| Some(arg.value)).collect(),
@@ -151,8 +151,16 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.structure.frames[scope.values.frame].failed.contains(&key) {
             return None;
         }
+        // `let h = HN(h.n)`: the operator is connected to what it makes only once it is placed
+        if !self.state.structure.operators_opening.insert((scope.values.frame, key.clone())) {
+            let node = self.state.design.expression_node(call).clone();
+            let file = self.state.design.declaration_data(node.owner).file;
+            self.report(file, Diagnostic::new("E0332", "an argument of this placement reads an item of the instance it places (§8.2.16)".to_string(), node.span, "a `let` that reads itself"));
+            return None;
+        }
         // a chain of operators may be as deep as the instance depth
         let frame = Stack::wide(|| self.hoist(scope, &key));
+        self.state.structure.operators_opening.remove(&(scope.values.frame, key.clone()));
         if frame.is_none() {
             self.state.structure.frames[scope.values.frame].failed.insert(key);
         }
@@ -167,7 +175,14 @@ impl StructureLowering<'_, '_, '_> {
 
     /// [`Self::lower_result`] on the stack it runs on.
     fn lower_result_in_frame(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<LoweredExpr> {
-        let frame = self.frame_of(scope, call)?;
+        let frame = match self.placement_let(call) {
+            // an operator a placed child binds to a name is the child's own, read through its reach frame (`reach/fields.rs`)
+            Some(binding) if self.state.structure.frames[scope.values.frame].is_reached() => {
+                let key = self.placement_key(scope, call);
+                self.placement_frame(scope, binding, key)?
+            }
+            _ => self.frame_of(scope, call)?,
+        };
         let module = self.state.structure.frames[frame].module;
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
         let result = data.result?;
@@ -175,6 +190,12 @@ impl StructureLowering<'_, '_, '_> {
         let lowered = self.values().lower_expression(scope, result);
         self.leave_frame(scope, entry);
         lowered
+    }
+
+    /// The binding of the module-body `let` whose value is the placement `call` alone, when there is one.
+    fn placement_let(&self, call: BodyExpressionId) -> Option<DeclarationId> {
+        let written = self.state.design.expression_node(call).owner;
+        self.state.design.declaration_data(written).children.iter().copied().find(|binding| self.body_let_value(*binding).is_some_and(|value| self.peel_parentheses(value) == call))
     }
 
     /// A read of a module-body `let`: the result of the placement it binds, else its value

@@ -10,6 +10,7 @@ mod intrinsic_reach;
 mod naming;
 mod line_table;
 mod origin;
+mod public_items;
 mod queries;
 mod scope;
 mod state;
