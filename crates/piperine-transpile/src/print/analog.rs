@@ -299,7 +299,17 @@ impl<'a> AnalogPrinter<'a> {
     /// read where the block ends (the elaborator binds one that reads the block's locals to a local of its own where the
     /// call stands). An input that reads no local reaches none.
     pub(crate) fn input_slice(&self, mode: PlanMode, exprs: &[ExpressionId]) -> Slice {
-        self.slice_before(mode, exprs, self.body.analog().map_or(0, <[StatementId]>::len), |_| false)
+        self.slice_before(mode, exprs, self.block(mode).len(), |_| false)
+    }
+
+    /// The statements a function of `mode` runs a slice of: the `analog` block, then, for the operating-point variables, the
+    /// statements of the body's observation.
+    fn block(&self, mode: PlanMode) -> Vec<StatementId> {
+        let mut block = self.body.analog().unwrap_or(&[]).to_vec();
+        if mode == PlanMode::OperatingPoint {
+            block.extend_from_slice(self.body.observation());
+        }
+        block
     }
 
     /// The lines of `slice` in a function of its own of `mode`: the sums, flags and trace buffer its statements name, then the
@@ -328,24 +338,21 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The backward slice of the selected roots and expressions before the given statement.
     pub(crate) fn slice_before(&self, mode: PlanMode, exprs: &[ExpressionId], before: usize, roots: impl Fn(StatementId) -> bool) -> Slice {
-        let block = self.body.analog().unwrap_or(&[]);
+        let block = self.block(mode);
         let mut needed = BTreeSet::new();
         let mut kept = Vec::new();
         let mut sources = BTreeSet::new();
         for e in exprs {
             self.reads(*e, mode, &mut needed, &mut sources);
+            needed.extend(self.ir.written_locals(*e));
         }
         for id in block[..before.min(block.len())].iter().rev() {
             let stmt = self.ir.statement(*id);
-            let keep = match stmt {
-                Statement::Let { local, .. } => needed.contains(local) || roots(*id),
-                // an assignment is kept for the later reads of the local it writes (§1.5.12); its
-                // operands, and for a compound one the local itself, feed the earlier statements
-                Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
-                // a loop, an `if` or a block that assigns a local kept later is kept as one
-                Statement::Expression(written) => self.ir.written_locals(*written).iter().any(|local| needed.contains(local)) || roots(*id),
-                _ => roots(*id),
-            };
+            // a `let` is kept for the later reads of its local; an assignment, or any statement that assigns in a block, a loop
+            // or an `if` of its value, for those of a local it writes (§1.5.12), and is kept as one
+            let written = self.ir.locals_written_by(stmt);
+            let bound = matches!(stmt, Statement::Let { local, .. } if needed.contains(local));
+            let keep = bound || written.iter().any(|local| needed.contains(local)) || roots(*id);
             if !keep {
                 continue;
             }
@@ -353,21 +360,11 @@ impl<'a> AnalogPrinter<'a> {
                 self.reads(e, mode, &mut needed, &mut sources);
             }
             // a kept statement writes every local it assigns, read later or not: each one's `let` is kept with it
-            needed.extend(self.written_by(stmt));
+            needed.extend(written);
             kept.push(*id);
         }
         kept.reverse();
         Slice { statements: kept, sources }
-    }
-
-    /// The locals a top-level statement assigns that it does not declare itself: the place of an assignment, and every
-    /// local a loop, an `if` or a block writes.
-    fn written_by(&self, statement: &Statement) -> Vec<u32> {
-        match statement {
-            Statement::Assign { place, .. } => vec![place.local],
-            Statement::Expression(written) => self.ir.written_locals(*written),
-            _ => Vec::new(),
-        }
     }
 
     /// The locals and the reads `e` uses in `mode`.
@@ -947,9 +944,11 @@ impl<'a> AnalogPrinter<'a> {
     fn terms_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, terms: &TermsCall<'_>) -> Result<(), TranspileError> {
         let reads = terms.reads;
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
-        let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
-        let at_iterate = (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
-        let at_zero = f.affine.iter().any(|a| *a);
+        // code that can fault runs at the iterate alone: a run with every pin read as 0 would judge a value the solve never had
+        let faults = self.body.can_fault();
+        let affine = |w: usize| !faults && f.affine.get(w).copied().unwrap_or(false);
+        let at_iterate = faults || (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
+        let at_zero = (0..f.writes.len()).any(affine);
         let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
         t.line(&format!(
@@ -1018,7 +1017,8 @@ impl<'a> AnalogPrinter<'a> {
             }
             if at_iterate {
                 t.line("// the evaluation at the iterate");
-                t.line(&format!("let at_iterate_ = {};", call(false)));
+                let held = if f.writes.is_empty() { "let _: [_; 0]" } else { "let at_iterate_" };
+                t.line(&format!("{held} = {};", call(false)));
             }
             if at_zero {
                 t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");

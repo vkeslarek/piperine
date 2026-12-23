@@ -213,20 +213,6 @@ impl AnalogLowering<'_, '_, '_> {
         folded
     }
 
-    /// Every list of terminals the node arguments of the probe `probe` can name, one for each node each choice can take.
-    pub(super) fn probe_terminals(&mut self, scope: &ElaboratorScope, probe: BodyExpressionId) -> Vec<Vec<Terminal>> {
-        let mut lists: Vec<Vec<Terminal>> = vec![Vec::new()];
-        for operand in self.probe_nodes(probe).unwrap_or_default() {
-            let leaves = match self.run_time_choice(scope, operand) {
-                Some(walk) => walk.leaves,
-                None => vec![operand],
-            };
-            let terminals: Vec<Terminal> = leaves.into_iter().filter_map(|leaf| self.lower_terminal(scope, leaf)).collect();
-            lists = lists.iter().flat_map(|list| terminals.iter().map(|terminal| list.iter().copied().chain([*terminal]).collect())).collect();
-        }
-        lists
-    }
-
     /// The value `block` ends with.
     fn tail_of(&self, block: &BlockNode) -> Option<BodyExpressionId> {
         match self.state.design.statement_node(*block.statements.last()?).kind {

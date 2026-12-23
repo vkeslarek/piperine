@@ -118,11 +118,31 @@ impl ValueLowering<'_, '_, '_> {
         if !self.returns_early(body) {
             return self.lower_statements(scope, &body.statements);
         }
+        let result = self.declared_result(function).unwrap_or(ValueType::Unit);
+        self.lower_leaving_body(scope, result, origin, |values, scope| values.lower_inlined_body(scope, body))
+    }
+
+    /// The value of `body`, the body of the closure `closure` inlined where it is called (`intrinsic_reach.rs`), its parameters
+    /// bound: a `return` and a `?` in it leave the closure alone (§1.5.15). `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_inlined_closure(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId, origin: &IrOrigin) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
+        if !self.leaves_early(body) {
+            return Some((Vec::new(), Some(self.lower_expression(scope, body)?)));
+        }
+        let result = match self.typed(closure) {
+            Some(crate::types::CheckedType::Fn(_, result, _)) => self.value_type(&result),
+            _ => None,
+        };
+        self.lower_leaving_body(scope, result.unwrap_or(ValueType::Unit), origin.clone(), |values, scope| Some((Vec::new(), Some(values.lower_expression(scope, body)?))))
+    }
+
+    /// The code `lower` lowers, which leaves early with a value of type `result`: inside a `loop` that ends with a `break`, whose
+    /// tail, each `return` and each `?` assign the result temporary. `None` after a diagnostic.
+    fn lower_leaving_body(&mut self, scope: &mut ElaboratorScope, result: ValueType, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<(Vec<StatementId>, Option<LoweredExpr>)>) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
         let mut stmts = Vec::new();
-        let frame = self.declare_exit_slots(function, scope, &origin)?;
+        let frame = self.declare_exit_slots(result, scope, &origin)?;
         scope.values.inline_exits.push(frame.clone());
         scope.values.loops.push(ValueLoopFrame);
-        let lowered = self.lower_inlined_body(scope, body);
+        let lowered = lower(self, scope);
         scope.values.loops.pop();
         scope.values.inline_exits.pop();
         let (mut inner, tail) = lowered?;
@@ -147,6 +167,10 @@ impl ValueLowering<'_, '_, '_> {
         };
         let statements = if tail.is_some() { &body.statements[..body.statements.len() - 1] } else { &body.statements[..] };
         let (mut inner, last) = self.lower_statements(scope, statements)?;
+        // a recursion that is expanded ends where a decision that folds returns: the tail after it is code no run reaches
+        if last.is_none() && self.ends_expanded_code(scope, &inner) {
+            return Some((inner, None));
+        }
         if let Some(last) = last {
             inner.push(self.statement(Statement::Expression(last)));
             if scope.values.inline_exits.last_mut().is_some_and(|frame| std::mem::take(&mut frame.loop_flagged)) {
@@ -161,9 +185,15 @@ impl ValueLowering<'_, '_, '_> {
         Some((inner, tail))
     }
 
-    /// The temporaries of an inlined function that leaves early: its result, of the type its signature gives, and the loop flag.
-    fn declare_exit_slots(&mut self, function: DeclarationId, scope: &mut ElaboratorScope, origin: &IrOrigin) -> Option<InlineExit> {
-        let result = self.declared_result(function).unwrap_or(ValueType::Unit);
+    /// Whether the last of `statements`, code of a recursion being expanded, never gives the run back: what follows it is not
+    /// lowered, so the recursion ends where its decisions fold to a `return`.
+    pub(super) fn ends_expanded_code(&self, scope: &ElaboratorScope, statements: &[StatementId]) -> bool {
+        let last = statements.last().and_then(|last| self.state.builder.statement_kind(*last));
+        !scope.analog.expanding.is_empty() && matches!(last, Some(Statement::Expression(ended)) if self.state.values.divergences.diverges(*ended))
+    }
+
+    /// The temporaries of an inlined function that leaves early: its result, of the type `result` its signature gives, and the loop flag.
+    fn declare_exit_slots(&mut self, result: ValueType, scope: &mut ElaboratorScope, origin: &IrOrigin) -> Option<InlineExit> {
         let value = self.declare_typed(scope, "inlined.result", result, origin)?;
         let flag = self.declare_typed(scope, "inlined.left", ValueType::Bool, origin)?;
         Some(InlineExit { value, flag, depth: scope.values.loops.len() + 1, flag_uses: 0, loop_flagged: false })

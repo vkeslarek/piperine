@@ -99,6 +99,8 @@ pub trait RuntimeReal:
     fn exp_m1(self) -> Self;
     /// `ln(1 + x)`, accurate near zero; the tangent is `dx / (1 + x)`.
     fn ln_1p(self) -> Self;
+    /// The value where it and every partial of its tangent are finite, else `0.0` with no tangent.
+    fn finite_or_zero(self) -> Self;
     /// Whether the value is NaN, irrespective of its tangent.
     fn is_nan(self) -> bool;
     /// Whether the value is finite, irrespective of its tangent.
@@ -272,6 +274,10 @@ impl RuntimeReal for f64 {
 
     fn ln_1p(self) -> f64 {
         f64::ln_1p(self)
+    }
+
+    fn finite_or_zero(self) -> f64 {
+        if f64::is_finite(self) { self } else { 0.0 }
     }
 
     fn is_nan(self) -> bool {
@@ -551,6 +557,10 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
 
     fn ln_1p(self) -> RealDual<N> {
         self.chain(self.value.ln_1p(), 1.0 / (1.0 + self.value))
+    }
+
+    fn finite_or_zero(self) -> RealDual<N> {
+        if self.value.is_finite() && self.derivatives.iter().all(|partial| partial.is_finite()) { self } else { RealDual::constant(0.0) }
     }
 
     fn is_nan(self) -> bool {
@@ -987,6 +997,20 @@ mod tests {
                 assert!(near(seeded.ln_1p().derivatives[0], central(f64::ln_1p)), "ln_1p at {point}");
             }
         }
+    }
+
+    #[test]
+    fn a_finite_value_stays_and_any_other_is_zero_with_no_tangent() {
+        for (point, kept) in [(2.5, 2.5), (-0.0, -0.0), (f64::NAN, 0.0), (f64::INFINITY, 0.0), (f64::NEG_INFINITY, 0.0)] {
+            assert_eq!(RuntimeReal::finite_or_zero(point).to_bits(), f64::to_bits(kept), "{point}");
+        }
+        let finite = RealDual::<2>::seeded(2.5, 1).finite_or_zero();
+        assert_eq!((finite.value, finite.derivatives), (2.5, [0.0, 1.0]));
+        let overflowed = RealDual::<2>::seeded(1.0e3, 0).exp().finite_or_zero();
+        assert_eq!((overflowed.value, overflowed.derivatives), (0.0, [0.0, 0.0]));
+        // the square root at zero has a value and no finite tangent
+        let vertical = RealDual::<2>::seeded(0.0, 0).sqrt().finite_or_zero();
+        assert_eq!((vertical.value, vertical.derivatives), (0.0, [0.0, 0.0]));
     }
 
     #[test]

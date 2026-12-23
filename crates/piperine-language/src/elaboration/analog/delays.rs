@@ -2,7 +2,7 @@
 //! call per frame, whose output is the private pin `delay<k>.value`; every read of the call is
 //! `Expr::Delay(k)`, so `0.5 * delay(v(src), 1u)` needs no rule of its own.
 //!
-//! `x`, `td` and `max` are lowered *standalone*, as a derivative state is (§14 rule 9): a core
+//! `x`, `td` and `max` are lowered where the call stands, as a derivative state is (§14 rule 9): a core
 //! module's inputs are evaluated at every accepted solution whatever control flow surrounds the
 //! call. Without `max`, `td` must be constant during an analysis (`E0452`, §14.6.2), and a `max` is fixed once per analysis
 //! too: the checker judges both as row 15 of T1 (`types/stage/rows/delay_row.rs`), through a value input at the caller's
@@ -11,6 +11,7 @@
 //! `order` is `#[stage(const)]` and folds onto the site.
 
 use super::AnalogLowering;
+use super::site_shadow::MarkedSite;
 use crate::elaboration::constants::{CompositeKind, ConstTree};
 use crate::elaboration::value::compound::EnumLayout;
 use crate::elaboration::value::optional_inputs::{OptionalInput, OptionalInputRead};
@@ -32,13 +33,13 @@ impl AnalogLowering<'_, '_, '_> {
             self.internal_error("a `delay` was not bound port by port");
             return None;
         };
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.at_solution = true;
-        standalone.analog.value_input = true;
-        let input = self.values().lower_expression(&mut standalone, *input)?;
         let time_expression = time;
-        let time = self.values().lower_expression(&mut standalone, *time)?;
-        let maximum = match self.values().optional_presence(&mut standalone, *maximum, OptionalInputRead::Expression)? {
+        let (input, time, maximum) = self.lower_site_inputs(scope, |this, scope| {
+            let input = this.lower_site_value(scope, *input)?;
+            let time = this.lower_site_value(scope, *time)?;
+            Some((input, time, this.values().optional_presence(scope, *maximum, OptionalInputRead::Expression)?))
+        })?;
+        let maximum = match maximum {
             OptionalInput::Left => None,
             OptionalInput::Given(value) => Some(value),
             OptionalInput::Unsettled(max) => return self.refuse_unsettled_max(scope, *time_expression, max),
@@ -48,17 +49,15 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
         };
-        scope.adopt_standalone(&mut standalone);
         if maximum.is_none() {
             self.refuse_late_time(scope, *time_expression)?;
         }
         let interpolation = self.delay_interpolation(scope, *order)?;
-        // what the three bind is kept with the site: a `Local` read in them indexes its table
-        let locals = std::mem::take(&mut standalone.values.locals);
         let site = self.state.digital.structure.delays.len() as u32;
-        self.state.digital.structure.delays.push(DelaySite { name: format!("delay{site}"), input, time, maximum, locals, interpolation, origin: origin.clone() });
+        self.state.digital.structure.delays.push(DelaySite { name: format!("delay{site}"), input, time, maximum, locals: Vec::new(), interpolation, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].delays.insert(call, site);
-        Some(self.emit(Expression::Delay(site), ValueType::F64, origin))
+        let inputs = [input, time].into_iter().chain(maximum).collect();
+        Some(self.site_call(scope, MarkedSite::Delay(site), inputs, Expression::Delay(site), origin))
     }
 
     /// `E0452` at the `td` of a `delay` whose `max`, the expression `max`, is not settled before the run: whether it is given is a

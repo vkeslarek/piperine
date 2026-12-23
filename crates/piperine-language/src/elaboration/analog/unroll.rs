@@ -19,11 +19,12 @@
 use super::AnalogLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt};
+use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt};
 
 use crate::elaboration::constants::{Bindings, ConstFault};
 use super::core_sites::CoreSite;
 use crate::elaboration::elaborator::ElaboratorScope;
+use super::expansion::Environment;
 use crate::elaboration::value::state::{RuntimeExit, UnrolledExit, UnrolledLoop};
 use crate::elaboration::value::ValueLowering;
 use crate::refusal::forms::StructureForm;
@@ -33,20 +34,8 @@ use crate::types::Callee;
 
 /// The most iterations one loop is unrolled into, and the deepest call an expansion follows
 /// (Q5, §1 rule 11).
-const TRIPS: i128 = 1 << 24;
+pub(super) const TRIPS: i128 = 1 << 24;
 pub(super) const DEPTH: usize = 1024;
-
-/// Why an `analog` loop is unrolled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::elaboration) enum Unrolling {
-    /// The body adds structure (a contribution, a placement, a core site, an element of an array of nodes), so the loop has a
-    /// constant trip count or is `E0416` (§11 rule 12).
-    AddsStructure,
-    /// The body assigns a `let` that a `ddx`, a `ddt`, a `delay`, a `noise`, a `convolve` or a `limit` reads: those read the value
-    /// the `let` holds where code stands alone, which is the value of each iteration (`value/assignments.rs`). Unrolled when
-    /// the trip count is constant, else it stays a loop.
-    NamesAssignedValues,
-}
 
 /// One recursive call being expanded: the function, and how many decisions that did not fold the
 /// code sat under when its expansion began.
@@ -100,22 +89,16 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::For { body, .. } | BodyExpressionKind::While { body, .. } | BodyExpressionKind::Loop { body } => body.clone(),
             _ => return None,
         };
-        let held = self.held_by_loop(self.state.structure.frames[scope.values.frame].module, &body)?;
-        // a loop that adds no structure but assigns a `let` a primitive reads stays a loop when it has no constant trip count:
-        // the `let` holds what the loop leaves in it, the loop replayed where it ends (`value/replays.rs`)
-        let stays_a_loop = held == Unrolling::NamesAssignedValues;
+        let counted = matches!(&node.kind, BodyExpressionKind::For { iter, .. } if matches!(self.state.design.expression_node(self.peel_parentheses(*iter)).kind, BodyExpressionKind::Range { low: Some(_), high: Some(_), .. }));
+        if !(self.adds_structure(&body) || (counted && self.raises_an_order(&body))) {
+            return None;
+        }
         let BodyExpressionKind::For { pattern: pat, iter, .. } = &node.kind else {
-            if stays_a_loop {
-                return None;
-            }
             self.not_constant(scope, node.span, "a `while` or a `loop` has no trip count");
             return Some(false);
         };
         let iter = self.peel_parentheses(*iter);
         let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(iter).kind else {
-            if stays_a_loop {
-                return None;
-            }
             self.not_constant(scope, node.span, "a `for` that is not over a range with both bounds has no constant trip count");
             return Some(false);
         };
@@ -127,29 +110,14 @@ impl AnalogLowering<'_, '_, '_> {
                 return Some(false);
             }
         };
-        let reported = self.state.diagnostics.len();
-        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, node.span) else {
-            if stays_a_loop {
-                self.state.diagnostics.truncate(reported);
-                return None;
-            }
-            return Some(false);
-        };
+        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, node.span) else { return Some(false) };
         Some(self.unroll(scope, out, variable, (first, end), &body))
     }
 
-    /// Why the loop around `body` is unrolled; `None` for a body that adds no structure and assigns no `let` a primitive reads,
-    /// which stays a run-time loop whatever its bounds.
-    pub(in crate::elaboration) fn held_by_loop(&self, module: DeclarationId, body: &BlockNode) -> Option<Unrolling> {
-        if self.adds_structure(body) {
-            return Some(Unrolling::AddsStructure);
-        }
-        self.assigns_a_let_a_primitive_reads(module, body).then_some(Unrolling::NamesAssignedValues)
-    }
-
     /// Whether `body` contributes, places a module or a core site, or reads an element of an array of nodes (the node an index
-    /// names is fixed at elaboration, `elements.rs`).
-    fn adds_structure(&self, body: &BlockNode) -> bool {
+    /// names is fixed at elaboration, `elements.rs`): the loop around it is unrolled, so it has a constant trip count or is `E0416`
+    /// (§11 rule 12). A loop that does none of these stays a run-time loop whatever its bounds.
+    pub(in crate::elaboration) fn adds_structure(&self, body: &BlockNode) -> bool {
         if crate::pom::BodyWalk::new(self.state.design).nested_statements(&body.statements).iter().any(|s| matches!(self.state.design.statement_node(*s).kind, BodyStatementKind::Contribution { .. })) {
             return true;
         }
@@ -163,98 +131,7 @@ impl AnalogLowering<'_, '_, '_> {
         !self.placements_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some())
     }
 
-    /// Whether `body` assigns a `let` that a primitive of the module (`ddx`, `ddt`, `delay`, `noise`, `convolve`, `limit`)
-    /// reads, directly or through the initializer of another `let`.
-    fn assigns_a_let_a_primitive_reads(&self, module: DeclarationId, body: &BlockNode) -> bool {
-        let assigned: BTreeSet<DeclarationId> = self.body_expressions(body).into_iter().filter_map(|expr| self.assigned_root(expr)).collect();
-        if assigned.is_empty() {
-            return false;
-        }
-        let read = self.bindings_read_where_code_stands_alone(module);
-        assigned.iter().any(|binding| read.contains(binding))
-    }
-
-    /// The `let` an assignment expression `expr` is rooted at; `None` for any other expression.
-    fn assigned_root(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Assign { left, .. } = &self.state.design.expression_node(expr).kind else { return None };
-        let mut at = self.peel_parentheses(*left);
-        loop {
-            match &self.state.design.expression_node(at).kind {
-                BodyExpressionKind::Field { expression: base, .. } | BodyExpressionKind::Index { expression: base, .. } => at = self.peel_parentheses(*base),
-                BodyExpressionKind::Path(path) => {
-                    return match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)? {
-                        PomResolution::Declaration(binding) => Some(binding),
-                        _ => None,
-                    };
-                }
-                _ => return None,
-            }
-        }
-    }
-
-    /// The bindings read inside the arguments of a primitive of `module` that evaluates them where code stands alone, and
-    /// inside the initializer of every `let` among them.
-    pub(in crate::elaboration) fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
-        let mut read = BTreeSet::new();
-        for expr in self.module_expressions(module) {
-            let callee = self.state.types.core_item(expr);
-            let reads_alone = CoreSite::of(callee).is_some() || callee == Some(LanguageItem::Ddx);
-            if let (true, BodyExpressionKind::Call { arguments, .. }) = (reads_alone, &self.state.design.expression_node(expr).kind) {
-                arguments.iter().for_each(|argument| self.collect_bindings_read(argument.value, &mut read));
-            }
-        }
-        let lets = self.writes_of_lets(module);
-        loop {
-            let known = read.len();
-            for (binding, initializer) in &lets {
-                if read.contains(binding) {
-                    self.collect_bindings_read(*initializer, &mut read);
-                }
-            }
-            if read.len() == known {
-                return read;
-            }
-        }
-    }
-
-    /// Adds to `out` every binding read inside `expr`.
-    pub(in crate::elaboration) fn collect_bindings_read(&self, expr: BodyExpressionId, out: &mut BTreeSet<DeclarationId>) {
-        let mut inside = vec![expr];
-        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
-        for node in inside {
-            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(node).kind else { continue };
-            if let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                out.insert(binding);
-            }
-        }
-    }
-
-    /// Every expression that gives a `let` of `module` a value: its initializer, and each assignment to it or to a part of it
-    /// (the whole assignment, whose left side indexes and whose right side is the value). What a `let` reads where code
-    /// stands alone is any of these.
-    pub(in crate::elaboration) fn writes_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
-        let mut writes = self.initializers_of_lets(module);
-        writes.extend(self.module_expressions(module).into_iter().filter_map(|expression| self.assigned_root(expression).map(|binding| (binding, expression))));
-        writes
-    }
-
-    /// The `let`s written in the behaviors of `module` that bind a name, each with its initializer.
-    pub(in crate::elaboration) fn initializers_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
-        let mut lets = Vec::new();
-        for block in &data.behaviors {
-            let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(*block).kind else { continue };
-            for statement in crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body) {
-                let BodyStatementKind::Let { pattern, initial_value: Some(initializer), .. } = &self.state.design.statement_node(statement).kind else { continue };
-                if let BodyPatternKind::Identifier { binding, sub: None, .. } = &self.state.design.pattern_node(*pattern).kind {
-                    lets.push((*binding, *initializer));
-                }
-            }
-        }
-        lets
-    }
-
-    /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`held_by_loop`): the bounds of each.
+    /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`adds_structure`, `raises_an_order`): the bounds of each.
     pub(in crate::elaboration) fn unrolled_loop_ranges(&self, module: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut ranges = Vec::new();
@@ -267,7 +144,7 @@ impl AnalogLowering<'_, '_, '_> {
                 for expr in crate::pom::BodyWalk::new(self.state.design).statement_own_expressions(statement) {
                     let BodyExpressionKind::For { iter, body, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind else { continue };
                     let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = self.state.design.expression_node(self.peel_parentheses(*iter)).kind else { continue };
-                    if self.held_by_loop(module, body).is_some() {
+                    if self.adds_structure(body) || self.raises_an_order(body) {
                         ranges.push((low, high));
                     }
                 }
@@ -344,11 +221,12 @@ impl AnalogLowering<'_, '_, '_> {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
-        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), exits: Vec::new(), flags: Vec::new() });
+        let unrolled = UnrolledLoop::opened_in(scope);
+        scope.values.unrolled_loops.push(unrolled);
+        let opened = out.len();
         let outer_exit = scope.values.unrolled_exit.take();
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
         for value in first..end {
-            let exits_before = ValueLowering::recorded_exits(scope);
             if let Some(variable) = variable {
                 scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
             }
@@ -356,12 +234,17 @@ impl AnalogLowering<'_, '_, '_> {
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
             frame.forget_sites_of(&inside);
-            let Some((stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
+            let Some((mut stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
                 ok = false;
                 break;
             };
             if let Some(unrolled) = scope.values.unrolled_loops.last_mut() {
                 out.append(&mut unrolled.flags);
+                unrolled.skipped = None;
+            }
+            // the tail of the body is its last statement, guarded as the others are
+            if let Some(tail) = tail {
+                stmts.push(self.statement(Statement::Expression(tail)));
             }
             // after a `break` decided in the run the iteration does not run: its statements are one `if` over the test that none happened
             if earlier_breaks.is_empty() || stmts.is_empty() {
@@ -369,19 +252,20 @@ impl AnalogLowering<'_, '_, '_> {
             } else {
                 out.push(self.values().guard_after_exits(stmts, &earlier_breaks));
             }
-            if let Some(tail) = tail {
-                out.push(self.statement(Statement::Expression(tail)));
-            }
             // a `break` decided at elaboration ends the unrolling here: the loop is its iterations up to it
             if scope.values.unrolled_exit.take() == Some(UnrolledExit::Break) {
                 break;
             }
             // a `break` decided in the run leaves every later iteration in the arm where it did not happen
-            earlier_breaks.extend(self.values().enter_after_exits(scope, exits_before, true));
+            if earlier_breaks.is_empty() {
+                earlier_breaks = self.values().enter_after_exits(scope, 0, true);
+            }
         }
         ValueLowering::leave_after_exits(scope, earlier_breaks.len());
         scope.values.unrolled_exit = outer_exit;
-        scope.values.unrolled_loops.pop();
+        if let Some(unrolled) = scope.values.unrolled_loops.pop() {
+            out.splice(opened..opened, unrolled.opening);
+        }
         if let Some(variable) = variable {
             scope.values.unrolled.unbind(variable);
         }
@@ -523,17 +407,12 @@ impl AnalogLowering<'_, '_, '_> {
     /// in place as a block, each parameter a local holding its argument and, when the argument
     /// folds, bound to that constant too, so the decisions of the body fold. `None` after a
     /// diagnostic.
-    pub(in crate::elaboration) fn lower_expanded_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_expanded_call(&mut self, scope: &mut ElaboratorScope, (expr, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };
-        let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let Some(body) = f.body.clone() else {
+        if f.body.is_none() {
             self.refuse(scope.values.file, span, StructureForm::RecursionThroughFunctionWithoutBody);
-            return None;
-        };
-        if self.expands_forms_it_cannot(&body) {
-            self.refuse(scope.values.file, span, StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns);
             return None;
         }
         if scope.analog.expanding.len() >= DEPTH {
@@ -547,37 +426,22 @@ impl AnalogLowering<'_, '_, '_> {
         let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         // The arguments are read where the call stands, before any parameter is rebound.
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
         let folded: Vec<Option<TypeConstant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.constants.value(arg, &bindings).ok())).collect();
-        let arguments = self.values().lower_arguments(scope, expr)?;
-        let (saved_locals, saved_unrolled) = (scope.values.local_index.clone(), scope.values.unrolled.clone());
-        let mut stmts = Vec::new();
-        for (k, param) in params.iter().enumerate() {
-            let parameter = self.state.design.declaration_data(*param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            let init = *arguments.get(k)?;
-            let local = scope.values.locals.len() as u32;
-            let ty = self.type_of(init);
-            scope.values.locals.push(Local { name: format!("{name}.{parameter}"), value_type: ty, mutable: false });
-            scope.values.local_index.insert(*param, local);
+        let outer = Environment::of(scope);
+        let (mut stmts, body) = self.digital().bind_inlined_arguments(scope, (expr, slots), function)?;
+        for (param, value) in params.iter().zip(&folded) {
             scope.values.unrolled.unbind(*param);
-            if let Some(Some(value)) = folded.get(k) {
+            if let Some(value) = value {
                 scope.values.unrolled.bind(*param, *value);
             }
-            stmts.push(self.statement(Statement::Let { local, initial_value: init }));
         }
         scope.analog.expanding.push(Expansion { function, decisions: scope.values.decisions });
-        let lowered = crate::stack::Stack::deep(|| self.values().lower_statements(scope, &body.statements));
+        let lowered = crate::stack::Stack::deep(|| self.values().lower_inlined_body_value(scope, &body, function, origin.clone()));
         scope.analog.expanding.pop();
-        scope.values.local_index = saved_locals;
-        scope.values.unrolled = saved_unrolled;
+        outer.restore(scope);
         let (inner, value) = lowered?;
         stmts.extend(inner);
         let ty = value.map_or(piperine_ir::ValueType::Unit, |v| self.type_of(v));
         Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
-    }
-
-    /// Whether `body` holds an exit an expansion cannot place: `return` or `?`.
-    fn expands_forms_it_cannot(&self, body: &BlockNode) -> bool {
-        self.body_expressions(body).iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
     }
 }
