@@ -81,7 +81,7 @@ pub(in crate::elaboration) enum UnrolledExit {
 
 /// A call written in one file of a function or module of another.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::elaboration) struct CallSite {
+pub(in crate::elaboration) struct OuterCall {
     /// The file the call is written in.
     pub(in crate::elaboration) file: FileId,
     /// The call.
@@ -91,7 +91,7 @@ pub(in crate::elaboration) struct CallSite {
 /// The file and call site of the caller, restored when the body called is lowered.
 pub(in crate::elaboration) struct CallerFile {
     file: FileId,
-    called_from: Option<CallSite>,
+    called_from: Option<OuterCall>,
 }
 
 impl ValueScope {
@@ -100,7 +100,7 @@ impl ValueScope {
     pub(in crate::elaboration) fn enter_callee(&mut self, file: FileId, span: Span) -> CallerFile {
         let caller = CallerFile { file: self.file, called_from: self.called_from };
         if file != self.file && self.called_from.is_none() {
-            self.called_from = Some(CallSite { file: self.file, span });
+            self.called_from = Some(OuterCall { file: self.file, span });
         }
         self.file = file;
         caller
@@ -128,8 +128,8 @@ pub(in crate::elaboration) struct ValueScope {
     /// The file of the code being lowered.
     pub(in crate::elaboration) file: FileId,
     /// The call that led out of the file it is written in, to the body now in `file`: the user's call of a `std`
-    /// function or module (`CallSite::enter`).
-    pub(in crate::elaboration) called_from: Option<CallSite>,
+    /// function or module (`ValueScope::enter_callee`).
+    pub(in crate::elaboration) called_from: Option<OuterCall>,
     /// The row of T1 the code being lowered stands in: what the evaluator reads to know whether an expression there asks a
     /// known value (`Evaluator::residual`).
     pub(in crate::elaboration) position: &'static crate::types::PositionRow,

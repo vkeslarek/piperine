@@ -3,7 +3,7 @@
 use crate::elaboration::constants::ConstFault;
 use super::Elaboration;
 use crate::refusal::forms::ValueForm;
-use crate::elaboration::value::state::CallSite;
+use crate::elaboration::value::state::OuterCall;
 use crate::msl::{Diagnostic, ForeignLabel};
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::Span;
@@ -86,7 +86,7 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// Labels `site` on each diagnostic of `file` reported since there were `before`: the user's call that reaches
     /// that file.
-    pub(in crate::elaboration) fn label_call(&mut self, before: usize, file: FileId, site: Option<CallSite>) {
+    pub(in crate::elaboration) fn label_call(&mut self, before: usize, file: FileId, site: Option<OuterCall>) {
         let Some(site) = site else { return };
         let label = self.call_label(site);
         for found in self.state.diagnostics.iter_mut().skip(before).filter(|found| found.file == file && found.diagnostic.foreign.is_empty()) {
@@ -95,7 +95,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The label of the call `site` in its own file.
-    pub(in crate::elaboration) fn call_label(&self, site: CallSite) -> ForeignLabel {
+    pub(in crate::elaboration) fn call_label(&self, site: OuterCall) -> ForeignLabel {
         let data = self.state.design.file_data(site.file);
         ForeignLabel { name: data.name.clone(), text: data.text.clone(), span: site.span, label: "reached from this call".to_string() }
     }

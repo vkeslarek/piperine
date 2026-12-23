@@ -20,7 +20,6 @@ mod stage;
 mod traits;
 mod checked_type;
 mod value;
-mod streams;
 pub(crate) mod stream_names;
 mod crate_check;
 

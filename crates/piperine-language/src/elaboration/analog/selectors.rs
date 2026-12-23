@@ -27,7 +27,7 @@ use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::environment::BoundEnvironment;
-use crate::elaboration::value::state::CallSite;
+use crate::elaboration::value::state::OuterCall;
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArm, DeclarationKind, BodyExpressionId, FileId, PatternId};
@@ -42,7 +42,7 @@ pub(in crate::elaboration) struct ContributionRecord {
     pub(in crate::elaboration) file: FileId,
     pub(in crate::elaboration) span: Span,
     /// The user's call, when the contribution is written in a module or function it reaches in another file.
-    pub(in crate::elaboration) called_from: Option<CallSite>,
+    pub(in crate::elaboration) called_from: Option<OuterCall>,
 }
 
 /// What the value of a condition depends on, read off its lowered expression.

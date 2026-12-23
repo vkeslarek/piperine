@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use crate::msl::{Diagnostic, ForeignLabel, Span};
 use crate::pom::{DeclarationId, DeclarationKind, FileId};
 
-use super::module::record::TypedRecordSite;
-use super::module::ModuleTyping;
-use super::CheckedType;
+use super::record::TypedRecordSite;
+use super::ModuleTyping;
+use crate::types::CheckedType;
 
 /// The first site that gave a field of a stream its type: what a later site is held to.
 struct FirstSite {

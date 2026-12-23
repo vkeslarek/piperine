@@ -110,7 +110,7 @@ pub(super) struct Diagnostics {
     pub(super) list: Vec<DesignDiagnostic>,
     /// The spans already reported: one diagnostic per construct.
     pub(super) reported_spans: BTreeSet<(FileId, usize, usize)>,
-    /// The warnings (§0.2), in report order. They are no refusal, so [`Checker::diagnostic_count`] does not count them.
+    /// The warnings (§0.2), in report order. They are no refusal, so [`Diagnostics::count`] does not count them.
     pub(super) warnings: Vec<DesignDiagnostic>,
     /// The spans already warned about, by code: one warning per construct.
     pub(super) warned_spans: BTreeSet<(FileId, usize, usize, String)>,
