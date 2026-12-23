@@ -1,11 +1,25 @@
 //! Scope: the values of an `analog` body that read params alone (`.specs/features/spec-closure/params-once.md`), run from
-//! source: a derivative by a param goes through every value the parameter cone computes from it.
+//! source: each change of what they read (a param, a point of a sweep, the temperature, the kind of the analysis) computes them
+//! again and nothing else does, a fault they hold is raised where they are read, and a derivative by a param goes through them.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::device::{DeviceFactory, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::raw::{RawDeviceType, status};
+use piperine_abi::shape::builder::SharedShape;
+use piperine_abi::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
+use piperine_ir::BodyId;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::{ParityProject, Running};
-use piperine_solver::prelude::{AdjointOptions, AnalogVariable, AnalysisContext, NodeIdentifier, SensitivityAnalysisOptions};
+use piperine_plan::{BodyPlan, Modules, PlanNetlist};
+use piperine_solver::prelude::{
+    AcSweepAnalysisOptions, AdjointOptions, AnalogVariable, AnalysisContext, CircuitInstance, NodeIdentifier, NoiseAnalysisOptions, ParamValue, PoleZeroOptions, SensitivityAnalysisOptions, SpOptions,
+    SpPort, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
+};
 
 /// A bench of one device `d` from `o` to ground, fed by 1 V through 1 kOhm.
 struct DeviceBench {
@@ -19,7 +33,7 @@ impl DeviceBench {
         let directory = tempfile::tempdir().expect("a directory for the design");
         let text = format!(
             "module Feed(s: Electrical) {{ volts: f64 = 1.0; }}
-            analog for Feed {{ v(s, gnd) +> volts; }}
+            analog for Feed {{ v(s, gnd) +> volts + ac_stim(1.0); }}
             module Series(p: Electrical, n: Electrical) {{ r: f64 = 1000.0; }}
             analog for Series {{ i(p, n) +> v(p, n) / r; }}
             {device}
@@ -46,6 +60,29 @@ impl DeviceBench {
         NodeIdentifier::Anonymous(running.ir.node_at("Bench.o").expect("the node o").id().index())
     }
 
+    /// `v(o)` at the operating point of `running`, or the text of the fault.
+    fn operating_point(running: &mut Running) -> Result<f64, String> {
+        let node = Self::output(running);
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().map_err(|error| error.to_string())?;
+        Ok(solved.get_node(&node).expect("v(o)"))
+    }
+
+    /// Sets the param `param` of the instance `path` of `running` to `value`.
+    fn set(running: &mut Running, path: &str, param: &str, value: f64) {
+        running.circuit.set(path, param, ParamValue::Real(value)).unwrap_or_else(|error| panic!("set {path}.{param}: {error}"));
+    }
+
+    /// Asserts that `v(o)` is the divider of a device of conductance `g` below 1 kOhm: `1 / (1 + 1000 g)`.
+    fn assert_divider(quantity: &str, g: f64, actual: f64) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("a device of a prepared conductance", quantity, Coordinate::OperatingPoint), 1.0 / (1.0 + 1000.0 * g), actual);
+    }
+
+    /// Whether the body `Device` of `running` prepares a value.
+    fn prepares(running: &Running) -> bool {
+        let body = running.ir.bodies().find(|body| body.name() == "Device").expect("the body Device");
+        !BodyPlan::build(body).expect("Device plans").prepared().is_empty()
+    }
+
     /// The derivative of `v(o)` by the param `param` of the device: of the difference of two solves (`sens`), then of the
     /// adjoint.
     fn derivatives(&self, param: &str) -> [f64; 2] {
@@ -70,4 +107,297 @@ fn a_sensitivity_sees_what_the_cone_computes_from_the_param() {
     for derivative in bench.derivatives("r") {
         ToleranceContract::SENSITIVITY.assert(&at, 2.5e-4, derivative);
     }
+}
+
+#[test]
+fn a_param_set_between_analyses_and_at_a_sweep_point_computes_the_values_again() {
+    // the block conducts `g = 1 / r`, a value of the param alone; each `set` and each point of a sweep gives the divider of its `r`
+    let bench = DeviceBench::new("module Device(a: Electrical) { r: f64 = 1000.0; } analog for Device { let g = 1.0 / (r * r).sqrt(); i(a, gnd) +> v(a) * g; }");
+    let mut running = bench.running();
+    assert!(DeviceBench::prepares(&running), "g is prepared");
+    for r in [1000.0, 250.0, 4000.0] {
+        DeviceBench::set(&mut running, "Bench.d", "r", r);
+        DeviceBench::assert_divider(&format!("v(o) at r = {r} set"), 1.0 / r, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+    }
+    let node = DeviceBench::output(&running);
+    let points = [250.0, 500.0, 1000.0, 2000.0];
+    for (k, r) in points.into_iter().enumerate() {
+        DeviceBench::set(&mut running, "Bench.d", "r", r);
+        let mut point = running.circuit.dc(AnalysisContext::default()).expect("dc").as_a_sweep_point().followed_by_another_point(k + 1 < points.len()).after_another_point(k > 0);
+        let solved = point.solve().unwrap_or_else(|error| panic!("the point r = {r}: {error}"));
+        DeviceBench::assert_divider(&format!("v(o) at the sweep point r = {r}"), 1.0 / r, solved.get_node(&node).expect("v(o)"));
+    }
+}
+
+#[test]
+fn the_temperature_computes_the_values_again() {
+    // `g = (T / 300)^2 / r` reads the temperature the run sets
+    let bench = DeviceBench::new(
+        "module Device(a: Electrical) { r: f64 = 1000.0; } analog for Device { let t = temperature().unwrap_or(300.0) / 300.0; let g = t * t / r; i(a, gnd) +> v(a) * g; }",
+    );
+    let mut running = bench.running();
+    assert!(DeviceBench::prepares(&running), "g is prepared");
+    for kelvin in [300.0, 450.0, 150.0] {
+        running.circuit.set_temperature(kelvin);
+        let ratio: f64 = kelvin / 300.0;
+        DeviceBench::assert_divider(&format!("v(o) at {kelvin} K"), ratio * ratio / 1000.0, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+    }
+}
+
+/// A device whose conductance depends on the kind of the analysis: `r / 250` in an `ac` analysis and `r / 1000` in any other.
+struct KindOfAnalysis;
+
+impl KindOfAnalysis {
+    /// The bench whose device has the block `conductance`, a capacitor and a noise source.
+    fn bench(conductance: &str) -> DeviceBench {
+        DeviceBench::new(&format!(
+            "module Device(a: Electrical) {{ r: f64 = 1.0; signal q: Charge; }}
+            analog for Device {{ {conductance} charge(q) +> v(a) * 1.0e-12; i(a, gnd) +> ddt(q); i(a, gnd) +> white_noise(1.0e-18, \"device\"); }}"
+        ))
+    }
+
+    /// One number of each analysis that solves `circuit`, by name; `o` is the node the device is at.
+    fn quantities(circuit: &mut CircuitInstance, o: &NodeIdentifier) -> Vec<(&'static str, f64)> {
+        let context = AnalysisContext::default;
+        let sweep = || AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e4, steps: 2, logarithmic: true };
+        let input = || TransferInput::Current { plus: NodeIdentifier::Gnd, minus: o.clone() };
+        let output = || AnalogVariable::Node(o.clone());
+        let mut found = Vec::new();
+        let solved = circuit.dc(context()).expect("dc").solve().expect("the operating point solves");
+        found.push(("op v(o)", solved.get_node(o).expect("v(o)")));
+        let solved = circuit.ac(context()).expect("ac").solve_sweep(sweep()).expect("the ac solves");
+        found.push(("ac |v(o)|", solved.iter().next().and_then(|point| point.get_node(o)).expect("v(o)").norm()));
+        let options = NoiseAnalysisOptions { sweep_options: sweep(), output_node: o.clone(), reference_node: NodeIdentifier::Gnd, input_source_name: None, output_flow: None };
+        found.push(("noise at o", circuit.noise(options, context()).expect("noise").solve().expect("the noise solves").out_noise_squared[0]));
+        let solved = circuit.transient(TransientAnalysisOptions::new(1e-9, 1e-10), context()).expect("tran").solve().expect("the transient solves");
+        found.push(("tran v(o)", solved.iter().last().and_then(|step| step.get_node(o)).expect("v(o)")));
+        let solved = circuit.dc(context()).expect("dc").as_a_sweep_point().solve().expect("the sweep point solves");
+        found.push(("dc sweep v(o)", solved.get_node(o).expect("v(o)")));
+        let options = TransferFunctionAnalysisOptions { output: output(), output_ref: None, input: input() };
+        found.push(("tf gain", circuit.transfer_function(options, context()).expect("tf").solve().expect("the transfer solves").gain));
+        let options = PoleZeroOptions { input: input(), output: output(), output_ref: None };
+        let poles = circuit.pz(options, context()).expect("pz").poles().expect("the poles are found");
+        found.push(("pz pole", poles.first().expect("the pole of the capacitor").re));
+        let options = SpOptions { ports: vec![SpPort { number: 1, node: o.clone(), reference_impedance: 50.0 }], sweep: sweep() };
+        found.push(("sp S11", circuit.sp(options, context()).expect("sp").solve_sweep().expect("the scattering solves").scattering[0][[0, 0]].re));
+        // the operating point again: no analysis leaves its kind behind
+        let solved = circuit.dc(context()).expect("dc").solve().expect("the operating point solves again");
+        found.push(("op v(o) again", solved.get_node(o).expect("v(o)")));
+        found
+    }
+}
+
+#[test]
+fn a_prepared_value_sees_the_kind_of_analysis_the_function_sees_in_every_solve() {
+    // the first device prepares the conductance, the second reads the kind in the function Newton evaluates; whichever kind an
+    // analysis shows a model (`sp`, `tf` and `pz` are the solver's to say, `Dc` or `Ac`), both devices see the same one
+    let mut prepared = KindOfAnalysis::bench("let g = if analysis(Analysis::Ac) { r / 250.0 } else { r / 1000.0 }; i(a, gnd) +> v(a) * g;").running();
+    let mut direct = KindOfAnalysis::bench("if analysis(Analysis::Ac) { i(a, gnd) +> v(a) * (r / 250.0); } else { i(a, gnd) +> v(a) * (r / 1000.0); }").running();
+    assert!(DeviceBench::prepares(&prepared) && !DeviceBench::prepares(&direct), "one device prepares the conductance and the other does not");
+    let (o, twin) = (DeviceBench::output(&prepared), DeviceBench::output(&direct));
+    let found = KindOfAnalysis::quantities(&mut prepared.circuit, &o);
+    let wanted = KindOfAnalysis::quantities(&mut direct.circuit, &twin);
+    for ((name, value), (_, twin)) in found.iter().zip(&wanted) {
+        assert_eq!(value.to_bits(), twin.to_bits(), "{name}: {value} with the conductance prepared, {twin} without");
+    }
+    // `r / 1000` gives half the volt, and `r / 250` a fifth
+    DeviceBench::assert_divider("op v(o)", 1e-3, found[0].1);
+    ToleranceContract::AC_MAGNITUDE.assert(&Point::new("a device that reads the kind", "|v(o)|", Coordinate::Frequency(1e3)), 0.2, found[1].1);
+}
+
+#[test]
+fn a_structural_param_gives_each_design_its_own_values() {
+    // `n` is the length of an array, so each value of it is a body of its own with its own pin: `g = n / r`, and a later `set` of
+    // `r` computes the `n` values again
+    for (n, conductance) in [(1, 1e-3), (3, 3e-3)] {
+        let bench = DeviceBench::new(&format!(
+            "module Device(a: Electrical) {{ r: f64 = 1000.0; n: usize = {n}; }}
+            analog for Device {{ let w: [f64; n] = [1.0 / (r * r).sqrt(); n]; let g = 0.0; for k in 0..n {{ g += w[k]; }} i(a, gnd) +> v(a) * g; }}"
+        ));
+        let mut running = bench.running();
+        assert!(DeviceBench::prepares(&running), "g is prepared");
+        DeviceBench::assert_divider(&format!("v(o) of {n}"), conductance, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+        DeviceBench::set(&mut running, "Bench.d", "r", 500.0);
+        DeviceBench::assert_divider(&format!("v(o) of {n} at r = 500"), 2.0 * conductance, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+    }
+}
+
+#[test]
+fn a_fault_of_the_params_is_raised_where_the_value_is_read_and_nowhere_else() {
+    // the panic of `g` stands under `v(a) > 2`: with `r` negative and 1 V the run solves, and with 50 V it fails as the device whose
+    // condition also reads the time, which no function prepares, at the same line and column
+    let outcomes = |condition: &str| {
+        let bench = DeviceBench::new(&format!(
+            "use std::core::panic;
+            module Device(a: Electrical) {{ r: f64 = 1000.0; }}
+            analog for Device {{
+                if v(a) > 2.0 {{
+                    let g = if {condition} {{
+                        panic(\"r is negative\")
+                    }} else {{ 1.0 / (r * r).sqrt() }};
+                    i(a, gnd) +> v(a) * g;
+                }}
+                i(a, gnd) +> v(a) * 1.0e-3;
+            }}"
+        ));
+        let mut running = bench.running();
+        DeviceBench::set(&mut running, "Bench.d", "r", -1.0);
+        let unreached = DeviceBench::operating_point(&mut running);
+        DeviceBench::set(&mut running, "Bench.feed", "volts", 50.0);
+        (unreached, DeviceBench::operating_point(&mut running))
+    };
+    let (unreached, reached) = outcomes("r < 0.0");
+    DeviceBench::assert_divider("v(o) with the fault not reached", 1e-3, unreached.expect("the fault is not reached"));
+    let message = reached.expect_err("the fault is reached");
+    assert!(message.contains("r is negative"), "{message}");
+    assert_eq!(message, outcomes("r + 0.0 * now() < 0.0").1.expect_err("the twin faults"), "the message and the place of the function that prepares nothing");
+}
+
+#[test]
+fn a_setup_of_a_loop_read_in_a_filter_is_its_value() {
+    // the setup of a coupled line: `line = setup(4)` finds the root 2 in a loop and the block reads `line.gain = 1 / 2` in a loop of
+    // four filters of the time constant `line.time`. At rest a filter gives its input, so 1 A meets `4 v / 2 + v`: v = 1 / 3
+    let bench = DeviceBench::new(
+        "struct Line { pub time: f64, pub gain: f64 }
+        fn setup(r: f64) -> Line {
+            let x = r;
+            for k in 0..50 { x = 0.5 * (x + r / x); }
+            Line { time: x, gain: 1.0 / x }
+        }
+        module Device(a: Electrical) { r: f64 = 4.0; let line = setup(r); }
+        analog for Device {
+            let drawn = 0.0;
+            for k in 0..4 { drawn += line.gain * laplace_nd::<1, 2>(v(a)) { num: [1.0], den: [1.0, line.time] }; }
+            i(a, gnd) +> drawn + v(a);
+            i(a, gnd) +> -1.0;
+        }",
+    );
+    let mut running = bench.running();
+    assert!(DeviceBench::prepares(&running), "the setup is prepared");
+    // the series resistor adds 1 mA from 1 V: `(v - 1) / 1000 + 3 v = 1`
+    let actual = DeviceBench::operating_point(&mut running).expect("the operating point solves");
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("a setup read in a filter", "v(o)", Coordinate::OperatingPoint), 1.001 / 3.001, actual);
+}
+
+/// A compiled device type whose calls are counted, by function: every call goes on to the compiled one.
+struct CountedDevice {
+    /// The compiled device type.
+    compiled: &'static RawDeviceType,
+    /// Its shape.
+    shape: SharedShape,
+    /// The calls of each function.
+    calls: Arc<[AtomicUsize]>,
+}
+
+/// An instance of a [`CountedDevice`].
+struct CountedInstance {
+    /// The compiled instance.
+    handle: DeviceHandle,
+    /// The calls of each function of the device type.
+    calls: Arc<[AtomicUsize]>,
+}
+
+impl CountedInstance {
+    /// The fault of the compiled device as the fault of this one.
+    fn fault(error: piperine_abi::caller::CallError) -> Fault {
+        Fault::new(error.code, error.message)
+    }
+}
+
+impl DeviceFactory for CountedDevice {
+    type Instance = CountedInstance;
+
+    fn default_shape(&self) -> &SharedShape {
+        &self.shape
+    }
+
+    fn create(&self, values: &ParameterValues<'_>) -> Result<(CountedInstance, SharedShape), Fault> {
+        let pins = 0..self.shape.raw().discrete_pins.len() as u32;
+        let given: Vec<(u32, &[u8])> = pins.filter_map(|pin| values.get(DiscretePinIndex::at(pin)).map(|bytes| (pin, bytes))).collect();
+        let handle = DeviceHandle::create(self.compiled, &given).map_err(CountedInstance::fault)?;
+        Ok((CountedInstance { handle, calls: self.calls.clone() }, self.shape.clone()))
+    }
+
+    fn evaluate(instance: &CountedInstance, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let position = function.position();
+        instance.calls[position as usize].fetch_add(1, Ordering::Relaxed);
+        let entry = instance.handle.shape().functions.get(position as usize).ok_or_else(|| Fault::unknown_function(function))?;
+        let reads = (0..entry.reads.len() as u32).map(|k| frame.with_bytes(ReadPosition::at(k), <[u8]>::to_vec)).collect::<Result<Vec<_>, _>>()?;
+        let mut writes = (0..entry.writes.len() as u32).map(|k| frame.with_write_bytes(WritePosition::at(k), |bytes| vec![0u8; bytes.len()])).collect::<Result<Vec<_>, _>>()?;
+        let wanted: Vec<u8> = (0..entry.partials.len()).map(|k| u8::from(frame.wanted(k))).collect();
+        let mut partials = vec![0.0; wanted.len()];
+        let lent: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
+        instance.handle.evaluate(position, &lent, &mut writes.iter_mut().map(Vec::as_mut_slice).collect::<Vec<_>>(), &wanted, &mut partials).map_err(CountedInstance::fault)?;
+        for (k, written) in (0u32..).zip(&writes) {
+            frame.with_write_bytes(WritePosition::at(k), |bytes| bytes.copy_from_slice(written))?;
+        }
+        for (k, value) in partials.into_iter().enumerate().filter(|(k, _)| wanted[*k] != 0) {
+            frame.partial(k, value)?;
+        }
+        Ok(())
+    }
+
+    fn react(_instance: &CountedInstance, reaction: ReactionIndex, _frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        Err(Fault::new(status::FAULT, format!("the device has no reaction at position {}", reaction.position())))
+    }
+}
+
+/// The modules of a compiled design, the one of the body `Device` counted.
+struct CountedModules<'r> {
+    /// The compiled design.
+    running: &'r Running,
+    /// The body that is counted.
+    body: BodyId,
+    /// Its counted device type.
+    counted: &'static RawDeviceType,
+}
+
+impl Modules for CountedModules<'_> {
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
+        if body == self.body { Some(self.counted) } else { Modules::module(self.running.compiled(), body) }
+    }
+}
+
+/// How often a run calls the functions of the device `Device`.
+struct CountedRun {
+    /// The calls of `prepared:values`.
+    prepared: usize,
+    /// The calls of `terms`.
+    terms: usize,
+}
+
+impl CountedRun {
+    /// The calls of a transient of `steps` steps of 0.1 ns of `running`'s design, in a circuit of its own.
+    fn transient(running: &Running, steps: usize) -> CountedRun {
+        let body = running.ir.bodies().find(|body| body.name() == "Device").expect("the body Device");
+        let plan = BodyPlan::build(body).expect("Device plans");
+        let names: Vec<&str> = plan.shape().functions.iter().map(|function| function.name.as_str()).collect();
+        let calls: Arc<[AtomicUsize]> = names.iter().map(|_| AtomicUsize::new(0)).collect();
+        let compiled = Modules::module(running.compiled(), body.id()).expect("the module of Device");
+        // a device type lives as long as the process (ABI §2.1), and so does what makes its instances
+        let factory: &'static CountedDevice = Box::leak(Box::new(CountedDevice { compiled, shape: plan.shared_shape().clone(), calls: calls.clone() }));
+        let counted: &'static RawDeviceType = Box::leak(Box::new(RawDeviceType::made_by("Device", factory)));
+        let mut circuit = PlanNetlist::new(&running.ir).circuit(&CountedModules { running, body: body.id(), counted }).unwrap_or_else(|error| panic!("the counted circuit binds: {error}"));
+        let mut options = TransientAnalysisOptions::new(steps as f64 * 1e-10, 1e-10);
+        options.max_time_step = 1e-10;
+        circuit.transient(options, AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|error| panic!("the transient solves: {error}"));
+        let of = |name: &str| calls[names.iter().position(|found| *found == name).unwrap_or_else(|| panic!("no function {name}"))].load(Ordering::Relaxed);
+        CountedRun { prepared: of("prepared:values"), terms: of("terms") }
+    }
+}
+
+#[test]
+fn neither_an_iteration_nor_a_step_computes_the_values() {
+    // a diode-like current with a capacitor: a transient of 200 steps evaluates `terms` at least 180 times more than one of 20, and
+    // `prepared:values`, which the start of a run alone calls, as often in both
+    let bench = DeviceBench::new(
+        "module Device(a: Electrical) { n: f64 = 1.5; signal q: Charge; }
+        analog for Device { let nvt = n * 6.7e-4_f64.sqrt(); i(a, gnd) +> 1.0e-9 * ((v(a) / nvt).exp() - 1.0); charge(q) +> v(a) * 1.0e-12; i(a, gnd) +> ddt(q); }",
+    );
+    let running = bench.running();
+    let (short, long) = (CountedRun::transient(&running, 20), CountedRun::transient(&running, 200));
+    assert!(short.prepared > 0, "the start computes the values");
+    assert_eq!(short.prepared, long.prepared, "no step computes them");
+    assert!(long.terms >= short.terms + 180, "each step evaluates the terms: {} calls, then {}", short.terms, long.terms);
+    assert!(short.terms > short.prepared, "nor does an iteration: {} calls of the terms, {} of the values", short.terms, short.prepared);
 }
