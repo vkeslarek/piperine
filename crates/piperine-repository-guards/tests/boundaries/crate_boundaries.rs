@@ -24,7 +24,7 @@ impl SolverCrates {
 
     /// The lines of `text` that test whether a write is a pin's (`write.aspect()` against `DiscretePinValue` or
     /// `EventPinFired`) or that negate a comparison of a write (`write.aspect() !=`, the shape of the trace test of
-    /// `is_called`): the kind of a function, and whether it is called, are decided in the ABI crate alone.
+    /// `is_called_for_itself`): the kind of a function, and what it is called for, are decided in the ABI crate alone.
     fn pin_write_tests(text: &str) -> Vec<String> {
         text.lines()
             .map(str::trim)
