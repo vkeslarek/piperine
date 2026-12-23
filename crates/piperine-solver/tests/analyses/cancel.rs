@@ -2,7 +2,7 @@
 //! whichever of its transients is running, an operating point before its next Newton attempt, and a flag never
 //! set changes nothing.
 
-use piperine_analog_solver::convergence::{Schedules, SourceStepping};
+use piperine_analog_solver::convergence::SourceStepping;
 use piperine_analog_solver::error::Result;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
@@ -10,7 +10,7 @@ use piperine_device_fixtures::solver_devices::failure_rules::Oscillator;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
     AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, ConvergencePlan, HomotopyDriver, HomotopyStrategy, PssAnalysisOptions,
-    TraceFlags,
+    Schedules, TraceFlags,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
