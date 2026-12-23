@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use crate::fused::FusedTable;
 use crate::net::DigitalNetId;
 use crate::pin_tables::{PinPlace, PinTables};
-use crate::plan::{NameRanks, PathOrder};
+use crate::plan::{NameRanks, PathOrder, UnitStream};
 use crate::queue::Instant;
 
 /// One thing the sink sees.
@@ -163,8 +163,8 @@ pub struct ObservationNames {
     /// The name of each pin of each instance, by position and place.
     pins: Vec<PinTables<String>>,
     /// The record streams named by the net their pin is bound to (a fused unit's, whose `RECORD` ports stand for its
-    /// members' streams): instance position, pin, name.
-    streams: Vec<(u32, PinPlace, String)>,
+    /// members' streams).
+    streams: Vec<UnitStream>,
     /// The rank of each name in the order of paths, which the order inside a microstep compares instead of the name.
     ranks: NameRanks,
     /// How many observations were named (a diagnostic).
@@ -204,9 +204,9 @@ impl ObservationNames {
         ObservationNames::with_streams(nets, instances, pins, Vec::new())
     }
 
-    /// `new`, with the record streams of `streams` (instance position, pin, name) named by the name given instead of
+    /// `new`, with the record streams of `streams` named by the name given instead of
     /// `instance.pin`.
-    pub fn with_streams(nets: Vec<String>, instances: Vec<String>, pins: Vec<PinTables<String>>, streams: Vec<(u32, PinPlace, String)>) -> ObservationNames {
+    pub fn with_streams(nets: Vec<String>, instances: Vec<String>, pins: Vec<PinTables<String>>, streams: Vec<UnitStream>) -> ObservationNames {
         let ranks = NameRanks::of(&nets, &instances, &pins, &streams);
         ObservationNames { nets, instances, pins, streams, ranks, named: AtomicU64::new(0) }
     }
@@ -214,8 +214,8 @@ impl ObservationNames {
     /// The name of the record stream made through `pin` of the instance at `instance`: `instance.pin`, or the name a
     /// fused unit's port is given.
     fn stream(&self, instance: u32, pin: PinPlace) -> Cow<'_, str> {
-        match self.streams.iter().find(|(at, place, _)| *at == instance && *place == pin) {
-            Some((_, _, name)) => Cow::Borrowed(name),
+        match self.streams.iter().find(|stream| stream.instance == instance && stream.pin == pin) {
+            Some(stream) => Cow::Borrowed(&stream.name),
             None => Cow::Owned(format!("{}.{}", self.instances[instance as usize], self.pins[instance as usize][pin])),
         }
     }
