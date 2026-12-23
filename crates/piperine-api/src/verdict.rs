@@ -22,12 +22,14 @@ pub struct Verdict {
     targets: Vec<(String, f64)>,
     /// The hits of each `cover` name, in the order of its first record; 0 for one never hit.
     covers: Vec<(String, usize)>,
+    /// Whether every record of each `require` name passed, in the order of its first record.
+    requires: Vec<(String, bool)>,
 }
 
 impl Verdict {
     /// An empty verdict: no check seen, none failed. Hand it to a run as a `RunSink`.
     pub fn new() -> Verdict {
-        Verdict { checks: 0, failed: Vec::new(), fatal: None, targets: Vec::new(), covers: Vec::new() }
+        Verdict { checks: 0, failed: Vec::new(), fatal: None, targets: Vec::new(), covers: Vec::new(), requires: Vec::new() }
     }
 
     /// Judges `records`, the whole record stream of a run, through the sink: counts those of
@@ -62,6 +64,11 @@ impl Verdict {
     /// there with 0 and fails nothing.
     pub fn covers(&self) -> &[(String, usize)] {
         &self.covers
+    }
+
+    /// Each `require`, by name, in the order of the first record of each name: false once any record of the name did not pass.
+    pub fn requires(&self) -> &[(String, bool)] {
+        &self.requires
     }
 
     /// How many checks the run wrote, passing ones included.
@@ -120,6 +127,15 @@ impl RunSink for Verdict {
             match self.targets.iter_mut().find(|(n, _)| n == name) {
                 Some(kept) => kept.1 = margin,
                 None => self.targets.push((name.clone(), margin)),
+            }
+        }
+        if let (Some(RecordField::Text(kind)), Some(RecordField::Text(name))) = (field("kind"), field("name"))
+            && kind == "require"
+        {
+            let passed = field(ReservedField::Pass.name()) == Some(&RecordField::Bool(true));
+            match self.requires.iter_mut().find(|(n, _)| n == name) {
+                Some(kept) => kept.1 &= passed,
+                None => self.requires.push((name.clone(), passed)),
             }
         }
         if field(ReservedField::Pass.name()).is_some_and(|pass| *pass != RecordField::Bool(true)) {
@@ -248,6 +264,16 @@ mod tests {
         assert_eq!(verdict.targets(), [("gain".to_string(), 0.125), ("power".to_string(), 1.0)]);
         // a margin that is no real shows as NaN
         assert!(Verdict::judge(&[VerdictRecord::target("x", RecordField::Bool(true))]).targets()[0].1.is_nan());
+    }
+
+    #[test]
+    fn a_require_passes_when_every_record_of_its_name_does() {
+        let (passed, failed) = (RecordField::Bool(true), RecordField::Bool(false));
+        let cover = Record { fields: vec![("kind".into(), RecordField::Text("cover".into())), ("name".into(), RecordField::Text("seen".into())), ("pass".into(), failed.clone())], ..VerdictRecord::check("seen", failed.clone()) };
+        let records = [VerdictRecord::check("a", passed.clone()), VerdictRecord::check("b", failed.clone()), VerdictRecord::check("a", failed), VerdictRecord::target("t", RecordField::Real(0.5)), cover];
+        assert_eq!(Verdict::judge(&records).requires(), [("a".to_string(), false), ("b".to_string(), false)]);
+        let twice = [VerdictRecord::check("a", passed.clone()), VerdictRecord::check("a", passed)];
+        assert_eq!(Verdict::judge(&twice).requires(), [("a".to_string(), true)]);
     }
 
     #[test]

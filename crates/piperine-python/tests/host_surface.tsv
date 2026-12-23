@@ -54,6 +54,7 @@ Verdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal
 Verdict::judge	Session.verdict	bound	the verdict of the completed run
 Verdict::new	-	exception	verdict construction is internal to Verdict::judge
 Verdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
+Verdict::requires	-	exception	a draw of a Monte Carlo run reads it; `Verdict.failed` holds the records of a run that did not pass
 Verdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
 CellShape	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::can_hold_leaf	-	exception	composite layout decoding is internal to the typed value adapter
