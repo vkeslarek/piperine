@@ -1298,3 +1298,10 @@ fn the_closures_of_a_loop_over_a_sequence_capture_by_value() {
     // `filter(|x| x < g)` keeps 1 and 2 of 3; a closure that leaves early gives 2 + 4 + 0; the second sequence of a `zip`, 4 + 8
     FixesReadings::assert_rows(&["loop_captures.msl"], &[3.0, 3.0, 6.0, 12.0]);
 }
+
+#[test]
+fn the_operands_of_get_and_contains_are_evaluated_once_in_their_order() {
+    // §1.5.18: `get({ n += 1; n })` of 1, 2, 3 is 2 with `n` 1; `(0..1).contains({ n += 1; n })` is false with `n` 1; `0..=n` is
+    // 0..=5 before the argument leaves `n` 0; a value below `7` still counts 1; `a.get` reads 2 of the old array and 7 of the new
+    FixesReadings::assert_rows(&["operands_once.msl"], &[12.0, 1.0, 100.0, 1.0, 9.0]);
+}
