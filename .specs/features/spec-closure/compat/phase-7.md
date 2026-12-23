@@ -79,11 +79,11 @@ The lane of 7d reads each.
 2. After 7a and 7b: the failing set of the same command is contained in the first table above, each test re-pinned. A failing test
    that no row names stops the phase (COMPAT-01 AC 3).
 3. The column of the default table of `run` (T318): the CLI tests that print a design with an anonymous instance.
-4. After 7c: the same, against the table of 7c. Not run yet: the lane that wrote 7c compiles nothing. The runs are `lang-elab-structure`,
-   `lang-elab-digital`, `lang-elab-values`, `lang-elab-analog`, `lang-pom`, `lang-msl`, `lang-types-modules`, `lang-types-generics`,
-   `lang-types-values`, `lang-spec`, `lang-refusals`, `lang-std`, `ir-model`, `transpile-print`, `api-host`, `api-session`, `api-params`,
-   `api-analyses`, `cli-commands`, `book`, `guards-suite`, `guards-documentation`, `parity-behavior`, `parity-values`, `parity-twins`, the
-   target `source_structure` of `piperine-parity` and `pytest` of the installed `piperine-python`.
+4. After 7c: the same, against the table of 7c. Run on the merged tree (7a, 7b and 7c): the language, `ir`, `plan` and `transpile`
+   suites, `api-host`, `api-memory`, `api-records`, `cli-commands`, `cli-book`, `integrated` and `scenarios`. Run, with failures fixed
+   since and to be run again: `lang-types-modules`, `api-analyses`, `api-params`, `api-session`, `book`, `guards-suite` and the proof
+   ledger. Not run yet: `parity-behavior`, `parity-values`, `parity-twins`, the other targets of `piperine-parity`, the suites of the
+   two analog crates and of `piperine-abi` after the last fixes, and `pytest` of the installed `piperine-python`.
 
 ## The refusal rows of the phase
 
