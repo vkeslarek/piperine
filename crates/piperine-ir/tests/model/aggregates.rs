@@ -131,7 +131,10 @@ fn an_enum_tag_holds_its_discriminants() {
     let same_pattern = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [-1, 1, 3]))]);
     assert_eq!(Entries::with(&same_pattern.check(), "two variants have the discriminant 3").len(), 1);
     let empty_tag = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 0, [0, 1, 2]))]);
-    assert_eq!(Entries::with(&empty_tag.check(), "outside 1..=64").len(), 1);
+    assert_eq!(Entries::with(&empty_tag.check(), "outside 1..=128").len(), 1);
+    // a tag of 128 levels holds every pattern: -1 is all ones (T715)
+    let widest = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 128, [-1, 0, 1]))]);
+    assert!(widest.check().is_empty(), "{:?}", widest.check());
     // §2 rule 5: an enum of one variant has a tag of zero levels
     let one_variant = Types::ir(|b| {
         let only = b.type_data(TypeData {

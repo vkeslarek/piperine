@@ -158,6 +158,15 @@ pub struct TypeVariantData {
     pub fields: Vec<(String, ValueType)>,
 }
 
+impl TypeVariantData {
+    /// The pattern a tag of `tag_levels` levels keeps for `discriminant`: its low `tag_levels` bits, so that a negative one
+    /// is read modulo `2^N` (§1.3.7).
+    pub fn pattern_of(discriminant: i128, tag_levels: u32) -> u128 {
+        let bits = discriminant as u128;
+        if tag_levels >= u128::BITS { bits } else { bits & ((1u128 << tag_levels) - 1) }
+    }
+}
+
 impl ValueType {
     /// Whether this is a tuple, an array or a struct: a value of parts, which a
     /// param or a pin holds as bytes rather than as one scalar. An enum is not counted (its

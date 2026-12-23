@@ -85,7 +85,7 @@ impl Ir {
     }
 
     /// The value type a pin carries: an enum with a handwritten representation of at most 64 bits
-    /// uses that width; otherwise a fieldless enum with a positive tag width uses its tag.
+    /// uses that width; otherwise a fieldless enum with a tag of 1 to 64 levels uses its tag.
     /// All remaining types remain unchanged.
     pub fn carried(&self, value_type: &ValueType) -> ValueType {
         match value_type {
@@ -95,7 +95,7 @@ impl Ir {
                 ReprForm::Derived => value_type.clone(),
             },
             ValueType::Enum(id) => match &self.types[id.index()].kind {
-                ModelTypeKind::Enum { tag_levels, variants } if *tag_levels > 0 && variants.iter().all(|v| v.fields.is_empty()) => ValueType::UnsignedInteger(*tag_levels),
+                ModelTypeKind::Enum { tag_levels, variants } if (1..=64).contains(tag_levels) && variants.iter().all(|v| v.fields.is_empty()) => ValueType::UnsignedInteger(*tag_levels),
                 _ => value_type.clone(),
             },
             other => other.clone(),
@@ -117,10 +117,11 @@ impl Ir {
     }
 
     /// Whether a value of `value_type` is a whole of parts a param or a pin holds as bytes: a tuple, an array, a struct, an `Option`
-    /// or an enum some variant of which has fields. A unit enum is its tag and is not one.
+    /// or an enum some variant of which has fields. A unit enum is its tag and is not one, unless its tag has more than 64
+    /// levels: no scalar leaf holds it, so it is held as bytes too.
     pub fn is_composite_value(&self, value_type: &ValueType) -> bool {
         match value_type {
-            ValueType::Enum(id) => matches!(&self.types[id.index()].kind, ModelTypeKind::Enum { variants, .. } if variants.iter().any(|variant| !variant.fields.is_empty())),
+            ValueType::Enum(id) => matches!(&self.types[id.index()].kind, ModelTypeKind::Enum { tag_levels, variants } if *tag_levels > 64 || variants.iter().any(|variant| !variant.fields.is_empty())),
             other => other.is_composite(),
         }
     }

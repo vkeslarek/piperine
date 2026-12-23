@@ -103,8 +103,6 @@ pub enum ValueForm {
     EmptyStatement,
     /// an enum of one variant, whose tag has no level,
     EnumOfOneVariantWhoseTagHas,
-    /// an enum whose tag has more than 64 levels, which no device lays out
-    EnumWhoseTagHasMoreThan64Levels,
     /// an `Event` passed as `self` to a method of an `impl` for `Event`
     EventPassedAsSelf,
     /// expression statement
@@ -440,7 +438,6 @@ impl ValueForm {
         ValueForm::DriveOfChildCarrierThatIsNot,
         ValueForm::EmptyStatement,
         ValueForm::EnumOfOneVariantWhoseTagHas,
-        ValueForm::EnumWhoseTagHasMoreThan64Levels,
         ValueForm::EventPassedAsSelf,
         ValueForm::ExpressionStatement,
         ValueForm::ExpressionTypeCheckerGaveNoValueType,
@@ -634,7 +631,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::DriveOfChildCarrierThatIsNot), text: "a drive of a child's carrier that is not of a resolved nature", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EmptyStatement), text: "empty statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumOfOneVariantWhoseTagHas), text: "an enum of one variant, whose tag has no level,", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::EnumWhoseTagHasMoreThan64Levels), text: "an enum whose tag has more than 64 levels, which no device lays out", owner: RefusalOwner::Gap("L110") },
         RefusalRow { form: RefusedForm::Value(ValueForm::EventPassedAsSelf), text: "an `Event` passed as `self` to a method of an `impl` for `Event`", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionStatement), text: "expression statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionTypeCheckerGaveNoValueType), text: "an expression the type checker gave no value type", owner: RefusalOwner::Task("T582") },

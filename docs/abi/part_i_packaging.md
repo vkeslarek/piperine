@@ -58,7 +58,9 @@ trace. Its fields are the leaves of the record, each named by its path in the va
   path, then one field per leaf of each variant, at the path `<field>.<Variant>.<leaf>`, each at an
   offset of its own. The leaves of the variant the tag names hold the payload; the leaves of the other
   variants are zero and are **absent**. A variant with no payload has the tag alone. An enum of one
-  variant has no tag.
+  variant has no tag. A tag of more than 64 levels (`#[repr(uN)]`, `N` from 65 to 128, of an enum with `Repr` or
+  without) is a field of leaf `U64` and `count` 2, the low word first, as an integer of that width is
+  laid out; it holds the low `N` bits of the discriminant.
 
 ## 2. Library and device type
 

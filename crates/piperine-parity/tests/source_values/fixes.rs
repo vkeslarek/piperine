@@ -1253,6 +1253,14 @@ fn a_sum_through_a_written_add_and_a_cast_to_a_const_width_run() {
 }
 
 #[test]
+fn an_enum_tag_of_128_levels_is_read_at_one_width_everywhere() {
+    // §1.3.7, §2 rule 5 (T715): `#[repr(u128)]` with `A` all ones: `E::A as u8` is 255 written in a body, held in a record,
+    // in a const and in a param, `B` is 0, and a signal that takes `A` is read as 255
+    FixesReadings::assert_rows(&["wide_tags.msl"], &[255.0, 256.0, 255.0, 1.0, 255.0, 0.0]);
+    assert_eq!(FixesReadings::first_commit("wide_tags.msl", "BenchS", "BenchS.s1"), vec![(NS, CarrierBytes::real(255.0))], "the reader of the signal");
+}
+
+#[test]
 fn a_parser_through_a_generic_fn_runs_in_a_body() {
     // §22.6.4 rule 1 (T751): `parse_hex` and `parse_table` in a generic `fn` give the array of the instance's length in an
     // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
