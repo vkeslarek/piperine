@@ -516,8 +516,14 @@ impl ModuleTyping<'_, '_> {
 
     /// The parent hands the carrier `decl` to an `out` port of an instance: a signal of the
     /// parent or an `out` port of the parent (an `in` port is not the parent's to hand over,
-    /// `E0314`). The drive is the instance's from here on.
+    /// `E0314`). The drive is the instance's from here on, so a signal with a `where`, whose commits are
+    /// the parent's to check, is not handed over (`E0318`, §5.1.11).
     pub(super) fn hand_over(&mut self, decl: DeclarationId, arg: BodyExpressionId, span: Span, file: FileId) {
+        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(s) if s.where_.is_some()) {
+            let message = "a signal with a `where` is connected to an `out` port: its `where` is checked at the commits of the module that declares it, so that module drives it (§5.1.11)".to_string();
+            self.coded(file, "E0318", span, message, "a signal with a `where` at an `out` port");
+            return;
+        }
         if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.direction == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");

@@ -47,3 +47,13 @@ fn pos02_ac5_where_signal_reads_anything_but_committed_value() {
     WhereSource::refused("signal n: Electrical where true;", "true");
     WhereSource::refused("signal m: [Bit<u8>; 2] = [0; 2] where true;", "true");
 }
+
+#[test]
+fn chk01_ac1_signal_where_is_not_handed_to_an_instance() {
+    // §5.1.11: the module that declares the signal drives it, so no commit escapes the check
+    let child = "module Child(out q: Bit<u8> = 1) {}\n";
+    let src = format!("{child}{}", WhereSource::top("signal code: Bit<u8> = 0 where code <= 168; let c = Child(code);"));
+    let found = CheckedSource::standard_expected_diagnostics(&src);
+    assert_eq!(CheckedSource::codes(&found), ["E0318"], "{:?}\n{src}", CheckedSource::messages(&found));
+    assert_eq!(CheckedSource::snippet(&src, &found[0]), "code", "{src}");
+}

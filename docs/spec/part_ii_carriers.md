@@ -280,7 +280,8 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
   discrete carrier.
 - **§5.1.11** A signal may carry a `where`: `signal code: Bit<u8> = 0 where code <= 168;`. It stands on a signal that is
   one discrete carrier of one driver holding a `bool`, an integer or an `f64`, outside generation (`E0318` on a bundle, an
-  array, a node, a resolved nature or a generated signal), its commits writing the whole value. It is a `bool` expression
+  array, a node, a resolved nature or a generated signal), its commits writing the whole value. The module that declares
+  it drives it: connecting it to an `out` port of an instance is `E0318`. It is a `bool` expression
   of stage `param`: it reads the committed value and what the `where` of a param reads (`E0318` when it reads anything
   else, §8.1.1). It is checked at **each commit** to the carrier, in the run, and a commit that makes it false is `E0231`;
   a false initial value is `E0231` at elaboration. After a host `set` of a param the `where` reads, the first commit of the
