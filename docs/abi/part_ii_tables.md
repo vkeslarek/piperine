@@ -288,5 +288,6 @@ variable's function wrote, and the host reads it by instance path and name.
    number of the Newton iteration. A producer SHOULD begin the layout with a boolean that it sets.
 3. A trace record is not part of a checkpoint. A restore keeps it, and the host receives the records of
    rejected attempts too, once an acceptance reaches their time.
-4. A trace never causes a call. A function is called because a solve needs another of its writes; a
-   function whose only writes are traces is never called.
+4. A trace beside another write never causes a call: the function is called because a solve needs that
+   write. A function whose only writes are traces is called at every iteration, as one that writes nothing
+   is (7.2).
