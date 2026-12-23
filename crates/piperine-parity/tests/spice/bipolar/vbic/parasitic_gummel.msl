@@ -10,5 +10,5 @@ module ParasiticGummel() {
     let v1 = Source { dc: 0.3 }(b, gnd);
     let vc = Source { dc: 0.0 }(c, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
-    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 1e-16, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 4000.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, rs: Some(200.0), isp: 1e-15, wsp: 0.8, nfp: 1.02, ibeip: 1e-18, ibenp: 1e-13, ikp: 0.0002, eanc: 1.06, xis: 3.5, xin: 2.8, xrbp: 0.6, xrs: 0.8 }(c, b, gnd, s);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 1e-16, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 4000.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, rs: Some(200.0), isp: 1e-15, wsp: 0.8, nfp: 1.02, ibeip: 1e-18, ibenp: 1e-13, ikp: 0.0002, eanc: 1.06, xis: 3.5, xin: 0.5, xrbp: 0.6, xrs: 0.8 }(c, b, gnd, s);
 }

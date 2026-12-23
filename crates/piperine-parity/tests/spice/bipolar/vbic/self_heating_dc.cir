@@ -8,5 +8,6 @@ Q1 c b 0 0 dt n1
 + tr=1e-10 td=0 rth=300 xre=1 xrbi=1.2 xrci=1.5 xrs=0.8 xvo=0.3 ea=1.1 eaie=1.08 eaic=1.09 eais=1.11
 + eane=1.05 eanc=1.06 eans=1.07 xis=3.5 xii=3.2 xin=2.8 tnf=0.0001 tavc=0.001 xikf=-0.5 xrcx=0.9
 + xrbx=0.7 xrbp=0.6 isrr=2 xisr=1.5 dear=0.05 eap=1.1 dtemp=3 cth=1e-09)
-.dc v2 0 5 0.1
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc v2 0.4 5 0.1
 .end

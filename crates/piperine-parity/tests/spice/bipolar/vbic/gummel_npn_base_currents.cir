@@ -5,5 +5,6 @@ Q1 c b 0 0 n1
 .model n1 npn (level=4 is=2e-16 ibei=2e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
 + rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10
 + nf=1.01 nr=1.02 nei=1.02 nen=1.9 nci=1.03 ncn=1.95 wbe=0.7 qbm=1 nkf=0.6)
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v1 0.3 1.0 0.02
 .end

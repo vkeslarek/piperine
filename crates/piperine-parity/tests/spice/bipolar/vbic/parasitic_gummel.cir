@@ -5,7 +5,8 @@ VS s 0 DC 0
 Q1 c b 0 s n1
 .model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=1e-16 rcx=10 rci=60 rbx=10
 + rbi=40 re=2 rbp=4000 vef=10 ver=4 ikf=0.002 ikr=0.0002 rs=200 isp=1e-15 wsp=0.8 nfp=1.02
-+ ibeip=1e-18 ibenp=1e-13 ikp=0.0002 eanc=1.06 xis=3.5 xin=2.8 xrbp=0.6 xrs=0.8)
++ ibeip=1e-18 ibenp=1e-13 ikp=0.0002 eanc=1.06 xis=3.5 xin=0.5 xrbp=0.6 xrs=0.8)
 .options temp=125
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v1 0.3 0.9 0.02
 .end

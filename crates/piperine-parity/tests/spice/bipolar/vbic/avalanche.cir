@@ -6,5 +6,6 @@ Q1 c b 0 0 n1
 + rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10
 + avc1=2 avc2=12 pc=0.7 mc=0.35 tavc=0.002)
 .options temp=85
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v2 0 12 0.2
 .end

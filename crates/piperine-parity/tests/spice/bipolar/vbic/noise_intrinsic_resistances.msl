@@ -8,7 +8,7 @@ module NoiseIntrinsicResistances() {
     signal c: Electrical;
     signal vcc: Electrical;
     signal vin: Electrical;
-    let v1 = Source { dc: 0.75, ac: 1.0 }(vin, gnd);
+    let v1 = Source { dc: 0.9, ac: 1.0 }(vin, gnd);
     let r1 = Resistor { r: 1000.0 }(vin, b);
     let v2 = Source { dc: 3.0 }(vcc, gnd);
     let r2 = Resistor { r: 1000.0 }(vcc, c);

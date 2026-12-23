@@ -1,4 +1,5 @@
-* an npn switch driven through 5 kOhm by a base pulse: the diffusion charges, the excess phase and the storage time, printed every 10 ps with ngspice's step capped at 1 ps, a tenth of the print step and so the twin's cap too, where ngspice's answer moves by 0.04 of the contract against a cap of 0.25 ps (by 1.0 between 5 ps and 2.5 ps, at the corner of the pulse on v(b)); a tenth more on tr moves it by 560 times the contract, on tf by 32, on td by 1.7, and td 0 by 16; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)
+* an npn switch driven through 5 kOhm by a base pulse: the diffusion charges, the excess phase and the storage time, printed every 10 ps with ngspice's step capped at 1 ps, a tenth of the print step and so the twin's cap too
+* where ngspice's answer moves by 0.04 of the contract against a cap of 0.25 ps (by 1.0 between 5 ps and 2.5 ps, at the corner of the pulse on v(b)); a tenth more on tr moves it by 560 times the contract, on tf by 32, on td by 1.7, and td 0 by 16; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)
 V1 vin 0 PULSE(0 2 1e-08 2e-09 2e-09 1e-07)
 R1 vin b 5000
 V2 vcc 0 DC 5

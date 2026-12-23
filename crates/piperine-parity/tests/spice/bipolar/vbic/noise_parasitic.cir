@@ -1,12 +1,12 @@
-* the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output density; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c
+* the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate, the collector supply at -0.9 V, so the substrate junction is forward; ngspice adds neither rs nor iccp to its output density; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c
 * (deviations.md VBIC-1), so the twin is held to the sum of the per-source densities, which the points per summary (1) print
 V1 vin 0 DC 0.9 AC 1
 R1 vin b 1000 noisy=0
-V2 vcc 0 DC 0.3
+V2 vcc 0 DC -0.9
 R2 vcc c 1000 noisy=0
 Q1 c b 0 0 n1
-.model n1 npn (level=4 is=1e-16 ibei=1e-18 rci=0 rbi=0 rbp=0 rs=20 cje=1e-13 isp=1e-15 wsp=0.7
-+ nfp=1.05 ibeip=1e-18 ibenp=2e-15 ibcip=1e-17 ncip=1.1 ibcnp=3e-15 ncnp=1.8 ikp=0.0002 kfn=1e-15
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 rci=0 rbi=0 rbp=0 rs=2000 cje=1e-13 isp=1e-15 wsp=0.7
++ nfp=1.05 ibeip=1e-18 ibenp=2e-15 ibcip=1e-17 ncip=1.1 ibcnp=3e-15 ncnp=1.8 ikp=0.0002 kfn=1e-13
 + afn=1.2 bfn=1.1)
 .noise v(c) v1 dec 3 1k 1Meg 1
 .end

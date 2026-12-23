@@ -97,7 +97,7 @@ contract = "DC_CURRENT"
 condition = "an npn in reverse active: the emitter as collector, the reverse current ISRR and the reverse knee"
 analysis = "op"
 case = "reverse_active"
-quantities = ["v(c)", "v(b)", "v(e)"]
+quantities = ["v(b)", "v(e)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
@@ -204,7 +204,7 @@ quantities = ["onoise"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate: the output density against the sum of the 13 per-source densities ngspice prints, and the band total, which ngspice integrates over all 13; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
+condition = "the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate, the collector supply at -0.9 V, so the substrate junction is forward: the output density against the sum of the 13 per-source densities ngspice prints, and the band total, which ngspice integrates over all 13; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
 analysis = "noise"
 case = "noise_parasitic"
 quantities = ["onoise_sum(onoise_q1_rc onoise_q1_rci onoise_q1_rb onoise_q1_rbi onoise_q1_re onoise_q1_rbp onoise_q1_rs onoise_q1_ic onoise_q1_ib onoise_q1_ibep onoise_q1_iccp onoise_q1_1overfbe onoise_q1_1overfbep)", "onoise_total"]

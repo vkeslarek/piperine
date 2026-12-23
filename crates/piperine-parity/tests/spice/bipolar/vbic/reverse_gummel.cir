@@ -7,5 +7,6 @@ Q1 c b e 0 n1
 + rbi=40 re=2 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 nr=1.02 isrr=1.5 nci=1.03 ncn=1.9 eaic=1.09
 + eanc=1.06 xii=3.2 xin=2.8)
 .options temp=85
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v1 0.3 0.9 0.02
 .end
