@@ -18,7 +18,7 @@
 //! in `y = Scaling_F / s` through eight samples spaced `8 length` apart and one Padé form to each product of modal
 //! matrices; that is neither the line nor its series (deviation CPL-1).
 
-use std::spice::line::pade::{PoleTerm, decays, first_section, pair_section, term_at_zero};
+use std::spice::line::pade::{PairSection, PoleSection, PoleTerm, decays, first_section, pair_section, term_at_zero};
 use std::spice::line::single_lossy::{LineSetup, LossyLineApproximation, distortionless_poles, lossless_line, lossless_line_approximation, lossy_line_approximation, lossy_line_poles};
 
 /// The least series resistance per length ngspice takes for a line (`ReadCpL`) [Ω/m]: the diagonal of `R` is raised to
@@ -338,9 +338,27 @@ struct Elimination<const N: usize> {
     pub determinant: Complex,
 }
 
+/// The system `complex_solved` solves, which names the refusal of a singular one.
+enum SolvedSystem {
+    /// `Y` or `Z`, inverted in the square root of `Z Y`.
+    SquareRoot,
+    /// A reference circuit of the self-check.
+    ReferenceCircuit,
+}
+
+impl SolvedSystem {
+    /// The refusal of a singular matrix.
+    pub fn message(self) -> str {
+        match self {
+            SolvedSystem::SquareRoot => "cpl: the square root of Z Y meets a singular matrix during setup of CPL",
+            SolvedSystem::ReferenceCircuit => "cpl: the reference circuit of the self-check is singular during setup of CPL",
+        }
+    }
+}
+
 /// The solution `X` of `matrix X = right` by Gauss-Jordan elimination with partial pivoting. A singular matrix is refused by
-/// name, `message`.
-fn complex_solved<const N: usize>(matrix: [[Complex; N]; N], right: [[Complex; N]; N], message: str) -> Elimination<N> {
+/// name, the message of `system`.
+fn complex_solved<const N: usize>(matrix: [[Complex; N]; N], right: [[Complex; N]; N], system: SolvedSystem) -> Elimination<N> {
     let reduced = matrix;
     let solution = right;
     let determinant = Complex::real_number(1.0);
@@ -355,7 +373,7 @@ fn complex_solved<const N: usize>(matrix: [[Complex; N]; N], right: [[Complex; N
             }
         }
         if largest < SINGULAR_PIVOT {
-            return panic(message);
+            return panic(system.message());
         }
         if pivot_row != i {
             let held = reduced[i];
@@ -416,8 +434,8 @@ fn complex_square_roots<const N: usize>(matrix: [[Complex; N]; N]) -> SquareRoot
         if steps > ROOT_STEPS {
             return panic("cpl: the square root of Z Y does not converge during setup of CPL");
         }
-        let y_inverse = complex_solved(y, identity, "cpl: the square root of Z Y meets a singular matrix during setup of CPL").solution;
-        let z_inverse = complex_solved(z, identity, "cpl: the square root of Z Y meets a singular matrix during setup of CPL").solution;
+        let y_inverse = complex_solved(y, identity, SolvedSystem::SquareRoot).solution;
+        let z_inverse = complex_solved(z, identity, SolvedSystem::SquareRoot).solution;
         let largest = 0.0;
         let change = 0.0;
         for i in 0..N {
@@ -1361,11 +1379,29 @@ fn rounding_cleared<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
     cleared
 }
 
-/// Refuses by name, `message`, a loss matrix that is not positive semidefinite, an eigenvalue below `-DEFINITE_TOLERANCE`
+/// The loss matrix `refuse_indefinite` judges, which names its refusal.
+enum LossMatrix {
+    /// The resistance per length.
+    Resistance,
+    /// The conductance per length.
+    Conductance,
+}
+
+impl LossMatrix {
+    /// The refusal of a matrix that is not positive semidefinite.
+    pub fn message(self) -> str {
+        match self {
+            LossMatrix::Resistance => "cpl: the resistance matrix of the multiconductor system is not positive semidefinite during setup of CPL",
+            LossMatrix::Conductance => "cpl: the conductance matrix of the multiconductor system is not positive semidefinite during setup of CPL",
+        }
+    }
+}
+
+/// Refuses by name, the message of `matrix`, a loss matrix that is not positive semidefinite, an eigenvalue below `-DEFINITE_TOLERANCE`
 /// of the largest (deviation CPL-6): a line with a negative loss is active, has no decaying equilibrium, and its
 /// high-frequency network is not the passive one the stability check rests on (`stability_doubt`). Asked where the loss
 /// couples the modes; a loss the modes diagonalize runs as its modes, each a single lossy line, as `txl` runs it.
-fn refuse_indefinite<const N: usize>(loss: [[f64; N]; N], message: str) {
+fn refuse_indefinite<const N: usize>(loss: [[f64; N]; N], matrix: LossMatrix) {
     let diagonalized = jacobi_diagonalization(loss);
     let widest = 0.0;
     for i in 0..N {
@@ -1373,7 +1409,7 @@ fn refuse_indefinite<const N: usize>(loss: [[f64; N]; N], message: str) {
     }
     for i in 0..N {
         if diagonalized.values[i] < -DEFINITE_TOLERANCE * widest {
-            return panic(message);
+            return panic(matrix.message());
         }
     }
 }
@@ -1400,7 +1436,7 @@ fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N]
     let modal_conductance = rounding_cleared(matrix_product(modes_transposed, matrix_product(g, modes)));
     let modal_capacitance = matrix_product(modes_transposed, matrix_product(c, modes));
     if !diagonal(modal_conductance) {
-        refuse_indefinite(g, "cpl: the conductance matrix of the multiconductor system is not positive semidefinite during setup of CPL");
+        refuse_indefinite(g, LossMatrix::Conductance);
     }
     let lines = [lossless_line_approximation(modal_inductance[0][0], modal_capacitance[0][0], length); N];
     let lossy = false;
@@ -1436,8 +1472,8 @@ fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N]
         current_propagation_extra: [[[unused; N]; N]; N],
     };
     if coupled {
-        refuse_indefinite(resistance, "cpl: the resistance matrix of the multiconductor system is not positive semidefinite during setup of CPL");
-        refuse_indefinite(g, "cpl: the conductance matrix of the multiconductor system is not positive semidefinite during setup of CPL");
+        refuse_indefinite(resistance, LossMatrix::Resistance);
+        refuse_indefinite(g, LossMatrix::Conductance);
         let inductance = [0.0; N];
         let capacitance = [0.0; N];
         for m in 0..N {
@@ -2325,7 +2361,7 @@ fn reference_reduction<const N: usize>(functions: LineFunctions<N>) -> Reference
     let one = Complex::real_number(1.0);
     let conductance = Complex::real_number(1.0 / REFERENCE_RESISTANCE);
     let identity = complex_identity_of(functions.admittance);
-    let near = complex_solved(complex_combination(functions.admittance, identity, conductance), identity, "cpl: the reference circuit of the self-check is singular during setup of CPL");
+    let near = complex_solved(complex_combination(functions.admittance, identity, conductance), identity, SolvedSystem::ReferenceCircuit);
     let crossing = complex_product(functions.admittance, functions.propagation);
     let returned = complex_product(complex_combination(complex_scaled(functions.current_propagation, conductance), crossing, minus_one), near.solution);
     ReferenceReduction {
@@ -2370,7 +2406,7 @@ impl<const N: usize> ReferenceReduction<N> {
         let back = complex_product(self.near_inverse, self.current_propagation);
         let voltages = [[zero, zero], [zero, zero], [zero, zero], [zero, zero]];
         for l in 0..4 {
-            let solved = complex_solved(self.far_matrix(loads[l], s), driven, "cpl: the reference circuit of the self-check is singular during setup of CPL").solution;
+            let solved = complex_solved(self.far_matrix(loads[l], s), driven, SolvedSystem::ReferenceCircuit).solution;
             let (far, carried) = match loads[l].admittance(s) {
                 Some(admittance) => (solved, complex_combination(across, back, admittance.scaled(-1.0))),
                 None => (zero, complex_scaled(back, Complex::real_number(-1.0))),
@@ -2695,6 +2731,62 @@ fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
     least
 }
 
+/// The two filters of a `PoleTerm`: `laplace_nd` takes their coefficients from the module body, as it reads no value of a
+/// block.
+struct TermSections {
+    /// The filter at the first pole.
+    pub pole: PoleSection,
+    /// The filter at the second and third poles.
+    pub pair: PairSection,
+}
+
+/// The two filters of `term`.
+fn term_sections(term: PoleTerm) -> TermSections {
+    TermSections { pole: first_section(term), pair: pair_section(term) }
+}
+
+/// The filters of one mode run as a single lossy line, one entry for each term of its `LossyLineApproximation`.
+struct LineSections {
+    /// The filters of `admittance`.
+    pub admittance: TermSections,
+    /// The filters of `propagation`.
+    pub propagation: TermSections,
+    /// The filters of `coupled_admittance`.
+    pub coupled: TermSections,
+    /// The filters of `coupled_propagation`.
+    pub crossed: TermSections,
+}
+
+/// The filters of the mode `line`.
+fn line_sections(line: LossyLineApproximation) -> LineSections {
+    LineSections {
+        admittance: term_sections(line.admittance),
+        propagation: term_sections(line.propagation),
+        coupled: term_sections(line.coupled_admittance),
+        crossed: term_sections(line.coupled_propagation),
+    }
+}
+
+/// The filters of each of `lines`.
+fn modal_sections<const N: usize>(lines: [LossyLineApproximation; N]) -> [LineSections; N] {
+    let sections = [line_sections(lines[0]); N];
+    for m in 0..N {
+        sections[m] = line_sections(lines[m]);
+    }
+    sections
+}
+
+/// The filters at the poles the terms of one mode share, `[m][set]`: set 0 at the Padé poles, `terms`, and set 1 at the
+/// extra poles, `extra`. The poles of a mode are those of its entry `[m][0][0]`.
+fn shared_sections<const N: usize>(terms: [[[PoleTerm; N]; N]; N], extra: [[[PoleTerm; N]; N]; N]) -> [[TermSections; 2]; N] {
+    let sections = [[term_sections(terms[0][0][0]); 2]; N];
+    for m in 0..N {
+        sections[m][0] = term_sections(terms[m][0][0]);
+        sections[m][1] = term_sections(extra[m][0][0]);
+    }
+    sections
+}
+
 /// `N` coupled lossy lines, each end referred to ground (ngspice `P`, `cpl`). The line voltages and currents of each end
 /// are taken to modes, `vm = Tv^-1 v` and `im = Tv^T i`, and the line currents are `Tv^-T` times the mode currents.
 /// Where the modes are independent lines, each mode `m` draws, as `SingleLossyTransmissionLine` does,
@@ -2728,6 +2820,9 @@ pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: 
 
     // once per instance: the voltage modes, each mode set up by txlsetup.c, and the fitted terms of a coupled loss
     let approximation = coupled_line_approximation(r, l, g, c, length);
+    let line_filters = modal_sections(approximation.lines);
+    let propagation_filters = shared_sections(approximation.propagation, approximation.propagation_extra);
+    let admittance_filters = shared_sections(approximation.admittance, approximation.admittance_extra);
 }
 
 /// Whether the matrix `m` is symmetric.
@@ -2796,8 +2891,6 @@ analog<N> for CoupledTransmissionLines<N> {
                     } else {
                         approximation.current_propagation_extra[m]
                     };
-                    let pole = first_section(voltage_terms[0][0]);
-                    let pair = pair_section(voltage_terms[0][0]);
                     for j in 0..N {
                         let voltage_constant = 0.0;
                         let voltage_pole = 0.0;
@@ -2822,13 +2915,13 @@ analog<N> for CoupledTransmissionLines<N> {
                             current_first += current_pair.first * delayed_current[m][k];
                         }
                         passed[j] += voltage_constant
-                            + laplace_nd::<1, 2>(voltage_pole) { num: [1.0], den: [1.0, pole.time] }
-                            + laplace_nd::<1, 3>(voltage_zero) { num: [1.0], den: [1.0, pair.damping, pair.curvature] }
-                            + laplace_nd::<2, 3>(voltage_first) { num: [0.0, 1.0], den: [1.0, pair.damping, pair.curvature] };
+                            + laplace_nd::<1, 2>(voltage_pole) { num: [1.0], den: [1.0, propagation_filters[m][set].pole.time] }
+                            + laplace_nd::<1, 3>(voltage_zero) { num: [1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] }
+                            + laplace_nd::<2, 3>(voltage_first) { num: [0.0, 1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] };
                         returned[j] += current_constant
-                            + laplace_nd::<1, 2>(current_pole) { num: [1.0], den: [1.0, pole.time] }
-                            + laplace_nd::<1, 3>(current_zero) { num: [1.0], den: [1.0, pair.damping, pair.curvature] }
-                            + laplace_nd::<2, 3>(current_first) { num: [0.0, 1.0], den: [1.0, pair.damping, pair.curvature] };
+                            + laplace_nd::<1, 2>(current_pole) { num: [1.0], den: [1.0, propagation_filters[m][set].pole.time] }
+                            + laplace_nd::<1, 3>(current_zero) { num: [1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] }
+                            + laplace_nd::<2, 3>(current_first) { num: [0.0, 1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] };
                     }
                 }
             }
@@ -2842,8 +2935,6 @@ analog<N> for CoupledTransmissionLines<N> {
                         } else {
                             approximation.admittance_extra[group]
                         };
-                        let pole = first_section(terms[0][0]);
-                        let pair = pair_section(terms[0][0]);
                         let constant = 0.0;
                         let pole_input = 0.0;
                         let zero_input = 0.0;
@@ -2858,9 +2949,9 @@ analog<N> for CoupledTransmissionLines<N> {
                             first_input += term_pair.first * input;
                         }
                         admitted += constant
-                            + laplace_nd::<1, 2>(pole_input) { num: [1.0], den: [1.0, pole.time] }
-                            + laplace_nd::<1, 3>(zero_input) { num: [1.0], den: [1.0, pair.damping, pair.curvature] }
-                            + laplace_nd::<2, 3>(first_input) { num: [0.0, 1.0], den: [1.0, pair.damping, pair.curvature] };
+                            + laplace_nd::<1, 2>(pole_input) { num: [1.0], den: [1.0, admittance_filters[group][set].pole.time] }
+                            + laplace_nd::<1, 3>(zero_input) { num: [1.0], den: [1.0, admittance_filters[group][set].pair.damping, admittance_filters[group][set].pair.curvature] }
+                            + laplace_nd::<2, 3>(first_input) { num: [0.0, 1.0], den: [1.0, admittance_filters[group][set].pair.damping, admittance_filters[group][set].pair.curvature] };
                     }
                 }
                 drawn[end][j] = admitted - returned[j];
@@ -2877,42 +2968,33 @@ analog<N> for CoupledTransmissionLines<N> {
             let admittance = line.admittance;
             let propagation = line.propagation;
             let coupled = line.coupled_admittance;
-            let crossed = line.coupled_propagation;
-            let admittance_pole = first_section(admittance);
-            let admittance_pair = pair_section(admittance);
-            let propagation_pole = first_section(propagation);
-            let propagation_pair = pair_section(propagation);
-            let coupled_pole = first_section(coupled);
-            let coupled_pair = pair_section(coupled);
-            let crossed_pole = first_section(crossed);
-            let crossed_pair = pair_section(crossed);
             let delayed_near = delay(near_voltage, delay_time, None);
             let delayed_far = delay(far_voltage, delay_time, None);
             // the operating point's currents before the delay (`cplload.c` holds them at zero: deviation CPL-8)
             let held_near = delay(near_current, delay_time, None);
             let held_far = delay(far_current, delay_time, None);
             let admitted_near = admittance.constant * near_voltage
-                + laplace_nd::<1, 2>(near_voltage) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
-                + laplace_nd::<2, 3>(near_voltage) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
+                + laplace_nd::<1, 2>(near_voltage) { num: [line_filters[mode].admittance.pole.gain], den: [1.0, line_filters[mode].admittance.pole.time] }
+                + laplace_nd::<2, 3>(near_voltage) { num: [line_filters[mode].admittance.pair.zero, line_filters[mode].admittance.pair.first], den: [1.0, line_filters[mode].admittance.pair.damping, line_filters[mode].admittance.pair.curvature] };
             let admitted_far = admittance.constant * far_voltage
-                + laplace_nd::<1, 2>(far_voltage) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
-                + laplace_nd::<2, 3>(far_voltage) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
+                + laplace_nd::<1, 2>(far_voltage) { num: [line_filters[mode].admittance.pole.gain], den: [1.0, line_filters[mode].admittance.pole.time] }
+                + laplace_nd::<2, 3>(far_voltage) { num: [line_filters[mode].admittance.pair.zero, line_filters[mode].admittance.pair.first], den: [1.0, line_filters[mode].admittance.pair.damping, line_filters[mode].admittance.pair.curvature] };
             let arriving_near = coupled.constant * delayed_far
-                + laplace_nd::<1, 2>(delayed_far) { num: [coupled_pole.gain], den: [1.0, coupled_pole.time] }
-                + laplace_nd::<2, 3>(delayed_far) { num: [coupled_pair.zero, coupled_pair.first], den: [1.0, coupled_pair.damping, coupled_pair.curvature] }
-                + laplace_nd::<1, 2>(delayed_far) { num: [crossed_pole.gain], den: [1.0, crossed_pole.time] }
-                + laplace_nd::<2, 3>(delayed_far) { num: [crossed_pair.zero, crossed_pair.first], den: [1.0, crossed_pair.damping, crossed_pair.curvature] }
+                + laplace_nd::<1, 2>(delayed_far) { num: [line_filters[mode].coupled.pole.gain], den: [1.0, line_filters[mode].coupled.pole.time] }
+                + laplace_nd::<2, 3>(delayed_far) { num: [line_filters[mode].coupled.pair.zero, line_filters[mode].coupled.pair.first], den: [1.0, line_filters[mode].coupled.pair.damping, line_filters[mode].coupled.pair.curvature] }
+                + laplace_nd::<1, 2>(delayed_far) { num: [line_filters[mode].crossed.pole.gain], den: [1.0, line_filters[mode].crossed.pole.time] }
+                + laplace_nd::<2, 3>(delayed_far) { num: [line_filters[mode].crossed.pair.zero, line_filters[mode].crossed.pair.first], den: [1.0, line_filters[mode].crossed.pair.damping, line_filters[mode].crossed.pair.curvature] }
                 + propagation.constant * held_far
-                + laplace_nd::<1, 2>(held_far) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] }
-                + laplace_nd::<2, 3>(held_far) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
+                + laplace_nd::<1, 2>(held_far) { num: [line_filters[mode].propagation.pole.gain], den: [1.0, line_filters[mode].propagation.pole.time] }
+                + laplace_nd::<2, 3>(held_far) { num: [line_filters[mode].propagation.pair.zero, line_filters[mode].propagation.pair.first], den: [1.0, line_filters[mode].propagation.pair.damping, line_filters[mode].propagation.pair.curvature] };
             let arriving_far = coupled.constant * delayed_near
-                + laplace_nd::<1, 2>(delayed_near) { num: [coupled_pole.gain], den: [1.0, coupled_pole.time] }
-                + laplace_nd::<2, 3>(delayed_near) { num: [coupled_pair.zero, coupled_pair.first], den: [1.0, coupled_pair.damping, coupled_pair.curvature] }
-                + laplace_nd::<1, 2>(delayed_near) { num: [crossed_pole.gain], den: [1.0, crossed_pole.time] }
-                + laplace_nd::<2, 3>(delayed_near) { num: [crossed_pair.zero, crossed_pair.first], den: [1.0, crossed_pair.damping, crossed_pair.curvature] }
+                + laplace_nd::<1, 2>(delayed_near) { num: [line_filters[mode].coupled.pole.gain], den: [1.0, line_filters[mode].coupled.pole.time] }
+                + laplace_nd::<2, 3>(delayed_near) { num: [line_filters[mode].coupled.pair.zero, line_filters[mode].coupled.pair.first], den: [1.0, line_filters[mode].coupled.pair.damping, line_filters[mode].coupled.pair.curvature] }
+                + laplace_nd::<1, 2>(delayed_near) { num: [line_filters[mode].crossed.pole.gain], den: [1.0, line_filters[mode].crossed.pole.time] }
+                + laplace_nd::<2, 3>(delayed_near) { num: [line_filters[mode].crossed.pair.zero, line_filters[mode].crossed.pair.first], den: [1.0, line_filters[mode].crossed.pair.damping, line_filters[mode].crossed.pair.curvature] }
                 + propagation.constant * held_near
-                + laplace_nd::<1, 2>(held_near) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] }
-                + laplace_nd::<2, 3>(held_near) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
+                + laplace_nd::<1, 2>(held_near) { num: [line_filters[mode].propagation.pole.gain], den: [1.0, line_filters[mode].propagation.pole.time] }
+                + laplace_nd::<2, 3>(held_near) { num: [line_filters[mode].propagation.pair.zero, line_filters[mode].propagation.pair.first], den: [1.0, line_filters[mode].propagation.pair.damping, line_filters[mode].propagation.pair.curvature] };
             drawn[0][mode] = admitted_near - arriving_near;
             drawn[1][mode] = admitted_far - arriving_far;
         }
