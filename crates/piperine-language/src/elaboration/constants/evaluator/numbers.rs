@@ -12,7 +12,7 @@
 
 use super::{Bindings, CompositeKind, Width};
 use crate::pom::DeclarationId;
-use crate::types::Nominal;
+use crate::types::{ConstTerm, Nominal};
 use super::control::{ControlArgument, FnValue};
 use std::cmp::Ordering;
 
@@ -707,6 +707,8 @@ impl ConstEval<'_, '_> {
         let converted = match (self.typed(expr), value) {
             (Some(CheckedType::F64), TypeConstant::Integer(v)) => TypeConstant::Real(IrReal::new(v as f64)),
             (Some(CheckedType::F64), TypeConstant::Real(r)) => TypeConstant::Real(r),
+            // a width written as a const expression over a generic parameter (GAPS L115): refused until a run writes it
+            (Some(CheckedType::GenericInteger { width: ConstTerm::Expression(_), .. }), _) => return Err(ConstFault::refused(expr, ValueForm::CastToWidthWrittenAsExpression)),
             (Some(to), value) => match (Width::of(&to), value) {
                 (Some(width), TypeConstant::Integer(v)) => width.wrap(v),
                 (Some(width), TypeConstant::Real(r)) => width.saturate(r.get()),
