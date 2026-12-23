@@ -419,8 +419,9 @@ impl SweepComparison<'_> {
         let source = self.run.card.argument(0)?.to_ascii_lowercase();
         let rows = self.rows(quantities.len())?;
         let mut comparisons = 0;
-        for (index, sweep) in self.sweep_values(&rows)?.into_iter().enumerate() {
-            let actual = self.solve_at(&source, sweep, &quantities)?;
+        let values = self.sweep_values(&rows)?;
+        for (index, sweep) in values.iter().copied().enumerate() {
+            let actual = self.solve_at(&source, sweep, index + 1 < values.len(), &quantities)?;
             let Some(golden) = self.run.golden() else { continue };
             for ((quantity, rows), actual) in quantities.iter().zip(&rows).zip(actual) {
                 self.run.contract.assert(&self.run.point(golden, &quantity.vector(), Coordinate::Sweep(sweep)), rows[index].1, actual);
@@ -452,10 +453,10 @@ impl SweepComparison<'_> {
 
     /// The twin solved with `source`'s `dc` at `sweep`, as a point of a DC sweep and no operating point (§11.1.1: a model may
     /// report a quantity at `.op` alone, as ngspice does), and the value of each quantity there.
-    fn solve_at(&mut self, source: &str, sweep: f64, quantities: &[Quantity]) -> Result<Vec<f64>, String> {
+    fn solve_at(&mut self, source: &str, sweep: f64, more_points: bool, quantities: &[Quantity]) -> Result<Vec<f64>, String> {
         self.run.bench.set(source, "dc", sweep);
         let context = self.run.context();
-        let solved = self.run.bench.circuit().dc(context).expect("dc").as_a_sweep_point().solve().map_err(|error| format!("{}: the solve at {sweep} does not solve: {error}", self.run.label))?;
+        let solved = self.run.bench.circuit().dc(context).expect("dc").as_a_sweep_point().followed_by_another_point(more_points).solve().map_err(|error| format!("{}: the solve at {sweep} does not solve: {error}", self.run.label))?;
         quantities.iter().map(|quantity| self.run.equilibrium_value(&solved, quantity)).collect()
     }
 }
