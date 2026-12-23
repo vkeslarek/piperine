@@ -139,6 +139,9 @@ impl ModuleTyping<'_, '_> {
     /// The type of the port, signal or handle `expr` names, or of the reference a call returns; `None` for any other
     /// expression.
     pub(in crate::types) fn carrier_named(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        if let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(expr).kind {
+            return self.carrier_named(inner);
+        }
         if let Some(returned) = self.state.values.reference_calls.get(&expr) {
             return Some(returned.clone());
         }

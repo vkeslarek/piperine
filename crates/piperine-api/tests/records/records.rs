@@ -484,3 +484,19 @@ fn an_optional_reference_is_read_lifted_and_left_out() {
     let boolean = |name: &str, value: bool| (name.to_string(), ApiRecordField::Bool(value));
     assert_eq!(record.fields, [integer("x", 4), integer("y", 9), integer("p", 3), integer("q", 9), boolean("g", true), boolean("h", false)]);
 }
+
+#[test]
+fn prev_reads_a_returned_and_a_chosen_reference() {
+    // ELAB-07 AC 2 (§3.1.6, §5.1.8): a returned reference is the receiver of a carrier method, parenthesized or bound, and
+    // a reference the run chooses reads the `prev()` of the carrier chosen. `a` goes from 3 to 7 and `b` from 4 to 9 at
+    // 1 us; `i` is 1, so `q` is `a` and `s` is `b`
+    let items = "fn same(c: Bit<u8>) -> Bit<u8> { c }\n";
+    let top = "module Top() { signal i: Bit<u8> = 1; signal a: Bit<u8> = 3; signal b: Bit<u8> = 4; }\n\
+               digital for Top { on at(1u) { a <- 7; b <- 9; } \
+               on at(2u) { let r: Bit<u8> = same(a); let q: Bit<u8> = if i > 0 { a } else { b }; let s: Bit<u8> = if i > 1 { a } else { b }; \
+               emit(\"v\", p: same(a).prev(), g: (same(a)).prev(), r: r.prev(), q: q.prev(), s: s.prev(), n: same(a) + 1); } }\n";
+    let records = RecordRun::records(&format!("{items}{top}"));
+    let [record] = records.as_slice() else { panic!("one record, found {records:?}") };
+    let integer = |name: &str, value: i128| (name.to_string(), ApiRecordField::Integer(value));
+    assert_eq!(record.fields, [integer("p", 3), integer("g", 3), integer("r", 3), integer("q", 3), integer("s", 4), integer("n", 8)]);
+}

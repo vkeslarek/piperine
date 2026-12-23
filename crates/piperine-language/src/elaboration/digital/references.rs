@@ -249,6 +249,29 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
+    /// What the name `expr` stands for when it is a `let` bound to a carrier the run chooses.
+    pub(super) fn chosen_reference(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BoundReference> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(expr)).kind else { return None };
+        let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
+        scope.digital.references.get(&decl).cloned()
+    }
+
+    /// `prev()` through the reference `reference`: that of the carrier the conditions choose.
+    pub(super) fn previous_of_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> LoweredExpr {
+        match reference {
+            BoundReference::Place(place) => match place.element {
+                Some(index) => self.element_previous(scope, ElementRef { carrier: place.carrier, index, constant: place.constant }, origin),
+                None => self.previous(place.carrier, origin),
+            },
+            BoundReference::Choice { condition, then, otherwise } => {
+                let then = self.previous_of_reference(scope, then, origin.clone());
+                let otherwise = self.previous_of_reference(scope, otherwise, origin.clone());
+                let ty = self.type_of(then);
+                self.emit(Expression::If { condition: *condition, then, otherwise }, ty, origin)
+            }
+        }
+    }
+
     /// The reference a commit at `place` writes through: the name of a `let` of a reference type, followed to what it stands
     /// for. A name bound to one carrier gives that expression, one bound to a choice gives it.
     pub(super) fn committed_reference(&self, scope: &ElaboratorScope, place: BodyExpressionId) -> Option<(Option<BodyExpressionId>, Option<BoundReference>)> {
