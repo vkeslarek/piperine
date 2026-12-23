@@ -147,3 +147,10 @@ fn an_exit_under_a_local_of_the_loop_is_held_for_the_later_iterations() {
     let [value] = RUN.operating_point("exit_locals.msl", "MatchBreakUBench", &["o"])[..] else { panic!("one output") };
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("MatchBreakUBench", "v(o)", Coordinate::OperatingPoint), 2.3, value);
 }
+
+#[test]
+fn a_counter_a_loop_only_increments_is_declared_in_the_generated_code() {
+    // `w` doubles from 0.5 to 4, over 3: the loop gives 0.5 + 0.5 * 0.5
+    let [value] = RUN.operating_point("exit_locals.msl", "CountedBench", &["o"])[..] else { panic!("one output") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("CountedBench", "v(o)", Coordinate::OperatingPoint), 0.75, value);
+}

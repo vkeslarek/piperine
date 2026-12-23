@@ -289,12 +289,12 @@ impl<'a> AnalogPrinter<'a> {
         for id in block[..before.min(block.len())].iter().rev() {
             let stmt = self.ir.statement(*id);
             let keep = match stmt {
-                Statement::Let { local, .. } => needed.contains(local) || roots(*id),
+                Statement::Let { local, initial_value } => needed.contains(local) || self.writes_a_needed(*initial_value, &needed) || roots(*id),
                 // an assignment is kept for the later reads of the local it writes (§1.5.12); its
                 // operands, and for a compound one the local itself, feed the earlier statements
-                Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
+                Statement::Assign { place, value, .. } => needed.contains(&place.local) || self.writes_a_needed(*value, &needed) || roots(*id),
                 // a loop, an `if` or a block that assigns a local kept later is kept as one
-                Statement::Expression(written) => self.ir.written_locals(*written).iter().any(|local| needed.contains(local)) || roots(*id),
+                Statement::Expression(written) => self.writes_a_needed(*written, &needed) || roots(*id),
                 _ => roots(*id),
             };
             if !keep {
@@ -311,11 +311,17 @@ impl<'a> AnalogPrinter<'a> {
         Slice { statements: kept, sources }
     }
 
+    /// Whether `expression` assigns one of the locals `needed`.
+    fn writes_a_needed(&self, expression: ExpressionId, needed: &BTreeSet<u32>) -> bool {
+        self.ir.written_locals(expression).iter().any(|local| needed.contains(local))
+    }
+
     /// The locals a top-level statement assigns that it does not declare itself: the place of an assignment, and every
-    /// local a loop, an `if` or a block writes.
+    /// local a loop, an `if` or a block writes, one that is the value of a `let` or of an assignment included.
     fn written_by(&self, statement: &Statement) -> Vec<u32> {
         match statement {
-            Statement::Assign { place, .. } => vec![place.local],
+            Statement::Assign { place, value, .. } => std::iter::once(place.local).chain(self.ir.written_locals(*value)).collect(),
+            Statement::Let { initial_value, .. } => self.ir.written_locals(*initial_value),
             Statement::Expression(written) => self.ir.written_locals(*written),
             _ => Vec::new(),
         }
