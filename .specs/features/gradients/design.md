@@ -1,0 +1,322 @@
+# Gradients Design
+
+**Spec**: `.specs/features/gradients/spec.md`
+**Status**: Draft, 2026-12-23
+**Written against**: `host-wave-base` (`e361d89ba`), with the differentiator of `origin/sc-g-sites-wip` read as the front end of the day
+
+---
+
+## The idea
+
+A transient is a chain of steps. Each step is an equation the solver solved: its unknowns, the values it read, and its
+own length. **Every accepted step is differentiated as it was computed, along the motion of everything it reads, its two
+ends in time included.** There is one rule and no formula per event:
+
+- between events the ends do not move, and the rule is the plain forward sensitivity of the solver's equations;
+- at a located event the end moves by `dt*/dp`, which is the one number that keeps the crossed expression at zero;
+- the step after it starts at a moving time, from the new right-hand side: the saltation correction of §23.3 rule 2 falls
+  out, and §15.2.10 (the step that reads the jump carries the sensitivities) is the same sentence;
+- a scheduled time moves by its own derivative (rule 3), and a commit takes its sensitivity at the moving instant (rule 4a).
+
+What a device cannot differentiate itself (a reaction, a derived param, a convolution's kernel) is differenced **once along
+the tangent, at the accepted values**. Nothing is ever solved again.
+
+## What has a gradient
+
+| Quantity | Analysis | How |
+| -------- | -------- | --- |
+| a record's float leaf | `op`, `dc` (each point), `transient` | the reaction's own difference, at its instant |
+| a printed `v`, `i`, real carrier or operating-point variable | `op`, `dc` | the operating point's sensitivity |
+| the same, per row | `transient` | column `d(<signal>)/d(<param>)`, at the row's fixed time |
+| a signal of `ac`, `noise`, `sp`, `tf`, `pz`, `sens`, `pss` | - | refused, `P0010`, naming the analysis (R5) |
+| a value that is not a float | all | none: it acts through event times (rule 4f) |
+
+**Refused by name**: a param with no gradient or excluded (`E0809`); an `IRREVERSIBLE` reaction that writes a real carrier
+(`P0010`, R8); an `extern "osdi"` instance (`E0809`, owner `foreign-models`); `objective = "yield"` with
+`method = "gradient"` (`P0010`). **Given in place of a number**: `E0807` and `E0808`.
+
+---
+
+## The mathematics
+
+### One step
+
+Per param `p` the solver keeps, at the last accepted point: `D`, the *moving* derivative of each unknown (along the motion
+of the point), `τ = dt/dp` of the point, and the moving derivatives of the charges and of their currents.
+
+For a step from `t_n` to `t_{n+1}` of length `h`, `ḣ = τ_{n+1} − τ_n`. Each stage solved `F(x, q(x), h, x_n, q_n, i_n; p, c, t) = 0`,
+with `c` the real carriers. Its tangent is `J·D_stage = −(∂F/∂p + ∂F/∂c·s_c + ∂F/∂t·τ_stage + ∂F/∂h·ḣ + history terms)`:
+
+- `J` is the Jacobian of that stage at its converged solution (assembled there, factored once, one back-substitution per param);
+- the companion of a charge, `c0·Q + c1·Q₁ + c2·Q₂ − i_prev`, differentiates in its coefficients as well: each is `k/h`,
+  so its derivative is `−(k/h)·ḣ/h`. The current is `CompanionHistory`'s, re-derived as `companion_current` does it;
+- `τ_stage` is `τ_n + γ·ḣ` for the trapezoidal stage and `τ_{n+1}` for the BDF2 stage.
+
+The equation is linear in `ḣ`, so the stage's tangent is `a + b·τ_{n+1}`. `b`, the **time direction**, does not depend on
+`p`: one more back-substitution, and only in a step that ends on an event.
+
+### Where a step ends
+
+| The end is | `τ_{n+1}` |
+| ---------- | --------- |
+| a crossing of `e` | `−(∂e/∂x·a + ∂e/∂p + ∂e/∂c·s_c) / (∂e/∂x·b + ∂e/∂t)`: §23.3 rule 2, with `de/dt` the denominator |
+| an `at` or `after` time | the derivative its commit was queued with (rules 3, 4d) |
+| the stop, a print breakpoint, a host action | 0 |
+| chosen by step control, the step being TR-BDF2 in both stages | 0 |
+| chosen by step control, the step holding a backward-Euler stage (it reads a jump, or it restarts: `prev_time_step <= 0`) | **`τ_n`, carried** |
+
+The last row was found by checking the rule on the smallest circuit (`reference/saltation.py`). Backward Euler has an
+error `h²x''/2`, and moving its length by `ḣ` turns that into `h·x''·ḣ`: first order. Carrying `τ` keeps `ḣ = 0` there
+and lets the next TR-BDF2 step absorb the motion at second order. Measured against the closed form, with the step halved:
+
+| step | carried | absorbed at once |
+| ---- | ------- | ---------------- |
+| T/50 | 9.0e-5 | 1.8e-2 |
+| T/100 | 2.5e-5 | 9.0e-3 |
+| T/200 | 7.5e-6 | 4.5e-3 |
+| T/400 | 2.3e-6 | 2.3e-3 |
+
+§23.3 4e still holds: a time point of step control does not move. What a reader of such a point gets (a printed row, a
+settle commit) is the **fixed-time** derivative `D − ẋ·τ`; `τ` is the solver's bookkeeping. `ẋ` is `b` of that step.
+
+Several events at one instant share `τ` when one caused the other. Two causes with different `τ` would change order as `p`
+moves: `E0808` (R4). Events of one cause apply in microstep order (GRD-07 AC 4), because the tangents of commits travel in the queue
+with the commits.
+
+### A reaction (rule 4)
+
+At instant `(t*, n)` a reaction read `u` and committed a list. With `u̇` the moving derivative of all its real reads (`TIME`
+moves by `τ`), it is called twice more, at `u ± δ·p·u̇`, `δ = 1e-6`, into a list of its own, and
+`s = (commit₊ − commit₋) / (2·δ·p)` for each float leaf and for each `after` time (`p = 0` uses `δ` alone). This is `∂x/∂p + ẋ·dt*/dp`:
+rule 4a in one number. ABI §8.5 makes a reaction a function of its reads that may be called again; the lists of these calls
+never reach the queue, the observer or the log.
+
+- **Error**: truncation `δ²·|x'''|/6` relative (1e-12 scale), rounding `ε/δ` = 2e-10. A scratch check on `sin(3x)·e^{px}`
+  gives 5e-10 at 1e-6 and 4e-8 at 1e-8. Both are far below the contract's 1e-4.
+- **The lists differ** (another statement, another count, another byte of a non-float leaf): called again at `δ/100`. If
+  they agree there, that number is used. Otherwise the commits get `E0808` naming the reaction. The second try exists because
+  a crossing's own expression is stationary along the motion and changes only at second order.
+- **Definitions and real resolvers** (rule 4c) are differenced the same way, over the cone a tangent reaches.
+
+### No gradient
+
+`Missing` travels as a number does. A commit that reads a missing tangent through a nonzero difference is missing; a missing
+carrier or event time makes missing every unknown of its **connected block** of the Jacobian, no other. Records outside
+keep their numbers (GRD-10 AC 4).
+
+- **`E0807`**: at a fired crossing, `|ė| <= |ë|·ttol`, `ë` from the slopes at the two last accepted points: `t*` lies within `ttol` of the
+  extremum. For `e = ε − a(t − t0)²` this is `sqrt(ε/a) <= ttol` exactly, which is the test.
+- **`E0808`, appears or disappears**: when the slope of a watched `e` changes sign between two accepted points, the vertex `e_ext` of
+  the parabola through them is within reach if `|e_ext| <= |de/dp|·1e-6·|p|`.
+
+### The operating point
+
+`J·D = −(∂F/∂p + ∂F/∂c·s_c)`. Where no reaction wrote a real carrier, `AdjointSolver` gives each output by one transpose solve for all
+params, as today. Otherwise the owner's rounds (solve, react, solve) are followed forward, round by round. A transient's first
+point is differentiated forward always: every unknown is needed. A `UIC` start has `D` equal to the derivative of the
+initial value, which is 0 for a number.
+
+**A defect fixed on the way (GRD-17).** `ParamStampCollector` moves only the analog slot of the named param. MSL devices declare no
+param partial, so a param read only through a param another instance derives from it gets no stamp and a derivative of 0.
+No host reaches it today (read in the code, not run: T1 writes the failing case first). The param's tangent cone, which `DerivePlan` already orders, is walked first and every reader is seeded with the derived tangent.
+
+---
+
+## Why not the adjoint (R1)
+
+The task that ordered this plan asked for the adjoint through the TR-BDF2 steps. The user's Q19 of 2026-12-10 decided the
+opposite, and the numbers agree:
+
+| | Forward (chosen) | Adjoint |
+| - | --------------- | ------- |
+| Cost | 1 factorization per stage, `k` back-substitutions | 1 backward pass per record field |
+| Memory | `k × live state` | every accepted step: solution, charges, carriers, commits, and `J` or its factors |
+| A run of 2.16 million steps (`examples/buck`, `steady_state`), 100 unknowns, 500 Jacobian entries | `k × ~10 KB` | about 2.16e6 × 2 stages × 600 × 8 B = **21 GB**, or checkpoints and a second forward run |
+| Events | forward jumps in run order | the commits undone in reverse, which no engine here does |
+| Rows `d(signal)/d(param)` | free | one pass per row |
+
+It wins only for many params and one final number. MD-66 (a run keeps its last step, not its trajectory) would have to change first.
+
+**Live state per param**: the unknowns; per derivative site two histories of charge and current; the live samples of each delay
+and convolution, for `last_accepted` one real; one real per float leaf of a carrier; one per float leaf and one time per pending commit.
+
+---
+
+## What a device exports, and its cost (R2)
+
+ABI 1.0 already allows it: §7.4 lets a partial be against any real byte the function reads, and §7.2 asks for "every one in a
+sensitivity analysis". What is missing is that `piperine-plan` declares none against params, carriers and `TIME`.
+
+- **The request is part of the build.** `GradientReads` names, per body, the params, real carriers and time whose partials are wanted.
+  It is empty without `gradients`, and then the plan, the generated source and the cache key are today's bytes.
+- **The code is one more instance of the block.** `terms_block<R: RuntimeReal>` is generic, and `terms` already passes each real param as
+  `RealDual::<N>::constant(r)`. For a wanted partial `terms` calls `terms_block::<RealDual<1>>` with that read seeded. The value path is
+  untouched, so the run's bytes are too (GRD-11). Three reads change form in such a build only: a param-only `let` that reads a
+  requested param goes into the block for this call; a real carrier is an `R`; `cross` and the limits' inputs do the same.
+- **Cost in compile time**: one more monomorphic instance, of width 1, whatever the number of params, and one call and one shape row per wanted
+  read. No line of the block is printed twice. T36 measures it; the budget is 1.6 × the `rustc` time of the same design without `gradients`.
+- **Rejected: a direction in the tangent pass of `piperine-ir`.** It prints a tangent statement beside each value statement, 2 to 3 times the slice
+  (`growth-diagnosis.md`). The pass is still what this feature stands on: it makes each `ddx` linear ordinary code, which the dual then
+  differentiates again. Without that branch a SPICE model does not reach `rustc` at all.
+- **A device with no declared param partial** (hand-written, foreign) is differenced at the accepted values, as `SensitivityEngine::StampPerturbation` does
+  today, and the engine is reported.
+
+---
+
+## Owners
+
+| Step | Owner type | File |
+| ---- | ---------- | ---- |
+| Which params have a gradient | `GradientReach` | `crates/piperine-plan/src/gradient.rs` (new) |
+| What a build must differentiate | `GradientReads` | the same |
+| Partials in the plan | `FunctionPlan` | `crates/piperine-plan/src/plan.rs` |
+| Partials in Rust | `ReadTangent` | `crates/piperine-transpile/src/print/analog/read_tangent.rs` (new) |
+| A stage's tangent | `StageTangent` | `crates/piperine-analog-solver/src/device/tangent.rs` (new) |
+| Histories' tangents | `HistoryTangents` | `crates/piperine-analog-solver/src/device/history_tangent.rs` (new) |
+| A crossing's slope and motion | `CrossingMotion` | `crates/piperine-analog-solver/src/device/crossing_motion.rs` (new) |
+| Carriers' and commits' tangents | `CarrierTangents` | `crates/piperine-digital-solver/src/tangent.rs` (new) |
+| A reaction's difference | `ReactionDifference` | `crates/piperine-digital-solver/src/tangent/reaction.rs` (new) |
+| A run's sensitivities | `ForwardSensitivity` | `crates/piperine-solver/src/analyses/gradient.rs` (new) |
+| Event times, order, what is missing | `EventMotion` | `crates/piperine-solver/src/protocol/transient/motion.rs` (new) |
+| Request, result | `RunSpec`, `Gradients` | `crates/piperine-api/src/{request,gradients}.rs` |
+| The search | `GradientSearch`, `LinearProgram` | `crates/piperine-api/src/batch/{gradient_search,linear_program}.rs` (new) |
+
+The arrows hold: the two sub-solvers do not know each other. The owner carries tangents across the boundary with the values.
+
+## The contract (phase 1)
+
+A lane codes against these lines and nothing else. Doc comments are left out here and are required in the code.
+
+```rust
+// piperine-plan, src/gradient.rs
+pub enum NoGradientReason { Selects, DiscreteOnly, Structural, NotFloat, Foreign }
+pub struct GradientReach { /* per instance and param */ }
+impl GradientReach {
+    pub fn of(ir: &Ir) -> GradientReach;
+    pub fn param(&self, instance: InstanceId, param: u32) -> Result<(), NoGradientReason>;
+}
+#[derive(Default)] pub struct GradientReads { /* per body */ }
+impl GradientReads {
+    pub fn of(ir: &Ir, params: &[(InstanceId, u32)]) -> GradientReads;   // closed over derived params and real carriers
+    pub fn body(&self, body: BodyId) -> BodyGradientReads;               // empty for a body no tangent reaches
+    pub fn is_empty(&self) -> bool;
+}
+#[derive(Clone, Default)] pub struct BodyGradientReads { pub params: BTreeSet<u32>, pub carriers: BTreeSet<u32>, pub time: bool }
+
+// piperine-transpile, src/transpiler.rs
+impl Transpiler { pub fn differentiated(ir: Arc<Ir>, reads: GradientReads) -> Result<Transpiler, TranspileError>; }   // `new` passes the empty set
+
+// piperine-analog-solver, src/device/tangent.rs
+#[derive(Clone, Copy)] pub struct StepMotion { pub start: f64, pub end: f64, pub previous_start: f64 }  // dt/dp of the ends
+pub struct ReadTangents<'a> { pub params: &'a [f64], pub carriers: &'a [f64] }                         // by analog slot
+pub struct StageTangent<'a> { pub stage: &'a DdtStage, pub motion: StepMotion, pub reads: ReadTangents<'a> }
+impl Assembly {
+    pub fn stage_tangent(&mut self, at: &StageTangent<'_>, history: &HistoryTangents, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError>;
+    pub fn keep_stage_tangent(&mut self, at: &StageTangent<'_>, unknowns: &[f64], history: &mut HistoryTangents) -> Result<(), AnalogError>;
+    pub fn equilibrium_tangent(&mut self, reads: &ReadTangents<'_>, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError>;
+}
+#[derive(Clone)] pub struct HistoryTangents { /* derivative, delay, convolution, last-accepted */ }
+pub enum SensitivityEngine { .. }  // moves here from piperine-solver, which re-exports it
+
+// piperine-analog-solver, src/device/crossing_motion.rs
+pub struct CrossingMotion { pub watch: (usize, usize), pub slope: f64, pub curvature: f64, pub value: f64, pub fixed: f64 }
+impl CrossingMotion {
+    pub fn time_tangent(&self) -> f64;                       // -fixed / slope
+    pub fn grazes(&self, ttol: f64) -> bool;
+    pub fn extremum_within(&self, param_change: f64) -> bool;
+}
+impl Assembly { pub fn crossing_motion(&mut self, watch: (usize, usize), base: &[f64], direction: &[f64], reads: &ReadTangents<'_>) -> Result<CrossingMotion, AnalogError>; }
+
+// piperine-digital-solver, src/tangent.rs
+#[derive(Clone, Copy, PartialEq)] pub enum Tangent { Known(f64), Missing(u32) }   // the index the owner gave the cause
+pub struct CarrierTangents { /* per param, per float leaf; the pending commits' beside the queue */ }
+impl CarrierTangents {
+    pub fn new(plan: &DigitalPlan, params: &[f64]) -> CarrierTangents;
+    pub fn carrier(&self, param: usize, net: DigitalNetId, leaf: u32) -> Tangent;
+    pub fn due(&self, param: usize) -> Option<Tangent>;      // dt/dp of the earliest commit
+    pub fn records(&mut self) -> std::vec::Drain<'_, RecordTangent>;
+}
+pub struct RecordTangent { pub order: u64, pub param: usize, pub leaf: u32, pub value: Tangent }
+pub trait SampleTangents { fn sample(&self, param: usize, slot: usize) -> Tangent; fn time(&self, param: usize) -> Tangent; fn missing(&mut self, cause: DigitalCause) -> u32; }
+pub enum DigitalCause { CommitsChange { instance: u32, reaction: u32 } }
+impl EngineDigital { pub fn with_tangents(self, tangents: CarrierTangents) -> EngineDigital; }
+
+// piperine-solver, src/analyses/gradient.rs
+pub struct GradientRequest { pub params: Vec<ParamRequest> }
+pub enum MissingGradient { Grazing { cross: String, time: f64 }, EventAppears { event: String } }
+pub struct GradientView<'a> { /* .. */ }
+impl GradientView<'_> {
+    pub fn unknown(&self, param: usize, index: usize) -> Result<f64, &MissingGradient>;   // at the point's fixed time
+    pub fn net(&self, param: usize, net: NetId, leaf: u32) -> Result<f64, &MissingGradient>;
+}
+impl StepView<'_> { pub fn gradients(&self) -> Option<&GradientView<'_>>; }
+pub trait Sink { fn record_gradient(&mut self, _record: u64, _param: usize, _leaf: u32, _value: Result<f64, &MissingGradient>) {} /* the rest as today */ }
+
+// piperine-api, src/gradients.rs and src/request.rs (the approved API, B5)
+pub struct Gradients { pub entries: Vec<GradientEntry>, pub signal_columns: Vec<String> }
+pub struct GradientEntry { pub stream: String, pub instance: String, pub time: f64, pub field: String, pub param: String, pub value: Result<f64, NoGradient> }
+pub enum NoGradient { Grazing { cross: String, time: f64 }, EventAppears { event: String } }
+pub enum GradientAvailability { Available, None(NoGradientReason) }
+pub enum NoGradientReason { Selects, DiscreteOnly, Structural, NotFloat, Excluded }    // the plan's `Foreign` is an E0809 message
+// RunSpec { gradients: Vec<String>, exclude_gradients: Vec<String> }, ParamInfo { gradient }, RunOutcome { gradients: Option<Gradients> }
+// DesignStructure { gradients: Vec<String> }: another set is another build
+
+// piperine-api, src/batch/linear_program.rs and src/batch/gradient_search.rs
+pub(crate) struct LinearProgram { pub objective: Vec<f64>, pub rows: Vec<(Vec<f64>, f64)>, pub low: Vec<f64>, pub high: Vec<f64> }  // max c·x, a·x <= b
+impl LinearProgram { pub(crate) fn solve(&self) -> Option<Vec<f64>>; }       // None: infeasible
+pub(crate) struct Slopes { pub rank: CandidateRank, pub objectives: Vec<(f64, Vec<f64>)>, pub constraints: Vec<(f64, Vec<f64>)> }
+pub(crate) struct GradientSearch { pub combine: Combine, pub bounded: Vec<bool>, pub max_iterations: u32 }
+impl GradientSearch { pub(crate) fn run(&self, start: &[f64], judge: &mut dyn FnMut(&[f64]) -> Result<Result<Slopes, NoGradient>, Failure>) -> Result<SearchEnd, Failure>; }
+```
+
+## The run
+
+1. The session resolves `gradients`, refuses what has none (`E0809`) and builds with `GradientReads` and `FusionChoice::Members` (R6; MD-91 holds the values).
+2. The solver converges, tests and accepts a step as today. **Then** `ForwardSensitivity` assembles each stage at its solution, factors it, and solves the params.
+   It writes only its own state, so no value, step size or iteration count can move.
+3. `DeviceMark` and `TransientCheckpoint` hold the tangents of the point. A retaken, revoked or zero-width step returns to them with the rest.
+4. The instant runs; reactions are differenced as they commit; the owner hands the changed carriers' tangents to the analog side with `DeliveredChange`.
+5. `StepView::gradients` gives rows; `Sink::record_gradient` gives records. Rows are kept, never steps.
+
+## The search (R7)
+
+In the box SMO's search uses, from the same start: linearize every objective and constraint; solve `max t` with `t <= f_i + g_i·d` for
+`worst`, or `max Σ g_i·d` for `sum`, under `c_j + a_j·d >= 0` and `|d| <= Δ`; judge the point. Better by `CandidateRank`: move, and double `Δ` when the
+gain was at least 0.75 of the predicted one. Otherwise halve `Δ`. An infeasible program minimizes the largest violation. It ends at `Δ < 1e-6`
+(SMO's convergence size) or `max_iterations`. `Δ` starts at 0.25. The candidate count is one run each, gradients included.
+
+## Oracles
+
+A closed form first; nothing reads the implementation's derivative.
+
+| Case | Closed form | Holds |
+| ---- | ----------- | ----- |
+| divider `r1 = 1k`, `r2 = 3k`, ratio | `−r2/(r1+r2)²` = −1.875e-4 | GRD-04, 05 |
+| `sens_divider`, 10 V | `dv/dr1` = −1.875e-3, `dv/dr2` = 6.25e-4, `dv/dv1` = 0.75; and ngspice `.sens` | GRD-13 |
+| `cmp_edge`: ramp of slope `k` against `vth` | `1/k` | GRD-07 AC 2 |
+| RC to a threshold | `dt*/dR = t*/R` = 9.162907319e-7 at R = 1k, C = 1u, 0.6 of 1 V | GRD-07 |
+| the same, the source dropping at `t*` | `dx(T)/dR = x(T)·T/(R²C)` = 4.060058497e-4 at T = 2 ms; without saltation it is 76 % off | GRD-07 AC 3 |
+| RC sampled at a fixed `ts` | `−VS·(ts/(R²C))·exp(−ts/(RC))` | GRD-09 |
+| RC sampled at the crossing | 0 for `R` (the sample is the threshold), 1 for `vth` | GRD-09: `∂x/∂p` and `ẋ·dt*/dp` cancel |
+| `at(d)`, `after d` | `dt/dd = 1` | GRD-08 |
+| `last_accepted(x)` of a ramp `k·t`, `max_step` fixed | `t_{n−1}` for `k` | GRD-16 |
+| `e = ε − a(t−t0)²` | `E0807` iff `sqrt(ε/a) <= ttol` | GRD-10 |
+
+**The finite difference**, where no closed form exists (`gradient_buck.msl`): `g(Δ)` and `g(Δ/2)`, `Δ = 1e-3·p`, whole runs on
+a grid pinned by `max_step`. Its own error is at most `4/3·|g(Δ) − g(Δ/2)|` (truncation, order `Δ²`) `+ 2·reltol·|x|/Δ` (Newton) `+ tick·|ẋ|/Δ` (landing). A test first
+asserts that this bound is below a tenth of `GRADIENT`; an oracle that is not good enough fails as an oracle, not as a gradient.
+
+**`ToleranceContract::GRADIENT`: relative 1e-4, absolute 0.** The tangent and the closed form differ by the integration error, 7.5e-6 at T/200 and below 1e-4 at T/50. The tests
+run at T/200 or finer, which leaves a factor of 13. Absolute 0, since no test compares a zero: where the answer is 0 by structure the test asserts exactly 0, and
+the two sampled-at-the-crossing cases compare `s_vth` with 1 and `s_R·R` with 0 against the scale `VS` by `DC_VOLTAGE`.
+
+## Risks
+
+| Risk | What happens | Answer |
+| ---- | ------------ | ------ |
+| The contract phase runs no cargo | a signature that does not compile shows only at T35 | T8, an Opus reading of the contract against the tree; the merge lane may amend a signature and says so here |
+| `sc-g-sites-wip` is not merged or changes the block | the printer lane has another base | T1 stops the feature if `terms_block` is no longer generic over `RuntimeReal` |
+| `host-iii` edits the same protocol files | conflicts in `protocol/transient.rs` | never at once; the second rebases before its phase 1 |
+| The step after a jump lands on another event | that backward-Euler step must absorb `ḣ`: first order in a short step | it is still the derivative of the computed run; T31 has the case, with the oracle on the run itself |
+| Two more calls per reaction per param | a digital-heavy run slows | only reactions a tangent reaches are called; T36 measures |
+| A one-sided slope at a corner (`abs`, `min`) | one of two derivatives | `RealDual`'s stated rule; the Book says so |
