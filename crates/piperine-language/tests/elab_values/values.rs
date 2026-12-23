@@ -881,41 +881,71 @@ impl LetChain {
     /// The links of the chain.
     const LINKS: usize = 40;
 
-    /// The `let`s `a0 = first;`, `a1 = a0 + a0;` up to `a40`.
-    fn lets(first: &str) -> String {
-        let links: Vec<String> = (1..=Self::LINKS).map(|link| format!("let a{link} = a{previous} + a{previous};", previous = link - 1)).collect();
-        format!("let a0 = {first}; {}", links.join(" "))
+    /// The `let`s `a0 = first;`, `a1 = a0 + a0;` up to `a<links>`.
+    fn lets(first: &str, links: usize) -> String {
+        let rest: Vec<String> = (1..=links).map(|link| format!("let a{link} = a{previous} + a{previous};", previous = link - 1)).collect();
+        format!("let a0 = {first}; {}", rest.join(" "))
     }
 
-    /// `body` declared beside the chain in `Top`, with the `analog` block `analog` when it is not empty.
-    fn top(body: &str, analog: &str) -> String {
-        let lets = Self::lets("g");
+    /// `body` declared beside a chain of `links` in `Top`, with the `analog` block `analog` when it is not empty.
+    fn top(links: usize, body: &str, analog: &str) -> String {
+        let lets = Self::lets("g", links);
         let block = if analog.is_empty() { String::new() } else { format!("analog for Top {{ {analog} }}") };
         format!("module Top() {{ signal a: Electrical; g: f64 = 1.0; {lets} {body} }}\n{block}")
+    }
+
+    /// The expressions of the design `source` gives for a chain, by its links.
+    fn expressions(source: impl Fn(usize) -> String, links: usize) -> usize {
+        SourceElaboration::ir(&source(links), "Top").expressions().count()
+    }
+
+    /// The expressions one link more costs, when every link costs the same.
+    fn cost_of_a_link(source: impl Fn(usize) -> String) -> usize {
+        let [few, some, many] = [Self::LINKS / 2, Self::LINKS, 2 * Self::LINKS].map(|links| Self::expressions(&source, links));
+        assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} expressions for {}", source(2));
+        assert_eq!((some - few) % (Self::LINKS / 2), 0, "{few}, {some} expressions for {}", source(2));
+        (some - few) / (Self::LINKS / 2)
     }
 }
 
 #[test]
 fn a_chain_of_module_body_lets_is_read_once_per_name() {
-    // T759: a drive, a `ddt` state and a closure bind each name of the chain once in the value that reads it, and the
-    // operating-point variables of the chain place the same statements: the design is linear in the chain, at most 16
-    // expressions a link
-    let drive = LetChain::top("signal y: Bit<f64>; y = a40;", "");
-    let state = LetChain::top("", "i(a, gnd) +> v(a) * ddt(a40 * v(a)) * 1.0e-12;");
-    let closure = LetChain::top("", "let scaled = |x: f64| x * a40; i(a, gnd) +> scaled(v(a));");
+    // T759, T777: each root that reads the chain binds each name of it once, which is the three expressions of `a + a`, and each
+    // operating-point variable is one read. The variables read what the `analog` block bound; a drive and a closure held as a value
+    // are roots of their own, beside the one of the variables
+    let drive = |links| LetChain::top(links, &format!("signal y: Bit<f64>; y = a{links};"), "");
+    let state = |links| LetChain::top(links, "", &format!("i(a, gnd) +> v(a) * ddt(a{links} * v(a)) * 1.0e-12;"));
+    let closure = |links| LetChain::top(links, "", &format!("let scaled = |x: f64| x * a{links}; i(a, gnd) +> scaled(v(a));"));
     // the same chain over a probe, read by the `analog` block itself
-    let probes = format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a40 * 1.0e-12; }}", LetChain::lets("v(a)"));
-    for source in [drive, state, closure, probes] {
-        let ir = SourceElaboration::ir(&source, "Top");
-        let expressions = ir.expressions().count();
-        assert!(expressions <= 16 * LetChain::LINKS, "{expressions} expressions for {source}");
-    }
+    let probes = |links| format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a{links} * 1.0e-12; }}", LetChain::lets("v(a)", links));
+    assert_eq!([LetChain::cost_of_a_link(drive), LetChain::cost_of_a_link(state), LetChain::cost_of_a_link(closure), LetChain::cost_of_a_link(probes)], [7, 4, 7, 4]);
+}
+
+#[test]
+fn a_faulting_body_let_is_bound_once_where_it_is_read() {
+    // T777: a chain whose links divide integers, so none of them may move to where it is not read: read twice under one `if` it is
+    // bound once in the arm, and a link costs the same however long the chain is
+    let source = |links: usize| {
+        let rest: String = (1..=links).map(|link| format!(" let n{link} = (n{previous} + n{previous}) / d;", previous = link - 1)).collect();
+        format!(
+            "module Top() {{ signal a: Electrical; d: u32 = 2; let n0 = d;{rest} }}\n\
+             analog for Top {{ if v(a) > 0.5 {{ i(a, gnd) +> (n{links} as f64) * v(a); i(a, gnd) +> (n{links} as f64) * 1.0e-3; }} }}"
+        )
+    };
+    LetChain::cost_of_a_link(source);
+    let ir = SourceElaboration::ir(&source(3), "Top");
+    let body = ir.bodies().find(|body| body.name() == "Top").expect("the body of `Top`");
+    let block = body.analog().expect("the `analog` block of `Top`");
+    assert!(
+        !block.iter().any(|at| matches!(ir.statement(*at), piperine_ir::Statement::Let { .. })),
+        "a value that can fault is computed under the condition alone: {ir}"
+    );
 }
 
 #[test]
 fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
     // T759: the evaluator reads a chain once per name, so the condition is decided, with the exact value 2^40
-    let lets = LetChain::lets("1.0");
+    let lets = LetChain::lets("1.0", LetChain::LINKS);
     for (expected, children) in [("1099511627776.0", vec!["taken"]), ("1099511627775.0", vec![])] {
         let source = format!("module Mark() {{ g: f64 = 1.0; }}\nmodule Top() {{ {lets} if a40 == {expected} {{ let taken = Mark(); }} }}");
         let ir = SourceElaboration::ir(&source, "Top");
@@ -927,16 +957,18 @@ fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
 
 #[test]
 fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
-    // T761: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as its source; each binds the names of
-    // a chain once, so the design is linear in the chain, at most 64 expressions a link (each path of this chain apart
-    // would be 2^40 of them)
-    let links: Vec<String> = (1..=LetChain::LINKS).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5;", previous = link - 1)).collect();
-    for contribution in ["i(a, gnd) +> ddx(x40 * x40, v(a));", "i(a, gnd) +> ddt(x40) * 1.0e-12;", "i(a, gnd) +> noise(x40 * x40, \"chain\");"] {
-        let source = format!("module Top() {{ signal a: Electrical; }}\nanalog for Top {{ let x0 = v(a); {} {contribution} }}", links.join(" "));
-        let ir = SourceElaboration::ir(&source, "Top");
-        let expressions = ir.expressions().count();
-        assert!(expressions <= 64 * LetChain::LINKS, "{expressions} expressions for {contribution}");
-    }
+    // T761, T776: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as the local it is, so a link costs its
+    // own statement and the read its operating-point variable is; under the `ddx` it also costs the statement of its tangent
+    let chain = |contribution: fn(usize) -> String| {
+        move |count: usize| {
+            let links: String = (1..=count).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5; ", previous = link - 1)).collect();
+            format!("module Top() {{ signal a: Electrical; }}\nanalog for Top {{ let x0 = v(a); {links}{} }}", contribution(count))
+        }
+    };
+    let derivative = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
+    let state = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddt(x{end}) * 1.0e-12;")));
+    let density = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
+    assert_eq!([derivative, state, density], [15, 6, 6]);
 }
 
 #[test]
@@ -955,5 +987,199 @@ fn a_generic_struct_of_a_module_parameter_is_read_in_its_analog_block() {
     for (value, read) in [("make(r)", "let modes = approximation.k;"), ("A::<N> { k: [[1.0; N]; N] }", "let modes = approximation.k;"), ("make(r)", "let whole = approximation; let modes = whole.k;")] {
         let ir = SourceElaboration::ir(&design(value, read), "Top");
         assert_eq!(ir.check(), vec![], "{value}; {read}: {ir}");
+    }
+}
+
+/// What a design costs, counted: designs whose code reads each name twice, whose cost must grow by the same step for each link.
+struct SiteGrowth;
+
+/// The counts of one design.
+#[derive(Debug, Clone, Copy)]
+struct Counts {
+    /// The expressions of the IR.
+    expressions: i64,
+    /// The statements of the IR.
+    statements: i64,
+    /// The functions of the IR.
+    functions: i64,
+    /// The bytes of the printed Rust.
+    bytes: i64,
+    /// What the elaboration counted.
+    run: piperine_language::elaboration::RunStatistics,
+}
+
+impl SiteGrowth {
+    /// The counts of `source`, whose IR is well formed.
+    fn of(source: &str) -> Counts {
+        let design = SourceElaboration::design(source);
+        let (result, run) = piperine_language::elaboration::Elaborator::new(&design).run_with_statistics("Top", &piperine_language::elaboration::StructuralOverrides::none());
+        let ir = result.unwrap_or_else(|diagnostics| panic!("{diagnostics:?} for {source}"));
+        let (expressions, statements, functions) = (ir.expressions().count() as i64, Self::statements(&ir).len() as i64, ir.functions().count() as i64);
+        let rust = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().unwrap_or_else(|error| panic!("{error:?} for {source}"));
+        Counts { expressions, statements, functions, bytes: rust.len() as i64, run }
+    }
+
+    /// The statements of every `analog` block, block and loop of `ir`.
+    fn statements(ir: &piperine_ir::Ir) -> Vec<piperine_ir::StatementId> {
+        let top = ir.bodies().flat_map(|body| body.analog().unwrap_or_default().iter().copied().collect::<Vec<_>>());
+        top.chain(ir.expressions().flat_map(|expression| expression.statements().to_vec())).collect()
+    }
+
+    /// `Top` with the node `a` and the `analog` block `block`, after `items`.
+    fn top(items: &str, block: &str) -> String {
+        format!("{items}\nmodule Top() {{ signal a: Electrical; }}\nanalog for Top {{ {block} }}")
+    }
+
+    /// `let x0 = first;` and `links` links `let x1 = x0 * x0 + x0;`.
+    fn squares(first: &str, links: usize) -> String {
+        let rest: String = (1..=links).map(|link| format!(" let x{link} = x{previous} * x{previous} + x{previous};", previous = link - 1)).collect();
+        format!("let x0 = {first};{rest}")
+    }
+
+    /// The printed Rust of `source` holds under `bound` bytes.
+    fn holds_under(source: &str, bound: i64) {
+        let bytes = Self::of(source).bytes;
+        assert!(bytes < bound, "{bytes} bytes, {bound} allowed for {source}");
+    }
+
+    /// The bytes of the design `source` gives for each number of passes; `name{digits}` differs in width between passes of one and two
+    /// digits, so the lengths are read with every decimal number as one byte.
+    fn printed(source: impl Fn(usize) -> String, passes: usize) -> i64 {
+        let design = SourceElaboration::design(&source(passes));
+        let (result, _) = piperine_language::elaboration::Elaborator::new(&design).run_with_statistics("Top", &piperine_language::elaboration::StructuralOverrides::none());
+        let ir = result.unwrap_or_else(|diagnostics| panic!("{diagnostics:?}"));
+        let rust = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().expect("the printed Rust");
+        let mut length = 0;
+        let mut in_number = false;
+        for character in rust.chars() {
+            length += i64::from(!(in_number && character.is_ascii_digit()));
+            in_number = character.is_ascii_digit();
+        }
+        length
+    }
+}
+
+#[test]
+fn an_assignment_lowers_its_value_once() {
+    // T776: `y = x_n;` reads the local `x_n`; its value is not lowered again: 5 expressions and 1 statement a link
+    let cost = |links: usize| SiteGrowth::of(&SiteGrowth::top("", &format!("{} let y = 0.0; y = x{links}; i(a, gnd) +> y;", SiteGrowth::squares("v(a)", links))));
+    let (short, long) = (cost(20), cost(40));
+    assert_eq!(long.expressions - short.expressions, 120, "the five of `x * x + x` and the read its operating-point variable is");
+    assert_eq!(long.statements - short.statements, 20);
+}
+
+#[test]
+fn sites_do_not_copy_the_chain() {
+    // T776: `K` sites that read the end of a chain of `n` `let`s cost `K` plus `n`, never `K` times `n`
+    let sites: [fn(usize) -> String; 3] = [
+        |k| format!("i(a, gnd) +> ddt(x_end * {}.0e-12);", k + 1),
+        |k| format!("i(a, gnd) +> noise(x_end * x_end * {}.0e-20, \"n{k}\");", k + 1),
+        |k| format!("i(a, gnd) +> delay(x_end * {}.0e-3, 1.0e-6);", k + 1),
+    ];
+    for site in sites {
+        let cost = |links: usize, count: usize| {
+            let calls: Vec<String> = (0..count).map(site).collect();
+            SiteGrowth::of(&SiteGrowth::top("", &format!("{} let x_end = x{links}; {}", SiteGrowth::squares("v(a)", links), calls.join(" ")))).expressions
+        };
+        assert_eq!(cost(40, 8) - cost(40, 4), cost(20, 8) - cost(20, 4), "{}", site(0));
+    }
+}
+
+#[test]
+fn a_limit_at_the_head_of_a_chain_is_read_as_a_local() {
+    // T776: a charge and a noise density at the end of a chain that starts from a `limit` read the block's own chain
+    let cost = |links: usize| {
+        let block = format!("{} i(a, gnd) +> ddt(x{links} * 1.0e-12) + noise(x{links} * x{links}, \"n\");", SiteGrowth::squares("limit(v(a), |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0)", links));
+        SiteGrowth::of(&SiteGrowth::top("", &block)).expressions
+    };
+    assert_eq!(cost(40) - cost(20), 120, "the five of `x * x + x` and the read its operating-point variable is");
+}
+
+#[test]
+fn a_site_under_an_if_shadows_each_statement_once() {
+    // T776: the inputs of 4 sites of one arm read `n` `let`s of the arm: each `let` is written once more, before the `if`
+    for links in [5, 10, 20] {
+        let charges: String = (0..4).map(|k| format!("i(a, gnd) +> ddt(x{links} * {}.0e-12); ", k + 1)).collect();
+        let block = format!("if v(a) > 0.5 {{ {} {charges} }}", SiteGrowth::squares("v(a)", links).replace("let x0 = v(a);", "let x0 = v(a) * 2.0;"));
+        assert_eq!(SiteGrowth::of(&SiteGrowth::top("", &block)).run.shadow_statements, links + 1, "an arm of {} `let`s", links + 1);
+    }
+}
+
+#[test]
+fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
+    // T776: the statements a site of an arm reads run once more before the `if`; what they place, record or limit stands once
+    let block = "if v(a) > 0.5 { let x = v(a) * 2.0; emit(\"seen\", x: x); let l = limit(x, |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0); let y = l * x + noise(x * x * 1.0e-20, \"first\"); \
+                 i(a, gnd) +> ddt(y * 1.0e-12) + noise(y * y * 1.0e-20, \"second\"); }";
+    let ir = SourceElaboration::ir(&SiteGrowth::top("", block), "Top");
+    let body = ir.bodies().find(|body| body.name() == "Top").expect("the body of `Top`");
+    assert_eq!((body.limits().len(), body.noise_sources().len(), body.derivatives().len(), body.traces().len()), (1, 2, 1, 1));
+    let written = SiteGrowth::statements(&ir).into_iter().filter(|at| matches!(ir.statement(*at), piperine_ir::Statement::Trace { .. })).count();
+    assert_eq!(written, 1, "one statement writes the record");
+}
+
+#[test]
+fn a_loop_exit_read_by_a_ddt_is_linear_in_its_passes() {
+    // T776: a `ddt` after an unrolled loop with an exit a pass reads the local the loop leaves; the source grows by the same step a pass
+    let one_site = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; }} i(a, gnd) +> ddt(w * 1.0e-12);"));
+    // and a site more in each pass, under the guard of the exits before it
+    let site_a_pass = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> ddt(w * 1.0e-15); }} i(a, gnd) +> ddt(w * 1.0e-12);"));
+    let sources: [&dyn Fn(usize) -> String; 2] = [&one_site, &site_a_pass];
+    for source in sources {
+        let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));
+        assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes for {}", source(4));
+    }
+    SiteGrowth::holds_under(&one_site(8), 32 * 1024);
+    SiteGrowth::holds_under(&one_site(10), 40 * 1024);
+}
+
+#[test]
+fn a_chain_of_differentiated_calls_is_expanded_once_per_function() {
+    // T757: 40 functions, each calling the next twice, under one `ddx`: each is one function and one tangent function
+    let source = |depth: usize| {
+        let functions: String = (1..depth).map(|k| format!("fn f{k}(x: f64) -> f64 {{ f{next}(x) * 0.5 + f{next}(x) * 0.25 }}\n", next = k + 1)).collect();
+        SiteGrowth::top(&format!("{functions}fn f{depth}(x: f64) -> f64 {{ x * x }}\n"), "i(a, gnd) +> ddx(f1(v(a)), v(a));")
+    };
+    let [few, some, many] = [20, 40, 60].map(|depth| SiteGrowth::of(&source(depth)));
+    assert_eq!(some.functions - few.functions, 40, "one function and its tangent a level");
+    assert_eq!(many.expressions - some.expressions, some.expressions - few.expressions);
+}
+
+#[test]
+fn ifs_in_a_differentiated_fn_do_not_fork() {
+    // T292: a function of `k` `if`s in a row under a `ddx` is its tangent function, not one run a path
+    let source = |ifs: usize| {
+        let body: String = (0..ifs).map(|k| format!("if x > {k}.5 {{ y = y * 1.5; }} ")).collect();
+        SiteGrowth::top(&format!("fn f(x: f64) -> f64 {{ let y = x; {body} y }}"), "i(a, gnd) +> ddx(f(v(a)), v(a));")
+    };
+    let [few, some, many, most] = [20, 40, 60, 80].map(|ifs| SiteGrowth::of(&source(ifs)).expressions);
+    assert_eq!(some - few, many - some);
+    assert_eq!(some - few, most - many);
+}
+
+#[test]
+fn a_ddx_over_assignments_under_ifs_is_linear() {
+    // T292: each assignment under an `if` has one tangent statement beside it
+    let source = |ifs: usize| {
+        let body: String = (0..ifs).map(|k| format!("if y > {k}.5 {{ y = y * 2.0; }} ")).collect();
+        SiteGrowth::top("", &format!("let y = v(a); {body} i(a, gnd) +> ddx(y, v(a)) * 1.0e-3;"))
+    };
+    let [few, some, many] = [20, 40, 60].map(|ifs| SiteGrowth::of(&source(ifs)));
+    assert_eq!(some.expressions - few.expressions, many.expressions - some.expressions);
+    assert_eq!(some.statements - few.statements, many.statements - some.statements);
+}
+
+#[test]
+fn a_loop_exit_under_ddx_is_linear_in_its_passes() {
+    // T292: a `ddx` of what an unrolled loop leaves, with one exit a pass and with two, prints the same number of bytes more for each pass
+    let one = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; }} i(a, gnd) +> ddx(w, v(a)) * 1.0e-3;"));
+    let two = |passes: usize| {
+        SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w < -90.0 {{ continue; }} w = w * 1.5; if w > 90.0 {{ break; }} w = w + 0.1; }} i(a, gnd) +> ddx(w, v(a)) * 1.0e-3;"))
+    };
+    let sources: [&dyn Fn(usize) -> String; 2] = [&one, &two];
+    for source in sources {
+        let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));
+        assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes for {}", source(4));
+        SiteGrowth::holds_under(&source(8), 32 * 1024);
+        SiteGrowth::holds_under(&source(10), 40 * 1024);
     }
 }

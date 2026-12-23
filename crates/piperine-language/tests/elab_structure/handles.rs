@@ -29,11 +29,14 @@ fn a_handle_call_lowers_to_its_written_out_body() {
 
 #[test]
 fn a_recursion_through_a_handle_function_is_e0126() {
-    // GN-11 / D6: a handle function is inlined at its call, so a recursion through one cannot be expanded: `E0126` naming
-    // the function, never an IR recursion
+    // GN-11 / D6: a handle function is inlined at its call, so a recursion through one is expanded and its depth is `const` (§3
+    // rule 12): `again(a, 3)` is the read of `a`, and a depth the run decides is `E0126` naming the function, never an IR recursion
     let items = "fn again(x: Electrical, n: u8) -> f64 { if n == 0 { v(x) } else { again(x, n - 1) } }";
-    let src = format!("{items}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ v(o) +> again(a, 3); }}\n");
-    let found = SourceElaboration::run(&src, "Top").err().expect("refused");
+    let source = |depth: &str| format!("{items}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ v(o) +> again(a, {depth}); }}\n");
+    let expanded = SourceElaboration::ir(&source("3"), "Top");
+    assert_eq!(expanded.functions().count(), 0, "{expanded}");
+    assert!(expanded.to_string().contains("probe(a, gnd)"), "{expanded}");
+    let found = SourceElaboration::run(&source("if v(a) > 0.0 { 1 } else { 2 }"), "Top").err().expect("refused");
     assert!(found.iter().any(|d| d.diagnostic.code == "E0126" && d.diagnostic.message.contains("`again`")), "{:?}", found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>());
 }
 

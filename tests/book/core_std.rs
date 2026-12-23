@@ -63,6 +63,16 @@ impl Commands {
 }
 
 #[test]
+fn a_panic_fails_the_run_with_its_message() {
+    // core-std~dcd47b1a, core-std~a1e1672e: `panic(message)` ends the run with the message it was given; one not reached does nothing
+    let design = |limit: &str| format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ if 2.0 > {limit} {{ panic(\"the supply is over its limit\"); }} }} }}\n");
+    let failure = Model::written("over.msl", &design("1.5")).run(Commands::transient(3e-6, None)).err().expect("the panic is reached");
+    let said = format!("{failure:#}");
+    assert!(said.contains("E0105") && said.contains("the supply is over its limit"), "{said}");
+    Model::written("under.msl", &design("2.5")).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
+}
+
+#[test]
 fn the_tour_module_runs_its_analog_and_digital_blocks() {
     // core-std#1 (run): `Tour`, one module with an `analog` block that contributes zero current and a
     // reaction on `clk.rise()` that emits `seen`; the names it uses (Electrical, Bit, now, emit) need no

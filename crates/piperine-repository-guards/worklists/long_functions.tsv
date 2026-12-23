@@ -59,7 +59,7 @@ crates/piperine-transpile/src/print/types.rs::TypeItems::enum_carried	-
 crates/piperine-transpile/src/print/types.rs::TypeItems::item	-
 crates/piperine-transpile/src/print/expression.rs::ExpressionPrinter::piece	kept: one arm per variant
 crates/piperine-language/src/pom/intrinsic_binding.rs::IntrinsicBinding::method	kept: one arm per variant
-crates/piperine-ir/src/differentiate/statements.rs::Differentiation::flatten	kept: one arm per statement kind, each appending the statement and its tangents in order
 crates/piperine-language/src/elaboration/value/expressions.rs::ValueLowering::lower_let	kept: one arm per kind of name a pattern binds, in the order the rules need (a text, a function, a sequence, an event, a reference, a node, a value)
-crates/piperine-language/src/elaboration/value/replays.rs::ValueLowering::replay_loop	kept: one replay in the order its parts depend on each other (the assigned names, the replay scope, the loop, the names bound back)
-crates/piperine-language/src/elaboration/value/bound_lets.rs::ValueLowering::lower_named_value	kept: the one decision on a read of a module-body let: its local, a new local, or the value lowered in place
+crates/piperine-ir/src/differentiate/forward.rs::Differentiation::flat_unwanted	kept: an exhaustive match over the expression kinds, one short arm per kind
+crates/piperine-ir/src/differentiate/need.rs::Demands::asked	kept: one match over the expression kinds, an arm per form that hands its demand to its operands
+crates/piperine-ir/src/differentiate/orders.rs::Orders::value	kept: an exhaustive match over the expression kinds, one arm per form that gives the order of its value

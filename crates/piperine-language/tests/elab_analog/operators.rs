@@ -33,26 +33,26 @@ fn ddx_lowers_to_its_derivative_and_is_recorded() {
 }
 
 #[test]
-fn ddx_through_a_fn_call_expands_the_call_and_differentiates_its_body() {
-    // §14.2.3: `ddx(square(v(a)), v(a))` is the derivative of the body of `square` with `x` read as
-    // `v(a)`: `v(a) + v(a)`, as for `v(a) * v(a)`; the body adds no IR function and no local. The argument is lowered
-    // once, so the second `v(a)` of the sum is the shared probe `e0`.
+fn ddx_through_a_fn_call_is_a_call_of_its_tangent_function() {
+    // §14.2.3, T757: `ddx(square(v(a)), v(a))` calls the tangent function of `square`, which gives the value and `dx * x + x * dx`;
+    // each function has one, however many calls are differentiated
     let src = format!("fn square(x: f64) -> f64 {{ x * x }}\n{}", Sources::design("v(o, gnd) +> ddx(square(v(a, gnd)), v(a, gnd));"));
     let ir = SourceElaboration::ir(&src, "Top");
     let text = ir.to_string();
-    assert!(text.contains("potential +> direct (probe(a, gnd) + e0)") && text.contains("e0: f64 = probe n0 gnd"), "{ir}");
-    assert_eq!(ir.functions().count(), 0, "the call is expanded, so no function is added");
+    assert!(text.contains("= square$tangent(probe(a, gnd), 1.0)") && text.contains("((x * x), ((dx * x) + (x * dx)))"), "{ir}");
+    assert_eq!(ir.functions().count(), 2, "the function and its tangent: {ir}");
 }
 
 #[test]
-fn a_fn_with_statements_is_run_symbolically_inside_a_ddx() {
-    // §14.2.3: an early `return` under an `if`, an assignment and a loop over constant bounds are run, the call
-    // standing for one expression: no function is added, and the derivative reads the value of the branch taken.
+fn a_fn_with_statements_has_one_tangent_function() {
+    // §14.2.3, T757: an early `return` under an `if`, an assignment and a loop over constant bounds are statements of the tangent
+    // function too, which returns the value and the tangent of the branch taken
     let early = format!("fn clipped(x: f64) -> f64 {{ if x > 1.0 {{ return 1.0; }} x }}\n{}", Sources::design("v(o, gnd) +> ddx(clipped(v(a, gnd)), v(a, gnd));"));
     let ir = SourceElaboration::ir(&early, "Top");
-    assert_eq!(ir.functions().count(), 0, "the call is expanded, so no function is added");
+    assert_eq!(ir.functions().map(|function| function.name().to_string()).collect::<Vec<_>>(), ["clipped", "clipped$tangent"], "{ir}");
     let looped = format!("fn cubed(x: f64) -> f64 {{ let p = 1.0; for k in 0..3 {{ p = p * x; }} p }}\n{}", Sources::design("v(o, gnd) +> ddx(cubed(v(a, gnd)), v(a, gnd));"));
-    assert_eq!(SourceElaboration::ir(&looped, "Top").functions().count(), 0);
+    let ir = SourceElaboration::ir(&looped, "Top");
+    assert_eq!(ir.functions().map(|function| function.name().to_string()).collect::<Vec<_>>(), ["cubed", "cubed$tangent"], "{ir}");
 }
 
 #[test]
@@ -93,11 +93,22 @@ fn an_ac_stim_read_by_a_noise_density_a_delay_input_or_a_ddx_value_is_a_site_of_
         "v(o, gnd) +> ddx(ac_stim(1.0), v(a, gnd));",
         "v(o, gnd) +> k * ddt(ac_stim(1.0) + v(a, gnd)) * v(a, gnd);",
         "if ac_stim(1.0) > 0.5 { v(o, gnd) +> 1.0; } else { v(o, gnd) +> 2.0; }",
+        "if ac_stim(1.0) > 0.5 { i(o, gnd) +> ddt(v(a, gnd)); } else { i(o, gnd) +> 2.0; }",
     ];
     for form in forms {
         let ir = SourceElaboration::ir(&Sources::design(form), "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert_eq!(body.stimuli().len(), 1, "{form}");
+    }
+}
+
+#[test]
+fn a_limit_read_by_a_condition_is_one_site() {
+    // §14.7.5a with T776: the condition is read where the `if` stands and by what guards the sites of its arms; both read one local
+    for form in ["i(o, gnd) +> ddt(v(a, gnd));", "i(o, gnd) +> 1.0;"] {
+        let ir = SourceElaboration::ir(&Sources::design(&format!("if limit(v(a, gnd), |new, old| if new > old + 1.0 {{ old + 1.0 }} else {{ new }}, 0.0) > 0.5 {{ {form} }}")), "Top");
+        let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
+        assert_eq!((body.limits().len(), ir.expressions().filter(|expression| matches!(expression, piperine_ir::Expression::Limit { .. })).count()), (1, 1), "{form}");
     }
 }
 
@@ -109,7 +120,7 @@ fn ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expressi
     let five = SourceElaboration::ir(&Sources::design("i(a, gnd) +> v(a, gnd) / 1k; v(o, gnd) +> ddx(5.0 * i(a, gnd), i(a, gnd));"), "Top");
     assert!(five.to_string().contains("potential +> direct 5.0"), "{five}");
     let squared = SourceElaboration::ir(&Sources::design("i(a, gnd) +> v(a, gnd) / 1k; v(o, gnd) +> ddx(i(a, gnd) * i(a, gnd), i(a, gnd));"), "Top");
-    assert!(squared.to_string().contains("potential +> direct (flow$0 + e"), "{squared}");
+    assert!(squared.to_string().contains("potential +> direct (flow$0 + flow$0)"), "{squared}");
 }
 
 #[test]
@@ -251,30 +262,30 @@ fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
 }
 
 #[test]
-fn a_delay_input_that_needs_a_local_of_its_own_keeps_it_with_the_site() {
-    // a loop (`iter().sum()`) and a closure passed as a value each bind a local the standalone input holds: the delay site keeps
-    // them in its own table (§14.6.1). An `Option` compared bound one while it was a pair; since T250 (C148) it is the enum, whose
+fn a_delay_input_that_needs_a_local_binds_it_in_the_block() {
+    // a loop (`iter().sum()`) and a closure passed as a value each bind a local where the call stands: the block computes the input
+    // and the site reads it, with no local of its own (§14.6.1). An `Option` compared bound one while it was a pair; since T250 (C148) it is the enum, whose
     // `==` binds none, so it is no case of this test
     for form in ["[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
         let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay({form}, 1n);")), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
         assert_eq!(body.delays().len(), 1, "{form}");
-        assert!(!body.delays()[0].locals.is_empty(), "{form}: the site keeps the locals the input binds");
+        let site = &body.delays()[0];
+        assert!(site.locals.is_empty() && matches!(ir.expression(site.input), piperine_ir::Expression::Local(_)), "{form}: the site reads what the block computed: {ir}");
     }
 }
 
 #[test]
 fn a_user_operator_impl_differentiates() {
     // a model's `impl Mul for P` under `ddx`: `(P { x: v(a) } * P { x: v(a) }).x` is the body of `mul` read with `self.x` and
-    // `rhs.x` both `v(a)`, so its derivative is `v(a) + v(a)` (the product rule), as for `v(a) * v(a)`; the call is expanded, so no
-    // function is added. `impl Add` (`10 self.x + rhs.x`) differentiates to the constant 11.
+    // `rhs.x` both `v(a)`, so its tangent function gives `dself.x * rhs.x + self.x * drhs.x` (the product rule); that of `impl Add`
+    // (`10 self.x + rhs.x`) gives `dself.x * 10 + drhs.x`. The caller gives each argument the tangent `P { x: 1 }`.
     let items = "#[derive(Repr)] struct P { x: f64 }\nimpl Mul for P { fn mul(self, rhs: P) -> P { P { x: self.x * rhs.x } } }\nimpl Add for P { fn add(self, rhs: P) -> P { P { x: self.x * 10.0 + rhs.x } } }";
     let product = SourceElaboration::ir(&format!("{items}\n{}", Sources::design("v(o, gnd) +> ddx((P { x: v(a, gnd) } * P { x: v(a, gnd) }).x, v(a, gnd));")), "Top");
     let text = product.to_string();
-    assert!(text.contains("+> direct (P(probe(a, gnd)).0 + P(probe(a, gnd)).0)"), "{text}");
-    assert_eq!(product.functions().count(), 0, "the call is expanded, so no function is added");
+    assert!(text.contains("P.std::traits::Mul.mul$tangent\"(P(probe(a, gnd)), P(probe(a, gnd)), P(1.0), P(1.0))") && text.contains("P(((dself.0 * rhs.0) + (self.0 * drhs.0)))"), "{text}");
     let sum = SourceElaboration::ir(&format!("{items}\n{}", Sources::design("v(o, gnd) +> ddx((P { x: v(a, gnd) } + P { x: v(a, gnd) }).x, v(a, gnd));")), "Top");
-    assert!(sum.to_string().contains("+> direct (10.0 + 1.0)"), "{sum}");
+    assert!(sum.to_string().contains("P(((dself.0 * 10.0) + drhs.0))"), "{sum}");
 }
 
 #[test]
