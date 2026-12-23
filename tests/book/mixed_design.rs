@@ -156,8 +156,8 @@ fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     // time point after start-up, that the output stays within 50 mV of the target" (run with it);
     // mixed~117bf721 "With the check in the file, every time point after 10 ms is tested, and the run completes
     // with every regulated record passing"; mixed~758eca03 "A buck converter steps 12 V down to 3.3 V ... the output settles near d . 12 V";
-    // mixed~4831b334 "emit(\"loop\", ...) is the window into the loop: one record per period with the sample,
-    // the error and the duty just decided. duty = d prints the new value"; mixed~3bce4014 "At the end the error
+    // mixed~26ab40fd "emit(\"loop\", ...) is the window into the loop: one record per period with the sample,
+    // the error and the duty just decided. duty: d prints the new value"; mixed~3bce4014 "At the end the error
     // is zero and the duty sits where 12 V times the duty, less the small drop in the switch, equals 3.3 V:
     // about 0.28"
     let chapter = Chapter::read();
