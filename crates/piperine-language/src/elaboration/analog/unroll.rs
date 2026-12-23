@@ -507,7 +507,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, StructureForm::RecursionThroughFunctionWithoutBody);
             return None;
         };
-        if self.values().calls_option_function(expr).is_some() || self.expands_forms_it_cannot(&body) {
+        if self.expands_forms_it_cannot(&body) {
             self.refuse(scope.values.file, span, StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns);
             return None;
         }
@@ -520,15 +520,11 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         }
         let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
-        if params.iter().any(|p| self.typed_local(*p).is_some_and(|ty| ty.is_optional(self.state.design))) {
-            self.refuse(scope.values.file, span, StructureForm::RecursionReachedFromAnalogWithOptionParameter);
-            return None;
-        }
         // The arguments are read where the call stands, before any parameter is rebound.
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
         let folded: Vec<Option<TypeConstant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.constants.value(arg, &bindings).ok())).collect();
-        let arguments = self.values().lower_arguments(scope, expr, function, &[])?;
+        let arguments = self.values().lower_arguments(scope, expr)?;
         let (saved_locals, saved_unrolled) = (scope.values.local_index.clone(), scope.values.unrolled.clone());
         let mut stmts = Vec::new();
         for (k, param) in params.iter().enumerate() {

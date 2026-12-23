@@ -6,7 +6,8 @@ use super::StructureLowering;
 use crate::msl::words::LiteralWord;
 use piperine_ir::{AggregateData, TypeConstant, IrReal};
 
-use crate::pom::{DeclarationId, DeclarationKind};
+use crate::pom::{DeclarationId, DeclarationKind, LanguageItem};
+use crate::elaboration::value::compound::EnumLayout;
 use crate::types::CheckedType;
 
 /// The integer literals of the language a text may be (Appendix A): the one reading both the elaborator and the host share.
@@ -74,7 +75,7 @@ impl StructureLowering<'_, '_, '_> {
                 if (low..=high).contains(&value) { Ok(TypeConstant::Integer(value)) } else { Err(format!("it is outside the range of {}, from {low} to {high}", ty.name(self.state.design))) }
             }
             CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.state.design) => {
-                let stored = self.values().stored_type(ty).ok_or_else(|| "its type has no value in the IR".to_string())?;
+                let stored = self.values().value_type(ty).ok_or_else(|| "its type has no value in the IR".to_string())?;
                 let parts = match LiteralWord::some_payload(text) {
                     _ if LiteralWord::is_none(text) => Vec::new(),
                     Some(payload) => vec![self.constant_as(inner, payload.trim())?],
@@ -83,7 +84,9 @@ impl StructureLowering<'_, '_, '_> {
                 if matches!(inner, CheckedType::Tuple(_) | CheckedType::Array(..) | CheckedType::Struct(_)) || inner.is_optional(self.state.design) {
                     return Err("the payload is a composite: set its leaves".to_string());
                 }
-                Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored, variant: None, parts })))
+                let item = if parts.is_empty() { LanguageItem::OptionNone } else { LanguageItem::OptionSome };
+                let variant = EnumLayout::item_tag(self.state.design, item).ok_or_else(|| "the prelude declares no such variant".to_string())?;
+                Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored, variant: Some(variant), parts })))
             }
             CheckedType::Enum(nominal) => self.variant_constant(ty, nominal.declaration, text),
             _ => Err("a composite param is set by its leaves".to_string()),
@@ -115,7 +118,7 @@ impl StructureLowering<'_, '_, '_> {
         let wanted = text.strip_prefix(&format!("{enum_name}::")).unwrap_or(text);
         match variants.iter().position(|(name, unit)| name == wanted && *unit) {
             Some(position) => {
-                let stored = self.values().stored_type(ty).ok_or_else(|| "its type has no value in the IR".to_string())?;
+                let stored = self.values().value_type(ty).ok_or_else(|| "its type has no value in the IR".to_string())?;
                 Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: stored, variant: Some(position as u32), parts: Vec::new() })))
             }
             None => {

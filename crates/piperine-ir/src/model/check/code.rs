@@ -93,14 +93,9 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// Whether `kind` is one local, or the `OptionPack` of two locals (the flag and the payload an `Option` `let` is held by).
+    /// Whether `kind` is one local.
     fn reads_locals_only(&self, kind: &Expression) -> bool {
-        let is_local = |id: &crate::ids::ExpressionId| self.reader.ir.expressions.get(id.index()).is_some_and(|data| matches!(data.kind, Expression::Local(_)));
-        match kind {
-            Expression::Local(_) => true,
-            Expression::OptionPack { is, value } => is_local(is) && is_local(value),
-            _ => false,
-        }
+        matches!(kind, Expression::Local(_))
     }
 
     /// The param values a body gives its children: each has the param's type and reads only the

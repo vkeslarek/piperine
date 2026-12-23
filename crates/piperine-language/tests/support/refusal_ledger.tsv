@@ -36,8 +36,6 @@ Value	CallWhoseArgumentsTypeCheckerDidNot	checker left no answer	deleted (elabor
 Value	CalleeWhoseFunctionValueHasNoFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	CarrierOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	Closure	syntax kinds not typed here	unreachable, deleted	6
-Value	ClosureArgumentThatIsNotClosureLiteral	Option as a pair	implemented (Option an IR enum)	6
-Value	ClosureOfMoreThanOneParameter	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureParameterThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureThatCapturesWhereFunctionPointerFn	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -68,11 +66,7 @@ Value	FlipType	syntax kinds not typed here	unreachable, deleted	6
 Value	ForLoop	syntax kinds not typed here	unreachable, deleted	6
 Value	ForOverAnythingButArrayRangeOr	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ForPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	FormOfOptionValue	Option as a pair	implemented (Option an IR enum)	6
-Value	FunctionReturningOptionWhosePayloadHasNo	Option as a pair	implemented (Option an IR enum)	6
-Value	FunctionReturningOptionWithNoTailValue	Option as a pair	implemented (Option an IR enum)	6
 Value	FunctionType	syntax kinds not typed here	unreachable, deleted	6
-Value	FunctionWithOptionParameterOrResultUsed	Option as a pair	implemented (Option an IR enum)	6
 Value	FunctionWithoutBody	syntax kinds not typed here	unreachable, deleted	6
 Value	GenericArgumentsOnWhichHasNoGeneric	types	implemented or the code of the type rule	6
 Value	GenericFunction	syntax kinds not typed here	unreachable, deleted	6
@@ -109,7 +103,6 @@ Value	MatchExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	MatchExpressionOver	syntax kinds not typed here	unreachable, deleted	6
 Value	MatchWhoseLastArmHasGuard	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	MethodCall	syntax kinds not typed here	unreachable, deleted	6
-Value	MethodOnNatureThatReturnsOption	Option as a pair	implemented (Option an IR enum)	6
 Value	MethodOutsideCatalogue	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	NameOfChildThatIsNotOne	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
@@ -139,11 +132,6 @@ Value	OperatorNotEqual	syntax kinds not typed here (operators)	implemented as th
 Value	OperatorShiftLeft	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorShiftRight	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorSubtract	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OptionParameterWhosePayloadHasNoValue	Option as a pair	implemented (Option an IR enum)	6
-Value	OptionParameterWhosePayloadHasNoZero	Option as a pair	implemented (Option an IR enum)	6
-Value	OptionRecordFieldWhosePayloadHasNo	Option as a pair	implemented (Option an IR enum)	6
-Value	OptionWhosePayloadHasNoValueIn	Option as a pair	implemented (Option an IR enum)	6
-Value	OptionWhosePayloadHasNoZeroIn	Option as a pair	implemented (Option an IR enum)	6
 Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	6
 Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
 Value	ParamOfAnotherModule	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
@@ -162,10 +150,8 @@ Value	RangeWithoutBound	control flow and let forms	implemented; break/continue/r
 Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	E0187 (T302)	6
 Value	Return	syntax kinds not typed here	unreachable, deleted	6
 Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	ReturnWithNoValueInInlinedFunction	Option as a pair	implemented (Option an IR enum)	6
 Value	RevOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RowReadAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	RowReadAsValueRatherThanAs	Option as a pair	implemented (Option an IR enum)	6
 Value	SelfParameter	syntax kinds not typed here	unreachable, deleted	6
 Value	SignalStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	SimparamNameThatIsNotTextLiteral	types	implemented or the code of the type rule	6
@@ -200,27 +186,20 @@ Value	UsedAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	ValueParameterInWhereOfFn	six rows named with their codes	E0188	6
 Value	ValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	6
-Value	WherePayloadHasNoZeroInIr	Option as a pair	implemented (Option an IR enum)	6
 Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318 (T302)	6
 Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
 Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, deleted	6
 Value	ZipOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Pattern	ArrayPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	AsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	AssignmentToLocalOfTypeOption	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	BindingInsideSomeInDefinition	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	BindingPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	IfLetOfOptionValuesWhoseBlock	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	LetWithPatternAndNoValue	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	LiteralPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	NameAsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	NameBoundByPatternInDefinition	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	OrPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	PathPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	Pattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PatternInsideSomeInDefinition	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	PatternNamingSomethingThatIsNoStruct	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PatternOfOption	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	PatternWithFieldsOverValueThatIs	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	RangePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	RestPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
@@ -346,7 +325,6 @@ Structure	PlacementThatSets	templates	implemented	7
 Structure	PlacementThroughTemplateValue	templates	implemented	7
 Structure	PortDefaultValue	templates	implemented	7
 Structure	RecursionReachedFromAnalogWhoseFunctionReturns	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	RecursionReachedFromAnalogWithOptionParameter	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	StringLiteralBoundByLet	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
@@ -420,7 +398,6 @@ Constant	OperatorOnFloat	all	implemented; type errors E0180, failures E0104, pas
 Constant	OperatorOnIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	OperatorOtherThanComparisonOnCompositeValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	OperatorOverFloatAndAnotherType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	OptionRowInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ParamOfTemplateWhichHasNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ParamTemplateModuleDoesNotHave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ParsedArrayWhoseLengthIsGenericArgument	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6

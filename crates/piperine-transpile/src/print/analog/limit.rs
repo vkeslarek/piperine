@@ -296,6 +296,7 @@ mod tests {
         let d = Devices::diode(&mut b);
         let top = Devices::alone(&mut b, d, "D", 1, vec![1e-14, 1.0, 0.0]);
         let ir = b.finish(top);
+        // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
         // devices.msl:37-39: `let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);`
         // The site reads its dependency set (a, k: slots 0 and 1; is, n, temperature_ through
         // nvt and vcrit), then LAST, AGE and STATIC (ABI §6.2). `PROPOSED` is v(a, k) with its
@@ -303,11 +304,11 @@ mod tests {
         let diode = "\
 // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
 fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
-    let nvt = n * vt(if temperature_given_ {
-        temperature_
+    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+        OptionGf64E::<R>::Some_(temperature_)
     } else {
-        R::constant(300.15)
-    });
+        OptionGf64E::<R>::None_
+    }, R::constant(300.15)));
     let vcrit = nvt * (nvt / (R::constant(2.0).sqrt() * is)).ln();
     (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), vcrit)
 }

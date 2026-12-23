@@ -279,7 +279,8 @@ fn an_enum_param_selects_its_arm() {
 fn an_option_param_left_out_is_none() {
     // PI-03 AC 1, explicit-unknowns EU-06 AC 1 (check C20): an `Option<T>` param no instance binds is `None`.
     let (ir, params) = Placed::params(&Placed::child_with("rs: Option<f64>;", "i(o) +> 1.0;", "{ }"));
-    assert_eq!(Placed::aggregate(&ir, &params[0]), (None, vec![]), "no part: `None`");
+    // re-pinned by T250 (C148): the param is the `Option<f64>` enum, so its constant names its variant, `None` (0), with no part
+    assert_eq!(Placed::aggregate(&ir, &params[0]), (Some(0), vec![]), "no part: `None`");
 }
 
 #[test]
@@ -289,7 +290,8 @@ fn an_unbound_option_param_is_none() {
     let src = "module Top() { rs: Option<f64>; k: Option<u8> = None; }";
     let ir = SourceElaboration::ir(src, "Top");
     let params: Vec<TypeConstant> = ir.instance_at("Top").expect("the top instance").params().iter().copied().collect();
-    assert_eq!(params.iter().map(|p| Placed::aggregate(&ir, p)).collect::<Vec<_>>(), [(None, vec![]), (None, vec![])]);
+    // re-pinned by T250 (C148): each is the variant `None` (0) of its `Option` enum
+    assert_eq!(params.iter().map(|p| Placed::aggregate(&ir, p)).collect::<Vec<_>>(), [(Some(0), vec![]), (Some(0), vec![])]);
 }
 
 #[test]
@@ -298,23 +300,27 @@ fn an_option_param_bound_to_a_value_is_some() {
     let params = "rs: Option<f64>;";
     for binding in ["{ rs: 10.0 }", "{ rs: Some(10.0) }"] {
         let (ir, some) = Placed::params(&Placed::child_with(params, "i(o) +> 1.0;", binding));
-        assert_eq!(Placed::aggregate(&ir, &some[0]), (None, vec![TypeConstant::Real(IrReal::new(10.0))]), "{binding}");
+        // re-pinned by T250 (C148): the variant `Some` (1) of the `Option<f64>` enum, holding the value
+        assert_eq!(Placed::aggregate(&ir, &some[0]), (Some(1), vec![TypeConstant::Real(IrReal::new(10.0))]), "{binding}");
     }
     let (ir, none) = Placed::params(&Placed::child_with(params, "i(o) +> 1.0;", "{ rs: None }"));
-    assert_eq!(Placed::aggregate(&ir, &none[0]), (None, vec![]));
+    assert_eq!(Placed::aggregate(&ir, &none[0]), (Some(0), vec![]));
 }
 
 #[test]
 fn option_param_methods_read_the_bound_case() {
-    // PI-03 AC 3, the shape: `unwrap_or`, `is_some` and `match` over the param elaborate to its two halves, the presence and the
-    // payload, read through the param pin. The value of the bound case in each form (`match`, `is_some`, `if let`) is run in
-    // `piperine-parity`'s `source_params::every_read_of_an_option_param_gives_the_bound_case`.
+    // PI-03 AC 3, the shape: `unwrap_or`, `is_some` and `match` over the param read the one `Option<f64>` enum value through the
+    // param pin and test its variant (re-pinned by T250, C148: the param was read as two halves, the presence and the payload).
+    // The value of the bound case in each form (`match`, `is_some`, `if let`) is run in `piperine-parity`'s
+    // `source_params::every_read_of_an_option_param_gives_the_bound_case`.
     let params = "rs: Option<f64>;";
     let uses = "i(o) +> rs.unwrap_or(1.0) + match rs { Some(x) => x, None => 0.0 } + if rs.is_some() { 1.0 } else { 0.0 };";
     let ir = SourceElaboration::ir(&Placed::child_with(params, uses, "{ rs: Some(2.0) }"), "Top");
-    let halves = ir.expressions().filter(|e| matches!(e, Expression::OptionPart { .. })).count();
-    assert!(halves >= 2, "the `Option` param is read as its two halves, the presence and the payload: {halves}");
-    assert!(ir.expressions().any(|e| matches!(e, Expression::Param(0))), "through the param pin");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let is_option = |ty: &ValueType| matches!(ty, ValueType::Enum(id) if ir.type_data(*id).path == "std::option::Option<f64>");
+    assert!(ir.expressions().zip(ir.expression_types()).any(|(e, ty)| matches!(e, Expression::Param(0)) && is_option(ty)), "the param pin is read as the one `Option<f64>` value");
+    let tests = ir.expressions().filter(|e| matches!(e, Expression::IsVariant { .. })).count();
+    assert!(tests >= 3, "each of `unwrap_or`, `match` and `is_some` tests the variant: {tests}");
 }
 
 #[test]
@@ -329,7 +335,8 @@ fn an_option_param_bound_over_the_parents_param_reads_some_of_it() {
         let ir = SourceElaboration::ir(&src, "Top");
         let params: Vec<TypeConstant> = ir.instance_at("Top.m.l").expect("the child").params().iter().copied().collect();
         let wanted = if binding.contains("2.0") { 6.0 } else { 3.0 };
-        assert_eq!(Placed::aggregate(&ir, &params[0]), (None, vec![TypeConstant::Real(IrReal::new(wanted))]), "{binding}");
+        // re-pinned by T250 (C148): the variant `Some` (1) of the `Option<f64>` enum
+        assert_eq!(Placed::aggregate(&ir, &params[0]), (Some(1), vec![TypeConstant::Real(IrReal::new(wanted))]), "{binding}");
     }
 }
 

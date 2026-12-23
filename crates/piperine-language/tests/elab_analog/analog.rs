@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
 
@@ -82,7 +83,10 @@ fn probes_and_environment_lower_to_their_nodes() {
     assert!(text.contains("let x = probe(a, gnd)"), "`v(a)` is a probe to ground: {text}");
     assert!(text.contains("let y = probe(a, k)"), "`v(a, k)` is between two body nodes: {text}");
     assert!(text.contains("let g = probe(k, gnd)"), "{text}");
-    assert!(text.contains("let e = (if temperature_given() { temperature() } else { 1.0 } + (gmin() * source_scale()))"), "the environment reads: {text}");
+    // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum the run gives and `unwrap_or` the call of its `std` method
+    let text = ArenaPaths::named(&text);
+    let temperature = "if temperature_given() { (\"Option<f64>\"::Some(temperature()) : type \"std::option::Option<f64>\") } else { (\"Option<f64>\"::None() : type \"std::option::Option<f64>\") }";
+    assert!(text.contains(&format!("let e = (\"std::option::Option<T>.unwrap_or::<f64>\"({temperature}, 1.0) + (gmin() * source_scale()))")), "the environment reads: {text}");
 
     // The terminals are the body's node indices (ports in order), not names.
     let body = ir.bodies().find(|b| b.name() == "M").expect("body M");
@@ -316,6 +320,9 @@ fn the_device_bodies_equal_the_structural_goldens() {
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let (text, observables) = ObservableLines::split(&ir.print_structural());
     assert_eq!(observables, ObservableLines::diode(), "the named `let`s of the diode");
+    // a reference to the type arena is compared by the path of its type: the design holds the types of `std` its nets read
+    // before the `Option<f64>` of the diode, the hand-built golden only that one (T250, C148)
+    let text = ArenaPaths::named(&text);
     for (file, heads) in [
         ("resistor.txt", &["nature Electrical", "body Resistor"][..]),
         ("capacitor.txt", &["body Capacitor"][..]),
@@ -324,7 +331,7 @@ fn the_device_bodies_equal_the_structural_goldens() {
         ("diode.txt", &["body Diode", "fn pnjlim", "fn vt"][..]),
     ] {
         let golden_path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "piperine-ir", "tests", "golden", file].iter().collect();
-        let golden = std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display()));
+        let golden = ArenaPaths::named(&std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display())));
         for head in heads {
             assert_eq!(Block::of(&text, head), Block::of(&golden, head), "`{head}` of {file}");
         }

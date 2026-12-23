@@ -765,15 +765,26 @@ impl ExpressionTyping<'_, '_> {
             }
             None => self.infer(*body),
         };
-        let returned = self.state.values.flow.leave_body(enclosing).and_then(|frame| frame.returned);
+        let frame = self.state.values.flow.leave_body(enclosing);
         self.state.values.context = outer;
         self.state.values.places.leave_closure();
-        let found = self.settle_result(file, node.span, found?, returned);
+        let found = self.settle_frame(file, node.span, found?, frame);
         self.settle_open_annotation(file, *ret, result, &found);
         self.record_closure(expr);
         let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
         self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone()), Capture::of_closure(captures)));
         Some(found)
+    }
+
+    /// The result type of a closure whose body gave `body`, settled from its exit `frame` (`settle_result`), with each `?` the
+    /// body met while the result was inferred given the `impl` it calls for that result.
+    pub(in crate::types) fn settle_frame(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, frame: Option<super::flow::ExitFrame>) -> CheckedType {
+        let (returned, deferred) = frame.map_or((None, Vec::new()), |frame| (frame.returned, frame.deferred));
+        let found = self.settle_result(file, span, body, returned);
+        for pending in deferred {
+            self.record_try(&pending, Some(&found));
+        }
+        found
     }
 
     /// The result type of a closure whose result was inferred: its body's, or, when the body

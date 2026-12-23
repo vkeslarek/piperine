@@ -13,6 +13,65 @@ use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
 
+/// MSL `std::option::Option<f64>`, an enum, written at option.msl:1:1.
+#[allow(dead_code)]
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
+pub enum OptionGf64E<R> {
+    None_,
+    Some_(R),
+}
+
+/// MSL `std::option::Option<f64>` as a carried value: its bytes and levels follow section 2 of the language.
+#[allow(dead_code)]
+impl runtime::pin::Carried for OptionGf64E<f64> {
+    const WIDTH: usize = 1 + runtime::pin::PinTag::widest(&[0, <f64 as runtime::pin::Carried>::WIDTH]);
+    const LEVELS: u32 = 1 + runtime::pin::PinTag::widest(&[(0) as usize, (<f64 as runtime::pin::Carried>::LEVELS) as usize]) as u32;
+    fn encode(self, out: &mut [u8]) {
+        out[..Self::WIDTH].fill(0);
+        match self {
+            OptionGf64E::None_ => { runtime::pin::PinTag::put(0, out, 1); }
+            OptionGf64E::Some_(field0_) => { runtime::pin::PinTag::put(1, out, 1); let mut at = 1; runtime::pin::PinField::write(field0_, out, &mut at); }
+        }
+    }
+    fn decode(bytes: &[u8]) -> OptionGf64E<f64> {
+        match runtime::pin::PinTag::get(bytes, 1) {
+            0 => { OptionGf64E::None_ }
+            1 => { let mut at = 1; OptionGf64E::Some_(runtime::pin::PinField::read(bytes, &mut at)) }
+            _ => <OptionGf64E<f64> as Default>::default(),
+        }
+    }
+    fn to_levels(self) -> runtime::pin::LevelWords {
+        let (tag, payload) = match self {
+            OptionGf64E::None_ => (0u64, runtime::pin::LevelWords::concatenate::<0>([])),
+            OptionGf64E::Some_(field0_) => (1u64, runtime::pin::LevelWords::concatenate::<1>([runtime::pin::Carried::to_levels(field0_)])),
+        };
+        runtime::pin::LevelWords::concatenate([runtime::pin::LevelWords::of(tag, 1), payload.padded(Self::LEVELS - 1)])
+    }
+    fn from_levels(words: &runtime::pin::LevelWords) -> OptionGf64E<f64> {
+        let payload = words.slice(1, Self::LEVELS - 1);
+        match words.slice(0, 1).low() {
+            0 => { OptionGf64E::None_ }
+            1 => { let mut at = 0; OptionGf64E::Some_(runtime::pin::PinField::levels(&payload, &mut at)) }
+            _ => <OptionGf64E<f64> as Default>::default(),
+        }
+    }
+    fn try_from_levels(words: &runtime::pin::LevelWords) -> Option<OptionGf64E<f64>> {
+        let payload = words.slice(1, Self::LEVELS - 1);
+        match words.slice(0, 1).low() {
+            0 => { Some(OptionGf64E::None_) }
+            1 => { let mut at = 0; Some(OptionGf64E::Some_(runtime::pin::PinField::try_levels(&payload, &mut at)?)) }
+            _ => None,
+        }
+    }
+}
+
+#[allow(dead_code)]
+impl<R: Default> Default for OptionGf64E<R> {
+    fn default() -> OptionGf64E<R> {
+        OptionGf64E::None_
+    }
+}
+
 // fn vt @ analog.msl:10:1
 fn vt<R: RuntimeReal>(t: R) -> R {
     R::constant(1.380649e-23) * t / R::constant(1.602176634e-19)
@@ -44,6 +103,16 @@ fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
         }
     } else {
         new
+    }
+}
+
+// fn std::option::Option<T>.unwrap_or::<f64> @ option.msl:1:1
+fn std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e<R: RuntimeReal>(self_: OptionGf64E<R>, d: R) -> R {
+    if matches!(self_, OptionGf64E::Some_ { .. }) {
+        let v = match self_ { OptionGf64E::Some_ { 0: field_, .. } => field_, _ => runtime::Panic::raise("option.msl:1:1: the value is not the variant OptionGf64E::Some_".to_string()) };
+        v
+    } else {
+        d
     }
 }
 
@@ -132,11 +201,11 @@ pub mod diode {
 
         // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
         fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
-            let nvt = n * vt(if temperature_given_ {
-                temperature_
+            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+                OptionGf64E::<R>::Some_(temperature_)
             } else {
-                R::constant(300.15)
-            });
+                OptionGf64E::<R>::None_
+            }, R::constant(300.15)));
             let vcrit = nvt * (nvt / (R::constant(2.0).sqrt() * is)).ln();
             (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), vcrit)
         }
@@ -178,11 +247,11 @@ pub mod diode {
 
         // Diode.analog @ devices.msl:31:1
         fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
-            let nvt = n * vt(if temperature_given_ {
-                temperature_
+            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+                OptionGf64E::<R>::Some_(temperature_)
             } else {
-                R::constant(300.15)
-            });
+                OptionGf64E::<R>::None_
+            }, R::constant(300.15)));
             let vd = vd_limit_;
             let id = is * ((vd / nvt).exp() - R::constant(1.0));
             // contribution to i(a, k), branch b0 @ devices.msl:41:17

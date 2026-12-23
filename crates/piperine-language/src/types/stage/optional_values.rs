@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design, FnParamData, PomResolution};
 
-use crate::pom::CalleeMethod;
 use crate::types::{Callee, CheckedType};
 
 use super::BindingValues;
@@ -48,17 +47,8 @@ pub(in crate::types) struct OptionalValues<'s> {
     bindings: &'s BindingValues,
     /// The type the check gave each expression: one that is no optional is a value given as `Some(..)`, whatever its form.
     types: &'s [Option<CheckedType>],
-    /// What each call resolved to: the function or method whose result is read.
-    calls: ResolvedCalls<'s>,
-}
-
-/// What the calls of a check resolved to: the function a call names, and the row of the method catalogue a method call is.
-#[derive(Clone, Copy)]
-pub(in crate::types) struct ResolvedCalls<'s> {
-    /// The function or method each call names.
-    pub(in crate::types) callees: &'s BTreeMap<BodyExpressionId, Callee>,
-    /// The catalogue row each method call of a core type is.
-    pub(in crate::types) methods: &'s BTreeMap<BodyExpressionId, CalleeMethod>,
+    /// The function or method each call names, whose result is read.
+    calls: &'s BTreeMap<BodyExpressionId, Callee>,
 }
 
 /// The arguments a function was called with: each of its parameters and the expression the caller wrote for it. The caller's own
@@ -67,7 +57,7 @@ type CallFrames = Vec<Vec<(DeclarationId, BodyExpressionId)>>;
 
 impl<'s> OptionalValues<'s> {
     /// A reader over `design`.
-    pub(in crate::types) fn new(design: &'s Design, bindings: &'s BindingValues, types: &'s [Option<CheckedType>], calls: ResolvedCalls<'s>) -> Self {
+    pub(in crate::types) fn new(design: &'s Design, bindings: &'s BindingValues, types: &'s [Option<CheckedType>], calls: &'s BTreeMap<BodyExpressionId, Callee>) -> Self {
         OptionalValues { design, bindings, types, calls }
     }
 
@@ -164,10 +154,7 @@ impl<'s> OptionalValues<'s> {
     /// What the call or method call `call` holds, by the function it resolved to read over `given`, its arguments (a method's
     /// receiver first).
     fn of_resolved(&self, call: BodyExpressionId, given: &[(Option<&str>, BodyExpressionId)], reading: &mut Vec<BodyExpressionId>, frames: &mut CallFrames) -> OptionalValue {
-        if let Some(CalleeMethod::Or) = self.calls.methods.get(&call) {
-            return self.of_or(given, reading, frames);
-        }
-        let Some(Callee::Function(function) | Callee::Method(function)) = self.calls.callees.get(&call) else { return OptionalValue::Either };
+        let Some(Callee::Function(function) | Callee::Method(function)) = self.calls.get(&call) else { return OptionalValue::Either };
         let DeclarationKind::Fn(data) = &self.design.declaration_data(*function).kind else { return OptionalValue::Either };
         let Some(body) = data.body.as_ref() else { return OptionalValue::Either };
         let parameters: Vec<DeclarationId> = self.design.declaration_data(*function).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(FnParamData::SelfValue | FnParamData::Named { .. }))).collect();
@@ -181,16 +168,6 @@ impl<'s> OptionalValues<'s> {
         let value = self.join_all(FunctionFlow::yields_of_block(self.design, body), reading, frames, false);
         frames.pop();
         value
-    }
-
-    /// What `receiver.or(other)` holds: the receiver where it is given, `other` where it is left out.
-    fn of_or(&self, given: &[(Option<&str>, BodyExpressionId)], reading: &mut Vec<BodyExpressionId>, frames: &mut CallFrames) -> OptionalValue {
-        let [(_, receiver), (_, other)] = given else { return OptionalValue::Either };
-        match self.read(*receiver, reading, frames) {
-            OptionalValue::Present => OptionalValue::Present,
-            OptionalValue::Absent => self.read(*other, reading, frames),
-            _ => OptionalValue::Either,
-        }
     }
 
     /// What an `if` holds: the branch its condition selects when that is a `let` over a value this reads, else the two joined.

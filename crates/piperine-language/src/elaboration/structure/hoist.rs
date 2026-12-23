@@ -260,19 +260,6 @@ impl StructureLowering<'_, '_, '_> {
         lowered
     }
 
-    /// `call`'s result of `Option` type as the pair of its two halves, lowered where it is read: the callee's result expression in its
-    /// frame (the `Option` form of [`StructureLowering::lower_result`]).
-    pub(in crate::elaboration) fn lower_result_pair(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<crate::elaboration::value::compound::Pair> {
-        let frame = self.frame_of(scope, call)?;
-        let module = self.state.structure.frames[frame].module;
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return None };
-        let result = data.result?;
-        let entry = self.enter_frame(scope, frame);
-        let pair = self.values().lower_option(scope, result);
-        self.leave_frame(scope, entry);
-        pair
-    }
-
     /// A read of the value input `decl` of the frame `scope.frame`: the caller's expression,
     /// lowered in the caller's frame. `None` when the frame has no such input (the read is not one).
     pub(in crate::elaboration) fn input_of(&self, scope: &ElaboratorScope, decl: DeclarationId) -> Option<Option<BodyExpressionId>> {
@@ -513,10 +500,9 @@ impl StructureLowering<'_, '_, '_> {
             }
             let Some(carrier) = self.state.structure.frames[index].carriers.get(port).copied() else { continue };
             let origin = self.expression_origin(arg);
-            let wanted = self.state.digital.structure.carriers.get(carrier as usize).map(|c| c.value_type.clone());
             // the caller's expression reads the caller's generic names, not the callee's
             let callee = self.state.constants.set_substitution(caller.clone());
-            let value = self.digital().lower_drive_value(scope, arg, None, wanted.as_ref());
+            let value = self.digital().lower_drive_value(scope, arg, None);
             self.state.constants.set_substitution(callee);
             if let Some((value, _)) = value {
                 self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin, element: None, path: vec![] });

@@ -228,6 +228,12 @@ impl Text {
             }
             match SPELLINGS.iter().find(|(mark, _)| rest.starts_with(mark)) {
                 Some((mark, spelling)) => {
+                    // a `_` of the name before a mark spelled from `_` is spelled by its code point: a Rust name holds no `__`
+                    // (rustc's snake case), so `else_` then `$0` reads `else_u5f_s0`
+                    if spelling.starts_with('_') && spelled.ends_with('_') {
+                        spelled.pop();
+                        spelled.push_str("_u5f");
+                    }
                     spelled.push_str(spelling);
                     rest = &rest[mark.len()..];
                     walked += mark.chars().count() as u64;
@@ -277,6 +283,14 @@ mod tests {
         assert_eq!(Text::spelled_cased("G<fn(f64) -> f64>"), "G_gfn_tf64_z_rf64_e");
         assert_eq!(Text::instance_type("W<fn(f64, bool) -> (f64, u8)>"), "WGfnTf64CboolZRTf64Cu8ZE");
         assert_eq!(Text::spelled_cased("a b"), "a_u20b");
+    }
+
+    #[test]
+    fn a_name_that_ends_in_an_underscore_before_a_mark_spells_no_double_underscore() {
+        // the instance of `unwrap_or_else` at the closure of an `else_` (T250): rustc's snake case refuses `__` in a name
+        let spelled = Text::spelled_cased("unwrap_or_else::<u8, closure$else_$0>");
+        assert_eq!(spelled, "unwrap_or_else_gu8_cclosure_selse_u5f_s0_e");
+        assert!(!spelled.contains("__"), "{spelled}");
     }
 
     #[test]

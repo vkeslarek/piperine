@@ -72,7 +72,6 @@ impl Ir {
                 if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
             }
             ValueType::Array(element, length) => format!("[{}; {length}]", self.written(element)),
-            ValueType::Option(inner) => format!("Option<{}>", self.written(inner)),
             ValueType::Struct(id) | ValueType::Enum(id) => self.types[id.index()].name.clone(),
             other => other.to_string(),
         }

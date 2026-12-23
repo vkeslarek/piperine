@@ -9424,7 +9424,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
+- [x] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/options.rs`
 **Gate**: Build; Run lang-elab-values
@@ -11030,8 +11030,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T296: The pair lowering of `Option` goes
 
-**What**: Delete the pair lowering of `Option` (about 28 files of `src/elaboration/`); `unwrap` (T73) runs from MSL.
-**Where**: `crates/piperine-language/src/elaboration/value/option_pairs.rs`
+**What**: Delete the pair lowering of `Option` (about 28 files of `src/elaboration/`); `unwrap` (T73) runs from MSL. T250 did the elaborator's part with its own: the IR has no `Option` type and no pair form (`OptionPack`, `OptionPart` and `ValueType::Option` are gone), every `Option` is the arena enum of `std/option.msl`, its methods run their MSL bodies (only `unwrap` and `expect` are `extern "intrinsic"`, lowered to the IR's `Unwrap` of `Some`'s payload), `?` is the call of `Try::branch` and the pair's twenty-three refusal forms are deleted; `opt(mk::<f64?>())` runs in an analog body. What is left to this task: the constant evaluator's own `CompositeKind::Option` (`constants/evaluator/options.rs` and the boundary in `elaborator/imports.rs` and `value/imported.rs` that maps it to and from the arena enum) becomes the evaluator's ordinary `Variant` of the enum.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/options.rs`
 **Depends on**: T250, T293, T593
 **Requirement**: EVAL-01, SM-14
 **Touches**: front end

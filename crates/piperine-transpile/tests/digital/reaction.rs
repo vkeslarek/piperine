@@ -105,8 +105,7 @@ impl ReactionBodies {
         let (a, bb) = (x.carrier(1, ValueAliases::unsigned(8)), x.carrier(2, ValueAliases::unsigned(8)));
         let same = x.same(a, bb);
         stmts.push(x.commit(4, same, None));
-        let recast = x.level_cast(a, ValueAliases::signed(8), None, ValueType::Option(Box::new(ValueAliases::signed(8))));
-        let recast = x.option_value(recast, ValueAliases::signed(8));
+        let recast = x.level_cast(a, ValueAliases::signed(8), None, piperine_ir::PresencePart::Value);
         stmts.push(x.commit(5, recast, None));
         let v = x.carrier(3, ValueType::F64);
         let exp = x.math(MathFn::Exp, v, ValueType::F64);

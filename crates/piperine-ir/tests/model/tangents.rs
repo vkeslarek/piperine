@@ -5,7 +5,7 @@
 
 use crate::machine::{Machine, Point, Value};
 use piperine_ir::{
-    BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, LevelPart, Local, MathFn,
+    BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, Local, MathFn,
     ModelTypeKind, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
 };
 use piperine_ir_fixtures::devices::Devices;
@@ -40,11 +40,6 @@ impl<'b> Writer<'b> {
     /// The `u64` literal `value`, an index.
     fn index(&mut self, value: i128) -> ExpressionId {
         self.add(Expression::Integer(value), ValueType::UnsignedInteger(64))
-    }
-
-    /// The `bool` literal `value`.
-    fn truth(&mut self, value: bool) -> ExpressionId {
-        self.add(Expression::Bool(value), ValueType::Bool)
     }
 
     /// The probe `v(a, gnd)`, the variable of every `ddx` here.
@@ -122,14 +117,16 @@ impl<'b> Writer<'b> {
     }
 }
 
-/// The struct `Pair { a: f64, n: i32 }` and the enum `Shape { Dot, Disc(f64), Box(f64, i32) }` of the tests.
+/// The struct `Pair { a: f64, n: i32 }`, the enum `Shape { Dot, Disc(f64), Box(f64, i32) }` and `Option<f64>`, the enum
+/// `std` declares (`enum Option<T> { None, Some(T) }`, H.4, C148), of the tests.
 struct Types {
     pair: IrTypeId,
     shape: IrTypeId,
+    option: IrTypeId,
 }
 
 impl Types {
-    /// The two types, added to `builder`.
+    /// The three types, added to `builder`.
     fn new(builder: &mut IrBuilder) -> Self {
         let origin = Operators::at();
         let entry = |name: &str, kind: ModelTypeKind| TypeData { name: name.into(), path: name.into(), origin: origin.clone(), kind, derives: Derives::default(), instance: None, repr: Default::default() };
@@ -142,7 +139,8 @@ impl Types {
         };
         let variants = vec![variant("Dot", 0, vec![]), variant("Disc", 1, vec![ValueType::F64]), variant("Box", 2, vec![ValueType::F64, ValueType::Integer(32)])];
         let shape = builder.type_data(entry("Shape", ModelTypeKind::Enum { tag_levels: 2, variants }));
-        Types { pair, shape }
+        let option = builder.type_data(entry("Option_f64", ModelTypeKind::Enum { tag_levels: 1, variants: vec![variant("None", 0, vec![]), variant("Some", 1, vec![ValueType::F64])] }));
+        Types { pair, shape, option }
     }
 }
 
@@ -353,26 +351,29 @@ fn eval08_ac2_e_reads_struct_tuple_array_enum_option() {
     // an `Option`: `Some(x * x)` unwrapped is 2x; `root(u) = if u > 0 { Some(sqrt(u)) } else { None }` has the
     // tangent `Some(1 / (2 sqrt x))` where it is `Some`
     Bench::agrees("Some(x*x).unwrap()", x, 2.0 * x, |b| {
+        let types = Types::new(b);
         let mut s = Writer::new(b);
-        let (yes, p, q) = (s.truth(true), s.variable(), s.variable());
+        let (p, q) = (s.variable(), s.variable());
         let square = s.binary(BinaryOp::Mul, p, q);
-        let option = s.add(Expression::OptionPack { is: yes, value: square }, ValueType::Option(Box::new(ValueType::F64)));
-        let is = s.add(Expression::OptionPart { option, part: LevelPart::Is }, ValueType::Bool);
-        let value = s.add(Expression::OptionPart { option, part: LevelPart::Value }, ValueType::F64);
-        s.add(Expression::Unwrap { is, value, message: None }, ValueType::F64)
+        let option = s.add(Expression::VariantOf { value_type: types.option, variant: 1, fields: vec![square] }, ValueType::Enum(types.option));
+        s.add(Expression::Unwrap { expression: option, variant: 1, field: 0, message: "called `Option::unwrap()` on a `None` value".into() }, ValueType::F64)
     });
     let root = |b: &mut IrBuilder| {
+        let types = Types::new(b);
         let mut s = Writer::new(b);
-        let option = ValueType::Option(Box::new(ValueType::F64));
+        let option = ValueType::Enum(types.option);
         let (u, zero, v) = (s.local(0, ValueType::F64), s.real(0.0), s.local(0, ValueType::F64));
         let positive = s.binary(BinaryOp::GreaterThan, u, zero);
         let root = s.add(Expression::Math { function: MathFn::Sqrt, arguments: vec![v] }, ValueType::F64);
-        let packed = s.add(Expression::OptionPack { is: positive, value: root }, option.clone());
-        let function = s.function("root", &[("u", ValueType::F64)], &[], option.clone(), packed);
+        let some = s.add(Expression::VariantOf { value_type: types.option, variant: 1, fields: vec![root] }, option.clone());
+        let none = s.add(Expression::VariantOf { value_type: types.option, variant: 0, fields: vec![] }, option.clone());
+        let chosen = s.choice(positive, some, none);
+        let function = s.function("root", &[("u", ValueType::F64)], &[], option.clone(), chosen);
         let argument = s.variable();
         s.call(function, vec![argument], option)
     };
-    assert_eq!(Bench::value(x, root), Value::Optional(Some(Box::new(Value::Real(0.5 / x.sqrt())))), "the tangent of an Option is Some where the value is");
+    // re-pinned by T250 (C148): an `Option` is the arena enum, so its tangent is the variant `Some` (1) of the tangent payload
+    assert_eq!(Bench::value(x, root), Value::Variant(1, vec![Value::Real(0.5 / x.sqrt())]), "the tangent of an Option is Some where the value is");
     // a function that returns no `f64` is constant: `if positive(x) { x * x } else { -x }` is 2x, and
     // `count(x) as f64 * x`, `count` an `i32`, is 3
     Bench::agrees("if positive(x) { x*x } else { -x }", x, 2.0 * x, |b| {
@@ -498,17 +499,19 @@ impl Bodies {
 
     /// `maybe(u) { let o = if u > 0 { Some(u * u) } else { None }; if let Some(v) = o { v * u } else { 0 } }`, the
     /// `if let` as the IR holds it: u³ above 0.
-    fn maybe(s: &mut Writer<'_>) -> FunctionId {
-        let option = ValueType::Option(Box::new(ValueType::F64));
+    fn maybe(s: &mut Writer<'_>, types: &Types) -> FunctionId {
+        let option = ValueType::Enum(types.option);
         let (u, zero, v, w) = (s.local(0, ValueType::F64), s.real(0.0), s.local(0, ValueType::F64), s.local(0, ValueType::F64));
         let positive = s.binary(BinaryOp::GreaterThan, u, zero);
         let square = s.binary(BinaryOp::Mul, v, w);
-        let packed = s.add(Expression::OptionPack { is: positive, value: square }, option.clone());
-        let bind_o = s.bind(1, packed);
+        let some = s.add(Expression::VariantOf { value_type: types.option, variant: 1, fields: vec![square] }, option.clone());
+        let none = s.add(Expression::VariantOf { value_type: types.option, variant: 0, fields: vec![] }, option.clone());
+        let built = s.choice(positive, some, none);
+        let bind_o = s.bind(1, built);
         let o = s.local(1, option.clone());
-        let is = s.add(Expression::OptionPart { option: o, part: LevelPart::Is }, ValueType::Bool);
+        let is = s.add(Expression::IsVariant { expression: o, variant: 1 }, ValueType::Bool);
         let o = s.local(1, option.clone());
-        let payload = s.add(Expression::OptionPart { option: o, part: LevelPart::Value }, ValueType::F64);
+        let payload = s.add(Expression::VariantField { expression: o, variant: 1, field: 0 }, ValueType::F64);
         let bind_v = s.bind(2, payload);
         let (v, u) = (s.local(2, ValueType::F64), s.local(0, ValueType::F64));
         let product = s.binary(BinaryOp::Mul, v, u);
@@ -572,8 +575,8 @@ fn sm05_ac1_ddx_taken_through_fn_whose_body_has() {
         ("an early return, taken (2 x = 4, where the other branch gives 3)", |s, _| Bodies::clip(s), 2.0, 4.0),
         ("an early return, not taken", |s, _| Bodies::clip(s), 0.7, 3.0),
         ("a pattern let", |s, _| Bodies::unpack(s), 0.7, 3.0 * 0.49),
-        ("an if let, Some", |s, _| Bodies::maybe(s), 0.7, 3.0 * 0.49),
-        ("an if let, None", |s, _| Bodies::maybe(s), -0.7, 0.0),
+        ("an if let, Some", Bodies::maybe, 0.7, 3.0 * 0.49),
+        ("an if let, None", Bodies::maybe, -0.7, 0.0),
         ("a field assignment", Bodies::fields, 0.7, 5.0 * (2.0 * 0.7 + 1.0)),
         ("an element assignment", |s, _| Bodies::elements(s), 0.7, 3.0 * 0.49),
     ];

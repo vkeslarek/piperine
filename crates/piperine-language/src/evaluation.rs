@@ -40,7 +40,7 @@ pub use const_positions::ConstPosition;
 pub use demand::DemandChain;
 pub use limits::{EvaluationLimits, StepCounter};
 pub use known::{EvaluationEnvironment, Evaluator, KnownValue};
-pub use presence::{Deciding, InputTags, Presence};
 pub use leaf_groups::LeafGroups;
 pub use leaves::{ElaborationTypes, ElaborationValue, Leaf, LeafEnvironment, LeafKind, LeafSet, LeafSets, Selector};
+pub use presence::{Deciding, InputTags, Presence};
 pub use residual::{Evaluated, ResidualLowering};

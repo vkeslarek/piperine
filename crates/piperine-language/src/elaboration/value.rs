@@ -4,7 +4,6 @@ mod aggregate;
 mod closures;
 pub(super) mod compound;
 mod control;
-mod derived;
 mod derived_equality;
 pub(super) mod environment;
 mod exits;

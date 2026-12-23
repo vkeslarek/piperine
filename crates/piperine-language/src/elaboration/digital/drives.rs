@@ -4,7 +4,7 @@
 //! parent named `<instance>.<port>`, its drive, and the child's port bound to it.
 
 use super::DigitalLowering;
-use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};
+use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr};
 
 use super::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use super::element_commits::PlaceTarget;
@@ -40,7 +40,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             let origin = self.state.locator.declaration(child);
             self.record_drive_site(&target, DriveWay::Definition, scope.values.file, self.state.design.expression_node(definition.place).span);
-            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after, Some(&target.value_type)) {
+            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) {
                 self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value, after, origin, element: target.constant, path: target.path });
             }
         }
@@ -77,14 +77,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// The value and the delay of a drive, each lowered in a scope of its own: a drive has no
     /// local (the IR's `Drive` holds expressions only), so a `match` reads its scrutinee at each
     /// test and a `let` inside one is `P0001`.
-    pub(in crate::elaboration) fn lower_drive_value(&mut self, scope: &ElaboratorScope, value: BodyExpressionId, after: Option<BodyExpressionId>, wanted: Option<&ValueType>) -> Option<(LoweredExpr, Option<LoweredExpr>)> {
+    pub(in crate::elaboration) fn lower_drive_value(&mut self, scope: &ElaboratorScope, value: BodyExpressionId, after: Option<BodyExpressionId>) -> Option<(LoweredExpr, Option<LoweredExpr>)> {
         let mut sub = ElaboratorScope::sub_scope(scope);
         sub.values.position = crate::types::PositionRow::numbered(12);
         sub.digital.no_locals = true;
-        let lowered = match wanted {
-            Some(ty) => self.values().lower_stored(&mut sub, value, ty),
-            None => self.values().lower_expression(&mut sub, value),
-        };
+        let lowered = self.values().lower_expression(&mut sub, value);
         let delay = match after {
             Some(after) => Some(self.values().lower_expression(&mut sub, after)),
             None => None,
@@ -112,7 +109,7 @@ impl DigitalLowering<'_, '_, '_> {
         let ty = self.carried_type(port)?;
         let port_name = self.state.design.declaration_data(port).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let origin = self.expression_origin(value);
-        let (lowered, _) = self.lower_drive_value(scope, value, None, Some(&ty))?;
+        let (lowered, _) = self.lower_drive_value(scope, value, None)?;
         let name = format!("{}{instance}.{port_name}", self.state.structure.frames[scope.values.frame].prefix);
         let carrier = self.add_carrier(Carrier { name, value_type: ty, role: CarrierRole::Signal, initial_value: None, origin: origin.clone(), count: None });
         self.state.digital.structure.drives.push(Drive { carrier, value: lowered, after: None, origin, element: None, path: vec![] });

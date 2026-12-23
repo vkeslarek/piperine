@@ -6,21 +6,21 @@
 //! - a range `a..=b`, `a..b`, `a..` is `subject >= a && subject <= b` (`<` for `..b`);
 //! - a name binds the subject, `name @ p` binds it when `p` matches, `_` matches everything;
 //! - `p | q` is the disjunction, binding the names of each alternative;
-//! - over an `Option`, `None` is `!is`, `Some(p)` is `is` and `p` over the payload, `_` matches
-//!   every one and a name binds the whole `Option`.
+//! - a variant pattern over an enum (`Some(p)`, `None` of `Option` among them) is `IsVariant` and each sub-pattern over
+//!   its field.
 //!
 //! A pattern that matches every value has no test.
 
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, LevelPart, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::compound::EnumLayout;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::analog::selectors::ArmCondition;
 use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
+use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId};
 
 /// The scrutinee of a `match`, as each test reads it.
 pub(in crate::elaboration) enum PatternSubject {
@@ -28,14 +28,7 @@ pub(in crate::elaboration) enum PatternSubject {
     Reread(BodyExpressionId),
     /// Bound to this local of this type.
     Local(u32, ValueType),
-    /// An `Option`, bound to its flag local and its payload local.
-    Pair { is: (u32, ValueType), value: (u32, ValueType) },
-    /// An `Option` in code with no local (a drive): its pair lowered again for each test.
-    RereadPair(BodyExpressionId),
-    /// An `Option` already lowered to its flag and payload expressions, which each test shares: no
-    /// local holds it (`if let` over a pair read where it stands).
-    Shared { is: LoweredExpr, value: LoweredExpr },
-    /// A value already lowered, which each test shares: the payload of a `Shared` pair.
+    /// A value already lowered, which each test shares.
     Value(LoweredExpr),
 }
 
@@ -66,15 +59,6 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.state.locator.origin(scope.values.file, node.span);
         if let BodyPatternKind::Or(alternatives) = &node.kind {
             return self.test_alternatives(scope, subject, alternatives, origin);
-        }
-        if let PatternSubject::Pair { .. } | PatternSubject::RereadPair(_) | PatternSubject::Shared { .. } = subject {
-            return self.option_test(scope, subject, pat);
-        }
-        // a variant pattern over an `Option` held packed (the payload of an `Option<Option<T>>`): its two halves
-        if matches!(node.kind, BodyPatternKind::TupleStruct { .. } | BodyPatternKind::Path(_) | BodyPatternKind::Identifier { resolution: PomResolution::Declaration(_), sub: None, .. })
-            && let Some(halves) = self.packed_option_halves(subject, &origin)
-        {
-            return self.option_test(scope, &halves, pat);
         }
         match &node.kind {
             BodyPatternKind::Wild | BodyPatternKind::Rest => Some(PatternTest::everything()),
@@ -202,140 +186,13 @@ impl ValueLowering<'_, '_, '_> {
         self.emit(Expression::Binary { operator: BinaryOp::And, left: lhs, right: rhs }, ValueType::Bool, origin)
     }
 
-    /// The two halves of `subject` when it is an `Option` held packed, a local or a value already lowered, each read where the
-    /// test stands; `None` for any other subject.
-    fn packed_option_halves(&mut self, subject: &PatternSubject, origin: &IrOrigin) -> Option<PatternSubject> {
-        let packed = match subject {
-            PatternSubject::Local(index, ty @ ValueType::Option(_)) => self.emit(Expression::Local(*index), ty.clone(), origin.clone()),
-            PatternSubject::Value(expr) if matches!(self.type_of(*expr), ValueType::Option(_)) => *expr,
-            _ => return None,
-        };
-        let ValueType::Option(payload) = self.type_of(packed) else { return None };
-        let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
-        let value = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, *payload, origin.clone());
-        Some(PatternSubject::Shared { is, value })
-    }
-
     /// A fresh read of the scrutinee.
     pub(super) fn read_subject(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, origin: IrOrigin) -> Option<LoweredExpr> {
         match subject {
             PatternSubject::Reread(expr) => self.lower_expression(scope, *expr),
             PatternSubject::Local(index, ty) => Some(self.emit(Expression::Local(*index), ty.clone(), origin)),
             PatternSubject::Value(expr) => Some(*expr),
-            // An `Option` is read through its patterns (`option_test`), never as one value.
-            PatternSubject::Pair { .. } | PatternSubject::RereadPair(_) | PatternSubject::Shared { .. } => None,
         }
-    }
-
-    /// A fresh read of the flag (`payload` false) or of the payload of an `Option` subject.
-    pub(super) fn read_pair(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, payload: bool, origin: IrOrigin) -> Option<LoweredExpr> {
-        match subject {
-            PatternSubject::Pair { is, value: val } => {
-                let (index, ty) = if payload { val } else { is };
-                Some(self.emit(Expression::Local(*index), ty.clone(), origin))
-            }
-            PatternSubject::RereadPair(expr) => {
-                let pair = self.lower_option(scope, *expr)?;
-                Some(if payload { pair.value } else { pair.is })
-            }
-            PatternSubject::Shared { is, value: val } => Some(if payload { *val } else { *is }),
-            PatternSubject::Reread(_) | PatternSubject::Local(..) | PatternSubject::Value(_) => None,
-        }
-    }
-
-    /// The test of a pattern over an `Option` subject: `None` is `!is`; `Some(p)` is `is` and `p`
-    /// over the payload, whose names it binds.
-    fn option_test(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, pat: PatternId) -> Option<PatternTest> {
-        let node = self.state.design.pattern_node(pat).clone();
-        let origin = self.state.locator.origin(scope.values.file, node.span);
-        let present = self.read_pair(scope, subject, false, origin.clone())?;
-        let res = match &node.kind {
-            BodyPatternKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution),
-            BodyPatternKind::Identifier { resolution: res, .. } => *res,
-            _ => PomResolution::Unresolved,
-        };
-        if self.state.design.language_items().names(res, LanguageItem::OptionNone) {
-            let ty = ValueType::Bool;
-            return Some(PatternTest::when(self.emit(Expression::Unary { operator: UnaryOp::Not, expression: present }, ty, origin)));
-        }
-        match &node.kind {
-            // `_` matches every `Option`; a name binds the whole one (`name @ p` when `p` matches).
-            BodyPatternKind::Wild | BodyPatternKind::Rest => return Some(PatternTest::everything()),
-            BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub, .. } => return self.option_binding(scope, subject, *binding, *sub, present, origin),
-            _ => {}
-        }
-        let BodyPatternKind::TupleStruct { patterns: pats, .. } = &node.kind else {
-            self.refuse(scope.values.file, node.span, PatternForm::PatternOfOption);
-            return None;
-        };
-        let [inner] = pats.as_slice() else { return None };
-        let payload = match subject {
-            PatternSubject::Pair { value: val, .. } => PatternSubject::Local(val.0, val.1.clone()),
-            PatternSubject::Shared { value: val, .. } => PatternSubject::Value(*val),
-            _ => return self.reread_payload_test(scope, subject, present, *inner),
-        };
-        let found = self.test_pattern(scope, &payload, *inner)?;
-        let test = match found.test {
-            Some(inner) => self.both(present, inner, origin),
-            None => present,
-        };
-        Some(PatternTest { test: Some(test), bindings: found.bindings })
-    }
-
-    /// A name over an `Option` subject: it takes the whole `Option`, packed from its flag and its
-    /// payload (D8), when `sub`, the pattern after `@`, matches.
-    fn option_binding(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, binding: DeclarationId, sub: Option<PatternId>, present: LoweredExpr, origin: IrOrigin) -> Option<PatternTest> {
-        let mut found = match sub {
-            Some(inner) => self.test_pattern(scope, subject, inner)?,
-            None => PatternTest::everything(),
-        };
-        let payload = self.read_pair(scope, subject, true, origin.clone())?;
-        let option = ValueType::Option(Box::new(self.type_of(payload)));
-        let value = self.emit(Expression::OptionPack { is: present, value: payload }, option, origin);
-        found.bindings.push((binding, value));
-        Some(found)
-    }
-
-    /// `Some(p)` over an `Option` in code with no local (a drive): `_` or a value, tested against
-    /// the payload read again; a name has no local to bind.
-    fn reread_payload_test(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, present: LoweredExpr, inner: PatternId) -> Option<PatternTest> {
-        let node = self.state.design.pattern_node(inner).clone();
-        let origin = self.state.locator.origin(scope.values.file, node.span);
-        let value = match &node.kind {
-            BodyPatternKind::Wild => return Some(PatternTest::when(present)),
-            // a value input of an analog operator and the argument of an event (`at(match d { Some(t) => t + 1n, None => 1n })`, whose
-            // `match` reads its scrutinee at each test, §13 rule 4) hold no local: a new name takes the payload read again, and
-            // `bind_names` makes the name stand for it
-            BodyPatternKind::Identifier { binding, resolution: PomResolution::Unresolved, sub: None, .. } if scope.analog.value_input || scope.values.inline_lets => {
-                let payload = self.read_pair(scope, subject, true, origin.clone())?;
-                let mut found = PatternTest::when(present);
-                found.bindings.push((*binding, payload));
-                return Some(found);
-            }
-            BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, sub: None, .. } => {
-                self.refuse(scope.values.file, node.span, PatternForm::BindingInsideSomeInDefinition);
-                return None;
-            }
-            BodyPatternKind::Literal(expr) => self.lower_expression(scope, *expr)?,
-            BodyPatternKind::Path(path) => {
-                let res = self.state.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-                let read = self.read_pair(scope, subject, true, origin.clone())?;
-                let base = self.type_of(read);
-                self.path_value(res, &base, origin.clone())?
-            }
-            BodyPatternKind::Identifier { resolution: res @ PomResolution::Declaration(_), sub: None, .. } => {
-                let read = self.read_pair(scope, subject, true, origin.clone())?;
-                let base = self.type_of(read);
-                self.path_value(*res, &base, origin.clone())?
-            }
-            _ => {
-                self.refuse(scope.values.file, node.span, PatternForm::PatternInsideSomeInDefinition);
-                return None;
-            }
-        };
-        let payload = self.read_pair(scope, subject, true, origin.clone())?;
-        let equal = self.compared(BinaryOp::Eq, payload, value, origin.clone());
-        Some(PatternTest::when(self.both(present, equal, origin)))
     }
 
     /// The value a path pattern names: a unit variant or a constant, of the subject's type.
@@ -396,22 +253,12 @@ impl ValueLowering<'_, '_, '_> {
     /// value) that `binding_lets` writes where the names are read. `None` after a diagnostic.
     pub(super) fn bind_names(&mut self, scope: &mut ElaboratorScope, bindings: &[(DeclarationId, LoweredExpr)]) -> Option<Vec<(u32, LoweredExpr)>> {
         if scope.digital.no_locals && !bindings.is_empty() {
-            // a scope that holds no locals reads each name as the value it is bound to; an `Option` name has two halves and a
-            // local for each, so it is refused there
-            if let Some((decl, _)) = bindings.iter().find(|(_, value)| matches!(self.type_of(*value), ValueType::Option(_))) {
-                let span = self.state.design.declaration_data(*decl).span;
-                self.refuse(scope.values.file, span, PatternForm::NameBoundByPatternInDefinition);
-                return None;
-            }
+            // a scope that holds no locals reads each name as the value it is bound to
             scope.analog.values.extend(bindings.iter().copied());
             return Some(Vec::new());
         }
         let mut names = Vec::with_capacity(bindings.len());
         for (decl, value) in bindings {
-            if matches!(self.type_of(*value), ValueType::Option(_)) {
-                names.extend(self.bind_option_name(scope, *decl, *value)?);
-                continue;
-            }
             let local = self.bind_local(scope, *decl)?;
             scope.values.locals[local as usize].value_type = self.type_of(*value);
             // where a scope holds no locals (a `ddx` value, a `noise` density) the name is read as its value, which binds again the
@@ -423,26 +270,6 @@ impl ValueLowering<'_, '_, '_> {
             names.push((local, *value));
         }
         Some(names)
-    }
-
-    /// The name `decl` of an `Option` that `packed` holds: its flag to the local `name.is` and its
-    /// payload to `name.val`, as `let` binds one (D8), and the two reads that fill them.
-    fn bind_option_name(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, packed: LoweredExpr) -> Option<Vec<(u32, LoweredExpr)>> {
-        let data = self.state.design.declaration_data(decl);
-        let (name, span) = (data.name.as_ref().map_or_else(String::new, |n| n.text.clone()), data.span);
-        if self.state.types.is_assigned(decl) {
-            self.refuse(scope.values.file, span, PatternForm::AssignmentToLocalOfTypeOption);
-            return None;
-        }
-        let ValueType::Option(payload) = self.type_of(packed) else { return None };
-        let origin = self.state.locator.origin(scope.values.file, span);
-        let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
-        let val = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, *payload, origin);
-        let first = scope.values.locals.len() as u32;
-        scope.values.locals.push(Local { name: format!("{name}.is"), value_type: ValueType::Bool, mutable: false });
-        scope.values.locals.push(Local { name: format!("{name}.val"), value_type: self.type_of(val), mutable: false });
-        scope.values.options.insert(decl, (first, first + 1));
-        Some(vec![(first, is), (first + 1, val)])
     }
 
     /// `let name = value;` for each name, each with its tangent twin in a loop that has them (`bind_let`; `span` is where the
@@ -459,30 +286,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `scrutinee` read once, as the subject of patterns, and the statements that bind it: a local,
     /// a param or a literal is read again where a test needs it; anything else is bound to a local
-    /// first; an `Option` to its flag and payload locals, or, with `share_option`, kept as the two
-    /// expressions of its pair.
-    pub(super) fn subject_of(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, share_option: bool) -> Option<(PatternSubject, Vec<LoweredStmt>)> {
-        let option = self.typed(scrutinee).is_some_and(|ty| ty.is_optional(self.state.design));
-        if option && scope.digital.no_locals {
-            return Some((PatternSubject::RereadPair(scrutinee), Vec::new()));
-        }
-        if option && share_option {
-            let pair = self.lower_option(scope, scrutinee)?;
-            return Some((PatternSubject::Shared { is: pair.is, value: pair.value }, Vec::new()));
-        }
-        if option {
-            let pair = self.lower_option(scope, scrutinee)?;
-            let k = scope.values.locals.iter().filter(|l| l.name.starts_with("match$") && !l.name.ends_with(".val")).count();
-            let (is_ty, val_ty) = (self.type_of(pair.is), self.type_of(pair.value));
-            let is = scope.values.locals.len() as u32;
-            scope.values.locals.push(Local { name: format!("match${k}.is"), value_type: is_ty.clone(), mutable: false });
-            scope.values.locals.push(Local { name: format!("match${k}.val"), value_type: val_ty.clone(), mutable: false });
-            let span = self.state.design.expression_node(scrutinee).span;
-            let mut bound = Vec::new();
-            self.bind_let(scope, &mut bound, is, pair.is, span);
-            self.bind_let(scope, &mut bound, is + 1, pair.value, span);
-            return Some((PatternSubject::Pair { is: (is, is_ty), value: (is + 1, val_ty) }, bound));
-        }
+    /// first.
+    pub(super) fn subject_of(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId) -> Option<(PatternSubject, Vec<LoweredStmt>)> {
         if scope.digital.no_locals || self.simple_read(scrutinee) {
             return Some((PatternSubject::Reread(scrutinee), Vec::new()));
         }
@@ -509,26 +314,6 @@ impl ValueLowering<'_, '_, '_> {
         Some(block)
     }
 
-    /// The `half` of the pair of the `Option` the single tail expression of `stmts` yields, under
-    /// the `lets` that bind the names of its pattern. `None` after a diagnostic, or for a block
-    /// that is more than its tail expression.
-    fn bound_half(&mut self, scope: &mut ElaboratorScope, lets: Vec<LoweredStmt>, stmts: &[BodyStatementId], span: Span, half: LevelPart) -> Option<LoweredExpr> {
-        let [stmt] = stmts else {
-            self.refuse(scope.values.file, span, PatternForm::IfLetOfOptionValuesWhoseBlock);
-            return None;
-        };
-        let BodyStatementKind::Expression { expression: expr, semi: false } = self.state.design.statement_node(*stmt).kind.clone() else {
-            self.refuse(scope.values.file, span, PatternForm::IfLetOfOptionValuesWhoseBlock);
-            return None;
-        };
-        let origin = self.state.locator.origin(scope.values.file, span);
-        let value = self.lower_arm_value(scope, expr, Some(half))?;
-        let ty = self.type_of(value);
-        let block = self.emit(Expression::Block { statements: lets.clone(), value: Some(value) }, ty, origin);
-        self.note_block(block, &lets, Some(value));
-        Some(block)
-    }
-
     /// The test of `matched` as a condition: `true` when it matches everything.
     fn condition_of(&mut self, matched: &PatternTest, origin: &IrOrigin) -> LoweredExpr {
         match matched.test {
@@ -538,9 +323,9 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `if let p = e { A } else { B }`: `{ let s = e; if test(s, p) { let names; A } else { B } }`.
-    pub(super) fn lower_if_let(&mut self, scope: &mut ElaboratorScope, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>, base: ValueType, half: Option<LevelPart>, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_if_let(&mut self, scope: &mut ElaboratorScope, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>, base: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.state.design.expression_node(cond).kind.clone() else { return None };
-        let (subject, prelude) = self.subject_of(scope, expr, true)?;
+        let (subject, prelude) = self.subject_of(scope, expr)?;
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, &origin);
@@ -548,16 +333,13 @@ impl ValueLowering<'_, '_, '_> {
         scope.analog.guards.push(ArmCondition::IfLet);
         let span = self.state.design.pattern_node(pat).span;
         let lets = self.binding_lets(scope, &names, span);
-        let taken = match half {
-            Some(half) => self.bound_half(scope, lets, &then.statements, then.span, half),
-            None => self.bound_block(scope, lets, &then.statements, then.span),
-        };
+        let taken = self.bound_block(scope, lets, &then.statements, then.span);
         scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         let arm = AnalogLowering::enter_arm(scope, Some(test), false);
         scope.analog.guards.push(ArmCondition::IfLet);
         let otherwise = match else_ {
-            Some(else_) => self.lower_arm_value(scope, else_, half),
+            Some(else_) => self.lower_expression(scope, else_),
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),
         };
         scope.analog.guards.pop();
@@ -591,7 +373,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The statements of the loop of a `while let`: the subject, then the `if` that runs the body
     /// or leaves.
     fn lower_while_let_body(&mut self, scope: &mut ElaboratorScope, pat: PatternId, scrutinee: BodyExpressionId, body: &BlockNode, origin: &IrOrigin) -> Option<Vec<LoweredStmt>> {
-        let (subject, mut stmts) = self.subject_of(scope, scrutinee, true)?;
+        let (subject, mut stmts) = self.subject_of(scope, scrutinee)?;
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, origin);
@@ -609,7 +391,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `let p = e else { diverge };`: the subject, the `if` that runs the else block when the test
     /// fails, then the names (§1.7.6).
     pub(super) fn lower_let_else(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: PatternId, init: BodyExpressionId, otherwise: &BlockNode, file: FileId) -> bool {
-        let Some((subject, prelude)) = self.subject_of(scope, init, false) else { return false };
+        let Some((subject, prelude)) = self.subject_of(scope, init) else { return false };
         let Some(matched) = self.test_pattern(scope, &subject, pat) else { return false };
         let Some(names) = self.bind_names(scope, &matched.bindings) else { return false };
         out.extend(prelude);

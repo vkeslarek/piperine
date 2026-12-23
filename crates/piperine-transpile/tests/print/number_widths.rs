@@ -49,7 +49,7 @@ fn every_design_gets_the_whole_runtime() {
         assert!(files.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
     }
     let root = files[0].1;
-    for spelled in ["pub use control::{ControlDepth, ControlIndex, Panic, Trips};", "pub use integer::{Integer, UnsignedInteger, Unwrap};", "pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IntegerRepr};", "pub mod fused;"] {
+    for spelled in ["pub use control::{ControlDepth, ControlIndex, Panic, Trips};", "pub use integer::{Integer, UnsignedInteger};", "pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IntegerRepr};", "pub mod fused;"] {
         assert!(root.contains(spelled), "the root re-exports `{spelled}`:\n{root}");
     }
     // the library's own files are what the leaf crate holds on disk: verbatim, not a copy that can drift
@@ -76,7 +76,7 @@ pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 #[allow(unused_imports)]
 pub use pin::{Carried, LevelWords};
 #[allow(unused_imports)]
-pub use integer::{Integer, UnsignedInteger, Unwrap};
+pub use integer::{Integer, UnsignedInteger};
 #[allow(unused_imports)]
 pub use real::{RealDual, RuntimeReal};
 #[allow(unused_imports)]

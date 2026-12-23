@@ -1,7 +1,7 @@
 //! Scope: the IR forms of `generics`, built by hand through `IrBuilder`,
 //! checked (valid and refused) and printed: a function that is the instance of a generic item.
 
-use piperine_ir::{BodySpec, Derives, ValueEnvironment, Expression, TypeFieldsForm, FunctionId, BuildFunctionSpec, GenericInstance, InstanceSpec, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, ModelTypeKind, ValueType, TypeVariantData};
+use piperine_ir::{BodySpec, Derives, ValueEnvironment, Expression, TypeFieldsForm, FunctionId, BuildFunctionSpec, GenericInstance, InstanceSpec, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, ModelTypeKind, IrTypeId, ValueType, TypeVariantData};
 
 /// The small designs every test of this target builds.
 struct Designs;
@@ -10,6 +10,16 @@ impl Designs {
     /// A position in the file the designs are written in.
     fn origin() -> IrOrigin {
         IrOrigin { file: "generics.msl".into(), line: 1, column: 1 }
+    }
+
+    /// `enum <name> { None, Some(payload) }`, the arena entry the front end makes of `Option<payload>` (H.4, C148).
+    fn option_of(b: &mut IrBuilder, name: &str, payload: ValueType) -> IrTypeId {
+        let variants = vec![
+            TypeVariantData { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
+            TypeVariantData { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: vec![("0".into(), payload)] },
+        ];
+        let kind = ModelTypeKind::Enum { tag_levels: 1, variants };
+        b.type_data(TypeData { name: name.into(), path: format!("std::option::{name}"), origin: Designs::origin(), kind, derives: Derives::default(), instance: None, repr: ReprForm::Derived })
     }
 
     /// `fn <name>(x: f64) -> f64 { x }` in a design of one empty module, marked as `instance` when given.
@@ -130,12 +140,13 @@ impl OneHot {
         let falses: Vec<_> = (0..encoded).map(|_| b.expression(Expression::Bool(false), ValueType::Bool, Designs::origin())).collect();
         let written = b.expression(Expression::Array(falses), array(encoded), Designs::origin());
         let variant = b.expression(Expression::VariantOf { value_type: one_hot, variant: 0, fields: vec![] }, enum_type.clone(), Designs::origin());
-        let present = b.expression(Expression::Bool(true), ValueType::Bool, Designs::origin());
-        let option = ValueType::Option(Box::new(enum_type));
-        let read = b.expression(Expression::OptionPack { is: present, value: variant }, option.clone(), Designs::origin());
+        // `Option<OneHot>`, the arena enum `std` declares (H.4, C148), whose variant 1 `Some` holds the decoded value
+        let option_id = Designs::option_of(&mut b, "Option_OneHot", enum_type);
+        let option = ValueType::Enum(option_id);
+        let read = b.expression(Expression::VariantOf { value_type: option_id, variant: 1, fields: vec![variant] }, option.clone(), Designs::origin());
         let encode = b.function(BuildFunctionSpec { name: "OneHot::encode".into(), origin: Designs::origin(), params: vec![x.clone()], return_type: array(encoded), locals: vec![x], body: written });
         let decode = b.function(BuildFunctionSpec { name: "OneHot::decode".into(), origin: Designs::origin(), params: vec![l.clone()], return_type: option, locals: vec![l], body: read });
-        b.set_repr(one_hot, ReprForm::HandWritten { width, encode, decode });
+        b.set_repr(one_hot, ReprForm::HandWritten { width, encode, decode, present: 1 });
         let module = b.body(BodySpec { name: "Top".into(), origin: Designs::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: module, parent: None, nodes: vec![], params: vec![], origin: Designs::origin() });
         b.finish(top)
@@ -177,15 +188,18 @@ fn a_hand_written_repr_with_wrong_signatures_is_refused() {
 struct RunSettings;
 
 impl RunSettings {
-    /// `fn read(x: f64) -> Option<f64> { Some(temperature) if temperature_given }` in a design of one empty module: the
-    /// `Option` pair of `temperature()`, the given flag typed as `given`.
+    /// `fn read(x: f64) -> Option<f64> { if temperature_given { Some(temperature) } else { None } }` in a design of one empty
+    /// module: `temperature()` built of its two reads as the arena enum `Option<f64>` is (C148), the given flag typed as `given`.
     fn with_read(given: ValueType) -> Ir {
         let mut b = IrBuilder::new();
         let x = Local { name: "x".into(), value_type: ValueType::F64, mutable: false };
+        let option = Designs::option_of(&mut b, "Option_f64", ValueType::F64);
         let flag = b.expression(Expression::Environment(ValueEnvironment::TemperatureGiven), given, Designs::origin());
         let value = b.expression(Expression::Environment(ValueEnvironment::Temperature), ValueType::F64, Designs::origin());
-        let pair = b.expression(Expression::OptionPack { is: flag, value }, ValueType::Option(Box::new(ValueType::F64)), Designs::origin());
-        b.function(BuildFunctionSpec { name: "read".into(), origin: Designs::origin(), params: vec![x.clone()], return_type: ValueType::Option(Box::new(ValueType::F64)), locals: vec![x], body: pair });
+        let some = b.expression(Expression::VariantOf { value_type: option, variant: 1, fields: vec![value] }, ValueType::Enum(option), Designs::origin());
+        let none = b.expression(Expression::VariantOf { value_type: option, variant: 0, fields: vec![] }, ValueType::Enum(option), Designs::origin());
+        let read = b.expression(Expression::If { condition: flag, then: some, otherwise: none }, ValueType::Enum(option), Designs::origin());
+        b.function(BuildFunctionSpec { name: "read".into(), origin: Designs::origin(), params: vec![x.clone()], return_type: ValueType::Enum(option), locals: vec![x], body: read });
         let module = b.body(BodySpec { name: "Top".into(), origin: Designs::origin(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: module, parent: None, nodes: vec![], params: vec![], origin: Designs::origin() });
         b.finish(top)
@@ -194,7 +208,7 @@ impl RunSettings {
 
 #[test]
 fn run_setting_reads_are_built_checked_and_printed() {
-    // GN-24 AC 1, GN-25 AC 1, GN-29 AC 1: `temperature()` is the `Option` pair (given, temperature); the given flag is a
+    // GN-24 AC 1, GN-25 AC 1, GN-29 AC 1: `temperature()` is built of the reads (given, temperature); the given flag is a
     // `bool`, a read typed otherwise is a malformed IR, and the printer names it
     let ir = RunSettings::with_read(ValueType::Bool);
     assert_eq!(ir.check(), vec![], "{ir}");

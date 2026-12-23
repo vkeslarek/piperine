@@ -6,13 +6,11 @@
 //! `decode`, a derived struct, enum, tuple or array) is `Expr::LevelCast` between the type and `[bool; WIDTH]`.
 
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, LevelPart, IrOrigin, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, PresencePart, ValueType};
 
-use super::compound::Pair;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::functions::variants::Half;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{BodyArgument, DeclarationId, BodyExpressionId, FileId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::pom::{DeclarationId, BodyExpressionId, FileId, BodyExpressionKind, LanguageItem, PomResolution};
 use crate::types::{Length, Nominal, CheckedType};
 
 impl ValueLowering<'_, '_, '_> {
@@ -34,14 +32,10 @@ impl ValueLowering<'_, '_, '_> {
             let item = self.state.impls.library_item(owner, LanguageItem::ReprEncode)?;
             let arguments = self.hand_written_arguments(owner, ty)?;
             let argument = self.lower_expression(scope, recv)?;
-            let (function, ret) = self.functions().request_instance(item, arguments, Half::Whole)?;
+            let (function, ret) = self.functions().request_instance(item, arguments)?;
             return Some(self.emit(Expression::Call { function, arguments: vec![argument] }, ret, origin));
         }
-        // an `Option` is laid out from its packed value, as a carrier holds it (§2 table)
-        let value = match self.stored_type(ty) {
-            Some(stored) => self.lower_stored(scope, recv, &stored)?,
-            None => self.lower_expression(scope, recv)?,
-        };
+        let value = self.lower_expression(scope, recv)?;
         match ty {
             CheckedType::Bool => Some(self.emit(Expression::Array(vec![value]), ValueType::Array(Box::new(ValueType::Bool), 1), origin)),
             CheckedType::UnsignedInteger(bits) if *bits <= 64 => {
@@ -51,21 +45,20 @@ impl ValueLowering<'_, '_, '_> {
             }
             _ => {
                 // §2 rule 3: a derived layout (`f64`, struct, enum, tuple, array) is its levels, read as `[bool; WIDTH]`;
-                // every level pattern is such an array, so the `Option` of the cast is always `Some` and its value is taken
+                // every level pattern is such an array, so the cast always gives a value, which is taken
                 let Some(levels) = result.filter(|result| matches!(result, CheckedType::Array(_, Length::Fixed(_)))) else {
                     self.refuse(scope.values.file, span, AnalogForm::EncodeOnValueWhoseLevelCountIs);
                     return None;
                 };
-                self.level_cast_pair(value, &levels, span, scope.values.file, origin).map(|pair| pair.value)
+                self.level_cast(value, &levels, PresencePart::Value, (span, scope.values.file), origin)
             }
         }
     }
 
-    /// `Expr::LevelCast` of the lowered `operand` to the type `to`, as the pair an `Option<to>` is in value code: the
-    /// flag and the payload are the two halves of one cast, `None` for a tag that names no variant of an enum `to`
-    /// (§22.1.3). `None` after a diagnostic.
-    pub(super) fn level_cast_pair(&mut self, operand: LoweredExpr, to: &CheckedType, span: crate::msl::Span, file: FileId, origin: IrOrigin) -> Option<Pair> {
-        let Some(target) = self.stored_type(to) else {
+    /// `Expr::LevelCast` of the lowered `operand` to the type `to`, the `part` of it: whether the levels name a value of `to`
+    /// (`false` for a tag that names no variant of an enum `to`, §22.1.3), or that value. `None` after a diagnostic.
+    fn level_cast(&mut self, operand: LoweredExpr, to: &CheckedType, part: PresencePart, (span, file): (crate::msl::Span, FileId), origin: IrOrigin) -> Option<LoweredExpr> {
+        let Some(target) = self.value_type(to) else {
             self.refuse(file, span, AnalogForm::LevelCastToTypeThatHasNo);
             return None;
         };
@@ -73,10 +66,11 @@ impl ValueLowering<'_, '_, '_> {
             CheckedType::Enum(Nominal { declaration: decl, .. }) => self.state.types.enum_tag(*decl).map(|tag| tag.discriminants.clone()),
             _ => None,
         };
-        let packed = self.emit(Expression::LevelCast { expression: operand, to: target.clone(), tags }, ValueType::Option(Box::new(target.clone())), origin.clone());
-        let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
-        let val = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, target, origin);
-        Some(Pair { is, value: val, literal: None })
+        let ty = match part {
+            PresencePart::Present => ValueType::Bool,
+            PresencePart::Value => target.clone(),
+        };
+        Some(self.emit(Expression::LevelCast { expression: operand, to: target, tags, part }, ty, origin))
     }
 
     /// Level `k` of the integer `value`: `((value >> k) & 1) != 0`.
@@ -89,61 +83,65 @@ impl ValueLowering<'_, '_, '_> {
         self.emit(Expression::Binary { operator: BinaryOp::Ne, left: bit, right: zero }, ValueType::Bool, origin.clone())
     }
 
-    /// `T::decode(levels)` of a type parameter `T` (a path call the checker typed as `Option<T>` with no callee): the
-    /// pair of the value the levels give. `None` when `expr` is no such call, with no diagnostic.
-    pub(super) fn lower_parameter_decode(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument], origin: &IrOrigin) -> Option<Option<Pair>> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
-        let segments = self.state.design.path_node(*path).segments.clone();
-        let [owner, member] = segments.as_slice() else { return None };
-        let PomResolution::Declaration(parameter) = owner.resolution else { return None };
-        if !self.state.design.language_items().names(member.resolution, LanguageItem::ReprDecode) || self.state.constants.substitution().get(parameter).is_none() {
+    /// `T::decode(levels)` of a `T: Repr` parameter, or `Type::decode(levels)` of a built-in or a derived type: the `T?` (`ty`)
+    /// the levels give. `None` when `expr` is no such call, with no diagnostic.
+    pub(super) fn lower_decode(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
+        let BodyExpressionKind::Call { callee, arguments, .. } = self.state.design.expression_node(expr).kind.clone() else { return None };
+        if !self.is_parameter_decode(expr, callee) && !self.is_engine_decode(expr) {
             return None;
         }
-        let typed = self.typed(expr)?;
-        let target = typed.optional_payload(self.state.design)?.clone();
+        let target = self.decoded_type(expr)?;
         let span = self.state.design.expression_node(expr).span;
-        let [levels] = args else { return None };
-        Some(self.decode_levels(scope, levels.value, &target, span, origin))
+        let [levels] = arguments.as_slice() else { return None };
+        Some(self.decode_levels(scope, levels.value, &target, ty, span, origin))
     }
 
-    /// `Type::decode(levels)` of a built-in or a derived type, whose `decode` has no body (§2 rule 8): the pair of the value the
-    /// levels give. `None` when `expr` is no such call, with no diagnostic.
-    pub(super) fn lower_engine_decode(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyArgument], origin: &IrOrigin) -> Option<Option<Pair>> {
-        let Some(crate::types::Callee::Function(function)) = self.state.types.callee(expr) else { return None };
-        if !self.is_engine_repr_function(function, LanguageItem::ReprDecode) {
-            return None;
+    /// Whether the call `expr` of `callee` is `T::decode(levels)` of a type parameter `T` (a path call the checker typed as `T?`
+    /// with no callee), whose instance gives `T` a type.
+    fn is_parameter_decode(&self, expr: BodyExpressionId, callee: BodyExpressionId) -> bool {
+        if self.state.types.callee(expr).is_some() {
+            return false;
         }
-        let typed = self.typed(expr)?;
-        let target = typed.optional_payload(self.state.design)?.clone();
-        let span = self.state.design.expression_node(expr).span;
-        let [levels] = args else { return None };
-        Some(self.decode_levels(scope, levels.value, &target, span, origin))
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return false };
+        let segments = &self.state.design.path_node(*path).segments;
+        let [owner, member] = segments.as_slice() else { return false };
+        let PomResolution::Declaration(parameter) = owner.resolution else { return false };
+        self.state.design.language_items().names(member.resolution, LanguageItem::ReprDecode) && self.state.constants.substitution().get(parameter).is_some()
     }
 
-    /// Emits the presence and payload of decoded levels, using a hand-written representation when present.
-    /// Returns `None` when decoding cannot be lowered.
-    fn decode_levels(&mut self, scope: &mut ElaboratorScope, levels: BodyExpressionId, target: &CheckedType, span: crate::msl::Span, origin: &IrOrigin) -> Option<Pair> {
+    /// Whether `expr` calls the `decode` of a built-in or a derived type, which has no body (§2 rule 8).
+    fn is_engine_decode(&self, expr: BodyExpressionId) -> bool {
+        matches!(self.state.types.callee(expr), Some(crate::types::Callee::Function(function)) if self.is_engine_repr_function(function, LanguageItem::ReprDecode))
+    }
+
+    /// The type a `decode` call gives `Some` of: the payload of the `T?` the checker typed `expr` as, in the instance being lowered.
+    fn decoded_type(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let CheckedType::Enum(nominal) = self.typed(expr)? else { return None };
+        match nominal.arguments.first()? {
+            crate::types::GenericValue::Type(payload) => Some(payload.clone()),
+            _ => None,
+        }
+    }
+
+    /// The `T?` (`ty`) the levels `levels` give for the type `target`: the call of a hand-written `decode`, the integer the
+    /// levels weigh, or the level cast to `target`. `None` after a diagnostic.
+    fn decode_levels(&mut self, scope: &mut ElaboratorScope, levels: BodyExpressionId, target: &CheckedType, ty: &ValueType, span: crate::msl::Span, origin: &IrOrigin) -> Option<LoweredExpr> {
         if let Some(owner) = self.state.impls.hand_written_repr(target).map(|entry| entry.declaration) {
             let item: DeclarationId = self.state.impls.library_item(owner, LanguageItem::ReprDecode)?;
             let arguments = self.hand_written_arguments(owner, target)?;
-            let first = self.lower_expression(scope, levels)?;
-            let (presence, is_ty) = self.functions().request_instance(item, arguments.clone(), Half::Presence)?;
-            let (payload, val_ty) = self.functions().request_instance(item, arguments, Half::Payload)?;
-            let second = self.lower_expression(scope, levels)?;
-            let is = self.emit(Expression::Call { function: presence, arguments: vec![first] }, is_ty, origin.clone());
-            let val = self.emit(Expression::Call { function: payload, arguments: vec![second] }, val_ty, origin.clone());
-            return Some(Pair { is, value: val, literal: None });
+            let argument = self.lower_expression(scope, levels)?;
+            let (function, result) = self.functions().request_instance(item, arguments)?;
+            return Some(self.emit(Expression::Call { function, arguments: vec![argument] }, result, origin.clone()));
         }
         let whole = self.lower_expression(scope, levels)?;
-        let present = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
         let index = |this: &mut Self, k: u128| {
             let at = this.emit(Expression::Integer(k as i128), ValueType::UnsignedInteger(32), origin.clone());
             this.emit(Expression::Index { expression: whole, index: at }, ValueType::Bool, origin.clone())
         };
         match target {
             CheckedType::Bool => {
-                let val = index(self, 0);
-                Some(Pair { is: present, value: val, literal: Some(true) })
+                let value = index(self, 0);
+                self.option_value(ty, Some(value), origin.clone())
             }
             CheckedType::UnsignedInteger(bits) if *bits <= 64 => {
                 let integer = ValueType::UnsignedInteger(u32::from(*bits));
@@ -155,10 +153,15 @@ impl ValueLowering<'_, '_, '_> {
                     let term = self.emit(Expression::If { condition: cond, then: weight, otherwise: none }, integer.clone(), origin.clone());
                     sum = self.emit(Expression::Binary { operator: BinaryOp::Add, left: sum, right: term }, integer.clone(), origin.clone());
                 }
-                Some(Pair { is: present, value: sum, literal: Some(true) })
+                self.option_value(ty, Some(sum), origin.clone())
             }
             // §2 rule 9: a signed integer or a derived layout is the levels reinterpreted under the type
-            _ => self.level_cast_pair(whole, target, span, scope.values.file, origin.clone()),
+            _ => {
+                let place = (span, scope.values.file);
+                let present = self.level_cast(whole, target, PresencePart::Present, place, origin.clone())?;
+                let value = self.level_cast(whole, target, PresencePart::Value, place, origin.clone())?;
+                self.option_when(ty, present, value, origin.clone())
+            }
         }
     }
 }

@@ -7,7 +7,7 @@ use piperine_ir_fixtures::digital;
 use crate::shape;
 
 use digital::ValueAliases;
-use piperine_ir::{AggregateData, AggregateId, BinaryOp, TypeConstant, Derives, Expression, ExpressionId, TypeFieldsForm, FunctionId, BuildFunctionSpec, Ir, IrBuilder, LevelPart, Local, IrOrigin, BodyParam, Place, Projection, IrReal, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
+use piperine_ir::{AggregateData, AggregateId, BinaryOp, TypeConstant, Derives, Expression, ExpressionId, TypeFieldsForm, FunctionId, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, BodyParam, Place, Projection, IrReal, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 use shape::{Entries, FILE, Shape, Written};
 
 /// The builders of the type arena's entries.
@@ -74,8 +74,7 @@ fn the_type_arena_builds_checks_and_prints() {
             ValueType::Enum(tagged_type),
             ValueType::Tuple(vec![ValueType::UnsignedInteger(8), ValueType::Bool]),
             ValueType::Array(Box::new(ValueType::F64), 3),
-            ValueType::Option(Box::new(ValueType::Struct(pair))),
-            ValueType::Array(Box::new(ValueType::Tuple(vec![ValueType::Enum(tagged_type), ValueType::Option(Box::new(ValueType::F64))])), 4),
+            ValueType::Array(Box::new(ValueType::Tuple(vec![ValueType::Enum(tagged_type), ValueType::F64])), 4),
         ]
     });
     assert_eq!(ir.check(), vec![], "a well-formed arena checks");
@@ -90,8 +89,8 @@ fn the_type_arena_builds_checks_and_prints() {
         "derive Clone, Copy, Repr",
         "local v4: (u8, bool)",
         "local v5: [f64; 3]",
-        "local v6: Option<t0>",
-        "local v7: [(t3, Option<f64>); 4]",
+        // T250 (C148): the IR has no `Option` type, `Option<T>` is an arena enum like `t3`; the nested array keeps its tuple
+        "local v6: [(t3, f64); 4]",
     ] {
         assert!(text.contains(shape), "the printed IR holds `{shape}`:\n{text}");
     }
@@ -99,7 +98,8 @@ fn the_type_arena_builds_checks_and_prints() {
 
 #[test]
 fn a_type_that_contains_itself_is_refused() {
-    // §1.3.8: directly, through an array, through an `Option`, and through another struct.
+    // §1.3.8: directly, through an array and through another struct. (An `Option` is an arena enum since T250, C148: a
+    // cycle through it is a cycle through an enum, held indirectly by R-4.)
     let direct = Types::ir(|b| {
         let node = b.type_data(TypeData { name: "Node".into(), path: "m::Node".into(), origin: Types::origin(3), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: vec![("next".into(), ValueType::Struct(IrTypeId(0)))] }, derives: Derives::default(), instance: None, repr: Default::default() });
         vec![ValueType::Struct(node)]
@@ -107,7 +107,7 @@ fn a_type_that_contains_itself_is_refused() {
     let broken = direct.check();
     assert_eq!(Entries::with(&broken, "contains itself").len(), 1, "{broken:?}");
     let around = Types::ir(|b| {
-        let first = b.type_data(TypeData { name: "A".into(), path: "m::A".into(), origin: Types::origin(3), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: vec![("b".into(), ValueType::Array(Box::new(ValueType::Option(Box::new(ValueType::Struct(IrTypeId(1))))), 2))] }, derives: Derives::default(), instance: None, repr: Default::default() });
+        let first = b.type_data(TypeData { name: "A".into(), path: "m::A".into(), origin: Types::origin(3), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: vec![("b".into(), ValueType::Array(Box::new(ValueType::Struct(IrTypeId(1))), 2))] }, derives: Derives::default(), instance: None, repr: Default::default() });
         Types::named(b, "B", 4, &[("a", ValueType::Tuple(vec![ValueType::Bool, ValueType::Struct(IrTypeId(0))]))], Derives::default());
         vec![ValueType::Struct(first)]
     });
@@ -332,8 +332,8 @@ fn ill_typed_aggregate_expressions_are_refused() {
 
 #[test]
 fn variant_tests_option_packs_and_comparisons_check() {
-    // §1.3.4 to §1.3.10, H.8: a variant test and a variant field read, an `Option` built from its
-    // pair and read back, `default`, and `==` and `<` on aggregates the derives allow.
+    // §1.3.4 to §1.3.10, H.8: a variant test, a variant field read, the `unwrap` of a variant's field (what `Option::unwrap`
+    // lowers to, C148), `default`, and `==` and `<` on aggregates the derives allow.
     let ir = Forms::design(vec![], |b| {
         let pair = Forms::pair(b);
         let tagged_type = Types::tagged_type(b, 2, [0, 1, 2]);
@@ -342,21 +342,18 @@ fn variant_tests_option_packs_and_comparisons_check() {
         let data = Forms::expression(b, Expression::VariantOf { value_type: tagged_type, variant: 1, fields: vec![three] }, ValueType::Enum(tagged_type), 3);
         let is_data = Forms::expression(b, Expression::IsVariant { expression: data, variant: 1 }, ValueType::Bool, 4);
         let payload = Forms::expression(b, Expression::VariantField { expression: data, variant: 1, field: 0 }, ValueType::UnsignedInteger(3), 4);
-        let packed = Forms::expression(b, Expression::OptionPack { is: yes, value: one }, ValueType::Option(Box::new(ValueType::F64)), 5);
-        let is = Forms::expression(b, Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, 5);
-        let value = Forms::expression(b, Expression::OptionPart { option: packed, part: LevelPart::Value }, ValueType::F64, 5);
+        let unwrapped = Forms::expression(b, Expression::Unwrap { expression: data, variant: 1, field: 0, message: "no data".into() }, ValueType::UnsignedInteger(3), 5);
         let fresh = Forms::expression(b, Expression::Default(ValueType::Struct(pair)), ValueType::Struct(pair), 6);
         let built = Forms::expression(b, Expression::StructOf { value_type: pair, fields: vec![one, yes] }, ValueType::Struct(pair), 6);
         let equal = Forms::expression(b, Expression::Binary { operator: BinaryOp::Eq, left: fresh, right: built }, ValueType::Bool, 7);
         let ordered = Forms::expression(b, Expression::Binary { operator: BinaryOp::LessThan, left: fresh, right: built }, ValueType::Bool, 7);
         let tuple = Forms::expression(b, Expression::Tuple(vec![one, yes]), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), 8);
         let same_tuple = Forms::expression(b, Expression::Binary { operator: BinaryOp::Ne, left: tuple, right: tuple }, ValueType::Bool, 8);
-        let same_option = Forms::expression(b, Expression::Binary { operator: BinaryOp::Eq, left: packed, right: packed }, ValueType::Bool, 8);
-        [is_data, payload, is, value, equal, ordered, same_tuple, same_option].map(|e| b.statement(Statement::Expression(e))).to_vec()
+        [is_data, payload, unwrapped, equal, ordered, same_tuple].map(|e| b.statement(Statement::Expression(e))).to_vec()
     });
     assert_eq!(ir.check(), vec![], "well-typed variant, option and comparison forms check");
     let text = ir.to_string();
-    for form in ["is_variant e", "variant_field e", "option_pack e", "option_part e", "default t0"] {
+    for form in ["is_variant e", "variant_field e", "unwrap e", "default t0"] {
         assert!(text.contains(form), "the arena lines name `{form}`:\n{text}");
     }
     assert!(text.contains("matches!(Tx::Data(3u3), Tx::Data)"), "the tree text writes the variant test:\n{text}");
@@ -383,7 +380,7 @@ fn aggregate_forms_the_derives_do_not_allow_are_refused() {
         let enum_default = Forms::expression(b, Expression::Default(ValueType::Enum(tagged_type)), ValueType::Enum(tagged_type), 13);
         let bare_default = Forms::expression(b, Expression::Default(ValueType::Struct(bare)), ValueType::Struct(bare), 14);
         let scalar_variant = Forms::expression(b, Expression::IsVariant { expression: one, variant: 0 }, ValueType::Bool, 15);
-        let missing = Forms::expression(b, Expression::OptionPart { option: one, part: LevelPart::Is }, ValueType::Bool, 16);
+        let missing = Forms::expression(b, Expression::Unwrap { expression: one, variant: 0, field: 0, message: "none".into() }, ValueType::F64, 16);
         [no_eq, no_ord, mixed, sum, enum_default, bare_default, scalar_variant, missing].map(|e| b.statement(Statement::Expression(e))).to_vec()
     });
     let broken = ir.check();
@@ -394,8 +391,9 @@ fn aggregate_forms_the_derives_do_not_allow_are_refused() {
         ("`Add` does not apply to aggregates", 1),
         ("`default` of type t1, which does not implement Default", 1),
         ("`default` of type t2, which does not implement Default", 1),
-        ("a variant of a value of type f64, which is not an enum", 1),
-        ("an option part of a value of type f64, which is not an Option", 1),
+        // T250 (C148): the `unwrap` of a scalar is the second variant form on a value that is not an enum (the option part
+        // it replaced is gone with the pair)
+        ("a variant of a value of type f64, which is not an enum", 2),
         ("derive PartialEq requires every field to implement it (H.8 rule 6)", 1),
     ] {
         assert_eq!(Entries::with(&broken, phrase).len(), count, "`{phrase}` in {broken:#?}");

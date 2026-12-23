@@ -216,9 +216,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// The operand expressions of the condition forms `selector_reads` follows.
     fn operands_of(kind: &Expression) -> Vec<LoweredExpr> {
         match kind {
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => vec![*expr],
+            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Unwrap { expression: expr, .. } => vec![*expr],
             Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
-            Expression::Unwrap { is, value, .. } => vec![*is, *value],
             Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
             Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
             Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),

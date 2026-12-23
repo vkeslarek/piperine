@@ -8,6 +8,7 @@
 
 use piperine_ir::{TypeFieldsForm, Ir, ModelTypeKind, ValueType};
 
+use crate::leaf_input::LeafInput;
 use crate::failure::Failure;
 use crate::number_cell::{FloatFormat, NumberCell, WideCell};
 use crate::table::TableCell;
@@ -77,7 +78,8 @@ impl CellShape {
             // `()` is the tuple of nothing: no bytes, written `()` (§2: a value of width 0)
             ValueType::Unit => Some(CellShape::Tuple(Vec::new())),
             ValueType::Array(element, length) => Some(CellShape::Array(Box::new(CellShape::part(ir, element)?), usize::try_from(*length).ok()?)),
-            ValueType::Option(inner) => Some(CellShape::Option(Box::new(CellShape::part(ir, inner)?))),
+            // the standard library's `Option` reads as `None` or `Some` of its payload (Part VIII), laid out as every enum is
+            ValueType::Enum(_) if let Some(payload) = OptionType::payload(ir, ty) => Some(CellShape::Option(Box::new(CellShape::part(ir, &payload)?))),
             ValueType::Struct(id) => {
                 let data = ir.type_data(*id);
                 let ModelTypeKind::Struct { form, fields } = &data.kind else { return None };
@@ -289,6 +291,67 @@ impl CellShape {
             _ => TableCell::Integer(i128::from(raw)),
         }
     }
+}
+
+/// The standard library's `Option<T>` as the host reads it (Part VIII): an enum of the IR like any other, which the host prints
+/// as `None` or `Some` of its payload, names `some` and `value` in its tables, and sets from `None` or a value of `T`.
+pub(crate) struct OptionType;
+
+impl OptionType {
+    /// The declaration path of the standard library's `Option`, which every instance's path extends with its arguments.
+    const DECLARATION: &'static str = "std::option::Option<";
+
+    /// The payload type `T` when `ty` is an instance `Option<T>` of the standard library's enum; `None` for any other type.
+    pub(crate) fn payload(ir: &Ir, ty: &ValueType) -> Option<ValueType> {
+        let ValueType::Enum(id) = ty else { return None };
+        let data = ir.type_data(*id);
+        if data.instance.is_none() || !data.path.starts_with(Self::DECLARATION) {
+            return None;
+        }
+        let ModelTypeKind::Enum { variants, .. } = &data.kind else { return None };
+        variants.iter().find_map(|variant| match variant.fields.as_slice() {
+            [(_, payload)] => Some(payload.clone()),
+            _ => None,
+        })
+    }
+
+    /// The two variants of the `Option` `ty` as its pin lays them out: the tags of `None` and `Some`, and the leaf name of
+    /// `Some`'s payload (`Some.0`, `piperine_plan::CompositeLayout`'s name); `None` for any other type.
+    pub(crate) fn variants(ir: &Ir, ty: &ValueType) -> Option<OptionVariants> {
+        let ValueType::Enum(id) = ty else { return None };
+        let payload = OptionType::payload(ir, ty)?;
+        let ModelTypeKind::Enum { variants, .. } = &ir.type_data(*id).kind else { return None };
+        let none = variants.iter().find(|variant| variant.fields.is_empty())?.discriminant;
+        let some = variants.iter().find(|variant| variant.fields.len() == 1)?;
+        Some(OptionVariants { none, some: some.discriminant, payload_leaf: format!("{}.{}", some.name, some.fields[0].0), payload })
+    }
+
+    /// The leaves that write `Some` of `value` to the `Option` `ty` whose leaves start with `prefix`, through every `Option` it
+    /// nests (`Some(Some(value))` for `Option<Option<f64>>`, §3.2.3): each tag, then the scalar payload. `None` when `ty` is no
+    /// `Option`, or when the innermost payload is a composite.
+    pub(crate) fn some_leaves(ir: &Ir, ty: &ValueType, prefix: &str, value: LeafInput) -> Option<Vec<(String, LeafInput)>> {
+        let variants = OptionType::variants(ir, ty)?;
+        let mut leaves = vec![(format!("{prefix}tag"), LeafInput::Number(variants.some as f64))];
+        let leaf = format!("{prefix}{}", variants.payload_leaf);
+        match OptionType::variants(ir, &variants.payload) {
+            Some(_) => leaves.extend(OptionType::some_leaves(ir, &variants.payload, &format!("{leaf}."), value)?),
+            None if ir.is_composite_value(&variants.payload) => return None,
+            None => leaves.push((leaf, value)),
+        }
+        Some(leaves)
+    }
+}
+
+/// The variants of one `Option` as its pin lays them out.
+pub(crate) struct OptionVariants {
+    /// The tag of `None`.
+    pub(crate) none: i128,
+    /// The tag of `Some`.
+    pub(crate) some: i128,
+    /// The leaf name of `Some`'s payload, from the `Option`'s own leaves.
+    pub(crate) payload_leaf: String,
+    /// The payload type.
+    pub(crate) payload: ValueType,
 }
 
 /// The four-state `Logic<N>` of the standard library as a host prints it: `N` characters of `0`, `1`, `x` and `z`, the

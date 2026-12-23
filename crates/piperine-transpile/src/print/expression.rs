@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{ValueAnalysisKind,
     BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, MathFn, ValueMethod, IrOrigin, BodyParam, StatementId, TypeData,
-    Terminal, UnaryOp, ValueType,
+    PresencePart, Terminal, UnaryOp, ValueType,
 };
 
 use crate::TranspileError;
@@ -327,13 +327,17 @@ impl<'a> ExpressionPrinter<'a> {
     pub fn pin_type(&self, ty: &ValueType) -> Result<String, TranspileError> {
         match ty {
             ValueType::F64 => Ok("f64".to_string()),
-            // an `Option<f64>` or a tuple of reals read from a pin holds the plain `f64` as well
-            ValueType::Option(inner) => Ok(format!("Option<{}>", self.pin_type(inner)?)),
+            // a tuple of reals read from a pin holds the plain `f64` as well
             ValueType::Tuple(parts) => {
                 let parts = parts.iter().map(|part| self.pin_type(part)).collect::<Result<Vec<_>, TranspileError>>()?;
                 Ok(if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) })
             }
             ValueType::Array(element, length) => Ok(format!("[{}; {length}]", self.pin_type(element)?)),
+            // a struct or an enum that holds a real is decoded at `f64` too: its `Carried` impl is at `f64` (`print/types.rs`)
+            ValueType::Struct(id) | ValueType::Enum(id) => {
+                let items = TypeItems::new(self.ir);
+                Ok(if items.holds_real(ty) { format!("{}<f64>", items.name(*id)) } else { items.name(*id).to_string() })
+            }
             other => self.rust_type(other, &self.path),
         }
     }
@@ -370,9 +374,6 @@ impl<'a> ExpressionPrinter<'a> {
             ExpressionPiece::new(lifted, Precedence::Atom)
         } else if *self.ir.expression_type(e) == ValueType::F64 && !self.plain {
             ExpressionPiece::new(format!("R::constant({variable})"), Precedence::Atom)
-        } else if matches!(self.ir.expression_type(e), ValueType::Option(inner) if **inner == ValueType::F64) && !self.plain {
-            // an `Option<f64>` carrier (`idtmod`'s `base`): its pin decodes at `f64`, the payload is lifted
-            ExpressionPiece::new(format!("{variable}.map(R::constant)"), Precedence::Atom)
         } else {
             ExpressionPiece::new(variable, Precedence::Atom)
         }
@@ -448,7 +449,7 @@ impl<'a> ExpressionPrinter<'a> {
         // `R` is fixed by what the call passes or returns; a function that holds a real only in
         // a local (a struct field) leaves it open, so the call names it
         let ret = self.ir.function(*function).return_type();
-        let aggregate_result = matches!(ret, ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Option(_)) && items.holds_real(ret);
+        let aggregate_result = matches!(ret, ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Tuple(_) | ValueType::Array(..)) && items.holds_real(ret);
         // in reaction code (`plain`) a result alone does not fix it: a value that goes on through a
         // generic call leaves it open
         // a scalar result alone, with arguments that hold no real (a method of an enum that returns an `f64`),
@@ -477,7 +478,7 @@ impl<'a> ExpressionPrinter<'a> {
         let items = TypeItems::new(ir);
         let mut exprs = vec![ir.function(function).body()];
         while let Some(e) = exprs.pop() {
-            if matches!(ir.expression_type(e), ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Option(_)) && items.holds_real(ir.expression_type(e)) {
+            if matches!(ir.expression_type(e), ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_)) && items.holds_real(ir.expression_type(e)) {
                 return true;
             }
             Self::children(ir, ir.expression(e), &mut exprs);
@@ -594,12 +595,11 @@ impl<'a> ExpressionPrinter<'a> {
         match expr {
             Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => out.push(*expr),
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => out.push(*index),
-            Expression::Unwrap { is, value, .. } => out.extend([*is, *value]),
             Expression::Same { first: a, second: b } => out.extend([*a, *b]),
             Expression::LevelCast { expression: expr, .. } => out.push(*expr),
             Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
             Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
-            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
+            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
             Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
             Expression::Block { statements: stmts, value } => {
                 for s in stmts {
@@ -697,7 +697,6 @@ impl<'a> ExpressionPrinter<'a> {
                 Ok(if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) })
             }
             ValueType::Array(element, length) => Ok(format!("[{}; {length}]", self.rust_type(element, path)?)),
-            ValueType::Option(inner) => Ok(format!("Option<{}>", self.rust_type(inner, path)?)),
             // One item per arena entry (`print/types.rs`); a type that holds a real is generic over it.
             ValueType::Struct(id) | ValueType::Enum(id) => {
                 let items = TypeItems::new(self.ir);
@@ -782,11 +781,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Fired(k) => atom(self.read(&Text::generated(&format!("event{k}_fired")))),
             // the forms of §22.1: the levels of the operands, compared (`same`) or moved to another type (`cast`)
             Expression::Same { first: a, second: b } => Ok(ExpressionPiece::new(format!("{} == {}", self.levels(*a)?, self.levels(*b)?), Precedence::Compare)),
-            Expression::LevelCast { expression: expr, to, .. } => self.level_cast(*expr, to),
-            Expression::Unwrap { is, value, message } => {
-                let message = message.as_ref().map_or_else(|| "None".to_string(), |m| format!("Some({m:?})"));
-                atom(format!("runtime::Unwrap::of({}, {}, {message})", self.expression(*is)?, self.expression(*value)?))
-            }
+            Expression::LevelCast { expression: expr, to, part, .. } => self.level_cast(*expr, to, *part),
             Expression::CarrierElement { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Value),
             Expression::ElementPrevious { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Previous),
             Expression::ElementChanged { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Changed),
@@ -852,14 +847,18 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "the output of a convolution site")),
             },
-            // `simparam(name)`: the pin's value, `Some` when the host gave the parameter, else `None`; in a
-            // generic block its payload is an `R`
-            Expression::SessionParameter { parameter } => {
+            // `simparam(name)`: the pin holds `Some` of the value when the host gave the parameter, else `None`; whether it
+            // is there, or the value (0 when it is not), an `R` in a generic block
+            Expression::SessionParameter { parameter, part } => {
                 let Some(name) = self.analog.as_ref().and_then(|r| r.session_parameters.get(*parameter as usize)) else {
                     return Err(self.unsupported(e, "a session parameter"));
                 };
                 let pin = self.read(name);
-                atom(if self.plain { pin } else { format!("{pin}.map(R::constant)") })
+                atom(match (part, self.plain) {
+                    (PresencePart::Present, _) => format!("{pin}.is_some()"),
+                    (PresencePart::Value, true) => format!("{pin}.unwrap_or(0.0)"),
+                    (PresencePart::Value, false) => format!("R::constant({pin}.unwrap_or(0.0))"),
+                })
             }
             // §14.8.5: a reaction or a guard reads 0 (its printer names no noise input), as does
             // every accepted solution of `analog`
@@ -896,7 +895,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Return(value) => self.return_from_function(e, *value),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate(e),
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),
         }
     }
 
@@ -944,12 +943,17 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(format!("runtime::Carried::to_levels({operand})"))
     }
 
-    /// `cast::<A, B>(x)` (§22.1.3): the levels of `x` under `to`, an `Option<B>`: `None` for a tag that
-    /// names no variant of an enum `to` (or of one in a struct or a payload of it).
-    fn level_cast(&self, expr: ExpressionId, to: &ValueType) -> Result<ExpressionPiece, TranspileError> {
+    /// One read of `cast::<A, B>(x)` (§22.1.3), the levels of `x` under `to`: whether they name a value (a tag that names
+    /// no variant of an enum `to`, or of one in a struct or a payload of it, does not), or that value.
+    fn level_cast(&self, expr: ExpressionId, to: &ValueType, part: PresencePart) -> Result<ExpressionPiece, TranspileError> {
         let target = self.pin_type(to)?;
         let cast = format!("<{target} as runtime::Carried>::try_from_levels(&{})", self.levels(expr)?);
-        let text = if *to == ValueType::F64 && !self.plain { format!("{cast}.map(R::constant)") } else { cast };
+        let text = match part {
+            PresencePart::Present => format!("{cast}.is_some()"),
+            // levels that name no value read as the zero of the type
+            PresencePart::Value if *to == ValueType::F64 && !self.plain => format!("R::constant({cast}.unwrap_or_else(runtime::Carried::zeroed))"),
+            PresencePart::Value => format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"),
+        };
         Ok(ExpressionPiece::new(text, Precedence::Atom))
     }
 
@@ -1338,7 +1342,8 @@ fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
     fn each_new_row_prints_as_its_method() {
         // CAT-01 to CAT-03 (Appendix H): each row of `f64` and of the integers prints as the
         // method of its MSL name on the receiver; `powi` takes its `i32` exponent as a Rust `i32`;
-        // `unwrap` and `expect` are `runtime::Unwrap::of` of the flag and the payload.
+        // `unwrap` and `expect` read the payload of `Some` of the arena enum `Option` is, a panic with their message on
+        // any other variant.
         let f = ValueType::F64;
         let (u8_, i8_, i32_, u32_) = (ValueAliases::unsigned(8), ValueAliases::signed(8), ValueAliases::signed(32), ValueAliases::unsigned(32));
         // (row, receiver, other operands, result type, text)
@@ -1395,25 +1400,30 @@ fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
             let exponent = x.integer(3, ValueAliases::signed(32));
             x.method(ValueMethod::Powi, receiver, vec![exponent], ValueType::F64)
         });
-        // `unwrap` and `expect` of the pair: `runtime::Unwrap::of(is, value, message)`.
-        FunctionDefinition::defined(&mut b, "unwrapped", &[("is", ValueType::Bool), ("v", u8_.clone())], u8_.clone(), |x| {
-            let (is, v) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::unsigned(8)));
-            let o = x.origin();
-            x.builder.expression(Expression::Unwrap { is, value: v, message: None }, ValueAliases::unsigned(8), o)
-        });
-        FunctionDefinition::defined(&mut b, "expected", &[("is", ValueType::Bool), ("v", u8_.clone())], u8_.clone(), |x| {
-            let (is, v) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::unsigned(8)));
-            let o = x.origin();
-            x.builder.expression(Expression::Unwrap { is, value: v, message: Some("need the \"reading\"".to_string()) }, ValueAliases::unsigned(8), o)
-        });
+        // `unwrap` and `expect` of `Option<u8>`, the enum `std` declares (H.4, C148): the payload of its variant `Some`
+        let variants = vec![
+            piperine_ir::TypeVariantData { name: "None".into(), discriminant: 0, form: piperine_ir::TypeFieldsForm::Unit, fields: vec![] },
+            piperine_ir::TypeVariantData { name: "Some".into(), discriminant: 1, form: piperine_ir::TypeFieldsForm::Tuple, fields: vec![("0".into(), u8_.clone())] },
+        ];
+        let kind = piperine_ir::ModelTypeKind::Enum { tag_levels: 1, variants };
+        let derives = piperine_ir::Derives { clone: true, copy: true, ..piperine_ir::Derives::default() };
+        let origin = Buck::origin("rows.msl", 1, 1);
+        let option = ValueType::Enum(b.type_data(piperine_ir::TypeData { name: "OptionU8".into(), path: "m::OptionU8".into(), origin, kind, derives, instance: None, repr: piperine_ir::ReprForm::Derived }));
+        for (name, message) in [("unwrapped", "called `Option::unwrap()` on a `None` value"), ("expected", "need the \"reading\"")] {
+            FunctionDefinition::defined(&mut b, name, &[("o", option.clone())], u8_.clone(), |x| {
+                let o = x.local(0, option.clone());
+                let at = x.origin();
+                x.builder.expression(Expression::Unwrap { expression: o, variant: 1, field: 0, message: message.to_string() }, ValueAliases::unsigned(8), at)
+            });
+        }
         let ir = Alone::finish(b);
         for (k, (method, _, _, _, want)) in rows.iter().enumerate() {
             let (name, text) = (format!("row{k}"), FunctionPrint::function(&ir, &format!("row{k}")));
             assert!(text.lines().any(|l| l.trim() == *want), "{method:?}: `{want}` is the body of {name}:\n{text}");
         }
         assert!(FunctionPrint::function(&ir, "powi_literal").lines().any(|l| l.trim() == "x.powi(3_i32)"), "{}", FunctionPrint::function(&ir, "powi_literal"));
-        assert!(FunctionPrint::function(&ir, "unwrapped").contains("runtime::Unwrap::of(is, v, None)"), "{}", FunctionPrint::function(&ir, "unwrapped"));
-        assert!(FunctionPrint::function(&ir, "expected").contains("runtime::Unwrap::of(is, v, Some(\"need the \\\"reading\\\"\"))"), "{}", FunctionPrint::function(&ir, "expected"));
+        assert!(FunctionPrint::function(&ir, "unwrapped").contains("=> field_, _ => runtime::Panic::raise(\"called `Option::unwrap()` on a `None` value\".to_string()) }"), "{}", FunctionPrint::function(&ir, "unwrapped"));
+        assert!(FunctionPrint::function(&ir, "expected").contains("=> field_, _ => runtime::Panic::raise(\"need the \\\"reading\\\"\".to_string()) }"), "{}", FunctionPrint::function(&ir, "expected"));
     }
 
     #[test]

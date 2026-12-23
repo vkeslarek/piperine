@@ -257,8 +257,8 @@ impl DigitalLowering<'_, '_, '_> {
                 }
             };
         }
-        // an `Option` field is its presence and its payload, packed as one value (§19 rule 11, D8)
-        let value = self.record_field_value(scope, value)?;
+        // a value given to an `Option` parameter of `finish` or `check` writes the value: a field left out is the `None`
+        let value = self.values().lower_payload(scope, value)?;
         Some(self.value_field(index, field_name, value))
     }
 
@@ -379,7 +379,8 @@ impl DigitalLowering<'_, '_, '_> {
             return Some((Vec::new(), Some(expanded)));
         }
         let (mut out, body) = self.bind_inlined_arguments(scope, (call, slots), function)?;
-        let (stmts, value) = self.values().lower_statements(scope, &body.statements)?;
+        let origin = self.expression_origin(call);
+        let (stmts, value) = self.values().lower_inlined_body_value(scope, &body, function, origin)?;
         out.extend(stmts);
         Some((out, value))
     }
@@ -494,7 +495,8 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let (mut out, body) = self.bind_variadic_arguments(scope, call, function)?;
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
-        let lowered = self.values().lower_statements(scope, &body.statements);
+        let origin = self.expression_origin(call);
+        let lowered = self.values().lower_inlined_body_value(scope, &body, function, origin);
         self.state.constants.set_substitution(outer);
         let (stmts, value) = lowered?;
         out.extend(stmts);
@@ -562,30 +564,14 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The written field `value` of an inlined call, bound where the call stands: a `str` to its text, known at
-    /// elaboration (§1.2.9), an `Option` packed as one value (§19 rule 11, D8), and any other value to a local named
+    /// elaboration (§1.2.9), and any other value to a local named
     /// `name`. `None` after a diagnostic.
     fn bind_record_field(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: BodyExpressionId) -> Option<BoundValue> {
         if matches!(self.typed(value), Some(CheckedType::Str)) {
             return self.inlined_text(scope, value).map(BoundValue::Text);
         }
-        let lowered = self.record_field_value(scope, value)?;
+        let lowered = self.values().lower_expression(scope, value)?;
         Some(BoundValue::Local(self.store_local(scope, out, name, lowered)))
     }
 
-    /// The value of the field expression `value` of a record that is no text: an `Option` packed as its presence and its
-    /// payload (§19 rule 11, D8), any other value as it is. `None` after a diagnostic.
-    fn record_field_value(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
-        let typed = self.typed(value);
-        match typed.as_ref().and_then(|ty| ty.optional_payload(self.state.design)) {
-            Some(payload) => match self.value_type(payload) {
-                Some(payload) => self.values().lower_stored(scope, value, &ValueType::Option(Box::new(payload))),
-                None => {
-                    let span = self.state.design.expression_node(value).span;
-                    self.refuse(scope.values.file, span, ValueForm::OptionRecordFieldWhosePayloadHasNo);
-                    None
-                }
-            },
-            _ => self.values().lower_expression(scope, value),
-        }
-    }
 }

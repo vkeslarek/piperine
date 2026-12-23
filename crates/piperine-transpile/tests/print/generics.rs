@@ -110,7 +110,21 @@ impl OneHot {
             repr: ReprForm::Derived,
         });
         let (value, levels) = (ValueType::Enum(one_hot), ValueType::Array(Box::new(ValueType::Bool), 4));
-        let option = ValueType::Option(Box::new(value.clone()));
+        // `Option<OneHot>`, the enum `std` declares (H.4, C148), the result of `decode`; `Some` is its variant 1
+        let option_variants = vec![
+            TypeVariantData { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
+            TypeVariantData { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: vec![("0".into(), value.clone())] },
+        ];
+        let option_id = b.type_data(TypeData {
+            name: "OptionOneHot".into(),
+            path: "m::OptionOneHot".into(),
+            origin: Instances::origin(1),
+            kind: ModelTypeKind::Enum { tag_levels: 1, variants: option_variants },
+            derives: Derives { clone: true, copy: true, ..Derives::default() },
+            instance: None,
+            repr: ReprForm::Derived,
+        });
+        let option = ValueType::Enum(option_id);
         let tests: Vec<_> = (0..4)
             .map(|k| {
                 let x = DigitalExpressionBuilder::new(&mut b, FILE, 3, 5).local(0, value.clone());
@@ -120,22 +134,19 @@ impl OneHot {
         let written = b.expression(Expression::Array(tests), levels.clone(), Instances::origin(3));
         let x = Local { name: "x".into(), value_type: value.clone(), mutable: false };
         let encode = b.function(BuildFunctionSpec { name: "onehot_encode".into(), origin: Instances::origin(3), params: vec![x.clone()], return_type: levels.clone(), locals: vec![x], body: written });
-        let none = {
-            let (no, payload) = (DigitalExpressionBuilder::new(&mut b, FILE, 7, 40).boolean(false), b.expression(Expression::VariantOf { value_type: one_hot, variant: 0, fields: vec![] }, value.clone(), Instances::origin(7)));
-            b.expression(Expression::OptionPack { is: no, value: payload }, option.clone(), Instances::origin(7))
-        };
+        let none = b.expression(Expression::VariantOf { value_type: option_id, variant: 0, fields: vec![] }, option.clone(), Instances::origin(7));
         let mut chain = none;
         for k in (0..4).rev() {
             let l = DigitalExpressionBuilder::new(&mut b, FILE, 6, 5).local(0, levels.clone());
             let index = DigitalExpressionBuilder::new(&mut b, FILE, 6, 8).integer(i128::from(k), ValueAliases::unsigned(8));
             let level = b.expression(Expression::Index { expression: l, index }, ValueType::Bool, Instances::origin(6));
-            let (yes, payload) = (DigitalExpressionBuilder::new(&mut b, FILE, 6, 12).boolean(true), b.expression(Expression::VariantOf { value_type: one_hot, variant: k, fields: vec![] }, value.clone(), Instances::origin(6)));
-            let some = b.expression(Expression::OptionPack { is: yes, value: payload }, option.clone(), Instances::origin(6));
+            let payload = b.expression(Expression::VariantOf { value_type: one_hot, variant: k, fields: vec![] }, value.clone(), Instances::origin(6));
+            let some = b.expression(Expression::VariantOf { value_type: option_id, variant: 1, fields: vec![payload] }, option.clone(), Instances::origin(6));
             chain = DigitalExpressionBuilder::new(&mut b, FILE, 6, 20).if_(level, some, chain, option.clone());
         }
         let l = Local { name: "l".into(), value_type: levels.clone(), mutable: false };
         let decode = b.function(BuildFunctionSpec { name: "onehot_decode".into(), origin: Instances::origin(6), params: vec![l.clone()], return_type: option, locals: vec![l], body: chain });
-        b.set_repr(one_hot, ReprForm::HandWritten { width: 4, encode, decode });
+        b.set_repr(one_hot, ReprForm::HandWritten { width: 4, encode, decode, present: 1 });
         Alone::finish(b)
     }
 }
@@ -223,7 +234,7 @@ fn module_instance_names_compile_and_list_in_the_library() {
     assert_eq!(compiled.loaded().names(), vec!["Ladder::<3>", "idt::<State>~r=1k", "idt::<State>~r=2k"]);
 }
 
-/// A compiled body that reads the run's temperature as the `Option` pair `temperature()` is.
+/// A compiled body that reads the run's temperature by the two reads `temperature()` is built of.
 struct RunTemperature;
 
 impl RunTemperature {
