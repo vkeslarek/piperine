@@ -53,6 +53,14 @@ impl Reruns {
         let solved = RERUNS.operating_point("limvds.msl", "Bench", &["mid"]);
         assert!((solved[0] - 2.5).abs() <= SOLVE * 2.5, "v(mid) is 2.5 V, the operating point has {:?}", solved[0]);
     }
+
+    /// §1 rules 5 and 6: `a = 2^99` and `b = 3` over `UInt<100>` give `2^99 + 3`, `3 * 2^99 mod 2^100 = 2^99` and
+    /// `3 << 98 = 2^99 + 2^98`; `-3 * 7` over `Int<65>` is -21. A wide value is its `u64` limbs, low first (ABI §4.2).
+    fn wide_integers() {
+        let top = 1u128 << 99;
+        let wanted = [(top + 3).to_le_bytes().to_vec(), top.to_le_bytes().to_vec(), (top | (1u128 << 98)).to_le_bytes().to_vec(), (-21i128).to_le_bytes().to_vec()];
+        RERUNS.assert_commits("wide.msl", &["sum", "product", "shifted", "scaled"], &wanted);
+    }
 }
 
 #[test]
@@ -60,6 +68,7 @@ fn proof01_ac1_ackwithin_limvds_function_value_integers_wider_than() {
     // PROOF-01 AC 1, GAPS L58
     Reruns::ack_within();
     Reruns::limiter_as_a_function_value();
+    Reruns::wide_integers();
 }
 
 #[test]
@@ -73,4 +82,10 @@ fn d3_runs_from_source() {
             assert_eq!(codes, ["E0333"], "{refused}");
         }
     }
+}
+
+#[test]
+fn wide_runs_from_source() {
+    // PROOF-01 AC 1, GAPS §4.7-b: integers wider than 64 bits through the compiled backend
+    Reruns::wide_integers();
 }

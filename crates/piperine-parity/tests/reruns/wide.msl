@@ -1,0 +1,28 @@
+//! §4.7-b: integers wider than 64 bits through the compiled backend (§1 rules 5 and 6): a sum, a product and a shift of
+//! `UInt<100>` past 64 bits, and a negative `Int<65>`.
+
+module Osc(out clk: Bit = false) {
+    f: f64 = 200M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module Bench() {
+    signal clk: Bit;
+    signal a: Bit<UInt<100>> = 633825300114114700748351602688;
+    signal b: Bit<UInt<100>> = 3;
+    signal c: Bit<Int<65>> = -3;
+    signal sum: Bit<UInt<100>> = 0;
+    signal product: Bit<UInt<100>> = 0;
+    signal shifted: Bit<UInt<100>> = 0;
+    signal scaled: Bit<Int<65>> = 0;
+    let osc = Osc(clk) { f: 200M };
+}
+
+digital for Bench {
+    on clk.rise() {
+        sum <- a + b;
+        product <- a * b;
+        shifted <- b << 98u32;
+        scaled <- c * 7;
+    }
+}
