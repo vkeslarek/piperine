@@ -74,8 +74,7 @@ fn sm23_ac1_ddx_in_body_let_is_the_partial_at_the_iterate() {
 fn sm23_ac2_last_accepted_let_reads_ddx_outer_ddx_is_second() {
     // SM-23 AC 2: `curvature = ddx(rate, v(a))` is the second partial `3 v`, 6; `last_accepted` carries `carried`, which reads
     // `rate`, and the `analog` block integrates it (`ddt(charge)`): the design elaborates and runs, and `carried` is `rate · v`
-    // = 12 at the operating point and at every step of a transient where `v` holds. `charge` itself reads the site of
-    // `last_accepted`, so the host does not list it (L105)
+    // = 12 at the operating point and at every step of a transient where `v` holds
     assert_eq!(IntrinsicRun::operating_point(&["curvature", "carried"]), [TableCell::Real(6.0), TableCell::Real(12.0)]);
     let print = vec!["Top.d.carried".to_string(), "Top.d.curvature".to_string()];
     let table = IntrinsicRun::table(RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print, ..RequestOverrides::default() });

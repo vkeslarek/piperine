@@ -3,7 +3,7 @@
 //! already known is reduced before structure is built: the arms it does not take place nothing. A later condition reduces
 //! nothing and every arm exists. An `if` or a `match` whose arms make no structure is left as written, every arm checked.
 //!
-//! This file is the classification over the source; `elaboration/structure/conditional_arms.rs` reduces the condition.
+//! This file is the classification over the source; `elaboration/structure/choices.rs` reduces the condition.
 
 use crate::elaboration::CoreSite;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, Design};

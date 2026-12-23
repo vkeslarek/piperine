@@ -771,7 +771,7 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 1. Each use is one instance, hence one noise source (§11.1). Two uses are independent. One instance read in two contributions is fully correlated.
 2. `name` groups sources in reports. It has no effect on correlation.
 3. `psd` is read only where the source is a source (§16.2). `flicker_noise` is never evaluated at `freq() == 0`.
-4. Nothing multiplies noise power: a model that wants a multiplicity scales `psd` itself (§8.5).
+4. `psd` is that of one copy: it is scaled by the multiplicity of the instance (§8.5.6), and by nothing else.
 
 > **Resolution.** `table` is a param, an array passed to `table_model` by value (§1.4.6). The definition is `noise(table_model(freq(), table, "1C"), name)`: linear interpolation, the end values held outside the table (Verilog-AMS LRM 2.4 §4.6.4.3).
 
@@ -2593,6 +2593,7 @@ The core primitives of §14 are declared in `std::core`, file `core.msl`, and re
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
 6. A trait of `std` may carry `#[stage(S)]`: a read of a carrier whose nature implements the trait is of stage `S` (the latest, when several of its traits carry one, a supertrait included). `Discrete` is `#[stage(discrete)]`, so a read of a discrete carrier is `discrete`; the compiler names no nature and no carrier for it. The methods `changed`, `prev` and `others` are `discrete` over a discrete receiver, and `inflow` is `continuous`, each by its own declaration; the receiver is an input with no limit (rule 1), so `lines[k].changed()` with `k` read from `now()` is `solve`.
 7. `panic` carries no `#[stage]` and has no effect: it may stand wherever an expression may, a `fn`, a closure, an `analog` block, a reaction and a const context included, and its stage is that of its argument. Its parameter `T` is written by no parameter, so the call never gives a value, and `T` is what `::<..>` writes, else the type its position expects (the other operand's, for an operator), else `!`, which fits wherever a value is expected, as `return`'s does (§1.5.16): a branch that ends in such a call needs no value. A `let` that writes neither a type nor `::<..>` has nothing to take `T` from (`E0181`). The message is a `str` of any stage: a text the run chooses is the text the fault names. A body runs a statement that holds a `panic` whether or not anything reads what the statement computes.
+8. `InstanceMultiplicity` is an ordinary trait of `std::core`: a module implements it with `impl`, and the simulator consults it at the instance boundary by the identity of its declaration, as the binder consults `Omittable`. `self` is the template of the module (§3.1.4). `count` is judged at stage `analysis`. §8.5.6 says what the simulator does with it.
 
 #### 22.8.1 `std::core`
 
@@ -2841,6 +2842,13 @@ impl<T: EnumWithoutFields, const M: usize> As<UInt<M>> for T {
 /// `x as Int<M>` for an enum without fields: its discriminant (§1.3.7, §1.4.5).
 impl<T: EnumWithoutFields, const M: usize> As<Int<M>> for T {
     extern "intrinsic" fn cast(self) -> Int<M>;
+}
+
+/// A module whose instance stands for `count` identical copies side by side, their matching nodes joined (§8.5.6): the
+/// simulator multiplies what the instance and everything under it adds to a flow, and the model writes one copy.
+pub trait InstanceMultiplicity {
+    /// The number of copies: finite and positive in a run (`E0105`). It reads the params of the module and `simparam`.
+    fn count(self) -> f64;
 }
 ```
 

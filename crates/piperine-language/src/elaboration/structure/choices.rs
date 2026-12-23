@@ -1,6 +1,10 @@
 //! The reduction of a condition that chooses structure (`evaluation/conditional.rs`): the arm a `const` condition takes,
 //! and the placements of the arms it does not take, which place no instance (§8.3.14). A condition that reads anything but
 //! constants and the params `bindings` holds reduces nothing.
+//!
+//! The arms of a `match` are tried as the evaluator tries them, a guard and a pattern that tests a part included
+//! (`ConstEval::taken_arm`). An arm whose pattern binds a name reduces nothing: its code reads the name, which the arms that
+//! are lowered bind.
 
 use std::collections::BTreeSet;
 
@@ -26,16 +30,10 @@ impl StructureLowering<'_, '_, '_> {
                 _ => None,
             },
             BodyExpressionKind::Match { scrutinee, arms } => {
-                let subject = self.constant_of(bindings, scrutinee)?;
-                for (position, arm) in arms.iter().enumerate() {
-                    if arm.guard.is_some() {
-                        return None;
-                    }
-                    if self.constant_pattern_holds(bindings, arm.pattern, subject)? {
-                        return Some(position);
-                    }
+                if !self.reads_known(bindings, scrutinee) {
+                    return None;
                 }
-                None
+                self.state.constants.taken_arm(scrutinee, &arms, bindings)
             }
             _ => None,
         }
@@ -81,10 +79,15 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value of `expression` over `bindings`, when it reads only constants and params `bindings` holds.
     fn constant_of(&mut self, bindings: &Bindings, expression: BodyExpressionId) -> Option<TypeConstant> {
-        let read = StructuralParamReads::new(self.state.design, self.state.types).of(expression)?;
-        if !read.iter().all(|param| bindings.get(*param).is_some()) {
+        if !self.reads_known(bindings, expression) {
             return None;
         }
         self.state.constants.value(expression, bindings).ok()
+    }
+
+    /// Whether `expression` reads only constants and params `bindings` holds.
+    fn reads_known(&self, bindings: &Bindings, expression: BodyExpressionId) -> bool {
+        let read = StructuralParamReads::new(self.state.design, self.state.types).of(expression);
+        read.is_some_and(|read| read.iter().all(|param| bindings.get(*param).is_some()))
     }
 }

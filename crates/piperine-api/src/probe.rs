@@ -3,13 +3,14 @@
 //! is written in full or relative to the top; one that names nothing is `E0801`, before any
 //! analysis runs.
 
-use piperine_ir::{BranchKind, Ir, ValueType};
+use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
 use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, NodeIdentifier};
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::table::TableCell;
 use crate::held::ApiHeld;
+use crate::session::paths::PrunedPlacement;
 
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,7 +46,7 @@ pub enum Probe {
     },
     /// The flow of the instance at `instance`: its first potential branch's.
     Flow {
-        /// Full path of the instance.
+        /// Full path of the instance, an operator's own path when it is one (§8.3); the branch names the instance that holds its code.
         instance: String,
         /// Its first potential branch, as identified by the solver.
         branch: BranchIdentifier,
@@ -68,7 +69,9 @@ pub enum Probe {
     /// The one flow contribution `term` of the instance `instance`, which has no potential
     /// branch: its value at each solution.
     Term {
-        /// Full path of the instance.
+        /// Full path of the instance the flow is read of, as the column names it: `instance`, or an operator whose code it holds (§8.3).
+        path: String,
+        /// Full path of the instance whose body holds the contribution.
         instance: String,
         /// Name of its flow contribution.
         term: String,
@@ -173,18 +176,41 @@ pub(crate) struct SourceFlow {
     pub(crate) private: bool,
 }
 
+/// The current of an instance a host names (Part III §8.3): the branch it is read from, in the body that holds the instance's code.
+pub(crate) struct NamedFlow<'a> {
+    /// Full path of the instance.
+    pub(crate) path: String,
+    /// The instance whose body holds the branch: the one named, or the placer of an operator.
+    pub(crate) holder: piperine_ir::InstanceHandle<'a>,
+    /// The branch.
+    pub(crate) source: SourceFlow,
+}
+
+impl<'a> NamedFlow<'a> {
+    /// The current of the instance `name` names, in full or relative to `top`, which `entry` asks for. `None` when no instance has
+    /// that path; `E0801` for one with no current of its own (`Probe::source_flow`).
+    pub(crate) fn of(ir: &'a Ir, top: &str, entry: &str, name: &str) -> Option<Result<NamedFlow<'a>, Failure>> {
+        [name.to_string(), format!("{top}.{name}")].into_iter().find_map(|path| {
+            let (holder, branches): (_, Vec<(usize, &piperine_ir::Branch)>) = match ir.instance_at(&path) {
+                Some(instance) => (instance, instance.body().branches().iter().enumerate().collect()),
+                None => ir.operator_at(&path).map(|operator| (operator.placer(), operator.branches()))?,
+            };
+            Some(Probe::source_flow(entry, &path, &branches).map(|source| NamedFlow { path, holder, source }))
+        })
+    }
+}
+
 impl Probe {
     /// The probe `entry` names: `i(<instance>)` or a node or net path, each in full or relative
     /// to `top`; `E0801` when it names nothing of `ir`.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<Probe, Failure> {
         let full = |path: &str| [path.to_string(), format!("{top}.{path}")];
         if let Some(inner) = entry.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')) {
-            let instance = full(inner.trim()).into_iter().find_map(|p| ir.instance_at(&p));
-            let Some(instance) = instance else { return Err(Probe::nothing(entry, "no instance of that path")) };
-            let source = Probe::source_flow(entry, instance.path(), instance.body().branches())?;
-            let path = instance.path().to_string();
+            let Some(named) = NamedFlow::of(ir, top, entry, inner.trim()) else { return Err(Probe::missing(ir, top, entry, "no instance of that path")) };
+            let NamedFlow { path, holder, source } = named?;
             let term = format!("b{}.flow", source.branch);
-            return Ok(if source.private { Probe::Flow { branch: BranchIdentifier::new(path.clone(), term), instance: path } } else { Probe::Term { instance: path, term } });
+            let instance = holder.path().to_string();
+            return Ok(if source.private { Probe::Flow { branch: BranchIdentifier::new(instance, term), instance: path } } else { Probe::Term { path, instance, term } });
         }
         for path in full(entry) {
             if let Some(node) = ir.node_at(&path) {
@@ -209,7 +235,7 @@ impl Probe {
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
         // reads `Top.lanes.a[1]` and keeps the name it is written with
-        if let Some(field_first) = Probe::field_first(entry)
+        if let Some(field_first) = Probe::field_first(ir, top, entry)
             && let Ok(found) = Probe::resolve(ir, top, &field_first)
         {
             let label = found.label();
@@ -225,7 +251,7 @@ impl Probe {
         if let Some((instance, param)) = entry.rsplit_once('.') {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
-                if let Some(declared) = found.body().params().iter().find(|p| p.name == param) {
+                if let Some(declared) = found.body().params().iter().find(|p| p.name == param && !p.is_inherited()) {
                     let path = format!("{}.{param}", found.path());
                     if declared.value_type == ValueType::Text {
                         return Probe::text_param(ir, &found, param, path);
@@ -233,15 +259,24 @@ impl Probe {
                     return Ok(Probe::Param { path, value_type: declared.value_type.clone() });
                 }
             }
+            // a `str` param of an operator is fixed at elaboration; one of another type is an operating-point variable of the body
+            for operator in full(instance).into_iter().filter_map(|path| ir.operator_at(&path)) {
+                if let Some(declared) = operator.params().iter().find(|declared| declared.name == param && declared.value_type == ValueType::Text) {
+                    return Probe::text_constant(ir, declared.value.as_ref(), format!("{}.{param}", operator.path()));
+                }
+            }
         }
-        Err(Probe::nothing(entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
+        Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
     /// The struct-of-arrays name of `entry` when it names a field of an element of an array of bundles: the subscripts of the
     /// element move after the field's path (`Top.lanes[1].a` is `Top.lanes.a[1]`, `Top.tx[1].bits[0]` is `Top.tx.bits[1][0]`).
-    /// `None` when no subscript of `entry` is followed by a field.
-    fn field_first(entry: &str) -> Option<String> {
-        let (base, rest) = entry.split_at(entry.find('[')?);
+    /// The subscripts of the instances the path goes through (`Top.cells[0]`, `Top.Cell#[0]`) stay where they are. `None` when no
+    /// subscript of `entry` is followed by a field.
+    fn field_first(ir: &Ir, top: &str, entry: &str) -> Option<String> {
+        let instance = |path: &str| [path.to_string(), format!("{top}.{path}")].iter().any(|path| ir.instance_at(path).is_some() || ir.operator_at(path).is_some());
+        let below = entry.rmatch_indices('.').map(|(dot, _)| dot).find(|dot| instance(&entry[..*dot])).unwrap_or(0);
+        let (base, rest) = entry.split_at(below + entry[below..].find('[')?);
         let mut end = 0;
         while rest[end..].starts_with('[') {
             end += rest[end..].find(']')? + 1;
@@ -312,24 +347,10 @@ impl Probe {
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
     /// `Top.v[2]` the leaf `[2]` of `Top.v`. The longest net path wins.
     fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
-        let (base, tail) = match entry.find('[') {
-            Some(at) => entry.split_at(at),
-            None => (entry, ""),
-        };
-        let segments: Vec<&str> = base.split('.').collect();
-        for split in (1..=segments.len()).rev() {
-            let path = segments[..split].join(".");
-            let dotted = segments[split..].join(".");
-            let leaf = match (dotted.is_empty(), tail.is_empty()) {
-                (true, true) => continue,
-                (true, false) => tail.to_string(),
-                (false, _) => format!("{dotted}{tail}"),
-            };
-            if let Some(net) = ir.net_at(&path) {
-                return Some((net, leaf));
-            }
-        }
-        None
+        entry.rmatch_indices(['.', '[']).find_map(|(at, mark)| {
+            let leaf = if mark == "[" { &entry[at..] } else { &entry[at + 1..] };
+            Some((ir.net_at(&entry[..at])?, leaf.to_string()))
+        })
     }
 
     /// The cell of an array of no element: `[]` at every row.
@@ -353,13 +374,14 @@ impl Probe {
     }
 
     /// The top's own signals and ports, in declaration order: its nodes and its discrete
-    /// carriers, never a child's.
+    /// carriers, never a child's nor an item of an anonymous instance (§21 rule 3).
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
         let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal).map(|c| (&c.origin, c.name.as_str())));
+        declared.retain(|(_, name)| !InstancePathComponent::is_anonymous_in(name));
         declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.column));
         declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
     }
@@ -367,6 +389,11 @@ impl Probe {
     /// The probe of the `str` param `param` of `instance` at `path`: the text it was bound to.
     fn text_param(ir: &Ir, instance: &piperine_ir::InstanceHandle<'_>, param: &str, path: String) -> Result<Probe, Failure> {
         let bound = instance.body().params().iter().position(|p| p.name == param).and_then(|i| instance.param(i));
+        Probe::text_constant(ir, bound, path)
+    }
+
+    /// The probe of the `str` param `path`, which holds `bound`, the index of its text in the design's table.
+    fn text_constant(ir: &Ir, bound: Option<&piperine_ir::TypeConstant>, path: String) -> Result<Probe, Failure> {
         let text = match bound {
             Some(piperine_ir::TypeConstant::Integer(index)) => usize::try_from(*index).ok().and_then(|index| ir.texts().get(index)),
             _ => None,
@@ -382,7 +409,7 @@ impl Probe {
             Probe::Shaped { written: Some(written), .. } => written.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
-            Probe::Term { instance, .. } => format!("i({instance})"),
+            Probe::Term { path, .. } => format!("i({path})"),
             Probe::Flow { instance, .. } => format!("i({instance})"),
         }
     }
@@ -395,9 +422,9 @@ impl Probe {
         match self {
             Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
             Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
-            Probe::Term { instance, .. } => Err(Failure::Host {
+            Probe::Term { path, .. } => Err(Failure::Host {
                 code: "E0801",
-                message: format!("`i({instance})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
+                message: format!("`i({path})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
             }),
             Probe::Empty { .. } => Ok(Column::Empty),
             Probe::Constant { cell, .. } => Ok(Column::Constant { cell: cell.clone() }),
@@ -438,19 +465,20 @@ impl Probe {
     /// potential contribution is under a condition (`if is_static() { v(p, n) +> .. } else { v(p, n) +> .. }`, a `Switch`, §11
     /// rule 2), whose private flow is shaped like a potential branch's: the rule of Part III 8.3, the first in the body's order of
     /// either kind. `None` when the body has neither, and `Probe::resolve` then reads the one flow contribution or refuses by name.
-    pub(crate) fn source_branch(branches: &[piperine_ir::Branch]) -> Option<usize> {
-        branches.iter().position(|b| b.kind == BranchKind::Potential).or_else(|| branches.iter().position(|b| b.kind == BranchKind::Switch))
+    pub(crate) fn source_branch(branches: &[(usize, &piperine_ir::Branch)]) -> Option<usize> {
+        let first = |kind: BranchKind| branches.iter().find(|(_, branch)| branch.kind == kind).map(|(index, _)| *index);
+        first(BranchKind::Potential).or_else(|| first(BranchKind::Switch))
     }
 
-    /// The branch whose flow is the current of the instance `instance`, which `entry` names, as `i(source)` and the input of a
+    /// The branch whose flow is the current of the instance `instance`, which `entry` names and `branches` are the branches of, as `i(source)` and the input of a
     /// transfer analysis read it (Part III 8.3): its potential branch, else its switch branch, else its one flow contribution; `E0801`
     /// for none and for several flow contributions with no potential branch.
-    pub(crate) fn source_flow(entry: &str, instance: &str, branches: &[piperine_ir::Branch]) -> Result<SourceFlow, Failure> {
+    pub(crate) fn source_flow(entry: &str, instance: &str, branches: &[(usize, &piperine_ir::Branch)]) -> Result<SourceFlow, Failure> {
         if let Some(branch) = Probe::source_branch(branches) {
             return Ok(SourceFlow { branch, private: true });
         }
         // no potential contribution: the instance's single flow contribution is the flow
-        let flows: Vec<usize> = branches.iter().enumerate().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| i).collect();
+        let flows: Vec<usize> = branches.iter().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| *i).collect();
         match flows.as_slice() {
             [only] => Ok(SourceFlow { branch: *only, private: false }),
             [] => Err(Probe::nothing(entry, "the instance has no potential branch and no flow contribution, so no flow to read")),
@@ -478,6 +506,11 @@ impl Probe {
     /// Reports why a requested probe cannot be resolved.
     fn nothing(entry: &str, why: &str) -> Failure {
         Failure::Host { code: "E0801", message: format!("`{entry}` names nothing in the design: {why}") }
+    }
+
+    /// `E0801` for the path `entry` nothing of `ir` has: why, or that it goes through a placement elaboration pruned.
+    fn missing(ir: &Ir, top: &str, entry: &str, why: &str) -> Failure {
+        PrunedPlacement::refusal(ir, top, entry).unwrap_or_else(|| Probe::nothing(entry, why))
     }
 }
 

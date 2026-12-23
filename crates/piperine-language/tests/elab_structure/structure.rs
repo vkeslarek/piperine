@@ -409,13 +409,13 @@ const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; p
 #[test]
 fn two_placements_with_equal_arguments_are_two_instances() {
     // AS-09 AC 3 (§8.3.3): two placements written the same make two instances, each with its own node
-    // (`Lag$0.y` and `Lag$1.y`) and its own equation, not one memoized by its arguments.
+    // (`Lag#[0].y` and `Lag#[1].y`) and its own equation, not one memoized by its arguments.
     let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(o) +> Lag(v(a)) + Lag(v(a)); }}");
     let ir = SourceElaboration::ir(&src, "Top");
     let top = StructureReading::body(&ir, "Top");
     let names: Vec<&str> = top.nodes().iter().map(|n| n.name.as_str()).collect();
-    assert_eq!(names, ["a", "o", "Lag$0.y", "Lag$1.y"], "one node per placement, after the body's own");
-    assert_eq!(top.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["Lag$0", "Lag$1"]);
+    assert_eq!(names, ["a", "o", "Lag#[0].y", "Lag#[1].y"], "one node per placement, after the body's own");
+    assert_eq!(top.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["Lag#[0]", "Lag#[1]"]);
     assert_eq!(top.contributions().len(), 3, "the body's potential and one flow row per instance");
 }
 
@@ -474,7 +474,7 @@ fn the_standard_library_idt_is_the_generic_module_at_its_default_nature() {
     let src = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> idt(1.0, 0.0); }";
     let ir = SourceElaboration::ir(src, "Top");
     let top = ir.bodies().find(|b| b.name() == "Top").expect("the body Top");
-    assert!(top.nodes().iter().any(|node| node.name.contains("idt$0.y")), "the integral's node is hoisted: {:?}", top.nodes().iter().map(|n| &n.name).collect::<Vec<_>>());
+    assert!(top.nodes().iter().any(|node| node.name.contains("idt#[0].y")), "the integral's node is hoisted: {:?}", top.nodes().iter().map(|n| &n.name).collect::<Vec<_>>());
     let state = ir.natures().find(|nature| nature.name() == "State");
     assert!(state.is_some(), "the nature `State` is the node's");
 }
@@ -653,10 +653,10 @@ impl ChosenPlacement {
 fn eval03_ac2_condition_match_whose_arm_makes_structure_has() {
     // EVAL-03 AC 2, §8.3.14: a `const` condition of an `if` or a `match` whose arm makes structure is reduced, and the arm it
     // does not take places nothing; a later condition reduces nothing and every arm exists
-    assert_eq!(ChosenPlacement::hoisted("let y = if WIDE { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$0"]);
-    assert_eq!(ChosenPlacement::hoisted("let y = if NARROW { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$1"]);
-    assert_eq!(ChosenPlacement::hoisted("let y = match MODE { 0 => Gain(v(a)), _ => Gain(v(o)) }; v(o) +> y;"), ["Gain$1"]);
-    assert_eq!(ChosenPlacement::hoisted("let y = if v(a) > 0.0 { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$0", "Gain$1"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if WIDE { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain#[0]"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if NARROW { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain#[1]"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = match MODE { 0 => Gain(v(a)), _ => Gain(v(o)) }; v(o) +> y;"), ["Gain#[1]"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if v(a) > 0.0 { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain#[0]", "Gain#[1]"]);
     // a module placed in the body of `Top`: one child, of the arm the constant takes
     let src = "const WIDE: bool = true;\nmodule Leaf(p: Electrical) {}\nmodule Top() { signal a: Electrical; signal b: Electrical; let m = if WIDE { Leaf(a) } else { Leaf(b) }; }";
     let ir = SourceElaboration::ir(src, "Top");

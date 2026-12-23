@@ -4,8 +4,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Branch, Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, StatementId as LoweredStmt, Terminal};
+use piperine_ir::{Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, StatementId as LoweredStmt, Terminal};
 
+use super::branches::BranchTable;
 use super::selectors::{ArmCondition, ContributionRecord};
 use super::unroll::{CallCycles, Expansion};
 use crate::pom::{DeclarationId, BodyExpressionId};
@@ -35,6 +36,9 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) flow_terms: Vec<FlowTerm>,
     /// The branches whose flow the module reads inside the input of a primitive that evaluates it where code stands alone.
     pub(in crate::elaboration) standalone_flows: Vec<(Terminal, Terminal)>,
+    /// The reads of a flow unknown the body being lowered wrote in an instance that stands for several copies, each with their
+    /// number: the read is the flow of one copy once the body is whole (`multiplicity.rs`).
+    pub(in crate::elaboration) branch_flows_read: Vec<(LoweredExpr, LoweredExpr)>,
 }
 
 /// A read of a flow sum where code stands alone: the pending expression and the branch it reads.
@@ -42,6 +46,8 @@ pub(in crate::elaboration) struct AnalogSites {
 pub(in crate::elaboration) struct FlowRead {
     /// The expression the sum is patched into.
     pub(in crate::elaboration) pending: LoweredExpr,
+    /// The frame of the module that writes the read, which owns the branch.
+    pub(in crate::elaboration) frame: usize,
     /// The branch as the read names it.
     pub(in crate::elaboration) plus: Terminal,
     /// The second terminal of the read.
@@ -55,6 +61,8 @@ pub(in crate::elaboration) struct FlowRead {
 /// A contribution to a branch whose flow sum is read where code stands alone.
 #[derive(Clone, Copy)]
 pub(in crate::elaboration) struct FlowTerm {
+    /// The frame of the module that writes the contribution, which owns the branch.
+    pub(in crate::elaboration) frame: usize,
     /// The branch as the contribution names it.
     pub(in crate::elaboration) plus: Terminal,
     /// The second terminal of the contribution.
@@ -73,8 +81,8 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) limits: Vec<AnalogSite>,
     /// The `ac_stim` sites met so far.
     pub(in crate::elaboration) stimuli: Vec<AnalogSite>,
-    /// The branches the contributions name, in order of first contribution.
-    pub(in crate::elaboration) branches: Vec<Branch>,
+    /// The branches the contributions name, in order of first contribution, each with the instance that owns it (`branches.rs`).
+    pub(in crate::elaboration) branches: BranchTable,
     /// How many closure bodies and `Option` method bodies the code being lowered sits in: a
     /// `limit`, `ac_stim` or `bound_step` there is refused (the conditions of `if` and `match` arms
     /// are `guards`).
@@ -176,6 +184,8 @@ pub(in crate::elaboration) struct AnalogScope {
 /// add to where they stand (§11 rule 1).
 #[derive(Clone, Copy)]
 pub(in crate::elaboration) struct FlowSum {
+    /// The frame of the module that reads the flow, which owns the branch: the sum is of its own contributions.
+    pub(in crate::elaboration) frame: usize,
     /// The terminals of the branch as the first read names them.
     pub(in crate::elaboration) plus: Terminal,
     /// The second terminal of the branch.

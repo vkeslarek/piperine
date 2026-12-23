@@ -17,12 +17,16 @@ body A2D
   param hyst: f64 = 0.05
   node a: Electrical port
   carrier d: bool out init false
-  carrier above$0.init$0.up: bool signal init true
-  carrier above$1.init$0.up: bool signal init true
+  carrier above#[0].init#[0].up: bool signal init true
+  carrier above#[1].init#[0].up: bool signal init true
+  hoisted above#[0]: above
+  hoisted above#[0].init#[0]: init
+  hoisted above#[1]: above
+  hoisted above#[1].init#[0]: init
   event E0 cross ((probe(a, gnd) - vth) - (hyst / 2.0))
-  event E1 changed above$0.init$0.up
+  event E1 changed above#[0].init#[0].up
   event E2 cross ((vth - (hyst / 2.0)) - probe(a, gnd))
-  event E3 changed above$1.init$0.up
+  event E3 changed above#[1].init#[0].up
   reaction R0 on (E0, E1)
     if (fired(E0) || (fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true } else { () }
   reaction R1 on (E2, E3)
@@ -230,6 +234,8 @@ body Load
   carrier k_inject.t0: f64 signal init 0.0
   carrier k_inject.dt: f64 signal init 0.0
   branch b0 (p, gnd) flow
+  hoisted k_step: transition
+  hoisted k_inject: transition
   unlisted "k_step" module "transition"
   unlisted "k_inject" module "transition"
   drive k_step.x = if step { 1.0 } else { 0.0 }
@@ -334,6 +340,7 @@ body PowerSwitch
   carrier gate.t0: f64 signal init 0.0
   carrier gate.dt: f64 signal init 0.0
   branch b0 (d, s) flow
+  hoisted gate: transition
   observable "gch" Analog = gch
   unlisted "gate" module "transition"
   local gch: f64
@@ -522,9 +529,9 @@ instance Buck.meas.adc: Adc  nodes (Buck.meas.fb)  params (vref = 1.6, tconv = 5
 instance Buck.meas.uv_div: Divider  nodes (Buck.vin, Buck.meas.vin_div)  params (r_top = 90000.0, r_bot = 10000.0)
 instance Buck.meas.uv_div.upper: Resistor  nodes (Buck.vin, Buck.meas.vin_div)  params (r = 90000.0)
 instance Buck.meas.uv_div.lower: Resistor  nodes (Buck.meas.vin_div, gnd)  params (r = 10000.0)
-instance Buck.meas.uvlo: A2D  nodes (Buck.meas.vin_div)  params (vth = 0.825, hyst = 0.05)  nets (Buck.vin_ok, Buck.meas.uvlo.above$0.init$0.up, Buck.meas.uvlo.above$1.init$0.up)
-instance Buck.meas.ocp: A2D  nodes (Buck.isense)  params (vth = 0.74, hyst = 0.02)  nets (Buck.oc, Buck.meas.ocp.above$0.init$0.up, Buck.meas.ocp.above$1.init$0.up)
-instance Buck.meas.scp: A2D  nodes (Buck.isense_n)  params (vth = 0.29, hyst = 0.02)  nets (Buck.sink_oc, Buck.meas.scp.above$0.init$0.up, Buck.meas.scp.above$1.init$0.up)
+instance Buck.meas.uvlo: A2D  nodes (Buck.meas.vin_div)  params (vth = 0.825, hyst = 0.05)  nets (Buck.vin_ok, Buck.meas.uvlo.above#[0].init#[0].up, Buck.meas.uvlo.above#[1].init#[0].up)
+instance Buck.meas.ocp: A2D  nodes (Buck.isense)  params (vth = 0.74, hyst = 0.02)  nets (Buck.oc, Buck.meas.ocp.above#[0].init#[0].up, Buck.meas.ocp.above#[1].init#[0].up)
+instance Buck.meas.scp: A2D  nodes (Buck.isense_n)  params (vth = 0.29, hyst = 0.02)  nets (Buck.sink_oc, Buck.meas.scp.above#[0].init#[0].up, Buck.meas.scp.above#[1].init#[0].up)
 instance Buck.ctl: Controller  nodes ()  params ()  nets (Buck.clk, Buck.en, Buck.sp_wr, Buck.sp_data, Buck.code, Buck.done, Buck.vin_ok, Buck.oc, Buck.sink_oc, Buck.hs_cmd, Buck.ls_cmd, Buck.sample, Buck.pgood, Buck.fault, Buck.mode, Buck.ctl.setpoint, Buck.ctl.reference, Buck.ctl.duty, Buck.ctl.at_target, Buck.ctl.run, Buck.ctl.cut, Buck.ctl.ramp.target)
 instance Buck.ctl.reg: SetpointReg  nodes ()  params ()  nets (Buck.sp_wr, Buck.sp_data, Buck.ctl.setpoint)
 instance Buck.ctl.ramp: RefRamp  nodes ()  params ()  nets (Buck.done, Buck.ctl.run, Buck.ctl.ramp.target, Buck.ctl.reference, Buck.ctl.at_target)
@@ -586,12 +593,12 @@ net Buck.load.k_step.y0: f64  declared by Buck.load  init 0.0
 net Buck.load.k_step.y1: f64  declared by Buck.load  init 0.0
 net Buck.load_step: bool  declared by Buck  init false
 net Buck.ls_cmd: bool  declared by Buck
-net Buck.meas.ocp.above$0.init$0.up: bool  declared by Buck.meas.ocp  init true
-net Buck.meas.ocp.above$1.init$0.up: bool  declared by Buck.meas.ocp  init true
-net Buck.meas.scp.above$0.init$0.up: bool  declared by Buck.meas.scp  init true
-net Buck.meas.scp.above$1.init$0.up: bool  declared by Buck.meas.scp  init true
-net Buck.meas.uvlo.above$0.init$0.up: bool  declared by Buck.meas.uvlo  init true
-net Buck.meas.uvlo.above$1.init$0.up: bool  declared by Buck.meas.uvlo  init true
+net Buck.meas.ocp.above#[0].init#[0].up: bool  declared by Buck.meas.ocp  init true
+net Buck.meas.ocp.above#[1].init#[0].up: bool  declared by Buck.meas.ocp  init true
+net Buck.meas.scp.above#[0].init#[0].up: bool  declared by Buck.meas.scp  init true
+net Buck.meas.scp.above#[1].init#[0].up: bool  declared by Buck.meas.scp  init true
+net Buck.meas.uvlo.above#[0].init#[0].up: bool  declared by Buck.meas.uvlo  init true
+net Buck.meas.uvlo.above#[1].init#[0].up: bool  declared by Buck.meas.uvlo  init true
 net Buck.mode: t0  declared by Buck
 net Buck.oc: bool  declared by Buck
 net Buck.pgood: bool  declared by Buck

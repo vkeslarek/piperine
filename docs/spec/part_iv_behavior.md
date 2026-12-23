@@ -923,7 +923,8 @@ entering the module at its port `p`.
   final solution of the time point; as the argument of `cross`, each successive solution
   (§13 rule 5).
 
-- **§14.1.6** A flow probe and `p.inflow()` are not scaled: nothing in the core reads a multiplicity (§8.5).
+- **§14.1.6** A flow probe and `p.inflow()` are scaled by the simulator, not by a model, wherever an instance has a
+  multiplicity: §8.5.6 says how. Nothing in the core reads a multiplicity.
 
 ### 14.2 `ddx`
 
@@ -1147,7 +1148,8 @@ the operating point and the point's `freq()` (§11.1.9).
 
 - **§14.8.3** `psd` is read only where the instance is a source, so `k / freq().powf(exp)` is
   never evaluated at `freq() == 0`.
-- **§14.8.4** `psd` is a one-sided density in the squared unit of the contribution per hertz. Nothing scales it (§8.5.3).
+- **§14.8.4** `psd` is a one-sided density in the squared unit of the contribution per hertz. The core scales it by the
+  instance's multiplicity (§8.5.6), and nothing else does.
 - **§14.8.5** Read in a reaction or an event argument, the result is 0.
 
 ### 14.9 `cross`, `at`, `changed`, `settle`

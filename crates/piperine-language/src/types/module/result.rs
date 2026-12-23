@@ -156,7 +156,10 @@ impl ModuleTyping<'_, '_> {
             let message = format!("the `let` `{name}` reads its own name through other `let`s, {cycle}, and no module on the way has a result to feed back (§8.2.16)");
             self.coded(file, "E0332", span, message, "a `let` that reads itself");
         } else {
-            self.refuse_with(file, span, StructureForm::FeedbackOfThroughInstanceWhoseValueIs, [name.to_string()]);
+            // the value holds the placement and more (`let y = 2.0 * idt(y);`): its type waits for this read, which is the real
+            // every unknown is, held to the type the value turns out to have (`hold_accepted_feedback`)
+            self.state.modules.accepted_feedback.insert(binding);
+            return Some(CheckedType::F64);
         }
         self.state.values.poison(binding);
         None
@@ -171,15 +174,15 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// `E0180` (§14.15.1): the module-body `let` `binding`, read in its own value through `last_accepted` and so typed there
-    /// as the `f64` its input is, has the value type `typed`, which is not `f64`.
+    /// `E0180` (§8.3.5, §14.15.1): the module-body `let` `binding`, read in its own value through an instance and so typed there
+    /// as an `f64`, has the value type `typed`, which is not `f64`.
     pub(super) fn hold_accepted_feedback(&mut self, file: FileId, span: Span, binding: DeclarationId, typed: &CheckedType) {
         if !self.state.modules.accepted_feedback.remove(&binding) || self.state.literals.takes(typed, &CheckedType::F64) {
             return;
         }
         let name = self.state.design.declaration_data(binding).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let found = typed.name(self.state.design);
-        let message = format!("the `let` `{name}` is read in its own value through `last_accepted`, whose input is an `f64`, and its value is `{found}` (§14.15.1)");
+        let message = format!("the `let` `{name}` is read in its own value through an instance, as an `f64`, and its value is `{found}` (§8.3.5, §14.15.1)");
         self.coded(file, "E0180", span, message, "expected `f64`");
     }
 

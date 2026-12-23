@@ -430,8 +430,7 @@ impl IrBuilder {
         Ok(parameters.len() as u32 - 1)
     }
 
-    /// Records that `body` placed a module in an expression whose node or `analog` statements
-    /// joined it: returns its index.
+    /// Records an instance of a module with a result that `body` places, whose items joined it: returns its index.
     pub fn hoisted(&mut self, body: BodyId, hoisted: Hoisted) -> Result<u32, BuildError> {
         let list = &mut self.body_data(body)?.hoisted;
         list.push(hoisted);

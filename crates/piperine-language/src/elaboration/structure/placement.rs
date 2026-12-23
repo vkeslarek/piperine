@@ -13,6 +13,7 @@ use piperine_ir::{CarrierRole, TypeConstant, InstanceId, ReachedItem, InstanceSp
 use super::body::{ModulePlan, ParamPlan};
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::functions::instances::FunctionInstance;
+use super::multipliers::Multiplier;
 use super::structural::BodyKey;
 use crate::elaboration::analog::host_sources::{HostPort, HostSources};
 use crate::elaboration::digital::resolvers::{DeclaredNet, ResolvedUse};
@@ -36,6 +37,10 @@ struct Placing {
     carrier_ports: Vec<Option<IrNetId>>,
     /// The values the placement writes: (index in the module's params, value, the expression).
     given: Vec<(u32, TypeConstant, BodyExpressionId)>,
+    /// The instances above that stand for more than one copy, the outermost first (`multipliers.rs`).
+    multipliers: Vec<Multiplier>,
+    /// The values of their params, which the body takes after its own.
+    inherited: Vec<TypeConstant>,
     /// Where diagnostics of the placement sit.
     file: FileId,
     span: Span,
@@ -62,6 +67,8 @@ struct Parent<'a> {
     nets: &'a [IrNetId],
     /// The values of its params, which its children's param values may read.
     bindings: &'a Bindings,
+    /// The values it took from the instances above it that stand for more than one copy.
+    inherited: &'a [TypeConstant],
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -70,7 +77,7 @@ impl StructureLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(top).clone();
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let span = data.name.as_ref().map_or(data.span, |n| n.span);
-        let placing = Placing { module: top, instance: None, path: name.clone(), name, parent: None, ports: Vec::new(), carrier_ports: Vec::new(), given: Vec::new(), file: data.file, span, origin: self.state.locator.declaration(top), alias: None };
+        let placing = Placing { module: top, instance: None, path: name.clone(), name, parent: None, ports: Vec::new(), carrier_ports: Vec::new(), given: Vec::new(), multipliers: Vec::new(), inherited: Vec::new(), file: data.file, span, origin: self.state.locator.declaration(top), alias: None };
         let path = placing.path.clone();
         let placed = self.place(placing, &mut Vec::new())?;
         HostSources::new(&mut self.state.builder).place(placed.instance, &path, &placed.host_ports);
@@ -86,17 +93,18 @@ impl StructureLowering<'_, '_, '_> {
     /// [`StructureLowering::place`] on the stack it runs on.
     fn place_instance(&mut self, placing: Placing, stack: &mut Vec<BodyKey>) -> Option<Placed> {
         let param_plans = self.plans_of(placing.module, placing.instance.as_ref())?.clone();
-        let (params, bindings) = self.bind_params(&placing, &param_plans)?;
+        let (mut params, bindings) = self.bind_params(&placing, &param_plans)?;
+        params.extend(placing.inherited.iter().copied());
         // a module that places itself with the params it was placed with never ends; with others it is a recursion by
         // generation that the params bring to an end (§8.2.7), bounded by the depth of D7
-        let key = self.body_key(placing.module, placing.instance.as_ref(), &bindings)?;
+        let key = self.body_key(placing.module, placing.instance.as_ref(), &bindings, &placing.multipliers)?;
         if stack.contains(&key) {
             let module = self.state.design.declaration_data(placing.module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             let message = format!("module `{module}` places itself (through `{}`)", placing.path);
             self.report(placing.file, Diagnostic::new("E0341", message, placing.span, "recursive placement"));
             return None;
         }
-        let plan = self.body_plan(placing.module, placing.instance.as_ref(), &bindings)?;
+        let plan = self.body_plan(placing.module, placing.instance.as_ref(), &bindings, &placing.multipliers)?;
         let declared_by = self.state.builder.next_instance_id();
         let mut ports = placing.ports.iter().copied();
         let mut nodes = Vec::new();
@@ -128,7 +136,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.merge_instance_nodes(&plan, &nodes);
         let nets = self.nets(&placing, &plan, declared_by);
-        let origins = self.param_origins(&placing, param_plans.len());
+        let mut origins = self.param_origins(&placing, param_plans.len());
+        origins.extend(placing.inherited.iter().map(|_| ParamOrigin::Placement));
         let alias_path = placing.alias.map(|alias| crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, alias)));
         let instance = self.state.builder.instance(InstanceSpec { path: placing.path.clone(), name: placing.name, body: plan.body, parent: placing.parent, nodes: nodes.clone(), params, origin: placing.origin });
         if let Err(error) = self.state.builder.set_param_origins(instance, origins) {
@@ -155,7 +164,7 @@ impl StructureLowering<'_, '_, '_> {
             self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.carrier as usize], plan: resolved.clone(), value: carrier.value_type.clone(), driven: driven.clone(), host_port });
         }
         stack.push(key);
-        let reached = self.place_children(&plan, instance, &placing.path, &bindings, (&nodes, &nets), stack);
+        let reached = self.place_children(&plan, instance, &placing.path, (&bindings, placing.inherited.as_slice()), (&nodes, &nets), stack);
         stack.pop();
         // a carrier this instance reaches into a child is that child's net: the parent that reaches it in turn binds to it (§8.2.8)
         let mut nets = nets;
@@ -169,10 +178,10 @@ impl StructureLowering<'_, '_, '_> {
     /// every node this body reaches into a child (`Th(c0.sn)`, `bank.c0.sn`) is a node already, made with the body's own, so a
     /// child connects to it whether the child that owns it is placed before or after, or is the child itself (§8.3.5: a cycle of
     /// node connections holds an unknown, the node).
-    fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, bindings: &Bindings, (nodes, nets): (&[NodeRef], &[IrNetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, IrNetId)> {
+    fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, (bindings, inherited): (&Bindings, &[TypeConstant]), (nodes, nets): (&[NodeRef], &[IrNetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, IrNetId)> {
         let mut reached = Vec::new();
         for (index, child) in plan.children.iter().enumerate() {
-            let parent = Parent { instance, path, nodes, nets, bindings };
+            let parent = Parent { instance, path, nodes, nets, bindings, inherited };
             if let Some(placed) = self.place_child(child, &parent, stack) {
                 reached.extend(self.bind_reaches(plan, path, index as u32, instance, &placed, nodes));
             }
@@ -292,17 +301,13 @@ impl StructureLowering<'_, '_, '_> {
         for (index, value, expr) in &child.given {
             let value = match value {
                 Some(value) => *value,
-                // a value written in generation reads the iteration's loop variables beside the parent's params
-                None => match self.fold_param_value(*expr, &parent.bindings.overlaid(&child.unrolled)) {
-                    Ok(value) => value,
-                    Err(fault) => {
-                        self.const_fault(&fault, "a param value");
-                        return None;
-                    }
-                },
+                // a value written in generation reads the iteration's loop variables beside the parent's params, one written in an
+                // operator the params of that operator (`frame_params.rs`)
+                None => self.value_in_frames(*expr, parent.bindings, &child.frames, &child.unrolled)?,
             };
             given.push((*index, value, *expr));
         }
+        let inherited = self.multiplier_values(child, parent.bindings, parent.inherited)?;
         let placing = Placing {
             module: child.module,
             instance: child.instance.clone(),
@@ -312,6 +317,8 @@ impl StructureLowering<'_, '_, '_> {
             ports,
             carrier_ports,
             given,
+            multipliers: child.multipliers.iter().map(|(multiplier, _)| multiplier.clone()).collect(),
+            inherited,
             file,
             span: node.span,
             origin: self.state.locator.origin(file, node.span),
@@ -321,7 +328,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The name `decl` is declared with; empty for a declaration without one.
-    fn written_name(&self, decl: DeclarationId) -> String {
+    pub(super) fn written_name(&self, decl: DeclarationId) -> String {
         self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone())
     }
 
@@ -329,19 +336,19 @@ impl StructureLowering<'_, '_, '_> {
     /// chain (when the placement is written through one) that wrote the value given, the placement's block, else the default. A value the host bound before
     /// the run is the host's, which the host records; here it is the placement's or the default.
     fn param_origins(&self, placing: &Placing, count: usize) -> Vec<ParamOrigin> {
-        let chain = placing.alias.map(|alias| self.state.design.alias_chain(alias)).unwrap_or_default();
-        (0..count)
-            .map(|index| match placing.given.iter().find(|(i, _, _)| *i as usize == index) {
-                None => ParamOrigin::Default,
-                Some((_, _, expr)) => {
-                    let owner = self.state.design.expression_node(*expr).owner;
-                    match chain.contains(&owner) {
-                        true => ParamOrigin::Alias(crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, owner))),
-                        false => ParamOrigin::Placement,
-                    }
-                }
-            })
-            .collect()
+        (0..count).map(|index| self.value_origin(placing.alias, placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, _, expr)| *expr))).collect()
+    }
+
+    /// Where the value `given` of a param came from, for a placement written through `alias` when it is through one: the block of the
+    /// alias of its chain that wrote it, the placement's block, or the default when none is given.
+    pub(super) fn value_origin(&self, alias: Option<DeclarationId>, given: Option<BodyExpressionId>) -> ParamOrigin {
+        let Some(given) = given else { return ParamOrigin::Default };
+        let owner = self.state.design.expression_node(given).owner;
+        let chain = alias.map(|alias| self.state.design.alias_chain(alias)).unwrap_or_default();
+        if chain.contains(&owner) {
+            return ParamOrigin::Alias(crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, owner)));
+        }
+        ParamOrigin::Placement
     }
 
     /// The value of each param of the instance, the one the host bound before the run to a key param, else the one given, else

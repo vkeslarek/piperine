@@ -20,6 +20,8 @@ pub struct RecordPrinter {
     carriers: Vec<ValueType>,
     /// The record streams of the owner's body, by index; empty for a function.
     streams: Vec<Stream>,
+    /// The name the code writes each of those streams by (`Body::stream_instance`), by index.
+    written: Vec<String>,
     /// The stream each trace site of the owner's body writes, by site; empty for a function.
     traces: Vec<u32>,
     /// Whether a commit has a place to go: the code of a reaction.
@@ -38,7 +40,7 @@ impl RecordPrinter {
 
     /// The printer of the record writes of an owner with no body: a function or a type item, which has none.
     pub(crate) fn of_function() -> RecordPrinter {
-        RecordPrinter { carriers: Vec::new(), streams: Vec::new(), traces: Vec::new(), commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
+        RecordPrinter { carriers: Vec::new(), streams: Vec::new(), written: Vec::new(), traces: Vec::new(), commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
     }
 
     /// The printer of the record writes of the code of `body`: its streams, trace sites and carriers, no commit.
@@ -46,6 +48,7 @@ impl RecordPrinter {
         RecordPrinter {
             carriers: body.carriers().iter().map(|c| c.value_type.clone()).collect(),
             streams: body.streams().to_vec(),
+            written: body.streams().iter().map(|stream| body.stream_instance(&stream.name).1.to_string()).collect(),
             traces: body.traces().iter().map(|t| t.stream).collect(),
             commits: false,
             committed: RefCell::new(Vec::new()),
@@ -199,7 +202,7 @@ impl RecordPrinter {
         let Some(layout) = RecordLayout::in_ir(expressions.ir, declared) else {
             return Err(unsupported(&format!("emit to stream `{}`, whose fields no pin holds", declared.name)));
         };
-        let stream_name = declared.name.as_str();
+        let stream_name = self.written.get(stream as usize).map_or(declared.name.as_str(), String::as_str);
         let mut evaluated = Vec::new();
         let mut writes = Vec::new();
         let mut texts = Vec::new();

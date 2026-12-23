@@ -177,16 +177,3 @@ pub struct WholeDerivative {
     /// Source location of the `ddt`.
     pub origin: IrOrigin,
 }
-
-/// A module placed in an expression whose node or `analog` statements joined this body (Appendix
-/// C.1.1): `name` is the placement's name in the body (`lag`, `Lag$1`), `module` the placed
-/// module. The IR keeps the walkable record so a reader sees what was placed where.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Hoisted {
-    /// Name of the placement in the body.
-    pub name: String,
-    /// Name of the placed module.
-    pub module: String,
-    /// Source location of the placement.
-    pub origin: IrOrigin,
-}

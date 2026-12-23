@@ -114,12 +114,15 @@ impl AnalogLowering<'_, '_, '_> {
     /// a value that is differentiated, where it is a leaf (`flow_leaf_branch`).
     fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
-        let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
-            Some(found) => found,
-            None if scope.analog.differentiated => self.flow_leaf_branch(scope, plus, minus),
-            None => return self.flow_sum(scope, plus, minus, span, &origin),
+        let frame = scope.values.frame;
+        let (flow, reversed) = match self.potential_branch(scope, plus, minus) {
+            Some((branch, reversed)) => (self.read_branch_flow(scope, frame, branch, origin.clone())?, reversed),
+            None if scope.analog.differentiated => {
+                let (branch, reversed) = self.flow_leaf_branch(scope, plus, minus);
+                (self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone()), reversed)
+            }
+            None => return self.flow_sum(scope, frame, (plus, minus), span, &origin),
         };
-        let flow = self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone());
         if !reversed {
             return Some(flow);
         }
@@ -131,13 +134,10 @@ impl AnalogLowering<'_, '_, '_> {
     /// contribution made, or a flow branch the read makes. The derivative of the leaf against itself is 1 (§14.2.3),
     /// and the leaf is recorded in `flow_leaves`, since the value of such a flow is not read anywhere yet.
     pub(super) fn flow_leaf_branch(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal) -> (u32, bool) {
-        let existing = scope.analog.branches.iter().position(|b| (b.plus, b.minus) == (plus, minus) || (b.plus, b.minus) == (minus, plus));
-        let (branch, reversed) = match existing {
-            Some(at) => (at as u32, scope.analog.branches[at].plus != plus),
-            None => {
-                scope.analog.branches.push(Branch { plus, minus, kind: BranchKind::Flow });
-                (scope.analog.branches.len() as u32 - 1, false)
-            }
+        let frame = scope.values.frame;
+        let (branch, reversed) = match scope.analog.branches.between(frame, plus, minus) {
+            Some(found) => (found.index, found.reversed),
+            None => (scope.analog.branches.add(frame, Branch { plus, minus, kind: BranchKind::Flow }), false),
         };
         scope.analog.flow_leaves.push(branch);
         (branch, reversed)
@@ -148,20 +148,17 @@ impl AnalogLowering<'_, '_, '_> {
     /// contribution numbers it from the potential contribution the module's `analog` block
     /// writes, wherever it sits in it (under an `if`, in a nested block).
     pub(super) fn potential_branch(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal) -> Option<(u32, bool)> {
-        let same = |b: &Branch| (b.plus, b.minus) == (plus, minus) || (b.plus, b.minus) == (minus, plus);
-        let existing = scope.analog.branches.iter().position(same);
-        if let Some(at) = existing
-            && scope.analog.branches[at].kind == BranchKind::Potential
+        let frame = scope.values.frame;
+        let existing = scope.analog.branches.between(frame, plus, minus);
+        if let Some(found) = existing
+            && scope.analog.branches.get(found.index).is_some_and(|branch| branch.kind == BranchKind::Potential)
         {
-            return Some((at as u32, scope.analog.branches[at].plus != plus));
+            return Some((found.index, found.reversed));
         }
         let (p, m) = self.written_potential(scope, plus, minus)?;
         match existing {
-            Some(at) => Some((at as u32, scope.analog.branches[at].plus != plus)),
-            None => {
-                scope.analog.branches.push(Branch { plus: p, minus: m, kind: BranchKind::Potential });
-                Some((scope.analog.branches.len() as u32 - 1, p != plus))
-            }
+            Some(found) => Some((found.index, found.reversed)),
+            None => Some((scope.analog.branches.add(frame, Branch { plus: p, minus: m, kind: BranchKind::Potential }), p != plus)),
         }
     }
 

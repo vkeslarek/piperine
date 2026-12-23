@@ -219,24 +219,37 @@ A **path** is the hierarchical name of an item of the elaborated design:
 **Static semantics.**
 
 1. A path is the names of the enclosing instances from the top module down, joined by `.`,
-   then the item's name. An instance takes the name of the `let` that places it.
+   then the item's name. An instance takes the name of the `let` that places it; a placement
+   with no `let` is anonymous (rule 3).
 2. An item made by a generation `for` is indexed: `cells[3][5]`, one index per enclosing
-   loop, outermost first (Appendix F.3).
-3. An instance with no `let` of its own is named `<module>#<k>`: the module's name, and `k`
-   the 0-based ordinal of the placement among the placements of that module name in the
-   enclosing module. Placements are counted in source order of their callee, body and
-   blocks alike, then in unrolling order.
+   loop, outermost first (Appendix F.3). Generated items of one name form an array (§8.2.7), and
+   a gap left by a pruned arm is read as `E0342`.
+3. An instance with no `let` of its own is **anonymous**. It has a path component
+   `<module>#[<k>]`, which the host reads and no source can write (`#` cannot occur in an
+   identifier).
+   - `<module>` is the name at the head of the placement: a module, an alias or a name that holds
+     a template. When the head is no path (`mk()(x)`, `(if K { a } else { b })(x)`) it is the name
+     of the module the one leaf resolves to: for these heads alone the path is not a function of
+     the source text.
+   - `k` is the 0-based position of the placement **as written** among the anonymous placements of
+     that name in the enclosing module: the module body first, then the behavior blocks in file
+     order.
+   - An enclosing loop that is unrolled appends its index, outermost first: `idt#[0][1]`.
+   - A placement pruned by a `const` choice (§8.3.14) leaves its `k` as a gap; a host that names
+     the pruned instance gets `E0801`.
+   - The default table of `run` hides the items of anonymous instances.
+   - A `let` of a behavior block names the instance it places, as a `let` of the body does. When an
+     item of the module body, or the instance of an earlier `let` of a block, already has the name,
+     the instance is anonymous: a path names one instance *(PARA REVISÃO: spec-closure T315)*.
 4. Metadata does not change during a run. A `set` of a structural param makes the host
    re-elaborate (§8.1.2), which produces new metadata.
 5. `pub` decides what other models may use (§8.2). The host can observe everything: every
    item of the metadata, `pub` or not. A **named `let`** is such an item: the host reads
    `Top.g.id` when `id` is a `let` at the top level of the body or of an `analog` block of `g`,
-   of a type with `Repr`; its value is the one at the accepted solution (rule 6). Three such
-   `let`s are refused by name, `P0001`, and not read: one whose value places a primitive, a
-   `ddt`, a `delay` or a `convolve` (`GAPS.md` L105); one whose value places a module with a
-   result, bound to the placement (`let l = Load(d);`) or inside an expression
-   (`2.0 * Load(d)`) (`GAPS.md` L104); and one that reads a carrier
-   holding an array, `bus[0]` (`GAPS.md` H20). A path that
+   of a type with `Repr`; its value is the one at the accepted solution (rule 6). One whose value places an instance is
+   read like any other: `let late = 2.0 * delay(v(d), 1n);` reads the output of its `delay`, and
+   `let l = Load(d);` the result of `Load`. One such `let` is refused by name, `P0001`, and not
+   read: one that reads a carrier holding an array, `bus[0]` (`GAPS.md` H20). A path that
    names a `let` of a nested block, or of an elaboration-value type, is `E0801`. A `let` of an
    `analog` block that has the name of a param, a port, a signal or a body `let` of its module
    does not rename the item: **the item of the body keeps the path** `Top.g.rd`, and the
@@ -266,7 +279,10 @@ A **path** is the hierarchical name of an item of the elaborated design:
    `Dc`, of the operating point in `Ac` and `Noise`.
 7. A **gradient param** is an `f64` param that reaches a contribution, a probe-reading
    expression or an event time. The set is found by dependency analysis at elaboration.
-8. The run's temperature and multiplicity (§8.5) are no params of an instance: a model's own `m` is listed like any param.
+8. The settings of a run (`temperature`, `multiplicity`) are no params of any instance and are not listed with them: a
+   model reads them through `temperature()` and `multiplicity()` (§8.5.2). `m` is a param where a model declares it
+   (§8.5.1), and a model that implements `InstanceMultiplicity` makes the simulator apply its `count` (§8.5.6); the metadata
+   lists `m` as any other param.
 9. An `extern "osdi"` module's params, operating-point variables, noise sources and internal
    nodes appear under the descriptor's names (§8.5).
 10. A param that only selects, or only feeds discrete values that are not real, is listed as
@@ -284,10 +300,11 @@ A **path** is the hierarchical name of an item of the elaborated design:
 
 > **Resolution.** Rule 3 fixes the spelling, because the order of drives (§4 rule 2) and of
 > records (§19 rule 8) is the order of instance paths. `#` cannot occur in an identifier, so
-> the name never collides with a `let`. Rule 6's "last accepted solution" and rule 8 are
+> the name never collides with a `let`. The position stands in brackets, as a generated item is
+> indexed, so a loop's index follows it. Rule 6's "last accepted solution" and rule 8 are
 > stated here.
 
 **Dynamic semantics.** None. Reading metadata runs no model code.
 
-**Errors.** Metadata raises no error of its own. A host read that names a `let` rule 5
-excludes is `E0801` (§23). Errors of the host operations in the table are `E08xx` (§23).
+**Errors.** Metadata raises no error of its own. A host read that names an anonymous or a pruned
+instance that does not exist, or a `let` rule 5 excludes, is `E0801` (§23). Errors of the host operations in the table are `E08xx` (§23).

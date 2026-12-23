@@ -160,7 +160,7 @@ impl AnalogLowering<'_, '_, '_> {
             },
             _ => false,
         };
-        !self.placements_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some())
+        !self.placements_in(body).is_empty() || !self.children_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some())
     }
 
     /// Whether `body` assigns a `let` that a primitive of the module (`ddx`, `ddt`, `delay`, `noise`, `convolve`, `limit`)
@@ -281,6 +281,11 @@ impl AnalogLowering<'_, '_, '_> {
         self.body_expressions(body).into_iter().filter(|e| self.hoisted_callee(*e).is_some()).collect()
     }
 
+    /// The placements of modules with no result inside `body`, each a child of the body being lowered (`children.rs`).
+    fn children_in(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+        self.body_expressions(body).into_iter().filter(|e| matches!(self.state.types.callee(*e), Some(Callee::Module(_))) && self.hoisted_callee(*e).is_none()).collect()
+    }
+
     /// The placements of hoisted modules that `module` writes inside a loop: hoisted by the
     /// unrolling of the loop, never up front.
     pub(in crate::elaboration) fn looped_placements(&mut self, module: DeclarationId) -> BTreeSet<BodyExpressionId> {
@@ -347,7 +352,8 @@ impl AnalogLowering<'_, '_, '_> {
         scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), exits: Vec::new(), flags: Vec::new() });
         let outer_exit = scope.values.unrolled_exit.take();
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
-        for value in first..end {
+        for (ordinal, value) in (0u64..).zip(first..end) {
+            scope.values.loop_ordinals.push(ordinal);
             let exits_before = ValueLowering::recorded_exits(scope);
             if let Some(variable) = variable {
                 scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
@@ -355,8 +361,11 @@ impl AnalogLowering<'_, '_, '_> {
             let frame = &mut self.state.structure.frames[scope.values.frame];
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
+            frame.block_placements.retain(|call| !inside.contains(call));
             frame.forget_sites_of(&inside);
-            let Some((stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
+            let lowered = self.values().lower_statements(scope, &body.statements);
+            scope.values.loop_ordinals.pop();
+            let Some((stmts, tail)) = lowered else {
                 ok = false;
                 break;
             };

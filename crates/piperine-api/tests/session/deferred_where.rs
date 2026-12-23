@@ -76,7 +76,7 @@ impl ScaleDesign {
 fn a_deferred_param_whose_where_is_false_refuses_the_run_with_e0317() {
     // `Scale(v(i)) { k: g }` with `g = -2`: `k > 0.0` is false, as for `Res { r: rr }` with `rr = -1` (E0317)
     // the message names the param whose `where` failed, `k` of `Scale`, and its value, not a param of the placer
-    let text = ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::with("-2.0"), &[]), "ScaleUser.Scale$0.k");
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::with("-2.0"), &[]), "ScaleUser.Scale#[0].k");
     assert!(text.contains("E0317") && text.contains("-2"), "{text}");
     assert!(!text.contains("check:"), "{text}");
 }
@@ -93,7 +93,7 @@ fn a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_
     let design = ScaleDesign::with("3.0");
     // the refusal names the check by the param it judges, `k` of `Scale`, not by the placer's `g` or its first param
     let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("u.g", "-5")]), "u.g");
-    assert!(text.contains("check:Scale$0.k"), "{text}");
+    assert!(text.contains("check:Scale#[0].k"), "{text}");
     let table = ScaleDesign::run(&design, &[("u.g", "5")]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 5.0).abs() < 1e-9, "{table:?}");
 }
@@ -101,11 +101,11 @@ fn a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_
 #[test]
 fn a_laplace_denominator_that_ends_in_zero_is_refused() {
     // `den: [1.0, tau]` with `tau = r * c`: `den[D - 1] != 0.0` is false at `c = 0`, by default and by `--param line.c=0`
-    let text = ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::line("0.0"), &[]), "laplace_nd$0.den");
+    let text = ScaleDesign::failure_naming(ScaleDesign::run(&ScaleDesign::line("0.0"), &[]), "laplace_nd#[0].den");
     assert!(text.contains("E0317") && !text.contains("check:"), "{text}");
     let design = ScaleDesign::line("1.0e-9");
     let table = ScaleDesign::run(&design, &[]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 1.0).abs() < 1e-9, "{table:?}");
     let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("line.c", "0")]), "line.c");
-    assert!(text.contains("check:laplace_nd$0.den") && !text.contains("check:r"), "{text}");
+    assert!(text.contains("check:laplace_nd#[0].den") && !text.contains("check:r"), "{text}");
 }

@@ -1,28 +1,24 @@
-//! Hoisting a module with a result or a value input (part III §8.3.12, Appendix C.1.1).
-//! A placement of a module that declares `-> T` or takes a value input gets no body and no
-//! instance: its carriers, drives, events, reactions, nodes and `analog` blocks join the body of
-//! the module that places it, under the placement's name (`gate.x` for `let gate = transition(..)`, else `<module>$<k>`, `k` counting
-//! that module's placements in source order), and each read of it lowers the callee's result
-//! expression where the read stands. The POM keeps the placement as written: hoisting is a view
-//! of the IR, never a rewrite of the authored tree.
-//! Each placement is a [`Frame`]: the callee module, the frame of its caller, its params bound
-//! to constants, and its value inputs bound to the caller's expressions. A name read in a frame
-//! resolves there: a carrier to its hoisted carrier, a param to its constant, a value input to the
+//! The code of an instance of a module with a result (part III §8.3.12, Appendix C.1.1), an **operator** of the body that places it.
+//! The rules of an instance are the language's, one for every placement (§8.3): its path, its params and its branches are its own
+//! (`operators.rs`). This file says only where its code goes: a module with a result has a value its placer reads during the solve,
+//! which no device hands another, so its carriers, drives, events, reactions, nodes and `analog` blocks join the body of its placer
+//! under the instance's name (`gate.x` for `let gate = transition(..)`, `transition#[0].x` for one no `let` names, `anonymous.rs`),
+//! and each read of it lowers the callee's result expression where the read stands. A module with no result that an
+//! operator places is a child of the same body, under the operator's name (`children.rs`). Which bodies run as one unit is the choice
+//! of the plan (`FusionPlan`). The POM keeps the placement as written: the frame is a view of the IR, never a rewrite of the tree.
+//! Each placement is a [`CarrierFrame`]: the callee module, the frame of its caller, its params bound
+//! to constants, and its operands bound to the caller's expressions (`value_inputs.rs`). A name read in a frame
+//! resolves there: a carrier to the frame's carrier, a param to its constant, an operand to the
 //! caller's expression lowered in the caller's frame (§8.3.8, §8.3.13), a node port to the
 //! caller's terminal for its argument, a node `signal` to a node the body gained, a module-body
 //! `let` to its value lowered in place. The `analog` blocks of every frame are lowered after the
 //! body's own, in frame order (§8.3.16: the callee's rows read what its inputs probe in the
-//! caller). A discrete `in` value input (`in x: Bit<f64>`) is a carrier of the
+//! caller). A discrete `in` port given an expression (`in x: Bit<f64>`) is a carrier of the
 //! frame driven by the caller's expression, an anonymous definition. `cross` and `at` are core:
 //! a placement of one is an event of the enclosing body, not a frame.
-//! A placement of a module that takes a value input and declares no result keeps an instance of its own, with its own path,
-//! params and branches, when it is written in a module that keeps its own body and each value input it gives is a param value
-//! (literals, consts, the placer's params, `None` and `Some(..)` of one): the instance's body holds each value input as a param
-//! of the instance, after the module's own (Appendix C.1.2, [`PlacementWithInstance`]). Only a placement whose value input reads
-//! what the placer computes (a probe, a carrier, a result) is hoisted, since that value cannot cross the device boundary.
 
 use super::StructureLowering;
-use piperine_ir::{TypeConstant, Drive, ExpressionId as LoweredExpr, Hoisted, NodeRole, StatementId as LoweredStmt};
+use piperine_ir::{TypeConstant, Drive, ExpressionId as LoweredExpr, NodeRole, StatementId as LoweredStmt};
 
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::constants::Bindings;
@@ -31,92 +27,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{BehaviorKind, BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PomResolution, SyntaxUnaryOperator};
-use crate::types::{Callee, Types};
-
-/// Whether a placement of a module that takes a value input keeps an instance of its own instead of being hoisted into its
-/// placer (§8.3, Appendix C.1.2): the module declares no result, the placement names it directly in a module that keeps its own body,
-/// and every value input it gives is a param value, which the instance holds as a param.
-pub(in crate::elaboration) struct PlacementWithInstance<'a, 'd> {
-    /// The design the placement is written in.
-    design: &'d Design,
-    /// The checker's tables of the design.
-    types: &'a Types<'d>,
-}
-
-impl<'a, 'd> PlacementWithInstance<'a, 'd> {
-    /// The reader of `design`, checked into `types`.
-    pub(in crate::elaboration) fn new(design: &'d Design, types: &'a Types<'d>) -> Self {
-        PlacementWithInstance { design, types }
-    }
-
-    /// Whether `call`, a placement of `module`, keeps an instance of its own.
-    pub(in crate::elaboration) fn keeps_instance(&self, call: BodyExpressionId, module: DeclarationId) -> bool {
-        let DeclarationKind::Module(data) = &self.design.declaration_data(module).kind else { return false };
-        if data.return_type.is_some() {
-            return false;
-        }
-        let BodyExpressionKind::Call { arguments, class, .. } = &self.design.expression_node(call).kind else { return false };
-        if !matches!(class, CallClass::Instance { module: Some(placed), .. } if *placed == module) {
-            return false;
-        }
-        let Some(placer) = self.placing_module(call) else { return false };
-        if self.takes_value_input(placer) || matches!(&self.design.declaration_data(placer).kind, DeclarationKind::Module(m) if m.return_type.is_some()) {
-            return false;
-        }
-        let ports = self.design.declaration_data(module).children.iter().filter(|c| matches!(self.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
-        ports.zip(arguments).filter(|(port, _)| self.is_value_input(**port)).all(|(_, argument)| self.is_param_value(argument.value))
-    }
-
-    /// Whether `module` takes a value input.
-    fn takes_value_input(&self, module: DeclarationId) -> bool {
-        self.design.declaration_data(module).children.iter().any(|c| self.is_value_input(*c))
-    }
-
-    /// Whether `decl` is a port of a value type.
-    fn is_value_input(&self, decl: DeclarationId) -> bool {
-        super::structural::StructuralParamReads::new(self.design, self.types).is_value_input(decl)
-    }
-
-    /// The module whose body `call` is written in; `None` for a call written in a behavior block.
-    fn placing_module(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        let mut at = Some(self.design.expression_node(call).owner);
-        while let Some(decl) = at {
-            match self.design.declaration_data(decl).kind {
-                DeclarationKind::Module(_) => return Some(decl),
-                DeclarationKind::Behavior(_) => return None,
-                _ => at = self.design.declaration_data(decl).parent,
-            }
-        }
-        None
-    }
-
-    /// Whether `expr` is a param value: a literal, a const, a variant, a param of the placer, a generation variable, `Some` of
-    /// one, and operators and catalogue methods over them.
-    fn is_param_value(&self, expr: BodyExpressionId) -> bool {
-        match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Literal(_) => true,
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.is_param_value(*inner),
-            BodyExpressionKind::Binary { left, right, .. } => self.is_param_value(*left) && self.is_param_value(*right),
-            BodyExpressionKind::MethodCall { receiver, arguments, .. } if self.types.method(expr).is_some() => self.is_param_value(*receiver) && arguments.iter().all(|a| self.is_param_value(a.value)),
-            BodyExpressionKind::Call { callee, arguments, .. } => self.names(*callee, LanguageItem::OptionSome) && arguments.len() == 1 && arguments.iter().all(|a| self.is_param_value(a.value)),
-            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
-                    DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
-                    DeclarationKind::Binding(binding) => binding.origin == BindingOrigin::GenerationFor,
-                    _ => false,
-                },
-                _ => false,
-            },
-            _ => false,
-        }
-    }
-
-    /// Whether `callee` is a path to the language item `item`.
-    fn names(&self, callee: BodyExpressionId, item: LanguageItem) -> bool {
-        matches!(&self.design.expression_node(callee).kind, BodyExpressionKind::Path(path) if self.design.path_node(*path).segments.last().is_some_and(|segment| self.design.language_items().names(segment.resolution, item)))
-    }
-}
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind};
 
 /// A hoisted placement as the frame that writes it knows it: the call, and the ordinals of the iteration of the generation
 /// `for`s around it, outermost first (§8.2.23): each iteration of a placement written in generation is a frame of its own.
@@ -130,23 +41,18 @@ pub(in crate::elaboration) struct PlacementKey {
 }
 
 impl PlacementKey {
-    /// The subscripts of the iteration, appended to the placement's name: `[1]`, `[0][2]`; empty outside generation.
+    /// The subscripts of the iteration, appended to the name of the `let` that binds the placement: `[1]`, `[0][2]`; empty outside generation.
     pub(in crate::elaboration) fn subscripts(&self) -> String {
         self.iteration.iter().map(|ordinal| format!("[{ordinal}]")).collect()
     }
 }
 
-/// The frame a hoisted placement opens, as its contents are lowered: the call, the frame's index, the module it places and the name
-/// of the frame, the ports of the module and the arguments the placement binds to them.
+/// The frame a hoisted placement opens, as its contents are lowered: the frame's index, the module it places, the ports of the module and the arguments the placement binds to them.
 struct OpenedFrame<'a> {
-    /// The placement as written.
-    call: BodyExpressionId,
     /// The index of the frame it opens.
     index: usize,
     /// The module the placement places.
     module: DeclarationId,
-    /// The name of the frame under the caller's.
-    name: &'a str,
     /// The ports of `module`.
     ports: &'a [DeclarationId],
     /// The argument of the placement in the slot of each port, by the checker's one binder (§3.2); `None` where none binds it.
@@ -221,7 +127,7 @@ impl StructureLowering<'_, '_, '_> {
                     inner.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
                 }
                 inner.digital.ordinals = iteration.ordinals.clone();
-                // a placement in an arm a `const` condition does not take places nothing (`conditional_arms.rs`)
+                // a placement in an arm a `const` condition does not take places nothing (`choices.rs`)
                 let bindings = self.frame_bindings(scope.values.frame).overlaid(&inner.values.unrolled);
                 if !self.is_pruned(module, call, &bindings) {
                     self.frame_of(&inner, call);
@@ -260,38 +166,6 @@ impl StructureLowering<'_, '_, '_> {
         lowered
     }
 
-    /// A read of the value input `decl` of the frame `scope.frame`: the caller's expression,
-    /// lowered in the caller's frame. `None` when the frame has no such input (the read is not one).
-    pub(in crate::elaboration) fn input_of(&self, scope: &ElaboratorScope, decl: DeclarationId) -> Option<Option<BodyExpressionId>> {
-        self.state.structure.frames.get(scope.values.frame).and_then(|f| f.inputs.get(&decl)).copied()
-    }
-
-    /// A read of the value input `decl` of the frame `scope.frame` that its placement leaves out: `Omittable::omitted()` of
-    /// its type (§3.2.2), lowered in the caller's frame. `None` after a diagnostic.
-    pub(in crate::elaboration) fn lower_omitted_input(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<LoweredExpr> {
-        let frame = &self.state.structure.frames[scope.values.frame];
-        let (call, module) = (frame.call?, frame.module);
-        let slot = self.state.design.declaration_data(module).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_))).position(|port| *port == decl)?;
-        self.in_caller(scope, |this, scope| this.values().lower_omitted(scope, call, slot))
-    }
-
-    /// Lower `expr`, the caller's expression of an input of the frame `scope.frame`, in the
-    /// caller's frame, with `lower`.
-    pub(in crate::elaboration) fn in_caller<T>(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<T>) -> Option<T> {
-        let parent = self.state.structure.frames[scope.values.frame].parent?;
-        // the caller's expression reads the loop variables it was written under (`unroll.rs`)
-        let seen = self.state.structure.frames[scope.values.frame].unrolled.clone();
-        let iteration = self.state.structure.frames[scope.values.frame].ordinals.clone();
-        let entry = self.enter_frame(scope, parent);
-        let outer_unrolled = std::mem::replace(&mut scope.values.unrolled, seen);
-        let outer_ordinals = std::mem::replace(&mut scope.digital.ordinals, iteration);
-        let lowered = lower(self, scope);
-        self.leave_frame(scope, entry);
-        scope.values.unrolled = outer_unrolled;
-        scope.digital.ordinals = outer_ordinals;
-        lowered
-    }
-
     /// A read of a module-body `let`: the result of the placement it binds, else its value
     /// lowered where the read stands (Appendix C.1.1: inlined at each read).
     pub(in crate::elaboration) fn lower_body_let(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
@@ -300,36 +174,6 @@ impl StructureLowering<'_, '_, '_> {
             return self.lower_result(scope, value);
         }
         self.values().lower_expression(scope, value)
-    }
-
-    /// The name of the placement `call` of `module` in the frame `parent`: the `let` it
-    /// initializes, else `<module>$<k>`.
-    fn hoisted_name(&mut self, parent: usize, call: BodyExpressionId, module: DeclarationId) -> String {
-        let owner = self.state.design.expression_node(call).owner;
-        if let DeclarationKind::Let(l) = &self.state.design.declaration_data(owner).kind
-            && self.peel_parentheses(l.value) == call
-            && let BodyPatternKind::Identifier { name, sub: None, .. } = &self.state.design.pattern_node(l.pattern).kind
-        {
-            return name.text.clone();
-        }
-        let caller = self.state.structure.frames[parent].module;
-        let looped = self.analog().looped_placements(caller);
-        let same = |c: &BodyExpressionId| self.result_callee(*c) == Some(module);
-        let outside: Vec<BodyExpressionId> = match &self.state.design.declaration_data(caller).kind {
-            DeclarationKind::Module(m) => m.instances.iter().copied().filter(|c| same(c) && !looped.contains(c)).collect(),
-            _ => Vec::new(),
-        };
-        let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str());
-        // A placement in an unrolled loop is numbered after the ones outside any loop, in unrolled
-        // order (`unroll.rs`, D16); the others count the placements before them in source order.
-        let earlier = if looped.contains(&call) {
-            let next = self.state.structure.unrolled_names.entry((parent, module)).or_insert(0);
-            *next += 1;
-            outside.len() + *next as usize - 1
-        } else {
-            outside.iter().take_while(|c| **c != call).count()
-        };
-        format!("{name}${earlier}")
     }
 
     /// Open the frame of `call`, placed in the frame `scope.frame`, and hoist what the callee
@@ -351,9 +195,6 @@ impl StructureLowering<'_, '_, '_> {
             chain = self.state.structure.frames[k].parent;
         }
         let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
-        if !self.hoistable(module, file, node.span) {
-            return None;
-        }
         let fields = self.placement_fields(call, module);
         // a generic module places an instance: its arguments those of the template the call goes through (`waveform()` of a
         // `piecewise_linear::<3> { .. }`, §8.4.3), else folded under the caller's; its `where` discharged
@@ -375,8 +216,9 @@ impl StructureLowering<'_, '_, '_> {
         let folded = folded?;
         let bound = folded.values;
         let deferred_conditions = folded.deferred_conditions;
-        // a placement written in generation is named by its iteration too: `y[1]`, `idt$0[1]`
-        let name = format!("{}{}", self.hoisted_name(parent, call, module), key.subscripts());
+        // a placement in a loop is named by its iteration too: `y[1]`, `idt#[0][1]`
+        let loops = key.iteration.iter().chain(&scope.values.loop_ordinals).copied().collect();
+        let name = self.instance_name(self.state.structure.frames[parent].module, call, loops);
         let prefix = format!("{}{name}.", self.state.structure.frames[parent].prefix);
         let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
         let mut frame = CarrierFrame::root(module);
@@ -386,6 +228,7 @@ impl StructureLowering<'_, '_, '_> {
         frame.params = bound;
         frame.deferred_params = folded.deferred;
         frame.unrolled = scope.values.unrolled.clone();
+        frame.loop_ordinals = scope.values.loop_ordinals.clone();
         frame.ordinals = scope.digital.ordinals.clone();
         frame.substitution = substitution.clone();
         let mut node_ports = Vec::new();
@@ -393,7 +236,7 @@ impl StructureLowering<'_, '_, '_> {
         let bound = self.placement_slots(call, args);
         for (k, port) in ports.iter().enumerate() {
             let argument = bound.get(k).copied().flatten();
-            if self.is_value_input(*port) {
+            if self.is_operand(*port) {
                 frame.inputs.insert(*port, argument);
                 // an argument that folds over the caller's params is the value the input holds in the frame too, so what the frame
                 // folds that reads the input (the initial value of a signal or a carrier) reads that value, never "a node"
@@ -437,7 +280,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         }
-        let hoisted = self.hoist_frame(scope, OpenedFrame { call, index, module, name: &name, ports: &ports, bound: &bound });
+        let hoisted = self.hoist_frame(scope, OpenedFrame { index, module, ports: &ports, bound: &bound });
         self.state.constants.set_substitution(outer);
         hoisted
     }
@@ -481,10 +324,9 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What the frame `index` holds: its nodes, carriers, drives, definitions, placements and reactions.
     fn hoist_contents(&mut self, scope: &ElaboratorScope, opened: &OpenedFrame, caller: &crate::types::Substitution) -> Option<usize> {
-        let OpenedFrame { call, index, module, name, ports, bound } = *opened;
+        let OpenedFrame { index, module, ports, bound } = *opened;
         let caller = caller.clone();
-        let gained = self.hoist_nodes(index, module);
-        self.record_hoisted(index, module, name, call, gained);
+        self.hoist_nodes(index, module);
         self.digital().lower_carriers(index, module);
         // A discrete `in` value input: the hoisted carrier, driven by the caller's expression.
         for (position, port) in ports.iter().enumerate() {
@@ -505,50 +347,37 @@ impl StructureLowering<'_, '_, '_> {
         }
         let mut inner = ElaboratorScope::sub_scope(scope);
         inner.values.frame = index;
+        // the loops around the placement are the caller's
+        inner.values.loop_ordinals.clear();
         let outer_params = self.elaboration.state.constants.set_frame_params(self.frame_bindings(index));
+        self.index_frame_children(index, module);
         self.digital().lower_definitions(&inner);
         self.hoist_placements(&inner);
+        self.lower_children(&inner, module);
         self.digital().lower_digital(&mut inner, module);
         self.state.constants.set_frame_params(outer_params);
         Some(index)
     }
 
     /// The node `signal`s of `module` as nodes of the body, named under the frame `frame`: its
-    /// terminals are the frame's own. How many nodes the body gained.
-    fn hoist_nodes(&mut self, frame: usize, module: DeclarationId) -> usize {
+    /// terminals are the frame's own.
+    fn hoist_nodes(&mut self, frame: usize, module: DeclarationId) {
         let mut children = self.state.design.declaration_data(module).children.clone();
         // the nodes declared in generation are arrays, one element per iteration (`generation.rs`)
         children.extend(self.state.structure.generated.elaborated().filter(|item| matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Signal(_))));
         let signals: Vec<DeclarationId> = children.into_iter().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && (self.state.types.carrier(*c).is_none() || self.state.types.node_array(*c).is_some())).collect();
         let prefix = self.state.structure.frames[frame].prefix.clone();
-        let mut gained = 0;
         for signal in signals {
             if self.state.types.node_array(signal).is_some() {
                 // an array of nodes: one node of the body per element, its shape kept for `w[k]` (`carrier_arrays.rs`)
                 if let Some((shape, first)) = self.digital().add_node_array(signal, NodeRole::Signal, &prefix, frame) {
                     self.state.structure.frames[frame].nodes.insert(signal, first);
                     self.state.structure.frames[frame].node_shapes.insert(signal, shape);
-                    gained += 1;
                 }
             } else if let Some(terminal) = self.add_node(signal, NodeRole::Signal, &prefix, frame) {
                 self.state.structure.frames[frame].nodes.insert(signal, terminal);
-                gained += 1;
             }
         }
-        gained
-    }
-
-    /// Records the frame `frame` of `module`, placed by `call` under `name`, in `BodyData::hoisted`
-    /// when it adds a node or an `analog` statement to the body (a reader of the IR sees what was placed where).
-    fn record_hoisted(&mut self, frame: usize, module: DeclarationId, name: &str, call: BodyExpressionId, gained_nodes: usize) {
-        let has_analog = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.behaviors.iter().any(|b| matches!(&self.state.design.declaration_data(*b).kind, DeclarationKind::Behavior(bd) if bd.kind == BehaviorKind::Analog)));
-        if gained_nodes == 0 && !has_analog {
-            return;
-        }
-        let node = self.state.design.expression_node(call);
-        let origin = self.state.locator.origin(self.state.design.declaration_data(node.owner).file, node.span);
-        let module_name = self.state.design.declaration_data(self.state.structure.frames[frame].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        self.state.digital.structure.hoisted.push(Hoisted { name: name.to_string(), module: module_name, origin });
     }
 
     /// The `analog` blocks of every hoisted frame, lowered in frame order after the body's own
@@ -595,23 +424,6 @@ impl StructureLowering<'_, '_, '_> {
             lowered_conditions.push((blamed, lowered, self.deferred_label(frame, &deferred)));
         }
         lowered_conditions
-    }
-
-    /// Whether `module` holds only what a hoisted module can hold: no placement of a module that is
-    /// not hoisted (it would need a body inside a frame). `P0001` naming the first
-    /// form that is not, at the placement.
-    fn hoistable(&mut self, module: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> bool {
-        let data = self.state.design.declaration_data(module).clone();
-        let DeclarationKind::Module(m) = &data.kind else { return false };
-        let refuse = |this: &mut Self, what: &str| {
-            this.state.structure.refused_modules.insert(module);
-            this.refuse_with(file, span, StructureForm::HoistedModuleThatHolds, [what.to_string()]);
-            false
-        };
-        if m.instances.iter().any(|c| matches!(self.state.types.callee(*c), Some(Callee::Module(_))) && self.hoisted_callee(*c).is_none()) {
-            return refuse(self, "a placement of a module that is not hoisted");
-        }
-        true
     }
 
     /// The constant a param value `expr` folds to over `read`, as for a placement that keeps its body: a composite (an array of

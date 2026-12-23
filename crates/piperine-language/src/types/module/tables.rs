@@ -18,8 +18,8 @@ pub(in crate::types) struct ModuleTables {
     pub(super) lets_typed: BTreeSet<DeclarationId>,
     /// The placements whose arguments are being typed, innermost last.
     pub(super) placing: Vec<OpenPlacement>,
-    /// The module-body `let`s read in their own value through `last_accepted` (§14.15.3), each read typed as the `f64` its
-    /// input is: the `let`'s own type is held to it once typed.
+    /// The module-body `let`s read in their own value through an instance (§8.3.5, §14.15.3), each read typed as an `f64`:
+    /// the `let`'s own type is held to it once typed.
     pub(super) accepted_feedback: BTreeSet<DeclarationId>,
     /// The reads of an item of a child only a folded template names (`reach/fields.rs`), typed as a node until a context wants a value
     /// of them (`template_items.rs`).

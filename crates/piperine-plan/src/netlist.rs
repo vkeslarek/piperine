@@ -266,7 +266,7 @@ impl<'a> PlanNetlist<'a> {
     fn instance_values(&self, instance: InstanceHandle<'a>) -> Result<Vec<(&'a str, ParamValue)>> {
         let body = instance.body();
         let mut values: Vec<(&'a str, ParamValue)> = Vec::new();
-        for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| param.default.as_ref() != Some(*given)) {
+        for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| !param.is_inherited() && param.default.as_ref() != Some(*given)) {
             let value = match given {
                 // a `str` param's `TEXT` leaf is no integer leaf: its index is written as the pin's own bytes
                 TypeConstant::Integer(_) if param.value_type == ValueType::Text => ParamValue::Bytes(PinLayout::bytes_in(self.ir, &param.value_type, *given).ok_or_else(|| {

@@ -273,19 +273,11 @@ fn sm03_ac2_sens_refuses_an_operating_point_variable_and_tf_and_pz_refuse_a_prin
 }
 
 #[test]
-fn sm03_ac2_a_body_let_that_places_a_delay_is_p0001_by_name_never_names_nothing() {
-    // GAPS.md L105: `late = 2.0 * delay(v(d), 1n)` places a site, so it is not listed; the path is refused by name
-    let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["x.h.late".into()], ..RequestOverrides::default() };
-    let dir = tempfile::tempdir().expect("tmp");
-    let file = dir.path().join("typed.msl");
-    std::fs::write(&file, TYPED_SOURCE).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
-    match Session::open(&project, &spec, &CompileCache::shared().settings()) {
-        Err(Failure::Host { code: "P0001", message }) => assert!(message.contains("x.h.late") && message.contains("L105"), "{message}"),
-        Err(other) => panic!("P0001 for `x.h.late`, found {other}"),
-        Ok(_) => panic!("`x.h.late` places a delay"),
-    }
+fn sm03_ac1_a_body_let_that_places_a_delay_is_read_at_the_solution() {
+    // §21 rule 5: `late = 2.0 * delay(v(d), 1n)` reads the output of its `delay`, which at an operating point is `v(d)`, 1.5 V
+    let table = TypedLets::table(RequestOverrides { analysis: Some("op".into()), print: vec!["x.h.late".into()], ..RequestOverrides::default() });
+    assert_eq!(table.rows[0][0], TableCell::Text("Top.x.h.late".into()));
+    assert!(LetSession::close(LetSession::real(&table.rows[0][1]), 3.0), "{table:?}");
 }
 
 /// `Top`: a source of 1 V at `a`, and `x`, whose body `let viaload = 2.0 * Load(d);` places a module with a result inside an
@@ -296,42 +288,23 @@ const VIA_LOAD_SOURCE: &str = "pub module Load(p: Electrical) -> f64 { r: f64 = 
     module Top() {\n    signal a: Electrical;\n    let v1 = VoltageSource(a, gnd);\n    let x = H(a);\n}\n";
 
 #[test]
-fn sm03_ac2_a_body_let_that_places_a_module_with_a_result_is_p0001_naming_the_module() {
-    // GAPS.md L104: `Load` is a user module with a result, inlined into `H` with no instance of its own, so `viaload` is not
-    // listed; the path is refused by name, and the text names the module, never a primitive
-    ViaLoad::assert_refused("viaload");
-}
-
-#[test]
-fn sm03_ac2_a_body_let_bound_to_a_placement_of_a_module_with_a_result_is_p0001_naming_the_module() {
-    // GAPS.md L104 and §21 rule 5: `let l = Load(d);` binds the placement itself, plain or in parentheses; its path is refused by
-    // name as `viaload` is, never `E0801`
-    ViaLoad::assert_refused("l");
-    ViaLoad::assert_refused("viacast");
-}
-
-/// The design of `VIA_LOAD_SOURCE`, opened with one path printed.
-struct ViaLoad;
-
-impl ViaLoad {
-    /// Asserts that printing `x.<name>` is `P0001` naming `Top.x.<name>`, the module `Load` and L104, never a primitive.
-    fn assert_refused(name: &str) {
-        let path = format!("x.{name}");
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec![path.clone()], ..RequestOverrides::default() };
-        let dir = tempfile::tempdir().expect("tmp");
-        let file = dir.path().join("via_load.msl");
-        std::fs::write(&file, VIA_LOAD_SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        match Session::open(&project, &spec, &CompileCache::shared().settings()) {
-            Err(Failure::Host { code: "P0001", message }) => {
-                assert!(message.contains(&format!("Top.{path}")) && message.contains("the module `Load`") && message.contains("L104"), "{message}");
-                assert!(!message.contains("primitive"), "{message}");
-            }
-            Err(other) => panic!("P0001 for `{path}`, found {other}"),
-            Ok(_) => panic!("`{path}` places a module"),
-        }
+fn sm03_ac1_a_body_let_that_places_a_module_with_a_result_is_read_by_path() {
+    // §21 rule 5, CALL-03 AC 1: `Load` of 1 kOhm at 1 V has the result 1 mA: `viaload` is twice it, and `l`, bound to the placement, and
+    // `viacast`, the same in parentheses, are it
+    let print: Vec<String> = ["x.viaload", "x.l", "x.viacast"].map(String::from).to_vec();
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("via_load.msl");
+    std::fs::write(&file, VIA_LOAD_SOURCE).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    for (row, (label, expected)) in table.rows.iter().zip([("Top.x.viaload", 2e-3), ("Top.x.l", 1e-3), ("Top.x.viacast", 1e-3)]) {
+        assert_eq!(row[0], TableCell::Text(label.into()));
+        assert!(LetSession::close(LetSession::real(&row[1]), expected), "{row:?}");
     }
+    assert_eq!(table.rows.len(), 3, "{table:?}");
 }
 
 /// `R` with the param `rd = 2` and the body `let gain = 2 rd`; its `analog` block binds `rd = rd · v(a)`, which shadows the

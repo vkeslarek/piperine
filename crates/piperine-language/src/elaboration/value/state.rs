@@ -109,6 +109,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The constant each loop variable of the unrolled analog loops the code sits in, and each
     /// parameter of the unrolled recursive calls it sits in, stands for (`unroll.rs`).
     pub(in crate::elaboration) unrolled: Bindings,
+    /// The ordinal of the iteration of each unrolled loop of the frame's `analog` blocks the code sits in, outermost first: it names
+    /// what the iteration places (`unroll.rs`).
+    pub(in crate::elaboration) loop_ordinals: Vec<u64>,
     /// The source expression of each plain `let` met so far: a standalone scope (`derivatives.rs`)
     /// reads a block-local `let` as this expression.
     pub(in crate::elaboration) let_sources: BTreeMap<DeclarationId, BodyExpressionId>,
@@ -180,6 +183,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The argument being lowered as the payload of the `Option` input of an intrinsic (`optional_inputs.rs`): the value written,
     /// never the `Some` the checker lifted it into (§3.2.3). `None` elsewhere.
     pub(in crate::elaboration) payload: Option<BodyExpressionId>,
+    /// The instance each parameter of a module type stands for in the `count` of an `InstanceMultiplicity` being lowered
+    /// (`analog/multiplicity.rs`): its `self`, whose params the body holds as values of the run.
+    pub(in crate::elaboration) receivers: BTreeMap<DeclarationId, crate::elaboration::structure::multipliers::InstanceReceiver>,
 }
 
 impl ValueScope {
@@ -195,6 +201,7 @@ impl ValueScope {
             frame: 0,
             keys: Bindings::new(),
             unrolled: Bindings::new(),
+            loop_ordinals: Vec::new(),
             let_sources: BTreeMap::new(),
             assigned_values: BTreeMap::new(),
             let_environment: BTreeMap::new(),
@@ -221,6 +228,7 @@ impl ValueScope {
             named: NamedValues::default(),
             shared_lets: None,
             payload: None,
+            receivers: BTreeMap::new(),
         }
     }
 }

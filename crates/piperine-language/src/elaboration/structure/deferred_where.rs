@@ -80,7 +80,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The name a check goes by for the deferred `where` `deferred` of the frame `frame`: the param it judges, by its path in the
-    /// body (`laplace_nd$0.den`).
+    /// body (`laplace_nd#[0].den`).
     pub(super) fn deferred_label(&self, frame: usize, deferred: &DeferredCondition) -> String {
         let param = self.state.design.declaration_data(deferred.param).name.as_ref().map_or("", |name| name.text.as_str());
         format!("{}{param}", self.state.structure.frames[frame].prefix)

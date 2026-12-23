@@ -263,7 +263,7 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0318` | `where` is not `bool`, or reads a later param or anything later than `param`; the `where` of a signal is included | elaboration |
 | `E0319` | a required param is not bound (§8.1.17) | elaboration |
 | `E0320` | a param block names no param of the module, or names one twice | elaboration |
-| `E0321` | a bound param value or a default is not an expression over params and constants | elaboration |
+| `E0321` | a bound param value or a default is not an expression over params and constants; the `count` of an `impl InstanceMultiplicity` reads the solution or emits (§8.5.6) | elaboration |
 | `E0322` | a param declared inside generation | elaboration |
 | `E0323` | a function of stage `analysis` where the position's row of Appendix B.2.1 gives `E0323` (the default of a param, a bound param value, an initial value: rows 7, 8, 10; §8.1.21); rows 1 and 9 give `E0188` and `E0318` | elaboration |
 | `E0324` | a parameter of a value type in the port list of a module with no result | elaboration |
@@ -393,10 +393,14 @@ expression" survive only as a reading of that order: a **discrete expression** i
 
 **Static semantics: generation, visibility**
 
-- **§8.2.7** **Generation** is `for` and `if` in a body or a `digital` block. It runs at
-  elaboration. Its range or condition **MUST** be a const expression over params, constants and
-  const generics. A module **MAY** place itself under an `if`; elaboration unrolls it. A recursion
-  that does not end is an error.
+- **§8.2.7** **Generation** is `for` and `if` at the statement level of a body or a `digital` block. It runs at
+  elaboration, and it is the pruning of a `const` condition in a position that requires one (Appendix B.2.1 row 3): a range or
+  condition that is not a const expression over params, constants and const generics is `E0340`. A module **MAY** place itself under
+  an `if`; elaboration unrolls it. A recursion whose depth is not `const` and whose body makes structure is `E0126`; a nesting of
+  instances beyond the limit of Appendix C.2 is `E0341`. **Generated arrays**: an item declared under a generation `for` is an array
+  keyed by iteration (`for k in 0..3 { pub signal q: Bit; }` declares `q[0..3]`), and the parent reaches `m.q[1]`; an inner `if` that
+  elaborates the item for some iterations only leaves **gaps**: the array holds an element for those iterations alone. An index known
+  at elaboration that names a gap or lies outside the array is `E0342`; an index known only in the run is a panic of the run, `E0105`.
 - **§8.2.23** An item declared in a generation `for` makes an array, one element per iteration in
   iteration order, indexed from 0. Nested `for`s nest the array. Inside the loop body the name
   denotes the current iteration's element.
@@ -501,10 +505,10 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | `E0337` | a definition's type differs from its target's (§8.2.19, §8.2.6) | elaboration |
 | `E0338` | an initial value on levels driven by an undelayed definition: every element of an array, or the carrier (§8.2.21) | elaboration |
 | `E0339` | a loop through a one-driver carrier (§8.2.3) | elaboration |
-| `E0340` | a generation range or condition is not a const expression (§8.2.7) | elaboration |
-| `E0341` | generation recursion does not end | elaboration |
-| `E0342` | a reference to an item whose generation arm was not elaborated, or an index outside a generated array (§8.2.24) | elaboration |
-| `E0343` | `inst.name` names an item that is not `pub` (§8.2.8) | elaboration |
+| `E0340` | a generation range or condition is not `const` (§8.2.7) | elaboration |
+| `E0341` | a nesting of instances beyond the instance-depth limit of Appendix C.2 (§8.2.7) | elaboration |
+| `E0342` | a reference to an item whose generation arm was not elaborated (§8.2.24), a gap of a generated array, or an index outside one known at elaboration (§8.2.7) | elaboration |
+| `E0343` | `inst.name` or a path `a.b[i].c` names an item that is not `pub` (§8.2.8); a path that names no item is `E0161` (§3.4) | elaboration |
 | §3 rule 12 | a recursion whose body makes structure (places, contributes, declares) and whose depth is not `const` (`E0126`, §8.2.7) | elaboration |
 | §5.2 | a definition target this module may not drive (§8.2.10): a second drive of a one-driver carrier (`E0220`), any other target (`E0222`); a carrier with both a definition and commits in one module (`E0221`) | elaboration |
 | `E0511` | a loop of resolved drives that still moves after its bounded passes; the diagnostic names the loop's drives (§8.2.3) | run |
@@ -546,46 +550,47 @@ module Tran<W: Nature + Resolve<Driven>>(a: W, b: W, in en: Bit) {
 
 ### 8.3 Instances inside expressions
 
-A module may take value inputs and have a result; then it can be placed inside an expression. Every
-operator with state is written this way: derivatives, integrators, filters, crossings.
+A module with a result can be placed inside an expression: such a module is an **operator**. It takes **operands**, parameters
+of a value type, after its carrier ports (§8.1.4). Every operator that keeps a state of its own is written this way: integrators,
+filters, a slew limiter, a transition.
 
 An **instance** is one elaborated copy of a module, with its own signals, state and params. A
 **placement** is a syntactic occurrence of the `instance` production: a module name, or a template
 value (§8.4), called with connections.
 
-**A placement written as a statement or bound by a `let` is an instance of `M`**, with its own path, signals, state and params, when
-`M` declares no result, the placement is written in the body of a module and not in a behavior block, and the placer has neither a
-result nor a value input of its own. **An instance of a module with no result is named like any other** when, besides, each value input it is given, if it lists any, is a
-param value (a literal, a const, a param of the placer, `None`, or `Some` of one): bound by a `let` it has the `let`'s name, it keeps
-its path, its params and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for a
-module with no value input. `i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
+**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated (a body, an
+`analog` block, a statement, the value of a `let`, a part of an expression), with its own path, signals, state and params, whether `M`
+has a result or not and whether its placer has one or not. Only its connections and its param block enter it (§8.1.15), and
+whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the metadata, and the host is never answered `E0801` for them.
+So `let l = Load(a);`, with `Load(p: Electrical) -> f64`, is read as `l` (its result), `l.r` (a param) and `i(l)`, and the resistor of
+`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`, placed as `let x = Placer(a);`, as `i(x.r1)` and
+`x.r1.r`.
+
+**An instance of an operator is named like any other**: bound by a `let` it has the `let`'s name, and the host reads its path, its
+params and its branch currents, as it reads and sweeps `i(v1)` and `v1.dc` of an instance of a module with no result.
+`i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
 potential branch, else its switch branch (a potential contribution under a condition, whose private flow is shaped like a potential
 branch's, [§11](part_iv_behavior.md) rule 2), else its one flow contribution, the first in the body's order when it has several of
-the first two; a body with none of the three, or with several flow contributions and neither branch, is `E0801` naming them. One rule gives the branch to both readers. A transfer analysis excites its input with a unit: a unit potential on a potential or switch branch, and for the one plain flow contribution (a current source, or a load, with no private flow unknown) a unit current leaving the branch's `plus` node and entering its `minus` node, the orientation of the contribution `i(plus, minus) +> x`. The gain of a transfer from a current input is in volts per ampere and its input resistance is the voltage the unit current develops across the branch, `V(minus) - V(plus)`, as SPICE `.tf` reports for a current source. Every other placement of a module that has a result or takes a value input is inlined into the placer: a
-placement of a module with a result (`let l = Load(a);`), a placement written inside a behavior block, a placement in a placer that has a
-result or a value input, and a placement whose value input reads what the placer computes (a probe, a carrier or a result). Its nodes are
-named under the placement's name, but it has no instance of its own, so a host read of its branch current or of its params by that name is
-`E0801` (`GAPS.md` L104). **A placement of a module with neither a result nor a value input**, written in the body of a module, is never
-inlined: it is an instance wherever its placer keeps one, a placer with a value input included (`let r1 = Resistor { r: 1k }(p, gnd);` in
-`module Placer(p: Electrical, g: f64)`, placed as `let x = Placer(a, 1m);`, is read as `i(x.r1)` and `x.r1.r`). In a placer that is itself
-inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a placement has no body to live in, and it is refused, `P0001`
-(`GAPS.md` L95). Written inside a behavior block, where §8.3.4 and §10 rule 9 make it an anonymous instance
-(`analog for Placer { Resistor { r: 1k }(p, gnd); }`), it is refused too, `P0001` (`GAPS.md` L95).
+the first two; a body with none of the three, or with several flow contributions and neither branch, is `E0801` naming them. One rule gives the branch to both readers. A transfer analysis excites its input with a unit: a unit potential on a potential or switch branch, and for the one plain flow contribution (a current source, or a load, with no private flow unknown) a unit current leaving the branch's `plus` node and entering its `minus` node, the orientation of the contribution `i(plus, minus) +> x`. The gain of a transfer from a current input is in volts per ampere and its input resistance is the voltage the unit current develops across the branch, `V(minus) - V(plus)`, as SPICE `.tf` reports for a current source.
+
+The params of an instance of a module with a result are fixed when the design is elaborated: a `set` or a sweep of one is `E0803`, and the
+host gives it a new value through the param of the placer its block reads *(PARA REVISÃO: spec-closure T310)*.
 
 **Static semantics**
 
-- **§8.3.1** **A value input is a `let` written by the caller.** `x: f64` in a port list names, at
-  each instance, the expression the caller wrote there. A value input is a connection: the instance
-  reads the argument expression where it reads it. A flow probe is a legal value input
-  (`scaled(2000.0 * i(vin, mid))`, for a module `scaled(x: f64) -> f64`), and `ac` linearizes the instance in the
-  sensed flow.
+- **§8.3.1** An operand is a connection. **The instance reads the placer's expression**, elaborated in the placer: a name in it is
+  the placer's name, read as a closure over the body would read it (P2.2), and its stage is its content stage (P2.6), the stage
+  the position gives it (Appendix B.2.1, row 20). The expression is read where the instance reads it and differentiated as
+  written. A flow probe is a legal operand (`idt(l * i(p, n))`), and `ac` linearizes the operator in the sensed flow. A param an
+  operand reads stays settable, and a placement inside an operand is an instance of the placer.
 - **§8.3.2** **The result is a `let` read by the caller**, a named value: the placer may read
   it any number of times and every read is the same value. It is the last expression of the body.
   It **MAY** have any value type, `Event` included. It sees every name of the body.
 - **§8.3.3** **Every placement is one instance**, per elaborated copy of the enclosing module and
   per unrolled iteration. A body **MAY** name one, `let acc = idt(v(a));`; then `acc` reads its
-  result in every block, and every read is the same instance. Two placements with equal arguments
-  are two instances.
+  result in every block, and every read is the same instance. A placement not bound by a `let` is **anonymous**: its path component
+  is `<module>#[<k>]`, spelled and numbered as [§21](part_vi_io.md#21-metadata) rule 3 says. The host reads it under that path; a
+  model that wants to name it binds it by a `let`. Two placements with equal arguments are two instances.
 - **§8.3.4** **Where.** A placement is a call of a module and is checked where it is written, by
   Appendix B.2.1: the row of a position says whether it places and the code when it does not.
 
@@ -593,7 +598,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   | --- | --- | --- |
   | a body `let` (20) | yes | placed once, by the `let` |
   | a definition, an anonymous definition (12) | yes | the result admits at most `discrete` (`E0336`; §8.2.5) |
-  | a connection or value input of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
+  | a connection or operand of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
   | an `analog` block (23) | yes |  |
   | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { delay(x, td) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) (PARA REVISÃO, 2026-12-22) |
   | the event of an `on` (20) | yes | one instance per reaction |
@@ -604,24 +609,26 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   A param block applies to a placement as to any instance:
   `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`. A `cross` or an `at` in an `analog` block is a
   placement like any other. A condition that selects which template is placed is `const`.
-- **§8.3.5** **Feedback.** A result has a **direct dependence** on a value input when its
+- **§8.3.5** **Feedback.** A result has a **direct dependence** on an operand when its
   expression reads that input other than through a carrier of the module. A result that reads only
   the module's own carriers goes through unknowns of the module, so an instance **MAY** read its own
-  result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A cycle of
-  named expressions, value inputs and results in which every result has a direct dependence on the
+  result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A `let` whose value holds the instance and
+  more, `let y = 2.0 * idt(f(y));`, reads itself as an `f64`, and a value of another type is `E0180` *(PARA REVISÃO: spec-closure
+  T313)*. A cycle of
+  named expressions, operands and results in which every result has a direct dependence on the
   input it is entered by closes a loop with no unknown in it (`E0353`). The result of
   `last_accepted(x)` has the stage `solve` and has **no direct dependence on `x`**, so
   `let q = charge(last_accepted(q), ..);` is legal feedback.
 - **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross`, `at` and `last_accepted` are
-  modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
-  The result of each has a direct dependence on its value inputs, except `last_accepted`, whose
+  intrinsic modules of `std::core` (§14), found by the identity of their declaration. They follow §8.3.1–§8.3.5 and no others.
+  The result of each has a direct dependence on its operands, except `last_accepted`, whose
   result has the stage `solve` and none (§14.15).
-- **§8.3.7** Arguments follow the one rule of §3.2: connections and value inputs are positional, in port-list
-  order, and trailing optional value inputs (those whose type implements `Omittable`) **MAY** be left out or passed by name; a
+- **§8.3.7** Arguments follow the one rule of §3.2: connections and operands are positional, in port-list
+  order, and trailing optional operands (those whose type implements `Omittable`) **MAY** be left out or passed by name; a
   value that does not unify and has a `Lift` is lifted.
 - **§8.3.8** A name in an argument expression resolves in the caller's scope. The environment it
   reads (§14.4) is the caller's: `temperature()` in an argument is the caller's temperature.
-- **§8.3.9** A value input **MAY** be read in the callee's body `let`s, result, `analog` blocks,
+- **§8.3.9** An operand **MAY** be read in the callee's body `let`s, result, `analog` blocks,
   event expressions and reaction bodies. Each read is checked as if the caller's expression were
   written there: an argument of a stage later than `discrete` read by a definition of the callee is
   `E0336` at the call (§8.2.5).
@@ -641,18 +648,20 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 > on a node, as `idt` does (G.56).
 
 > **Resolution.** §8.3.8 separates where a name resolves (the caller) from when the expression is
-> evaluated (the callee's read, §8.3.12).
+> evaluated (where the instance reads it, §8.3.12).
 
 **Dynamic semantics**
 
-- **§8.3.12** **Evaluation of a result.** A read of a placement, or of a name bound to one,
-  evaluates the callee's result expression in the reader's context (§8.2.25). Each value input the
-  result reads is evaluated in that same context, in the caller's scope. No value is copied at the
-  instance boundary and no microstep or iteration separates the two sides.
-- **§8.3.13** **Evaluation of a value input elsewhere.** A read of a value input in the callee's
+- **§8.3.12** **Evaluation of a result.** The result of an instance is a named value: a read of a placement, or of a name
+  bound to one, gives the value of the callee's result expression, with each operand it reads evaluated where the instance reads
+  it, in the caller's scope. Every read in one context is the same value (§8.2.25), and no microstep or iteration separates the two
+  sides. Whether an implementation evaluates the result in the placer, copies it or fuses the two is a choice of its plan
+  (Appendix C), not a fact of the language.
+- **§8.3.13** **Evaluation of an operand elsewhere.** A read of an operand in the callee's
   `analog` block evaluates the caller's expression at the current iterate and differentiates it
   (§11 rule 5). A read in a reaction of the callee evaluates it at the reaction's instant. A read in a
-  located event is evaluated by the solver.
+  located event is evaluated by the solver. An operator that keeps the past of an operand, by an `idt` of it or by a signal of its
+  own that carries it, keeps that history in its instance, under its path, one per instance.
 - **§8.3.14** **An instance exists whatever run-time control flow surrounds its placement.** Its blocks run and its state
   advances as for any instance; the surrounding control flow decides only whether the result is used at that evaluation. A
   placement in an arm that P3.7 prunes (an `if` or a `match` whose condition is `const` and whose other arm is taken) makes
@@ -661,11 +670,11 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   unchanged.
 - **§8.3.16** In `analog`, a result that reads the callee's nodes is a probe of the callee's
   unknowns. The caller's contribution gets Jacobian entries for those unknowns. The callee's rows
-  get entries for whatever the value inputs probe in the caller.
+  get entries for whatever the operands probe in the caller.
 - **§8.3.17** Per analysis, an instance in an expression is its module: its `analog` blocks follow
   the first table of §16.2, its definitions and reactions the second. The core modules are specified
   one by one in §14.
-- **§8.3.18** A value input or result is a value of its type (§3.3.1). An `analog` read
+- **§8.3.18** An operand or result is a value of its type (§3.3.1). An `analog` read
   through either is an ordinary read (§3.3.6).
 
 `idt`, the stdlib integrator, is the worked case: its text and its behavior in every solve are
@@ -678,7 +687,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 | `E0350` | a placement in a `fn`, a method, a closure or a reaction body, an event source (`cross`, `at`) included (§8.3.4) | elaboration |
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
 | §1.4.7 | a condition that selects which template is placed, or which node a placement connects, chosen by a value later than `const` (`E0133`, §8.3.4, P2.4) | elaboration |
-| `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that depends on the flow of its own branch when the branch has no potential contribution (§11 rule 1) | elaboration |
+| `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that reads the flow of the branch it contributes to when the branch has no potential contribution (§11 rule 1) | elaboration |
 | `E0354` | an `Event` result read outside an event position (§8.3.10); a continuous result read where probes are refused is the code of that position's row | elaboration |
 | §3.2 | a missing non-optional argument (`E0141`); a named argument that is not a trailing `Option` (`E0140`) | elaboration |
 | §15.2 | an equilibrium solve that leaves an `idt` without `ic` undetermined (`E0503`) | run |
@@ -714,8 +723,10 @@ analog for PiAw { v(y) +> (kp * v(e) + xi).clamp(lo, hi); }
 
 ### 8.4 Templates and swappable modules
 
-**A module with its params bound is a value.** A **template** is the expression `Name { params }`.
-Its type is `Name`. Calling it with connections places an instance.
+**A template is a module with some params bound.** `X { p: v, .. }` binds params of `X`, where `X` is a module, an alias or a
+template value, and it may be applied again. Its type is the module's name. Calling it with connections places an instance, and
+`X(conns) { block }` means `X { block }(conns)`: this is the definition of the form, and a tool that reads the source keeps each as
+written.
 
 **Static semantics**
 
@@ -726,9 +737,9 @@ Its type is `Name`. Calling it with connections places an instance.
   Params it leaves out take their defaults.
 - **§8.4.3** A template of a generic module names its arguments, `Name::<G> { … }`, or lets them be
   inferred. Its type is `Name<G>`.
-- **§8.4.4** A placement whose head is a template value, `cell(connections)` or
-  `nch(l, w)(d, g, s, b)`, takes connections only. It **MUST NOT** carry a param block. A
-  placement whose head is an alias is no such placement: it takes a block (§8.6.6, §8.6.10).
+- **§8.4.4** A placement whose head is a template value, an alias or a module takes connections and a param block:
+  `cell(connections) { params }` is `cell { params }(connections)`. A template value is not closed to further binding: applying it
+  again binds more params, a later binding replacing an earlier one.
 - **§8.4.5** The bound `C: Fn(P)` holds for every module whose port list has the types and
   directions `P`, in order. Port names do not matter. A value of type `C` is a template of such a
   module. A bound may combine a trait and `Fn(P)`, `N: Mosfet + Fn(Electrical, Electrical)`:
@@ -753,9 +764,8 @@ Its type is `Name`. Calling it with connections places an instance.
 > place the instance `Cell(x)` places (generics phase D, finding 35).
 > **Approved**: 2026-11-24 - user: "ACeito os dois"
 
-> **Resolution.** §8.4.2 and §8.4.4: a template is complete, and the call adds connections only.
-> Overriding a template's params at the call would be a struct update, which the language lacks
-> (G.53).
+> **Resolution.** §8.4.2 and §8.4.4: every required param is bound where a template is written, so a template can always be placed;
+> what a later block binds replaces a value and never supplies a missing one. `E0361` is retired: it refused that block (G.53).
 
 > **Resolution.** §8.4.5 is read literally: a module with a result also satisfies `Fn(P)`. The bound
 > says nothing about a result, so a placement through `C` is not read as a value.
@@ -780,7 +790,6 @@ Its type is `Name`. Calling it with connections places an instance.
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0360` | a module that does not satisfy the bound `Fn(P)` (§8.4.5) | elaboration |
-| `E0361` | a param block on a placement whose head is a template value (§8.4.4) | elaboration |
 | `E0362` | a template-valued expression that is not a const expression (§8.4.6) | elaboration |
 | §8.1 | a template that leaves a required param unbound (§8.4.2; `E0319`) | elaboration |
 
@@ -837,7 +846,8 @@ events, such as a waveform, is a template param likewise (§22.13 rule 15).
 ### 8.5 Run settings and extern modules
 
 An instance has no implicit params: `m` and `dtemp` are ordinary names. The run sets a temperature and a
-multiplicity, and a model reads them. An **extern module** is implemented outside the language.
+multiplicity, and a model reads them. A module that implements `InstanceMultiplicity` is scaled by the simulator. An
+**extern module** is implemented outside the language.
 
 **Static semantics: run settings**
 
@@ -847,20 +857,45 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   `None` otherwise. `multiplicity() -> Option<f64>` is a function of the standard library (§22.2.2),
   `simparam("multiplicity")`: `Some(m)` when the run sets the session parameter `multiplicity` and `None`
   otherwise. Neither is per instance: one value serves every instance of the run.
-- **§8.5.3** Nothing scales or offsets a model. The model decides whether to use the value as its temperature all
-  along, as an initial temperature, or to ignore it. The recommended fallbacks are
-  `temperature().unwrap_or(AMBIENT_TEMPERATURE)` and `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)` (the constants of `std::constants`, §22).
+- **§8.5.3** A module that implements `InstanceMultiplicity` ([§22.8](part_vii_stdlib.md#228-core-primitives)) stands
+  for `count` copies of itself side by side, with matching nodes joined; the simulator applies it (§8.5.6), and the model
+  does not. A module that does not implement it is not scaled: nothing scales or offsets it, and the model decides
+  whether to use `temperature()` as its temperature all along, as an initial temperature, or to ignore it. The
+  recommended fallbacks are `temperature().unwrap_or(AMBIENT_TEMPERATURE)` and
+  `multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)` (the constants of `std::constants`, §22). The temperature has no
+  trait: `temperature()` is the run's in every instance (§8.5.2).
 - **§8.5.4** The run sets the temperature and the `multiplicity` session parameter before it starts, and they hold
   for the whole run. Neither has a placement or a `set` spelling. The multiplicity is a `simparam` entry
   (`simparam = { multiplicity = 4.0 }`, `--simparam multiplicity=4.0`, §23), not a key of its own.
 - **§8.5.5** A model that wants its own multiplicity declares an ordinary param, `m: Option<f64>`, and combines it
-  in a body `let`: `let count = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);`. A param default is a const
+  in a body `let`: `let count = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);`. A model that implements the
+  trait says so beside the `let`: `impl InstanceMultiplicity for Bjt { fn count(self) -> f64 { parallel_count(self.m) } }`
+  (§22.13 rule 11). A param default is a const
   context (§8.1.16): `multiplicity()` there is `E0323`, an `analysis`-stage read where the position admits `const`
   (Appendix B.2.1, row 7).
+- **§8.5.6** **Applied by the simulator.** The effective multiplicity `M` of an instance is the product of `count`
+  over itself and every ancestor that implements the trait. It is an `analysis`-stage value, and a param it reads stays
+  settable. The instance then behaves as `M` copies with matching nodes joined:
+
+  | On | The simulator |
+  | --- | --- |
+  | a flow contribution `i(a, b) +> x` of the instance or of anything under it | contributes `M · x` |
+  | a charge | does nothing of its own: `ddt(q)` in a flow contribution is scaled with the contribution |
+  | a `noise(psd, …)` | takes the density `psd / M` where it is read. A flow contribution, scaled by `M`, then has the density `M · psd` (uncorrelated copies add in power), and a potential contribution, which is not scaled, has `psd / M` (the mean of `M` uncorrelated copies) |
+  | a potential contribution `v(a, b) +> x` | leaves it: the branch's flow unknown is the total |
+  | a flow probe of the instance's own potential branch | reads the flow of one copy, the unknown over `M` |
+  | `p.inflow()` at a port of the instance | reads the flow into one copy, the total over `M` |
+  | a named `let` | is per copy, as written |
+  | what the host reads at a port (`i(d1)`) | is the total |
+
+  `count` that is not finite or not positive in a run fails the analysis with `E0105`, naming the instance. A `count` that
+  reads the solution or emits is `E0321`: the number of copies is constant during an analysis. *(The row of `noise` and
+  `E0321` for a `count` are PARA REVISÃO, spec-closure T479.)*
 
 > **Resolution.** User decision of 2026-11-23 (generics phase D): `m` and `dtemp` as implicit params, their
 > effective products and sums and the automatic scaling are withdrawn (G.54 is superseded). The run's
-> settings are read by the model, and the model alone decides what they mean.
+> settings are read by the model, and the model alone decides what they mean. A4 (2026-12-11) brings the scaling back
+> as a trait a module implements; the implicit params stay withdrawn.
 
 **Static semantics: extern modules**
 
@@ -949,10 +984,10 @@ extern "cosim" module UartRxRtl(in clk: Bit, in rx: Bit, out byte: Bit<u8>, out 
 
 ### 8.6 Aliases
 
-An **alias** is an item that names a module with some of its params bound. Its **target** is the
-path on its right: a module or another alias. The params that every placement of a model would
-write again are written once, in the alias; a placement through it binds what is left and may
-replace what the alias bound.
+An **alias** is a **named template that is an item of its own**: it has its own generic list, takes `impl` and attributes as a module
+does, and stands wherever a module name may. Its **target** is the path on its right: a module or another alias. It stores only its
+own bindings, as written; the chain to its module is derived and never stored. The params that every placement of a model would write
+again are written once, in the alias; a placement through it binds what is left and may replace what the alias bound.
 
 **Syntax**
 
@@ -967,25 +1002,27 @@ or `name` alone for `name: name`. Without a block, `alias N = M;` binds nothing.
 
 - **§8.6.1** An alias is an item at namespace scope, a file or an inline `mod` (§3.4), beside
   `module`. Like a module's name (§3.4.5), its name is in both tables of its namespace, and it
-  **MUST** be unique there (§3.4.7). It **MUST NOT** appear in a module body, a block or a
+  **MUST** be unique there (§3.4.7). An alias is checked where it is declared, under its own generics, whether or not a placement
+  uses it. It **MUST NOT** appear in a module body, a block or a
   function (`E0383`).
-- **§8.6.2** The target **MUST** be a module declared with `module`, an `extern` module included,
-  or another alias. A core primitive, a function, a type or a nature is not a target (`E0380`).
+- **§8.6.2** The target **MUST** be a module with a body (declared with `module`), an `extern` module that is not
+  `extern "intrinsic"`, or another alias. A core primitive or another intrinsic module (`alias A = ddt {};`), a function, a type or a
+  nature is not a target (`E0380`). An `impl` or an attribute written on an alias is accepted as on a module (§3.1.4).
 - **§8.6.3** Each name of the block **MUST** be a param of the target module and **MUST NOT**
-  repeat in the block (`E0320`, as in a placement).
-- **§8.6.4** Each value is a const expression over constants (§3.9) and the alias's own const
-  generics (§3.8), of the param's type under the call rule (§3.2): a `T` given for an `Option<T>`
-  is `Some`, and `None` binds an `Option` param to absent. A namespace has no params, so a bound
-  value never reads one (`E0321`).
-- **§8.6.5** The **bindings of an alias** are those of its target, when the target is an alias,
-  with each name of its own block added or replaced. The **module of an alias** is its target, or
-  the module of its target when the target is an alias. An alias **MUST NOT** depend on itself,
+  repeat in the block (`E0320`, as in a placement). A name of the block written alone stands for `name: name`.
+- **§8.6.4** Each value is a bound param value (Appendix B.2.1 row 8) over constants (§3.9) and the alias's own const
+  generics (§3.8), of the param's type under the one argument rule (§3.2): a `T` given for a `T?` is lifted and `None` binds an
+  optional param to absent. A namespace has no params, so a bound value never reads one (`E0321`).
+- **§8.6.5** The **bindings of an alias** are the ones it wrote, as written: its own block. The **bindings it contributes to a
+  placement** are those of its target when the target is an alias, with each name of its own block added or replaced, a derived walk.
+  The **module of an alias** is its target, or the module of its target when the target is an alias. Generic arguments written on an
+  alias or a module with no generic list, or that do not match its list, are `E0187`. An alias **MUST NOT** depend on itself,
   directly or through other aliases (`E0381`).
 - **§8.6.6** A placement whose head is an alias takes connections and a param block, as a
-  placement whose head is a module does: `Alias(ports) { params }`. The instance's params are
+  placement whose head is a module does: `Alias(ports) { params }` is `Alias { params }(ports)`. The instance's params are
   bound in this order, a later binding replacing an earlier one: the module's defaults, the
-  bindings of the alias, the placement's block. The block's values follow §8.1.19: they may read
-  the parent's params. The block's names follow §8.1.18.
+  bindings the alias contributes, the placement's block. The block's names and values follow §8.1.18 and §8.1.19: the values may
+  read the parent's params.
 - **§8.6.7** A param with no default and a type other than `Option` that is still unbound after
   §8.6.6 is `E0319`, naming the param, the module and the alias.
 - **§8.6.8** Every `where` of the module is checked for each instance with its final values
@@ -993,13 +1030,16 @@ or `name` alone for `name: name`. Without a block, `alias N = M;` binds nothing.
   alias's own bindings make false whatever a placement adds.
 - **§8.6.9** `Alias { params }` is a template expression (§8.4): a value of the type of the
   alias's module, bound by §8.6.5 and §8.6.6, which **MUST** be complete (§8.4.2). The bare name
-  `Alias` is `Alias {}`. An alias goes wherever a template of its module goes: a template-typed
-  param, a function's result, an argument for a bound `C: Fn(P)`.
-- **§8.6.10** A placement whose head is a template value still takes no param block (§8.4.4,
-  `E0361`). An alias is a name, known where it is written, and its bindings are text the reader
-  can find; a value may have come from anywhere.
-- **§8.6.11** An alias is not a type. In a type position the module's name is written; an alias
-  there is `E0382`.
+  `Alias` is `Alias {}`. An alias goes wherever a module name may go: a template-typed
+  param, a function's result, an argument for a bound `C: Fn(P)`, and the head of an `impl` (§8.6.11).
+- **§8.6.10** A placement whose head is a template value takes a param block too (§8.4.4): the block binds params further, and the
+  result is the placement `X { block }(conns)`. The difference that remains is this: an alias is a name that is known where it is
+  written, and a value may have come from anywhere.
+- **§8.6.11** An alias is an item, not a type. In a type position other than the head of an `impl` the module's name is written; an
+  alias there is `E0382`. `impl Tr for Alias { .. }` and `impl Alias { .. }` are accepted and are an `impl` for the type the alias
+  names: its module, with the generic arguments the alias fixes. After `alias F8 = Fifo::<u8>;`, `impl Tr for F8 { .. }` is
+  `impl Tr for Fifo<u8> { .. }`: it holds for every instance of `Fifo<u8>`, placed through `F8` or not, and overlaps an `impl` written
+  on that type (`E0187`). *(PARA REVISÃO: the coordinator's ruling of 2026-12-23.)*
 - **§8.6.12** An alias **MAY** have generic parameters, which it passes to its target:
   `alias Fifo8<T: Repr> = AsyncFifo::<T, 3> { almost_full: 6 };`, placed as `Fifo8::<u8>(…)`.
   Their bounds are checked as a module's are (§3.8).
@@ -1014,8 +1054,7 @@ or `name` alone for `name: name`. Without a block, `alias N = M;` binds nothing.
 > template (§8.6.6, §8.6.9) and is reached through the type table by `use` and paths, so a module
 > and an alias of one name collide. §8.6.11 keeps it out of type positions all the same.
 
-> **Resolution.** §8.6.10 keeps §8.4.4: a template value is complete, and only a name the reader
-> can follow to its bindings takes a block (G.53, G.73).
+> **Resolution.** §8.6.10 follows §8.4.4: one rule says what a block after the connections means, whatever the head (G.53, G.73).
 
 **Dynamic semantics**
 
@@ -1026,9 +1065,9 @@ or `name` alone for `name: name`. Without a block, `alias N = M;` binds nothing.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0380` | the target of an alias is not a module or an alias (§8.6.2) | elaboration |
+| `E0380` | the target of an alias is not a module with a body, an `extern` module that is not intrinsic, or an alias (§8.6.2) | elaboration |
 | `E0381` | an alias that depends on itself, directly or through other aliases (§8.6.5) | elaboration |
-| `E0382` | an alias in a type position (§8.6.11) | elaboration |
+| `E0382` | an alias in a type position other than the head of an `impl` (§8.6.11) | elaboration |
 | `E0383` | an alias declared in a module body, a block or a function (§8.6.1) | parse |
 | §8.1 | a block that names no param of the module, or names one twice (`E0320`); a bound value that is not a const expression over constants and const generics (`E0321`); a required param unbound at a placement or in a template expression (`E0319`); a `where` false for an instance (`E0317`) | elaboration |
 | §3.4 | a second item of the same name in one table of the namespace (`E0162`) | elaboration |
@@ -1063,7 +1102,7 @@ pub fn nch(l: f64, w: f64) -> Mos1 {
 
 module Mirror(d1: Electrical, d2: Electrical, s: Electrical) {
     let m1 = NchLong(d1, d1, s, s) { w: 4u };   // `l: 10u` from `NchLong`, `vto: 0.7` from `Nch`
-    let m2 = nch(2u, 4u)(d2, d1, s, s);         // a template value: connections only
+    let m2 = nch(2u, 4u)(d2, d1, s, s);         // a template value: `nch` bound every param
 }
 ```
 

@@ -187,7 +187,7 @@ pub struct DigitalReaction {
 /// A site that leaves a field out carries the field's `Default` (§19 rule 11).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stream {
-    /// The stream's name.
+    /// The stream's name in the body: the name its sites write, after the place of the operator whose code writes it (`l.trip`).
     pub name: String,
     /// The stream's value fields in first-written order.
     pub fields: Vec<StreamField>,

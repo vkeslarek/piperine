@@ -223,15 +223,16 @@ impl Ir {
 
     /// Decodes one record the solver delivered: `pin` is its path (`<instance path>.<stream>`,
     /// ABI §4.2) and `reaction`/`statement` the site the record carries. Gives the instance
-    /// that made it and the stream and text fields of its `emit`; `None` when no instance has
+    /// whose body made it (the placer of an operator, `Body::stream_instance`) and the stream and text fields of its `emit`; `None` when no instance has
     /// that path, the statement is no emit, or the emit writes another stream. The one decoder a
     /// host needs: it reads nothing but the record, so it holds whatever order the records of
     /// one microstep arrive in.
     pub fn record_at(&self, pin: &str, reaction: u32, statement: u32) -> Option<(InstanceHandle<'_>, RecordSite<'_>)> {
-        let (path, stream) = pin.rsplit_once('.')?;
-        let instance = self.instance_at(path)?;
-        let site = instance.body().record_site(reaction, statement)?;
-        (site.stream == stream).then_some((instance, site))
+        pin.rmatch_indices('.').find_map(|(dot, _)| {
+            let instance = self.instance_at(&pin[..dot])?;
+            let site = instance.body().record_site(reaction, statement)?;
+            (site.stream == &pin[dot + 1..]).then_some((instance, site))
+        })
     }
 
     /// The node with this path, or nothing. The path of a node a merge removed (a fixed
@@ -367,7 +368,7 @@ impl<'a> Body<'a> {
         Contributions::new(self.ir).of(self.analog().unwrap_or_default())
     }
 
-    /// The modules placed in an expression whose nodes or `analog` statements joined this body.
+    /// The instances of modules with a result this body places, whose items joined it (`operators.rs`), in the order it placed them.
     pub fn hoisted(&self) -> &'a [Hoisted] {
         &self.data().hoisted
     }
@@ -546,6 +547,14 @@ impl<'a> Body<'a> {
     /// The record streams the body's `emit` sites write, by index.
     pub fn streams(&self) -> &'a [Stream] {
         &self.data().streams
+    }
+
+    /// The instance whose code writes the stream named `stream` and the name it writes: the name in the body of an operator the body
+    /// places, `None` for the body's own.
+    pub fn stream_instance(&self, stream: &'a str) -> (Option<&'a str>, &'a str) {
+        let written = |hoisted: &'a Hoisted| Some((hoisted.name.as_str(), stream.strip_prefix(hoisted.name.as_str())?.strip_prefix('.')?));
+        let innermost = self.hoisted().iter().filter_map(written).max_by_key(|(operator, _)| operator.len());
+        innermost.map_or((None, stream), |(operator, name)| (Some(operator), name))
     }
 
     /// The commits, emits and traces reachable from reaction `reaction`, in traversal order,

@@ -550,8 +550,10 @@ the flow of a branch.
   ([§12.1.5](part_iv_behavior.md#121-reactions)). In an event expression it is read by
   the solver ([§13](part_iv_behavior.md#13-events)).
 - **§6 rule 16.** A probe is a plain `f64` ([§3.3.1](part_i_values.md#33-uncertainty-and-absence)).
-- **§6 rule 17.** No probe is scaled by a multiplicity: the run's multiplicity is read by the model
-  ([§8.5](part_iii_structure.md#85-run-settings-and-extern-modules)).
+- **§6 rule 17.** A probe reads what the simulator holds, and the simulator scales it where the instance has a
+  multiplicity ([§8.5.6](part_iii_structure.md#85-run-settings-and-extern-modules)): the flow probe of a branch the
+  instance owns (a potential contribution) reads the flow of one copy, the unknown over `M`, and what the host reads at a
+  port is the total. No other probe is scaled: the run's multiplicity is otherwise read by the model.
 - **§6 rule 18.** A node's value is continuous in time except at a jump, where it has a left
   and a right value ([§15.2](part_v_execution.md#152-the-jump)).
 

@@ -214,7 +214,7 @@ fn no_source_spells_p0002() {
 
 #[test]
 fn this_features_codes_are_all_raised() {
-    // PI-13 AC 4, PI-12 AC 9 (params-and-io): the codes this feature owns (spec.md's table, with `E0810` and `E0811`; `E0906` is retired by explicit-unknowns, MD-78, `E0205` by amendment A4 and `E0122` by spec-closure T213, `E0610` by T215, `E0361` by T321, and none is a code of a table now) are raised by a
+    // PI-13 AC 4, PI-12 AC 9 (params-and-io): the codes this feature owns (spec.md's table, with `E0810` and `E0811`; `E0906` is retired by explicit-unknowns, MD-78, `E0205` by amendment A4 and `E0122` by spec-closure T213, `E0610` by T215, `E0361` by T308 and T321, and none is a code of a table now) are raised by a
     // source and listed in no entry of `code_owners.tsv`.
     const CODES: [&str; 22] = [
         "E0105", "E0180", "E0182", "E0188", "E0204", "E0244", "E0315", "E0333", "E0354", "E0612", "E0613", "E0614", "E0703", "E0704", "E0705", "E0706", "E0904",

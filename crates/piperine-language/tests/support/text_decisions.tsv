@@ -7,7 +7,7 @@ SC-6	index.md	### 0.2 Notation	Appendices are lettered A–I;	Appendices are let
 SC-6	index.md	### 0.2 Notation	**A gap in a sequence means nothing.**	a gap in a sequence is a retired code
 SC-7	part_vi_io.md	## 19. Streams and checks	**`finish`.** A record on `sim` with `finish = true` ends the analysis at its instant,	> **Resolution.** A `finish` record ends the analysis when its `finish` field is true;
 SC-8	appendix_c_implementation.md	### C.1.2 The lowering table	Five of the six rows that said "gap (G.6)" run, and each is held by a test:	| one state slot per drive and a combinational cell calling `resolve` | gap (G.6) |;;| a branch whose kind is chosen per solve | gap (G.6) |;;| gap for user `f` (G.6) |;;| landing is a gap (G.6) |;;| integer time in the event queue | gap (G.6) |
-SM-02	appendix_c_implementation.md	### C.1.2 The lowering table	an instance with its own path whose result is a named value		T310
+SM-02	appendix_c_implementation.md	### C.1.2 The lowering table	an instance with its own path whose result is a named value	
 SC-11	part_iii_structure.md	## 8. Modules	The behavior blocks of a module are not an `impl`; what they share is a named expression of the body (§8.2).	A module has no `impl`.
 SC-14	appendix_b_grammar.md	### B.3.6 Forms that are not part of the language	references and borrows (`&T`, `&mut T`, `&x`, `&&x`, `*x`, a `&p` pattern, `&self`, `&mut self`), and `unsafe`, `async`, `await` and `dyn` | `E0101`	
 SC-14	appendix_a_lexical.md	## A.6 Errors	A raw-pointer type (`*const T`, `*mut T`) is `E0900`, as [B.3.6]	
@@ -37,7 +37,7 @@ CD-108	part_vii_stdlib.md	### Errors	naming the instance and the `file:line:colu
 CD-109	part_vii_stdlib.md	#### 22.6.4 `include_str`, `parse_table`, `parse_hex`	So `1`, `-1`, `+1.0`, `.5` and `1.` are numbers	Numbers are the language's real literals, SI suffixes included.
 CD-110	part_vii_stdlib.md	#### 22.5.1 Rules common to all monitors	No monitor reports a violation at `(0, 0)`.	No monitor fires at `(0, 0)`.
 CD-119	appendix_c_implementation.md	## C.2 Reference implementation	the host may change those that have a run key	Every number is a default the host may change.
-SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	An instance of a module with no result is named like any other	
+SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	An instance of an operator is named like any other	
 SM-18	part_iii_structure.md	### 8.3 Instances inside expressions	has **no direct dependence on `x`**	
 SM-18	part_iv_behavior.md	### 14.15 `last_accepted`	is `x` as it stood at the last accepted time point, a state of the module	
 SM-05	part_iv_behavior.md	### 14.2 `ddx`	**`ddx` is the forward tangent of the residual.**	
@@ -52,10 +52,10 @@ SM-16	appendix_h_library.md	## H.2 Float types	Every `f64` method has its deriva
 SM-16	appendix_h_library.md	## H.2 Float types	**Float `%`.**	
 NAME-06	part_i_values.md	### 3.7 Traits	| `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8), or of a constant read or an associated function called through a type or a type parameter (§3.7.1, §3.7.9): two `impl`s of one trait for a named type, two bounds (or two supertrait clauses) that give one trait other arguments | elaboration |	
 EVAL-05	part_iv_behavior.md	### 14.7 `limit`	a `limit` result read in a reaction is `x` and no error		T274
-SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the metadata, and the host is never answered `E0801` for them.		T310
+SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the metadata, and the host is never answered `E0801` for them.	
 SM-03	part_vi_io.md	## 21. Metadata	A **named `let`** is such an item	
 SM-14	appendix_h_library.md	## H.4 `Option`	in a run it is `E0105` naming the instance and the time, whether or not a guard stands in the same expression	
-SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated		T310
+SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated	
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	a value type in the port list of a module with no result is `E0324`	
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	| operand, in a module with `-> T` only | `x: f64` | an expression (§8.3) |	
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	a port whose type implements `Nature` is a carrier port	
@@ -69,3 +69,4 @@ CALL-06	appendix_c_implementation.md	### C.1.1 What elaboration removes	| operan
 CALL-06	appendix_d_gallery_analog.md	## D.4 DAC with finite edges	`td`, `tr`, `tf` are operands of type `Option<f64>`	value input
 CALL-06	appendix_g_scope.md	## Summary	| G.74 | No type and no trait form for a continuous value: a device takes a closure, an operator takes operands | Closed |	value input
 CALL-06	index.md	### 0.9 Glossary index	| port, operand |	value input
+CALL-06	part_iii_structure.md	### 8.3 Instances inside expressions	It takes **operands**, parameters	value input

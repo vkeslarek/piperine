@@ -308,13 +308,10 @@ Structure	CompositeValueOfTypeThatHasNo	initial values and params (SM-09, L93, S
 Structure	ConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
 Structure	ConstArgumentThatIsNotIntegerOr	const arguments	implemented; wrong type E0180	6
 Structure	ConstArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
-Structure	ExpressionAtOutCarrierPort	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
-Structure	FeedbackOfThroughInstanceWhoseValueIs	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
 Structure	GenerationConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
 Structure	GenerationForOverAnythingButRangeWith	generation (L76)	implemented; a gap read E0342	7
 Structure	GenerationForWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7
 Structure	GenericArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
-Structure	HoistedModuleThatHolds	templates	implemented	7
 Structure	IndexThatIsNotInteger	generation (L76)	implemented; a gap read E0342	7
 Structure	IntegerOrNumberWidthInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	ItemDeclaredInGenerationIfThatNot	templates	implemented	7
@@ -325,7 +322,6 @@ Structure	LetWrittenInGenerationReadAsNo	templates	implemented	7
 Structure	ModuleResult	templates	implemented	7
 Structure	ParamOfType	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	ParamOfTypeThatHasNoValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	PlacementInsideBlockOfModuleThatIsNotHoisted	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
 Structure	PlacementThatSets	templates	implemented	7
 Structure	PlacementThroughTemplateValue	templates	implemented	7
 Structure	PortDefaultValue	templates	implemented	7

@@ -126,16 +126,20 @@ fn dpwm_and_analog_to_digital_differ_only_as_listed() {
     FixtureComparison::assert_same("dithered_width", &FixtureComparison::item(&BuckSource::golden("dpwm"), "fn dithered_width"), &FixtureComparison::item(&print, "fn dithered_width"));
     FixtureComparison::assert_same("rev3", &FixtureComparison::item(&BuckSource::golden("dpwm"), "fn rev3"), &FixtureComparison::item(&print, "fn rev3"));
 
-    // A2D (the fixture `comparator`) adds the `init` of each `above`: two signals and an event for
+    // A2D (the fixture `comparator`) adds the four operators and the `init` of each `above`: two signals and an event for
     // each, numbered after the cross, so the second cross is E2 where the fixture has E1. Each
     // `above` is one reaction on both its events (FIX-13: `cross(e) || (init() && e > 0.0)` is a
     // head split per disjunct), its body under the `fired` guard, where the fixture has one
     // reaction per cross and no `init`.
     let a2d_extras = [
-        Extra("  carrier above$0.init$0.up: bool signal init true"),
-        Extra("  carrier above$1.init$0.up: bool signal init true"),
-        Extra("  event E1 changed above$0.init$0.up"),
-        Extra("  event E3 changed above$1.init$0.up"),
+        Extra("  carrier above#[0].init#[0].up: bool signal init true"),
+        Extra("  carrier above#[1].init#[0].up: bool signal init true"),
+        Extra("  hoisted above#[0]: above"),
+        Extra("  hoisted above#[0].init#[0]: init"),
+        Extra("  hoisted above#[1]: above"),
+        Extra("  hoisted above#[1].init#[0]: init"),
+        Extra("  event E1 changed above#[0].init#[0].up"),
+        Extra("  event E3 changed above#[1].init#[0].up"),
         Extra("  reaction R0 on (E0, E1)"),
         Extra("    if (fired(E0) || (fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true } else { () }"),
         Extra("  reaction R1 on (E2, E3)"),
