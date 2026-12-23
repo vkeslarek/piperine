@@ -820,6 +820,63 @@ fn a_carrier_of_a_struct_with_an_f32_field_prints() {
     assert_eq!(leaf(&last[2]), "G<f32> { v: 1.5 }");
 }
 
+/// The designs a transient stop is tried on: analog alone, mixed, and digital alone.
+struct StopDesigns;
+
+impl StopDesigns {
+    /// An RC of 1 us on a source: `Top.b` is printed.
+    fn analog() -> String {
+        format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ c: f64 = 1.0; }}\nanalog for Capacitor {{ i(p, n) +> ddt(c * v(p, n)); }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n}}\n")
+    }
+
+    /// The RC beside a digital module that raises `Top.q` at 20 fs.
+    fn mixed() -> String {
+        let analog = Self::analog().replace("    let v1", "    signal q: Bit;\n    let m = Late(q);\n    let v1");
+        format!("module Late(out q: Bit = false) {{}}\ndigital for Late {{ on at(2e-14) {{ q <- true; }} }}\n{analog}")
+    }
+
+    /// The digital module alone.
+    fn digital() -> String {
+        "module Late(out q: Bit = false) {}\ndigital for Late { on at(2e-14) { q <- true; } }\nmodule Top() {\n    signal q: Bit;\n    let m = Late(q);\n}\n".to_string()
+    }
+
+    /// Each design with the signal it prints.
+    fn all() -> [(&'static str, String, &'static str); 3] {
+        [("analog", Self::analog(), "Top.b"), ("mixed", Self::mixed(), "Top.b"), ("digital", Self::digital(), "Top.q")]
+    }
+
+    /// The times of the rows of a transient of `source` to `stop`, on the grid `print_step` when given.
+    fn times(source: &str, signal: &str, stop: f64, print_step: Option<f64>, settings: &Settings) -> Result<Vec<f64>, Failure> {
+        let overrides = RequestOverrides { stop: Some(stop), print_step, print: vec![signal.to_string()], ..SessionOpening::flags("transient", Some("Top")) };
+        let table = SessionOpening::open(source, &overrides, settings)?.run(Rc::new(RefCell::new(Ignore)))?;
+        Ok(table.rows.iter().map(|row| match row[0] {
+            TableCell::Real(time) => time,
+            ref other => panic!("a time, found {other:?}"),
+        }).collect())
+    }
+}
+
+/// Half the default tick of 1 fs: what a time may lie from the instant the host asked for (§15 T2).
+const HALF_TICK: f64 = 0.5e-15;
+
+#[test]
+fn a_transient_ends_at_the_tick_of_a_stop_off_the_grid() {
+    // §15 T2: the stop is scheduled at the tick nearest the time the host gave, and a run that reaches that tick is
+    // complete, whether the tick lies below the stop or above it; on a print grid the last row is at the stop
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    for (name, source, signal) in StopDesigns::all() {
+        for stop in [3.3333333333e-8, 3.3333333333e-9, 3.3333333333e-10, 1.0000004e-9, 1.0005e-13, 6.6666666667e-10] {
+            let times = StopDesigns::times(&source, signal, stop, None, &settings).unwrap_or_else(|failure| panic!("{name} to {stop:e}: {failure}"));
+            let last = *times.last().expect("rows");
+            assert!((last - stop).abs() <= HALF_TICK, "{name} to {stop:e}: the last row is at {last:e}");
+            let grid = StopDesigns::times(&source, signal, stop, Some(stop / 10.0), &settings).unwrap_or_else(|failure| panic!("{name} to {stop:e} on a grid: {failure}"));
+            assert_eq!(grid.len(), 11, "{name} to {stop:e}: {grid:?}");
+            assert!((grid[10] - stop).abs() <= HALF_TICK, "{name} to {stop:e}: {grid:?}");
+        }
+    }
+}
+
 #[test]
 fn core03_ac3_where_run_key_ttol_dt_min_given() {
     // CORE-03 AC 3, Appendix C.2.1: `dt_min` is the smallest step the transient takes and `ttol` the session's

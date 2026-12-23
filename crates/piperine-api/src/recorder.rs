@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use piperine_solver::prelude::{NetId, StepObserver, StepView};
+use piperine_solver::prelude::{NetId, StepObserver, StepView, StopTick};
 
 use crate::failure::Failure;
 use crate::probe::{Column, Probe};
@@ -142,6 +142,8 @@ pub(crate) struct Recorder {
     /// The time of the last step the observer saw: how far the run got, with or without an
     /// analog unknown to step.
     reached: Option<f64>,
+    /// The tick of the run's stop, given once the run is over.
+    stop: Option<StopTick>,
 }
 
 impl Recorder {
@@ -160,7 +162,7 @@ impl Recorder {
         // every net column is seeded by the first step, and no other column reads `held`
         let held = vec![TableCell::Real(0.0); columns.len()];
         let columns_count = columns.len();
-        Recorder { columns, labels, from, grid: None, rows: Vec::new(), file: None, flushed: 0, by_path, held, changes: PendingChanges::new(columns_count), started: false, pending: Vec::new(), failure: None, reached: None }
+        Recorder { columns, labels, from, grid: None, rows: Vec::new(), file: None, flushed: 0, by_path, held, changes: PendingChanges::new(columns_count), started: false, pending: Vec::new(), failure: None, reached: None, stop: None }
     }
 
     /// The paths of the printed nets: the only changes `change` takes.
@@ -217,9 +219,11 @@ impl Recorder {
         self
     }
 
-    /// The run ended at `end` (a `finish` before its `stop`): the grid has no multiple past it.
-    pub(crate) fn end_at(&mut self, end: f64) {
-        if let Some(grid) = self.grid.as_mut() {
+    /// The run is over: `stop` is the tick it was to reach, which the grid's last multiples are read against, and
+    /// `finished` the time a `finish` before the stop ended it at, past which the grid has no multiple.
+    pub(crate) fn reaching(&mut self, stop: StopTick, finished: Option<f64>) {
+        self.stop = Some(stop);
+        if let (Some(grid), Some(end)) = (self.grid.as_mut(), finished) {
             grid.step_limit = grid.step_limit.min((end / grid.step + 1e-9).floor() as u64);
         }
     }
@@ -393,7 +397,7 @@ impl Recorder {
             // past is a run that stopped short
             for k in k..=kmax {
                 let at = k as f64 * h;
-                if at > last + slack {
+                if at > last + slack && !self.stop.is_some_and(|stop| stop.reaches(last, at)) {
                     return Err(Failure::Backend(format!("the print grid reaches {at}, past the last step of the run at {last}")));
                 }
                 self.rows.push(Recorder::row(at, cells.clone()));

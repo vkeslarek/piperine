@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_solver::prelude::Solver;
+use piperine_solver::prelude::{Solver, StopTick};
 
 use super::Session;
 use super::run::AnalysisRun;
@@ -52,7 +52,7 @@ impl<'s> TransientRunner<'s> {
             .with_sink(delivery)
             .with_step_observer(Box::new(StepClock { observer: Box::new(Tap(recorder.clone())), stamps: Rc::clone(&stamps) }))
             .build();
-        let result = solver
+        let (result, ticks) = solver
             .tran()
             .and_then(|mut tran| {
                 for action in &timed {
@@ -61,23 +61,25 @@ impl<'s> TransientRunner<'s> {
                         HostAction::Set { path, value, at } => tran.schedule_set(*at, path.instance.clone(), path.param.clone(), value.clone()),
                     }
                 }
-                tran.solve()
+                let result = tran.solve()?;
+                Ok((result, tran.stop()))
             })
             .map_err(|error| Failure::from_fault("transient", error, recorder.borrow().reached(), &design))?;
         session.statistics = Some(TransientStatistics::new(result.statistics().clone(), result.stats.clone()));
-        let (table, rows) = Self::table(solver, recorder, finished.borrow().map_or(stop, |at| at.min(stop)))?;
+        let (table, rows) = Self::table(solver, recorder, ticks, *finished.borrow())?;
         session.table_rows = rows;
         Ok(table)
     }
 
-    /// The table of a finished run. A run that stopped short has no table to give:
+    /// The table of a finished run. A run that stopped short of the tick of its stop has no table to give:
     /// how far it got is the last step the observer saw, which a design with no analog unknown
     /// reaches too (its result holds no analog accept). A model that wrote `finish` ended
     /// the run at that instant: it is the run's end, and the grid stops there.
-    fn table(solver: Solver, recorder: Rc<RefCell<Recorder>>, end: f64) -> Result<(Table, Option<u64>), Failure> {
-        recorder.borrow_mut().end_at(end);
+    fn table(solver: Solver, recorder: Rc<RefCell<Recorder>>, stop: StopTick, finished: Option<f64>) -> Result<(Table, Option<u64>), Failure> {
+        let end = finished.map_or(stop.seconds(), |at| at.min(stop.seconds()));
+        recorder.borrow_mut().reaching(stop, finished.map(|_| end));
         let reached = recorder.borrow().reached();
-        if reached.is_none_or(|last| last < end * (1.0 - 1e-9)) {
+        if reached.is_none_or(|last| !stop.reaches(last, end)) {
             let at = reached.map_or_else(|| "no step".to_string(), |t| format!("the last step at {t:e}"));
             return Err(Failure::Backend(format!("the transient ended with {at}, before its stop at {end:e}")));
         }

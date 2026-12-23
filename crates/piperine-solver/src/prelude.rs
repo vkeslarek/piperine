@@ -34,7 +34,7 @@ pub use crate::analyses::sensitivity::{
     ParamDerivative, ParamRequest, ParamStampCollector, SensitivityEngine,
 };
 pub use crate::analyses::sp::{SpOptions, SpPort, SpSolver};
-pub use crate::analyses::transient::{Keep, Reentry, TransientAnalysisOptions};
+pub use crate::analyses::transient::{Keep, Reentry, StopTick, TransientAnalysisOptions};
 pub use crate::analyses::AnalysisContext;
 pub use crate::circuit::ground::GroundName;
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};

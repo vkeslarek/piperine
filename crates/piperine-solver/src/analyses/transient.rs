@@ -17,10 +17,12 @@ mod attempt;
 mod options;
 mod scheduled_sets;
 mod step_control;
+mod stop;
 mod system;
 
 pub(crate) use attempt::{DeviceMark, DeviceRun};
 pub use options::{Keep, Reentry, TransientAnalysisOptions};
+pub use stop::StopTick;
 pub use scheduled_sets::ScheduledSet;
 pub use system::{TransientSystem, UicClamp};
 
@@ -484,6 +486,11 @@ impl TransientSolver<'_> {
         let (side, run, settled, start) = self.sides(resume)?;
         let end = self.run_protocol(side, TransientRun { run, settled }, &start, &commits);
         self.finish_solve(end)
+    }
+
+    /// The stop of the run on its tick grid: after [`TransientSolver::solve`], the stop the run ended at.
+    pub fn stop(&self) -> StopTick {
+        StopTick::new(self.options.stop_time, self.system.circuit.abi.digital.plan().resolution)
     }
 
     /// Rounds the stop time to the tick grid by rule T2 of §15, before the run starts, so that the last step ends on
