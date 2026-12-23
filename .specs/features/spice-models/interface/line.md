@@ -101,7 +101,7 @@ ngspice: element `Y`, `.model ... txl` (`txl/`). A lossy line with each end refe
 
 **Decision (fix round 3, TXL-2):** a distortionless lossy line (`g / c == r / l`, not lossless) is refused by name at elaboration; ngspice refuses it too, exiting at setup with "Gaussian elimination fails during setup of TXL" (fix round 4, finding 65). A line lossy by `g` alone (`r = 0`, `g >= 1e-2`) is refused too, where ngspice stops at the initial timepoint (fix round 5, finding 73).
 
-**Decision (fix round 5, TXL-4, PARA REVISÃO):** a line whose Padé form has a pole in the right half plane (a heavy loss, `(r length / Z0 + g length Z0) / 2` above about 3.3) is refused by name at elaboration, as is such a mode of `CoupledTransmissionLines` on the per-mode path; ngspice runs it and its voltages grow without bound.
+**Decision (fix round 5 and the follow-ups of round 6, TXL-4, PARA REVISÃO):** a line whose Padé form has a pole in the right half plane because its loss is too heavy for it (`(r length / Z0 + g length Z0) / 2` above about 3.3, not on every such line) is refused by name at elaboration, as is such a mode of `CoupledTransmissionLines` on the per-mode path; ngspice runs it and its voltages grow without bound. A growing pole that a zero cancels (`|residue / pole|` under 1e-12: every line with `g / c` within about 3 % of `r / l` that has one) is rounding, not part of the line: its term is dropped and the line runs.
 
 **Decision (fix round 4, TXL-3, CPL-8):** a transient of either line starts from its operating point: before a delay the delayed voltages and currents are the operating point's; `txlload.c` and `cplload.c` hold the delayed currents at zero, an ngspice bug, so the two sine twins are reason cells held to the line by Fourier synthesis.
 

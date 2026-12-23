@@ -5,7 +5,7 @@
 //! propagation `P(s) = e^(-s T) H2(s)` as Padé approximations with three poles each (`txlsetup.c`), the far end seen through
 //! a delay `T` and the filters of the poles (`txlload.c`). The functions of this file restate `txlsetup.c` in its order.
 
-use std::spice::line::pade::{PadeCubic, PairSection, PoleSection, PoleTerm, cubic_first_root_start, decays, first_section, pade_cubic, pair_section, real_residue, complex_residue};
+use std::spice::line::pade::{PadeCubic, PairSection, PoleSection, PoleTerm, cubic_first_root_start, decays, first_section, pade_cubic, pair_section, real_residue, complex_residue, without_cancelled_poles};
 
 /// The least inductance per length ngspice takes (`LL` of `ReadTxL`) [H/m].
 const LEAST_INDUCTANCE: f64 = 1e-12;
@@ -77,7 +77,7 @@ impl LineSetup {
         }
     }
 
-    /// The refusal of a line whose Padé form has a pole that is not in the left half plane: the form is the model, and its
+    /// The refusal of a line whose Padé form has a pole, not cancelled by a zero, outside the left half plane: the form is the model, and its
     /// response grows without bound whatever drives it (ngspice runs it and diverges; deviation TXL-4).
     pub fn growing_message(self) -> str {
         match self {
@@ -437,8 +437,9 @@ pub fn lossy_line_poles(r: f64, l: f64, g: f64, c: f64, length: f64) -> (PoleTer
 
 /// The approximation of a line as `ReadTxL` and `main_pade` of `txlsetup.c` set it up: `L` raised to 1e-12 H/m; a line
 /// with `R/L` below 5e5 and `G` below 1e-2 is lossless; a distortionless mode of `cpl` is its closed form
-/// (`distortionless_approximation`); else the Padé forms of `Y` and `H2` and their product `H3`, refused where a pole of
-/// theirs is not in the left half plane (deviation TXL-4). A refusal names `setup`'s device.
+/// (`distortionless_approximation`); else the Padé forms of `Y` and `H2` and their product `H3`, without the poles in the
+/// right half plane that a zero cancels, and refused where another pole of theirs is not in the left half plane (deviation
+/// TXL-4). A refusal names `setup`'s device.
 /// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
 pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64, setup: LineSetup) -> LossyLineApproximation {
     let inductance = l.max(LEAST_INDUCTANCE);
@@ -448,8 +449,8 @@ pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64, set
     } else if setup.solves_distortionless() && distortionless(r / inductance, g / c) {
         distortionless_approximation(r, inductance, g, c, length)
     } else {
-        let admittance = admittance_term(r, inductance, g, c, setup);
-        let propagation = propagation_term(r, inductance, g, c, length, setup);
+        let admittance = without_cancelled_poles(admittance_term(r, inductance, g, c, setup));
+        let propagation = without_cancelled_poles(propagation_term(r, inductance, g, c, length, setup));
         if !(decays(admittance) && decays(propagation)) {
             return panic(setup.growing_message());
         }

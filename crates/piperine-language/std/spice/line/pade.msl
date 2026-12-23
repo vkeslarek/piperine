@@ -38,6 +38,28 @@ pub struct PoleTerm {
     pub complex: bool,
 }
 
+/// The largest `|c / x|` of a pole `x` in the right half plane whose term a zero cancels (deviation TXL-4). On the imaginary
+/// axis `|c / (s - x)|` is at most `|c / x|`, so dropping such a term moves the form, of order 1, by less than this at every
+/// frequency. A pole cancelled exactly keeps the residue the rounding of the elimination leaves, up to 1.3e-14 of it on the
+/// 17 616 lines measured with `G/C` within 3 % of `R/L`; the pole of a loss too heavy for the form has a median of 1.
+const CANCELLED_RESIDUE: f64 = 1.0e-12;
+
+/// `term` without the real poles in the right half plane that a zero cancels, to within `CANCELLED_RESIDUE`: such a pole is
+/// not part of the function, and its filter would grow from rounding alone. It gets no residue and the place of its mirror
+/// image, where its filter decays and gives 0. Any other pole stays, a complex pair always (none measured is cancelled).
+pub fn without_cancelled_poles(term: PoleTerm) -> PoleTerm {
+    let residues = term.residues;
+    let poles = term.poles;
+    for k in 0..3 {
+        let real = k == 0 || !term.complex;
+        if real && poles[k] > 0.0 && (residues[k] / poles[k]).abs() < CANCELLED_RESIDUE {
+            residues[k] = 0.0;
+            poles[k] = -poles[k];
+        }
+    }
+    PoleTerm { constant: term.constant, residues: residues, poles: poles, complex: term.complex }
+}
+
 /// Whether every pole of `term` is in the left half plane, so that its filters decay.
 pub fn decays(term: PoleTerm) -> bool {
     term.poles[0] < 0.0 && term.poles[1] < 0.0 && (term.complex || term.poles[2] < 0.0)

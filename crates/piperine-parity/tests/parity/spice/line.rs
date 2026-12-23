@@ -346,6 +346,24 @@ impl ExactLossyLine {
     /// The line of `analytic/lossy_ac`.
     const LINE: ExactLossyLine = ExactLossyLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0, ends: 50.0 };
 
+    /// The line of `analytic/near_distortionless_ac`.
+    const NEAR_DISTORTIONLESS: ExactLossyLine = ExactLossyLine { r: 10.0, l: 2.5e-7, g: 3.96e-3, c: 1e-10, length: 0.5, ends: 50.0 };
+
+    /// Holds the far ends `b` (`txl`) and `d` (a one-line `cpl`) of `analytic/<twin>` to this line at five frequencies a
+    /// decade from `low` to `high` hertz.
+    fn hold_far_ends(&self, twin: &str, low: f64, high: f64) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/spice/line/analytic/{twin}.msl"));
+        for node in ["b", "d"] {
+            for (frequency, magnitude, phase) in TwinTrace::load(twin, &path).response(node, low, high, 5) {
+                let exact = self.far_end(frequency);
+                let magnitude_point = Point::new(twin, node, Coordinate::Frequency(frequency));
+                ToleranceContract::AC_MAGNITUDE.assert(&magnitude_point, exact.magnitude(), magnitude);
+                let phase_point = Point::new(twin, node, Coordinate::Frequency(frequency));
+                ToleranceContract::AC_PHASE.assert(&phase_point, Self::nearest_turn(exact.phase(), phase), phase);
+            }
+        }
+    }
+
     /// The far-end voltage at `frequency` hertz.
     fn far_end(&self, frequency: f64) -> Phasor {
         let omega = 2.0 * std::f64::consts::PI * frequency;
@@ -377,17 +395,14 @@ impl ExactLossyLine {
 fn the_small_signal_lossy_lines_equal_the_exact_line() {
     // ngspice-47 gives no reference (deviations TXL-1, CPL-2); the band is where the three-pole forms of txlsetup.c are
     // within 1.6e-5 of the exact line in magnitude and phase, and the pole terms are 11 to 35 % of the admittance and 4 to 12 % of the propagation
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/lossy_ac.msl");
-    for node in ["b", "d"] {
-        let response = TwinTrace::load("lossy_ac", &path).response(node, 3e8, 1e9, 5);
-        for (frequency, magnitude, phase) in response {
-            let exact = ExactLossyLine::LINE.far_end(frequency);
-            let magnitude_point = Point::new("lossy_ac", node, Coordinate::Frequency(frequency));
-            ToleranceContract::AC_MAGNITUDE.assert(&magnitude_point, exact.magnitude(), magnitude);
-            let phase_point = Point::new("lossy_ac", node, Coordinate::Frequency(frequency));
-            ToleranceContract::AC_PHASE.assert(&phase_point, ExactLossyLine::nearest_turn(exact.phase(), phase), phase);
-        }
-    }
+    ExactLossyLine::LINE.hold_far_ends("lossy_ac", 3e8, 1e9);
+}
+
+#[test]
+fn the_near_distortionless_lines_equal_the_exact_line() {
+    // finding 77 (TXL-4): the Padé pole in the right half plane that a zero cancels is not part of the line; without its
+    // term the form is within 1e-9 of the exact line at every frequency
+    ExactLossyLine::NEAR_DISTORTIONLESS.hold_far_ends("near_distortionless_ac", 1e6, 1e9);
 }
 
 /// The exact end voltages of an AC twin of `analytic/` whose loss couples its modes: `<twin>.tsv`, from
@@ -570,6 +585,11 @@ impl LineRefusal {
         format!("let p1 = CoupledTransmissionLines::<2> {{ r: {r}, l: [[3e-7, 6e-8], [6e-8, 2.5e-7]], g: {g}, c: [[1e-10, -1e-11], [-1e-11, 1.2e-10]], length: {length} }}([a1, a2], [b1, b2]);")
     }
 
+    /// A `txl` line of 250 nH/m and 100 pF/m with `r`, `g` and `length`.
+    fn single(r: &str, g: &str, length: &str) -> String {
+        format!("let y1 = SingleLossyTransmissionLine {{ r: {r}, l: 2.5e-7, g: {g}, c: 1e-10, length: {length} }}(a1, b1);")
+    }
+
     /// Three coupled lines of `r`, `l`, `c` and `length`, without a shunt conductance.
     fn three(r: &str, l: &str, c: &str, length: &str) -> String {
         format!("let p1 = CoupledTransmissionLines::<3> {{ r: {r}, l: {l}, g: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], c: {c}, length: {length} }}([a1, a2, a3], [b1, b2, b3]);")
@@ -628,6 +648,17 @@ fn a_leak_one_mode_does_not_see_runs() {
     // entry, which is a zero, not a negative loss (CPL-6, `rounding_cleared`)
     let g = "[[0.000909090909091, 0.000995859195464], [0.000995859195464, 0.0010909090909091168]]";
     LineRefusal::runs(&LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", g, "0.3"));
+}
+
+#[test]
+fn a_line_whose_growing_pade_pole_a_zero_cancels_runs() {
+    // finding 77 (TXL-4), at both signs of `G/C - R/L` and at a heavy loss: the pole leaves by infinity at R = 1716 to 1717
+    // ohm/m, its residue 1.6e-13 to 1.6e-16 of it, and at 1714 ohm/m, 2.8e-11, it is part of the form and grows
+    for (r, g, length) in [("10.0", "3.96e-3", "0.5"), ("10.0", "4.024e-3", "0.5"), ("100.0", "3.976e-2", "0.5"), ("1716.0", "0.0", "0.3"), ("1717.0", "0.0", "0.3")] {
+        LineRefusal::runs(&LineRefusal::single(r, g, length));
+    }
+    let refused = LineRefusal::of(&LineRefusal::single("1714.0", "0.0", "0.3"));
+    assert!(refused.contains("txl: the Pade form of the line has a pole in the right half plane"), "{refused}");
 }
 
 #[test]
