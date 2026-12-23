@@ -507,6 +507,7 @@ Files this library derives from:
 - src/spicelib/devices/bsimsoi/b4soinoi.c
 - src/spicelib/devices/bsimsoi/b4soipar.c
 - src/spicelib/devices/bsimsoi/b4soiset.c
+- src/spicelib/devices/bsimsoi/b4soisoachk.c
 - src/spicelib/devices/bsimsoi/b4soitemp.c
 - src/spicelib/devices/cap/capload.c
 - src/spicelib/devices/cap/capparam.c
