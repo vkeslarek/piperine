@@ -1318,3 +1318,13 @@ fn an_option_of_a_written_equality_compares_in_every_position() {
         BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
     }
 }
+
+/// A recursion reached through a function value gives its value wherever it is called (§3 rule 12, T593): `rf(5)` passes
+/// itself to `fact`, 120, and `down(3)` passes itself to `app`, 7.
+#[test]
+fn a_recursion_through_a_function_value_in_analog_is_refused_by_code() {
+    let items = "fn rf(n: f64) -> f64 { fact(rf, n) }\nfn fact(f: fn(f64) -> f64, n: f64) -> f64 { if n <= 1.0 { 1.0 } else { n * f(n - 1.0) } }\n\
+                 fn app(f: fn(f64) -> f64, n: f64) -> f64 { f(n) }\nfn down(n: f64) -> f64 { if n <= 0.0 { 7.0 } else { app(down, n - 1.0) } }";
+    BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
+    BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+}
