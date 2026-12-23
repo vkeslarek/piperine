@@ -468,3 +468,19 @@ fn elab08_ac3_record_field_enum_without_repr_enum_r() {
         ]
     );
 }
+
+#[test]
+fn an_optional_reference_is_read_lifted_and_left_out() {
+    // §3.2.8, ELAB-11 AC 2 and ELAB-07 AC 1: a reference passed to `Bit<u8>?` is `Some` of what it reads, the payload a
+    // pattern binds is the value, and a parameter left out is `None`: `a` is 3, so 3 + 1, 3 and `true`, against 9, 9 and `false`
+    let items = "fn seen(c: Bit<u8>?) -> u8 { match c { Some(x) => x + 1, None => 9 } }\n\
+                 fn or_nine(c: Bit<u8>?) -> u8 { c.unwrap_or(9) }\n\
+                 fn given(c: Bit<u8>?) -> bool { c.is_some() }\n";
+    let top = "module Top() { signal a: Bit<u8> = 3; }\n\
+               digital for Top { on at(1u) { emit(\"v\", x: seen(a), y: seen(), p: or_nine(a), q: or_nine(), g: given(a), h: given()); } }\n";
+    let records = RecordRun::records(&format!("{items}{top}"));
+    let [record] = records.as_slice() else { panic!("one record, found {records:?}") };
+    let integer = |name: &str, value: i128| (name.to_string(), ApiRecordField::Integer(value));
+    let boolean = |name: &str, value: bool| (name.to_string(), ApiRecordField::Bool(value));
+    assert_eq!(record.fields, [integer("x", 4), integer("y", 9), integer("p", 3), integer("q", 9), boolean("g", true), boolean("h", false)]);
+}

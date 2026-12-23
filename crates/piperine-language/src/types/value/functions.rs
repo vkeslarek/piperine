@@ -169,6 +169,7 @@ impl ExpressionTyping<'_, '_> {
                 }
                 Some(ty) => {
                     self.modules().note_handle(param, &ty);
+                    let ty = self.read_in_the_body(ty);
                     self.state.result.locals.insert(param, ty);
                 }
                 None => {

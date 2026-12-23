@@ -33,6 +33,16 @@ impl ExpressionTyping<'_, '_> {
         self.lifts_into(ty).into_iter().map(|candidate| candidate.accepts).collect()
     }
 
+    /// The reference `expr`, read as a `value`, passed to an optional reference parameter: `Some` of what it reads, by the
+    /// `impl` of `Lift` `std` writes for an optional (§3.2.3, §3.2.8).
+    pub(in crate::types) fn lift_read_reference(&mut self, expr: BodyExpressionId, value: &CheckedType) {
+        let Some(optional) = CheckedType::optional(self.state.design, value.clone()) else { return };
+        let candidates = self.lifts_into(&optional);
+        if let Some(wrapping) = candidates.iter().find(|candidate| self.state.design.is_declared_in_std(candidate.lift.item)) {
+            self.lift_by(expr, &optional, value, wrapping);
+        }
+    }
+
     /// The impls `ty: Lift<U>` that apply to the parameter type `ty`, each with its `lift` function and its `U` read for
     /// `ty`: none for a bare type parameter, which an argument binds (§3.2.3).
     fn lifts_into(&mut self, ty: &CheckedType) -> Vec<LiftCandidate> {
