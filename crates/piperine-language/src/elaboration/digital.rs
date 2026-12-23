@@ -14,6 +14,7 @@ pub(super) mod events;
 pub(super) mod components;
 pub(super) mod loops;
 mod reactions;
+pub(super) mod recorded_calls;
 pub(super) mod records;
 pub(super) mod references;
 pub(super) mod resolvers;

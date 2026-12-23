@@ -8,7 +8,8 @@
 //! between texts are known at elaboration too. A function that reaches `emit` (`log`, `require`)
 //! or takes a `str` is no IR function, IR functions being pure values: it is inlined at its call,
 //! its `str` params bound to the texts the call gives and its other params to locals of the
-//! reaction holding the arguments. An operand of a text comparison that is no text after inlining is `P0001`.
+//! reaction holding the arguments; one that calls itself is a function that gives its records beside its value
+//! (`recorded_calls.rs`). An operand of a text comparison that is no text after inlining is `P0001`.
 
 use super::DigitalLowering;
 use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
@@ -111,7 +112,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Whether `function` reads a session parameter: its body calls `simparam`, or calls a function that does, however deep.
-    fn reads_session_parameter(&self, function: DeclarationId) -> bool {
+    pub(super) fn reads_session_parameter(&self, function: DeclarationId) -> bool {
         let mut pending = vec![function];
         let mut seen = std::collections::BTreeSet::new();
         while let Some(at) = pending.pop() {
@@ -242,6 +243,9 @@ impl DigitalLowering<'_, '_, '_> {
         if ok && scope.values.in_replay {
             // the replay of a loop (`replays.rs`) reads the values of the loop, and the loop it replays has made its site: nothing is
             // written twice, and no second site is declared
+        } else if ok && let Some(log) = scope.digital.record_log {
+            // in a recursion the record goes to the log its calls carry, and the call where the recursion stands writes it
+            return self.log_record(scope, out, expr, (index, lowered), log);
         } else if ok && scope.analog.in_analog_code {
             // `emit` in the `analog` block is a trace (§19 rule 4): one `TRACE` watch per site,
             // written where the statement executes (`traces.rs`)
@@ -468,20 +472,26 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The statements and the value of the body of the function of `inlined`, for its call:
     /// each `&str` param bound to its text, each other param to a local holding its argument, both under the caller's
-    /// substitution, then the body's statements under the instance's. A function that reaches itself is expanded level by level instead, in an `analog` block, its
-    /// arguments folded so the recursion ends (§3 rule 12, `unroll.rs`); elsewhere it is `E0126`. `None` after a diagnostic.
+    /// substitution, then the body's statements under the instance's. A function that reaches itself is a function of its own that gives
+    /// what it emits beside its value (`recorded_calls.rs`). A recursion with a part only the body that calls it can hold is expanded
+    /// level by level instead, in an `analog` block, its arguments folded so it ends (§3 rule 12, `unroll.rs`); elsewhere it is
+    /// `E0126`. `None` after a diagnostic.
     fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let InlinedCall { call, slots, function, under } = inlined;
         let (call, slots, function) = (*call, *slots, *function);
-        if self.analog().reaches_recursion(function) {
+        let recursive = self.analog().reaches_recursion(function);
+        if recursive && self.under_instance(under.as_ref(), |this| this.needs_calling_body(function)) {
             if !scope.analog.in_analog_block {
                 let span = self.state.design.expression_node(call).span;
-                self.analog().unfoldable_recursion(scope, function, span, "a recursion that emits is unrolled in an `analog` block only");
+                self.analog().unfoldable_recursion(scope, function, span, "one that needs the body that calls it is unrolled in the statements of an `analog` block only");
                 return None;
             }
             let origin = self.expression_origin(call);
             let expanded = self.under_instance(under.as_ref(), |this| this.analog().lower_expanded_call(scope, call, function, origin))?;
             return Some((Vec::new(), Some(expanded)));
+        }
+        if recursive && self.analog().on_cycle(function) {
+            return self.lower_recorded_call(scope, inlined);
         }
         // the parameters stand for their arguments in the code of this body alone
         let outer = (scope.values.let_sources.clone(), scope.values.let_environment.clone());
@@ -532,7 +542,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// Runs `lower` under the generic arguments `under` of the instance inlined, and puts the caller's back; under the caller's own for
     /// a function that has none.
-    fn under_instance<T>(&mut self, under: Option<&Substitution>, lower: impl FnOnce(&mut Self) -> T) -> T {
+    pub(super) fn under_instance<T>(&mut self, under: Option<&Substitution>, lower: impl FnOnce(&mut Self) -> T) -> T {
         let outer = under.map(|instance| self.state.constants.set_substitution(instance.clone()));
         let lowered = lower(self);
         if let Some(outer) = outer {

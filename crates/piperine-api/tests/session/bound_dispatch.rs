@@ -1247,24 +1247,35 @@ fn a_function_value_held_by_a_variant_in_a_module_body_let_elaborates() {
 }
 
 /// The designs of a recursion through two functions that emits: `a` and `b` call each other, `note` writes the stream `note`, and an
-/// `analog` body calls `b(2.0)`.
+/// `analog` body or a reaction calls `b(2.0)`.
 struct EmittingRecursion;
 
 impl EmittingRecursion {
-    /// The source of `functions` (`a` and `b`), written before the modules or after them, with `call` contributed to `o`.
+    /// The source of `functions` (`a` and `b`), written before the modules or after them, with `call` contributed to `o`; `depth` is a
+    /// param of the body, 2.
     fn design(functions: &str, call: &str, functions_first: bool) -> String {
+        let modules = format!("pub module Body(o: Electrical) {{ depth: f64 = 2.0; }}\nanalog for Body {{ v(o) +> {call}; }}\nmodule Top() {{\n    signal o: Electrical;\n    let body = Body(o);\n}}\n");
+        Self::with_modules(functions, &modules, functions_first)
+    }
+
+    /// The source of `functions` with a reaction of `Top` that runs `statements` once, at 1 us.
+    fn reaction(functions: &str, statements: &str, functions_first: bool) -> String {
+        Self::with_modules(functions, &format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ {statements} }} }}\n"), functions_first)
+    }
+
+    /// `note`, which writes the stream `note`, and `functions`, before `modules` or after them.
+    fn with_modules(functions: &str, modules: &str, functions_first: bool) -> String {
         let items = format!("fn note(x: f64) -> f64 {{ emit(\"note\", x: x); x }}\n{functions}\n");
-        let modules = format!("pub module Body(o: Electrical) {{}}\nanalog for Body {{ v(o) +> {call}; }}\nmodule Top() {{\n    signal o: Electrical;\n    let body = Body(o);\n}}\n");
         if functions_first { format!("{items}{modules}") } else { format!("{modules}{items}") }
     }
 
-    /// The `x` of each record of the stream `note` an operating point of `source` delivers, which names that stream.
-    fn traced(source: &str) -> Vec<f64> {
+    /// The `x` of each record of the stream `note` that `analysis` of `source` (2 us of a transient) delivers, which names that stream.
+    fn traced(source: &str, analysis: &str) -> Vec<f64> {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("recursion.msl");
         std::fs::write(&file, source).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), streams: vec!["note".into()], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop: (analysis == "transient").then_some(2e-6), streams: vec!["note".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         let kept = Rc::new(RefCell::new(Kept::default()));
@@ -1282,21 +1293,40 @@ impl EmittingRecursion {
 
 #[test]
 fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
-    // §3 rule 12 (T659): a recursion whose depth constants decide is unrolled where it is called, emitting or not. `emit` in
-    // `analog` runs at every evaluation (§19 rule 3, §11 rule 20), so the unrolled site records exactly as often as the same
-    // `note(1.0)` written directly, each record 1; one with no base case is `E0126` at the call, never an abort of the process
+    // §3 rule 12 (T659): `emit` is no structure, so a recursion that emits is a residual function whatever decides its depth, a
+    // constant, a param or a value of the run. `emit` in `analog` runs at every evaluation (§19 rule 3, §11 rule 20), so it records
+    // exactly as often as `note(1.0)` written directly, each record 1, and once in a reaction. Under a `ddx` its value is the one the
+    // recursion gives, d(b(2) * v)/dv = 1. One with no base case stops at the depth limit of the run, never by an abort of the process
     let ended = "fn a(n: f64) -> f64 { if n == 0.0 { note(1.0) } else { b(n - 1.0) } }\nfn b(n: f64) -> f64 { a(n) }";
     let endless = "fn a(n: f64) -> f64 { note(b(n - 1.0)) }\nfn b(n: f64) -> f64 { a(n) }";
     for functions_first in [true, false] {
-        let unrolled = EmittingRecursion::traced(&EmittingRecursion::design(ended, "b(2.0)", functions_first));
-        let direct = EmittingRecursion::traced(&EmittingRecursion::design(ended, "note(1.0)", functions_first));
+        let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(ended, call, functions_first), "op");
+        let direct = analog("note(1.0)");
         assert!(!direct.is_empty() && direct.iter().all(|x| *x == 1.0), "{direct:?}");
-        assert_eq!(unrolled, direct);
+        for call in ["b(2.0)", "b(depth)", "b(v(o) * 0.0 + 2.0)"] {
+            assert_eq!(analog(call), direct, "`{call}`");
+        }
+        let differentiated = analog("note(ddx(b(2.0) * v(o), v(o)))");
+        assert!(!differentiated.is_empty() && differentiated.iter().all(|x| *x == 1.0), "{differentiated:?}");
+        let reaction = EmittingRecursion::reaction(ended, "let held = b(2.0);", functions_first);
+        assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [1.0]);
 
-        let failure = BoundDispatchDesign::failure(&EmittingRecursion::design(endless, "b(2.0)", functions_first), "op");
-        let Failure::Diagnostics { found, .. } = &failure else { panic!("an endless recursion failed as {failure}") };
-        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
-        assert_eq!(codes, ["E0126"], "{found:?}");
+        BoundDispatchDesign::assert_run_fails_naming(&EmittingRecursion::design(endless, "b(2.0)", functions_first), "op", "deeper than");
+        BoundDispatchDesign::assert_run_fails_naming(&EmittingRecursion::reaction(endless, "let held = b(2.0);", functions_first), "transient", "deeper than");
+    }
+}
+
+/// A recursion delivers its records in the order it writes them (§19): `count(3)` writes 3, 2, 1 and 0 on its way down and gives 3, so
+/// a reaction that then writes 10 + 3 records 13 after them. In `analog` a site holds the last record of an evaluation, the 0 that
+/// `note(0.0)` written directly records.
+#[test]
+fn a_recursion_delivers_its_records_in_the_order_written() {
+    let count = "fn count(n: f64) -> f64 { note(n); if n == 0.0 { 0.0 } else { count(n - 1.0) + 1.0 } }";
+    for functions_first in [true, false] {
+        let reaction = EmittingRecursion::reaction(count, "let held = count(3.0); emit(\"note\", x: 10.0 + held);", functions_first);
+        assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [3.0, 2.0, 1.0, 0.0, 13.0]);
+        let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(count, call, functions_first), "op");
+        assert_eq!(analog("count(3.0)"), analog("note(0.0)"));
     }
 }
 

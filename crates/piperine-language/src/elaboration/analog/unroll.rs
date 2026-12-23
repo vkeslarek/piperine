@@ -433,14 +433,14 @@ impl AnalogLowering<'_, '_, '_> {
 
     // ---- recursion ---------------------------------------------------------------------------
 
-    /// The functions `function`'s body calls by name.
+    /// The functions and the methods `function`'s body calls.
     fn callees(&self, function: DeclarationId) -> Vec<DeclarationId> {
         let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return Vec::new() };
         let Some(body) = &f.body else { return Vec::new() };
         let mut found = Vec::new();
         for expr in self.body_expressions(body) {
             if matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Call { .. })
-                && let Some(Callee::Function(callee)) = self.state.types.callee(expr)
+                && let Some(Callee::Function(callee) | Callee::Method(callee)) = self.state.types.callee(expr)
                 && !found.contains(&callee)
             {
                 found.push(callee);
@@ -450,7 +450,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Whether `function` can call itself, directly or through others.
-    fn on_cycle(&mut self, function: DeclarationId) -> bool {
+    pub(in crate::elaboration) fn on_cycle(&mut self, function: DeclarationId) -> bool {
         if let Some(known) = self.state.analog.cycles.cyclic.get(&function) {
             return *known;
         }

@@ -6,6 +6,7 @@ use super::references::BoundReference;
 use std::collections::BTreeMap;
 
 use super::carriers::Structure;
+use super::recorded_calls::{RecordLog, RecordedFunctions};
 use super::resolvers::ResolverBodies;
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -17,6 +18,8 @@ pub(in crate::elaboration) struct DigitalTables {
     pub(in crate::elaboration) structure: Structure,
     /// The resolved nets of the placed tree and their resolver bodies (`resolvers.rs`).
     pub(in crate::elaboration) resolvers: ResolverBodies,
+    /// The recursion that emits whose functions are being lowered (`recorded_calls.rs`).
+    pub(super) recording: Option<RecordedFunctions>,
 }
 
 /// One field of a named variadic bound at an inlined call (§3.2.14): its name and where its value is.
@@ -52,6 +55,8 @@ pub(in crate::elaboration) struct DigitalScope {
     /// The named variadics of the functions inlined at a call (§3.2.14), each bound to the fields the call gave it, a
     /// forwarded named variadic's included, in the order written.
     pub(in crate::elaboration) records: BTreeMap<DeclarationId, Vec<BoundField>>,
+    /// The log of the function being lowered, one of a recursion that emits (`recorded_calls.rs`).
+    pub(in crate::elaboration) record_log: Option<RecordLog>,
     /// Code with no local of its own (a drive): a `match` reads its scrutinee again at each test.
     pub(in crate::elaboration) no_locals: bool,
     /// Code of a reaction body: it runs, so a constant index past the end fails the run that reaches it (§1 rule 11).

@@ -7,6 +7,7 @@
 
 use super::ValueLowering;
 use crate::elaboration::analog::AnalogLowering;
+use crate::elaboration::digital::recorded_calls::RecordLog;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -62,6 +63,15 @@ impl ValueLowering<'_, '_, '_> {
     /// The body of the closure `closure`, lowered as a function of its own (§1.5.15): a `return` and a `?` in it leave the closure with
     /// a value of its result type, never the function or the loop around it. `None` after a diagnostic.
     pub(super) fn lower_closure_body(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId) -> Option<LoweredExpr> {
+        let log = scope.digital.record_log;
+        scope.digital.record_log = log.map(RecordLog::in_closure);
+        let lowered = self.closure_body_value(scope, closure, body);
+        scope.digital.record_log = log;
+        lowered
+    }
+
+    /// The value of the body of [`Self::lower_closure_body`].
+    fn closure_body_value(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId) -> Option<LoweredExpr> {
         // the right operand of `||` and `&&` is the closure `|| rhs` (H.10), whose result is the operand's type
         let result = match self.typed(closure) {
             Some(crate::types::CheckedType::Fn(_, result, _)) => Some(*result),

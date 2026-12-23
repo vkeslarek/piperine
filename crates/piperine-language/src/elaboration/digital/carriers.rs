@@ -72,6 +72,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) session_parameters: Vec<piperine_ir::SessionParameter>,
     /// The trace sites of the body (`emit` in `analog`), in the order their `Statement::Trace` numbers them.
     pub(super) traces: Vec<piperine_ir::TraceSite>,
+    /// The recursions that emit the body calls, each as its functions (`recorded_calls.rs`).
+    pub(super) recorded: Vec<std::rc::Rc<super::recorded_calls::RecordedFunctions>>,
     /// The carriers each child binds at its carrier ports: (child index, one entry per port).
     pub(in crate::elaboration) child_carriers: Vec<(u32, Vec<Option<u32>>)>,
     /// The param values of children that read the parent's params: (child, param, value).

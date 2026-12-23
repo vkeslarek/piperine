@@ -91,7 +91,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `expr` at the type `ty`: itself when it has it or does not diverge, else its form built
     /// again with `ty`.
-    pub(super) fn fit_to(&mut self, expr: LoweredExpr, ty: &ValueType) -> LoweredExpr {
+    pub(in crate::elaboration) fn fit_to(&mut self, expr: LoweredExpr, ty: &ValueType) -> LoweredExpr {
         if self.type_of(expr) == *ty {
             return expr;
         }

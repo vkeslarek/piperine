@@ -58,7 +58,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The IR type of the result `function` declares, in the instance being lowered; `None` for a function that declares none.
-    fn declared_result(&self, function: DeclarationId) -> Option<ValueType> {
+    pub(in crate::elaboration) fn declared_result(&self, function: DeclarationId) -> Option<ValueType> {
         let declared = match &self.state.design.declaration_data(function).kind {
             DeclarationKind::Fn(f) => f.return_type.and_then(|t| self.typed_written(t)).map(|declared| self.state.constants.substitution().apply(&declared)),
             _ => None,
