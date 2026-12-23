@@ -600,6 +600,8 @@ impl<'b> Differentiation<'b> {
                 let denominator = self.sum(one, receiver, origin);
                 self.quotient(digital_expression_builder, denominator, origin)
             }
+            // a value held to 0 where it is not finite has the tangent held the same way
+            ValueMethod::FiniteOrZero => self.method_of(ValueMethod::FiniteOrZero, digital_expression_builder, &[], origin),
             // an integer method or a predicate answers no `f64`: an integer and a `bool` are constant under `ddx`
             ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::IntegerAbs | ValueMethod::Pow | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite => self.zero(origin),
         })

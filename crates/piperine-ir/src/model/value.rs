@@ -890,6 +890,10 @@ pub enum ValueMethod {
     ExpM1,
     /// `ln(1 + x)`, exact near zero.
     Ln1p,
+    /// The receiver where it is finite, with every partial of it, else `0.0` with none. No source spells it: it is what the
+    /// elaborator reads the input of a site through where the condition around its call does not hold (§14 rule 9), so a
+    /// value the source never asked for there reaches no state and no matrix.
+    FiniteOrZero,
 }
 
 impl ValueMethod {
@@ -949,6 +953,7 @@ impl ValueMethod {
             ValueMethod::Cbrt => "cbrt",
             ValueMethod::ExpM1 => "exp_m1",
             ValueMethod::Ln1p => "ln_1p",
+            ValueMethod::FiniteOrZero => "finite_or_zero",
         }
     }
 }

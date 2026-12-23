@@ -87,7 +87,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The fields of the bundle port `port` given by `arg`, joined to what `arg` gives them. `false` after a diagnostic.
-    pub(super) fn bind_bundle_port(&mut self, scope: &ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
+    pub(super) fn bind_bundle_port(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
         let mut sources = Vec::new();
         self.leaf_sources(scope, arg, port, "", &mut sources);
         let mut ok = true;
@@ -148,7 +148,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// One field of a bundle port: the carrier or terminal `source` gives the leaf `port`.
-    fn bind_leaf(&mut self, scope: &ElaboratorScope, instance: &str, port: DeclarationId, source: LeafSource, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
+    fn bind_leaf(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, source: LeafSource, arg: BodyExpressionId, bound: &mut PortBindings) -> bool {
         let span = self.state.design.expression_node(arg).span;
         // an array of nodes as a field: its nodes in order, from the carrier of the parent or the nodes a literal names
         if self.state.types.node_array(port).is_some() {

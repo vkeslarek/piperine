@@ -2,7 +2,6 @@
 //! [`ValueScope`], what the value code being lowered names. Both go to `elab/value/` with the methods that read them.
 
 use crate::elaboration::analog::node_choice::ChosenOperand;
-use crate::elaboration::analog::selectors::ExitStandalone;
 use std::collections::BTreeMap;
 
 use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, ValueType};
@@ -46,23 +45,40 @@ pub(in crate::elaboration) struct UnrolledLoop {
     pub(in crate::elaboration) loops: usize,
     /// How many conditions of arms (`AnalogScope::conditions`) enclosed the loop where it began.
     pub(in crate::elaboration) conditions: usize,
-    /// How many source guards (`AnalogScope::guards`) enclosed the loop where it began.
-    pub(in crate::elaboration) guards: usize,
     /// The `break`s and `continue`s met under a condition that did not fold, in the order they were lowered.
     pub(in crate::elaboration) exits: Vec<RuntimeExit>,
-    /// The `let`s of the flags the exits of the iteration being lowered set, placed before its statements.
+    /// The local a `break` of the loop sets, declared unset before the first iteration; `None` until one is met.
+    pub(in crate::elaboration) left: Option<u32>,
+    /// The local a `continue` of the iteration being lowered sets, declared unset before it; `None` until one is met.
+    pub(in crate::elaboration) skipped: Option<u32>,
+    /// The `let` of `left`, placed before the statements of the first iteration.
+    pub(in crate::elaboration) opening: Vec<piperine_ir::StatementId>,
+    /// The `let` of `skipped`, placed before the statements of the iteration.
     pub(in crate::elaboration) flags: Vec<piperine_ir::StatementId>,
+}
+
+impl UnrolledLoop {
+    /// The loop that begins where `scope` stands.
+    pub(in crate::elaboration) fn opened_in(scope: &crate::elaboration::elaborator::ElaboratorScope) -> UnrolledLoop {
+        UnrolledLoop {
+            decisions: scope.values.decisions,
+            loops: scope.values.loops.len(),
+            conditions: scope.analog.conditions.len(),
+            exits: Vec::new(),
+            left: None,
+            skipped: None,
+            opening: Vec::new(),
+            flags: Vec::new(),
+        }
+    }
 }
 
 /// A `break` or a `continue` of an unrolled loop under a condition that is decided in the run: the code after it, in the iteration and
 /// for a `break` in every later one, is lowered in the arm where the exit did not happen.
 #[derive(Clone)]
 pub(in crate::elaboration) struct RuntimeExit {
-    /// The test that the exit is taken: the conditions of the arms it stands in, all holding, or, where one of them reads a
-    /// `let` the body assigns, the flag the exit sets where it stands.
-    pub(in crate::elaboration) taken: piperine_ir::ExpressionId,
-    /// What code standing alone reads for `taken`.
-    pub(in crate::elaboration) standalone: ExitStandalone,
+    /// The `bool` local the exit sets where it stands.
+    pub(in crate::elaboration) flag: u32,
     /// Which exit it is.
     pub(in crate::elaboration) exit: UnrolledExit,
     /// Where the exit is written.

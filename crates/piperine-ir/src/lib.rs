@@ -31,7 +31,7 @@ pub use differentiate::{Differentiation, NotDifferentiable, Variable};
 pub use contributions::{Condition, IrContribution};
 pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};
 pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder, BuildNetSpec, NodeSpec};
-pub use reading::{Body, FunctionHandle, InstanceHandle, NatureHandle, NetHandle, Node, RecordSite};
+pub use reading::{Body, FaultFree, FunctionHandle, InstanceHandle, NatureHandle, NetHandle, Node, RecordSite};
 pub use ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 pub use model::{
     Addend, AggregateData, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, ObservableScope, UnlistedObservable, UnlistedPlacement, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,

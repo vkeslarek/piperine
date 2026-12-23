@@ -98,6 +98,8 @@ pub trait RuntimeReal:
     fn exp_m1(self) -> Self;
     /// `ln(1 + x)`, accurate near zero; the tangent is `dx / (1 + x)`.
     fn ln_1p(self) -> Self;
+    /// The value where it and every partial of its tangent are finite, else `0.0` with no tangent.
+    fn finite_or_zero(self) -> Self;
     /// Whether the value is NaN, irrespective of its tangent.
     fn is_nan(self) -> bool;
     /// Whether the value is finite, irrespective of its tangent.
@@ -271,6 +273,10 @@ impl RuntimeReal for f64 {
 
     fn ln_1p(self) -> f64 {
         f64::ln_1p(self)
+    }
+
+    fn finite_or_zero(self) -> f64 {
+        if f64::is_finite(self) { self } else { 0.0 }
     }
 
     fn is_nan(self) -> bool {
@@ -549,6 +555,10 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
 
     fn ln_1p(self) -> RealDual<N> {
         self.chain(self.value.ln_1p(), 1.0 / (1.0 + self.value))
+    }
+
+    fn finite_or_zero(self) -> RealDual<N> {
+        if self.value.is_finite() && self.derivatives.iter().all(|partial| partial.is_finite()) { self } else { RealDual::constant(0.0) }
     }
 
     fn is_nan(self) -> bool {
