@@ -33,11 +33,11 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 42] = [
+const KEYS: [&str; 46] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
-    "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "cancel",
+    "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "sweeps", "mc", "vary", "jobs", "cancel",
 ];
 
 /// The request a Python keyword mapping describes.
@@ -118,6 +118,11 @@ impl KeywordOverrides {
             "record_file" => request.record_file = Some(KeywordOverrides::path(py, key, value)?),
             "csv" | "records" | "plot" | "all_checks" => return Err(KeywordOverrides::command_line_only(py, key)),
             "resolution" | "time_resolution" => KeywordOverrides::resolution(py, request, state, key, value)?,
+            // the batch flags; `optimize` has no flag, so it is a key of a run table and the arguments of `Project.optimize`
+            "sweeps" => request.sweeps = KeywordOverrides::strings(py, key, value)?,
+            "mc" => request.mc = Some(KeywordOverrides::string(py, key, value)?),
+            "vary" => request.vary = KeywordOverrides::strings(py, key, value)?,
+            "jobs" => request.jobs = Some(KeywordOverrides::integer(py, key, value)? as usize),
             other => KeywordOverrides::quantity(py, request, other, value)?,
         }
         Ok(())

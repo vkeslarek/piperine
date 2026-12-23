@@ -4,8 +4,8 @@
 //! The Rust session lives on its own worker thread: every call sends one owned command and waits
 //! with the GIL released, so other Python threads run while a native build or simulation works.
 //! One operation is in flight per session; a second call sees the busy state before a command is
-//! sent. No Python callback enters a solver iteration; a run given a `cancel` token ends between two
-//! solves when another thread cancels it.
+//! sent. No Python callback enters a solver iteration. A run ends inside its analysis when its `cancel` token is cancelled,
+//! by another thread or by a signal whose handler raises while the calling thread waits (`KeyboardInterrupt`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
 use piperine_api::{
-    CompiledDesign, Project, Verdict, Failure, Metadata, NodeSource, ParamValue, Record, RunOutcome, RunSpec, Session,
+    CancelToken, CompiledDesign, Project, Verdict, Failure, Metadata, NodeSource, ParamValue, Record, RunOutcome, RunSpec, Session,
     Settings, Table, TransientStatistics,
 };
 use pyo3::exceptions::PyTypeError;
@@ -27,6 +27,7 @@ use crate::failure::{FailureMap, MappedFailure};
 use crate::metadata::NativeMetadata;
 use crate::record::{NativeRecord, NativeRecords, RecordCollector};
 use crate::request::KeywordOverrides;
+use crate::signal_wait::SignalWait;
 use crate::source::NativeNodeSource;
 use crate::table::NativeTable;
 use crate::verdict::NativeVerdict;
@@ -307,6 +308,8 @@ pub(crate) struct NativeSession {
     built_kind: String,
     /// The generated Rust source, when there is one; kept after `close`.
     built_source: Option<PathBuf>,
+    /// The token of the request, which stops the run: the caller's `cancel`, else one of the session's own.
+    token: CancelToken,
 }
 
 impl NativeSession {
@@ -317,18 +320,20 @@ impl NativeSession {
 
     /// Opens the run `run` (or the sole or named package run) with `keywords` over the request.
     pub(crate) fn open(py: Python<'_>, project: Arc<Project>, run: Option<String>, keywords: &Bound<'_, PyDict>) -> PyResult<NativeSession> {
-        let spec = KeywordOverrides::read(py, keywords)?.requested(py, &project, run.as_deref())?;
+        let mut spec = KeywordOverrides::read(py, keywords)?.requested(py, &project, run.as_deref())?;
         let settings = Settings::from_environment().map_err(|error| FailureMap::raised(py, &Failure::Backend(error.to_string())))?;
-        NativeSession::opened(py, Command::Open { project, spec, settings })
+        let token = spec.options.cancel.get_or_insert_with(CancelToken::new).clone();
+        NativeSession::opened(py, Command::Open { project, spec, settings }, token)
     }
 
     /// Opens a session of `spec` on the design `design`, built already.
-    pub(crate) fn on_design(py: Python<'_>, design: CompiledDesign, spec: RunSpec) -> PyResult<NativeSession> {
-        NativeSession::opened(py, Command::OpenDesign { design, spec })
+    pub(crate) fn on_design(py: Python<'_>, design: CompiledDesign, mut spec: RunSpec) -> PyResult<NativeSession> {
+        let token = spec.options.cancel.get_or_insert_with(CancelToken::new).clone();
+        NativeSession::opened(py, Command::OpenDesign { design, spec }, token)
     }
 
-    /// The session the command `opening` opens on a worker of its own.
-    fn opened(py: Python<'_>, opening: Command) -> PyResult<NativeSession> {
+    /// The session the command `opening` opens on a worker of its own, `token` the one its request holds.
+    fn opened(py: Python<'_>, opening: Command, token: CancelToken) -> PyResult<NativeSession> {
         let (commands, receiver) = mpsc::channel();
         let join = SessionThread::start(receiver).map_err(|error| FailureMap::state(py, &format!("could not start the session worker: {error}")))?;
         let answer = NativeSession::wait(py, commands.clone(), opening)?;
@@ -338,6 +343,7 @@ impl NativeSession {
                 top: opened.top,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
+                token,
             }),
             Answer::Opened(Err(mapped)) => {
                 drop(commands);
@@ -360,6 +366,17 @@ impl NativeSession {
             receiver.recv().map_err(|_| ())
         });
         answer.map_err(|()| FailureMap::state(py, "the session worker stopped"))
+    }
+
+    /// Sends the run and waits for its answer, reading the pending signals: an exception of one cancels the token, and is
+    /// returned with the answer the run gave once it stopped.
+    fn wait_for_run(&self, py: Python<'_>, commands: Sender<Request>) -> PyResult<(Answer, PyResult<()>)> {
+        let stopped = || FailureMap::state(py, "the session worker stopped");
+        let (sender, mut receiver) = mpsc::channel();
+        commands.send(Request { command: Command::Run, answer: sender }).map_err(|_| stopped())?;
+        let mut wait = SignalWait::new(self.token.clone());
+        let answer = wait.receive(py, &mut receiver).ok_or_else(stopped)?;
+        Ok((answer, wait.finish()))
     }
 
     /// The Python exception of a mapped failure.
@@ -454,11 +471,13 @@ impl NativeSession {
     fn run(&self, py: Python<'_>) -> PyResult<NativeTable> {
         let mut state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
-        match NativeSession::wait(py, commands, Command::Run)? {
+        let (answer, interrupted) = self.wait_for_run(py, commands)?;
+        match answer {
             Answer::Run { outcome, records } => {
                 if !records.is_empty() {
                     state.records = records;
                 }
+                interrupted?;
                 match outcome {
                     Ok(table) => {
                         state.verdict = Some(Verdict::judge(&state.records));

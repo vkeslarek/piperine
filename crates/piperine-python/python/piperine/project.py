@@ -7,12 +7,15 @@ Python :class:`ExceptionGroup`, preserving their order and individual codes.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
 
 from . import _piperine
+from .batch import Axis, Distribution, MonteCarloReport, OptimizeReport, _PointCallback
 from .built import Built
+from .table import Table
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,90 @@ class Project:
         from .session import Session
 
         return Session._from_native(self._native.session(run, overrides))
+
+    def sweep(
+        self,
+        run: str | None = None,
+        axes: Sequence[Axis] | None = None,
+        jobs: int | None = None,
+        on_point: Callable[[int, dict[str, object], object], object] | None = None,
+        **overrides: object,
+    ) -> Table:
+        """The one table of a sweep of ``run`` over the product of ``axes``, the last moving fastest.
+
+        A point that did not run adds no row; ``on_point`` sees it with its failure.
+        """
+        given = None if axes is None else [Project._axis(axis) for axis in axes]
+        arguments = Project._arguments(axes=given, jobs=jobs)
+        return Table(self._native.sweep(run, arguments, Project._callback(on_point), overrides))
+
+    def monte_carlo(
+        self,
+        run: str | None = None,
+        draws: int | None = None,
+        seed: int | None = None,
+        vary: Mapping[str, Distribution] | None = None,
+        constraints: Sequence[str] | None = None,
+        jobs: int | None = None,
+        on_point: Callable[[int, dict[str, object], object], object] | None = None,
+        **overrides: object,
+    ) -> MonteCarloReport:
+        """A Monte Carlo run of ``run``: ``draws`` points, each with every param of ``vary`` drawn from ``seed``."""
+        given = None if vary is None else [(param, Project._distribution(value)) for param, value in vary.items()]
+        names = None if constraints is None else list(constraints)
+        arguments = Project._arguments(draws=draws, seed=seed, vary=given, constraints=names, jobs=jobs)
+        return MonteCarloReport(self._native.monte_carlo(run, arguments, Project._callback(on_point), overrides))
+
+    def optimize(
+        self,
+        run: str | None = None,
+        vary: Sequence[str] | None = None,
+        objectives: Sequence[str] | None = None,
+        constraints: Sequence[str] | None = None,
+        combine: str | None = None,
+        method: str | None = None,
+        objective: str | None = None,
+        max_iterations: int | None = None,
+        jobs: int | None = None,
+        on_point: Callable[[int, dict[str, object], object], object] | None = None,
+        **overrides: object,
+    ) -> OptimizeReport:
+        """Search the params of ``vary`` for the largest margins of ``objectives`` while no constraint is missed."""
+        arguments = Project._arguments(
+            vary=None if vary is None else list(vary),
+            objectives=None if objectives is None else list(objectives),
+            constraints=None if constraints is None else list(constraints),
+            combine=combine,
+            method=method,
+            objective=objective,
+            max_iterations=max_iterations,
+            jobs=jobs,
+        )
+        return OptimizeReport._from_native(self._native.optimize(run, arguments, Project._callback(on_point), overrides))
+
+    @staticmethod
+    def _arguments(**given: object) -> dict[str, object]:
+        """The arguments of a batch that were given."""
+        return {name: value for name, value in given.items() if value is not None}
+
+    @staticmethod
+    def _callback(on_point: Callable[[int, dict[str, object], object], object] | None) -> _PointCallback | None:
+        """What the native call hands each point to."""
+        return None if on_point is None else _PointCallback(on_point)
+
+    @staticmethod
+    def _axis(axis: object) -> tuple[object, ...]:
+        """The tuple the native call reads of ``axis``."""
+        if not isinstance(axis, Axis):
+            raise TypeError("axes holds piperine.Axis values")
+        return axis._native
+
+    @staticmethod
+    def _distribution(distribution: object) -> tuple[object, ...]:
+        """The tuple the native call reads of ``distribution``."""
+        if not isinstance(distribution, Distribution):
+            raise TypeError("vary maps a param to piperine.normal or piperine.uniform")
+        return distribution._native()
 
     def __repr__(self) -> str:
         return f"Project(name={self.name!r}, runs={self.runs!r})"

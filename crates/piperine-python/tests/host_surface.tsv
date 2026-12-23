@@ -35,30 +35,6 @@ CancelToken	CancelToken	bound	the token given as `cancel=`
 CancelToken::cancel	CancelToken.cancel	bound	asks the run to stop
 CancelToken::is_cancelled	CancelToken.cancelled	bound	a property
 CancelToken::new	CancelToken.__init__	bound	the constructor
-Batch	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-BatchOptions	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-BatchReport	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-BatchSink	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-CheckVerdict	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Combine	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Distribution	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-DrawOutcome	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-DrawResult	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-DrawScope	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Method	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-MonteCarlo	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-MonteCarloReport	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Objective	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Optimize	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-OptimizeReport	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-OptimizeStop	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-PointResult	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Spread	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Sweep	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-SweepAxis	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-SweptReport	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Unwatched	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
-Vary	-	exception	the Python batch calls are not written yet: `Project.sweep`, `Project.monte_carlo` and `Project.optimize` bind it
 HostValue	-	exception	a value a host gives is a plain Python value
 HostValue::cell	-	exception	a value a host gives is a plain Python value
 HostValue::shown	-	exception	a value a host gives is a plain Python value
@@ -363,4 +339,52 @@ WideCell::to_bytes	-	exception	wide integers are converted to exact Python ints
 SideAnalysisKind	-	exception	the record's analysis arrives as the name `op` or `transient`; the enum is matched in the binding
 TypeFieldsForm	-	exception	a struct or variant's field form is matched in the binding: tuple or mapping
 Plot::family	-	exception	CLI SVG geometry is presentation; Python plots with Matplotlib (MD-89)
-Sweep::point_count	-	exception	the header of the command line reads it; the Python batch calls are not written yet
+Sweep	Project.sweep	bound	a sweep is the call with its axes
+Sweep::run	Project.sweep	bound	the one table of a sweep
+SweepAxis	Axis	bound	an axis of a sweep
+SweepAxis	Axis.linear	bound	the linear variant
+SweepAxis	Axis.values	bound	the listed variant
+SweepAxis	Axis.log	bound	the logarithmic variant
+MonteCarlo	Project.monte_carlo	bound	a Monte Carlo run is the call with its fields
+MonteCarlo::run	Project.monte_carlo	bound	the report of a Monte Carlo run
+Vary	Project.monte_carlo	bound	an entry of the mapping `vary`: the param and its distribution
+Optimize	Project.optimize	bound	an optimization is the call with its fields
+Optimize::run	Project.optimize	bound	the report of an optimization
+PointResult	PointResult	bound	what a point gives
+PointResult	PointResult.table	bound	a field of the result
+MonteCarloReport	MonteCarloReport	bound	the report of a Monte Carlo run
+MonteCarloReport	MonteCarloReport.draws	bound	a field of the report
+MonteCarloReport	MonteCarloReport.yield_share	bound	a field of the report
+MonteCarloReport::table	MonteCarloReport.table	bound	the report as a table
+MonteCarloReport::passed	MonteCarloReport.passed	bound	a property
+DrawOutcome	Draw	bound	one draw
+DrawOutcome	Draw.index	bound	a field of the draw
+DrawOutcome	Draw.values	bound	a field of the draw
+DrawOutcome	Draw.failure	bound	why the draw did not run
+DrawResult	Draw.targets	bound	the targets of a draw that ran
+DrawResult	Draw.requires	bound	the requires of a draw that ran
+DrawResult	Draw.fatal	bound	whether the model called fatal
+CheckVerdict	Draw.requires	bound	a pass is `True`
+OptimizeReport	OptimizeReport	bound	the report of an optimization
+OptimizeReport	OptimizeReport.best	bound	a field of the report
+OptimizeReport	OptimizeReport.margins	bound	a field of the report
+OptimizeReport	OptimizeReport.candidates	bound	a field of the report
+OptimizeReport	OptimizeReport.stopped	bound	a field of the report
+OptimizeStop	OptimizeReport.stopped	bound	`converged` or `max_iterations`
+Batch	-	exception	the three methods of a project are the kinds of batch
+Batch::of	-	exception	the three methods of a project are the kinds of batch
+Batch::run	-	exception	the three methods of a project are the kinds of batch
+BatchReport	-	exception	each method returns its own report
+BatchOptions	-	exception	keywords: `jobs=` and `cancel=`
+BatchSink	-	exception	a callable: `on_point=`
+Unwatched	-	exception	a callable: no `on_point=` observes nothing
+SweptReport	-	exception	the three methods: a Monte Carlo run under a sweep is refused by `monte_carlo`; the command line prints it
+Spread	-	exception	keyword values: `rel=` and `sigma=`
+Distribution	-	exception	keyword values: `piperine.normal` and `piperine.uniform`
+DrawScope	-	exception	a keyword value: `per=`
+Combine	-	exception	a keyword value: `combine=`
+Method	-	exception	a keyword value: `method=`
+Objective	-	exception	a keyword value: `objective=`
+DrawOutcome::passed	-	exception	`MonteCarloReport.yield_share` counts the draws that passed
+RunSpec::with_values	-	exception	a point's request is made by the batch engine
+RunSpec::point	-	exception	a point's request is made by the batch engine

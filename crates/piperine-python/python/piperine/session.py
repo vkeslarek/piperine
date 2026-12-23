@@ -6,8 +6,9 @@ alias of ``resolution`` and passing both is refused. A session is one-shot: ``ru
 the typed results, and ``close`` releases the Rust session once.
 
 A native build or run releases the GIL while it works, so other Python threads execute. No user
-callback enters a solver iteration; a run given a :class:`piperine.CancelToken` as ``cancel=`` ends between
-two solves when another thread cancels it.
+callback enters a solver iteration. A run ends inside its analysis when the :class:`piperine.CancelToken`
+given as ``cancel=`` is cancelled by another thread, and on the main thread ``KeyboardInterrupt`` (any
+exception of a signal handler) stops it the same way. A build is not stopped: the exception follows it.
 """
 
 from __future__ import annotations
