@@ -180,7 +180,6 @@ pub enum ValueForm {
     /// an iterator that is not a chain written where it is used or bound by a `let`
     IteratorThatIsNotChainWrittenWhere,
     /// `Iterator<T>` written as a type in a model
-    IteratorTypeWrittenInModel,
     /// a length or a bound that is not an integer constant
     LengthOrBoundThatIsNotInteger,
     /// `let ... else`
@@ -294,7 +293,6 @@ pub enum ValueForm {
     /// a range that is not written where it is used or bound by a `let`
     RangeThatIsNotWrittenWhereIt,
     /// `Range<T>` written as a type in a model
-    RangeTypeWrittenInModel,
     /// the range `..` without a bound
     RangeWithoutBound,
     /// a reference bound to a value whose carriers are not known where it is bound
@@ -476,7 +474,6 @@ impl ValueForm {
         ValueForm::IteratorConsumerWithOtherArgumentsThanRow,
         ValueForm::IteratorMethodOutsideAppendix,
         ValueForm::IteratorThatIsNotChainWrittenWhere,
-        ValueForm::IteratorTypeWrittenInModel,
         ValueForm::LengthOrBoundThatIsNotInteger,
         ValueForm::LetElse,
         ValueForm::LetPatternThatIsNotName,
@@ -533,7 +530,6 @@ impl ValueForm {
         ValueForm::RangeExpression,
         ValueForm::RangeOfAnythingButIntegers,
         ValueForm::RangeThatIsNotWrittenWhereIt,
-        ValueForm::RangeTypeWrittenInModel,
         ValueForm::RangeWithoutBound,
         ValueForm::ReferenceOfUnknownCarriers,
         ValueForm::ResolvedCarrierWhoseDriveTypeHasNo,
@@ -669,7 +665,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorConsumerWithOtherArgumentsThanRow), text: "an iterator consumer with other arguments than the row takes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorMethodOutsideAppendix), text: "an iterator method outside Appendix H.7", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorThatIsNotChainWrittenWhere), text: "an iterator that is not a chain written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::IteratorTypeWrittenInModel), text: "`Iterator<T>` written as a type in a model (H.9)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LengthOrBoundThatIsNotInteger), text: "a length or a bound that is not an integer constant", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LetElse), text: "`let ... else`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LetPatternThatIsNotName), text: "a `let` pattern that is not a name", owner: RefusalOwner::Unswept },
@@ -726,7 +721,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeExpression), text: "range expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeOfAnythingButIntegers), text: "a range of anything but integers", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeThatIsNotWrittenWhereIt), text: "a range that is not written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::RangeTypeWrittenInModel), text: "`Range<T>` written as a type in a model (H.9)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeWithoutBound), text: "the range `..` without a bound", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReferenceOfUnknownCarriers), text: "a reference bound to a value whose carriers are not known where it is bound", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ResolvedCarrierWhoseDriveTypeHasNo), text: "a resolved carrier whose drive type has no value in the IR", owner: RefusalOwner::Unswept },

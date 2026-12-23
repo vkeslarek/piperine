@@ -7,7 +7,7 @@
 
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
+use crate::pom::{BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
 use crate::types::CheckedType;
@@ -40,16 +40,10 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::Range { element: Box::new(element), iterable })
     }
 
-    /// `Range<T>` or `Iterator<T>` written as a type in a declaration of `owner` (H.9): in `std`, the range or the iterator
-    /// over `T`, a range iterable over an integer and an iterator not known to be reversible; in a model, refused with the form of the
-    /// written type: a range or an iterator lives where it is used or bound by a `let`, and naming its type gives it no
-    /// other position, so the type is written by `std` alone.
-    pub(in crate::types) fn sequence_type(&mut self, item: LanguageItem, path: PathId, owner: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
-        if !self.state.design.is_declared_in_std(owner) {
-            let rule = if item == LanguageItem::Range { ValueForm::RangeTypeWrittenInModel } else { ValueForm::IteratorTypeWrittenInModel };
-            self.refuse(file, span, rule);
-            return None;
-        }
+    /// `Range<T>` or `Iterator<T>` written as a type (H.9): the range or the iterator over `T`, a range iterable over an
+    /// integer and an iterator not known to be reversible. Both are elaboration values: naming the type gives them the
+    /// positions of P2.7 and no `Repr`.
+    pub(in crate::types) fn sequence_type(&mut self, item: LanguageItem, path: PathId, file: FileId, span: Span) -> Option<CheckedType> {
         let segment = self.state.design.path_node(path).segments.last().cloned();
         let written = segment.as_ref().map_or_else(String::new, |segment| segment.name.text.clone());
         let element = match segment.and_then(|segment| segment.arguments) {

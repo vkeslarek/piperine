@@ -93,9 +93,10 @@ impl DigitalLowering<'_, '_, '_> {
     /// sites of the body that calls it (§14.2.1).
     pub(in crate::elaboration) fn is_inlined(&self, function: DeclarationId) -> bool {
         let takes_text = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str)));
+        let takes_sequence = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Range { .. } | CheckedType::Iterator { .. })));
         let is_extern = matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some());
         // an `extern` function has no body to inline; its call is the call of a generic `extern` function, refused by name
-        !is_extern && (self.state.types.emits(function).is_some() || takes_text || self.takes_handle(function) || self.reads_session_parameter(function) || self.function_reach(function).holds_site() || self.state.design.named_variadic(function).is_some())
+        !is_extern && (self.state.types.emits(function).is_some() || takes_text || takes_sequence || self.takes_handle(function) || self.reads_session_parameter(function) || self.function_reach(function).holds_site() || self.state.design.named_variadic(function).is_some())
     }
 
     /// Whether `function` reads a session parameter: its body calls `simparam`, or calls a function that does, however deep.
@@ -456,7 +457,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The statements and the value of the body of `function` inlined for the call `call`:
-    /// each `&str` param bound to its text, each other param to a local holding its argument,
+    /// each `&str` param bound to its text, each range or iterator param to its argument's chain, each other param to a local holding its argument,
     /// then the body's statements. A function that reaches itself is expanded level by level instead, in an `analog` block, its
     /// arguments folded so the recursion ends (§3 rule 12, `unroll.rs`); elsewhere it is `E0126`. `None` after a diagnostic.
     fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
@@ -535,6 +536,13 @@ impl DigitalLowering<'_, '_, '_> {
         if matches!(self.typed(arg), Some(CheckedType::Str)) && self.is_text_known(scope, arg) {
             let Some(text) = self.inlined_text(scope, arg) else { return false };
             scope.digital.texts.insert(param, text);
+            return true;
+        }
+        // a range or an iterator has no value in the IR (H.7 rule 1): the parameter stands for the chain written at the call
+        if self.values().is_sequence_binding(param) {
+            let environment = std::rc::Rc::new(scope.current_environment());
+            scope.values.let_sources.insert(param, arg);
+            scope.values.let_environment.insert(param, environment);
             return true;
         }
         let param_name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());

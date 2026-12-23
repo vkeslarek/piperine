@@ -1425,3 +1425,20 @@ fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
                   module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
     BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
 }
+
+/// A function that takes a range or an iterator runs it in every position (H.9): `0..4` sums to 6, `2..5` has 3 elements,
+/// and the elements of an array, reversed or not, sum to 6.
+#[test]
+fn a_function_takes_a_range_or_an_iterator_in_every_position() {
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let mut n = 0usize; for i in r { n += 1; } n }\n\
+                 fn add(i: Iterator<f64>) -> f64 { i.sum() }";
+    for (expression, wanted) in [
+        ("total(0u32..4u32) as f64", 6.0),
+        ("size(2u32..5u32) as f64", 3.0),
+        ("add([1.0, 2.0, 3.0].iter())", 6.0),
+        ("add([1.0, 2.0, 3.0].iter().rev())", 6.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
