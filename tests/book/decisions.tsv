@@ -37,3 +37,18 @@ CD-133	values	if z != zone { emit(…) } prints only when the zone changes. zone
 CD-133	values	In Counter, move the emit line above the commit.
 CD-133	mixed	emit("loop", …) is the window into the loop: one record per period with the sample, the error and the duty just decided. duty: d prints the new value; duty: duty would print the old one.
 CD-134	values	It takes the name of a stream, a text known when the design is built (a literal or a const), and then any number of fields, each written name: value.
+CD-135	types	A field of a local may be assigned, r.volts = 2.0;.
+CD-135	types	A function does not change its argument, which is a copy, so one that yields a changed reading builds a new one, as scaled does.
+CD-136	digital	like Verilog's posedge and negedge, but rise() counts only a change that ends at 1, and fall() one that ends at 0 (stdlib)
+CD-137	digital	settle()
+CD-137	mixed	On settle() the reaction is an oscilloscope: one sample per time point, beside the final digital state.
+CD-138	language	A point, or an exponent.
+CD-138	language	1. is 1.0, and a suffix makes a float of a whole number: 2f64.
+CD-139	abi	Twenty aspects are facets of the eleven tables: the value of a continuous pin; the value, previous value and changed mark of a discrete pin; the fired mark of an event pin; the value and the delay of a term, and the four of a convolution's kernel, which are the lag asked for, the kernel's value there, its steady gain and its response at a frequency; the four facets of a limit; the value and the strength of a small-signal source; the value of a crossing, of an operating-point variable, and the record of a trace.
+CD-139	abi	past values of what is differentiated in time, delayed or convolved
+CD-139	abi	Written out, the equation the solver keeps for an unknown is the sum of its direct terms, plus the time derivative of the sum of its time-derivative terms, plus the sum of its delay terms, plus the sum of its convolution terms, plus the sum of its last-accepted terms, equal to zero.
+CD-139	abi	The fields after negative are each used by one operator only. state_tolerance is the tolerance against which a time-derivative term is tested for a step that was too long. maximum_delay is how far back a delay term may look, so that the solver knows how much history to keep. compaction_relative_tolerance and compaction_absolute_tolerance say how close to a straight line a sample of a convolution term's history must lie to be dropped, so that a long history stays short.
+CD-140	abi	In MSL the first five of the call environment are now(), freq(), is_static(), gmin() and source_scale(), and the step bound is bound_step(dt).
+CD-140	abi	now(), freq(), is_static(), gmin(), source_scale()
+CD-141	packages	That is the whole format: [package] with name and version (required), authors and description (optional), [dependencies], and [run], which belongs to the command (chapter 15).
+CD-141	packages	Only [package], [dependencies] and [run], which belongs to the command, exist.

@@ -521,7 +521,7 @@ vout ends at 0.9933 V</pre>
 <tbody>
 <tr><td>integer</td><td><code>42</code> <code>1_000</code> <code>0xFF</code> <code>0o17</code> <code>0b1010</code></td><td>Decimal, hexadecimal, octal or binary. <code>_</code> may separate digits.</td></tr>
 <tr><td>typed integer</td><td><code>12u4</code> <code>-1i8</code> <code>250u8</code></td><td>A suffix <code>uN</code> or <code>iN</code> fixes the type: unsigned or signed, <code>N</code> bits.</td></tr>
-<tr><td>float</td><td><code>2.5</code> <code>1.5e-3</code> <code>1e6</code></td><td>A point with digits on both sides, or an exponent.</td></tr>
+<tr><td>float</td><td><code>2.5</code> <code>1.5e-3</code> <code>1e6</code></td><td>A point, or an exponent. <code>1.</code> is <code>1.0</code>, and a suffix makes a float of a whole number: <code>2f64</code>.</td></tr>
 <tr><td>scaled float</td><td><code>4.7k</code> <code>10n</code> <code>1M</code></td><td>An SI suffix multiplies by a power of ten. The result is always a float.</td></tr>
 <tr><td>boolean</td><td><code>true</code> <code>false</code></td><td></td></tr>
 <tr><td>string</td><td><code>"overrange"</code></td><td>Text for names and messages. Strings are constants: there is no string arithmetic.</td></tr>
@@ -1028,7 +1028,7 @@ fn scaled(r: Reading, k: f64) -> Reading {
 
 <ul>
 <li><strong>Building one.</strong> <code>Reading { volts: 1.2, valid: true }</code> names every field once, in any order. A local with the name of the field may stand alone: <code>Reading { volts, valid: r.valid }</code>.</li>
-<li><strong>Reading one.</strong> <code>r.volts</code> is the field. Fields are not assigned one at a time from outside: a function that changes a reading builds a new one, as <code>scaled</code> does.</li>
+<li><strong>Reading one.</strong> <code>r.volts</code> is the field. A field of a local may be assigned, <code>r.volts = 2.0;</code>. A function does not change its argument, which is a copy, so one that yields a changed reading builds a new one, as <code>scaled</code> does.</li>
 <li><strong>Each declaration is a type of its own.</strong> Two structs with the same fields are still different types, so a <code>Reading</code> is never taken for another pair of a number and a flag.</li>
 <li><strong>Positional fields.</strong> <code>struct Volts(f64);</code> has one field without a name, built as <code>Volts(1.2)</code> and read as <code>v.0</code>. It makes a distinct type out of a plain number.</li>
 </ul>
@@ -3266,12 +3266,12 @@ module SrLatch(in s: Bit, in r: Bit, out q: Bit = false, out qn: Bit = true) {
 <thead><tr><th>Event</th><th>Fires when</th></tr></thead>
 <tbody>
 <tr><td><code>s.changed()</code></td><td><code>s</code> changed in this microstep</td></tr>
-<tr><td><code>clk.rise()</code>, <code>clk.fall()</code></td><td>an IEEE 1364 posedge / negedge (stdlib)</td></tr>
+<tr><td><code>clk.rise()</code>, <code>clk.fall()</code></td><td>like Verilog's <code>posedge</code> and <code>negedge</code>, but <code>rise()</code> counts only a change that ends at 1, and <code>fall()</code> one that ends at 0 (stdlib)</td></tr>
 <tr><td><code>at(t)</code></td><td>time reaches <code>t</code></td></tr>
 <tr><td><code>cross(a)</code></td><td>the potential of <code>a</code>, a node or a signal, goes from <code>≤ 0</code> to <code>> 0</code>, located by the solver; <code>cross(a, b)</code> watches the potential from <code>a</code> to <code>b</code></td></tr>
 <tr><td><code>above(a)</code></td><td>like <code>cross(a)</code>, and also at time 0 if <code>a</code> already starts above (stdlib)</td></tr>
 <tr><td><code>every(t0, period)</code>, <code>init()</code></td><td>periodic times; the start (stdlib)</td></tr>
-<tr><td><code>settle</code></td><td>once per time point, after the instant has gone quiet</td></tr>
+<tr><td><code>settle()</code></td><td>once per time point, after the instant has gone quiet</td></tr>
 </tbody></table></div>
 
 <p>Events combine with <code>a || b</code> (either fires) and <code>ev && c</code>, where <code>c</code> is a <code>bool</code> guard: the reaction runs when <code>ev</code> fires <em>and</em> <code>c</code> is true at that moment. A plain <code>bool</code> alone is not an event (E0430): <code>on enable { … }</code> has no "when". Inside a reaction, an event used as a <code>bool</code> tells you whether it fired in this microstep:</p>
@@ -6745,7 +6745,7 @@ description = "A SAR ADC and its building blocks"
 util = { path = "../util" }
 pdk  = { git = "https://example.com/acme/pdk.git", tag = "v1.4.0", version = "1.4" }</pre>
 
-<p>A manifest with dependencies looks like the one above. That is the whole format: <code>[package]</code> with <code>name</code> and <code>version</code> (required), <code>authors</code> and <code>description</code> (optional), and <code>[dependencies]</code>. Any other table or key is E0171.</p>
+<p>A manifest with dependencies looks like the one above. That is the whole format: <code>[package]</code> with <code>name</code> and <code>version</code> (required), <code>authors</code> and <code>description</code> (optional), <code>[dependencies]</code>, and <code>[run]</code>, which belongs to the command (chapter 15). Any other table or key is E0171.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Dependency key</th><th>Meaning</th></tr></thead>
@@ -6837,7 +6837,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
   <tr><td>E0401</td><td><code>analog for Resistor { … }</code> in <code>filter.msl</code></td><td>A behavior block lives in the file of its module. Move it to <code>parts.msl</code>.</td></tr>
   <tr><td>E0162</td><td><code>use crate::parts::Resistor;</code> beside a local <code>module Resistor</code></td><td>One name, two declarations in one namespace. Rename one, or import with <code>as</code>.</td></tr>
   <tr><td>E0163</td><td><code>mod util;</code> and a dependency <code>util</code>, then <code>use util::…</code></td><td>Ambiguous first segment. <code>crate::util</code>, or rename the dependency.</td></tr>
-  <tr><td>E0171</td><td><code>[dev-dependencies]</code> in <code>Piperine.toml</code></td><td>Not a table of the format. Only <code>[package]</code> and <code>[dependencies]</code> exist.</td></tr>
+  <tr><td>E0171</td><td><code>[dev-dependencies]</code> in <code>Piperine.toml</code></td><td>Not a table of the format. Only <code>[package]</code>, <code>[dependencies]</code> and <code>[run]</code>, which belongs to the command, exist.</td></tr>
   <tr><td>E0175</td><td>a package with <code>src/main.msl</code> only</td><td>The crate root is always <code>src/lib.msl</code>.</td></tr>
   <tr><td>E0611</td><td><code>include_str(pick())</code> where <code>pick</code> reads the solve</td><td>The path is read while the design elaborates, so it is a <code>const</code>: write the path as a literal, <code>include_str("iv.tbl")</code>.</td></tr>
   </tbody></table></div>
@@ -9927,7 +9927,7 @@ assert_eq!(front.port("q").unwrap().writers().len(), 1); // the commit `q <- d;`
 <tr><td>the discrete store</td><td>for each discrete pin its bytes, its bytes before the latest change, and whether it changed</td><td>the discrete pins</td></tr>
 <tr><td>the event marks</td><td>whether each event fired in the present microstep</td><td>the event pins</td></tr>
 <tr><td>the commit queue</td><td>the changes that were asked for and are not due yet</td><td>the commit sites of the reactions</td></tr>
-<tr><td>the term histories</td><td>past values of what is differentiated in time or delayed</td><td>the terms</td></tr>
+<tr><td>the term histories</td><td>past values of what is differentiated in time, delayed or convolved</td><td>the terms</td></tr>
 <tr><td>the limit memory</td><td>the value a nonlinear quantity is held at during Newton's method</td><td>the limits</td></tr>
 <tr><td>the accepted values</td><td>each crossing's value and each operating-point variable at the last accepted solution</td><td>the crossings, the operating-point variables</td></tr>
 <tr><td>the function results</td><td>the last answer of each analog function, so an unchanged call can be skipped</td><td>the functions</td></tr>
@@ -10064,9 +10064,9 @@ reactions         capture       triggered by   rise
 
 <p>A <strong>trace</strong> is a record that analog code writes while a solve is in progress, delivered to the host whatever becomes of the step. It is what <code>emit</code> inside an <code>analog</code> block becomes (chapter 8).</p>
 
-<h4>Twenty-four aspects</h4>
+<h4>Twenty-eight aspects</h4>
 
-<p>Sixteen aspects are facets of the eleven tables: the value of a continuous pin; the value, previous value and changed mark of a discrete pin; the fired mark of an event pin; the value and the delay of a term; the four facets of a limit; the value and the strength of a small-signal source; the value of a crossing, of an operating-point variable, and the record of a trace.</p>
+<p>Twenty aspects are facets of the eleven tables: the value of a continuous pin; the value, previous value and changed mark of a discrete pin; the fired mark of an event pin; the value and the delay of a term, and the four of a convolution's kernel, which are the lag asked for, the kernel's value there, its steady gain and its response at a frequency; the four facets of a limit; the value and the strength of a small-signal source; the value of a crossing, of an operating-point variable, and the record of a trace.</p>
 
 <p>Seven more belong to no table. They are the <strong>call environment</strong>: values that belong to one call and to no net. They are the time, the frequency, whether the solve is an equilibrium, the two values the solver varies when it approaches a hard solution in stages (a minimum conductance and a scale on the sources), the present tick of digital time, and the <em>horizon</em>, which tells a reaction how far ahead nothing it depends on can change.</p>
 
@@ -10465,7 +10465,7 @@ pub struct RawTrace&lt;'a&gt; {
     pub layout: ShapeLayout&lt;'a&gt;,
 }</pre>
 
-<p><strong>A term</strong> names the two pins whose equations it enters. <code>positive</code> is the pin whose equation the value is added to and <code>negative</code> the one it is subtracted from; either may be <code>GROUND</code>. Written out, the equation the solver keeps for an unknown is the sum of its direct terms, plus the time derivative of the sum of its time-derivative terms, plus the sum of its delay terms, equal to zero. The last two fields are each used by one operator only. <code>state_tolerance</code> is the tolerance against which a time-derivative term is tested for a step that was too long. <code>maximum_delay</code> is how far back a delay term may look, so that the solver knows how much history to keep. Each is not a number but an <em>index of a discrete pin</em> that holds the number, because a tolerance is usually computed from parameters, and a discrete pin computed by a digital function is how the interface says "computed from parameters".</p>
+<p><strong>A term</strong> names the two pins whose equations it enters. <code>positive</code> is the pin whose equation the value is added to and <code>negative</code> the one it is subtracted from; either may be <code>GROUND</code>. Written out, the equation the solver keeps for an unknown is the sum of its direct terms, plus the time derivative of the sum of its time-derivative terms, plus the sum of its delay terms, plus the sum of its convolution terms, plus the sum of its last-accepted terms, equal to zero. The fields after <code>negative</code> are each used by one operator only. <code>state_tolerance</code> is the tolerance against which a time-derivative term is tested for a step that was too long. <code>maximum_delay</code> is how far back a delay term may look, so that the solver knows how much history to keep. <code>compaction_relative_tolerance</code> and <code>compaction_absolute_tolerance</code> say how close to a straight line a sample of a convolution term's history must lie to be dropped, so that a long history stays short. Each of the four is not a number but an <em>index of a discrete pin</em> that holds the number, because a tolerance is usually computed from parameters, and a discrete pin computed by a digital function is how the interface says "computed from parameters".</p>
 
 <p><strong>A limit</strong> is only a name. Everything about it happens through its four aspects, described with the diode of chapter 19.</p>
 
@@ -10730,7 +10730,7 @@ pub struct RawCommitQueue {
 <tr><td><code>TERM_RESPONSE</code></td><td>28</td><td>a term</td><td>16</td><td>—</td><td>the kernel's frequency response at the sweep's frequency: the real part, then the imaginary</td></tr>
 </tbody></table></div>
 
-<p>In MSL the first five of the call environment are <code>now()</code>, <code>freq()</code>, <code>analysis(Static)</code>, <code>gmin()</code> and <code>source_scale()</code>, and the step bound is <code>bound_step(dt)</code>.</p>
+<p>In MSL the first five of the call environment are <code>now()</code>, <code>freq()</code>, <code>is_static()</code>, <code>gmin()</code> and <code>source_scale()</code>, and the step bound is <code>bound_step(dt)</code>.</p>
 
 <h4>Who may use an aspect (ABI §7.3)</h4>
 
@@ -10856,7 +10856,7 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 <tr><td><code>bound_step(dt)</code></td><td>a write of <code>STEP_BOUND</code></td></tr>
 <tr><td>a named <code>let</code> in an <code>analog</code> block</td><td>an <strong>operating-point variable</strong></td></tr>
 <tr><td><code>emit</code> in an <code>analog</code> block</td><td>a <strong>trace</strong></td></tr>
-<tr><td><code>now()</code>, <code>freq()</code>, <code>gmin()</code>, <code>source_scale()</code></td><td>a read of the <strong>call environment</strong></td></tr>
+<tr><td><code>now()</code>, <code>freq()</code>, <code>is_static()</code>, <code>gmin()</code>, <code>source_scale()</code></td><td>a read of the <strong>call environment</strong></td></tr>
 <tr><td><code>on clk.rise() { … }</code></td><td>a <strong>reaction</strong> triggered by an event pin, which a digital function fires at the edge</td></tr>
 <tr><td><code>q &lt;- d</code>, with or without <code>after td</code></td><td>a <strong>commit site</strong>, and a commit through it with its delay</td></tr>
 <tr><td>a param <code>r: f64</code>; its <code>where</code></td><td>a discrete pin linked as a <code>PARAMETER</code>; a where condition and the digital function that computes it</td></tr>
