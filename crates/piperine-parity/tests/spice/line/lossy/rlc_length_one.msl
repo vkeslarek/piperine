@@ -8,7 +8,7 @@ module RlcLengthOne() {
     signal s: Electrical;
     signal a: Electrical;
     signal b: Electrical;
-    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(10n), per: Some(40n) } };
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 2n, tf: 2n, pw: Some(10n), per: Some(40n) } };
     let rs = Resistor { r: 50.0 }(s, a);
     let o1 = LossyTransmissionLine { r: 12.45, l: 8.972e-9, c: 0.468e-12, len: 1.0 }(a, gnd, b, gnd);
     let rl = Resistor { r: 138.5 }(b, gnd);

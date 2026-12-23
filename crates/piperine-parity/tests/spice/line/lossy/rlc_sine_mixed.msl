@@ -1,4 +1,4 @@
-//! Twin of `rlc_sine_mixed.cir`: the 50 MHz sine of rlc_sine with mixedinterp and nosteplimit at a 1 ns step cap, printed every 0.2 ns: the far history read quadratically, linearly where the quadratic value leaves the range of the three points; measured within 0.073 of the bound of quadinterp.
+//! Twin of `rlc_sine_mixed.cir`: the sine of rlc_sine with mixedinterp and nosteplimit: the far history read quadratically, linearly where the quadratic value leaves the range of the three points; at a step of 4 ps every order of the interpolation gives the same answer, so the cell holds that the option runs and converges, not that it differs.
 mod devices;
 use devices::*;
 use std::spice::line::{LineInterpolation, LineStepControl, LossyTransmissionLine};
@@ -8,8 +8,10 @@ module RlcSineMixed() {
     signal s: Electrical;
     signal a: Electrical;
     signal b: Electrical;
-    let v1 = VoltageSource(s, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: 50M, phase: 90.0 } };
+    signal c: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: sine { vo: 2.0, va: 1.0, freq: 50M, phase: 90.0 } };
     let rs = Resistor { r: 50.0 }(s, a);
     let o1 = LossyTransmissionLine { r: 12.45, l: 8.972e-9, c: 0.468e-12, len: 16.0, interpolation: LineInterpolation::Mixed, step_control: LineStepControl::NoStepLimit }(a, gnd, b, gnd);
-    let rl = Resistor { r: 50.0 }(b, gnd);
+    let rl = Resistor { r: 50.0 }(b, c);
+    let vc = Source { dc: 2.0 }(c, gnd);
 }

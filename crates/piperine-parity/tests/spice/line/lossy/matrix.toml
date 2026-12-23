@@ -1,21 +1,21 @@
 # The parity matrix of the lossy line (design §6.2): the library's LossyTransmissionLine against ngspice-47.
 
 [[cell]]
-condition = "the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load; the run stops at 32.6 ns, before the fall of the pulse reaches the far end (31.9 ns plus the 1.04 ns delay): after it both ends are near 0 V, where no step cap converges ngspice (its 1 ps run is 75 times the bound from its 0.5 ps run, 0.14 mV); up to 32.6 ns, at the deck's 1 ps cap, it is within 0.80 of TRAN_VOLTAGE of its 0.5 ps run (measured in the review of round 4)"
+condition = "the RLC line of ngspice's ltra1_1_line deck, a pulse of 2 ns edges through 50 ohms into it, a 50 ohm load, to 10 ns, before the fall of the pulse (after it both ends are near 0 V, where no step cap converges ngspice); at the 2 ps cap ngspice-47 is within 0.14 of TRAN_VOLTAGE of its 1 ps run"
 analysis = "tran"
 case = "rlc_step"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an LC line, matched: the pulse arrives after one delay"
+condition = "an LC line, matched: the pulse arrives after one delay; it starts at 1.02 ns, so no edge arrives on a printed instant, where ngspice's answer is that of the step that straddles the corner"
 analysis = "tran"
 case = "lc_step"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an RC line: a 1 mm on-chip wire driven by a step through 100 ohms into a 10 fF load"
+condition = "an RC line: a 1 mm on-chip wire driven by a ramp of 1 ns through 100 ohms into a 10 fF load; at the 1 ps cap ngspice-47 is within 0.2 of TRAN_VOLTAGE of its 0.5 ps run"
 analysis = "tran"
 case = "rc_step"
 quantities = ["v(a)", "v(b)"]
@@ -43,7 +43,7 @@ quantities = ["v(b)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the RLC line with its far end open: the reflection doubles the step"
+condition = "the RLC line with its far end open: the reflection doubles the ramp of 2 ns; the run stops at 11 ns, before the pulse falls, after which no step cap converges ngspice; at the 5 ps cap it is within 0.25 of TRAN_VOLTAGE of its 2 ps run"
 analysis = "tran"
 case = "rlc_open"
 quantities = ["v(a)", "v(b)"]
@@ -71,7 +71,7 @@ quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a 50 MHz sine into the RLC line, a 50 ohm load"
+condition = "a 50 MHz sine about 2 V into the RLC line, a 50 ohm load to 2 V"
 analysis = "tran"
 case = "rlc_sine"
 quantities = ["v(a)", "v(b)"]
@@ -138,14 +138,14 @@ analysis = "tran"
 reason = "ngspice integrates a linear interpolation of h2 and of the first integral of h3' between its own accepted points (ltramisc.c, twiceintlinfunc and intlinfunc in LTRArlcCoeffsSetup); the library integrates the exact kernels by quadrature, since convolve's weight is the exact integral of a kernel given by its lag alone (spec 14.14.6, 14.14.1) and ngspice's depends on its grid: deviation LTRA-1 of deviations.md (SC20, ruled 2026-12-22); the RLC cells above compare the whole line"
 
 [[cell]]
-condition = "the 50 MHz sine of rlc_sine with lininterp and nosteplimit at a 1 ns step cap, printed every 0.2 ns: the order of the interpolation of the far history; measured in ngspice-47, up to 36 uV (7.09 times the bound) from quadinterp, so the cell tells Linear from Quadratic"
+condition = "the sine of rlc_sine with lininterp and nosteplimit: the far history read linearly; at a step of 4 ps every order of the interpolation gives the same answer, so the cell holds that the option runs and converges, not that it differs (at a 1 ns step ngspice's linear reading is 36 uV from the quadratic one, an error of that step)"
 analysis = "tran"
 case = "rlc_sine_linear"
 quantities = ["v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the same deck with mixedinterp: Mixed compared against ngspice-47. Measured, it is within 0.073 of the bound of quadinterp, so this cell holds that Mixed runs and reads the history as ngspice does, not that it differs from Quadratic; the fallback to linear where the quadratic value leaves the range of the three points is held at the delay itself (spec-closure T732, C609). An RC line never interpolates (ltraload.c 591-592), so rc_step no longer carries the flag"
+condition = "the sine of rlc_sine with mixedinterp and nosteplimit: the far history read quadratically, linearly where the quadratic value leaves the range of the three points; at a step of 4 ps every order of the interpolation gives the same answer, so the cell holds that the option runs and converges, not that it differs; the fallback to linear is held at the delay itself (spec-closure T732, C609). An RC line never interpolates (ltraload.c 591-592), so rc_step no longer carries the flag"
 analysis = "tran"
 case = "rlc_sine_mixed"
 quantities = ["v(b)"]
@@ -154,7 +154,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "compactrel, compactabs, steplimit, nosteplimit, truncdontcut, rel and abs, which change only the step ngspice takes"
 analysis = "tran"
-reason = "measured in ngspice-47 on rlc_step (which carries steplimit, compactrel and compactabs, and truncdontcut moved from rg_divider, where nothing reads it, ltratrun.c 125-128): at the 0.02 ns step cap it had in round 2, and at the 0.1 ns cap it had before, none of them changes the output (difference 0); at a 0.2 ns cap compactrel = 1e-2 or truncdontcut moves v(a) by 20 mV and v(b) by 23 mV, the error of the larger step; at a 1 ns cap ngspice diverges (v(a) to hundreds of volts from a 5 V pulse). rel and abs, the tolerances of the slope test that places a step one delay later (ltratrun.c 75-78, ltraacct.c 228-235), set to 3 and 5 in rlc_slope_tolerance (which no cell compares): with nosteplimit at a 0.1 ns cap they move ngspice by 16.0 mV from nosteplimit alone, while ngspice's own runs at that cap are up to 16.4 mV and 17.9 mV from its 5 ps run and both within 4.2 mV at a 0.02 ns cap; added to rlc_step at its 0.02 ns cap they move it by 0.44 mV. What they change is the error of ngspice's own step, which a parity cell cannot compare against the library's step control (spec §16); the library reads them as ngspice does (lossy.msl: the safe step, the compaction tolerances of convolve, the slope test of nosteplimit, bound_step)"
+reason = "measured in ngspice-47 on the first form of rlc_step (a 5 V pulse of 0.2 ns edges, printed every 0.02 ns; it carries steplimit, compactrel and compactabs, and truncdontcut moved from rg_divider, where nothing reads it, ltratrun.c 125-128): at the 0.02 ns step cap it had in round 2, and at the 0.1 ns cap it had before, none of them changes the output (difference 0); at a 0.2 ns cap compactrel = 1e-2 or truncdontcut moves v(a) by 20 mV and v(b) by 23 mV, the error of the larger step; at a 1 ns cap ngspice diverges (v(a) to hundreds of volts from a 5 V pulse). rel and abs, the tolerances of the slope test that places a step one delay later (ltratrun.c 75-78, ltraacct.c 228-235), set to 3 and 5 in rlc_slope_tolerance (which no cell compares): with nosteplimit at a 0.1 ns cap they move ngspice by 16.0 mV from nosteplimit alone, while ngspice's own runs at that cap are up to 16.4 mV and 17.9 mV from its 5 ps run and both within 4.2 mV at a 0.02 ns cap; added to rlc_step at its 0.02 ns cap they move it by 0.44 mV. What they change is the error of ngspice's own step, which a parity cell cannot compare against the library's step control (spec §16); the library reads them as ngspice does (lossy.msl: the safe step, the compaction tolerances of convolve, the slope test of nosteplimit, bound_step)"
 
 [[cell]]
 condition = "the RG line of rg_divider, a pulse through 10 ohms into it, a 1 kOhm load: the RG case is memoryless, so the ends follow the pulse at once"

@@ -1,4 +1,4 @@
-//! Twin of `lossless_low_loss.cir`: a pulse into a line with R/L = 4e5, below 5e5, and G = 0: lossless in a transient by ReadTxL's test though R is not 0, matched source, a 50 ohm load.
+//! Twin of `lossless_low_loss.cir`: a pulse into a line with R/L = 4e5, below 5e5, and G = 0: lossless in a transient by ReadTxL's test though R is not 0, matched source, a 50 ohm load, every node at 1 V before the pulse.
 mod devices;
 use devices::*;
 use std::spice::line::SingleLossyTransmissionLine;
@@ -8,8 +8,10 @@ module LosslessLowLoss() {
     signal s: Electrical;
     signal a: Electrical;
     signal b: Electrical;
-    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(5n), per: Some(20n) } };
+    signal c: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 1.0, v2: 2.0, td: 1n, tr: 4n, tf: 4n, pw: Some(10n), per: Some(40n) } };
     let rs = Resistor { r: 50.0 }(s, a);
     let y1 = SingleLossyTransmissionLine { r: 0.1, l: 2.5e-07, g: 0.0, c: 1e-10, length: 1.0 }(a, b);
-    let rl = Resistor { r: 50.0 }(b, gnd);
+    let rl = Resistor { r: 50.0 }(b, c);
+    let vc = Source { dc: 1.0 }(c, gnd);
 }

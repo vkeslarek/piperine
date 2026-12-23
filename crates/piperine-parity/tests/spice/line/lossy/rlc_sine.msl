@@ -1,4 +1,4 @@
-//! Twin of `rlc_sine.cir`: a 50 MHz sine into the RLC line, a 50 ohm load (printed every 0.02 ns, step cap 2 ps: ngspice-47's run is within 0.01 of TRAN_VOLTAGE of its own 1 ps run, at the 0.02 ns cap of round 2 it was 1.9 mV off).
+//! Twin of `rlc_sine.cir`: a 50 MHz sine about 2 V into the RLC line, a 50 ohm load to 2 V.
 mod devices;
 use devices::*;
 use std::spice::line::LossyTransmissionLine;
@@ -8,8 +8,10 @@ module RlcSine() {
     signal s: Electrical;
     signal a: Electrical;
     signal b: Electrical;
-    let v1 = VoltageSource(s, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: 50M, phase: 90.0 } };
+    signal c: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: sine { vo: 2.0, va: 1.0, freq: 50M, phase: 90.0 } };
     let rs = Resistor { r: 50.0 }(s, a);
     let o1 = LossyTransmissionLine { r: 12.45, l: 8.972e-9, c: 0.468e-12, len: 16.0 }(a, gnd, b, gnd);
-    let rl = Resistor { r: 50.0 }(b, gnd);
+    let rl = Resistor { r: 50.0 }(b, c);
+    let vc = Source { dc: 2.0 }(c, gnd);
 }

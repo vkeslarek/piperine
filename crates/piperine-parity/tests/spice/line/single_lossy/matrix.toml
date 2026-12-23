@@ -1,35 +1,35 @@
 # The parity matrix of the single lossy line (design §6.2): the library's SingleLossyTransmissionLine against ngspice-47.
 
 [[cell]]
-condition = "a pulse into the lossy line of ngspice's txl1_1_line deck, matched source, a 50 ohm load"
+condition = "a pulse into the lossy line of ngspice's txl1_1_line deck, matched source, a 50 ohm load, every node at 1 V before the pulse"
 analysis = "tran"
 case = "step_matched"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the lossy line of txl1_1_line with its far end open"
+condition = "the lossy line of txl1_1_line with its far end open, every node at 1 V before the pulse"
 analysis = "tran"
 case = "open_end"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the lossy line of txl1_1_line with its far end shorted through 1 ohm"
+condition = "the lossy line of txl1_1_line with its far end shorted through 1 ohm, every node at 1 V before the pulse"
 analysis = "tran"
 case = "shorted_end"
 quantities = ["v(a)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the lossy line 1 m long, a 50 ohm load"
+condition = "the lossy line 1 m long, a 50 ohm load, every node at 1 V before the pulse"
 analysis = "tran"
 case = "length_one"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the lossy line 50 m long, a 50 ohm load"
+condition = "the lossy line 50 m long, a 50 ohm load, every node at 1 V before the pulse"
 analysis = "tran"
 case = "length_fifty"
 quantities = ["v(a)", "v(b)"]
@@ -41,7 +41,7 @@ analysis = "tran"
 reason = "ngspice-47's txl does not start its transient from its own operating point (deviation TXL-3: txlload.c 153-191 holds the delayed current at zero): the cosine source starts the circuit at v(a) = 0.8329, v(b) = 0.1671, and ngspice's first step jumps to v(a) = 0.9557, v(b) = 0.0443 (measured, its first step of 1 ps at the deck's 0.1 ns cap; ltra on the same line holds 0.8329); its run with a zero start (phase 0) is, at a 1 ps cap, 2.1e-5 V from the Padé two-port of its own setup and 6.1 mV from the exact line, the model's distance; at 0.25 ps it is 56.5 mV from the exact line; the library starts from the operating point and the_lossy_sine_starts_from_its_operating_point_and_follows_its_pade_line holds it to the Padé two-port of txlsetup.c, ngspice's own model of the line, by Fourier synthesis, at every 0.1 ns (analytic/txl_sine_tran.tsv); that model differs from the exact line by 21.7 mV on this line, 18 mV of it an offset (its low-frequency series resistance is 235.29 ohm where R length is 199.2: deviation TXL-3, tools/cpl/sine.py txl_gap)"
 
 [[cell]]
-condition = "a line with shunt conductance: R=100, L=3e-7, G=1e-4, C=1e-10, 0.5 m, a 50 ohm load"
+condition = "a line with shunt conductance: R=100, L=3e-7, G=1e-4, C=1e-10, 0.5 m, a 50 ohm load, a raised cosine of 5 MHz from 0 V into it"
 analysis = "tran"
 case = "leaky"
 quantities = ["v(a)", "v(b)"]
@@ -68,28 +68,28 @@ analysis = "noise"
 reason = "the txl line has no noise source"
 
 [[cell]]
-condition = "a pulse into a lossy line (R = 20 ohm/m, L = 300 nH/m, G = 0.1 mS/m, C = 100 pF/m, 20 m) whose propagation term has a complex pole pair (txlsetup.c 1012-1016, txlload.c 501-568), from 0 V so the pair starts at rest, a 50 ohm load"
+condition = "a raised cosine of 5 MHz from 0 V into a lossy line (R = 20 ohm/m, L = 300 nH/m, G = 0.1 mS/m, C = 100 pF/m, 20 m) whose propagation term has a complex pole pair (txlsetup.c 1012-1016, txlload.c 501-568), from 0 V so the pair starts at rest, a 50 ohm load"
 analysis = "tran"
 case = "complex_pair"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a pulse into a line with R = 0: the lossless branch of ReadTxL (R/L below 5e5, G below 1e-2), matched source, a 50 ohm load"
+condition = "a pulse into a line with R = 0: the lossless branch of ReadTxL (R/L below 5e5, G below 1e-2), matched source, a 50 ohm load, every node at 1 V before the pulse"
 analysis = "tran"
 case = "lossless_zero_resistance"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a pulse into a line with R/L = 4e5, below 5e5, and G = 0: lossless in a transient by ReadTxL's test though R is not 0, matched source, a 50 ohm load"
+condition = "a pulse into a line with R/L = 4e5, below 5e5, and G = 0: lossless in a transient by ReadTxL's test though R is not 0, matched source, a 50 ohm load, every node at 1 V before the pulse"
 analysis = "tran"
 case = "lossless_low_loss"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a pulse into a line with R/L = 4e5, below 5e5, but G = 10 mS/m: lossy by ReadTxL's test of G, a 50 ohm load"
+condition = "a raised cosine of 5 MHz from 0 V into a line with R/L = 4e5, below 5e5, but G = 10 mS/m: lossy by ReadTxL's test of G, a 50 ohm load"
 analysis = "tran"
 case = "lossy_by_conductance"
 quantities = ["v(a)", "v(b)"]

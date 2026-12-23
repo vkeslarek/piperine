@@ -1,5 +1,5 @@
 * the coupled pair of pair_crosstalk with both far ends open
-V1 s 0 PULSE(0 1 1n 0.2n 0.2n 10n 40n)
+V1 s 0 PULSE(0 1 1.01n 0.2n 0.2n 10n 40n)
 Rs s a1 50
 R2 a2 0 50
 Rl1 b1 0 1Meg

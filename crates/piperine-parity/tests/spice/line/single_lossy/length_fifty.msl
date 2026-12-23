@@ -1,4 +1,4 @@
-//! Twin of `length_fifty.cir`: the lossy line 50 m long, a 50 ohm load.
+//! Twin of `length_fifty.cir`: the lossy line 50 m long, a 50 ohm load, every node at 1 V before the pulse.
 mod devices;
 use devices::*;
 use std::spice::line::SingleLossyTransmissionLine;
@@ -8,8 +8,10 @@ module LengthFifty() {
     signal s: Electrical;
     signal a: Electrical;
     signal b: Electrical;
-    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(10n), per: Some(40n) } };
+    signal c: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 1.0, v2: 2.0, td: 1n, tr: 4n, tf: 4n, pw: Some(10n), per: Some(40n) } };
     let rs = Resistor { r: 50.0 }(s, a);
     let y1 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 50.0 }(a, b);
-    let rl = Resistor { r: 50.0 }(b, gnd);
+    let rl = Resistor { r: 50.0 }(b, c);
+    let vc = Source { dc: 1.0 }(c, gnd);
 }

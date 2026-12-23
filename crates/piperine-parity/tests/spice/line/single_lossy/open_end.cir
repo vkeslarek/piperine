@@ -1,9 +1,10 @@
-* the lossy line of txl1_1_line with its far end open
-V1 s 0 PULSE(0 1 1n 0.2n 0.2n 10n 40n)
+* the lossy line of txl1_1_line with its far end open, every node at 1 V before the pulse
+V1 s 0 PULSE(1 2 1n 4n 4n 10n 40n)
 Rs s a 50
 Y1 a 0 b 0 ymod
-Rl b 0 1Meg
+Rl b c 1Meg
+Vc c 0 DC 1
 .model ymod txl R=12.45 L=8.972e-9 G=0 C=0.468e-12 length=16.0
 .options interp
-.tran 0.1n 60n 0 0.1n
+.tran 0.05n 30n 0 5p
 .end

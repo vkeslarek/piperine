@@ -10,7 +10,7 @@ module PairOpen() {
     signal a2: Electrical;
     signal b1: Electrical;
     signal b2: Electrical;
-    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(10n), per: Some(40n) } };
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1.01n, tr: 0.2n, tf: 0.2n, pw: Some(10n), per: Some(40n) } };
     let rs = Resistor { r: 50.0 }(s, a1);
     let r2 = Resistor { r: 50.0 }(a2, gnd);
     let rl1 = Resistor { r: 1M }(b1, gnd);
