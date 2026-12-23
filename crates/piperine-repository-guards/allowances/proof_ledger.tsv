@@ -21,7 +21,6 @@ spec-closure	C325	run lang-refusals names no test ref10_ac2_pin_guard_count_owne
 spec-closure	C326	run lang-refusals names no test ref10_ac3_phase_empties_row_table_same_commits_delete
 spec-closure	C346	run solver-transient names no test crossing_rules::core05_ac1_cross_e_has_no_etol_default_abstol
 spec-closure	C358	run book names no test inventory_guard::text03_ac1_feature_merges_book_state_cd_121_cd
-spec-closure	C368	run lang-spec names no test text_decisions::proof03_ac4_feature_merges_appendix_c_2_3_g
 spec-closure	C369	run guards-suite names no test repository_records::proof04_ac1_feature_merges_gaps_md_list_no_row
 spec-closure	C370	run guards-suite names no test repository_records::proof04_ac2_feature_merges_appendix_g_record_g1_g2
 spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_row_four_tables_below_test_source

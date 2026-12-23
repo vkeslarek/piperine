@@ -2,7 +2,7 @@
 SC-5	appendix_g_scope.md	## Summary	| G.21 | Lossy lines and measured responses | Closed |	| G.21 | Lossy lines and measured responses | Open |
 SC-5	appendix_g_scope.md	### Closed in this specification	`Tran`, a module of `std::nets`, written as its argument is a type error, `E0180`		T303
 SC-5	appendix_g_scope.md	## Summary	the implementation meets it in every layer	which `resolved-nets` brings
-SC-5	appendix_g_scope.md	### G.38 What runs: the library, the galleries and the conformance set	**Per item, what runs.**	nothing is type-checked, elaborated or executed	T444
+SC-5	appendix_g_scope.md	### G.38 What runs: the library, the galleries and the conformance set	**Per item, what runs.**	nothing is type-checked, elaborated or executed
 SC-6	index.md	### 0.2 Notation	Appendices are lettered A–I;	Appendices are lettered A–H
 SC-6	index.md	### 0.2 Notation	**A gap in a sequence means nothing.**	a gap in a sequence is a retired code
 SC-7	part_vi_io.md	## 19. Streams and checks	**`finish`.** A record on `sim` with `finish = true` ends the analysis at its instant,	> **Resolution.** A `finish` record ends the analysis when its `finish` field is true;

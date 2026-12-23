@@ -1,0 +1,13 @@
+# item	test command	test: what runs of the conformance set (Appendix C.2.3) and of the library and the galleries (G.38), one row per test that holds it. The first cell of a row of the table of C.2.3 starts with the item.
+`transition`	cargo test -p piperine-parity --test buck_power	the_gate_driver_delays_and_interlocks
+`transition`	cargo test -p piperine-parity --test buck_power	the_power_switch_ramps_its_conductance_in_switching_time
+`zi_nd`	cargo test -p piperine-parity --test source_stdlib	the_zi_family_follows_its_difference_equation
+`zi_nd`	cargo test -p piperine-parity --test source_stdlib	an_unpaired_zi_pole_is_refused
+`inertial`	cargo test -p piperine-parity --test source_stdlib	inertial_delays_and_swallows_short_pulses
+`inertial`	cargo test -p piperine-parity --test source_stdlib	inertial_at_a_type_without_default_is_refused
+`Tran`	cargo test -p piperine-parity --test source_carriers	tran_drives_each_side_with_the_others_of_the_other
+`Tran`	cargo test -p piperine-parity --test source_carriers	two_parallel_trans_carry_a_strong_level_and_stay_two_carriers
+the trace of §15.1	cargo test -p piperine-parity --test source_execution	proof03_ac3_trace_15_1_runs_source_records_list
+the galleries	cargo test -p piperine-language --test std	every_fence_of_d_runs
+the galleries	cargo test -p piperine-language --test std	every_fence_of_e_runs
+the galleries	cargo test -p piperine-language --test std	proof02_ac2_feature_merges_buck_s_s1_3_3
