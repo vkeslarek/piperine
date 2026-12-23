@@ -7,6 +7,7 @@
 use piperine_ir::{Ir, ValueType};
 
 use super::bounds::WhereBox;
+use super::design_cache::DesignCache;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
@@ -379,8 +380,9 @@ impl<'a> Candidates<'a> {
     /// The yield of the Monte Carlo run around the values `given`, and the point that shows it: the table of its draws. The draws
     /// are many runs, so the point has no verdict and no record of its own, and its outcome is that of a session not yet run.
     fn drawn(&self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<(f64, PointResult), Failure> {
-        let spec = self.call.spec.point().with_values(self.call.design, given)?;
-        let design = self.call.design.variant(&spec)?;
+        let point = BatchPoint { index: 0, values: given.to_vec() };
+        let design = DesignCache::new(self.call.design).design(self.call.spec, &point)?;
+        let spec = point.request_on(&design, self.call.spec)?;
         let outcome = monte_carlo.opened(&design, &spec, self.call.options)?;
         let report = monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)?;
         Ok((report.yield_share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new() }))

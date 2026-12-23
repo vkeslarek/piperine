@@ -149,8 +149,8 @@ impl SweptRun<'_> {
         point: &BatchPoint,
         sink: &mut dyn BatchSink,
     ) -> Result<MonteCarloReport, Failure> {
-        let spec = self.spec.with_values(self.design, &point.values)?;
         let design = designs.design(self.spec, point)?;
+        let spec = point.request_on(&design, self.spec)?;
         self.monte_carlo.opened(&design, &spec, self.options)?;
         let mut numbered = SweptSink { sink, first: point.index * self.monte_carlo.draws, values: &point.values };
         self.monte_carlo.run(&design, &spec, self.options, &mut numbered)

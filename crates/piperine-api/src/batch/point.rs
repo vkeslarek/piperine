@@ -86,8 +86,20 @@ impl BatchPoint {
         if request.options.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
             return Err(Failure::Cancelled);
         }
-        let written: Vec<(String, HostValue)> = self.values.iter().filter(|(path, _)| !structural.gives(path)).cloned().collect();
-        design.session_at(&request, &written)
+        design.session_at(&request, &self.written(&structural))
+    }
+
+    /// The request of the batch made at this point on `design`, the design of its structure: `spec` with no batch key and with
+    /// the values of the point among its params. A structural value the design holds already is not named, as in
+    /// [`StructuralValues::request_on`], so the design is that of the request.
+    pub(crate) fn request_on(&self, design: &CompiledDesign, spec: &RunSpec) -> Result<RunSpec, Failure> {
+        let structural = StructuralValues::of(design.ir(), &self.values)?;
+        structural.request_on(design, spec)?.with_values_in(design.ir(), &self.written(&structural))
+    }
+
+    /// The values of this point that are not in `structural`: what a session writes.
+    fn written(&self, structural: &StructuralValues) -> Vec<(String, HostValue)> {
+        self.values.iter().filter(|(path, _)| !structural.gives(path)).cloned().collect()
     }
 
     /// `failure`, of a run that began: a value the run itself gives (a `dc` sweep's) and a `where` refuses is a failure of the
