@@ -83,6 +83,15 @@ pub(crate) struct InstantPoint<'p> {
     pub(crate) linkage: LinkageKind,
 }
 
+impl InstantPoint<'_> {
+    /// The solution as the solved point a small-signal analysis of `circuit` is linearized around.
+    pub(crate) fn solved(&self, circuit: &CircuitInstance) -> DcAnalysisResult {
+        let references = circuit.netlist().all_references().into_iter();
+        let value = |reference: &AnalogReference| Some((reference.variable().clone(), *self.solution.get(reference.index()?)?));
+        DcAnalysisResult::new(references.filter_map(value).collect())
+    }
+}
+
 /// Non-linear system representation for DC analysis.
 ///
 /// This structure implements the [`NonLinearSystem`] trait to enable Newton-Raphson

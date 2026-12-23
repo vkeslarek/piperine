@@ -355,6 +355,7 @@ calls
 camel
 can
 cancel
+cancelled
 cancels
 candidate
 candidates
@@ -621,6 +622,7 @@ contexts
 contextual
 continuation
 continue
+continued
 continues
 continuing
 continuity
@@ -1710,6 +1712,7 @@ line
 linear
 linearization
 linearized
+linearizes
 linearly
 lines
 link
@@ -2561,6 +2564,7 @@ restamp
 restart
 restarts
 restore
+restored
 restores
 rests
 result

@@ -17,10 +17,10 @@ use piperine_digital_solver::engine::EngineDigital;
 use piperine_digital_solver::net::DigitalNetId;
 
 use crate::analyses::AnalysisContext;
-use crate::analyses::ac::AcSweepAnalysisOptions;
+use crate::analyses::ac::{AcSolver, AcSweepAnalysisOptions};
 use crate::analyses::adapters::{DigitalSolverAdapter, HostHooks, SinkCell};
 use crate::analyses::dc::{DcSolver, InstantPoint, PointObserver};
-use crate::analyses::noise::NoiseAnalysisOptions;
+use crate::analyses::noise::{NoiseAnalysisOptions, NoiseSolver};
 use crate::analyses::transient::{HostHands, LiveInstant, LiveTransient, RunParts};
 use crate::circuit::bind::{BindBound, ParamValue, Recipe};
 use crate::circuit::instance::CircuitInstance;
@@ -168,7 +168,8 @@ impl LiveTransient {
                 run.sweep(&points).map(InstantResult::Dc)
             }
             InstantAnalysis::Sweep { points } => run.sweep(points).map(InstantResult::Dc),
-            InstantAnalysis::Ac(_) | InstantAnalysis::Noise(_) => Err(LiveTransient::refused_analysis("host-iii T17 writes `Ac` and `Noise`".to_string())),
+            InstantAnalysis::Ac(options) => run.small_signal(options).map(InstantResult::Ac),
+            InstantAnalysis::Noise(options) => run.noise(options).map(InstantResult::Noise),
         }
     }
 }
@@ -197,6 +198,20 @@ impl InstantRun<'_> {
         dc.policy = self.policy.clone();
         dc.host = HostHooks { sink: Some(self.sink), ..HostHooks::default() };
         dc.solve()
+    }
+
+    /// A small-signal sweep around the transient's solution, at the instant (§16.2 rule 3).
+    fn small_signal(&mut self, options: &AcSweepAnalysisOptions) -> Result<AcAnalysisResult> {
+        let solved = self.point.solved(self.circuit);
+        let mut ac = AcSolver::at_point(self.circuit, self.context.clone(), solved, self.point.time)?;
+        ac.policy = self.policy.clone();
+        ac.solve_sweep(options.clone())
+    }
+
+    /// The noise around the transient's solution, at the instant.
+    fn noise(&mut self, options: &NoiseAnalysisOptions) -> Result<NoiseAnalysisResult> {
+        let solved = self.point.solved(self.circuit);
+        NoiseSolver::at_point(self.circuit, options.clone(), self.context.clone(), solved, self.point.time)?.solve()
     }
 
     /// The points of a sweep, each on the discrete state the one before left (§16.1 rule 2), the first on the

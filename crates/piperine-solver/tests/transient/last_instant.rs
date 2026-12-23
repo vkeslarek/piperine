@@ -9,15 +9,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use piperine_abi::layout::{HIGH, LOW};
+use piperine_device_fixtures::analog::{FixtureModules, RecordedCall};
 use piperine_device_fixtures::analyses::Bias;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design::{self, MixedParts, SettleTime};
 use piperine_solver::prelude::{
-    AnalogError, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, InstantAnalysis, InstantResult,
-    InstantWrite, LiveOptions, LiveReason, LiveTransient, NetId, ParamValue, Policy, Result, Sink, StepObserver, StepView, TransientAnalysisOptions,
-    TransientAnalysisResult, Until,
+    AcAnalysisResult, AcSweepAnalysisOptions, AnalogError, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, InstantAnalysis, InstantResult,
+    InstantWrite, LiveOptions, LiveReason, LiveTransient, NetId, NodeIdentifier, NoiseAnalysisOptions, ParamValue, Policy, Result, Sink, StepObserver, StepView,
+    Tolerances, TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::SideObservation;
 
@@ -326,6 +327,88 @@ fn what_cannot_be_undone_is_refused() {
     run.advance(None);
     let refused = refusal(&mut run, &InstantAnalysis::OperatingPoint);
     assert!(refused.contains("`firmware`") && refused.contains("IRREVERSIBLE"), "{refused}");
+    // no reaction runs in a small-signal sweep, so it is not refused
+    assert_eq!(run.small_signal().len(), 3);
+}
+
+#[test]
+fn ac_linearizes_around_the_last_solution() {
+    // AC 50, 52: a diode fed by the ramp through 1 kOhm, 100 nF beside it, 1 A of small signal into the node. Around
+    // the run's last solution v(d), V = 1/(1/R + g + jwC) with g = Is/vt*exp(v/vt); around an operating point, where
+    // the ramp is at 0 V, g is nearly nothing
+    let mut b = CircuitBuilder::new("ramped diode");
+    let gnd = b.ground();
+    let (ramp, d) = (b.node("ramp"), b.node("d"));
+    b.device(circuit::RampSource::module(), "slope", &[], &[BindPort::Node(ramp.clone()), BindPort::Node(gnd.clone())]);
+    CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &ramp, &d);
+    CircuitBuilding::add_diode(&mut b, "d1", 1.0e-14, &d, &gnd);
+    CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-7, &d, &gnd);
+    b.device(circuit::AcCurrentSource::module(), "i1", &[("i", ParamValue::Real(1.0))], &[BindPort::Node(d.clone())]);
+    let mut run = InstantBench::over(b.build().expect("build"), 2.0e-3, AnalysisContext::default());
+    run.advance(None);
+    let v = run.voltage("d");
+    let conductance = 1.0e-3 + 1.0e-14 / 0.02585 * (v / 0.02585).exp();
+    assert!(conductance > 2.0e-3, "the diode conducts at {v} V");
+    let before = run.bytes();
+    for step in run.small_signal().iter() {
+        let got = step.get_node(&CircuitBuilding::node_id(&d)).expect("v(d)");
+        let susceptance = 2.0 * std::f64::consts::PI * step.frequency * 1.0e-7;
+        let squared = conductance * conductance + susceptance * susceptance;
+        let (re, im) = (conductance / squared, -susceptance / squared);
+        let error = (got.re - re).hypot(got.im - im) * squared.sqrt();
+        assert!(error < 1.0e-6, "at {} Hz: {got} against {re} + {im}j", step.frequency);
+    }
+    assert!(run.bytes() == before);
+}
+
+#[test]
+fn a_small_signal_sweep_reads_the_time_of_the_instant() {
+    // §16.2 rule 3, §16.4 rule 2: every call of the device in the sweep reads `now()` as the instant and `STATIC` as
+    // false, and no operating point is solved before it: every call has the run's solution, 1 V
+    const TAG: f64 = 160_401.0;
+    let mut b = CircuitBuilder::new("recorded");
+    let gnd = b.ground();
+    let n = b.node("n");
+    CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &n, &gnd);
+    b.device(FixtureModules::all().probe, "load", &[("tag", ParamValue::Real(TAG))], &[BindPort::Node(n)]);
+    let mut run = InstantBench::over(b.build().expect("build"), 1.0e-6, AnalysisContext::default());
+    run.advance(None);
+    let time = run.live.at().time;
+    let earlier = RecordedCall::recorded(TAG as u64).len();
+    run.small_signal();
+    let calls = RecordedCall::recorded(TAG as u64);
+    let sweep = &calls[earlier..];
+    assert!(!sweep.is_empty());
+    let real = |bytes: &[u8]| f64::from_le_bytes(bytes[..8].try_into().expect("eight bytes"));
+    for call in sweep {
+        assert_eq!((real(&call.reads[1]), call.reads[3][0]), (time, 0));
+        assert!((real(&call.reads[0]) - 1.0).abs() < 1.0e-9, "{}", real(&call.reads[0]));
+    }
+}
+
+#[test]
+fn noise_of_a_divider_is_the_closed_form() {
+    // AC 53: 1 kOhm over 3 kOhm with 1 nF at the output, S = 4kT*Rp/(1 + (w*Rp*C)^2), Rp = R1*R2/(R1 + R2)
+    let mut b = CircuitBuilder::new("divider");
+    let gnd = b.ground();
+    let (ramp, mid) = (b.node("ramp"), b.node("mid"));
+    b.device(circuit::RampSource::module(), "slope", &[], &[BindPort::Node(ramp.clone()), BindPort::Node(gnd.clone())]);
+    for (path, r, p, n) in [("r1", 1.0e3, &ramp, &mid), ("r2", 3.0e3, &mid, &gnd)] {
+        b.device(circuit::NoisyResistor::module(), path, &[("r", ParamValue::Real(r))], &[BindPort::Node(p.clone()), BindPort::Node(n.clone())]);
+    }
+    CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &mid, &gnd);
+    let mut run = InstantBench::over(b.build().expect("build"), 1.0e-4, AnalysisContext::default());
+    run.advance(None);
+    let before = run.bytes();
+    let analysis = InstantAnalysis::Noise(InstantBench::noise_at(CircuitBuilding::node_id(&mid)));
+    let InstantResult::Noise(noise) = run.analyze(&analysis, &HandLog::default()).expect("a noise run") else { panic!("a noise run gives one") };
+    assert_eq!(noise.frequencies.len(), 3);
+    for (frequency, got) in noise.frequencies.iter().zip(&noise.out_noise_squared) {
+        let pole = 2.0 * std::f64::consts::PI * frequency * 750.0 * 1.0e-9;
+        let want = 4.0 * circuit::K_B * Tolerances::default().temperature * 750.0 / (1.0 + pole * pole);
+        assert!((got - want).abs() < 1.0e-9 * want, "at {frequency} Hz: {got:e} against {want:e}");
+    }
+    assert!(run.bytes() == before);
 }
 
 /// A solved point or an accepted step as the host's observer saw it.
@@ -448,7 +531,7 @@ impl InstantBench {
         b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(HALF))], &[net("code")]);
         b.device(digital::Counter::module(), "cnt", &[], &[net("code"), net("n")]);
         b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[net("code"), BindPort::Node(o.clone())]);
-        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
+        b.device(circuit::NoisyResistor::module(), "r1", &[("r", ParamValue::Real(1.0e3))], &[BindPort::Node(o.clone()), BindPort::Node(c.clone())]);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-7, &c, &gnd);
         CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &o, &d);
         CircuitBuilding::add_diode(&mut b, "d1", 1.0e-14, &d, &gnd);
@@ -460,7 +543,36 @@ impl InstantBench {
 
     /// Every analysis a run is interrupted with where its result does not matter.
     fn analyses() -> Vec<InstantAnalysis> {
-        vec![InstantAnalysis::OperatingPoint, InstantAnalysis::Dc { path: "dac".into(), param: "vref".into(), points: vec![0.5, 2.0] }]
+        vec![
+            InstantAnalysis::OperatingPoint,
+            InstantAnalysis::Dc { path: "dac".into(), param: "vref".into(), points: vec![0.5, 2.0] },
+            InstantAnalysis::Ac(InstantBench::frequencies()),
+            InstantAnalysis::Noise(InstantBench::noise_at(NodeIdentifier::Gnd)),
+        ]
+    }
+
+    /// Three frequencies from 100 Hz to 1 MHz.
+    fn frequencies() -> AcSweepAnalysisOptions {
+        AcSweepAnalysisOptions { start_frequency: 1.0e2, stop_frequency: 1.0e6, steps: 3, logarithmic: true }
+    }
+
+    /// The noise of the potential of `output` over those frequencies.
+    fn noise_at(output: NodeIdentifier) -> NoiseAnalysisOptions {
+        NoiseAnalysisOptions {
+            sweep_options: InstantBench::frequencies(),
+            output_node: output,
+            reference_node: NodeIdentifier::Gnd,
+            input_source_name: None,
+            output_flow: None,
+        }
+    }
+
+    /// Runs a small-signal sweep at the instant the run is at.
+    fn small_signal(&mut self) -> AcAnalysisResult {
+        match self.analyze(&InstantAnalysis::Ac(InstantBench::frequencies()), &HandLog::default()).expect("a small-signal sweep") {
+            InstantResult::Ac(result) => result,
+            _ => panic!("a small-signal sweep gives one"),
+        }
     }
 
     /// Runs to `pause`, or to the stop of the run, and says why it ended.
