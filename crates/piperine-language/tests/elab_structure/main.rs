@@ -4,6 +4,7 @@
 mod alias;
 mod bound_params;
 mod buck_converter;
+mod choices;
 mod files;
 mod generation;
 mod generic_modules;

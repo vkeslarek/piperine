@@ -4,7 +4,7 @@ pub(super) mod body;
 mod deferred_where;
 mod bundles;
 mod children;
-mod conditional_arms;
+mod choices;
 mod frame_params;
 pub(super) mod generation;
 mod generic_bodies;

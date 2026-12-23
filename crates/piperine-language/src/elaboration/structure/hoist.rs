@@ -127,7 +127,7 @@ impl StructureLowering<'_, '_, '_> {
                     inner.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
                 }
                 inner.digital.ordinals = iteration.ordinals.clone();
-                // a placement in an arm a `const` condition does not take places nothing (`conditional_arms.rs`)
+                // a placement in an arm a `const` condition does not take places nothing (`choices.rs`)
                 let bindings = self.frame_bindings(scope.values.frame).overlaid(&inner.values.unrolled);
                 if !self.is_pruned(module, call, &bindings) {
                     self.frame_of(&inner, call);

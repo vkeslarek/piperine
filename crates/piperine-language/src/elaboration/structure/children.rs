@@ -105,7 +105,7 @@ impl StructureLowering<'_, '_, '_> {
                 for (variable, value) in &iteration.values {
                     bindings.bind(*variable, TypeConstant::Integer(*value));
                 }
-                // a placement in an arm a `const` condition does not take places nothing (`conditional_arms.rs`)
+                // a placement in an arm a `const` condition does not take places nothing (`choices.rs`)
                 if !self.is_pruned(module, call, &bindings) {
                     let key = PlacementKey { call, iteration: self.iteration_ordinals(owner, &iteration) };
                     let index = self.next_child_index();

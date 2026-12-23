@@ -346,7 +346,7 @@ impl ContributionWalk<'_, '_, '_> {
         }
     }
 
-    /// The arm a condition that chooses structure takes where the walk stands (`conditional_arms.rs`).
+    /// The arm a condition that chooses structure takes where the walk stands (`choices.rs`).
     fn reduced_arm(&mut self, choice: BodyExpressionId) -> Option<usize> {
         let bindings = if self.placements.is_empty() { self.keys.clone() } else { Bindings::new() };
         self.elaboration.structure().reduced_arm(&bindings, choice)

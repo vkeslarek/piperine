@@ -193,6 +193,30 @@ impl<'d, 't> ConstEval<'d, 't> {
         value
     }
 
+    /// The position of the arm of `arms` that a `match` on `scrutinee` takes over `bindings`: the first whose pattern accepts the
+    /// value and whose guard holds. `None` when the value or a guard is not known here, when no arm is taken, or when the pattern of the
+    /// arm binds a name.
+    pub(in crate::elaboration) fn taken_arm(&mut self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<usize> {
+        let outer = std::mem::take(&mut self.locals);
+        let taken = self.first_arm(scrutinee, arms, bindings);
+        self.locals = outer;
+        taken
+    }
+
+    /// [`ConstEval::taken_arm`], with the locals its own.
+    fn first_arm(&mut self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<usize> {
+        let subject = self.fold(scrutinee, bindings).ok()?;
+        for (position, arm) in arms.iter().enumerate() {
+            self.locals.clear();
+            match self.arm_may_hold(arm, subject, scrutinee, bindings).ok()? {
+                ArmPresence::Fails => {}
+                ArmPresence::Holds => return self.locals.is_empty().then_some(position),
+                ArmPresence::Unknown(_) => return None,
+            }
+        }
+        None
+    }
+
     /// The locals the statement `stmt` assigns, anywhere in it.
     fn written_by(&self, stmt: BodyStatementId) -> Vec<DeclarationId> {
         let mut exprs = Vec::new();

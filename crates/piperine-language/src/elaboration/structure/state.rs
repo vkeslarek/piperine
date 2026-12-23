@@ -56,7 +56,7 @@ pub(in crate::elaboration) struct StructureTables {
     /// The modules refused for a cause of their own that a read through them meets: one that declares a node in generation
     /// (`reach/fields.rs`). A read through one of them adds no second diagnostic.
     pub(in crate::elaboration) refused_modules: BTreeSet<DeclarationId>,
-    /// The `if`s and `match`es of each module whose arms make structure, found once (`conditional_arms.rs`).
+    /// The `if`s and `match`es of each module whose arms make structure, found once (`choices.rs`).
     pub(super) structural_choices: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
     /// How many placements of a module an unrolled loop has hoisted so far, by the frame that
     /// places them (`unroll.rs`).
