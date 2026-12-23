@@ -1,4 +1,4 @@
-* the completed card of card_completed at w = 2 um and vds = 3 V, where the width sensitivities w* weigh 25 times more than at 50 um
+* the completed card of card_completed at w = 2 um and vds = 3 V, where the sensitivities to the width weigh 25 times more than at 50 um (weta0, wmu3g, wmu40, wmu4g, wmus0, wnd, wu10, wub0, wvglow, wvofd)
 V1 g 0 DC 0.0
 V2 d 0 DC 3.0
 V3 b 0 DC 0.0

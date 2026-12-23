@@ -1,4 +1,4 @@
-//! Twin of `card_completed.cir`: the card of the deck with the params it leaves at their defaults given (af, dell, kf, ln0, lnb, lnd, lphi, nd, temp, wdf, wn0, wnb, wnd, wphi): the subthreshold and strong-inversion transfer curve at vds = 0.1 V.
+//! Twin of `card_completed.cir`: the card of the deck with the params it leaves at their defaults given (ln0, lphi, nd, wn0, wphi; the sensitivities of the subthreshold slope to the bulk and the drain are held by card_completed_body; no equation of a DC sweep reads the others): the subthreshold and strong-inversion transfer curve at vds = 0.1 V.
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim1, MosfetPolarity};

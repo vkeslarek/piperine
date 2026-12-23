@@ -261,7 +261,7 @@ quantities = ["onoise(m1.rd)", "onoise(m1.rs)"]
 contract = "NOISE"
 
 [[cell]]
-condition = "a CMOS inverter of BSIM2 transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output"
+condition = "a CMOS inverter of BSIM2 transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output to 22 ns, before the fall of the pulse (ngspice's answer jumps there by a step of its own: 5 bounds between 0.5 and 0.2 ps)"
 analysis = "tran"
 case = "inverter"
 quantities = ["v(output)"]
@@ -282,16 +282,30 @@ quantities = ["v(g)", "v(b)", "v(output)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the card of the deck with the params it leaves at their defaults given (af, dell, dw, kf, rsh, temp, wai0, waib, wbi0, wbib, wdf, weta0, wetab, wk1, wk2, wmu0b, wmu20, wmu2b, wmu2g, wmu30, wmu3b, wmu3g, wmu40, wmu4b, wmu4g, wmus0, wmusb, wn0, wnb, wnd, wphi, wu10, wu1b, wu1d, wua0, wuab, wub0, wubb, wvfb, wvghigh, wvglow, wvof0, wvofb, wvofd, xpart): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
+condition = "the card of the deck with the params it leaves at their defaults given (dw, rsh, temp, wk1, wk2, wn0, wnb, wphi, wua0, wvfb, wvof0; the other sensitivities to the width are held by the card_completed cells at 2 um; no equation of a DC sweep reads the rest): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
 analysis = "dc"
 case = "card_completed"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the completed card of card_completed at w = 2 um and vds = 3 V, where the width sensitivities w* weigh 25 times more than at 50 um"
+condition = "the completed card of card_completed at w = 2 um and vds = 3 V, where the sensitivities to the width weigh 25 times more than at 50 um (weta0, wmu3g, wmu40, wmu4g, wmus0, wnd, wu10, wub0, wvglow, wvofd)"
 analysis = "dc"
 case = "card_completed_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the completed card of card_completed at w = 2 um, vds = 0.1 V and vbs = -2 V: the sensitivities to the width of the bulk terms of the linear region (wmu0b, wmu20, wmu2b, wmu30, wmu3b, wmu4b, wmusb, wu1d, wuab, wubb, wvghigh, wvofb)"
+analysis = "dc"
+case = "card_completed_body"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the completed card of card_completed at w = 2 um, vds = 5 V and vbs = -2 V: the sensitivities to the width of the impact ionization and of the saturation (wai0, waib, wbi0, wbib, wetab, wmu2g, wu1b)"
+analysis = "dc"
+case = "card_completed_impact"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 

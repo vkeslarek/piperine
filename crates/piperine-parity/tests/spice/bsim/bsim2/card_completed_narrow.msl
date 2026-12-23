@@ -1,4 +1,4 @@
-//! Twin of `card_completed_narrow.cir`: the completed card of card_completed at w = 2 um and vds = 3 V, where the width sensitivities w* weigh 25 times more than at 50 um.
+//! Twin of `card_completed_narrow.cir`: the completed card of card_completed at w = 2 um and vds = 3 V, where the sensitivities to the width weigh 25 times more than at 50 um (weta0, wmu3g, wmu40, wmu4g, wmus0, wnd, wu10, wub0, wvglow, wvofd).
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim2, MosfetPolarity};

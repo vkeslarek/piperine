@@ -282,9 +282,16 @@ quantities = ["v(g)", "v(b)", "v(output)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the card of the deck with the params it leaves at their defaults given (af, dell, kf, ln0, lnb, lnd, lphi, nd, temp, wdf, wn0, wnb, wnd, wphi): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
+condition = "the card of the deck with the params it leaves at their defaults given (ln0, lphi, nd, wn0, wphi; the sensitivities of the subthreshold slope to the bulk and the drain are held by card_completed_body; no equation of a DC sweep reads the others): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
 analysis = "dc"
 case = "card_completed"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the completed card of card_completed at w = 2 um, vds = 0.5 V and vbs = -2 V, where the sensitivities of the subthreshold slope to the bulk and the drain act (lnb, wnb, lnd, wnd)"
+analysis = "dc"
+case = "card_completed_body"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 

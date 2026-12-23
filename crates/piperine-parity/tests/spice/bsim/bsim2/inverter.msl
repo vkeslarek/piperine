@@ -1,4 +1,4 @@
-//! Twin of `inverter.cir`: a CMOS inverter of BSIM2 transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output.
+//! Twin of `inverter.cir`: a CMOS inverter of BSIM2 transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output to 22 ns, before the fall of the pulse (ngspice's answer jumps there by a step of its own: 5 bounds between 0.5 and 0.2 ps).
 mod devices;
 use devices::*;
 use std::spice::passive::Capacitor;
