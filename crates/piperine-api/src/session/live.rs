@@ -3,7 +3,7 @@
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{CircuitInstance, LiveTransient, Until};
 
-use super::Session;
+use super::{Session, StandingWrites};
 use super::fourier_window::FourierWindow;
 use super::transient::{CallEnd, TransientCall};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
@@ -212,7 +212,7 @@ impl Session {
             }
         }
         let until = Until { waits: self.host_waits(waits)?, stop: pause };
-        let call = TransientCall { until, watched: self.watched_external(waits)?, streams: self.streams.clone(), design: self.design.ir().clone(), deny_warnings: self.design.denies_warnings() };
+        let call = TransientCall { until, watched: self.watched_external(waits)?, streams: self.streams.clone(), design: self.design.ir().clone(), deny_warnings: self.design.denies_warnings(), verdict: self.verdict.clone() };
         let report = match self.take_run().and_then(|run| run.advance(call, sink)) {
             Ok(report) => report,
             Err(failure) => return Err(self.failed(failure)),
@@ -249,8 +249,7 @@ impl Session {
         let mut paths = Vec::new();
         for wait in waits {
             if let Wait::Record(stream) = wait {
-                // a stream the design does not have is refused already, but for the reserved one, which the host writes too
-                paths.extend(self.streams.pins_named(stream).unwrap_or_default());
+                paths.extend(self.streams.pins_named(stream)?);
             }
         }
         if paths.is_empty() || !self.streams.awaits_external() {
@@ -278,7 +277,7 @@ impl Session {
             RunStage::Live(run) if run.held_changed => run,
             _ => return Ok(()),
         };
-        let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &run.transient, &self.timed_sets)?;
+        let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &run.transient, &self.timed_sets, StandingWrites::default())?;
         let now = self.held_params(run.transient.digital_plan(), &changes)?;
         let time = run.transient.at().time;
         run.held.iter().zip(&now).for_each(|(held, now)| held.revise(now, time));

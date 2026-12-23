@@ -101,21 +101,25 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
    is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2).
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
-   instance or globally, and sets the values before elaboration. A value of a non-structural
-   param is a `set` before the run, which rule 4 makes the same thing. A point of a sweep, a draw
+   instance or globally, and sets the values before the run: a structural value before
+   elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw
    or a candidate whose values a `where` refuses is **skipped**: it is not simulated, it is
-   reported with the code of the refusal, and the others go on; a structural value is skipped as
-   any other, though the `where` is judged at elaboration. A value the type of its param
+   reported with `E0802`, a structural value as any other though its `where` is judged at
+   elaboration, and the others go on (**PARA REVISAO**). A sweep point of a `Dc` analysis (§16.1)
+   is part of one run: a `where` its value makes false ends the analysis with `E0802`. A value the type of its param
    does not hold, and a param that is not set (one a placement gives), is an error of the request,
    given before any point runs; so is the param a `Dc` sweep of the same run steps, given again as
    an axis, a draw or a searched param. A judged batch that simulated nothing does not pass.
+   A point is judged on all the records of its run: the streams the request keeps choose what
+   the host is shown, never what a check, a target or a `fatal` says.
 6. A `set` is checked against every `where` it reaches: the `where` of the param, the `where`
    of every param that reads it, and the `where` of the module whose params it reads (§8.1.1),
    for a scalar and for each leaf of a composite alike, immediate or scheduled. A `set` that
    makes any of them false is refused (`E0802`) and changes nothing: the value, what derives
    from it and the `where`s are as before. One condition has one code: a `where` a host `set`
-   makes false is `E0802` in every path, and `E0317` is a `where` false at elaboration, or for
-   the params a run starts with. After a `set` of a param that a signal's `where` reads, the
+   makes false is `E0802` in every path. `E0317` is a `where` false for the values of the source
+   or for a structural value of a single run; a point of a batch is reported with `E0802` in
+   both cases (**PARA REVISAO**). After a `set` of a param that a signal's `where` reads, the
    first commit of the analysis is checked like any commit (`E0231`, §5.1.11). The params
    written together are one `set` and are judged together: the `--param` entries of one command
    line, the params of one run of the manifest, the values of a point of a sweep, of a draw or of a
@@ -301,7 +305,7 @@ sim.run()                                        # on to the end
 ```
 
 Nodesets and Monte Carlo distributions are given by path in the same way:
-`sim.nodeset({"x1.q": 0.6})`,
+`project.session("tran", nodeset={"x1.q": 0.6})`,
 `project.monte_carlo("yield", draws=200, vary={"r1.r": pp.normal(rel=0.05)})`.
 
 **Errors**

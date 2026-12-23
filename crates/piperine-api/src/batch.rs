@@ -228,7 +228,8 @@ pub struct PointResult {
     pub table: Table,
     /// What the run gave beside its table, as `Session::outcome` gives it for a run alone.
     pub outcome: RunOutcome,
-    /// The checks and the targets of the run, judged as `piperine test` judges a run alone.
+    /// The checks and the targets of the run, judged as `piperine test` judges a run alone: on all its records, those of the
+    /// streams the request does not keep included.
     pub verdict: Verdict,
     /// The records of the streams the request keeps, in the order the run gave them. They live as long as the table does: a
     /// batch drops them once its sink returns, and no report holds them.

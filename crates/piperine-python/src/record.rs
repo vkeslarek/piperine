@@ -1,7 +1,7 @@
 //! The native records of a run: the Python mirror of one delivered record. The session keeps the records in delivery order, so a
 //! failed run keeps the prefix it received and a snapshot never consumes them.
 
-use piperine_api::{Record, SideAnalysisKind};
+use piperine_api::Record;
 use pyo3::prelude::*;
 
 use crate::value::PythonValue;
@@ -17,18 +17,6 @@ impl NativeRecord {
     /// Registers the record class on the extension module.
     pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.add_class::<NativeRecord>()
-    }
-
-    /// The analysis name of a record: the request's own `op` and `transient`.
-    fn analysis_name(record: &Record) -> PyResult<Option<&'static str>> {
-        record
-            .analysis
-            .map(|analysis| match analysis {
-                SideAnalysisKind::OperatingPoint => "op",
-                SideAnalysisKind::Transient => "transient",
-            })
-            .map(Ok)
-            .transpose()
     }
 }
 
@@ -78,8 +66,8 @@ impl NativeRecord {
 
     /// The analysis that wrote the record, when the solver names it.
     #[getter]
-    fn analysis(&self) -> PyResult<Option<&'static str>> {
-        NativeRecord::analysis_name(&self.record)
+    fn analysis(&self) -> Option<&'static str> {
+        self.record.analysis_name()
     }
 
     /// A readable summary of the record.

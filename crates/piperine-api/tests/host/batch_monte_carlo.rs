@@ -18,6 +18,17 @@ impl BatchSink for Seen {
     }
 }
 
+/// The streams of the records a batch handed its sink, in order.
+#[derive(Default)]
+struct Shown(Vec<String>);
+
+impl BatchSink for Shown {
+    fn point(&mut self, _index: u32, _values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        let run = result.as_ref().unwrap_or_else(|f| panic!("{f}"));
+        self.0.extend(run.records.iter().map(|record| record.stream.clone()));
+    }
+}
+
 /// A fixture built once, on a transient to 2 us, past the instant it judges itself at.
 struct Drawing {
     design: CompiledDesign,
@@ -330,6 +341,23 @@ fn smo08_ac15_a_draw_that_calls_fatal_does_not_pass() {
     assert!(broken.yield_share == 0.0 && !broken.passed());
     let held = strained(0.0, 0.5);
     assert!(held.yield_share == 1.0 && held.passed());
+}
+
+#[test]
+fn a_draw_is_judged_on_the_streams_its_request_does_not_keep() {
+    // §23.1 rule 5: the filter chooses what the sink is shown. With `sim` alone kept the target and the `require` are read, and
+    // with `checks` alone the `fatal` is, which is shown whatever is kept
+    let mut choice = Drawing::fixture("batch_choice.msl", &[]);
+    for (kept, strain, share, shown) in [("sim", 0.0, 1.0, vec![]), ("sim", 2.0, 0.0, vec!["sim"]), ("checks", 0.0, 1.0, vec!["checks", "checks"]), ("checks", 2.0, 0.0, vec!["checks", "checks", "sim"])] {
+        choice.spec.streams = vec![kept.to_string()];
+        let monte_carlo = MonteCarlo { constraints: vec!["picked".into()], ..Ask::run(1, vec![Ask::entry("strain", Distribution::Uniform { lo: strain, hi: strain + 0.5 })]) };
+        let mut sink = Shown::default();
+        let report = monte_carlo.run(&choice.design, &choice.spec, &BatchOptions::default(), &mut sink).unwrap_or_else(|f| panic!("{f}"));
+        let result = report.draws[0].result.as_ref().unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!((result.targets.len(), result.requires.len(), result.fatal), (1, 1, strain > 1.0), "`{kept}` kept, strain {strain}: {result:?}");
+        assert_eq!(report.yield_share, share, "`{kept}` kept, strain {strain}");
+        assert_eq!(sink.0, shown, "`{kept}` kept, strain {strain}");
+    }
 }
 
 #[test]

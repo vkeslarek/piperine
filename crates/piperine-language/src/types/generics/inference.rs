@@ -699,7 +699,9 @@ impl GenericsSolver<'_, '_> {
             };
             if let Some(ty) = ty {
                 inference.unify(declared, &ty);
-                inference.unify(&wanted, &ty);
+                // a value of a type parameter bounded by `Fn(A) -> R`, forwarded, gives what that bound writes (§3.8.6)
+                let called = self.callable_bound_of(&ty).unwrap_or(ty);
+                inference.unify(&wanted, &called);
             }
         }
     }

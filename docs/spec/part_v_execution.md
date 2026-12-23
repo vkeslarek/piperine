@@ -570,12 +570,12 @@ not executed.
 | `noise(psd)` | 0; `psd` is not read | 0; not read | 0; not read | 0 in `Ac`; in `Noise` a source of density `psd`, carried through every operator by its response |
 | `ac_stim(mag, phase)` | 0 | 0 | 0 | the phasor in `Ac`; 0 in `Noise` |
 | `bound_step(dt)` | nothing | caps the next step | nothing | nothing |
-| `now()` | 0 | `t` | `t` | 0 |
+| `now()` | 0 (rule 3) | `t` | `t` | 0 (rule 3) |
 | `freq()` | 0 | 0 | 0 | the frequency of the point |
 | `gmin()` | the session `gmin`; the shunt of the step in a gmin-stepping solve | the session `gmin` | the session `gmin` | the session `gmin` |
 | `source_scale()` | 1.0; the scale of the step in a source-stepping solve | 1.0 | 1.0 | 1.0 |
 | `is_static()` | true; false in an analysis run at a transient's last instant (§16.4 rule 2) | false | false | false |
-| `is_operating_point()` | true; false at a point of a DC sweep (§11.1.1) | false | false | false: true at the operating point the sweep is linearized at |
+| `is_operating_point()` | true; false at a point of a DC sweep (§11.1.1) and in an analysis run at a transient's last instant (§16.4 rule 2) | false | false | false: true at the operating point the sweep is linearized at, where it has one |
 | `temperature()`, `simparam`, `analysis` of a kind | constant | constant | constant | constant |
 | a discrete carrier, a param | constant | constant | constant: its change is why the solve runs | constant: no response |
 | `emit` | at every evaluation | the same | the same | not run |
@@ -640,7 +640,7 @@ instant of a transient.
 
 **An analysis run at a transient's last instant keeps everything**: time, the event queue
 (pending commits, armed `at`s), discrete state, instance state, the analog history and what the
-host forces (§23.1 rule 3). It has no operating point of its own. No initial value is committed
+host forces (§23.1 rule 3). It has no operating point of its own, an `op` included (rule 2). No initial value is committed
 again, nothing is held, no `changed()` fires and `init()` does not.
 
 1. **A `Transient` run there is the same transient with a later stop time**: a **continued
@@ -652,9 +652,10 @@ again, nothing is held, no `changed()` fires and `init()` does not.
    transient, at which time does not advance** (§16.1). `now()` stays. The queue stays and
    nothing in it comes due.
    - `is_static()` is false in it, in `analog` and in reactions, although its solves are
-     equilibrium solves: nothing is seeded over the state the transient built. `analysis(kind)`
-     answers for the analysis that runs, and `analysis(Analysis::Transient)` is false (PARA
-     REVISAO).
+     equilibrium solves: nothing is seeded over the state the transient built. So is
+     `is_operating_point()`, which is true only where `is_static()` is (§11.1.1): what a model
+     reports there is what it reports in a step of the transient. `analysis(kind)` answers for the
+     analysis that runs, and `analysis(Analysis::Transient)` is false (PARA REVISAO).
    - Its microsteps start at 0 again, at every point it solves (PARA REVISAO).
    - `Ac` and `Noise` are linearized around the transient's final solution, and solve no point.
    - `Dc` starts Newton from the transient's final solution. In a sweep that is the first point; each

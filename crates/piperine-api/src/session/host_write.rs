@@ -10,12 +10,49 @@ use crate::pins::PinPins;
 
 use super::Session;
 
+/// What a host gave of one param: what it named, the value as it gave it and the change of the param.
+type Given = (String, String, Changed);
+
 /// The values the host gives in one write, read against the table as the earlier ones leave it.
+#[derive(Clone)]
 pub(crate) struct HostWrite {
     /// The table with the values given so far in place.
     working: Params,
-    /// Each param given: what the host named, the value as it gave it and the change of the param.
-    given: Vec<(String, String, Changed)>,
+    /// Each param given.
+    given: Vec<Given>,
+}
+
+/// The writes that stand together at one time of the host's schedule, the later value of a param in place of the earlier:
+/// every `where` they reach is judged over them.
+#[derive(Default)]
+pub(crate) struct StandingWrites {
+    /// What a device pin holds of them.
+    written: Vec<Changed>,
+    /// What the host gave.
+    given: Vec<Given>,
+}
+
+impl StandingWrites {
+    /// Puts `given` and `written`, what a device pin holds of all it changes, after what stands.
+    pub(crate) fn add(&mut self, given: Given, written: impl Iterator<Item = Changed>) {
+        self.given.retain(|(_, _, held)| !StandingWrites::same_param(held, &given.2));
+        self.given.push(given);
+        for change in written {
+            self.written.retain(|held| !StandingWrites::same_param(held, &change));
+            self.written.push(change);
+        }
+    }
+
+    /// Judges the writes on `pins`; `E0802` names the entries of `table` that reach a false `where`.
+    pub(crate) fn judge(&self, pins: &dyn PinPins, table: &Params) -> Result<(), Failure> {
+        let writes: Vec<ParamWrite> = self.written.iter().map(HostWrite::param_write).collect();
+        pins.check_together(&writes).map_err(|refusal| HostWrite::refused(refusal, &self.written, &self.given, table))
+    }
+
+    /// Whether two changes are of one param.
+    fn same_param(one: &Changed, other: &Changed) -> bool {
+        one.instance == other.instance && one.param == other.param
+    }
 }
 
 impl HostWrite {
@@ -58,11 +95,22 @@ impl HostWrite {
     /// Writes the given params and every param derived from them to `circuit` as one, and takes them into `table`.
     pub(crate) fn commit(self, table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins) -> Result<(), Failure> {
         let changes = self.changes(table, derive)?;
-        let written: Vec<Changed> = changes.iter().filter(|change| !Session::unwritten(circuit, change, table.absorbs(&change.instance, &change.param))).cloned().collect();
+        let written = HostWrite::written(&changes, table, circuit);
         let writes: Vec<ParamWrite> = written.iter().map(HostWrite::param_write).collect();
         circuit.write_together(&writes).map_err(|refusal| HostWrite::refused(refusal, &written, &self.given, table))?;
         table.apply(&changes);
         Ok(())
+    }
+
+    /// What the write puts in `table`'s circuit, as a schedule that starts from it judges its first set.
+    pub(crate) fn standing(&self, table: &Params, derive: &dyn Derive, circuit: &dyn PinPins) -> Result<StandingWrites, Failure> {
+        let changes = self.changes(table, derive)?;
+        Ok(StandingWrites { written: HostWrite::written(&changes, table, circuit), given: self.given.clone() })
+    }
+
+    /// Those of `changes` a pin of `circuit` holds.
+    fn written(changes: &[Changed], table: &Params, circuit: &dyn PinPins) -> Vec<Changed> {
+        changes.iter().filter(|change| !Session::unwritten(circuit, change, table.absorbs(&change.instance, &change.param))).cloned().collect()
     }
 
     /// `change` as the circuit takes it.
@@ -73,12 +121,12 @@ impl HostWrite {
     /// The `E0802` of a refused write of `written`, of which the host gave `given`: a false `where` is named with the
     /// entries that reach it. A library that does not take the values its instances are created with is no refusal of the
     /// design: `Failure::Backend`.
-    pub(crate) fn refused(refusal: WriteRefusal, written: &[Changed], given: &[(String, String, Changed)], table: &Params) -> Failure {
+    pub(crate) fn refused(refusal: WriteRefusal, written: &[Changed], given: &[Given], table: &Params) -> Failure {
         let message = match refusal {
             WriteRefusal::Where { check } => {
                 let condition = table.condition(&check);
                 let name = condition.as_ref().map_or_else(|| check.clone(), |(name, _, _)| name.clone());
-                let mut reaching: Vec<&(String, String, Changed)> = condition
+                let mut reaching: Vec<&Given> = condition
                     .as_ref()
                     .map(|(_, instance, reads)| given.iter().filter(|entry| reads.iter().any(|read| HostWrite::reaches(table, &entry.2, instance, read))).collect())
                     .unwrap_or_default();
@@ -106,7 +154,7 @@ impl HostWrite {
     }
 
     /// The names of the given entries, as a refusal of the whole write lists them.
-    fn labels(given: &[(String, String, Changed)]) -> String {
+    fn labels(given: &[Given]) -> String {
         given.iter().map(|(label, _, _)| format!("`{label}`")).collect::<Vec<_>>().join(", ")
     }
 

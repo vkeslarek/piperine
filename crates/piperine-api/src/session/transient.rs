@@ -22,6 +22,7 @@ use crate::request::RequestAnalysis;
 use crate::run_control::{Instant, SessionState, Stop, StopReason};
 use crate::run_sink::{LentSink, RunSink};
 use crate::run_timing::{StepClock, StepStamps};
+use crate::verdict::Verdict;
 
 /// What the session gives one call of its transient.
 pub(super) struct TransientCall {
@@ -35,6 +36,8 @@ pub(super) struct TransientCall {
     pub(super) design: Arc<Ir>,
     /// Whether a warning of the run fails it.
     pub(super) deny_warnings: bool,
+    /// The verdict of the run so far, which the call adds to.
+    pub(super) verdict: Rc<RefCell<Verdict>>,
 }
 
 /// How one call ended.
@@ -165,11 +168,8 @@ impl LiveRun {
 
     /// One call, its records to `sink` alone.
     fn step_through(mut self, call: TransientCall, sink: &mut dyn RunSink) -> Result<CallReport, Failure> {
-        let TransientCall { until, watched, streams, design, deny_warnings } = call;
+        let TransientCall { until, watched, streams, design, deny_warnings, verdict } = call;
         let mut host = LentSink::new(sink);
-        for record in self.external.released()? {
-            host.record(&record);
-        }
         self.external.watch(watched);
         let recorder = Rc::new(RefCell::new(self.recorder));
         let window = self.window.map(|window| Rc::new(RefCell::new(window)));
@@ -187,7 +187,9 @@ impl LiveRun {
             decoded: Record::empty(),
             deny_warnings,
             external: self.external,
+            verdict,
         }));
+        delivery.borrow_mut().deliver_released()?;
         let tap = Tap(Rc::clone(&recorder));
         let observer: Box<dyn StepObserver> = match &window {
             Some(window) => Box::new(WindowTap { window: Rc::clone(window), next: tap }),

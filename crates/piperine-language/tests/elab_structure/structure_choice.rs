@@ -60,3 +60,23 @@ fn elab03_ac3_sink_signal_else_written_signal_signal_report() {
     let found = ChosenUse::refused(&ChosenUse::source("let s = Sink(if sig { a } else { a });", ""));
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"], "{found:?}");
 }
+
+#[test]
+fn an_index_of_nodes_that_reads_a_loop_variable_the_body_assigns_does_not_fold() {
+    // §3.9.2, §1.5.12: the variable of a loop that unrolls is a constant of the iteration until the body assigns it; then it is a local
+    // of the run, before the assignment as after it, and an index that reads it, itself or through a `let`, is `E0188`
+    let source = |body: &str| format!("module M(each: [Electrical; 3]) {{}}\nanalog for M {{ {body} }}\nmodule Top() {{ signal e: [Electrical; 3]; let m = M(e); }}");
+    for (body, index) in [
+        ("for k in 0usize..2 { k += 1; i(gnd, each[k]) +> 1.0; }", "`k`"),
+        ("for k in 0usize..2 { i(gnd, each[k]) +> 1.0; k += 1; }", "`k`"),
+        ("for k in 0usize..2 { k += 1; v(each[k + 0], gnd) +> 1.0; }", "`k + 0`"),
+        ("for k in 0usize..2 { k += 1; let j = k; i(gnd, each[j]) +> 1.0; }", "`j`"),
+        ("let x = 0.0; for k in 0usize..2 { k += 1; x += v(each[k]); } i(gnd, each[0]) +> x;", "`k`"),
+    ] {
+        let found = ChosenUse::refused(&source(body));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0188"], "{body}: {found:?}");
+        assert!(found[0].1.contains(index), "{body}: {found:?}");
+    }
+    // one the body does not assign names the node of each iteration
+    SourceElaboration::ir(&source("for k in 0usize..2 { i(gnd, each[k + 1]) +> 1.0; }"), "Top");
+}
