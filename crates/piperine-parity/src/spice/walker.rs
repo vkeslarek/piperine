@@ -45,14 +45,19 @@ impl MatrixWalker {
     /// reference release or a cell asks for what the walker does not run; fails with the contract's own report when a
     /// quantity differs.
     pub fn walk(&self) -> Result<Vec<WalkedCell>, String> {
+        self.walk_without(&[])
+    }
+
+    /// Runs the twins of every cell but those whose case is one of `split`: the heavy cells that tests of their own walk with
+    /// [`walk_case`](Self::walk_case). A name of `split` that no cell has is refused, so a renamed case is not walked twice.
+    pub fn walk_without(&self, split: &[&str]) -> Result<Vec<WalkedCell>, String> {
         SpiceOracle::gate(&self.oracle)?;
-        let mut walked = Vec::new();
-        for cell in self.matrix.cells() {
-            if let CellBody::Twin { .. } = cell.body {
-                walked.push(self.twin(cell)?);
-            }
+        let named = |cell: &Cell, name: &str| matches!(&cell.body, CellBody::Twin { case, .. } if case == name);
+        if let Some(unknown) = split.iter().find(|name| !self.matrix.cells().iter().any(|cell| named(cell, name))) {
+            return Err(format!("no cell of the matrix has the case `{unknown}`"));
         }
-        Ok(walked)
+        let kept = |cell: &&Cell| matches!(cell.body, CellBody::Twin { .. }) && !split.iter().any(|name| named(cell, name));
+        self.matrix.cells().iter().filter(kept).map(|cell| self.twin(cell)).collect()
     }
 
     /// Runs the twins of the cells whose case is `case` only, the others untouched: a test that holds one cell of a large

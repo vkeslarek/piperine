@@ -16,11 +16,27 @@ impl SoiMatrix {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/soi").join(name)
     }
 
-    /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
+    /// The walker of the matrix `name` against ngspice-47.
+    fn walker(name: &str) -> MatrixWalker {
+        MatrixWalker::new(&Self::directory(name), Ngspice::from_environment()).expect("the matrix is complete")
+    }
+
+    /// Walks the matrix `name` and returns the number of cells and of comparisons.
     pub(super) fn walk(name: &str) -> (usize, usize) {
-        let walker = MatrixWalker::new(&Self::directory(name), Ngspice::from_environment()).expect("the matrix is complete");
-        let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
+        Self::walk_without(name, &[])
+    }
+
+    /// Walks the matrix `name` but for the ring oscillators `split`, whose runs are tests of their own ([`ring`](Self::ring)),
+    /// and returns the number of cells and of comparisons.
+    fn walk_without(name: &str, split: &[&str]) -> (usize, usize) {
+        let walked = Self::walker(name).walk_without(split).unwrap_or_else(|failure| panic!("{failure}"));
         (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
+    }
+
+    /// Walks the one ring oscillator `case` of the matrix `name`, the heaviest of its cells, and returns the number of
+    /// comparisons.
+    fn ring(name: &str, case: &str) -> usize {
+        Self::walker(name).walk_case(case).unwrap_or_else(|failure| panic!("{failure}")).iter().map(|cell| cell.comparisons).sum()
     }
 }
 
@@ -31,15 +47,15 @@ fn the_soi3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 }
 
 #[test]
-fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_pd");
-    assert!(cells >= 130 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
+    let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_pd", &["ring51_transient", "ring51_dc"]);
+    assert!(cells >= 128 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
-fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_fd");
-    assert!(cells >= 98 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
+    let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_fd", &["ring51_transient"]);
+    assert!(cells >= 97 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
@@ -79,7 +95,27 @@ fn every_terminal_list_of_the_bsim4soi_transistor_solves_its_smoke_operating_poi
 }
 
 #[test]
-fn the_bsim4soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = SoiMatrix::walk("bsim4_soi");
-    assert!(cells >= 605 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim4soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
+    let (cells, comparisons) = SoiMatrix::walk_without("bsim4_soi", &["ring_oscillator"]);
+    assert!(cells >= 604 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_ring_of_fifty_one_partially_depleted_stages_oscillates_as_ngspice_s_does() {
+    assert!(SoiMatrix::ring("bsim3_soi_pd", "ring51_transient") > 0, "the ring compared nothing");
+}
+
+#[test]
+fn the_ring_of_fifty_one_partially_depleted_stages_follows_its_supply_as_ngspice_s_does() {
+    assert!(SoiMatrix::ring("bsim3_soi_pd", "ring51_dc") > 0, "the ring compared nothing");
+}
+
+#[test]
+fn the_ring_of_fifty_one_fully_depleted_stages_oscillates_as_ngspice_s_does() {
+    assert!(SoiMatrix::ring("bsim3_soi_fd", "ring51_transient") > 0, "the ring compared nothing");
+}
+
+#[test]
+fn the_ring_of_three_bsim4soi_stages_oscillates_as_ngspice_s_does() {
+    assert!(SoiMatrix::ring("bsim4_soi", "ring_oscillator") > 0, "the ring compared nothing");
 }
