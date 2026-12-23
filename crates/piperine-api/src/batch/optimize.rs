@@ -1,1 +1,471 @@
-//! `Optimize::run`: candidates run and ranked by their margins or their yield, and the report of the best.
+//! `Optimize::run`: candidates run and ranked by their margins, and the report of the best.
+//!
+//! Data path: the varied params and their `where`s give a [`SearchSpace`], whose coordinates the search moves in; each list of
+//! candidates it asks is a list of points of the batch engine; what each run judged is
+//! its [`CandidateRank`], kept with its margins in [`Candidates`] for the report.
+
+use piperine_ir::{Ir, ValueType};
+
+use super::bounds::WhereBox;
+use super::point::{BatchPoint, PointOutcome};
+use super::runner::BatchRunner;
+use super::search::{CandidateRank, SearchEnd, SimplexSearch};
+use super::{BatchOptions, BatchSink, Combine, Method, Objective, Optimize, OptimizeReport, PointResult};
+use crate::compiled_design::CompiledDesign;
+use crate::failure::Failure;
+use crate::host_value::HostValue;
+use crate::request::RunSpec;
+use crate::session::ParamPath;
+use crate::verdict::Verdict;
+
+impl Optimize {
+    /// The iterations a search takes at most for each varied param, when `max_iterations` is 0.
+    const ITERATIONS_FOR_EACH_PARAM: u32 = 200;
+
+    /// The candidate that makes the margins of `objectives` largest while every margin of `constraints` is at least 0 and every
+    /// `require` passes, searched from the values `spec` gives inside the box each `where` gives. Every candidate reaches `sink`,
+    /// in order, the ones that did not run too.
+    ///
+    /// `P0010` for a method, an objective or a list of params the search cannot take, before anything runs; `E0801` for a name of
+    /// `objectives` or `constraints` the first candidate that ran writes no target of; `Failure::Infeasible` when no candidate
+    /// meets every constraint. When no candidate ran at all, the failure is the first one's own.
+    pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure> {
+        self.refuse_method()?;
+        if self.objective != Objective::Targets {
+            return Err(Optimize::refused("`objective = \"yield\"` asks the yield of a Monte Carlo run: give `mc` and `vary` too"));
+        }
+        if self.objectives.is_empty() {
+            return Err(Optimize::refused("`objectives` is empty: an optimization makes at least one target large"));
+        }
+        let space = self.space(design, spec)?;
+        let mut candidates = Candidates::new(BatchCall { design, spec, options }, &space, sink);
+        let end = self.search(&space).run(&space.start(), &mut |points| candidates.judge_targets(self, points))?;
+        candidates.report(&end)
+    }
+
+    /// The one score of the margins of the objectives, by `combine`: the smallest, or the sum. No number when a margin is none.
+    pub(crate) fn combined(&self, margins: &[f64]) -> f64 {
+        if margins.iter().any(|margin| margin.is_nan()) {
+            return f64::NAN;
+        }
+        match self.combine {
+            Combine::WorstMargin => margins.iter().copied().fold(f64::INFINITY, f64::min),
+            Combine::Sum => margins.iter().sum(),
+        }
+    }
+
+    /// `P0010` for the method this build has none of.
+    fn refuse_method(&self) -> Result<(), Failure> {
+        match self.method {
+            Method::NelderMead => Ok(()),
+            Method::Gradient => Err(Optimize::refused("`method = \"gradient\"` waits for the feature `gradients`; the method of today is `nelder-mead`")),
+        }
+    }
+
+    /// The space of `vary`. `P0010` when it is empty, names a param twice or one that is no `f64`.
+    fn space(&self, design: &CompiledDesign, spec: &RunSpec) -> Result<SearchSpace, Failure> {
+        if self.vary.is_empty() {
+            return Err(Optimize::refused("`vary` is empty: an optimization searches at least one param"));
+        }
+        SearchSpace::of(&self.vary, design, spec)
+    }
+
+    /// The search over `space`.
+    fn search(&self, space: &SearchSpace) -> SimplexSearch {
+        let bounded = space.bounded();
+        let max_iterations = match self.max_iterations {
+            0 => Optimize::ITERATIONS_FOR_EACH_PARAM.saturating_mul(bounded.len() as u32),
+            asked => asked,
+        };
+        SimplexSearch { bounded, max_iterations }
+    }
+
+    /// `P0010` for a request an optimization cannot take.
+    fn refused(message: &str) -> Failure {
+        Failure::Host { code: "P0010", message: message.to_string() }
+    }
+}
+
+/// The varied params as the coordinates of a search.
+#[derive(Debug, Clone, PartialEq)]
+struct SearchSpace {
+    /// One for each param, in the order of `vary`.
+    coordinates: Vec<Coordinate>,
+}
+
+impl SearchSpace {
+    /// The space of `vary` around the values `spec` gives, read from the param table of a session that never runs.
+    fn of(vary: &[String], design: &CompiledDesign, spec: &RunSpec) -> Result<SearchSpace, Failure> {
+        let paths = SearchSpace::paths(vary, design.ir())?;
+        let session = design.session(&spec.point())?;
+        let coordinate = |path: &ParamPath| match session.params.get(&path.instance, &path.param) {
+            Some(start) => Ok(Coordinate::new(path.label(), start, WhereBox::of(session.ir(), path))),
+            None => Err(Optimize::refused(&format!("`vary` names `{}`, which has no value to start from", path.label()))),
+        };
+        Ok(SearchSpace { coordinates: paths.iter().map(coordinate).collect::<Result<_, _>>()? })
+    }
+
+    /// The params `vary` names in `ir`: `E0801` for one that is none, `P0010` for one that is no `f64` or is named twice.
+    fn paths(vary: &[String], ir: &Ir) -> Result<Vec<ParamPath>, Failure> {
+        let mut paths: Vec<ParamPath> = Vec::new();
+        for entry in vary {
+            let path = ParamPath::resolve(ir, ir.top().path(), entry)?;
+            let value_type = ir.instance_at(&path.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()));
+            if let Some(other) = value_type.filter(|value_type| *value_type != ValueType::F64) {
+                return Err(Optimize::refused(&format!("`vary` names `{}`, a param of type {}: an optimization searches an `f64`", path.label(), ir.written(&other))));
+            }
+            if paths.contains(&path) {
+                return Err(Optimize::refused(&format!("`vary` names `{}` twice", path.label())));
+            }
+            paths.push(path);
+        }
+        Ok(paths)
+    }
+
+    /// The candidate the search starts from.
+    fn start(&self) -> Vec<f64> {
+        self.coordinates.iter().map(|coordinate| coordinate.origin).collect()
+    }
+
+    /// For each coordinate, whether the search holds it between 0 and 1.
+    fn bounded(&self) -> Vec<bool> {
+        self.coordinates.iter().map(|coordinate| coordinate.span().is_some()).collect()
+    }
+
+    /// The value of each param at `point`, by full path.
+    fn values(&self, point: &[f64]) -> Vec<(String, f64)> {
+        self.coordinates.iter().zip(point).map(|(coordinate, at)| (coordinate.label.clone(), coordinate.value(*at))).collect()
+    }
+}
+
+/// One varied param: how its value and its coordinate give each other. A param with both bounds goes from 0 to 1 over them; any
+/// other is measured in the magnitude of its start.
+#[derive(Debug, Clone, PartialEq)]
+struct Coordinate {
+    /// Full path of the param.
+    label: String,
+    /// The value the search starts from.
+    start: f64,
+    /// The coordinate of `start`.
+    origin: f64,
+    /// What the param's `where` allows.
+    limits: WhereBox,
+}
+
+impl Coordinate {
+    /// The coordinate of the param `label`, from the value `start`.
+    fn new(label: String, start: f64, limits: WhereBox) -> Coordinate {
+        let mut coordinate = Coordinate { label, start, origin: 0.0, limits };
+        coordinate.origin = match coordinate.span() {
+            Some((lo, width)) if width > 0.0 => (start - lo) / width,
+            // one value alone is allowed: every coordinate gives it
+            Some(_) => 0.0,
+            None => start / coordinate.scale(),
+        };
+        coordinate
+    }
+
+    /// The lower bound and the distance to the upper one, of a param that has both.
+    fn span(&self) -> Option<(f64, f64)> {
+        Some((self.limits.lo?, self.limits.hi? - self.limits.lo?))
+    }
+
+    /// What one unit of an unbounded coordinate is worth: the magnitude of the start, 1 for a start at 0.
+    fn scale(&self) -> f64 {
+        if self.start == 0.0 { 1.0 } else { self.start.abs() }
+    }
+
+    /// The value at the coordinate `at`: the start itself at the origin, with no rounding, and never outside the bounds.
+    fn value(&self, at: f64) -> f64 {
+        if at == self.origin {
+            return self.start;
+        }
+        self.limits.clip(match self.span() {
+            Some((lo, width)) => lo + at * width,
+            None => at * self.scale(),
+        })
+    }
+}
+
+/// What every candidate of one optimization runs on.
+#[derive(Clone, Copy)]
+struct BatchCall<'a> {
+    /// The compiled design.
+    design: &'a CompiledDesign,
+    /// The request.
+    spec: &'a RunSpec,
+    /// How its points run.
+    options: &'a BatchOptions,
+}
+
+/// What one candidate was judged.
+#[derive(Debug, Clone, PartialEq)]
+struct JudgedCandidate {
+    /// The value of each varied param, by full path.
+    values: Vec<(String, f64)>,
+    /// Its rank.
+    rank: CandidateRank,
+    /// The margin of each objective, then of each constraint; none for a candidate that did not run.
+    margins: Vec<(String, f64)>,
+    /// What it misses, with how far below 0: each constraint not met, else each `require` that failed and a `fatal`.
+    missed: Vec<(String, f64)>,
+}
+
+impl JudgedCandidate {
+    /// What a failed `require` or a `fatal` counts for among the shortfalls of the constraints.
+    const FAILED_CHECK: f64 = 1.0;
+
+    /// A candidate that did not run, or whose run failed.
+    fn failed(values: Vec<(String, f64)>) -> JudgedCandidate {
+        JudgedCandidate { values, rank: CandidateRank::failed(), margins: Vec::new(), missed: Vec::new() }
+    }
+
+    /// A candidate whose run `verdict` judged, under the targets of `optimize`.
+    fn of_targets(optimize: &Optimize, values: Vec<(String, f64)>, verdict: &Verdict) -> JudgedCandidate {
+        // a margin the run did not write is no number, and is never met
+        let margin = |name: &String| verdict.targets().iter().find(|(target, _)| target == name).map_or(f64::NAN, |(_, margin)| *margin);
+        let objectives: Vec<f64> = optimize.objectives.iter().map(margin).collect();
+        let constraints: Vec<(String, f64)> = optimize.constraints.iter().map(|name| (name.clone(), margin(name))).collect();
+        let unmet: Vec<(String, f64)> = constraints.iter().filter(|(_, margin)| margin.is_nan() || *margin < 0.0).cloned().collect();
+        let failed_checks = verdict.requires().iter().filter(|(_, passed)| !passed).map(|(name, _)| name.as_str()).chain(verdict.fatal().map(|_| "fatal"));
+        let failed_checks: Vec<(String, f64)> = failed_checks.map(|name| (name.to_string(), -JudgedCandidate::FAILED_CHECK)).collect();
+        let rank = if unmet.is_empty() && failed_checks.is_empty() {
+            CandidateRank::feasible(optimize.combined(&objectives))
+        } else {
+            CandidateRank::infeasible(unmet.iter().chain(&failed_checks).map(|(_, margin)| -margin).sum())
+        };
+        let margins = optimize.objectives.iter().cloned().zip(objectives).chain(constraints).collect();
+        JudgedCandidate { values, rank, margins, missed: if unmet.is_empty() { failed_checks } else { unmet } }
+    }
+
+    /// The end of a search whose best candidate this is, when it misses something: the most negative of what it misses.
+    fn infeasible(&self) -> Option<Failure> {
+        // a margin that is no number is the furthest from being met
+        let depth = |margin: f64| if margin.is_nan() { f64::NEG_INFINITY } else { margin };
+        let (constraint, margin) = self.missed.iter().min_by(|(_, one), (_, other)| depth(*one).total_cmp(&depth(*other)))?;
+        Some(Failure::Infeasible { constraint: constraint.clone(), margin: *margin, values: self.values.clone() })
+    }
+}
+
+/// The candidates of one optimization: runs each list the search asks, hands every candidate to the sink and keeps what each was
+/// judged.
+struct Candidates<'a> {
+    /// What the candidates run on.
+    call: BatchCall<'a>,
+    /// The params and their coordinates.
+    space: &'a SearchSpace,
+    /// The host's sink.
+    sink: &'a mut dyn BatchSink,
+    /// Every candidate so far, in order.
+    judged: Vec<JudgedCandidate>,
+    /// How many of them ran.
+    ran: u32,
+    /// Why the first candidate that failed did.
+    first_failure: Option<Failure>,
+}
+
+impl<'a> Candidates<'a> {
+    /// No candidate yet.
+    fn new(call: BatchCall<'a>, space: &'a SearchSpace, sink: &'a mut dyn BatchSink) -> Candidates<'a> {
+        Candidates { call, space, sink, judged: Vec::new(), ran: 0, first_failure: None }
+    }
+
+    /// Runs the candidates at `points` as one batch and ranks each by the targets of `optimize`.
+    fn judge_targets(&mut self, optimize: &Optimize, points: &[Vec<f64>]) -> Result<Vec<CandidateRank>, Failure> {
+        let first = self.judged.len();
+        let values: Vec<Vec<(String, f64)>> = points.iter().map(|point| self.space.values(point)).collect();
+        // the engine counts the points of one batch from 0; the sink sees one count over the whole search
+        let mut batch = values.iter().enumerate().map(|(index, values)| BatchPoint { index: index as u32, values: Candidates::given(values) });
+        let runner = BatchRunner::new(self.call.design, self.call.spec, self.call.options);
+        let mut unknown = None;
+        let ran = runner.run(&mut batch, &mut |outcome| {
+            if unknown.is_none() {
+                let values = values[outcome.index as usize].clone();
+                unknown = self.take(optimize, values, outcome).err();
+            }
+        });
+        match unknown {
+            Some(failure) => Err(failure),
+            None => ran.map(|()| self.ranks_from(first)),
+        }
+    }
+
+    /// Hands one outcome to the sink and keeps what it was judged. `E0801` when it is the first that ran and writes no target of a
+    /// name `optimize` gives.
+    fn take(&mut self, optimize: &Optimize, values: Vec<(String, f64)>, outcome: PointOutcome) -> Result<(), Failure> {
+        let (verdict, result) = match outcome.result {
+            Ok(run) => (Some(run.verdict), Ok(run.result)),
+            Err(failure) => (None, Err(failure)),
+        };
+        self.hand_over(&outcome.values, result);
+        let candidate = match &verdict {
+            Some(verdict) => {
+                if self.ran == 1 {
+                    Candidates::refuse_unknown(optimize, verdict)?;
+                }
+                JudgedCandidate::of_targets(optimize, values, verdict)
+            }
+            None => JudgedCandidate::failed(values),
+        };
+        self.judged.push(candidate);
+        Ok(())
+    }
+
+    /// Hands the next candidate to the sink, and counts it when it ran.
+    fn hand_over(&mut self, given: &[(String, HostValue)], result: Result<PointResult, Failure>) {
+        self.sink.point(self.judged.len() as u32, given, &result);
+        match result {
+            Ok(_) => self.ran += 1,
+            Err(failure) if self.first_failure.is_none() => self.first_failure = Some(failure),
+            Err(_) => {}
+        }
+    }
+
+    /// `E0801` for a name of `objectives` or `constraints` that is no target `verdict` saw.
+    fn refuse_unknown(optimize: &Optimize, verdict: &Verdict) -> Result<(), Failure> {
+        let written: Vec<&str> = verdict.targets().iter().map(|(name, _)| name.as_str()).collect();
+        let keys = [("objectives", &optimize.objectives), ("constraints", &optimize.constraints)];
+        for (key, names) in keys {
+            if let Some(name) = names.iter().find(|name| !written.contains(&name.as_str())) {
+                let targets = if written.is_empty() { "none".to_string() } else { written.join(", ") };
+                return Err(Failure::Host { code: "E0801", message: format!("`{key}` names `{name}`, which is no target of the run; its targets: {targets}") });
+            }
+        }
+        Ok(())
+    }
+
+    /// The values of a candidate as a point of a batch gives them.
+    fn given(values: &[(String, f64)]) -> Vec<(String, HostValue)> {
+        values.iter().map(|(path, value)| (path.clone(), HostValue::Real(*value))).collect()
+    }
+
+    /// The ranks of the candidates from the one numbered `first` on.
+    fn ranks_from(&self, first: usize) -> Vec<CandidateRank> {
+        self.judged[first..].iter().map(|candidate| candidate.rank).collect()
+    }
+
+    /// The report of a search that ended at `end`. `Failure::Infeasible` when its candidate misses a constraint, and the failure of
+    /// the first candidate when none ran.
+    fn report(self, end: &SearchEnd) -> Result<OptimizeReport, Failure> {
+        let values = self.space.values(&end.best);
+        let best = self.judged.into_iter().find(|candidate| candidate.values == values && candidate.rank == end.rank);
+        let unjudged = || Failure::Backend("the search ended at a candidate that was not judged".into());
+        let best = best.ok_or_else(unjudged)?;
+        if best.rank.class == CandidateRank::FAILED {
+            return Err(self.first_failure.unwrap_or_else(unjudged));
+        }
+        if let Some(infeasible) = best.infeasible() {
+            return Err(infeasible);
+        }
+        Ok(OptimizeReport { best: best.values, margins: best.margins, candidates: self.ran, stopped: end.stopped })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Coordinate, JudgedCandidate};
+    use crate::batch::bounds::WhereBox;
+    use crate::batch::search::CandidateRank;
+    use crate::batch::{Combine, Method, Objective, Optimize};
+    use crate::failure::Failure;
+    use crate::record::{Record, RecordField};
+    use crate::verdict::Verdict;
+
+    /// An optimization of the targets `gain` and `speed` under the constraint `area`, and what a run judged of it.
+    struct Judging;
+
+    impl Judging {
+        /// The optimization, its objectives combined by `combine`.
+        fn optimize(combine: Combine) -> Optimize {
+            Optimize {
+                vary: vec!["r".into()],
+                objectives: vec!["gain".into(), "speed".into()],
+                constraints: vec!["area".into()],
+                combine,
+                method: Method::NelderMead,
+                objective: Objective::Targets,
+                max_iterations: 0,
+            }
+        }
+
+        /// A record of the stream `stream`.
+        fn record(stream: &str, fields: Vec<(&str, RecordField)>) -> Record {
+            let fields = fields.into_iter().map(|(name, field)| (name.to_string(), field)).collect();
+            Record { time: 1e-6, instance: "Top".into(), stream: stream.into(), fields, iteration: None, analysis: None }
+        }
+
+        /// A target of margin `margin`.
+        fn target(name: &str, margin: f64) -> Record {
+            Judging::record("checks", vec![("kind", RecordField::Text("target".into())), ("name", RecordField::Text(name.into())), ("margin", RecordField::Real(margin))])
+        }
+
+        /// A `require` that failed.
+        fn failed_require(name: &str) -> Record {
+            Judging::record("checks", vec![("kind", RecordField::Text("require".into())), ("name", RecordField::Text(name.into())), ("pass", RecordField::Bool(false))])
+        }
+
+        /// The candidate `Top.r = 1` whose run wrote the margins 0.5 and -0.25, the constraint `area` and `others`.
+        fn candidate(area: f64, others: Vec<Record>) -> JudgedCandidate {
+            let mut records = vec![Judging::target("gain", 0.5), Judging::target("speed", -0.25), Judging::target("area", area)];
+            records.extend(others);
+            JudgedCandidate::of_targets(&Judging::optimize(Combine::WorstMargin), vec![("Top.r".into(), 1.0)], &Verdict::judge(&records))
+        }
+
+        /// The constraint and the margin the end at `candidate` names.
+        fn missed(candidate: &JudgedCandidate) -> Option<(String, f64)> {
+            match candidate.infeasible() {
+                Some(Failure::Infeasible { constraint, margin, .. }) => Some((constraint, margin)),
+                _ => None,
+            }
+        }
+    }
+
+    #[test]
+    fn smo09_ac2_sum_adds_the_objective_margins() {
+        assert_eq!(Judging::optimize(Combine::WorstMargin).combined(&[0.5, -0.25]), -0.25);
+        assert_eq!(Judging::optimize(Combine::Sum).combined(&[0.5, -0.25]), 0.25);
+        // a margin that is no number is not passed over
+        for combine in [Combine::WorstMargin, Combine::Sum] {
+            assert!(Judging::optimize(combine).combined(&[f64::NAN, 0.5]).is_nan(), "{combine:?}");
+        }
+    }
+
+    #[test]
+    fn smo12_a_candidate_is_ranked_by_what_it_misses_before_what_it_reaches() {
+        let met = Judging::candidate(0.0, Vec::new());
+        assert_eq!(met.rank, CandidateRank { class: 2, score: -0.25 });
+        assert_eq!(met.margins, [("gain".to_string(), 0.5), ("speed".to_string(), -0.25), ("area".to_string(), 0.0)]);
+        assert_eq!(Judging::missed(&met), None);
+
+        let small = Judging::candidate(-0.5, Vec::new());
+        assert_eq!(small.rank, CandidateRank { class: 1, score: -0.5 });
+        assert_eq!(Judging::missed(&small), Some(("area".to_string(), -0.5)));
+
+        // a failed `require` and a `fatal` count 1 each, and are named only when every constraint is met
+        let fatal = Judging::record("sim", vec![("failed", RecordField::Bool(true)), ("msg", RecordField::Text("stop".into()))]);
+        let broken = Judging::candidate(-0.5, vec![Judging::failed_require("window"), fatal.clone()]);
+        assert_eq!(broken.rank, CandidateRank { class: 1, score: -2.5 });
+        assert_eq!(Judging::missed(&broken), Some(("area".to_string(), -0.5)));
+        assert_eq!(Judging::missed(&Judging::candidate(0.1, vec![Judging::failed_require("window")])), Some(("window".to_string(), -1.0)));
+        assert_eq!(Judging::missed(&Judging::candidate(0.1, vec![fatal])), Some(("fatal".to_string(), -1.0)));
+
+        // a constraint whose margin is no number is not met
+        assert_eq!(Judging::candidate(f64::NAN, Vec::new()).rank, CandidateRank { class: 1, score: f64::NEG_INFINITY });
+    }
+
+    #[test]
+    fn smo10_a_coordinate_gives_its_start_exactly_and_stays_in_its_box() {
+        // `lo + t * (hi - lo)` rounds the start 2000 to 2000.0000000000002
+        let boxed = Coordinate::new("Top.r".into(), 2e3, WhereBox { lo: Some(100.0), hi: Some(1e5) });
+        assert_eq!([boxed.origin, 0.0, 1.0].map(|at| boxed.value(at)), [2e3, 100.0, 1e5]);
+        // with one bound or none, the unit is the magnitude of the start
+        let above = Coordinate::new("Top.r".into(), -4.0, WhereBox { lo: Some(-6.0), hi: None });
+        assert_eq!((above.origin, above.span()), (-1.0, None));
+        assert_eq!([-1.0, -0.5, -9.0].map(|at| above.value(at)), [-4.0, -2.0, -6.0]);
+        let zero = Coordinate::new("Top.r".into(), 0.0, WhereBox::default());
+        assert_eq!([0.0, 0.05].map(|at| zero.value(at)), [0.0, 0.05]);
+        // a `where` that allows one value alone
+        let fixed = Coordinate::new("Top.r".into(), 3.0, WhereBox { lo: Some(3.0), hi: Some(3.0) });
+        assert_eq!([0.0, 0.05, 1.0].map(|at| fixed.value(at)), [3.0; 3]);
+    }
+}
