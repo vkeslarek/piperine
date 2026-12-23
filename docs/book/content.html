@@ -6909,6 +6909,7 @@ analog for Rc {
 <div class="table-wrap"><table>
 <tbody>
 <tr><td><code>Logic</code>, <code>LogicState</code></td><td>Four-state logic on <code>N</code> levels, each 0, 1, <code>x</code> or <code>z</code>, with the four-state operators, <code>is_high</code>, <code>is_low</code>, <code>is_x</code>, <code>is_z</code>, <code>to_bits</code> and <code>to_volts</code>.</td></tr>
+<tr><td><code>SFix</code>, <code>UFix</code></td><td>Signed and unsigned fixed-point numbers of <code>N</code> bits, the last <code>F</code> of them the fraction: the value is <code>raw / 2^F</code>. They add, subtract, multiply and compare, convert from <code>f64</code> with <code>from</code> and back with <code>to_f64</code>, and <code>raw</code> is the integer itself.</td></tr>
 <tr><td><code>cast</code></td><td>Reads the same levels as another type of the same width, and gives an <code>Option</code>: <code>None</code> when the target type rejects them.</td></tr>
 <tr><td><code>same</code></td><td>True when two values have identical levels: on a <code>Logic</code> the four states are compared literally.</td></tr>
 <tr><td><code>matches_bits</code></td><td>Compares a <code>Logic</code> to a pattern of <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>.</td></tr>
