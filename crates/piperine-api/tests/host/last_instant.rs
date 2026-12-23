@@ -41,6 +41,15 @@ impl LastInstantBench {
     /// A divider of 1 kOhm over a conductance that reads 1/1000 when static and 1/3000 when not.
     const CONDITIONAL: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, out) { r: 1k };\n let m = Choosy(out, gnd);\n}\n";
 
+    /// The divider of `CONDITIONAL` with a conductance that asks `is_operating_point()` in place of `is_static()`.
+    const OPERATING: &'static str = "module Pointed(p: Electrical, n: Electrical) {}\nanalog for Pointed { i(p, n) +> v(p, n) / (if is_operating_point() { 1000.0 } else { 3000.0 }); }\n\
+        module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, mid) { r: 1k };\n let m = Pointed(mid, gnd);\n}\n";
+
+    /// A HiSIM2 transistor whose gate a ramp takes to 1 V at 1 us, multiplied so that its charges are far above the floor of
+    /// the contract they are held to.
+    const TRANSISTOR: &'static str = "use std::spice::hisim::Hisim2;\nmodule Top() {\n signal d: Electrical;\n signal g: Electrical;\n let vd = Source(d, gnd) { dc: 1.0 };\n let vg = Ramp(g, gnd);\n \
+        let m1 = Hisim2(d, g, gnd, gnd) { l: 1e-7, w: 1e-5, m: Some(1000000.0) };\n}\n";
+
     /// A divider of two noisy resistors, 1 kOhm over 3 kOhm: 750 Ohm seen at `out`.
     const DIVIDER: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, out) { r: 1k };\n let r2 = Resistor(out, gnd) { r: 3k };\n}\n";
 
@@ -173,6 +182,35 @@ fn no_analysis_there_is_static() {
     ToleranceContract::AC_MAGNITUDE.assert(&at("ac"), 0.75, LastInstantOutput::real(&ac, 0, 1));
     let noise = LastInstantOutput::here(&mut session, LastInstantOutput::noise());
     ToleranceContract::NOISE_CLOSED_FORM.assert(&at("noise"), (THERMAL_DENSITY / 1e3).sqrt() * 750.0, LastInstantOutput::real(&noise, 0, 1));
+}
+
+#[test]
+fn no_analysis_there_is_an_operating_point() {
+    // §11.1.1, §16.4 rule 2: `is_operating_point()` is true only where `is_static()` is, so the divider is 3/4 in each analysis
+    // there and 1/2 in an `op` alone
+    let (mut session, _) = LastInstantBench::finished_printing(LastInstantBench::OPERATING, &["mid"]);
+    let at = |quantity| Point::new("pointed", quantity, Coordinate::OperatingPoint);
+    let dc = RequestAnalysis::Dc { sweep: "v1.dc".into(), from: 1.0, to: 1.0, step: 1.0 };
+    for (name, contract, analysis) in [("op", ToleranceContract::DC_VOLTAGE, RequestAnalysis::Op), ("dc", ToleranceContract::DC_VOLTAGE, dc), ("ac", ToleranceContract::AC_MAGNITUDE, LastInstantOutput::ac())] {
+        contract.assert(&at(name), 0.75, LastInstantOutput::real(&LastInstantOutput::here(&mut session, analysis), 0, 1));
+    }
+    let alone = LastInstantBench::open(LastInstantBench::OPERATING, "op", RequestOverrides { print: vec!["mid".into()], ..RequestOverrides::default() }).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    ToleranceContract::DC_VOLTAGE.assert(&at("op alone"), 0.5, LastInstantOutput::real(&alone, 0, 1));
+}
+
+#[test]
+fn an_operating_point_there_reports_the_charges_of_the_transient() {
+    // HiSIM2 reports its charges in a step of a transient and not at a point of a sweep: an `op` at the last instant, whose
+    // nodes the sources hold at the voltages of the last step, reports the current and the charges of that step
+    let entries = ["Top.m1.analog.ids", "Top.m1.analog.qg", "Top.m1.analog.qd", "Top.m1.analog.qb"];
+    let (mut session, transient) = LastInstantBench::finished_printing(LastInstantBench::TRANSISTOR, &entries);
+    let op = LastInstantOutput::here(&mut session, RequestAnalysis::Op);
+    let last = transient.rows.len() - 1;
+    for (row, entry) in entries.into_iter().enumerate() {
+        let step = LastInstantOutput::real(&transient, last, row + 1);
+        assert!(step.abs() > 100.0 * ToleranceContract::DC_CURRENT.abstol(), "{entry} is {step:e} in the last step");
+        ToleranceContract::DC_CURRENT.assert(&Point::new("hisim2", entry, Coordinate::Time(1e-6)), step, LastInstantOutput::real(&op, row, 1));
+    }
 }
 
 #[test]
