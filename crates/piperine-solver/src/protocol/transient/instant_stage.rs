@@ -73,6 +73,12 @@ impl<D, A> StepInProgress<D, A> {
             deferred: false,
         }
     }
+
+    /// The analysis its observations belong to: what the host does at the start of a run, after the operating point
+    /// settled, is the operating point's.
+    fn analysis(&self) -> SideAnalysisKind {
+        if self.end.is_none() && self.step.time <= 0.0 { SideAnalysisKind::OperatingPoint } else { SideAnalysisKind::Transient }
+    }
 }
 
 impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
@@ -95,6 +101,16 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         self.statistics.record_instant(if progress.crossings.is_empty() { InstantCause::Scheduled } else { InstantCause::Crossing });
     }
 
+    /// The last instant, when the host acted in it after it was over: it goes on from its next microstep, with no settle
+    /// phase, and ends no step.
+    pub(super) fn reopened_step(&mut self, stop_tick: Tick) -> Option<StepInProgress<D::Mark, A::Mark>> {
+        self.host.as_mut()?.take_reopened().then(|| {
+            let unknowns = self.analog.has_unknowns();
+            let step = StepInstant { tick: self.now_tick, time: self.now, settle: false, unknowns, stop_tick };
+            StepInProgress::new(step, None, self.checkpoint(unknowns))
+        })
+    }
+
     /// Runs what is left of the instant of `progress` and closes the step (`None`), or keeps the step and says where its
     /// instant was suspended for the host.
     pub(super) fn finish_step(&mut self, mut progress: StepInProgress<D::Mark, A::Mark>) -> Result<Option<PausedAt>> {
@@ -103,7 +119,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             let arrival = std::mem::take(&mut progress.arrival);
             // a stop no wait asked for is run past
             let Some(first) = stop.fired.iter().copied().chain(arrival).min() else { continue };
-            self.collect(SideAnalysisKind::Transient);
+            self.collect(progress.analysis());
             self.delivery.flush(time);
             self.step = Some(progress);
             return Ok(Some(PausedAt { time, tick, microstep: stop.microstep, reason: PauseReason::Wait(first) }));
@@ -189,6 +205,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// Closes a step whose instant is over: what the instant changed reaches the analog side, the observations up to its
     /// time go to the sink and the step to the observer, and the clock stands at its end.
     fn close_step(&mut self, progress: StepInProgress<D::Mark, A::Mark>) {
+        let analysis = progress.analysis();
         let StepInProgress { step, end, final_mark, checkpoint, outcome, .. } = progress;
         // an instant the host reopened and changed nothing in leaves the jump the next step reads as it was
         if end.is_some() || !outcome.boundary.is_empty() || !outcome.settle_boundary.is_empty() {
@@ -198,7 +215,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if let Some(end) = end {
             self.statistics.record_end(end);
         }
-        self.collect(SideAnalysisKind::Transient);
+        self.collect(analysis);
         self.delivery.flush(step.time);
         if end.is_some() {
             self.observe_step(step.time);

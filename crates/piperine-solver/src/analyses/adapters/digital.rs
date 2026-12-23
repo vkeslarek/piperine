@@ -166,6 +166,17 @@ impl DigitalSolverAdapter {
         self.settled = Some(settled);
     }
 
+    /// The plan the engine runs.
+    pub(crate) fn plan(&self) -> &DigitalPlan {
+        self.digital.plan()
+    }
+
+    /// Puts the engine in `bound` and what `bound` holds here: called twice, around a question only a bound circuit with
+    /// its engine answers.
+    pub(crate) fn swap_engine(&mut self, bound: &mut BindBound) {
+        std::mem::swap(&mut self.digital, &mut bound.digital);
+    }
+
     /// The engine, back to its owner.
     pub(crate) fn into_digital(self) -> EngineDigital {
         self.digital

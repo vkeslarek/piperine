@@ -68,16 +68,22 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         bytes: &[u8],
         at: Tick,
     ) -> Result<SetOutcome> {
+        if let Some(refused) = Self::host_refusal(discrete, in_transient, net, offset, bytes)? {
+            return Ok(refused);
+        }
+        discrete.host_commit(net, offset, bytes, at)?;
+        Ok(SetOutcome::Committed)
+    }
+
+    /// What the shadow says against a host write; `None` when it may be committed.
+    pub(super) fn host_refusal(discrete: &D, in_transient: bool, net: NetId, offset: u32, bytes: &[u8]) -> Result<Option<SetOutcome>> {
         Ok(match discrete.shadow(net, offset, bytes)? {
-            ShadowOutcome::Accept => {
-                discrete.host_commit(net, offset, bytes, at)?;
-                SetOutcome::Committed
-            }
-            ShadowOutcome::Refused { check } => SetOutcome::Refused { reason: format!("where condition {check} is false") },
+            ShadowOutcome::Accept => None,
+            ShadowOutcome::Refused { check } => Some(SetOutcome::Refused { reason: format!("where condition {check} is false") }),
             ShadowOutcome::Reshape { instance } if in_transient => {
-                SetOutcome::Refused { reason: format!("instance {instance} would need another shape inside a transient") }
+                Some(SetOutcome::Refused { reason: format!("instance {instance} would need another shape inside a transient") })
             }
-            ShadowOutcome::Reshape { instance } => SetOutcome::Reshape { instance },
+            ShadowOutcome::Reshape { instance } => Some(SetOutcome::Reshape { instance }),
         })
     }
 

@@ -30,6 +30,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let analysis = SideAnalysisKind::OperatingPoint;
         let unknowns = self.analog.has_unknowns();
         self.start_discrete(at)?;
+        self.act_at_start(at)?;
         self.land_previous_point_settle_commits(at);
         self.started = true;
         self.collect(analysis);

@@ -28,6 +28,7 @@ pub(super) mod host;
 pub(super) mod host_run;
 mod instant_stage;
 mod operating_point;
+mod parts;
 mod retake;
 
 use std::sync::Arc;
@@ -37,8 +38,10 @@ use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use host::Waiter;
 use host_run::HostRun;
+pub(crate) use host_run::HostWork;
 pub use host_run::ProtocolWaits;
 use instant_stage::StepInProgress;
+pub(crate) use parts::ProtocolParts;
 use retake::JumpRetake;
 use super::sides::{
     EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
@@ -196,27 +199,7 @@ struct TransientCheckpoint<D, A> {
 impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// Starts a protocol at time zero with the given sides and resolution.
     pub fn new(discrete: D, analog: A, options: ProtocolOptions) -> Protocol<'s, D, A> {
-        Protocol {
-            discrete,
-            analog,
-            options,
-            now: 0.0,
-            now_tick: 0,
-            epoch: 0,
-            in_transient: false,
-            delivery: SinkDelivery::default(),
-            finished: None,
-            started: false,
-            samples: Vec::new(),
-            waiters: Vec::new(),
-            observer: None,
-            cancel: None,
-            settle_delivered: false,
-            statistics: StepStatistics::default(),
-            jump: JumpRetake::new(false),
-            step: None,
-            host: None,
-        }
+        Protocol::from_parts(discrete, analog, ProtocolParts::new(options))
     }
 
     /// Hands every accepted step of a transient to `observer`, after the sink has the
@@ -436,11 +419,16 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         ended
     }
 
-    /// Finishes the step whose instant is suspended, then advances accepted steps until `stop_tick`, a finishing instant
-    /// or, in a run a host pauses, what it waits for.
+    /// Finishes the step whose instant is suspended, or the last instant when the host acted in it, then advances accepted
+    /// steps until `stop_tick`, a finishing instant or, in a run a host pauses, what it waits for.
     fn transient_loop(&mut self, stop_tick: Tick) -> Result<Ended> {
         let target = self.host.as_ref().map_or(stop_tick, |host| host.target(stop_tick));
         if let Some(progress) = self.step.take()
+            && let Some(ended) = self.end_step(progress)?
+        {
+            return Ok(ended);
+        }
+        if let Some(progress) = self.reopened_step(stop_tick)
             && let Some(ended) = self.end_step(progress)?
         {
             return Ok(ended);

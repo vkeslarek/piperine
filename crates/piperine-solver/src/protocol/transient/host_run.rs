@@ -3,7 +3,8 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use super::super::sides::{AnalogSide, DigitalSide, DigitalWaits, DigitalWatch, HostCrossing, Tick};
+use super::super::sides::{AnalogSide, DigitalSide, DigitalWaits, DigitalWatch, HostCrossing, HostPlace, NetId, Tick};
+use super::host::SetOutcome;
 use super::{Ended, PauseReason, Protocol};
 
 /// What a host waits for in one `Protocol::advance_until`. Each wait has an index; of the ones that fire at one
@@ -20,6 +21,30 @@ pub struct ProtocolWaits {
     pub stop: Option<f64>,
 }
 
+/// What a host does to a run it pauses, resolved: every net by its id, every value as its bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum HostWork {
+    /// A write of a whole net.
+    Commit {
+        /// The net.
+        net: NetId,
+        /// Its bytes.
+        bytes: Vec<u8>,
+    },
+    /// A force of a net or an element.
+    Force {
+        /// What is forced.
+        place: HostPlace,
+        /// The bytes it holds.
+        bytes: Vec<u8>,
+    },
+    /// The release of a forced net or element.
+    Release {
+        /// What is released.
+        place: HostPlace,
+    },
+}
+
 /// The state of a run a host pauses, beside the protocol's own.
 #[derive(Debug, Default)]
 pub(super) struct HostRun {
@@ -33,6 +58,10 @@ pub(super) struct HostRun {
     pub(super) fired: Vec<u32>,
     /// An operating point has settled and nothing ran after it.
     settled: bool,
+    /// What the host did before the run: done at its start, before the first solve.
+    given: Vec<HostWork>,
+    /// The host acted at the last instant after it was over: the instant is open again, and runs first.
+    reopened: bool,
 }
 
 impl HostRun {
@@ -40,6 +69,11 @@ impl HostRun {
     pub(super) fn settled(&mut self, tick: Tick) {
         self.fired.extend(self.times_at(tick));
         self.settled = true;
+    }
+
+    /// Whether the last instant is open again; it is run once.
+    pub(super) fn take_reopened(&mut self) -> bool {
+        std::mem::take(&mut self.reopened)
     }
 
     /// The index of each wait for the time of `tick`.
@@ -64,11 +98,65 @@ impl HostRun {
 }
 
 impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
+    /// The tick of the instant the run is at: the one it is suspended in, else the last one run.
+    fn instant_tick(&self) -> Tick {
+        self.step.as_ref().map_or(self.now_tick, |progress| progress.step.tick)
+    }
+
+    /// Whether the model finished the run.
+    pub(crate) fn has_finished(&self) -> bool {
+        self.finished.is_some()
+    }
+
+    /// Has `work` done at the start of the run, which has not begun: at microstep 0, before the first solve.
+    pub(crate) fn give_at_start(&mut self, work: Vec<HostWork>) {
+        self.host.get_or_insert_default().given = work;
+    }
+
+    /// Does at `at`, the start, what the host gave for it.
+    pub(super) fn act_at_start(&mut self, at: Tick) -> Result<()> {
+        let given = self.host.as_mut().map(|host| std::mem::take(&mut host.given)).unwrap_or_default();
+        given.iter().try_for_each(|work| self.perform(work, at))
+    }
+
+    /// Does `work` between two calls: at microstep 0 of the time `at`, which must come after the instant the run is at, or
+    /// at the next microstep of that instant (`None`), which the next call runs first when the instant was over. A write
+    /// the shadow refuses changes nothing.
+    pub(crate) fn act(&mut self, work: &HostWork, at: Option<f64>) -> Result<SetOutcome> {
+        let instant = self.instant_tick();
+        let tick = at.map_or(instant, |time| self.tick(time));
+        if let Some(time) = at.filter(|_| tick <= instant) {
+            return Err(self.time_passed("the time of the action", time));
+        }
+        if let HostWork::Commit { net, bytes } = work
+            && let Some(refused) = Self::host_refusal(&self.discrete, true, *net, 0, bytes)?
+        {
+            return Ok(refused);
+        }
+        if tick == instant && self.step.is_none() {
+            let host = self.host.get_or_insert_default();
+            if !std::mem::replace(&mut host.reopened, true) {
+                self.discrete.reopen(instant, true);
+            }
+        }
+        self.perform(work, tick)?;
+        Ok(SetOutcome::Committed)
+    }
+
+    /// Gives `work` to the discrete side, due at `at`.
+    fn perform(&mut self, work: &HostWork, at: Tick) -> Result<()> {
+        match work {
+            HostWork::Commit { net, bytes } => self.discrete.host_commit(*net, 0, bytes, at),
+            HostWork::Force { place, bytes } => self.discrete.force(*place, bytes, at),
+            HostWork::Release { place } => self.discrete.release_force(*place, at),
+        }
+    }
+
     /// What the host waits for from now on, in place of what it waited for before; from the first call on the run
     /// pauses for its host. A time that has passed is refused, and the last call's waits stay: a wait for a time comes
     /// after the instant the run is at (at it, before the operating point ran), and the stop not before it.
     pub fn wait_for(&mut self, waits: &ProtocolWaits) -> Result<()> {
-        let instant = self.step.as_ref().map_or(self.now_tick, |progress| progress.step.tick);
+        let instant = self.instant_tick();
         let first = if self.started || self.step.is_some() { instant + 1 } else { instant };
         if let Some((_, time)) = waits.times.iter().find(|(_, time)| self.tick(*time) < first) {
             return Err(self.time_passed("the time waited for", *time));
