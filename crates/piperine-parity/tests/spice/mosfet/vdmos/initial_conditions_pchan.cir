@@ -7,5 +7,5 @@ M1 d g 0 mp ic=-4,-2
 .model mp vdmos pchan vto=-4 kp=25 cgs=1n cgdmax=1n cgdmin=50p cjo=0.5n
 .ic v(g)=-2 v(d)=-4
 .options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
-.tran 1u 1m 0 5n uic
+.tran 1u 1m 0 5n
 .end

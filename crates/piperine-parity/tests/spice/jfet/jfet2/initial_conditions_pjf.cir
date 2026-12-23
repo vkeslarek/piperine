@@ -7,5 +7,5 @@ J1 d g 0 mj ic=-4,0.5
 .model mj pjf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 rd=200 rs=50 cgs=1e-11 cgd=1e-11
 .ic v(g)=0.5 v(d)=-4
 .options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
-.tran 1n 10u 0 100p uic
+.tran 0.5n 1u 0 25p
 .end

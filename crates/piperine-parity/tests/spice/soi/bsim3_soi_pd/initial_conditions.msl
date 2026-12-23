@@ -1,4 +1,4 @@
-//! Twin of `initial_conditions.cir`: an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod with rsh 10, so the drain and source resistances keep the holds of the initial conditions from closing a loop of potentials with the sources and the capacitor) started with uic from ic=vds,vgs,vbs,ves,vps: the drain on 1 pF charged to 1 V and fed through 10 kOhm, the gate held at 1 V, the contact on 10 kOhm.
+//! Twin of `initial_conditions.cir`: an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod with rsh 10) started from ic=vds,vgs,vbs,ves,vps = 1, 1, 0.2, 0, 0.2 V, the voltages of the terminals (ngspice: the same voltages by .ic with uic): each terminal but the source on 10 pF, the drain fed through 10 kOhm from 1.5 V, the gate and the back gate through 1 kOhm, the contact on 10 kOhm.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -134,15 +134,22 @@ module InitialConditions() {
     signal d: Electrical;
     signal dd: Electrical;
     signal e: Electrical;
+    signal ee: Electrical;
     signal g: Electrical;
+    signal gg: Electrical;
     signal p: Electrical;
     signal s: Electrical;
     let vdd = Source { dc: 1.5 }(dd, gnd);
     let rd = Resistor { r: 10000.0 }(dd, d);
-    let cd = Capacitor { c: 1e-12, ic: Some(1.0) }(d, gnd);
-    let vg = Source { dc: 1.0 }(g, gnd);
+    let cd = Capacitor { c: 1e-11 }(d, gnd);
+    let vg = Source { dc: 1.0 }(gg, gnd);
+    let rg = Resistor { r: 1000.0 }(gg, g);
+    let cg = Capacitor { c: 1e-11 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
-    let ve = Source { dc: 0.0 }(e, gnd);
+    let ve = Source { dc: 0.0 }(ee, gnd);
+    let re = Resistor { r: 1000.0 }(ee, e);
+    let ce = Capacitor { c: 1e-11 }(e, gnd);
     let rp = Resistor { r: 10000.0 }(p, gnd);
-    let m1 = N1BodyContact { w: 1e-05, l: 2.5e-07, ic: [Some(1.0), Some(1.0), Some(0.0), Some(0.0), Some(0.0)] }(d, g, s, e, p);
+    let cp = Capacitor { c: 1e-11 }(p, gnd);
+    let m1 = N1BodyContact { w: 1e-05, l: 2.5e-07, ic: [Some(1.0), Some(1.0), Some(0.2), Some(0.0), Some(0.2)] }(d, g, s, e, p);
 }

@@ -2799,22 +2799,25 @@ analog for Bsim3V32 {
     // names: `b3v32getic.c` 28-37 stores node differences and `b3v32ld.c` 195-197 sets the device frame to `type * icV…`,
     // so the held difference carries no polarity sign
     let held = analysis(Analysis::Transient) && is_static();
-    let drain_held = ic[0].is_some() && held;
+    // the holds are between the terminals, the nodes `b3v32getic.c` reads; the flows between the inner nodes stay beside them
     if ic[1].is_some() && held {
-        v(g, source) +> initial_voltages[1];
+        v(g, s) +> initial_voltages[1];
     } else {
-        i(g, source) +> multiplier * polarity_sign * gate_current;
+        i(g, s) +> 0.0;
     }
-    if drain_held {
-        v(drain, source) +> initial_voltages[0];
+    i(g, source) +> multiplier * polarity_sign * gate_current;
+    if ic[0].is_some() && held {
+        v(d, s) +> initial_voltages[0];
     } else {
-        i(drain, source) +> multiplier * polarity_sign * drain_terminal_current;
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> multiplier * polarity_sign * drain_terminal_current;
     if ic[2].is_some() && held {
-        v(b, source) +> initial_voltages[2];
+        v(b, s) +> initial_voltages[2];
     } else {
-        i(b, source) +> multiplier * polarity_sign * bulk_current;
+        i(b, s) +> 0.0;
     }
+    i(b, source) +> multiplier * polarity_sign * bulk_current;
     if non_quasi_static {
         i(charge) +> multiplier * polarity_sign
             * (ddt(CHARGE_NODE_SCALE * deficit) + relaxation_rate * deficit - ddt(channel_charge));
@@ -2986,10 +2989,8 @@ analog for Bsim3V32 {
             }
         }
     };
-    if !drain_held {
-        i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * thermal_conductance, "id");
-        i(drain, source) +> flicker_noise(flicker_density, ef, "1overf");
-    }
+    i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * thermal_conductance, "id");
+    i(drain, source) +> flicker_noise(flicker_density, ef, "1overf");
 }
 
 digital for Bsim3V32 {

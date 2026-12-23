@@ -1449,7 +1449,6 @@ analog for Vbic {
     let parasitic_flicker = multiplier * kfn * (afn * (ibep / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
 
     // the charges of the overlaps and of the extrinsic B-C junction
-    i(b, e) +> polarity_sign * ddt(branch.qbeo);
     i(b, c) +> polarity_sign * ddt(branch.qbco);
     i(base_intrinsic, collector) +> polarity_sign * ddt(branch.qbcx);
 
@@ -1457,20 +1456,23 @@ analog for Vbic {
     // differences carry no sign: `vbicgetic.c` stores node differences and `vbicload.c` 240-242 set the frame to
     // type · ic, so the node difference is the value itself; the seeds of 251-253 are the frame's, type · tVcrit
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `vbicgetic.c` reads; the flows between the inner nodes stay beside them
     if icvbe.is_some() && held {
-        v(base_intrinsic, emitter) +> icvbe.unwrap();
+        v(b, e) +> icvbe.unwrap();
     } else {
-        i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(branch.qbe));
-        i(base_intrinsic, emitter) +> white_noise(2.0 * CHARGE * ibe.abs(), "ib");
-        i(base_intrinsic, emitter) +> flicker_noise(base_emitter_flicker, bfn, "1overfbe");
+        i(b, e) +> polarity_sign * ddt(branch.qbeo);
     }
+    i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(branch.qbe));
+    i(base_intrinsic, emitter) +> white_noise(2.0 * CHARGE * ibe.abs(), "ib");
+    i(base_intrinsic, emitter) +> flicker_noise(base_emitter_flicker, bfn, "1overfbe");
     i(base, emitter) +> polarity_sign * (ibex + ddt(branch.qbex));
     if icvce.is_some() && held {
-        v(collector_intrinsic, emitter) +> icvce.unwrap();
+        v(c, e) +> icvce.unwrap();
     } else {
-        i(collector_intrinsic, emitter) +> polarity_sign * iciei;
-        i(collector_intrinsic, emitter) +> white_noise(2.0 * CHARGE * iciei.abs(), "ic");
+        i(c, e) +> 0.0;
     }
+    i(collector_intrinsic, emitter) +> polarity_sign * iciei;
+    i(collector_intrinsic, emitter) +> white_noise(2.0 * CHARGE * iciei.abs(), "ic");
     i(base_intrinsic, collector_intrinsic) +> polarity_sign * (ibc + ddt(branch.qbc));
     i(base, base_parasitic) +> polarity_sign * (ibep + ddt(branch.qbep));
     i(base, base_parasitic) +> white_noise(2.0 * CHARGE * ibep.abs(), "ibep");
@@ -2129,7 +2131,6 @@ analog for VbicSelfHeating {
     let parasitic_flicker = multiplier * kfn * (afn * (ibep / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
 
     // the charges of the overlaps and of the extrinsic B-C junction
-    i(b, e) +> polarity_sign * ddt(branch.qbeo);
     i(b, c) +> polarity_sign * ddt(branch.qbco);
     i(base_intrinsic, collector) +> polarity_sign * ddt(branch.qbcx);
 
@@ -2137,20 +2138,23 @@ analog for VbicSelfHeating {
     // differences carry no sign: `vbicgetic.c` stores node differences and `vbicload.c` 240-242 set the frame to
     // type · ic, so the node difference is the value itself; the seeds of 251-253 are the frame's, type · tVcrit
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `vbicgetic.c` reads; the flows between the inner nodes stay beside them
     if icvbe.is_some() && held {
-        v(base_intrinsic, emitter) +> icvbe.unwrap();
+        v(b, e) +> icvbe.unwrap();
     } else {
-        i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(branch.qbe));
-        i(base_intrinsic, emitter) +> white_noise(2.0 * CHARGE * ibe.abs(), "ib");
-        i(base_intrinsic, emitter) +> flicker_noise(base_emitter_flicker, bfn, "1overfbe");
+        i(b, e) +> polarity_sign * ddt(branch.qbeo);
     }
+    i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(branch.qbe));
+    i(base_intrinsic, emitter) +> white_noise(2.0 * CHARGE * ibe.abs(), "ib");
+    i(base_intrinsic, emitter) +> flicker_noise(base_emitter_flicker, bfn, "1overfbe");
     i(base, emitter) +> polarity_sign * (ibex + ddt(branch.qbex));
     if icvce.is_some() && held {
-        v(collector_intrinsic, emitter) +> icvce.unwrap();
+        v(c, e) +> icvce.unwrap();
     } else {
-        i(collector_intrinsic, emitter) +> polarity_sign * iciei;
-        i(collector_intrinsic, emitter) +> white_noise(2.0 * CHARGE * iciei.abs(), "ic");
+        i(c, e) +> 0.0;
     }
+    i(collector_intrinsic, emitter) +> polarity_sign * iciei;
+    i(collector_intrinsic, emitter) +> white_noise(2.0 * CHARGE * iciei.abs(), "ic");
     i(base_intrinsic, collector_intrinsic) +> polarity_sign * (ibc + ddt(branch.qbc));
     i(base, base_parasitic) +> polarity_sign * (ibep + ddt(branch.qbep));
     i(base, base_parasitic) +> white_noise(2.0 * CHARGE * ibep.abs(), "ibep");

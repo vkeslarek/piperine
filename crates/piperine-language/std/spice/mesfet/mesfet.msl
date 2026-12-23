@@ -298,19 +298,22 @@ analog for Mesfet {
     let ggd = multiplier * polarity_sign * ddx(gate_drain_current, v(g, drain));
 
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `mesgetic.c` reads; the flows between the inner nodes stay beside them
     if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap();
+        v(g, s) +> icvgs.unwrap();
     } else {
-        i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs);
+        i(g, s) +> 0.0;
     }
+    i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs);
     i(g, drain) +> polarity_sign * (multiplier * gate_drain_current + cqgd);
     if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+        v(d, s) +> icvds.unwrap();
     } else {
-        // the channel noise is thermal in two thirds of gm, the flicker noise reads the drain current of the operating
-        // point, cdrain - cgd, where no charge moves (mesnoise.c)
-        i(drain, source) +> polarity_sign * multiplier * drain_current + white_noise(thermal_density(kelvin, 2.0 / 3.0 * gm.abs()), "id") + flicker_noise(flicker_coefficient(drain_current - gate_drain_current, multiplier, kf, af), 1.0, "1overf");
+        i(d, s) +> 0.0;
     }
+    // the channel noise is thermal in two thirds of gm, the flicker noise reads the drain current of the operating
+    // point, cdrain - cgd, where no charge moves (mesnoise.c)
+    i(drain, source) +> polarity_sign * multiplier * drain_current + white_noise(thermal_density(kelvin, 2.0 / 3.0 * gm.abs()), "id") + flicker_noise(flicker_coefficient(drain_current - gate_drain_current, multiplier, kf, af), 1.0, "1overf");
 
     // the quantities of mesask.c, each times the multiplier as mesask.c reports it: the gate current, the drain current,
     // the power, and, last because their names are params' (`cgd`, `is`), the gate-drain current and the source current

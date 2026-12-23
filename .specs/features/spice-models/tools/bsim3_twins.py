@@ -612,10 +612,15 @@ def main():
     body.update({name: value for name, value in binned_terms(body).items() if name[1:] in ('gamma1', 'gamma2', 'vbx')})
     gate_sweep('body_effect_gamma', 'k1 and k2 left out: the body effect from gamma1, gamma2, vbx and vbm', body, 0.1, -1.0, 0.0, 1.8, 0.05)
     drain_sweep('area_calculation_resistance', 'acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw', with_card(N, acm=2, hdif=1e-6, ld=5e-8, ldif=1e-7, rd=2000.0, rs=2000.0, rdc=20.0, rsc=5.0, wmlt=0.85, xw=1e-8, rsh=20.0), 1.2, 0.0, 0.0, 1.8, 0.05)
+    # the holds are between the terminals: the deck's `.ic` holds the same nodes in ngspice's operating point of the transient.
+    # Without an operating point (uic) ngspice starts the inner drain and source at icvds, the drop of rsh beside them
     # the drain through 100 kOhm, so it leaves its initial 1 V in a few hundred picoseconds and not in one (R2-B1)
-    cell('initial_conditions', 'the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point, the drain through 100 kOhm', 'tran', ['v(d)', 'v(g)'], 'TRAN_VOLTAGE',
-         [V('v1', 'vg', '0', 1.2), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 100000.0), V('v3', 'b', '0', -0.2)],
-         [Device('m1', ['d', 'g', '0', 'b'], N, dict(w=10e-6, l=1e-6, icvds=1.0, icvgs=1.2, icvbs=-0.2))], f'.tran 5p 2n 0 {TRANSIENT_STEP_CAP} uic')
+    cell('initial_conditions', 'the initial conditions icvds, icvgs, icvbs held at the terminals in the operating point of a transient (ngspice: .ic on the same nodes) and released, the drain through 100 kOhm', 'tran', ['v(d)', 'v(g)', 'v(b)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vg', '0', 1.0), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 100000.0), V('v3', 'vb', '0', -0.5), R('rb', 'vb', 'b', 100000.0)],
+         [Device('m1', ['d', 'g', '0', 'b'], N, dict(w=10e-6, l=1e-6, icvds=1.0, icvgs=1.2, icvbs=-0.2))], f'.tran 5p 2n 0 {TRANSIENT_STEP_CAP}', options=('.ic v(d)=1.0 v(g)=1.2 v(b)=-0.2',))
+    cell('initial_conditions_resistive', 'icvds, icvgs, icvbs held at the terminals of a transistor that carries its drain current through 200 Ohm (nrd = nrs = 20 squares) at each end, so that the inner drain and source stand elsewhere (ngspice: .ic on the same nodes), and released', 'tran', ['v(d)', 'v(g)', 'v(b)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vg', '0', 1.2), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 3.0), R('rd', 'vdd', 'd', 10000.0), V('v3', 'vb', '0', 0.0), R('rb', 'vb', 'b', 10000.0)],
+         [Device('m1', ['d', 'g', '0', 'b'], N, dict(w=10e-6, l=1e-6, ad=2e-11, as_=2e-11, pd=2.4e-5, ps=2.4e-5, nrd=20.0, nrs=20.0, icvds=1.5, icvgs=1.8, icvbs=-0.4))], '.tran 1p 500p 0 0.1p', options=('.ic v(d)=1.5 v(g)=1.8 v(b)=-0.4', '.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1'))
     # instance params
     drain_sweep('instance_params', 'nrd, nrs, delvto, mulu0 and the multiplier m', N, 1.2, 0.0, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6, nrd=2.0, nrs=2.0, delvto=0.05, mulu0=0.9, m=2.0))
     # ngspice's own regression decks (tests/bsim3/nmos/qaSpec), at one gate bias of each bias list

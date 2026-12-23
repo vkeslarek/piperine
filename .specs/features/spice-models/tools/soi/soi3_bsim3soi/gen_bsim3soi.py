@@ -910,12 +910,15 @@ class Bench:
             c.analysis = '.ac dec 10 1k 10G'
             c.cell('ac', ['v(p)'], 'AC_MAGNITUDE', 'the contact voltage, magnitude and phase')
         # initial conditions
-        c = self.new('initial_conditions', 'an n-channel tied-body device (%s with rsh 10, so the drain and source resistances keep the holds of the initial conditions from closing a loop of potentials with the sources and the capacitor) started with uic from ic=vds,vgs,vbs,ves,vps: the drain on 1 pF charged to 1 V and fed through 10 kOhm, the gate held at 1 V, the contact on 10 kOhm' % nm)
-        c.source('vdd', 'dd', '0', 1.5); c.resistor('rd', 'dd', 'd', 10000.0); c.capacitor('cd', 'd', '0', 1e-12, ic=1.0)
-        c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
-        c.resistor('rp', 'p', '0', 10000.0)
-        self.place(c, 'm1', self.card(c, 'nmos', 'contact', {'rsh': '10.0'}), 'contact', 'd', 'g', 's', 'e', p='p', instance={'w': '1e-05', 'l': '2.5e-07', 'ic': (1.0, 1.0, 0.0, 0.0, 0.0)})
-        c.analysis = '.tran 50p 2n 10p 5p uic'
+        c = self.new('initial_conditions', 'an n-channel tied-body device (%s with rsh 10) started from ic=vds,vgs,vbs,ves,vps = 1, 1, 0.2, 0, 0.2 V, the voltages of the terminals (ngspice: the same voltages by .ic%s): each terminal but the source on 10 pF, the drain fed through 10 kOhm from 1.5 V, the gate and the back gate through 1 kOhm, the contact on 10 kOhm' % (nm, ' with uic' if m.key == 'pd' else ''))
+        c.source('vdd', 'dd', '0', 1.5); c.resistor('rd', 'dd', 'd', 10000.0); c.capacitor('cd', 'd', '0', 1e-11)
+        c.source('vg', 'gg', '0', 1.0); c.resistor('rg', 'gg', 'g', 1000.0); c.capacitor('cg', 'g', '0', 1e-11); c.source('vs', 's', '0', 0.0)
+        c.source('ve', 'ee', '0', 0.0); c.resistor('re', 'ee', 'e', 1000.0); c.capacitor('ce', 'e', '0', 1e-11)
+        c.resistor('rp', 'p', '0', 10000.0); c.capacitor('cp', 'p', '0', 1e-11)
+        self.place(c, 'm1', self.card(c, 'nmos', 'contact', {'rsh': '10.0'}), 'contact', 'd', 'g', 's', 'e', p='p', instance={'w': '1e-05', 'l': '2.5e-07', 'ic': (1.0, 1.0, 0.2, 0.0, 0.2)})
+        # ngspice-47 stops with a segmentation fault at the operating point of a BSIM3SOI-PD deck with .ic, so that one starts with uic
+        c.options = ['.ic v(d)=1 v(g)=1 v(e)=0 v(p)=0.2' + (' v(m1_b)=0.2' if m.key == 'pd' else '')]
+        c.analysis = '.tran 50p 2n 10p 5p' + (' uic' if m.key == 'pd' else '')
         c.cell('tran', ['v(d)', 'v(p)'], 'TRAN_VOLTAGE', 'the drain and contact voltages')
         # the terminal lists ngspice cannot write
         if m.key in ('fd', 'dd'):

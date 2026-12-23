@@ -1426,31 +1426,34 @@ analog for Soi3Device {
             "1overf",
         )
     };
+    // the holds are between the terminals, the nodes `soi3ic.c` reads; the flows between the inner nodes stay beside them
     if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap_or(0.0);
+        v(d, s) +> icvds.unwrap_or(0.0);
     } else {
-        i(drain, source) +> multiplier * polarity_sign * mode_sign * idrain + white_noise(
-            4.0 * BOLTZMANN * noise_kelvin * effective_mobility * multiplier * (charge_drain + charge_source).abs() / (effective_length * effective_length),
-            "id",
-        ) + flicker;
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> multiplier * polarity_sign * mode_sign * idrain + white_noise(
+        4.0 * BOLTZMANN * noise_kelvin * effective_mobility * multiplier * (charge_drain + charge_source).abs() / (effective_length * effective_length),
+        "id",
+    ) + flicker;
     if icvbs.is_some() && held {
-        v(b, source) +> icvbs.unwrap_or(0.0);
+        v(b, s) +> icvbs.unwrap_or(0.0);
     } else {
-        i(b, source) +> multiplier * polarity_sign * (source_junction - impact_source - bipolar_source + ddt(qbs_junction + charge_bipolar_source - charge_source));
+        i(b, s) +> 0.0;
     }
+    i(b, source) +> multiplier * polarity_sign * (source_junction - impact_source - bipolar_source + ddt(qbs_junction + charge_bipolar_source - charge_source));
     i(b, drain) +> multiplier * polarity_sign * (drain_junction - impact_drain - bipolar_drain + ddt(qbd_junction + charge_bipolar_drain - charge_drain));
     i(gf, b) +> multiplier * polarity_sign * ddt(charge_front_gate);
     i(gb, b) +> multiplier * polarity_sign * ddt(charge_back_gate);
     if icvgfs.is_some() && held {
-        v(gf, source) +> icvgfs.unwrap_or(0.0);
+        v(gf, s) +> icvgfs.unwrap_or(0.0);
     } else {
-        i(gf, source) +> 0.0;
+        i(gf, s) +> 0.0;
     }
     if icvgbs.is_some() && held {
-        v(gb, source) +> icvgbs.unwrap_or(0.0);
+        v(gb, s) +> icvgbs.unwrap_or(0.0);
     } else {
-        i(gb, source) +> 0.0;
+        i(gb, s) +> 0.0;
     }
 
     // soi3load.c 2381-2399 and 2500-2547: the thermal network; with `rt` zero the node is held at no rise

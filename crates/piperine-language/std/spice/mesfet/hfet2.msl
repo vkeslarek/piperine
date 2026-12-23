@@ -380,17 +380,20 @@ analog for Hfet2 {
     // the currents, with the `ic` holds of the transient's operating point: `hfet2load.c` takes `type * ic` as the voltage in
     // the polarity's signs, so the node difference held is `ic` itself
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `hfet2getic.c` reads; the flows between the inner nodes stay beside them
     if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap();
+        v(g, s) +> icvgs.unwrap();
     } else {
-        i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs);
+        i(g, s) +> 0.0;
     }
+    i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs);
     i(g, drain) +> polarity_sign * (multiplier * gate_drain_current + cqgd);
     if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+        v(d, s) +> icvds.unwrap();
     } else {
-        i(drain, source) +> multiplier * polarity_sign * drain_current;
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> multiplier * polarity_sign * drain_current;
 
     // the reported quantities of `hfet2ask.c`, in the polarity's own signs and with the multiplier
     let cgd = multiplier * gate_drain_current + cqgd;

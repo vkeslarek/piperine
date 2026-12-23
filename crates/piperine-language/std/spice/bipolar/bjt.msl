@@ -1030,16 +1030,19 @@ analog for Bjt {
         v(b, bp) +> 0.0;
     }
 
+    // the holds are between the terminals, the nodes `bjtgetic.c` reads; the flows between the inner nodes stay beside them
     if icvbe.is_some() && held {
-        v(bp, ep) +> icvbe.unwrap();
+        v(b, e) +> icvbe.unwrap();
     } else {
-        i(bp, ep) +> multiplier * polarity_sign * (cb + base_emitter_charge_current) + base_shot_noise + base_flicker_noise;
+        i(b, e) +> 0.0;
     }
+    i(bp, ep) +> multiplier * polarity_sign * (cb + base_emitter_charge_current) + base_shot_noise + base_flicker_noise;
     if icvce.is_some() && held {
-        v(cp, ep) +> icvce.unwrap();
+        v(c, e) +> icvce.unwrap();
     } else {
-        i(cp, ep) +> multiplier * polarity_sign * collector_current + collector_shot_noise;
+        i(c, e) +> 0.0;
     }
+    i(cp, ep) +> multiplier * polarity_sign * collector_current + collector_shot_noise;
     i(bp, cp) +> multiplier * polarity_sign * base_collector_charge_current;
     i(b, cp) +> multiplier * polarity_sign * base_external_charge_current;
 

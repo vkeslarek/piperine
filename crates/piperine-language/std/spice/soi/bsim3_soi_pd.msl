@@ -3178,37 +3178,43 @@ analog for Bsim3SoiPdDevice {
         } else {
             noise(1.0, "1overf")
         };
+        // the holds are between the terminals, the nodes `b3soipdgetic.c` reads; the flows between the inner nodes stay beside them
         if ic[0].is_some() && held {
-            v(drain, source) +> initial_voltages[0];
+            v(d, s) +> initial_voltages[0];
         } else {
-            i(drain, source) +> multiplier * (drain_current + drain_charge_current) + white_noise(channel_density, "id") + flicker;
+            i(d, s) +> 0.0;
         }
+        i(drain, source) +> multiplier * (drain_current + drain_charge_current) + white_noise(channel_density, "id") + flicker;
         if ic[1].is_some() && held {
-            v(g, source) +> initial_voltages[1];
+            v(g, s) +> initial_voltages[1];
         } else {
-            i(g, source) +> multiplier * (gate_current + gate_charge_current);
+            i(g, s) +> 0.0;
         }
+        i(g, source) +> multiplier * (gate_current + gate_charge_current);
         if ic[2].is_some() && held {
-            v(b, source) +> initial_voltages[2];
+            v(b, s) +> initial_voltages[2];
         } else {
-            i(b, source) +> multiplier * (body_current + body_charge_current) + white_noise(
-                2.0 * CHARGE * (2.0 * noif * ibs * multiplier).abs(),
-                "fb",
-            );
+            i(b, s) +> 0.0;
         }
+        i(b, source) +> multiplier * (body_current + body_charge_current) + white_noise(
+            2.0 * CHARGE * (2.0 * noif * ibs * multiplier).abs(),
+            "fb",
+        );
         if ic[3].is_some() && held {
-            v(e, source) +> initial_voltages[3];
+            v(e, s) +> initial_voltages[3];
         } else {
-            i(e, source) +> multiplier * back_gate_charge_current;
+            i(e, s) +> 0.0;
         }
+        i(e, source) +> multiplier * back_gate_charge_current;
         // b3soipdset.c 1131-1197: the body contact; bodyMod 1 joins it to the body through the body resistance, bodyMod 2 makes
         // it the body, bodyMod 0 leaves it untouched
         if body_mod == 1 {
             if ic[4].is_some() && held {
-                v(p, source) +> initial_voltages[4];
+                v(p, s) +> initial_voltages[4];
             } else {
-                i(p, source) +> multiplier * contact_current;
+                i(p, s) +> 0.0;
             }
+            i(p, source) +> multiplier * contact_current;
         } else if body_mod == 2 {
             v(b, p) +> 0.0;
         }

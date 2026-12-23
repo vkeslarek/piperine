@@ -2083,19 +2083,23 @@ analog for Bsim3V0 {
     // names, with no polarity sign: `b3v0getic.c` 24-33 stores node differences and `b3v0ld.c` 142-144 sets the device frame
     // to `type * icV…`
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `b3v0getic.c` reads; the flows between the inner nodes stay beside them
     if held && ic[0].is_some() {
-        v(drain, source) +> ic[0].unwrap_or(0.0);
+        v(d, s) +> ic[0].unwrap_or(0.0);
     } else {
-        i(drain, source) +> multiplier * (drain_flow + dxpart * qdef_flow) + channel_noise;
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> multiplier * (drain_flow + dxpart * qdef_flow) + channel_noise;
     if held && ic[1].is_some() {
-        v(g, source) +> ic[1].unwrap_or(0.0);
+        v(g, s) +> ic[1].unwrap_or(0.0);
     } else {
-        i(g, source) +> multiplier * (gate_flow - qdef_flow);
+        i(g, s) +> 0.0;
     }
+    i(g, source) +> multiplier * (gate_flow - qdef_flow);
     if held && ic[2].is_some() {
-        v(b, source) +> ic[2].unwrap_or(0.0);
+        v(b, s) +> ic[2].unwrap_or(0.0);
     } else {
-        i(b, source) +> multiplier * bulk_flow;
+        i(b, s) +> 0.0;
     }
+    i(b, source) +> multiplier * bulk_flow;
 }

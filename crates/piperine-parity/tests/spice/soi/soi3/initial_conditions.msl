@@ -1,4 +1,4 @@
-//! Twin of `initial_conditions.cir`: an nsoi with its body held through 1 MOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the back gate on 10 MOhm: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials.
+//! Twin of `initial_conditions.cir`: an nsoi with its body held through 1 MOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the voltages of the terminals (ngspice: .ic on the same nodes), the back gate on 10 MOhm: the drain on 1 pF fed through 10 kOhm, the gate through 1 kOhm.
 mod devices;
 use devices::*;
 use std::spice::passive::Capacitor;
@@ -26,11 +26,13 @@ module InitialConditions() {
     signal dd: Electrical;
     signal g: Electrical;
     signal gb: Electrical;
+    signal gg: Electrical;
     signal s: Electrical;
     let vdd = Source { dc: 2.0 }(dd, gnd);
     let rd = Resistor { r: 10000.0 }(dd, d);
-    let cd = Capacitor { c: 1e-12, ic: Some(1.0) }(d, gnd);
-    let vg = Source { dc: 1.0 }(g, gnd);
+    let cd = Capacitor { c: 1e-12 }(d, gnd);
+    let vg = Source { dc: 1.0 }(gg, gnd);
+    let rg = Resistor { r: 1000.0 }(gg, g);
     let vs = Source { dc: 0.0 }(s, gnd);
     let rgb = Resistor { r: 10000000.0 }(gb, gnd);
     let rb = Resistor { r: 1000000.0 }(b, gnd);

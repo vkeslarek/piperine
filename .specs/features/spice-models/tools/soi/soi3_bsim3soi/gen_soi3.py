@@ -288,11 +288,12 @@ class Soi3Bench:
         c.analysis = '.op'
         c.cell('op', ['i(vd)', 'i(vb)'], 'DC_CURRENT', 'the drain and body currents')
         # initial conditions
-        c = self.new('initial_conditions', 'an nsoi with its body held through 1 MOhm (%s) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the back gate on 10 MOhm: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials' % base)
-        c.source('vdd', 'dd', '0', 2.0); c.resistor('rd', 'dd', 'd', 10000.0); c.capacitor('cd', 'd', '0', 1e-12, ic=1.0)
-        c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0); c.resistor('rgb', 'gb', '0', 1e7); c.resistor('rb', 'b', '0', 1e6)
+        c = self.new('initial_conditions', 'an nsoi with its body held through 1 MOhm (%s) started from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the voltages of the terminals (ngspice: .ic on the same nodes), the back gate on 10 MOhm: the drain on 1 pF fed through 10 kOhm, the gate through 1 kOhm' % base)
+        c.source('vdd', 'dd', '0', 2.0); c.resistor('rd', 'dd', 'd', 10000.0); c.capacitor('cd', 'd', '0', 1e-12)
+        c.source('vg', 'gg', '0', 1.0); c.resistor('rg', 'gg', 'g', 1000.0); c.source('vs', 's', '0', 0.0); c.resistor('rgb', 'gb', '0', 1e7); c.resistor('rb', 'b', '0', 1e6)
         self.place(c, 'm1', self.card(c, 'nsoi', 'body'), 'body', 'd', 'g', 's', 'gb', b='b', instance={'icvds': '1.0', 'icvgfs': '1.0', 'icvgbs': '0.5', 'icvbs': '0.2'})
-        c.analysis = '.tran 0.1n 20n 1n 10p uic'
+        c.options = ['.ic v(d)=1 v(g)=1 v(gb)=0.5 v(b)=0.2']
+        c.analysis = '.tran 0.1n 20n 1n 10p'
         c.cell('tran', ['v(d)', 'v(b)', 'v(gb)'], 'TRAN_VOLTAGE', 'the drain, body and back gate voltages')
         # an inverter and a ring oscillator
         c = self.new('inverter', 'an SOI CMOS inverter of the nsoi and psoi cards, bodies floating, back gates grounded, driven by a pulse through 1 kOhm: its transient')

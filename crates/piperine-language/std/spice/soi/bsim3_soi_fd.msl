@@ -2286,23 +2286,27 @@ analog for Bsim3SoiFdDevice {
     } else {
         v(s, source) +> 0.0;
     }
+    // the holds are between the terminals, the nodes `b3soifdgetic.c` reads; the flows between the inner nodes stay beside them
     if ic[0].is_some() && held {
-        v(drain, source) +> initial_voltages[0];
+        v(d, s) +> initial_voltages[0];
     } else {
-        i(drain, source) +> multiplier * sign * mode_sign * channel_current + white_noise(channel_thermal, "id") + noise(flicker, "1overf") + white_noise(0.0, "fb");
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> multiplier * sign * mode_sign * channel_current + white_noise(channel_thermal, "id") + noise(flicker, "1overf") + white_noise(0.0, "fb");
     i(drain) +> multiplier * sign * (0.5 * minimum_isub + ddt(qdrn));
     i(source) +> multiplier * sign * (0.5 * minimum_isub - ddt(qgate + qbody + qdrn + qsub));
     if ic[1].is_some() && held {
-        v(g, source) +> initial_voltages[1];
+        v(g, s) +> initial_voltages[1];
     } else {
-        i(g) +> multiplier * sign * ddt(qgate);
+        i(g, s) +> 0.0;
     }
+    i(g) +> multiplier * sign * ddt(qgate);
     if ic[3].is_some() && held {
-        v(e, source) +> initial_voltages[3];
+        v(e, s) +> initial_voltages[3];
     } else {
-        i(e) +> multiplier * sign * ddt(qsub);
+        i(e, s) +> 0.0;
     }
+    i(e) +> multiplier * sign * ddt(qsub);
     i(g, drain) +> multiplier * gmin() * v(g, drain);
 
     // b3soifdset.c 1007-1025: the body; the fully depleted body is not a node of the equations, its voltage is reported
@@ -2311,18 +2315,22 @@ analog for Bsim3SoiFdDevice {
         v(body_node) +> 0.0;
     } else if body == SoiBody::Contact {
         v(body_node) +> 0.0;
-        if ic[2].is_some() && held {
-            v(b, source) +> initial_voltages[2];
-        } else if body_mode == 2 {
+        if body_mode == 2 {
             v(b, p) +> 0.0;
         }
-    } else if ic[2].is_some() && held {
-        v(body_node, source) +> initial_voltages[2];
-    } else if body_mode == 2 {
-        v(body_node, p) +> 0.0;
+        if ic[2].is_some() && held {
+            v(b, s) +> initial_voltages[2];
+        }
+    } else {
+        if body_mode == 2 {
+            v(body_node, p) +> 0.0;
+        }
+        if ic[2].is_some() && held {
+            v(body_node, s) +> initial_voltages[2];
+        }
     }
     if body_mode == 1 && ic[4].is_some() && held {
-        v(p, source) +> initial_voltages[4];
+        v(p, s) +> initial_voltages[4];
     }
 
     // b3soifdld.c 2912-2947, 3140-3142, 3257: the temperature node (`rth`, `cth`, the dissipated power)

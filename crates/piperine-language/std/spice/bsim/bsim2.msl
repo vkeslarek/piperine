@@ -883,24 +883,28 @@ analog for Bsim2 {
     // the load of b2ld.c, every stamp times the multiplier; each `ic…` holds its branch in the operating point of a
     // transient
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `b2getic.c` reads; the flows between the inner nodes stay beside them
     if vds.is_some() && held {
-        v(drain, source) +> vds.unwrap_or(0.0);
+        v(d, s) +> vds.unwrap_or(0.0);
     } else {
-        i(drain, source) +> polarity_sign * multiplier * mode * cdrain;
-        i(drain, source) +> polarity_sign * multiplier * ddt(qd);
-        i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * 2.0 / 3.0 * gm * multiplier, "id");
-        i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> polarity_sign * multiplier * mode * cdrain;
+    i(drain, source) +> polarity_sign * multiplier * ddt(qd);
+    i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * 2.0 / 3.0 * gm * multiplier, "id");
+    i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
     if vgs.is_some() && held {
-        v(g, source) +> vgs.unwrap_or(0.0);
+        v(g, s) +> vgs.unwrap_or(0.0);
     } else {
-        i(g, source) +> polarity_sign * multiplier * ddt(qg);
+        i(g, s) +> 0.0;
     }
+    i(g, source) +> polarity_sign * multiplier * ddt(qg);
     if vbs.is_some() && held {
-        v(b, source) +> vbs.unwrap_or(0.0);
+        v(b, s) +> vbs.unwrap_or(0.0);
     } else {
-        i(b, source) +> polarity_sign * multiplier * (bulk_source_current + ddt(qb));
+        i(b, s) +> 0.0;
     }
+    i(b, source) +> polarity_sign * multiplier * (bulk_source_current + ddt(qb));
     i(b, drain) +> polarity_sign * multiplier * bulk_drain_current;
 
     // ngspice-47 reports no operating-point quantity of BSIM2 by name: `b2.c` has no `OP` row (`b2ask.c` answers only the

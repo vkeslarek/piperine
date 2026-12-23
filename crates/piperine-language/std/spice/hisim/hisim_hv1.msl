@@ -4285,22 +4285,26 @@ analog for HisimHv1Device {
     // each given element of `ic` holds its branch in the operating point of a transient (§16 H7) at the node difference it names:
     // `hsmhvgetic.c` 37-50 stores node differences and `hsmhvld.c` 444-446 sets the device frame to `type * icV…`, so the
     // held difference carries no polarity sign
+    // the holds are between the terminals, the nodes `hsmhvgetic.c` reads; the flows between the inner nodes stay beside them
     if ic[0].is_some() && held {
-        v(drain, source) +> initial_voltages[0];
+        v(d, s) +> initial_voltages[0];
     } else {
-        i(drain, source) +> polarity_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
-            + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> polarity_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
+        + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
     if ic[1].is_some() && held {
-        v(gate, source) +> initial_voltages[1];
+        v(g, s) +> initial_voltages[1];
     } else {
-        i(gate, source) +> polarity_sign * (igs_eval + ddt(qg_state));
+        i(g, s) +> 0.0;
     }
+    i(gate, source) +> polarity_sign * (igs_eval + ddt(qg_state));
     if ic[2].is_some() && held {
-        v(body, source) +> initial_voltages[2];
+        v(b, s) +> initial_voltages[2];
     } else {
-        i(body, source) +> polarity_sign * (ddt(qb_state) - isubs_node - igisl_node);
+        i(b, s) +> 0.0;
     }
+    i(body, source) +> polarity_sign * (ddt(qb_state) - isubs_node - igisl_node);
     i(drain, body) +> polarity_sign * (isub_node + igidl_node);
     i(gate, drain) +> polarity_sign * igd_eval;
     i(gate, body) +> polarity_sign * igb_eval;

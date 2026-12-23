@@ -1033,21 +1033,25 @@ analog for Mos2 {
 
     // mos2load.c: the currents and the charges of the branches, with the ic holds of a transient's operating point
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `mos2ic.c` reads; the flows between the inner nodes stay beside them
     if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+        v(d, s) +> icvds.unwrap();
     } else {
-        i(drain, source) +> polarity_sign * mode * channel_current + white_noise(4.0 * BOLTZMANN * kelvin * channel_noise, "id") + flicker_noise(flicker_coefficient, flicker_exponent, "1overf");
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> polarity_sign * mode * channel_current + white_noise(4.0 * BOLTZMANN * kelvin * channel_noise, "id") + flicker_noise(flicker_coefficient, flicker_exponent, "1overf");
     if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap();
+        v(g, s) +> icvgs.unwrap();
     } else {
-        i(g, source) +> polarity_sign * cqgs;
+        i(g, s) +> 0.0;
     }
+    i(g, source) +> polarity_sign * cqgs;
     if icvbs.is_some() && held {
-        v(b, source) +> icvbs.unwrap();
+        v(b, s) +> icvbs.unwrap();
     } else {
-        i(b, source) +> polarity_sign * (bulk_source_current + cqbs);
+        i(b, s) +> 0.0;
     }
+    i(b, source) +> polarity_sign * (bulk_source_current + cqbs);
     i(b, drain) +> polarity_sign * (bulk_drain_current + cqbd);
     i(g, drain) +> polarity_sign * cqgd;
     i(g, b) +> polarity_sign * cqgb;

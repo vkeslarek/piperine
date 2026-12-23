@@ -268,14 +268,14 @@ quantities = ["v(output)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "vds = 2 V and vgs = 5 V of an n-channel BSIM1 transistor with its drain and source resistances held in the operating point of a transient and released: a 100 nF drain capacitor at 2 V discharged through the channel (ngspice: the instance parameters vds, vgs, vbs with uic)"
+condition = "vds = 2 V and vgs = 5 V of an n-channel BSIM1 transistor with its drain and source resistances held in the operating point of a transient and released: a 100 nF drain capacitor at 2 V discharged through the channel (ngspice: the same node voltages by .ic with uic)"
 analysis = "tran"
 case = "initial_conditions"
 quantities = ["v(output)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "vds, vgs and vbs of an n-channel BSIM1 transistor held in the operating point of a transient and released: the gate charges through 100 kOhm from 5 V, the bulk through 100 kOhm from -1 V into its junction capacitance (ngspice: the instance parameters vds, vgs, vbs with uic)"
+condition = "vds, vgs and vbs of an n-channel BSIM1 transistor held in the operating point of a transient and released: the gate charges through 100 kOhm from 5 V, the bulk through 100 kOhm from -1 V into its junction capacitance (ngspice: the same node voltages by .ic)"
 analysis = "tran"
 case = "initial_conditions_bulk"
 quantities = ["v(g)", "v(b)", "v(output)"]

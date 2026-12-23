@@ -1,8 +1,10 @@
-* a 100 nF drain capacitor at 2 V discharged through the channel, rd = rs = 10 Ohm, icvds = 2 V and icvgs = 5 V held in the operating point and released (ngspice: ic with uic)
+* a 100 nF drain capacitor discharged through the channel, rd = rs = 10 Ohm and the gate behind 1 kOhm, icvds = 2 V and icvgs = 5 V held at the terminals in the operating point and released (ngspice: the same node voltages by .ic with uic)
 VGATE vin 0 DC 5.0
-C1 out 0 1e-07 ic=2.0
-M1 out vin 0 0 nm1 w=1e-05 l=2e-06 ic=2.0,5.0
+RG vin g 1000.0
+C1 out 0 1e-07
+M1 out g 0 0 nm1 w=1e-05 l=2e-06 ic=2.0,5.0
 .model nm1 nmos (level=9 vto=1.0 kp=2e-05 gamma=0.5 phi=0.65 theta=0.05 rd=10.0 rs=10.0)
 .options interp
+.ic v(out)=2.0 v(g)=5.0
 .tran 0.05u 5u uic
 .end

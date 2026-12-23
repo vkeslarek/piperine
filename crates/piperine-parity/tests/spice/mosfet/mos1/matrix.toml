@@ -415,7 +415,7 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the e2e fixture uic_mos with rd = rs = 10 Ohm, so that the holds of icvds and icvgs do not close a loop of potential sources with the capacitor and the gate source: a 100 nF drain capacitor at 2 V discharged through the channel, icvds = 2 V and icvgs = 5 V held in the operating point and released (ngspice: ic with uic)"
+condition = "the e2e fixture uic_mos with rd = rs = 10 Ohm and the gate behind 1 kOhm: a 100 nF drain capacitor discharged through the channel, icvds = 2 V and icvgs = 5 V held at the terminals in the operating point and released (ngspice: the same node voltages by .ic with uic)"
 analysis = "tran"
 case = "uic_mos"
 quantities = ["v(out)"]
@@ -446,7 +446,7 @@ quantities = ["v(g)", "v(d)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the e2e fixture uic_mos without rd and rs: the gate on the ideal 5 V source, the drain on a 100 nF capacitor at 2 V, icvds = 2 V and icvgs = 5 V held in the operating point and released (ngspice: ic with uic, no operating point solved); in the library the holds of icvgs and icvds close loops of potential branches with the gate source and with the capacitor's ic hold, each consistent in value"
+condition = "the e2e fixture uic_mos without rd and rs, the gate on the ideal 5 V source: a 100 nF drain capacitor discharged through the channel, icvds = 2 V held in the operating point and released (ngspice: the same drain voltage by .ic with uic); icvgs is left out, since its hold beside the ideal source would be a loop of potentials"
 analysis = "tran"
 case = "uic_ideal_gate"
 quantities = ["v(out)"]

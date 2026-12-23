@@ -2277,21 +2277,21 @@ analog for Hicum2 {
     let base_emitter_held = held && ic[0].is_some();
     let collector_emitter_held = held && ic[1].is_some();
     let substrate_collector_held = held && ic[2].is_some();
+    // the holds are between the terminals, the nodes `hicum2getic.c` reads; the flows between the inner nodes stay beside them
     if base_emitter_held {
-        v(bi, ei) +> ic[0].unwrap();
+        v(b, e) +> ic[0].unwrap();
     } else {
-        i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
-            + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
-            + white_noise(shot_density(ibei), "ibei");
+        i(b, e) +> ddt(device.parasitic_base_emitter_outer * v(b, e));
     }
+    i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
+        + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
+        + white_noise(shot_density(ibei), "ibei");
     i(bp, ei) +> polarity_sign * (peripheral_base_emitter + gmin() * vbpei)
         + polarity_sign * ddt(currents.peripheral_emitter.charge)
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
     if cfbe == -1 {
-        if !base_emitter_held {
-            i(bi, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
-        }
+        i(bi, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
     } else {
         i(bp, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
     }
@@ -2300,10 +2300,11 @@ analog for Hicum2 {
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
     if collector_emitter_held {
-        v(ci, ei) +> ic[1].unwrap();
+        v(c, e) +> ic[1].unwrap();
     } else {
-        i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
+        i(c, e) +> 0.0;
     }
+    i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
     i(bp, ci) +> polarity_sign * (currents.external_collector_current + gmin() * vbpci)
         + polarity_sign * ddt(charges.external_inner.charge + currents.substrate.charge)
         + ddt(device.parasitic_base_collector_inner * v(bp, ci))
@@ -2311,14 +2312,13 @@ analog for Hicum2 {
     i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
     i(bp, si) +> polarity_sign * currents.substrate.current;
     if substrate_collector_held {
-        v(si, ci) +> ic[2].unwrap();
+        v(s, c) +> ic[2].unwrap();
     } else {
-        i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
-            + polarity_sign * ddt(charges.substrate_junction.charge)
-            + white_noise(shot_density(substrate_collector_state), "ijsc");
+        i(s, c) +> polarity_sign * ddt(charges.substrate_peripheral.charge);
     }
-    i(s, c) +> polarity_sign * ddt(charges.substrate_peripheral.charge);
-    i(b, e) +> ddt(device.parasitic_base_emitter_outer * v(b, e));
+    i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
+        + polarity_sign * ddt(charges.substrate_junction.charge)
+        + white_noise(shot_density(substrate_collector_state), "ijsc");
     i(bp, e) +> ddt(device.parasitic_base_emitter_inner * v(bp, e));
     if rbi0 != 0.0 {
         let base_conductance = if currents.base_resistance > 0.0 {
@@ -2884,21 +2884,21 @@ analog for Hicum2SelfHeating {
     let base_emitter_held = held && ic[0].is_some();
     let collector_emitter_held = held && ic[1].is_some();
     let substrate_collector_held = held && ic[2].is_some();
+    // the holds are between the terminals, the nodes `hicum2getic.c` reads; the flows between the inner nodes stay beside them
     if base_emitter_held {
-        v(bi, ei) +> ic[0].unwrap();
+        v(b, e) +> ic[0].unwrap();
     } else {
-        i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
-            + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
-            + white_noise(shot_density(ibei), "ibei");
+        i(b, e) +> ddt(device.parasitic_base_emitter_outer * v(b, e));
     }
+    i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
+        + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
+        + white_noise(shot_density(ibei), "ibei");
     i(bp, ei) +> polarity_sign * (peripheral_base_emitter + gmin() * vbpei)
         + polarity_sign * ddt(currents.peripheral_emitter.charge)
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
     if cfbe == -1 {
-        if !base_emitter_held {
-            i(bi, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
-        }
+        i(bi, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
     } else {
         i(bp, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
     }
@@ -2907,10 +2907,11 @@ analog for Hicum2SelfHeating {
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
     if collector_emitter_held {
-        v(ci, ei) +> ic[1].unwrap();
+        v(c, e) +> ic[1].unwrap();
     } else {
-        i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
+        i(c, e) +> 0.0;
     }
+    i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
     i(bp, ci) +> polarity_sign * (currents.external_collector_current + gmin() * vbpci)
         + polarity_sign * ddt(charges.external_inner.charge + currents.substrate.charge)
         + ddt(device.parasitic_base_collector_inner * v(bp, ci))
@@ -2918,14 +2919,13 @@ analog for Hicum2SelfHeating {
     i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
     i(bp, si) +> polarity_sign * currents.substrate.current;
     if substrate_collector_held {
-        v(si, ci) +> ic[2].unwrap();
+        v(s, c) +> ic[2].unwrap();
     } else {
-        i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
-            + polarity_sign * ddt(charges.substrate_junction.charge)
-            + white_noise(shot_density(substrate_collector_state), "ijsc");
+        i(s, c) +> polarity_sign * ddt(charges.substrate_peripheral.charge);
     }
-    i(s, c) +> polarity_sign * ddt(charges.substrate_peripheral.charge);
-    i(b, e) +> ddt(device.parasitic_base_emitter_outer * v(b, e));
+    i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
+        + polarity_sign * ddt(charges.substrate_junction.charge)
+        + white_noise(shot_density(substrate_collector_state), "ijsc");
     i(bp, e) +> ddt(device.parasitic_base_emitter_inner * v(bp, e));
     if rbi0 != 0.0 {
         let base_conductance = if currents.base_resistance > 0.0 {

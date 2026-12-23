@@ -613,23 +613,27 @@ analog for Mos6 {
     // branch in the operating point of a transient (§16 H7) at the node difference it names: mos6ic.c stores node
     // differences and mos6load.c 389-391 sets the device frame to `type * icV…`, so the held difference carries no sign
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `mos6ic.c` reads; the flows between the inner nodes stay beside them
     if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+        v(d, s) +> icvds.unwrap();
     } else {
-        i(drain, source) +> multiplier * polarity_sign * mode * cdrain;
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> multiplier * polarity_sign * mode * cdrain;
     if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap();
+        v(g, s) +> icvgs.unwrap();
     } else {
-        i(g, source) +> multiplier * polarity_sign * gate_source_charge_current;
+        i(g, s) +> 0.0;
     }
+    i(g, source) +> multiplier * polarity_sign * gate_source_charge_current;
     i(g, drain) +> multiplier * polarity_sign * gate_drain_charge_current;
     i(g, b) +> multiplier * polarity_sign * gate_bulk_charge_current;
     if icvbs.is_some() && held {
-        v(b, source) +> icvbs.unwrap();
+        v(b, s) +> icvbs.unwrap();
     } else {
-        i(b, source) +> multiplier * polarity_sign * (bulk_source_current + bulk_source_charge_current);
+        i(b, s) +> 0.0;
     }
+    i(b, source) +> multiplier * polarity_sign * (bulk_source_current + bulk_source_charge_current);
     i(b, drain) +> multiplier * polarity_sign * (bulk_drain_current + bulk_drain_charge_current);
 
     // the quantities mos6ask.c reports: ngspice's state in the n-channel frame, scaled by the multiplicity as it scales them;

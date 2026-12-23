@@ -2710,43 +2710,45 @@ analog for Bsim3 {
     // an `icv…` given holds its branch in the operating point of a transient (§16 H7) at the node difference it names:
     // `b3getic.c` 30-39 stores node differences and `b3ld.c` 203-205 sets the device frame to `type * icV…`, so the held
     // difference carries no polarity sign
+    // the holds are between the terminals, the nodes `b3getic.c` reads; the flows between the inner nodes stay beside them
     if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+        v(d, s) +> icvds.unwrap();
     } else {
-        i(drain, source) +> multiplier * polarity_sign * channel_current
-            + white_noise(4.0 * BOLTZMANN * kelvin * channel_thermal_conductance, "id")
-            + noise(
-                if noimod == 1 || noimod == 4 || noimod == 5 {
-                    multiplier * kf * (af * at_least(ids.abs(), MINIMUM_LOGARITHM_ARGUMENT).ln()).exp() / (freq().powf(ef) * channel_length * channel_length * oxide_capacitance)
-                } else {
-                    multiplier * parallel_density(
-                        strong_numerator / (1.0e8 * freq().powf(ef) * abulk_unscaled * oxide_capacitance * noise_length_squared) * trap_sum
-                            + modulation_numerator / (1.0e8 * freq().powf(ef) * noise_length_squared * channel_width) * modulation_length * trap_density_at_drain / carrier_offset_squared,
-                        weak_numerator / (channel_width * channel_length * freq().powf(ef) * 4.0e36) * ids * ids,
-                    )
-                },
-                "1overf",
-            );
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> multiplier * polarity_sign * channel_current
+        + white_noise(4.0 * BOLTZMANN * kelvin * channel_thermal_conductance, "id")
+        + noise(
+            if noimod == 1 || noimod == 4 || noimod == 5 {
+                multiplier * kf * (af * at_least(ids.abs(), MINIMUM_LOGARITHM_ARGUMENT).ln()).exp() / (freq().powf(ef) * channel_length * channel_length * oxide_capacitance)
+            } else {
+                multiplier * parallel_density(
+                    strong_numerator / (1.0e8 * freq().powf(ef) * abulk_unscaled * oxide_capacitance * noise_length_squared) * trap_sum
+                        + modulation_numerator / (1.0e8 * freq().powf(ef) * noise_length_squared * channel_width) * modulation_length * trap_density_at_drain / carrier_offset_squared,
+                    weak_numerator / (channel_width * channel_length * freq().powf(ef) * 4.0e36) * ids * ids,
+                )
+            },
+            "1overf",
+        );
     // b3ld.c 2930-2933, 2956-2959: the substrate current leaves the mode's drain (`ceqbd` forward, `ceqbs` reverse). The
     // companion there pairs `gbds`, `gbgs`, `gbbs` with the same `vds`, `vgs`, `vbs` (`vbd` reverse) its matrix stamps
     // multiply (2935-2940, 2961-2971), so ngspice's converged current is `csub` itself (1230, 1250), the `isub` written
     // here; its `Gbb` already carries `dVbseff_dVb` (1238). (`b3v1ld.c` differs, see `Bsim3V1`.) Each
     // contribution is always written and the mode chooses its value, so no selector reads a probe (§11 rule 3). The
-    // reverse-mode part runs on the branch (b, source), which the `icvbs` hold makes a potential branch: it sits in the
-    // `else` of the hold, so the branch never has both kinds in one solve (§11 rule 2, E0418). Under the hold the branch
-    // is a voltage source and a current beside it moves no node voltage.
+    // reverse-mode part runs on the branch (b, source); the `icvbs` hold is on (b, s), the terminals, so no branch has
+    // both kinds in one solve (§11 rule 2, E0418).
     i(drain, b) +> multiplier * polarity_sign * if forward { isub } else { 0.0 };
     if icvbs.is_some() && held {
-        v(b, source) +> icvbs.unwrap();
+        v(b, s) +> icvbs.unwrap();
     } else {
-        i(b, source) +> polarity_sign * ibs - multiplier * polarity_sign * if forward { 0.0 } else { isub };
+        i(b, s) +> 0.0;
     }
+    i(b, source) +> polarity_sign * ibs - multiplier * polarity_sign * if forward { 0.0 } else { isub };
     i(b, drain) +> polarity_sign * ibd;
     if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap();
+        v(g, s) +> icvgs.unwrap();
     } else {
-        i(g, source) +> 0.0;
+        i(g, s) +> 0.0;
     }
     i(g) +> polarity_sign * cqg;
     i(drain) +> polarity_sign * cqd;

@@ -606,19 +606,22 @@ analog for Jfet2 {
 
     // jfet2load.c: the stamps, each scaled by the multiplicity and turned by the polarity
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `jfet2ic.c` reads; the flows between the inner nodes stay beside them
     if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap();
+        v(g, s) +> icvgs.unwrap();
     } else {
-        i(g, source) +> polarity_sign * multiplier * (gate_source_current + gate_source_charge_current);
+        i(g, s) +> 0.0;
     }
+    i(g, source) +> polarity_sign * multiplier * (gate_source_current + gate_source_charge_current);
     i(g, drain) +> polarity_sign * multiplier * (gate_drain_current + gate_drain_charge_current);
     if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+        v(d, s) +> icvds.unwrap();
     } else {
-        i(drain, source) +> polarity_sign * multiplier * (channel_current + drain_source_charge_current);
-        i(drain, source) +> white_noise(thermal_density(circuit_kelvin, channel_conductance), "id");
-        i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> polarity_sign * multiplier * (channel_current + drain_source_charge_current);
+    i(drain, source) +> white_noise(thermal_density(circuit_kelvin, channel_conductance), "id");
+    i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
 
     // the reported quantities that share their names with the params `is` and `p` come last, since a local shadows the param
     // from its `let` on (§3.4.15): the source current and the power of `jfet2ask.c`, each times the multiplicity

@@ -5966,26 +5966,29 @@ analog for HisimHv2Device {
     // each given element of `ic` holds its branch in the operating point of a transient (§16 H7) at the node difference it names:
     // `hsmhv2getic.c` 79-92 stores node differences and `hsmhv2ld.c` 490-492 sets the device frame to `type * icV…`, so
     // the held difference carries no polarity sign
+    // the holds are between the terminals, the nodes `hsmhv2getic.c` reads; the flows between the inner nodes stay beside them
     if ic[0].is_some() && held {
-        v(drain, source) +> ic_vds;
+        v(d, s) +> ic_vds;
     } else {
-        i(drain, source) +> type_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
-            + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
+        i(d, s) +> type_sign * (idsibpc_node - idsibpcs_node);
     }
+    i(drain, source) +> type_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
+        + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
     if ic[1].is_some() && held {
-        v(gate, source) +> ic_vgs;
+        v(g, s) +> ic_vgs;
     } else {
-        i(gate, source) +> type_sign * (igs_out + ddt(qg_state));
+        i(g, s) +> 0.0;
     }
+    i(gate, source) +> type_sign * (igs_out + ddt(qg_state));
     if ic[2].is_some() && held {
-        v(body, source) +> ic_vbs;
+        v(b, s) +> ic_vbs;
     } else {
-        i(body, source) +> type_sign * (ddt(qb_state) - isubs_node - igisl_node);
+        i(b, s) +> 0.0;
     }
+    i(body, source) +> type_sign * (ddt(qb_state) - isubs_node - igisl_node);
     i(drain, body) +> type_sign * (isub_node + igidl_node);
     i(d, body) +> type_sign * isubld_node;
     i(s, body) +> type_sign * isublds_node;
-    i(d, s) +> type_sign * (idsibpc_node - idsibpcs_node);
     i(gate, drain) +> type_sign * igd_out;
     i(gate, body) +> type_sign * igb_out;
     // the fringe charges between the outer drain and source and the inner gate; the extrinsic drain charge `Qdext`

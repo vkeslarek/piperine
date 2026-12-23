@@ -526,7 +526,7 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held through 1 MOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the back gate on 10 MOhm: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials: the drain, body and back gate voltages"
+condition = "an nsoi with its body held through 1 MOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the voltages of the terminals (ngspice: .ic on the same nodes), the back gate on 10 MOhm: the drain on 1 pF fed through 10 kOhm, the gate through 1 kOhm: the drain, body and back gate voltages"
 analysis = "tran"
 case = "initial_conditions"
 quantities = ["v(d)", "v(b)", "v(gb)"]

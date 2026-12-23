@@ -829,17 +829,20 @@ analog for Mesa {
     // `mesaload.c` 127-133 takes the ic itself as the device's voltage, and ngspice runs every model as `nmf`, so the node
     // difference held is the ic itself
     let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `mesagetic.c` reads; the flows between the inner nodes stay beside them
     if icvgs.is_some() && held {
-        v(gate_prime, source_prime) +> icvgs.unwrap();
+        v(g, s) +> icvgs.unwrap();
     } else {
-        i(gate_prime, source_prime) +> multiplier * polarity_sign * gate_source_current;
+        i(g, s) +> 0.0;
     }
+    i(gate_prime, source_prime) +> multiplier * polarity_sign * gate_source_current;
     i(gate_prime, drain_prime) +> multiplier * polarity_sign * gate_drain_current;
     if icvds.is_some() && held {
-        v(drain_prime, source_prime) +> icvds.unwrap();
+        v(d, s) +> icvds.unwrap();
     } else {
-        i(drain_prime, source_prime) +> multiplier * polarity_sign * (drain_current - gate_correction_current);
+        i(d, s) +> 0.0;
     }
+    i(drain_prime, source_prime) +> multiplier * polarity_sign * (drain_current - gate_correction_current);
 
     // the gate charges; outside a transient they are the capacitance of the operating point times the voltage, which a
     // small-signal sweep reads (mesaacl.c: `xgs = capgs omega`), and in a `Dc` solve `ddt` is 0 either way

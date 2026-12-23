@@ -6191,11 +6191,13 @@ analog for Hisim2 {
     // the currents and charges of hsm2ld.c lines 995-1250 (each branch from its first node to its second)
     let held = analysis(Analysis::Transient) && is_static();
     let channel_current = if normal_mode { polarity_sign * ids } else { -polarity_sign * ids };
+    // the holds are between the terminals, the nodes `hsm2getic.c` reads; the flows between the inner nodes stay beside them
     if ic[0].is_some() && held {
-        v(drain, source) +> initial_voltages[0];
+        v(d, s) +> initial_voltages[0];
     } else {
-        i(drain, source) +> channel_current + polarity_sign * ddt(drain_charge) + drain_noise;
+        i(d, s) +> 0.0;
     }
+    i(drain, source) +> channel_current + polarity_sign * ddt(drain_charge) + drain_noise;
     let drain_bulk = if normal_mode { isub + igidl } else { igidl };
     let source_bulk = if normal_mode { igisl } else { isub + igisl };
     i(drain, body) +> polarity_sign * drain_bulk;
@@ -6208,17 +6210,19 @@ analog for Hisim2 {
     i(gate, body) +> white_noise(2.0 * NGSPICE_CHARGE * igb.abs(), "igb");
     i(gate, drain) +> white_noise(2.0 * NGSPICE_CHARGE * igd.abs(), "igd");
     if ic[1].is_some() && held {
-        v(gate, source) +> initial_voltages[1];
+        v(g, s) +> initial_voltages[1];
     } else {
-        let gate_source_current = if coiigs != 0 { polarity_sign * igs } else { 0.0 };
-        i(gate, source) +> gate_source_current + polarity_sign * ddt(gate_charge) + induced_gate_current
-            + white_noise(2.0 * NGSPICE_CHARGE * igs.abs(), "igs");
+        i(g, s) +> 0.0;
     }
+    let gate_source_current = if coiigs != 0 { polarity_sign * igs } else { 0.0 };
+    i(gate, source) +> gate_source_current + polarity_sign * ddt(gate_charge) + induced_gate_current
+        + white_noise(2.0 * NGSPICE_CHARGE * igs.abs(), "igs");
     if ic[2].is_some() && held {
-        v(sbody, source) +> initial_voltages[2];
+        v(b, s) +> initial_voltages[2];
     } else {
-        i(sbody, source) +> polarity_sign * (ibs + ddt(qbs));
+        i(b, s) +> 0.0;
     }
+    i(sbody, source) +> polarity_sign * (ibs + ddt(qbs));
     i(dbody, drain) +> polarity_sign * (ibd + ddt(qbd));
 }
 

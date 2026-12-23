@@ -719,10 +719,17 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point, the drain through 100 kOhm"
+condition = "the initial conditions icvds, icvgs, icvbs held at the terminals in the operating point of a transient (ngspice: .ic on the same nodes) and released, the drain through 100 kOhm"
 analysis = "tran"
 case = "initial_conditions"
-quantities = ["v(d)", "v(g)"]
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "icvds, icvgs, icvbs held at the terminals of a transistor that carries its drain current through 200 Ohm (nrd = nrs = 20 squares) at each end, so that the inner drain and source stand elsewhere (ngspice: .ic on the same nodes), and released"
+analysis = "tran"
+case = "initial_conditions_resistive"
+quantities = ["v(d)", "v(g)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
