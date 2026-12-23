@@ -124,7 +124,8 @@ impl<'a, N: FaultNodes> FaultSearch<'a, N> {
             _ => None,
         };
         // the field of a variant is read under the test of its variant (a pattern makes both). A statement searched whole holds the
-        // test: taking the read to fault would keep every `match` over an `Option` in the function a Newton iteration runs
+        // test: taking the read to fault would keep every `match` over an `Option` in the function a Newton iteration runs. Whoever
+        // runs the statement elsewhere asks `moved_statement_can_fault` (`variant_reads`)
         let tested = self.whole && matches!(kind, Expression::VariantField { .. });
         if !tested && kind.can_fault_itself(own, left) {
             return true;
@@ -177,6 +178,18 @@ impl Ir {
             return false;
         }
         FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: vec![statement], expressions: Vec::new(), seen: BTreeSet::new() }.found()
+    }
+
+    /// Whether the write `statement` makes can fault, what it evaluates aside: an element of an array out of range, or a compound
+    /// division, remainder or shift.
+    pub fn write_can_fault(&self, statement: StatementId) -> bool {
+        FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: Vec::new(), expressions: Vec::new(), seen: BTreeSet::new() }.writes_can_fault(statement)
+    }
+
+    /// Whether the evaluation of `expression` where it stands can fault, in itself, in what runs under it or in a function it
+    /// calls.
+    pub fn expression_can_fault(&self, expression: ExpressionId) -> bool {
+        FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: Vec::new(), expressions: vec![expression], seen: BTreeSet::new() }.found()
     }
 }
 

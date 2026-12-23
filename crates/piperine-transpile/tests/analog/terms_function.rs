@@ -243,7 +243,8 @@ impl TermsLaboratory {
         CompiledBodies::of(ir)
     }
 
-    /// The diode's `terms` reads: `[vd, is, n, cj0, temperature, temperature given, GMIN]`; the run set its temperature.
+    /// The diode's `terms` reads: `[vd, is, n, cj0, temperature, temperature given, GMIN]`, and the prepared pin
+    /// `Written::eval` computes; the run set its temperature.
     fn diode_reads(vd: f64, is: f64, n: f64, cj0: f64, t: f64, gmin: f64) -> Vec<In> {
         [In::F64(vd), In::F64(is), In::F64(n), In::F64(cj0), In::F64(t), In::Byte(1), In::F64(gmin)].into()
     }

@@ -24,6 +24,7 @@
 pub mod aggregate;
 pub mod carrier_array;
 pub mod control;
+pub mod prepared;
 pub mod resolve;
 pub mod widths;
 
@@ -34,6 +35,8 @@ use piperine_ir::{ValueAnalysisKind,
     BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, MathFn, ValueMethod, IrOrigin, BodyParam, StatementId, TypeData,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
+
+use piperine_plan::PreparedValues;
 
 use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
@@ -124,6 +127,9 @@ pub struct ExpressionPrinter<'a> {
     statements: StatementPrinter,
     /// The printer of the owner's record writes: its traces, `emit`s and commits.
     records: RecordPrinter,
+    /// The values the code reads from the pin `prepared:values` and the statements it leaves out (`expression/prepared.rs`);
+    /// `None` for code that computes what it needs.
+    prepared: Option<&'a PreparedValues>,
 }
 
 /// The variables an `analog` block's read forms print as: a probe as the difference of its
@@ -201,6 +207,7 @@ impl<'a> ExpressionPrinter<'a> {
             used: RefCell::new(BTreeSet::new()),
             statements: StatementPrinter::of_locals(f.locals()),
             records: RecordPrinter::of_function(),
+            prepared: None,
         }
     }
 
@@ -224,6 +231,7 @@ impl<'a> ExpressionPrinter<'a> {
             used: RefCell::new(BTreeSet::new()),
             statements: StatementPrinter::of_locals(&[]),
             records: RecordPrinter::of_function(),
+            prepared: None,
         }
     }
 
@@ -250,6 +258,7 @@ impl<'a> ExpressionPrinter<'a> {
             used: RefCell::new(BTreeSet::new()),
             statements: StatementPrinter::of_locals(body.locals()),
             records: RecordPrinter::of_body(body),
+            prepared: None,
         }
     }
 
@@ -320,8 +329,12 @@ impl<'a> ExpressionPrinter<'a> {
         &self.records
     }
 
-    /// Statement `s` of the owner, printed by its `StatementPrinter`.
+    /// Statement `s` of the owner, printed by its `StatementPrinter`; one the code leaves out as the raise of its fault, or as
+    /// nothing.
     pub fn statement(&self, s: StatementId) -> Result<String, TranspileError> {
+        if let Some(left) = self.omitted_statement(s) {
+            return Ok(left);
+        }
         self.statements.statement(self, s)
     }
 
@@ -776,6 +789,9 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `e` as a printed piece: one arm per form of `Expr`.
     pub(super) fn piece(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+        if let Some(read) = self.prepared_piece(e)? {
+            return Ok(read);
+        }
         let atom = |text: String| Ok(ExpressionPiece::new(text, Precedence::Atom));
         match self.ir.expression(e) {
             Expression::Real(r) if self.plain => {
@@ -824,6 +840,8 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Binary { operator: op, left: lhs, right: rhs } if self.is_aggregate_operand(*lhs) => self.aggregate_comparison(e, *op, *lhs, *rhs),
             Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(e, *op, *lhs, *rhs),
             Expression::If { condition: cond, then, otherwise } => self.if_else(e, *cond, *then, *otherwise),
+            // a block whose every statement is left out is its value: braces around it alone would be a warning
+            Expression::Block { statements: stmts, value: Some(value) } if self.leaves_out_all(stmts) => self.piece(*value),
             Expression::Block { statements: stmts, value } => {
                 let lines = self.block_lines(stmts, *value)?;
                 let text = if lines.is_empty() { "{}".to_string() } else { format!("{{\n{}\n}}", Self::indent(&lines)) };
@@ -1261,6 +1279,7 @@ impl<'a> ExpressionPrinter<'a> {
         let condition = self.if_condition(cond)?;
         let mut text = format!("if {condition} {}", Self::braced(&self.arm(then)?));
         match self.ir.expression(otherwise) {
+            _ if self.reads_prepared(otherwise) => text.push_str(&format!(" else {}", Self::braced(&self.expression(otherwise)?))),
             Expression::Unit if *ty == ValueType::Unit => {}
             // an arm that does nothing (a `match` arm with no contribution) prints no `else`
             Expression::Block { statements: stmts, value: None } if stmts.is_empty() && *ty == ValueType::Unit => {}
@@ -1282,6 +1301,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// as it is.
     pub(super) fn arm(&self, e: ExpressionId) -> Result<String, TranspileError> {
         match self.ir.expression(e) {
+            _ if self.reads_prepared(e) => self.expression(e),
             Expression::Block { statements: stmts, value } => self.block_lines(stmts, *value),
             _ => self.expression(e),
         }
@@ -1290,7 +1310,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// A block's statements, one per line, then its value.
     pub(super) fn block_lines(&self, stmts: &[StatementId], value: Option<ExpressionId>) -> Result<String, TranspileError> {
         let mut lines = Vec::with_capacity(stmts.len() + 1);
-        for s in stmts {
+        for s in stmts.iter().filter(|s| !self.leaves_out(**s)) {
             lines.push(self.statement(*s)?);
         }
         if let Some(v) = value {
