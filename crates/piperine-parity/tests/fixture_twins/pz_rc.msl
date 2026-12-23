@@ -5,10 +5,10 @@ use std::spice::passive::Resistor;
 use std::spice::source::CurrentSource;
 
 module PzRc() {
-    signal r#in: Electrical;
+    signal input: Electrical;
     signal r#out: Electrical;
-    let i1 = CurrentSource(r#in, gnd) { dc: Some(1.0) };
-    let r1 = Resistor(r#in, r#out) { r: 1000.0 };
-    let r2 = Resistor(r#in, gnd) { r: 1000.0 };
+    let i1 = CurrentSource(input, gnd) { dc: Some(1.0) };
+    let r1 = Resistor(input, r#out) { r: 1000.0 };
+    let r2 = Resistor(input, gnd) { r: 1000.0 };
     let c1 = Capacitor(r#out, gnd) { c: 1e-6 };
 }

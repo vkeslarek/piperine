@@ -5,14 +5,14 @@ use std::spice::passive::Resistor;
 use std::spice::source::VoltageSource;
 
 module UrcIsperl() {
-    signal r#in: Electrical;
+    signal input: Electrical;
     signal t1: Electrical;
     signal t2: Electrical;
     signal t3: Electrical;
     signal t4: Electrical;
     signal r#out: Electrical;
-    let v1 = VoltageSource(r#in, gnd) { dc: Some(5.0) };
-    let rs1 = Resistor(r#in, t1) { r: 32.25806451612903 };
+    let v1 = VoltageSource(input, gnd) { dc: Some(5.0) };
+    let rs1 = Resistor(input, t1) { r: 32.25806451612903 };
     let rs2 = Resistor(t1, t2) { r: 64.51612903225806 };
     let rs3 = Resistor(t2, t3) { r: 129.03225806451613 };
     let rs4 = Resistor(t3, t4) { r: 258.06451612903226 };
