@@ -295,16 +295,12 @@ impl ValueLowering<'_, '_, '_> {
     /// by the runs that did not continue alone, so it is one decided in the run too.
     fn lower_unrolled_exit(&mut self, scope: &mut ElaboratorScope, exit: UnrolledExit, origin: IrOrigin) -> Option<LoweredExpr> {
         let unrolled = scope.values.unrolled_loops.last()?;
-        let conditions = unrolled.conditions;
         let left_by_some_runs = exit == UnrolledExit::Break && unrolled.skipped.is_some();
         if scope.values.decisions == unrolled.decisions && !left_by_some_runs {
             scope.values.unrolled_exit = Some(exit);
             return Some(self.emit_unrolled_exit(Vec::new(), origin));
         }
         let flag = self.exit_flag(scope, exit, &origin)?;
-        // the flag holds what the conditions of the arms held where the exit was taken: a selector that reads it reads them (§11 rule 3)
-        let taken = scope.analog.conditions[conditions..].iter().map(|condition| condition.expression);
-        scope.values.exit_conditions.entry(flag).or_default().extend(taken);
         scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { flag, exit, origin: origin.clone() });
         let set = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
         let assignment = self.statement(Statement::Assign { place: Place { local: flag, path: Vec::new() }, operator: None, value: set });
