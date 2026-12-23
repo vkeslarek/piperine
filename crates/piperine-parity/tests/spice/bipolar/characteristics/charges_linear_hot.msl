@@ -1,4 +1,4 @@
-//! Twin of `charges_linear_hot.cir`: the charges at 100 C by the linear law tlevc 1 with tlev 1, tnom 20 C: cte, ctc, cts, tvje, tvjc, tvjs.
+//! Twin of `charges_linear_hot.cir`: the charges at 100 C by the linear law tlevc 1 with tlev 1, tnom 20 C, of a conducting device: cts, tvjs, ttf1, ttr1.
 mod devices;
 use devices::*;
 use std::spice::bipolar::{Bjt, BjtPolarity};

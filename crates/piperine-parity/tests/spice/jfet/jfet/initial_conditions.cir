@@ -6,5 +6,6 @@ R2 supply d 1000
 J1 d g 0 jm ic=4,-0.5
 .model jm njf (vt0=-2 beta=1e-3 lambda=0.02 b=0.8 cgs=10p cgd=10p)
 .ic v(g)=-0.5 v(d)=4
-.tran 10n 10u uic
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 1n 10u 0 20p uic
 .end

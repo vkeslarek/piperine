@@ -118,14 +118,14 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charges at 100 C by the linear law tlevc 1 with tlev 1, tnom 20 C: cte, ctc, cts, tvje, tvjc, tvjs"
+condition = "the charges at 100 C by the linear law tlevc 1 with tlev 1, tnom 20 C, of a conducting device: cts, tvjs, ttf1, ttr1"
 analysis = "ac"
 case = "charges_linear_hot"
 quantities = ["i(v1)", "i(v2)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charges at -25 C by the linear law tlevc 1 with tlev 1, tnom 20 C: cte, ctc, cts, tvje, tvjc, tvjs"
+condition = "the charges at -25 C of a cut-off device by the linear law tlevc 1 with tlev 1, tnom 20 C: cte, ctc, cts, tvje, tvjc, tvjs"
 analysis = "ac"
 case = "charges_linear_cold"
 quantities = ["i(v1)", "i(v2)"]
