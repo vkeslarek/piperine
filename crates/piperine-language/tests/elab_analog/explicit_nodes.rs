@@ -172,6 +172,15 @@ fn the_waves_of_a_coupled_line_add_no_unknown() {
 }
 
 #[test]
+fn the_rate_of_a_signal_over_a_noise_reads_the_one_source() {
+    // the correlated noise of a transistor: one source read along two paths, one through the `ddt` of a signal, both in an arm
+    let block = "let shared = if c > 0.0 { white_noise(1e-18, \"corl\") } else { 0.0 }; v(q) +> shared; if v(a) > 0.5 { i(a, o) +> 2.0 * shared; i(o, gnd) +> 1e-9 * ddt(q); }";
+    let ir = Signals::design("signal q: VSignal;", block);
+    let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
+    assert_eq!((body.noise_sources().len(), body.derivatives().len()), (1, 1), "{}", Signals::solved(&ir));
+}
+
+#[test]
 fn a_field_of_a_value_named_as_a_signal_adds_no_unknown() {
     // `at.seen` is the field of the struct `at` holds: no module reads the signal `seen` of another by it
     let source = "struct Point { seen: f64 }\nfn point(x: f64) -> Point { Point { seen: x } }\n\

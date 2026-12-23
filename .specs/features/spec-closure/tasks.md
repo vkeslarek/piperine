@@ -13663,6 +13663,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Done when**:
 
 - [ ] `history::a_rate_no_arm_of_the_analysis_reads_has_no_error` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::the_rate_of_a_signal_over_a_noise_reads_the_one_source` passes (`lang-elab-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/history.rs`
 **Gate**: Build; Run lang-elab-analog
