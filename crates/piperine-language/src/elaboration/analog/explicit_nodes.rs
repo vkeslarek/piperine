@@ -352,11 +352,9 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         let is_reached = |declaration: DeclarationId| reached.names_item(design, declaration);
         let is_read = |signal: &DeclarationId| is_reached(*signal) || self.is_given_to_a_reached_port(&self.uses, *signal, reached, &mut BTreeSet::new());
         let mut read: BTreeSet<DeclarationId> = self.definitions.keys().copied().filter(is_read).collect();
-        for child in &design.declaration_data(self.module).children {
-            for binding in design.declaration_data(*child).children.iter().filter(|binding| is_reached(**binding)) {
-                if let Some(value) = self.elaboration.body_let_value(*binding) {
-                    read.extend(self.reach(&[value]).named());
-                }
+        for binding in self.body_lets().into_iter().filter(|binding| is_reached(*binding)) {
+            if let Some(value) = self.elaboration.body_let_source(binding) {
+                read.extend(self.reach(&[value]).named());
             }
         }
         for block in &self.blocks {
@@ -366,6 +364,21 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             }
         }
         read
+    }
+
+    /// The names the `let`s of the module body bind, those written in a generation included, whatever its depth.
+    fn body_lets(&self) -> Vec<DeclarationId> {
+        let design = self.elaboration.state.design;
+        let (mut found, mut open) = (Vec::new(), design.declaration_data(self.module).children.clone());
+        while let Some(item) = open.pop() {
+            let data = design.declaration_data(item);
+            match &data.kind {
+                DeclarationKind::Generation(_) => open.extend(&data.children),
+                DeclarationKind::Let(_) => found.extend(&data.children),
+                _ => {}
+            }
+        }
+        found
     }
 
     /// The expressions of the `analog` block `block` that compute its `let`s `bound`.
