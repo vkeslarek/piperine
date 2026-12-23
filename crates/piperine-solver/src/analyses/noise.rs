@@ -245,6 +245,7 @@ impl<'a> NoiseSolver<'a> {
         let mut input_gain_squared = Vec::with_capacity(frequencies.len());
 
         for (i, &f) in frequencies.iter().enumerate() {
+            self.context.refuse_cancelled(0.0)?;
             let stamps = Self::assemble_linearized(self.circuit, &self.dc_point, f, &self.context)?;
             let functional = self.output_functional(f)?;
             let adjoint_sol = self.solve_adjoint_system(stamps, &functional)?;

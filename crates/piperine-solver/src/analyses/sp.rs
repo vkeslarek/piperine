@@ -220,6 +220,7 @@ impl<'a> SpSolver<'a> {
 
         let mut s_list = Vec::with_capacity(frequencies.len());
         for &f_hz in &frequencies {
+            self.system.context.refuse_cancelled(0.0)?;
             self.system.frequency = f_hz;
             let mut s = Array2::<Complex<f64>>::zeros((n_ports, n_ports));
             for j in 0..n_ports {

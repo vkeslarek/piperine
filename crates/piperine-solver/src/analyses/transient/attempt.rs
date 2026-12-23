@@ -212,7 +212,8 @@ impl TransientSolver<'_> {
         let x = {
             // The session's context: its gmin, the one the transient's reactions read, and its
             // tolerances.
-            let context = self.system.context.clone();
+            let mut context = self.system.context.clone();
+            context.cancel = self.cancel_flag();
             // The operating point iterates with the transient's own plan (its Newton strategy and
             // homotopies); the plan comes back whatever the solve returned.
             let plan = std::mem::take(&mut self.plan);
