@@ -1,4 +1,4 @@
-* pmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V
+* pmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): id-vgs from 0.03 V at vds = 1.5 V, lnsubcsti2 three times its 15 %
 VD d 0 DC -1.5
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -227,7 +227,7 @@ M1 d g s b hm l=1e-07 w=1e-05 sa=2e-07 sb=3e-07 sd=1e-06 nf=2.0
 + lnsubpsti2=0.045
 + lnsubpsti3=0.0225
 + lnsubcsti1=1.5e-06
-+ lnsubcsti2=0.015
++ lnsubcsti2=0.045
 + lnsubcsti3=0.03
 + wnsti=1.65e+17
 + wwsti=1.5e-05
@@ -258,5 +258,5 @@ M1 d g s b hm l=1e-07 w=1e-05 sa=2e-07 sb=3e-07 sd=1e-06 nf=2.0
 + pnsubcsti2=0.15
 + pnsubcsti3=0.3
 .options reltol=1e-4 abstol=1e-15 vntol=1e-7 itl1=5000 itl2=500
-.dc vg 0.29 -1.01 -0.02
+.dc vg -0.03 -1.01 -0.02
 .end

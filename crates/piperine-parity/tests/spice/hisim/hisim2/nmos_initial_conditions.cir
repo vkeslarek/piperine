@@ -210,6 +210,6 @@ M1 d g s b hm l=1e-07 w=1e-05 ic=0.5,0.3,-0.4
 + muephw2=0
 + muepwp2=1
 + sc3vbs=-2.5
-.options reltol=1e-6 abstol=1e-15 vntol=1e-9
-.tran 2e-12 4e-10 2e-12 2e-13 uic
+.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 2e-12 4e-10 2e-12 1e-13 uic
 .end

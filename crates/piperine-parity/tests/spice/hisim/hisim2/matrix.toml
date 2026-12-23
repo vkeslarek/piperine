@@ -2464,14 +2464,14 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V"
+condition = "nmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): id-vgs from 0.03 V at vds = 1.5 V, lnsubcsti2 three times its 15 %"
 analysis = "dc"
 case = "nmos_binned_sti"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V"
+condition = "pmos, the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): id-vgs from 0.03 V at vds = 1.5 V, lnsubcsti2 three times its 15 %"
 analysis = "dc"
 case = "pmos_binned_sti"
 quantities = ["i(vd)"]
@@ -6078,7 +6078,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "ic with conqs 1 or series resistances, in a transient with uic"
 analysis = "tran"
-reason = "ngspice starts such a transient from no state of the device (ledger HSM-8): the first step takes the past of the two non-quasi-static charges as 0 (hsm2eval.c 7015-7026, 7059-7079) and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice's own transient from an operating point held at the same voltages: 1230 times the bound with conqs 1; with corbnet 1 ngspice ends at the first step (Timestep too small). initial_conditions compares ic without them"
+reason = "ngspice starts such a transient from no state of the device (ledger HSM-8): the first step takes the past of the two non-quasi-static charges as 0 (hsm2eval.c 7839-7843, 7059-7079) and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice's own transient from an operating point held at the same voltages: 1230 times the bound with conqs 1; with corbnet 1 ngspice ends at the first step (Timestep too small). initial_conditions compares ic without them"
 
 [[cell]]
 condition = "binned cards selected by geometry (lmin, lmax, wmin, wmax)"

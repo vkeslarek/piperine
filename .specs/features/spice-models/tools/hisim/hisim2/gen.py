@@ -10,7 +10,7 @@ import os, sys, shutil
 
 # ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
 # at the corners of a pulse: every transient deck solves each step to these
-TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9'
+TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1'
 # an operating point, a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to 0.99 of the
 # bound from the solution, and with its own iteration limits it would step the sources where Newton ends
 POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
@@ -440,7 +440,7 @@ add('instance_flags_op', 'the operating point with off, the initial conditions i
 # the walker solves a twin from its operating point, where the library holds the branches of a given ic (§16 H7): the start ngspice's
 # uic run takes; each terminal but the source is behind a resistor, so the holds close no loop of potentials
 add('initial_conditions', 'the initial conditions ic = 0.5 V, 0.3 V, -0.4 V (drain, gate and bulk to source) released in a transient with uic, the drain, the gate and the bulk each fed through 10 kOhm from 1.2 V, 1 V, 0 V', kind='tran_release', bias=dict(vd=1.2, vg=1.0),
-    ic=(0.5, 0.3, -0.4), analysis=('tran', '2e-12 4e-10 2e-12 2e-13 uic'), cells=[(['v(d)', 'v(g)', 'v(b)'], 'TRAN_VOLTAGE')])
+    ic=(0.5, 0.3, -0.4), analysis=('tran', '2e-12 4e-10 2e-12 1e-13 uic'), cells=[(['v(d)', 'v(g)', 'v(b)'], 'TRAN_VOLTAGE')])
 
 
 # ---------------------------------------------------------------- binned cards
@@ -499,9 +499,10 @@ add('binned_substrate', 'the binned sub1, sub2, svbs, svds, svgs, ibpc1, ibpc2 w
 add('binned_gate_current', 'the binned gleak1-3, gleak6, glkb1-2, glksd1-2 with the gate currents of gate_current_room: vgs from -1.5 V to 1.8 V at vds = 0.05 V, gate, drain and bulk currents', bias=dict(vd=0.05), analysis=dc('vg', -1.5, 1.8, 0.05),
     overrides=binned_overrides(L0, W0, BIN_GATE, GATE), cells=DC_I('i(vg)', 'i(vd)', 'i(vb)'))
 add('binned_gidl', 'the binned gidl1, gidl2 with GIDL on (cogidl 1, gidl1-7 of gidl_idvd): vds to 1.8 V at vgs = 0 V, drain and bulk currents', analysis=VD_SWEEP, overrides=binned_overrides(L0, W0, BIN_GIDL, GIDL), cells=DC_I('i(vd)', 'i(vb)'))
-# from -0.29 V: at -0.14 V a loop inside the model ends one step sooner or later with the last digit of the bias
-add('binned_sti', 'the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=dc('vg', -0.29, 1.01, 0.02),
-    overrides=binned_overrides(L0, W0, BIN_STI, STI | {'scsti1': 0.3, 'scsti2': 0.3}, share=0.15), instance={'sa': 2e-7, 'sb': 3e-7, 'sd': 1e-6, 'nf': 2.0}, cells=DC_I('i(vd)'))
+# from 0.03 V: below it the STI charge is costi0 (sqrt(x + t) - sqrt(x)) with t a few last digits of x (hsm2eval.c 5163-5194), so the
+# current comes in levels some 6 % apart that the rounding of the bias chooses
+add('binned_sti', 'the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): id-vgs from 0.03 V at vds = 1.5 V, lnsubcsti2 three times its 15 %', bias=dict(vd=1.5), analysis=dc('vg', 0.03, 1.01, 0.02),
+    overrides=binned_overrides(L0, W0, BIN_STI, STI | {'scsti1': 0.3, 'scsti2': 0.3}, share=0.15) | {'lnsubcsti2': 0.045}, instance={'sa': 2e-7, 'sb': 3e-7, 'sd': 1e-6, 'nf': 2.0}, cells=DC_I('i(vd)'))
 add('binned_junctions', 'the binned js0, js0sw, nj, cisbk, vdiffj with the junctions of body_diode_junction_params, cisbk = 1e-9 A with cvbk = 0.05 (the reverse term cisbk (exp(-vbd cvbk / (nj vt)) - 1) of hsm2eval.c 6695-6713 is 0 at the card value of cvbk) and the junction areas: vbs from -1.5 V to 1.1 V at vds = 0.05 V (the binned nj moves the knee of vdiffj near 0.9 V), bulk and drain currents', bias=dict(vd=0.05), analysis=dc('vb', -1.5, 1.1, 0.05), overrides=binned_overrides(L0, W0, BIN_JUNCTION, JUNCTION_FORWARD | perturb('cisb', 'cvb', 'divx', cisbk=1e-9, cvbk=0.05)),
     instance=JUNCTION_AREAS, cells=DC_I('i(vb)', 'i(vd)'))
 add('ac_binned', 'the binned cgso, cgdo, given with nover = 0 (so they act): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=binned_overrides(L0, W0, ('cgso', 'cgdo'), perturb('cgso', 'cgdo', nover=0.0)), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
@@ -697,7 +698,7 @@ def write_circuits():
     for nm, a, o in (('1', 'input', 'a'), ('2', 'a', 'z')):
         c, m = pair(nm, a, o); cir += c; msl += m
     load('2e-14', ('a', 'z'))
-    cir += cards + [TRANSIENT_OPTIONS.replace('1e-15', '1e-12'), '.tran 1e-12 8e-10 0 1e-13', '.end']
+    cir += cards + [TRANSIENT_OPTIONS, '.tran 1e-12 8e-10 0 5e-14', '.end']
     text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{VoltageSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('a', 'input', 'supply', 'z')] + [f'    {l}' for l in msl] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
     rows.append((name, cond, 'tran', ['v(a)', 'v(z)'], 'TRAN_VOLTAGE'))
@@ -748,7 +749,7 @@ PMOS_UNDER_CONTRACT = ('depleaklp', 'ibpc2', 'libpc1', 'libpc2', 'lmuecb0', 'lmu
                        'pscp2', 'wibpc1', 'wibpc2', 'wmuecb0', 'wmuecb1', 'wnsubcsti1', 'wnsubcsti2', 'wnsubcsti3', 'wscp2')
 
 REFUSED = [
-    ('ic with conqs 1 or series resistances, in a transient with uic', 'tran', 'ngspice starts such a transient from no state of the device (ledger HSM-8): the first step takes the past of the two non-quasi-static charges as 0 (hsm2eval.c 7015-7026, 7059-7079) and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice\'s own transient from an operating point held at the same voltages: 1230 times the bound with conqs 1; with corbnet 1 ngspice ends at the first step (Timestep too small). initial_conditions compares ic without them'),
+    ('ic with conqs 1 or series resistances, in a transient with uic', 'tran', 'ngspice starts such a transient from no state of the device (ledger HSM-8): the first step takes the past of the two non-quasi-static charges as 0 (hsm2eval.c 7839-7843, 7059-7079) and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice\'s own transient from an operating point held at the same voltages: 1230 times the bound with conqs 1; with corbnet 1 ngspice ends at the first step (Timestep too small). initial_conditions compares ic without them'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list HiSIM2 as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 0.2 um, vfbc = -0.9) and hm.2 (lmin = 0.2 um, lmax = 1 um, vfbc = -1.1) at vgs = vds = 1 V, W = 10 um: L = 100 nm gives i(vd) = -3.726717586e-03 A, that of hm.1 alone, and L = 500 nm -2.850456450e-03 A, that of hm.2 alone. The device itself only checks the instance against lmin-lmax, wmin-wmax (hsm2set.c line 1002); the binned rows are the l, w, p parameters of one card, and the range parameters are set in `instance_flags_op`'),
 ]
 
