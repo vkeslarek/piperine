@@ -141,7 +141,6 @@ spec-closure	C360	run parity-values names no test reruns::proof01_ac1_ackwithin_
 spec-closure	C361	run parity-twins names no test corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl
 spec-closure	C365	run parity-values names no test old_spec::proof03_ac1_reaction_param_default_compute_5000_7_u10
 spec-closure	C366	run parity-values names no test old_spec::proof03_ac2_reaction_param_default_compute_1u8_9_200u8
-spec-closure	C367	run solver-protocol names no test trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list
 spec-closure	C368	run lang-spec names no test text_decisions::proof03_ac4_feature_merges_appendix_c_2_3_g
 spec-closure	C369	run guards-suite names no test repository_records::proof04_ac1_feature_merges_gaps_md_list_no_row
 spec-closure	C370	run guards-suite names no test repository_records::proof04_ac2_feature_merges_appendix_g_record_g1_g2

@@ -234,6 +234,8 @@ every reaction, so it fires at microstep 0 and not after the commit of `q`.
 The flip-flop took the value from before the edge, as hardware does: `q` stays false and `d` becomes true. The comparator's new output reaches
 `q` at the next clock edge.
 
+The trace is run from source by a test whose records list the instants, the applied values and the reactions in this order.
+
 ### 15.2 The jump
 
 A **jump** is the change, at one time `t`, of something `analog` reads at `(t, n)`: a discrete
