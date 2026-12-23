@@ -225,8 +225,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 **Examples**
 
 ```rust
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
-analog for Inductor  { v(p, n) +> ddt(l * i(p, n)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }     // `signal q: Charge;` in the module
+analog for Inductor  { flux(phi) +> l * i(p, n); v(p, n) +> ddt(flux(phi)); }     // `signal phi: Flux;` in the module
 
 module Switch(a: Electrical, b: Electrical, in ctl: Bit) {}
 analog for Switch {
@@ -258,10 +258,14 @@ analog for Nullor {
 module Coupled(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
     l1: f64; l2: f64; k: f64 where k.abs() <= 1.0;
     let mu = k * (l1 * l2).sqrt();
+    signal phi1: Flux;
+    signal phi2: Flux;
 }
 analog for Coupled {
-    v(p1, n1) +> ddt(l1 * i(p1, n1) + mu * i(p2, n2));
-    v(p2, n2) +> ddt(l2 * i(p2, n2) + mu * i(p1, n1));
+    flux(phi1) +> l1 * i(p1, n1) + mu * i(p2, n2);
+    flux(phi2) +> l2 * i(p2, n2) + mu * i(p1, n1);
+    v(p1, n1) +> ddt(flux(phi1));
+    v(p2, n2) +> ddt(flux(phi2));
 }
 ```
 
@@ -356,14 +360,18 @@ module Bounded(p: Electrical, n: Electrical) {
     hi: f64 = 1.0;
     signal xs: State = 0.0;                 // stdlib nature, order one: pos and rate (§22.2)
     signal at_hi: Bit = false;
+    signal excess: Tracked;
+    signal falling: Tracked;
     let drift = v(p, n) * 1e-3;             // shared by both blocks
 }
 analog for Bounded {
+    potential(excess) +> pos(xs) - hi;
+    potential(falling) +> -drift;
     if at_hi { pos(xs) +> hi; } else { rate(xs) +> ddt(pos(xs)) - drift; }
 }
 digital for Bounded {
-    on above(pos(xs) - hi) { at_hi <- true; }
-    on above(-drift) && at_hi { at_hi <- false; }
+    on above(potential(excess)) { at_hi <- true; }
+    on above(potential(falling)) && at_hi { at_hi <- false; }
 }
 ```
 
@@ -721,9 +729,12 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 /// Comparator, right from the operating point: the event says which way it went.
 module Comparator(inp: Electrical, inn: Electrical, out q: Bit = false) {
     ttol: f64 = 1p;
-    let up = above(v(inp, inn), ttol);
-    let dn = above(-v(inp, inn), ttol);
+    signal over: Tracked;
+    signal under: Tracked;
+    let up = above(potential(over), ttol);
+    let dn = above(potential(under), ttol);
 }
+analog for Comparator { potential(over) +> v(inp, inn); potential(under) +> -v(inp, inn); }
 digital for Comparator { on up || dn { q <- up; } }
 
 /// Three-state phase detector: two events in one reaction, each tested as a bool.
@@ -755,6 +766,10 @@ nature Heat;
 impl Potential<Energy> for Heat { const UNITS: str = "J"; const ABSTOL: f64 = 1m; }
 impl Flow<Power> for Heat { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
 
+/// The heat stored in the water: a signal-flow nature, whose tolerance bounds the step of its `ddt`.
+nature Stored;
+impl Potential<Energy> for Stored { const UNITS: str = "J"; const ABSTOL: f64 = 1e-14; }
+
 module Water(t: Thermal) {
     mass: f64 = 1.0;     // kg
     tb:   f64 = 373.15;  // K
@@ -762,21 +777,29 @@ module Water(t: Thermal) {
     cv:   f64 = 2.01k;
     hv:   f64 = 2.26M;   // J/kg
     pub signal phase: Bit<Phase> = Phase::Liquid;
+    signal liquid_heat: Stored;
+    signal vapor_heat: Stored;
+    signal superheat: Tracked;
+    signal vaporized: Tracked;
     let ph = phase;
     let absorbed = idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling);   // energy since boiling began
 }
 
 analog for Water {
+    potential(liquid_heat) +> mass * cl * temp(t);
+    potential(vapor_heat) +> mass * cv * temp(t);
+    potential(superheat) +> temp(t) - tb;
+    potential(vaporized) +> absorbed - mass * hv;
     match ph {
-        Phase::Liquid  => { pwr(t) +> ddt(mass * cl * temp(t)); }
+        Phase::Liquid  => { pwr(t) +> ddt(potential(liquid_heat)); }
         Phase::Boiling => { temp(t) +> tb; }                 // held; the heat vaporizes
-        Phase::Vapor   => { pwr(t) +> ddt(mass * cv * temp(t)); }
+        Phase::Vapor   => { pwr(t) +> ddt(potential(vapor_heat)); }
     }
 }
 
 digital for Water {
-    on above(temp(t) - tb) && phase == Phase::Liquid { phase <- Phase::Boiling; }   // also at time 0 if hot
-    on above(absorbed - mass * hv) { phase <- Phase::Vapor; }
+    on above(potential(superheat)) && phase == Phase::Liquid { phase <- Phase::Boiling; }   // also at time 0 if hot
+    on above(potential(vaporized)) { phase <- Phase::Vapor; }
 }
 ```
 
@@ -788,12 +811,14 @@ happens to `temp(t)` at the instant the phase changes is the jump rule (§15.2).
 module Window(inp: Electrical, out hit: Bit = false) {
     ttol: f64 = 1p;
     etol: f64 = 1u;
-    let up = cross(v(inp) - 0.5, ttol, etol);   // both are param values (rule 21)
+    signal over: Tracked;
+    let up = cross(potential(over), ttol, etol);   // both are param values (rule 21)
 }
+analog for Window { potential(over) +> v(inp) - 0.5; }
 digital for Window { on up { hit <- true; } }
 ```
 
-`cross(v(inp) - 0.5, v(inp), etol)` with a probe as `ttol` is `E0444`, and so is a `let` that reads a carrier passed as
+`cross(potential(over), v(inp), etol)` with a probe as `ttol` is `E0444`, and so is a `let` that reads a carrier passed as
 `etol` (§13 rule 21).
 
 ---

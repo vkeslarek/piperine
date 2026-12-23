@@ -13,7 +13,7 @@ they apply: drives, events, the operating point and `(0, ·)`, transient instant
 | Model | Defined in | Declaration assumed here |
 | --- | --- | --- |
 | `Resistor` | §8 | `module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc1: f64 = 0.0; tnom: f64 = 300.15 where tnom > 0.0; }` |
-| `Capacitor` | §11 | `module Capacitor(p: Electrical, n: Electrical) { c: f64; }` with `i(p, n) +> ddt(c * v(p, n));` |
+| `Capacitor` | §11 | `module Capacitor(p: Electrical, n: Electrical) { c: f64; }` with a `signal q: Charge;` and `charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q));` |
 | `Switch` | §11 | `module Switch(a: Electrical, b: Electrical, in ctl: Bit) {}` |
 | `idtmod`, `above`, `transition`, `normal` | §22.1, §22.2 | as written there |
 
@@ -128,18 +128,22 @@ module Vco(vctl: Electrical, out clk: Bit = false) {
     f0: f64 = 1G;
     kvco: f64 = 100M;
     let ph = idtmod(f0 + kvco * v(vctl), 0.0, 1.0, -0.5); // phase in [-0.5, 0.5)
+    signal rising: Tracked;
+    signal falling: Tracked;
 }
 
 digital for Vco {
-    on above(ph + 0.25) {
+    on above(potential(rising)) {
         clk <- true;
     } // above: ph starts at 0, already inside the high half
-    on cross(ph - 0.25) {
+    on cross(potential(falling)) {
         clk <- false;
     }
 }
 
 analog for Vco {
+    potential(rising) +> ph + 0.25;
+    potential(falling) +> ph - 0.25;
     bound_step(0.05 / f0);
 }
 ```
@@ -149,13 +153,13 @@ analog for Vco {
 | Aspect | Trace |
 | --- | --- |
 | Instances | `ph` names one `idtmod` instance, placed by the body `let` (§8.2, §8.3.3). Inside it: one `idt` on a `State` node and two `cross` instances. `Vco` adds one `above` and one `cross`. |
-| Branches | `Vco` contributes to no branch. `vctl` is probed only, so the module draws no flow from it (§11 rule 4). |
+| Branches | `Vco` contributes to no branch of a circuit: `rising` and `falling` are explicit nodes, with no unknown (§6 rule 19). `vctl` is probed only, so the module draws no flow from it (§11 rule 4). |
 | Arguments | `ic = 0.0`, `modulus = 1.0`, `offset = −0.5` (§3.2). Then `lo = −0.5` and `start = −0.5 + 0.5.rem_euclid(1.0) = 0.0`. |
 | Operating point | `idt` has an `ic` and `is_static()` holds, so its node is held at `base.unwrap_or(start) = 0.0` (§8.3): `base` starts at `None`. `ph = 0`. |
-| `(0, 0)` | `clk ← false` is committed. `above(ph + 0.25)` fires through its `init() && e > 0.0` arm, since `0.25 > 0` (§22.2). `cross(ph − 0.25)` cannot fire on a first solution (§16). The reaction commits `clk <- true`. |
+| `(0, 0)` | `clk ← false` is committed. The `above` of `rising`, `ph + 0.25`, fires through its `init() && e > 0.0` arm, since `0.25 > 0` (§22.2). The `cross` of `falling`, `ph − 0.25`, cannot fire on a first solution (§16). The reaction commits `clk <- true`. |
 | `(0, 1)` | `clk ← true` applies. `clk.rise()` fires for readers of `clk`. |
 | Rising edge | When `ph` rises through −0.25 the `cross` inside `above` is located (§17.3). The instant is rounded up to a tick and is a time point. |
-| Falling edge | When `ph` rises through +0.25, `cross(ph − 0.25)` is located the same way. |
+| Falling edge | When `ph` rises through +0.25, the `cross` of `falling` is located the same way. |
 | Wrap, microstep `n` | `ph` rises through 0.5: `cross(acc − lo − modulus)` fires. The reaction commits `base <- acc − 1.0` and `seat <- true`. |
 | Wrap, `n + 1` | Both apply. `idt` reads `reset` true and forces its node to `base`: a jump forced by a potential constraint (§15.2.2). `seat.rise()` fires and commits `seat <- false`. |
 | Wrap, `n + 2` | `seat` falls. A second jump returns `idt` to its integrating row, with the state continuous at `base` (§15.2.1). |
@@ -225,6 +229,7 @@ module DeltaSigma1(vin: Electrical, in clk: Bit, out bit: Bit = false) {
     c: f64 = 1p;
     vref: f64 = 1.0;
     signal x: Electrical = 0.0;
+    signal q: Charge;
 }
 
 analog for DeltaSigma1 {
@@ -233,7 +238,8 @@ analog for DeltaSigma1 {
     } else {
         -vref
     };
-    i(x) +> ddt(c * v(x)) - (v(vin) - fb) / r;
+    charge(q) +> c * v(x);
+    i(x) +> ddt(charge(q)) - (v(vin) - fb) / r;
 }
 
 digital for DeltaSigma1 {

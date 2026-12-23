@@ -81,6 +81,7 @@ module SarAdc(vin: Electrical, in clk: Bit, in start: Bit, out code: Bit<u8>, ou
     signal vh: Electrical;
     signal vdac: Electrical;
     signal cmp: Bit;
+    signal qpar: Charge;
     let sh = SampleHold(vin, vh, start); // 12.1
     let dac = Dac8(code, vdac);
     let comp = Comparator(vh, vdac, cmp); // 13
@@ -88,7 +89,8 @@ module SarAdc(vin: Electrical, in clk: Bit, in start: Bit, out code: Bit<u8>, ou
 }
 
 analog for SarAdc {
-    i(dac.core) +> ddt(cpar * v(dac.core));
+    charge(qpar) +> cpar * v(dac.core);
+    i(dac.core) +> ddt(charge(qpar));
 } // the parent's own branch on a public node
 ```
 
@@ -110,7 +112,7 @@ analog for SarAdc {
 | --- | --- |
 | `(0, 0)` commits | `code ← 0x80`, `done ← false`, `bit ← 7`, `busy ← false`, `held ← 0.0`, `cmp ← false` (§16 step 2). |
 | Solve | `v(vh) = 0`. `v(src) = v(dac.core) = v(vdac) = vref / 2`; `cpar` carries no flow. Every node has a resistive path. |
-| Reactions of `(0, 0)` | `v(vh, vdac)` is negative. `dn = above(−v(inp, inn))` fires through its `init()` arm (§22.2). `q <- up` commits false, the value `cmp` already has. |
+| Reactions of `(0, 0)` | `v(vh, vdac)` is negative. `dn`, the `above` of `−v(inp, inn)`, fires through its `init()` arm (§22.2). `q <- up` commits false, the value `cmp` already has. |
 | `clk` or `start` high at 0 | A carrier that starts high has not risen (§13 rule 6): no conversion starts at `(0, 0)`. A conversion starts at the first rise after it. |
 
 **Semantics walkthrough: one conversion.**

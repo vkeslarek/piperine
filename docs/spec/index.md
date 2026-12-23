@@ -255,17 +255,26 @@ module Front(vin: Electrical, in clk: Bit, out q: Bit = false) {
     hyst: f64 = 50m;
     signal above_th: Bit = false;        // state: a signal
     signal d: Bit;
+    signal over: Tracked;                // two values followed over time
+    signal under: Tracked;
     d = above_th;                        // structure: a combinational definition
 }
 
+analog for Front {
+    potential(over) +> v(vin) - vth - hyst / 2.0;
+    potential(under) +> vth - hyst / 2.0 - v(vin);
+}
+
 digital for Front {
-    on above(v(vin) - vth - hyst / 2.0) { above_th <- true; }    // an analog event
-    on above(vth - hyst / 2.0 - v(vin)) { above_th <- false; }
+    on above(potential(over)) { above_th <- true; }              // an analog event
+    on above(potential(under)) { above_th <- false; }
     on clk.rise() { q <- d; }                                    // a digital event
 }
 ```
 
-The module body is the netlist: ports, params, two signals, one definition. Behavior is in the
+The module body is the netlist: ports, params, four signals, one definition. The `analog` block says which two values are
+followed over time: a crossing is of a signal, never of an expression, and these two add no unknown to the solve
+([§6 rule 19](part_ii_carriers.md#6-continuous-carriers)). The rest of the behavior is in the
 `digital` block: three reactions, two on crossings of the input and one on the clock. `above`
 is a stdlib module with a result of type `Event` ([§22.2](part_vii_stdlib.md#222-analog-functions-and-modules));
 each use is an instance. Nothing in the model keeps state outside its signals. This instant is

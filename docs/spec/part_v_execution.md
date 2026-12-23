@@ -446,10 +446,11 @@ every round of it (§11.1).
 
 ```rust,complete
 /// A capacitor that starts charged.
-module CapIc(p: Electrical, n: Electrical) { c: f64; ic: f64; }
+module CapIc(p: Electrical, n: Electrical) { c: f64; ic: f64; signal q: Charge; }
 analog for CapIc {
+    charge(q) +> c * v(p, n);
     if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; }      // the transient's operating point
-    else { i(p, n) +> ddt(c * v(p, n)); }
+    else { i(p, n) +> ddt(charge(q)); }
 }
 ```
 
@@ -826,6 +827,7 @@ module Diode(a: Electrical, k: Electrical) {
     rs: Option<f64>;
     cj0: f64 = 0.0 where cj0 >= 0.0;
     signal ai: Electrical;
+    signal q: Charge;
 }
 
 analog for Diode {
@@ -837,7 +839,8 @@ analog for Diode {
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
     let vd    = limit(v(ai, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
     let id    = is * ((vd / nvt).exp() - 1.0);
-    i(ai, k) +> id + ddt(cj0 * vd) + white_noise(2.0 * ELEMENTARY_CHARGE * id, "shot");
+    charge(q) +> cj0 * vd;
+    i(ai, k) +> id + ddt(charge(q)) + white_noise(2.0 * ELEMENTARY_CHARGE * id, "shot");
 }
 
 /// Square-law NMOS. Assumes vds >= 0.
