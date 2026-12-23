@@ -645,3 +645,97 @@ fn every_fence_of_e_runs() {
     let interrupts = GalleryRun::transient(&GalleryText::program("E.7", 0, "e7"), 80e-9, 20e-9, &["pending"]);
     interrupts.assert_levels("pending", &[(20e-9, false), (40e-9, true), (60e-9, false), (80e-9, true)]);
 }
+
+/// The two-capacitor filter of F.2 driven by one pulse of the charge pump: the closed form of `v(vc)`.
+struct LoopFilter;
+
+impl LoopFilter {
+    /// The resistance of the zero, the capacitor in series with it and the capacitor at the pump's node (F.2), and the
+    /// pump's current (`ChargePump`).
+    const RESISTANCE: f64 = 10e3;
+    const SERIES: f64 = 10e-12;
+    const SHUNT: f64 = 1e-12;
+    const CURRENT: f64 = 100e-6;
+
+    /// `v(vc)` at `time` when the pump discharges the filter from `from` to `to` and carries no net current after.
+    ///
+    /// `c2 dv/dt = -I - (v - m) / r` and `c1 dm/dt = (v - m) / r` give, for `u = v - m` and
+    /// `tau = r c1 c2 / (c1 + c2)`: `du/dt = -I / c2 - u / tau`, so `u = -(I / c2) tau (1 - exp(-t / tau))` while the
+    /// current flows and `u exp(-t / tau)` after. The charge `c1 m + c2 v` is `-I` times the time the current flowed,
+    /// hence `v = (charge + c1 u) / (c1 + c2)`.
+    fn voltage(time: f64, from: f64, to: f64) -> f64 {
+        let total = LoopFilter::SERIES + LoopFilter::SHUNT;
+        let tau = LoopFilter::RESISTANCE * LoopFilter::SERIES * LoopFilter::SHUNT / total;
+        let flowing = time.min(to) - from;
+        let at_end = -(LoopFilter::CURRENT / LoopFilter::SHUNT) * tau * (1.0 - (-flowing / tau).exp());
+        let difference = at_end * (-(time - time.min(to)) / tau).exp();
+        (-LoopFilter::CURRENT * flowing + LoopFilter::SERIES * difference) / total
+    }
+}
+
+/// Every fence of Appendix F runs, `Dram1T1C` with its `analog` block (U4, SC-23). Each value is derived from the
+/// models' equations, never read off a run.
+#[test]
+fn proof02_ac2_feature_merges_buck_s_s1_3_3() {
+    // F.1: 0.7 V is 179.2 / 256, so the search ends on 179. The clock rises at 5 ns (trial 128, start high) and the
+    // comparisons at 15 to 85 ns keep 128, drop 192, keep 160 and 176, drop 184 and 180, keep 178 and 179
+    let converter = GalleryRun::transient(&GalleryText::program("F.1", 0, "f1"), 90e-9, 10e-9, &["code", "done", "adc.vdac"]);
+    let codes = [128, 192, 160, 176, 184, 180, 178, 179, 179];
+    let trials: Vec<(f64, i128)> = codes.iter().enumerate().map(|(k, code)| (10e-9 * (k as f64 + 1.0), *code)).collect();
+    converter.assert_integers("code", &trials);
+    converter.assert_levels("done", &[(80e-9, false), (90e-9, true)]);
+    converter.assert_reals("adc.vdac", &[(90e-9, 179.0 / 256.0)], 1e-4);
+
+    // F.2: the oscillator runs at 1 GHz while v(vc) = 0, so the clock rises at 0, 0.75, 1.75 and 2.75 ns and the divider
+    // by 8 raises `fdiv` there; `dn` follows. The reference rises at 4 ns, `up` follows and both are reset 50 ps later;
+    // the two currents cancel while both are high, so the pump discharges the filter from 2.75 ns to 4 ns only
+    let loop_run = GalleryRun::transient(&GalleryText::program("F.2", 0, "f2"), 5.5e-9, 0.5e-9, &["pll.up", "pll.dn", "pll.fdiv", "pll.vc"]);
+    loop_run.assert_levels("pll.up", &[(2.5e-9, false), (3.5e-9, false), (4.5e-9, false)]);
+    loop_run.assert_levels("pll.dn", &[(2.5e-9, false), (3.5e-9, true), (4.5e-9, false)]);
+    loop_run.assert_levels("pll.fdiv", &[(2.5e-9, false), (3.5e-9, true)]);
+    let filtered: Vec<(f64, f64)> = [3.5e-9, 4.5e-9, 5.5e-9].iter().map(|&time| (time, LoopFilter::voltage(time, 2.75e-9, 4e-9))).collect();
+    loop_run.assert_reals("pll.vc", &[(2.5e-9, 0.0)], 1e-3);
+    loop_run.assert_reals("pll.vc", &filtered, 1e-3);
+
+    // F.3: the bit line is precharged to 0.5 V until 1 ns; the word line rises at 2 ns and the 100 fF line shares its
+    // charge with the empty 30 fF cell: 0.5 * 100 / 130 V, about 20 time constants before 4.5 ns. The word line not
+    // raised keeps its cell at 0 V. The behavioural cell holds `false` and drives its line to 0 V through 2 kohm
+    // (0.2 ns with 100 fF)
+    let array = GalleryRun::transient(&GalleryText::program("F.3", 0, "f3"), 6e-9, 0.5e-9, &["dram.bl[0]", "dram.bank.cells[0][0].sn", "dram.bank.cells[1][0].sn", "line[0]", "q[0]"]);
+    let shared = 0.5 * 100.0 / 130.0;
+    array.assert_reals("dram.bl[0]", &[(0.5e-9, 0.5), (4.5e-9, shared)], 1e-3);
+    array.assert_reals("dram.bank.cells[0][0].sn", &[(0.5e-9, 0.0), (4.5e-9, shared)], 1e-3);
+    array.assert_reals("dram.bank.cells[1][0].sn", &[(4.5e-9, 0.0)], 1e-3);
+    array.assert_reals("line[0]", &[(0.5e-9, 0.5), (4.5e-9, 0.0)], 1e-3);
+    array.assert_levels("q[0]", &[(6e-9, false)]);
+
+    // F.4.1: a wired AND of the two requests: low as soon as one source pulls
+    let wired = GalleryRun::transient(&GalleryText::program("F.4", 0, "f4_wired_and"), 3e-9, 0.5e-9, &["board.irq_n"]);
+    wired.assert_levels("board.irq_n", &[(0.5e-9, true), (1.5e-9, false), (2.5e-9, false)]);
+
+    // F.4.2: the pull-up alone, then a strong 0 of one pin, then of both
+    let open_drain = GalleryRun::transient(&GalleryText::program("F.4", 1, "f4_open_drain"), 3e-9, 0.5e-9, &["bus.sda"]);
+    open_drain.assert_drives("bus.sda", &[(0.5e-9, "1", "Pull"), (1.5e-9, "0", "Strong"), (2.5e-9, "0", "Strong")]);
+
+    // F.4.3 and F.4.4: the keeper before any drive, one buffer, none (the kept level), the other, both in conflict,
+    // both agreeing
+    let tri_state = GalleryRun::transient(&GalleryText::program("F.4", 2, "f4_tri_state"), 6e-9, 0.5e-9, &["bus.line"]);
+    tri_state.assert_drives(
+        "bus.line",
+        &[(0.5e-9, "x", "Weak"), (1.5e-9, "1", "Strong"), (2.5e-9, "1", "Weak"), (3.5e-9, "0", "Strong"), (4.5e-9, "x", "Strong"), (5.5e-9, "1", "Strong")],
+    );
+
+    // F.4, the typed bus, a fragment with no module: no driver is `Free`, one is its byte, two are `Contended`
+    let typed = SpecCorpus::corpus()
+        .into_iter()
+        .find(|block| block.file.starts_with("appendix_f") && block.class == BlockClass::Fragment && block.text.contains("pub nature DataBus"))
+        .expect("the typed bus of F.4");
+    let typed_program = format!("{}\n{}", typed.text, GalleryRun::harness("f4_typed_bus"));
+    let bus = GalleryRun::transient(&typed_program, 3e-9, 0.5e-9, &["bus"]);
+    bus.assert_variants("bus", &[(0.5e-9, "Free", None), (1.5e-9, "Byte", Some(7)), (2.5e-9, "Contended", None)]);
+
+    // F.5: 1 pF at 1 V and 3 pF at 0 V keep their voltages until the switch closes at 1 ns, then share 1 pC over 4 pF
+    let sharing = GalleryRun::transient(&GalleryText::program("F.5", 0, "f5"), 2e-9, 0.5e-9, &["charge.a", "charge.b"]);
+    sharing.assert_reals("charge.a", &[(0.5e-9, 1.0), (2e-9, 0.25)], 1e-4);
+    sharing.assert_reals("charge.b", &[(0.5e-9, 0.0), (2e-9, 0.25)], 1e-4);
+}

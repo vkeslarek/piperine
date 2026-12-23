@@ -311,6 +311,25 @@ analog<ROWS, COLS> for Dram<ROWS, COLS> {
 > that starts low has not fallen at `(0, 0)` (§13 rule 6), so the declared `bit = false` is
 > kept; no guard is needed.
 
+F.3 places `Dram1T1C`, which §8.4 declares (`cs`, `ron`, `rleak`, `sn`) with no behavior. The behavior the
+walkthrough traces is this block:
+
+```rust,fragment
+/// The analog behavior of the cell of §8.4: an access resistor to the storage capacitor, which leaks to ground.
+analog for Dram1T1C {
+    i(c.bl, sn) +> if c.wl {
+        v(c.bl, sn) / ron
+    } else {
+        0.0
+    }; // the access branch: ron when the word line is high, open when low
+    i(sn) +> cs * ddt(v(sn)) + v(sn) / rleak; // the storage capacitor and its leak, to gnd
+}
+```
+
+> **Resolution.** *(new)* With the declaration of §8.4 alone the storage node floats and the operating point fails
+> (`E0503`, a singular Jacobian). The block is the behavior the trace states; the module declaration of §8.4 is
+> unchanged.
+
 **Semantics walkthrough: structure.**
 
 | Aspect | Trace |
@@ -326,7 +345,7 @@ analog<ROWS, COLS> for Dram<ROWS, COLS> {
 
 | Aspect | Trace |
 | --- | --- |
-| Operating point | Word lines low: the access branch has `g = 0` and carries no flow. Each `bl[c]` reaches `vref` through an `RSwitch`, on or off: 0.5 V. Each `sn` is held at 0 V, and its leak agrees (§16). |
+| Operating point | Word lines low: the access branch has `g = 0` (the `else` arm contributes no flow). Each `bl[c]` reaches `vref` through an `RSwitch`, on or off: 0.5 V. Each `sn` reaches `gnd` through `rleak`, held at 0 V by its `= value` and its leak (§16). |
 | `(0, 0)` | `SenseAmp` starts with `q` false until the first `sense` edge. If `sense` starts high, `en.rise()` does not fire (§13 rule 6). |
 | Precharge | `pre` high: `bl` follows `vref` through `ron`. `pre` low: `bl` floats on `cbl`, leaking through `roff`. |
 | Word line rises | `analog` of `COLS` cells reads it: a time point and a jump. The switch is resistive, so `cs · v(sn)` and `cbl · v(bl)` stay (§15.2.1). The flows step. |

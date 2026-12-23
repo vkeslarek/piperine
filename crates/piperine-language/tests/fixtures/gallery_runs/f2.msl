@@ -1,0 +1,11 @@
+// The loop with one rising edge of the reference at 4 ns. Capacitor and Resistor have the behaviour of section 11 and section 8.
+analog for Capacitor { i(p, n) +> c * ddt(v(p, n)); }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Stimulus(out fref: Bit = false) {}
+digital for Stimulus { on at(4n) { fref <- true; } }
+module Gallery() {
+    signal fref: Bit;
+    signal clk: Bit;
+    let stimulus = Stimulus(fref);
+    let pll = Pll(fref, clk);
+}
