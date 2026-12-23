@@ -15,7 +15,7 @@ use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildVa
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::analog::core_sites::CoreSite;
-use crate::refusal::forms::{DigitalForm, ValueForm};
+use crate::refusal::forms::DigitalForm;
 use crate::pom::{DeclarationId, DeclarationKind, Direction, BodyExpressionId};
 use crate::types::{Length, Nominal, CheckedType};
 
@@ -37,8 +37,8 @@ pub(in crate::elaboration) struct Structure {
     /// How many of the leading `carriers` are ports of the body's own module (they come first): a resolved
     /// port binds the parent's net like an `in` or `out` one, a resolved signal makes its own.
     pub(in crate::elaboration) port_carriers: usize,
-    /// The resolved carriers of the body, in carrier order: the index, the declaration and the nature (`resolvers.rs`).
-    pub(in crate::elaboration) resolved_carriers: Vec<(u32, DeclarationId, DeclarationId)>,
+    /// The resolved carriers of the body, in carrier order (`resolved_drives.rs`).
+    pub(in crate::elaboration) resolved_carriers: Vec<super::resolved_drives::ResolvedCarrier>,
     /// The carriers some reaction of the body commits to.
     pub(in crate::elaboration) committed: BTreeSet<u32>,
     /// The carriers whose `others()` the body reads.
@@ -229,12 +229,8 @@ impl DigitalLowering<'_, '_, '_> {
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
                     self.state.digital.structure.port_carriers += 1;
                 }
-                let resolved_nature = match self.state.constants.typed_carrier(decl).as_ref() {
-                    Some(CheckedType::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
-                    _ => None,
-                };
-                if let Some(nature) = resolved_nature {
-                    self.state.digital.structure.resolved_carriers.push((index, decl, nature));
+                if let Ok(Some(nature)) = self.resolved_nature(decl) {
+                    self.record_resolved_carrier(index, decl, nature);
                 }
             }
         }
@@ -289,15 +285,11 @@ impl DigitalLowering<'_, '_, '_> {
             DeclarationKind::Signal(s) => (CarrierRole::Signal, s.initial_value),
             _ => return None,
         };
-        let resolved = match self.state.constants.typed_carrier(decl).as_ref() {
-            Some(CheckedType::Carrier { nature, .. }) if self.state.design.is_resolved_nature(*nature) => Some(*nature),
-            Some(array) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { nature, .. } if self.state.design.is_resolved_nature(*nature)) => {
+        if let Some(nature) = self.resolved_nature(decl).ok()? {
+            if self.state.types.carrier_array(decl).is_some() {
                 self.refuse(data.file, data.span, DigitalForm::ArrayOfResolvedCarriers);
                 return None;
             }
-            _ => None,
-        };
-        if let Some(nature) = resolved {
             return self.lower_resolved_carrier(frame, decl, nature, init);
         }
         let ty = self.carried_type(decl)?;
@@ -324,7 +316,6 @@ impl DigitalLowering<'_, '_, '_> {
                     Some(self.values().ir_constant(value, &ty))
                 }
             },
-            None if resolved.is_some() => None,
             // a type with a hand-written `Repr` and a `Default` starts at the levels `encode` gives for its default (GN-32 AC 2); a
             // type with no `Default` has none to start at: the carrier takes its value from what drives it
             None if let Some((encode, arguments)) = self.values().hand_written_encode(decl)
@@ -340,49 +331,6 @@ impl DigitalLowering<'_, '_, '_> {
         };
         let name = format!("{}{name}", self.state.structure.frames[frame].prefix);
         Some(Carrier { name, value_type: ty, role, initial_value: init, origin: self.state.locator.declaration(decl), count: array.map(|shape| shape.count()) })
-    }
-
-    /// The carrier of the resolved port or signal `decl` of the nature `nature`: it reads the nature's `value` and is driven
-    /// with the type `X` of the `impl Resolve` its drives picked (§5.2.15), and with none when the module only reads it. An initial value `= v` is the module's first drive of
-    /// it at `(0, 0)`, of type `X` (§5.2.3); a drive with none starts at the `Default` of `X` when it has one (§5.2.12).
-    /// A carrier this module does not drive has no initial value. `None` after a diagnostic.
-    fn lower_resolved_carrier(&mut self, frame: usize, decl: DeclarationId, nature: DeclarationId, init: Option<BodyExpressionId>) -> Option<Carrier> {
-        let data = self.state.design.declaration_data(decl).clone();
-        let chosen = self.chosen_resolve_implementation(decl, nature);
-        let driven = match &chosen {
-            Some(chosen) => match self.values().value_type(&chosen.driven) {
-                Some(driven) => Some(driven),
-                None => {
-                    self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
-                    return None;
-                }
-            },
-            None => None,
-        };
-        let ty = self.carried_type(decl)?;
-        let init = match (init, chosen.zip(driven.clone())) {
-            (Some(expr), Some((_, driven))) => {
-                let value = self.carrier_initial_value(expr, frame)?;
-                Some(self.values().ir_constant(value, &driven))
-            }
-            // the checker picks an `impl` for every initial value (§5.2.3): one with none is a broken invariant
-            (Some(_), None) => {
-                self.internal_error("an initial value of a resolved carrier picked no `impl Resolve`");
-                return None;
-            }
-            (None, Some((chosen, driven))) => self.default_constant(&chosen.driven, &driven),
-            (None, None) => None,
-        };
-        let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
-        Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclarationKind::Port(_)) }, initial_value: init, origin: self.state.locator.declaration(decl), count: None })
-    }
-
-    /// The `impl Resolve` the first drive of the resolved carrier `decl` of `nature` picked (§5.2.15): the `X` its module drives
-    /// it with. `None` when no drive of it picked one: a module that only reads the carrier sees `V` and needs no `X`, and the
-    /// net's `X` is its drivers' (`resolvers.rs`).
-    pub(in crate::elaboration) fn chosen_resolve_implementation(&self, decl: DeclarationId, nature: DeclarationId) -> Option<crate::types::ResolveImpl> {
-        let picked = self.concrete_implementation(decl, nature)?;
-        self.state.types.resolve_impls(nature).iter().find(|candidate| candidate.implementation == picked).cloned()
     }
 
     /// The initial value of a carrier, folded: a constant expression over literals, `const`s and the
@@ -446,15 +394,7 @@ impl DigitalLowering<'_, '_, '_> {
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
         let body = data.body.clone()?;
         let Some(crate::pom::BodyStatementKind::Expression { expression: expr, semi: false }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
-        let arguments: Vec<crate::elaboration::functions::instances::ConcreteValue> = nominal
-            .arguments
-            .iter()
-            .map(|argument| match argument {
-                crate::types::GenericValue::Const(crate::types::ConstTerm::Value(value)) => Some(crate::elaboration::functions::instances::ConcreteValue::Const(*value)),
-                crate::types::GenericValue::Type(ty) => Some(crate::elaboration::functions::instances::ConcreteValue::Type(ty.clone())),
-                _ => None,
-            })
-            .collect::<Option<_>>()?;
+        let arguments = nominal.arguments.iter().map(crate::elaboration::functions::instances::ConcreteValue::of).collect::<Option<Vec<_>>>()?;
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, &arguments));
         // the tail is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of
         // its own, and an enum is a composite whatever its variant holds

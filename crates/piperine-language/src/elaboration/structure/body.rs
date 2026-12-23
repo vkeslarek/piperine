@@ -51,7 +51,7 @@ pub(in crate::elaboration) struct ModulePlan {
     /// How many of the leading carriers are ports of the module itself.
     pub(in crate::elaboration) port_carriers: usize,
     /// What the body says of each of its resolved carriers (`resolvers.rs`).
-    pub(in crate::elaboration) resolved: Vec<crate::elaboration::digital::resolvers::ResolvedPlan>,
+    pub(in crate::elaboration) resolved: Vec<crate::elaboration::digital::resolved_drives::ResolvedPlan>,
     pub(in crate::elaboration) children: Vec<ChildPlan>,
     /// The nodes and carriers of children the body reads: placement binds each once the child is placed.
     pub(in crate::elaboration) reaches: Vec<piperine_ir::Reach>,
@@ -66,23 +66,6 @@ impl ModulePlan {
 }
 
 impl StructureLowering<'_, '_, '_> {
-    /// What the body being lowered says of each resolved carrier: its nature, the `impl` its drives picked, whether it
-    /// holds a drive of the net and whether it reads `others()`.
-    fn resolved_plans(&self) -> Vec<crate::elaboration::digital::resolvers::ResolvedPlan> {
-        self.state.digital.structure
-            .resolved_carriers
-            .iter()
-            .map(|(carrier, decl, nature)| crate::elaboration::digital::resolvers::ResolvedPlan {
-                carrier: *carrier,
-                declaration: *decl,
-                nature: *nature,
-                implementation: self.concrete_implementation(*decl, *nature),
-                drives: self.state.digital.structure.committed.contains(carrier) || self.state.digital.structure.drives.iter().any(|drive| drive.carrier == *carrier) || self.state.digital.structure.carriers[*carrier as usize].initial_value.is_some(),
-                reads_others: self.state.digital.structure.others_read.contains(carrier),
-            })
-            .collect()
-    }
-
     /// The plan of every param of the modules in `modules`: its name, its folded default and its
     /// `where`, which placement reads. A default that does not fold is reported once, here.
     pub(in crate::elaboration) fn plan_params(&mut self, modules: &[DeclarationId]) {
@@ -258,7 +241,7 @@ impl StructureLowering<'_, '_, '_> {
         self.digital().judge_drive_loops(&name);
         let carriers = self.state.digital.structure.carriers.clone();
         let port_carriers = self.state.digital.structure.port_carriers;
-        let resolved = self.resolved_plans();
+        let resolved = self.digital().resolved_plans();
         let reaches = self.state.digital.structure.reaches.clone();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();

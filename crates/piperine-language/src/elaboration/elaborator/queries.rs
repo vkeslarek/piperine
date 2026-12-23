@@ -144,18 +144,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
-    /// The `impl Resolve` of `nature` the first drive of the resolved carrier `decl` picked. A carrier of a nature parameter
-    /// bound by `Resolve<X, StandardValue>` picked the bound (the checker saw no concrete nature): the instance's nature answers with its
-    /// `impl` whose drive type is `X`. `None` when no drive picked one.
-    pub(in crate::elaboration) fn concrete_implementation(&self, decl: DeclarationId, nature: DeclarationId) -> Option<DeclarationId> {
-        let picked = self.state.types.carrier_drive_impls(decl).first().copied()?;
-        if !matches!(self.state.design.declaration_data(picked).kind, DeclarationKind::GenericParam(_)) {
-            return Some(picked);
-        }
-        let driven = &self.state.types.resolve_impls(picked).first()?.driven;
-        self.state.types.resolve_impls(nature).iter().find(|candidate| candidate.driven == *driven).map(|candidate| candidate.implementation)
-    }
-
     /// The values the params a frame's initial values may read take: the body's key params for the body's
     /// own module (frame 0, `body_keys`), the constants the placement bound for a hoisted module.
     pub(in crate::elaboration) fn frame_bindings(&self, frame: usize) -> Bindings {

@@ -49,8 +49,8 @@ impl ModuleTyping<'_, '_> {
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
             }
             // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3)
-            (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).resolved => {
-                self.analog().resolved_initial(decl, *nature, default);
+            (Some(CheckedType::Carrier { nature, value }), None) if NatureRules::of_carrier(self.state.design, *nature, value).resolved => {
+                self.analog().resolved_initial(decl, (*nature, &**value), default);
             }
             (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
                 let span = self.state.design.expression_node(default).span;
@@ -145,10 +145,10 @@ impl ModuleTyping<'_, '_> {
             self.state.result.carriers.insert(decl, held);
         }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
-        if let CheckedType::Carrier { nature, .. } = &ty
-            && NatureRules::of(self.state.design, *nature).resolved
+        if let CheckedType::Carrier { nature, value } = &ty
+            && NatureRules::of_carrier(self.state.design, *nature, value).resolved
         {
-            return self.analog().resolved_initial(decl, *nature, init);
+            return self.analog().resolved_initial(decl, (*nature, &**value), init);
         }
         let value = match &ty {
             CheckedType::Carrier { value, .. } => (**value).clone(),
@@ -617,7 +617,7 @@ impl ModuleTyping<'_, '_> {
             // the element as the source names it: `mem[2]`, `lanes[1].a` for a field of an array of bundles
             let name = self.state.design.element_naming(decl).name(&element.subscript());
             // a resolved carrier has as many drives as modules hand it down or define it (§5.2.1): nothing here is a second one
-            if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, .. }) if NatureRules::of(self.state.design, *nature).resolved) {
+            if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(self.state.design, *nature, value).resolved) {
                 continue;
             }
             let twice = given.give(decl, element);
@@ -688,7 +688,7 @@ impl ModuleTyping<'_, '_> {
             }) else {
                 continue;
             };
-            if NatureRules::of(self.state.design, nature).resolved {
+            if NatureRules::of_carrier(self.state.design, nature, &value).resolved {
                 self.analog().missing_resolved_initial_value(decl);
                 continue;
             }
@@ -700,7 +700,7 @@ impl ModuleTyping<'_, '_> {
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
             }
-            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of(self.state.design, nature).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
+            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of_carrier(self.state.design, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
                 continue;
             }
             // each element needs its own driver: the elements no driver names have neither value nor initial value (§3.3.4, §8.2.20)

@@ -163,7 +163,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `ty` under the substitution of the instance being lowered, an array length written as an expression over the
     /// const parameters (`[f64; N + 1]`) folded to the number it is for these arguments (§3.8.3); one that does not
     /// fold stays generic, and the obligation of the instantiation reports it.
-    pub(super) fn resolved(&self, ty: &CheckedType) -> CheckedType {
+    pub(in crate::elaboration) fn resolved(&self, ty: &CheckedType) -> CheckedType {
         self.folded_lengths(&self.substitution.apply(ty))
     }
 

@@ -19,13 +19,13 @@ impl<'checker, 'design> ResolveChoice<'checker, 'design> {
         ResolveChoice { checker }
     }
 
-    /// The `impl` of `nature` the drive `value` picks (§5.2.15): the one whose `X` is the type of
-    /// the expression. A type no `impl` takes is `E0180` naming the nature and the types its
+    /// The `impl` the drive `value` of a carrier of `nature` that holds a `carried` picks (§5.2.15), among those written for the
+    /// nature with that argument: the one whose `X` is the type of the expression. A type no `impl` takes is `E0180` naming the nature and the types its
     /// `impl`s take; a literal several `impl`s accept is `E0181`. The pick is recorded for the
     /// elaborator; `None` after a report.
-    pub(in crate::types) fn pick(&mut self, nature: DeclarationId, value: BodyExpressionId) -> Option<ResolveImpl> {
+    pub(in crate::types) fn pick(&mut self, (nature, carried): (DeclarationId, &CheckedType), value: BodyExpressionId) -> Option<ResolveImpl> {
         let design = self.checker.state.design;
-        let impls = ResolveImpls::new(self.checker).of(nature);
+        let impls = ResolveImpls::new(self.checker).of_carrier(nature, carried);
         let nature_name = design.declaration_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let takes = impls.iter().map(|candidate| format!("`{}`", candidate.driven.name(design))).collect::<Vec<_>>().join(", ");
         let (file, span) = (self.checker.file_of_expression(value), design.expression_node(value).span);

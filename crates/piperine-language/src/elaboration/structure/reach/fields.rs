@@ -605,7 +605,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         };
         self.state.digital.structure.carriers[index as usize].role = CarrierRole::Resolved { driven: Some(driven), port: false };
-        self.state.digital.structure.resolved_carriers.push((index, decl, nature));
+        self.digital().record_resolved_carrier(index, decl, nature);
         Some(index)
     }
 

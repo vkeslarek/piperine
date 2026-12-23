@@ -196,8 +196,8 @@ impl ModuleTyping<'_, '_> {
             DeclarationKind::Signal(s) => (s.value_type, None),
             _ => return None,
         };
-        let Some(CheckedType::Carrier { nature, .. }) = self.carriers().port_type(declared) else { return None };
-        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of(self.state.design, nature).resolved {
+        let Some(CheckedType::Carrier { nature, value }) = self.carriers().port_type(declared) else { return None };
+        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of_carrier(self.state.design, nature, &value).resolved {
             return None;
         }
         let BodyExpressionKind::Field { expression: receiver, .. } = self.state.design.expression_node(place).kind.clone() else { return None };

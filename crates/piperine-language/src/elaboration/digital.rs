@@ -16,6 +16,7 @@ pub(super) mod loops;
 mod reactions;
 mod records;
 pub(super) mod references;
+pub(super) mod resolved_drives;
 pub(super) mod resolvers;
 pub(super) mod state;
 

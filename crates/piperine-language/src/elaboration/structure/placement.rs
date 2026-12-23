@@ -145,14 +145,14 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         for resolved in &plan.resolved {
-            let carrier = &plan.carriers[resolved.carrier as usize];
+            let carrier = &plan.carriers[resolved.of.carrier as usize];
             let CarrierRole::Resolved { driven, .. } = &carrier.role else { continue };
             // a reached one is recorded once the child is placed and its net is known (`bind_reaches`)
-            if plan.is_reached(resolved.carrier) {
+            if plan.is_reached(resolved.of.carrier) {
                 continue;
             }
-            let host_port = placing.parent.is_none() && (resolved.carrier as usize) < plan.port_carriers;
-            self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.carrier as usize], plan: resolved.clone(), value: carrier.value_type.clone(), driven: driven.clone(), host_port });
+            let host_port = placing.parent.is_none() && (resolved.of.carrier as usize) < plan.port_carriers;
+            self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.of.carrier as usize], plan: resolved.clone(), value: carrier.value_type.clone(), driven: driven.clone(), host_port });
         }
         stack.push(key);
         let reached = self.place_children(&plan, instance, &placing.path, &bindings, (&nodes, &nets), stack);
@@ -215,7 +215,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Remembers the reached carrier `carrier` of `instance` when the body drives it: it is a resolved carrier bound to `net`.
     fn record_reached_drive(&mut self, plan: &ModulePlan, path: &str, instance: InstanceId, carrier: u32, net: IrNetId) {
-        let Some(resolved) = plan.resolved.iter().find(|resolved| resolved.carrier == carrier) else { return };
+        let Some(resolved) = plan.resolved.iter().find(|resolved| resolved.of.carrier == carrier) else { return };
         let carried = &plan.carriers[carrier as usize];
         let CarrierRole::Resolved { driven, .. } = &carried.role else { return };
         self.state.digital.resolvers.record(ResolvedUse { instance, path: path.to_string(), net, plan: resolved.clone(), value: carried.value_type.clone(), driven: driven.clone(), host_port: false });
