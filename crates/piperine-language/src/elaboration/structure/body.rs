@@ -3,7 +3,7 @@
 //! potential). A body is a function of its module alone: one variant per module in M1.
 
 use super::StructureLowering;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType, ExpressionId as LoweredExpr};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
@@ -248,7 +248,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
         }
-        self.join_deferred_conditions(&mut scope, &mut param_specs);
+        self.join_deferred_conditions(&mut scope, module, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
         let (children, child_plans): (Vec<Child>, Vec<ChildPlan>) = self.lower_children(&mut scope, module).into_iter().unzip();
@@ -292,11 +292,26 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches });
     }
 
+    /// The `where` of `module` lowered over the body's params, with the indices of those it reads, which hold the check, so
+    /// that a `set` that makes it false is refused (§23.1 rule 6) and the run judges it when it starts; `None` for a
+    /// module with no `where` or one that reads no param, which the check and the elaboration judge whole.
+    fn lower_module_condition(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Option<(Vec<u32>, LoweredExpr, String)> {
+        let data = self.state.design.declaration_data(module);
+        let DeclarationKind::Module(declared) = &data.kind else { return None };
+        let condition = declared.where_?;
+        let label = format!("module {}", data.name.as_ref().map_or("", |name| name.text.as_str()));
+        let lowered = self.values().lower_expression(scope, condition)?;
+        let read: Vec<u32> = self.body_params_read(lowered).into_iter().collect();
+        (!read.is_empty()).then_some((read, lowered, label))
+    }
+
     /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of
     /// each body param it reads, so a check that fails names a param it reads: a deferred value reads the placer's params, so the check
     /// runs when any of them is set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
-    fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, params: &mut [BodyParam]) {
-        for (blamed, condition, label) in self.lower_deferred_conditions(scope) {
+    fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, module: DeclarationId, params: &mut [BodyParam]) {
+        let mut conditions = self.lower_deferred_conditions(scope);
+        conditions.extend(self.lower_module_condition(scope, module));
+        for (blamed, condition, label) in conditions {
             for index in blamed {
                 let Some(param) = params.get_mut(index as usize) else { continue };
                 // the check judges the param's own `where` first, then each placed param's: its name says which

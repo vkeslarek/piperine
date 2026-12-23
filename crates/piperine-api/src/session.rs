@@ -302,7 +302,7 @@ impl ParamTarget {
 
 impl Session {
     /// Writes `input` to `leaf` of the composite param `path` names, exactly at any width: the whole value after the write is
-    /// checked against the param's `where` (`E0317`) before anything is changed, then written.
+    /// checked against the param's `where` (`E0802`) before anything is changed, then written.
     pub(crate) fn set_leaf(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
         let change = table.leaf_change(&path.instance, &path.param, leaf, input)?;
         Session::write_composite(table, derive, circuit, path, &change.label(), change.bytes, &input.shown())
@@ -410,7 +410,7 @@ impl Session {
         }
     }
 
-    /// Checks the composite param `path` holding `bytes` against its `where` (`E0317`), writes it to `circuit` and takes it into
+    /// Checks the composite param `path` holding `bytes` against its `where` (`E0802`), writes it to `circuit` and takes it into
     /// `table`; `label` is what was written (the param, or one leaf of it) and `shown` the value as the host gave it, for the
     /// refusals.
     fn write_composite(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, label: &str, bytes: Vec<u8>, shown: &str) -> Result<(), Failure> {
@@ -419,13 +419,8 @@ impl Session {
         let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
         // the `where` of the param is checked where a device pin holds it; a param no pin holds is not written when others derive from it
         if circuit.holds(&path.instance, &path.param) {
-            circuit.check(&path.instance, &path.param, &value).map_err(|text| {
-                if text.contains("is refused, where condition") {
-                    Failure::Host { code: "E0317", message: format!("the `where` of the param `{}.{}` is false for the value {shown} written at `{label}`", path.instance, path.param) }
-                } else {
-                    Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {shown}: {text}") }
-                }
-            })?;
+            // one condition has one code at a `set`, a false `where` included (§23.1 rule 6)
+            circuit.check(&path.instance, &path.param, &value).map_err(|text| Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {shown}: {text}") })?;
         }
         let mut write = |changed: &Changed| {
             if Session::unwritten(circuit, changed, forwarded) {

@@ -76,8 +76,14 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
    is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2).
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before elaboration.
-6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is
-   refused (`E0802`) and changes nothing.
+6. A `set` is checked against every `where` it reaches: the `where` of the param, the `where`
+   of every param that reads it, and the `where` of the module whose params it reads (§8.1.1),
+   for a scalar and for each leaf of a composite alike, immediate or scheduled. A `set` that
+   makes any of them false is refused (`E0802`) and changes nothing: the value, what derives
+   from it and the `where`s are as before. One condition has one code: a `where` a host `set`
+   makes false is `E0802` in every path, and `E0317` is a `where` false at elaboration, or for
+   the params a run starts with. After a `set` of a param that a signal's `where` reads, the
+   first commit of the analysis is checked like any commit (`E0231`, §5.1.11).
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
    (§8.1.2). So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
    a param is fixed at elaboration, the metadata lists it as not settable, and the host that
@@ -139,7 +145,7 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
 > write of a leaf is refused with `E0806`; the `where` of the param is checked on the whole value
-> after the write and a false one is `E0317`, a path that names no leaf `E0801`.
+> after the write and a false one is `E0802` (rule 6), a path that names no leaf `E0801`.
 
 > **Resolution.** A cell of a table is a value of its type, and a host that cannot read one fails
 > with the cause: a row with no cell for a column, a plain value in a column of composite values,

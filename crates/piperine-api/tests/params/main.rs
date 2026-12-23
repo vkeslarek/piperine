@@ -4,3 +4,4 @@ mod noise;
 mod option_reach;
 mod options;
 mod session_parameters;
+mod where_checks;
