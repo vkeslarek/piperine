@@ -1017,6 +1017,7 @@ mod held_function_values {
         // T654 (5a verification round 6, cn1; §1.2.11): a `const` that holds a function value is called as a `let` that holds one
         // is: over `later` the program is one `E0188` and no `P0001`; over `early` it elaborates
         use piperine_language_fixtures::elaboration::SourceElaboration;
+        use piperine_language_fixtures::elaboration_forms::IrReading;
         let program = |inner: &str| format!("{ITEMS}const GG: fn() -> fn() -> f64 = || {inner};\nconst K: f64 = GG()();\nmodule Top() {{ k: f64 = K; }}");
         let found = CheckedSource::standard_expected_diagnostics(&program("later"));
         assert_eq!(CheckedSource::codes(&found), ["E0188"], "{:?}", CheckedSource::messages(&found));
@@ -1024,6 +1025,8 @@ mod held_function_values {
         assert_eq!(run, Some(vec!["E0188".to_string()]), "elaboration says the same fault, once, and no `P0001`");
         let ir = SourceElaboration::run(&program("early"), "Top");
         assert!(ir.is_ok(), "{:?}", ir.err().map(|found| SourceElaboration::codes(&found)));
+        // `GG()` gives `early`, whose call gives 1.0: the value of `K`, which `k` takes
+        assert_eq!(IrReading::param_values(&program("early")), ["1.0"]);
     }
 
     #[test]
