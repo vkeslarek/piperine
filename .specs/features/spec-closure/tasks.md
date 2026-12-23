@@ -13839,8 +13839,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C333 (CORE-01 AC 6): `landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round` passes (`solver-transient`)
-- [ ] C334 (CORE-01 AC 7): `landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant` passes (`solver-transient`)
+- [x] C333 (CORE-01 AC 6): `landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round` passes (`solver-transient`)
+- [x] C334 (CORE-01 AC 7): `landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant` passes (`solver-transient`)
 
 **Tests**: integration: `crates/piperine-solver/tests/transient/landing_rule.rs`
 **Gate**: Build; Run solver-transient
