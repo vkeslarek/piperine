@@ -50,6 +50,8 @@ pub(in crate::elaboration) struct UnrolledLoop {
     pub(in crate::elaboration) guards: usize,
     /// The `break`s and `continue`s met under a condition that did not fold, in the order they were lowered.
     pub(in crate::elaboration) exits: Vec<RuntimeExit>,
+    /// How many locals the body had where the loop began: one at this index or past it is declared inside the loop.
+    pub(in crate::elaboration) locals: usize,
     /// The `let`s of the flags the exits of the iteration being lowered set, placed before its statements.
     pub(in crate::elaboration) flags: Vec<piperine_ir::StatementId>,
 }
@@ -59,7 +61,7 @@ pub(in crate::elaboration) struct UnrolledLoop {
 #[derive(Clone)]
 pub(in crate::elaboration) struct RuntimeExit {
     /// The test that the exit is taken: the conditions of the arms it stands in, all holding, or, where one of them reads a
-    /// `let` the body assigns, the flag the exit sets where it stands.
+    /// `let` the body assigns or a local declared inside the loop, the flag the exit sets where it stands.
     pub(in crate::elaboration) taken: piperine_ir::ExpressionId,
     /// What code standing alone reads for `taken`.
     pub(in crate::elaboration) standalone: ExitStandalone,

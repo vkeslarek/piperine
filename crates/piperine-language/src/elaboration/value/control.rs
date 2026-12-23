@@ -223,7 +223,10 @@ impl ValueLowering<'_, '_, '_> {
         }
         // the conditions are read again after the arm: where one reads a `let` the body assigns, that would read what the arm
         // and what followed it left there, so the exit holds that it was taken in a flag of its own
-        let flagged = self.reads_assigned_let(&scope.analog.guards[unrolled.guards..]);
+        // a local declared inside the loop (a `let` of its body, the scrutinee of a `match`) does not live where a later
+        // statement or iteration tests the exit, so it takes a flag too
+        let conditions: Vec<LoweredExpr> = scope.analog.conditions[unrolled.conditions..].iter().map(|condition| condition.expression).collect();
+        let flagged = self.reads_assigned_let(&scope.analog.guards[unrolled.guards..]) || conditions.into_iter().any(|condition| self.reads_local_since(condition, unrolled.locals));
         let (taken, lowered) = if flagged {
             self.flag_exit(scope, origin.clone())?
         } else {
@@ -238,6 +241,19 @@ impl ValueLowering<'_, '_, '_> {
         };
         scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, standalone, exit, origin });
         Some(lowered)
+    }
+
+    /// Whether the lowered `expr` reads a local at index `first` or past it.
+    fn reads_local_since(&self, expr: LoweredExpr, first: usize) -> bool {
+        let mut pending = vec![expr];
+        while let Some(next) = pending.pop() {
+            let Some(kind) = self.state.builder.expression_kind(next) else { continue };
+            if matches!(kind, Expression::Local(local) if *local as usize >= first) {
+                return true;
+            }
+            pending.extend(kind.operands());
+        }
+        false
     }
 
     /// Whether a test of one of the arms `guards` reads a `let` some statement assigns.

@@ -136,3 +136,14 @@ fn an_exit_that_ends_the_body_of_an_unrolled_loop_leaves_the_later_iterations() 
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(bench, "v(o)", Coordinate::OperatingPoint), wanted, actual);
     }
 }
+
+#[test]
+fn an_exit_under_a_local_of_the_loop_is_held_for_the_later_iterations() {
+    // by hand at `v(x)` = 0.5: `z` is 0.5 and 1.4, each under its bound, and 2.3 over 4 - 2, so `w` is 1.15 and its
+    // derivative 0.5. At 1.3 the `match` takes the arm that breaks in the first iteration: 2.3
+    let [value, slope] = RUN.operating_point("exit_locals.msl", "LetBreakUBench", &["o", "d"])[..] else { panic!("two outputs") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("LetBreakUBench", "v(o)", Coordinate::OperatingPoint), 1.15, value);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("LetBreakUBench", "v(d)", Coordinate::OperatingPoint), 0.5, slope);
+    let [value] = RUN.operating_point("exit_locals.msl", "MatchBreakUBench", &["o"])[..] else { panic!("one output") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("MatchBreakUBench", "v(o)", Coordinate::OperatingPoint), 2.3, value);
+}
