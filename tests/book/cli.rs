@@ -203,6 +203,8 @@ fn a_dc_run_of_a_design_that_writes_records_is_p0010() {
     let sweep = RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("v1.dc".to_string()), from: Some(0.0), to: Some(1.0), step: Some(0.5), ..RequestOverrides::default() };
     let ran = RcProject::ran(&chapter, "op", sweep);
     assert_eq!(ran.table.rows.len(), 3, "one row per point");
+    // the sweep crosses the monitor's threshold once: its `require` and its `trip`
+    assert_eq!(ran.records.len(), 2, "cli~1ce8caef: the records of the one crossing: {:?}", ran.records);
     assert!(ran.records.iter().all(|record| record.time == 0.0), "cli~1ce8caef: {:?}", ran.records);
 }
 
