@@ -44,8 +44,8 @@ impl Designs {
 
 #[test]
 fn a_function_instance_is_built_checked_and_printed() {
-    // GN-02 AC 1: the instance is named from the item and its arguments; a half of an `Option`
-    // result keeps its suffix; the printer says which item the function instantiates
+    // GN-02 AC 1: the instance is named from the item and its arguments, with no suffix (an `Option` result is one
+    // value); the printer says which item the function instantiates
     let ir = Designs::with_function("swap::<f64>", Some(Designs::swap()));
     assert_eq!(ir.check(), vec![], "{ir}");
     let function = ir.functions().next().expect("the design has its function");
@@ -54,7 +54,8 @@ fn a_function_instance_is_built_checked_and_printed() {
     assert!(ir.to_string().contains("// instance of swap"), "{ir}");
     let pair = GenericInstance { item: "widen".into(), arguments: vec!["3".into(), "u8".into()] };
     assert_eq!(pair.name(), "widen::<3, u8>");
-    assert_eq!(Designs::with_function("widen::<3, u8>.is", Some(pair)).check(), vec![]);
+    assert_eq!(Designs::with_function("widen::<3, u8>", Some(pair.clone())).check(), vec![]);
+    assert_eq!(Designs::with_function("widen::<3, u8>.is", Some(pair)).check().len(), 1, "no half of a result has a function of its own");
     let written = Designs::with_function("plain", None);
     assert!(written.functions().next().is_some_and(|f| f.instance().is_none()));
     assert!(!written.to_string().contains("instance of"), "{written}");
