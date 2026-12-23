@@ -911,3 +911,14 @@ organization and externally, subject to the following restrictions:
 Chenming Hu, and Weidong Liu
 Mar. 2000
 - src/spicelib/parser/inp2m.c
+
+---
+
+fdlibm (the function `erfc` of std/spice/line/lossy.msl), from its s_erf.c, verbatim:
+
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.

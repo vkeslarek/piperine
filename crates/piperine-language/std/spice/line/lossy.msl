@@ -25,13 +25,69 @@ const GAUSS_NODES: [f64; 5] = [-0.9061798459386640, -0.5384693101056831, 0.0, 0.
 /// The weights of the five-point Gauss-Legendre rule.
 const GAUSS_WEIGHTS: [f64; 5] = [0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891];
 
-/// The complementary error function of the C library.
-#[derivative(complementary_error_derivative)]
-extern "C" fn erfc(x: f64) -> f64;
+/// The coefficients of `z = x^2` in the numerator of `(erf(x) - x) / x` below 0.84375.
+const ERF_SMALL_NUMERATOR: [f64; 5] = [1.28379167095512558561e-01, -3.25042107247001499370e-01, -2.84817495755985104766e-02, -5.77027029648944159157e-03, -2.37630166566501626084e-05];
 
-/// The derivative of `erfc`: `-2 / sqrt(pi) exp(-x^2)`.
-fn complementary_error_derivative(x: f64) -> f64 {
-    -2.0 / PI.sqrt() * (-x * x).exp()
+/// Its denominator.
+const ERF_SMALL_DENOMINATOR: [f64; 6] = [1.0, 3.97917223959155352819e-01, 6.50222499887672944485e-02, 5.08130628187576562776e-03, 1.32494738004321644526e-04, -3.96022827877536812320e-06];
+
+/// `erf(1)` rounded to a single: the middle of the values of `erf` on `[0.84375, 1.25)`.
+const ERF_OF_ONE: f64 = 8.45062911510467529297e-01;
+
+/// The coefficients of `x - 1` in the numerator of `erf(x) - ERF_OF_ONE` on `[0.84375, 1.25)`.
+const ERF_MIDDLE_NUMERATOR: [f64; 7] = [-2.36211856075265944077e-03, 4.14856118683748331666e-01, -3.72207876035701323847e-01, 3.18346619901161753674e-01, -1.10894694282396677476e-01, 3.54783043256182359371e-02, -2.16637559486879084300e-03];
+
+/// Its denominator.
+const ERF_MIDDLE_DENOMINATOR: [f64; 7] = [1.0, 1.06420880400844228286e-01, 5.40397917702171048937e-01, 7.18286544141962662868e-02, 1.26171219808761642112e-01, 1.36370839120290507362e-02, 1.19844998467991074170e-02];
+
+/// The coefficients of `1 / x^2` in the numerator of `ln(x e^(x^2) erfc(x)) + 0.5625` on `[1.25, 1 / 0.35)`.
+const ERFC_NEAR_NUMERATOR: [f64; 8] = [-9.86494403484714822705e-03, -6.93858572707181764372e-01, -1.05586262253232909814e+01, -6.23753324503260060396e+01, -1.62396669462573470355e+02, -1.84605092906711035994e+02, -8.12874355063065934246e+01, -9.81432934416914548592e+00];
+
+/// Its denominator.
+const ERFC_NEAR_DENOMINATOR: [f64; 9] = [1.0, 1.96512716674392571292e+01, 1.37657754143519042600e+02, 4.34565877475229228821e+02, 6.45387271733267880336e+02, 4.29008140027567833386e+02, 1.08635005541779435134e+02, 6.57024977031928170135e+00, -6.04244152148580987438e-02];
+
+/// The same numerator from `1 / 0.35` on.
+const ERFC_FAR_NUMERATOR: [f64; 7] = [-9.86494292470009928597e-03, -7.99283237680523006574e-01, -1.77579549177547519889e+01, -1.60636384855821916062e+02, -6.37566443368389627722e+02, -1.02509513161107724954e+03, -4.83519191608651397019e+02];
+
+/// Its denominator.
+const ERFC_FAR_DENOMINATOR: [f64; 8] = [1.0, 3.03380607434824582924e+01, 3.25792512996573918826e+02, 1.53672958608443695994e+03, 3.19985821950859553908e+03, 2.55305040643316442583e+03, 4.74528541206955367215e+02, -2.24409524465858183362e+01];
+
+/// The polynomial of `coefficients`, the constant first, at `x` by Horner's rule.
+fn polynomial<const N: usize>(coefficients: [f64; N], x: f64) -> f64 {
+    let sum = 0.0;
+    for k in 0..N {
+        sum = sum * x + coefficients[N - 1 - k];
+    }
+    sum
+}
+
+/// The complementary error function of an `x` not negative, the `erfc` of the C library that `ltramisc.c` calls, to the
+/// rounding of an `f64`. From fdlibm `s_erf.c`; see `std/spice/NOTICE`. `s_erf.c` clears the low word of `x` so that the
+/// square of `head` is exact; here `head` is `x` cut to a multiple of `2^-20`, exact as well.
+fn erfc(x: f64) -> f64 {
+    if x < 0.84375 {
+        let z = x * x;
+        let ratio = polynomial(ERF_SMALL_NUMERATOR, z) / polynomial(ERF_SMALL_DENOMINATOR, z);
+        if x < 0.25 {
+            1.0 - (x + x * ratio)
+        } else {
+            0.5 - (x - 0.5 + x * ratio)
+        }
+    } else if x < 1.25 {
+        let s = x - 1.0;
+        1.0 - ERF_OF_ONE - polynomial(ERF_MIDDLE_NUMERATOR, s) / polynomial(ERF_MIDDLE_DENOMINATOR, s)
+    } else if x < 28.0 {
+        let s = 1.0 / (x * x);
+        let ratio = if x < 1.0 / 0.35 {
+            polynomial(ERFC_NEAR_NUMERATOR, s) / polynomial(ERFC_NEAR_DENOMINATOR, s)
+        } else {
+            polynomial(ERFC_FAR_NUMERATOR, s) / polynomial(ERFC_FAR_DENOMINATOR, s)
+        };
+        let head = (x * 1048576.0).floor() / 1048576.0;
+        (-head * head - 0.5625).exp() * ((head - x) * (head + x) + ratio).exp() / x
+    } else {
+        0.0
+    }
 }
 
 /// How the history of the far end is interpolated between accepted points when it is read one delay ago.
