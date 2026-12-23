@@ -926,7 +926,7 @@ impl Session {
 
     /// What a run needs before it starts, said before anything of the session changes: a source on each node port of the top, a
     /// value on each `in` port, and one use of the rows.
-    pub(crate) fn refuse_unready(&self) -> Result<(), Failure> {
+    pub(crate) fn refuse_not_ready(&self) -> Result<(), Failure> {
         if self.spec.options.table_file.is_some() && self.spec.plot.is_some() {
             return Err(Failure::Backend("a table file and a plot cannot both be asked: the plot draws rows the file keeps out of memory".into()));
         }
@@ -936,7 +936,7 @@ impl Session {
 
     /// The run of an analysis that is no transient, in one call: its table is kept, and the session is over.
     pub(crate) fn run_analysis(&mut self, sink: &mut dyn RunSink) -> Result<(), Failure> {
-        self.refuse_unready()?;
+        self.refuse_not_ready()?;
         let circuit = self.circuit.take().ok_or_else(Session::ran)?;
         match self.analysis_table(circuit, sink) {
             Ok(table) => {

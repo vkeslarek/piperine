@@ -180,13 +180,13 @@ impl Session {
         self.check_waits(waits)?;
         let pause = self.pause(stop)?;
         if matches!(self.stage, RunStage::Ready) {
-            self.refuse_unready()?;
+            self.refuse_not_ready()?;
             if !waits.is_empty() || stop.is_some() || self.forces_a_carrier() {
                 self.bind_interactive()?;
             }
         }
         let until = Until { waits: self.host_waits(waits)?, stop: pause };
-        let call = TransientCall { until, watched: self.watched_externals(waits)?, streams: self.streams.clone(), design: self.design.ir().clone() };
+        let call = TransientCall { until, watched: self.watched_external(waits)?, streams: self.streams.clone(), design: self.design.ir().clone() };
         let report = match self.take_run().and_then(|run| run.advance(call, sink)) {
             Ok(report) => report,
             Err(failure) => return Err(self.failed(failure)),
@@ -217,7 +217,7 @@ impl Session {
     }
 
     /// The extern streams `waits` name, whether or not the run keeps them.
-    fn watched_externals(&self, waits: &[Wait]) -> Result<ExternalRecords, Failure> {
+    fn watched_external(&self, waits: &[Wait]) -> Result<ExternalRecords, Failure> {
         let mut paths = Vec::new();
         for wait in waits {
             if let Wait::Record(stream) = wait {
