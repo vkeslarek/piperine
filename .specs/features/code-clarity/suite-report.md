@@ -68,14 +68,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 1055 | 87 | 0 | 26513 | 472 |
+| `piperine-parity` | 12 | 1056 | 87 | 0 | 26521 | 472 |
 | `piperine-plan` | 2 | 127 | 7 | 0 | 5567 | 0 |
 | `piperine-project` | 1 | 54 | 0 | 0 | 1372 | 0 |
 | `piperine-repository-guards` | 9 | 137 | 93 | 1 | 4175 | 27 |
 | `piperine-solver` | 7 | 329 | 41 | 1 | 10821 | 1 |
 | `piperine-transpile` | 6 | 237 | 88 | 1 | 13877 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6132** | **744** | **5** | **190970** | **1377** |
+| **total** | **84** | **6133** | **744** | **5** | **190978** | **1377** |
 
 ## Difference
 
@@ -100,16 +100,16 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-mcu` | +1 | +21 | +0 |
 | `piperine-numbers` | -6 | +13 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +459 | -152 |
+| `piperine-parity` | -50 | +460 | -152 |
 | `piperine-plan` | -7 | +66 | +0 |
 | `piperine-project` | -4 | +1 | +0 |
 | `piperine-repository-guards` | +9 | +137 | +27 |
 | `piperine-solver` | -49 | -15 | -2 |
 | `piperine-transpile` | -23 | +120 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-290** | **+2073** | **-825** |
+| **total** | **-290** | **+2074** | **-825** |
 
-The suite is 84 targets, not 374, with 6 132 integration tests, not 4 059, the unit tests rising from 306 to 744 (tests that
+The suite is 84 targets, not 374, with 6 133 integration tests, not 4 059, the unit tests rising from 306 to 744 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
 The seconds were re-measured after the verifier (V24-1) found the first after value (2 467 s, taken on a machine shared with
 a second worker) not comparable. The re-measure was made on 2026-12-05 from 08:56 to 09:19 (-03:00) on an idle machine (load

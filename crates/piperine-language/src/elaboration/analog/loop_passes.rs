@@ -80,7 +80,7 @@ impl LoopPass {
 pub(super) struct ForRange {
     /// The `for`.
     expression: BodyExpressionId,
-    /// Its variable, unless the pattern is `_`.
+    /// Its variable, unless the pattern is `_` or the body assigns it, which leaves it no constant of the iteration.
     pub(super) variable: Option<DeclarationId>,
     /// The two bounds.
     bounds: (BodyExpressionId, BodyExpressionId),
@@ -113,7 +113,7 @@ impl Elaboration<'_, '_> {
         let BodyExpressionKind::For { pattern, iter, .. } = &design.expression_node(expression).kind else { return None };
         let BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } = &design.expression_node(self.peel_parentheses(*iter)).kind else { return None };
         let variable = match &design.pattern_node(*pattern).kind {
-            BodyPatternKind::Identifier { binding, sub: None, .. } => Some(*binding),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if !self.state.types.is_assigned(*binding) => Some(*binding),
             _ => None,
         };
         Some(ForRange { expression, variable, bounds: (*low, *high), inclusive: *inclusive })

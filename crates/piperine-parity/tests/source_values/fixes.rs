@@ -1326,3 +1326,11 @@ fn a_loop_that_unrolls_goes_over_a_range_wider_than_64_bits() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_unrolled_loop.msl", "Bench", node));
     }
 }
+
+#[test]
+fn an_iteration_of_an_unrolled_loop_assigns_its_own_variable() {
+    // §1.5.12, §1.8.9: `k += 1` over 0 and 1 gives 1 + 2; `k = 10` in the second of three iterations gives 0 + 10 + 2
+    for (node, value) in [("a1", 3.0), ("a2", 12.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_variable_assigned.msl", "Bench", node));
+    }
+}

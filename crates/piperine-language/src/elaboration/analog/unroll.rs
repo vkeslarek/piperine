@@ -234,9 +234,11 @@ impl AnalogLowering<'_, '_, '_> {
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
         for (ordinal, value) in (0u64..).zip(values) {
             scope.values.loop_ordinals.push(ordinal);
-            for variable in variables {
-                scope.values.unrolled.bind(*variable, value);
-            }
+            let Some(copies) = self.enter_iteration(scope, variables, value, body.span) else {
+                ok = false;
+                scope.values.loop_ordinals.pop();
+                break;
+            };
             let frame = &mut self.state.structure.frames[scope.values.frame];
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
@@ -256,6 +258,7 @@ impl AnalogLowering<'_, '_, '_> {
             if let Some(tail) = tail {
                 stmts.push(self.statement(Statement::Expression(tail)));
             }
+            stmts.splice(0..0, copies);
             // after a `break` decided in the run the iteration does not run: its statements are one `if` over the test that none happened
             if earlier_breaks.is_empty() || stmts.is_empty() {
                 out.extend(stmts);
@@ -280,6 +283,24 @@ impl AnalogLowering<'_, '_, '_> {
             scope.values.unrolled.unbind(*variable);
         }
         ok
+    }
+
+    /// Each name of `variables` is `value` in the iteration about to be lowered: a constant or, when the body assigns it (§1.5.12), a
+    /// local of the iteration, whose `let`s are returned. `None` after a diagnostic.
+    fn enter_iteration(&mut self, scope: &mut ElaboratorScope, variables: &[DeclarationId], value: TypeConstant, span: Span) -> Option<Vec<LoweredStmt>> {
+        let mut copies = Vec::new();
+        for variable in variables {
+            if !self.state.types.is_assigned(*variable) {
+                scope.values.unrolled.bind(*variable, value);
+                continue;
+            }
+            let value_type = self.typed_local(*variable).and_then(|held| self.computed_value_type(&held))?;
+            let origin = self.state.locator.origin(scope.values.file, span);
+            let initial = self.values().constant_expression(value, value_type, origin);
+            let names = self.values().bind_names(scope, &[(*variable, initial)])?;
+            copies.extend(self.values().binding_lets(&names));
+        }
+        Some(copies)
     }
 
     // ---- folds over the bindings of an unrolling ---------------------------------------------
