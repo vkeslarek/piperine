@@ -299,6 +299,7 @@ impl StructureLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(module);
         let DeclarationKind::Module(declared) = &data.kind else { return None };
         let condition = declared.where_?;
+        // the label is owned before the condition is lowered, which borrows the elaborator whole
         let label = format!("module {}", data.name.as_ref().map_or("", |name| name.text.as_str()));
         let lowered = self.values().lower_expression(scope, condition)?;
         let read: Vec<u32> = self.body_params_read(lowered).into_iter().collect();
