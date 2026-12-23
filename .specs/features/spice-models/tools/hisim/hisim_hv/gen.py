@@ -665,7 +665,7 @@ def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, length=
     if case.off:
         fields.append('off: true')
     if case.ic:
-        fields.append('ic: Some([' + ', '.join(number(float(x) * sign) for x in case.ic) + '])')
+        fields.append('ic: [' + ', '.join(f'Some({number(float(x) * sign)})' for x in case.ic) + ']')
     for n, v in model_values(case, pol):
         if n in TERMINAL_LIST:
             continue

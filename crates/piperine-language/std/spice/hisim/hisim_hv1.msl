@@ -1988,11 +1988,11 @@ module HisimHv1Device(d: Electrical, g: Electrical, s: Electrical, b: Electrical
     /// The device starts the operating point with every junction voltage at zero (`hsmhvld.c` 789-797).
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
-    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). Given, they seed the first
-    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452), and each branch is held at its element in
-    /// the operating point of a transient (§16 H7); left out, each is 0 (`hsmhvset.c` 812-814). ngspice also accepts one or two
-    /// elements (`hsmhvpar.c` 100-117); the param takes all three.
-    ic: Option<[f64; 3]>;
+    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). A given element seeds the first
+    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452) and holds its branch in the operating
+    /// point of a transient (§16 H7); an element left out seeds 0 (`hsmhvset.c` 812-814) and holds nothing.
+    /// A card that gives k values gives the first k (`hsmhvpar.c` 100-117).
+    ic: [Option<f64>; 3] = [None, None, None];
     /// Number of gate contacts [-].
     ngcon: f64 = 1.0;
     /// Distance from the gate contact to the channel edge in width [m].
@@ -2512,7 +2512,7 @@ analog for HisimHv1Device {
     // ---------------------------------------------------------------------------------------------------------------
     // MODEINITJCT: the given initial conditions, or 0.1 V on the gate and the drain when they are all zero; `off` starts
     // every junction at zero
-    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS (hsmhvset.c 812-814: 0 when not given)
+    let initial_voltages = [ic[0].unwrap_or(0.0), ic[1].unwrap_or(0.0), ic[2].unwrap_or(0.0)]; // icVDS, icVGS, icVBS (hsmhvset.c 812-814: 0 when not given)
     let initial_vds = polarity_sign * initial_voltages[0];
     let initial_vgs = polarity_sign * initial_voltages[1];
     let initial_vbs = polarity_sign * initial_voltages[2];
@@ -4282,21 +4282,21 @@ analog for HisimHv1Device {
     // whatever the card gives)
     let thermal_density = 4.0 * C_KB * noise_kelvin * noithrml;
     let induced_gate_density = noiigate * noicross * noicross * freq() * freq();
-    // a given `ic` holds the branches in the operating point of a transient (§16 H7) at the node differences it names:
+    // each given element of `ic` holds its branch in the operating point of a transient (§16 H7) at the node difference it names:
     // `hsmhvgetic.c` 37-50 stores node differences and `hsmhvld.c` 444-446 sets the device frame to `type * icV…`, so the
     // held difference carries no polarity sign
-    if ic.is_some() && held {
+    if ic[0].is_some() && held {
         v(drain, source) +> initial_voltages[0];
     } else {
         i(drain, source) +> polarity_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
             + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
     }
-    if ic.is_some() && held {
+    if ic[1].is_some() && held {
         v(gate, source) +> initial_voltages[1];
     } else {
         i(gate, source) +> polarity_sign * (igs_eval + ddt(qg_state));
     }
-    if ic.is_some() && held {
+    if ic[2].is_some() && held {
         v(body, source) +> initial_voltages[2];
     } else {
         i(body, source) +> polarity_sign * (ddt(qb_state) - isubs_node - igisl_node);
@@ -5828,11 +5828,11 @@ pub module HisimHv1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     /// The device starts the operating point with every junction voltage at zero (`hsmhvld.c` 789-797).
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
-    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). Given, they seed the first
-    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452), and each branch is held at its element in
-    /// the operating point of a transient (§16 H7); left out, each is 0 (`hsmhvset.c` 812-814). ngspice also accepts one or two
-    /// elements (`hsmhvpar.c` 100-117); the param takes all three.
-    ic: Option<[f64; 3]>;
+    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). A given element seeds the first
+    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452) and holds its branch in the operating
+    /// point of a transient (§16 H7); an element left out seeds 0 (`hsmhvset.c` 812-814) and holds nothing.
+    /// A card that gives k values gives the first k (`hsmhvpar.c` 100-117).
+    ic: [Option<f64>; 3] = [None, None, None];
     /// Number of gate contacts [-].
     ngcon: f64 = 1.0;
     /// Distance from the gate contact to the channel edge in width [m].
@@ -7096,11 +7096,11 @@ pub module HisimHv1Substrate(d: Electrical, g: Electrical, s: Electrical, b: Ele
     /// The device starts the operating point with every junction voltage at zero (`hsmhvld.c` 789-797).
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
-    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). Given, they seed the first
-    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452), and each branch is held at its element in
-    /// the operating point of a transient (§16 H7); left out, each is 0 (`hsmhvset.c` 812-814). ngspice also accepts one or two
-    /// elements (`hsmhvpar.c` 100-117); the param takes all three.
-    ic: Option<[f64; 3]>;
+    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). A given element seeds the first
+    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452) and holds its branch in the operating
+    /// point of a transient (§16 H7); an element left out seeds 0 (`hsmhvset.c` 812-814) and holds nothing.
+    /// A card that gives k values gives the first k (`hsmhvpar.c` 100-117).
+    ic: [Option<f64>; 3] = [None, None, None];
     /// Number of gate contacts [-].
     ngcon: f64 = 1.0;
     /// Distance from the gate contact to the channel edge in width [m].
@@ -8362,11 +8362,11 @@ pub module HisimHv1SelfHeating(d: Electrical, g: Electrical, s: Electrical, b: E
     /// The device starts the operating point with every junction voltage at zero (`hsmhvld.c` 789-797).
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
-    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). Given, they seed the first
-    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452), and each branch is held at its element in
-    /// the operating point of a transient (§16 H7); left out, each is 0 (`hsmhvset.c` 812-814). ngspice also accepts one or two
-    /// elements (`hsmhvpar.c` 100-117); the param takes all three.
-    ic: Option<[f64; 3]>;
+    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). A given element seeds the first
+    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452) and holds its branch in the operating
+    /// point of a transient (§16 H7); an element left out seeds 0 (`hsmhvset.c` 812-814) and holds nothing.
+    /// A card that gives k values gives the first k (`hsmhvpar.c` 100-117).
+    ic: [Option<f64>; 3] = [None, None, None];
     /// Number of gate contacts [-].
     ngcon: f64 = 1.0;
     /// Distance from the gate contact to the channel edge in width [m].
@@ -9628,11 +9628,11 @@ pub module HisimHv1SubstrateSelfHeating(d: Electrical, g: Electrical, s: Electri
     /// The device starts the operating point with every junction voltage at zero (`hsmhvld.c` 789-797).
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
-    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). Given, they seed the first
-    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452), and each branch is held at its element in
-    /// the operating point of a transient (§16 H7); left out, each is 0 (`hsmhvset.c` 812-814). ngspice also accepts one or two
-    /// elements (`hsmhvpar.c` 100-117); the param takes all three.
-    ic: Option<[f64; 3]>;
+    /// gate-source and bulk-source node differences (`HSMHV_icVDS`, `HSMHV_icVGS`, `HSMHV_icVBS`). A given element seeds the first
+    /// iteration of an equilibrium solve times the polarity (`hsmhvld.c` 443-452) and holds its branch in the operating
+    /// point of a transient (§16 H7); an element left out seeds 0 (`hsmhvset.c` 812-814) and holds nothing.
+    /// A card that gives k values gives the first k (`hsmhvpar.c` 100-117).
+    ic: [Option<f64>; 3] = [None, None, None];
     /// Number of gate contacts [-].
     ngcon: f64 = 1.0;
     /// Distance from the gate contact to the channel edge in width [m].

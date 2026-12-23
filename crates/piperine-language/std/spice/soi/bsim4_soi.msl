@@ -2486,15 +2486,13 @@ module Bsim4SoiDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     vbdr_max: Option<f64>;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B4SOIicVDS`, `B4SOIicVGS`,
-    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). ngspice-47 stores only the last element a card writes: each `case` of the
-    /// switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so of a five-element vector only the body
-    /// contact-source element is given, and the other four stay 0 (`b4soiset.c` 2116-2125) and are read by no equation.
-    /// Given, the body contact branch is held at the fifth element in the operating point of a transient (§16 H7) with
-    /// bodyMod 1 only, where the contact is a node of its own: with bodyMod 0 the contact is the ground and with bodyMod 2
-    /// it is the body, so a hold there would fix the source or the body, which ngspice's load never sets from `icVPS`
-    /// (`b4soild.c` 583-587, 1428-1429). ngspice also accepts one to four elements (`b4soipar.c` 218-239); the param takes
-    /// all five.
-    ic: Option<[f64; 5]>;
+    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). A given element starts the Newton iteration of an equilibrium solve times
+    /// the polarity (`b4soild.c` 581-631) and holds its pair of terminals in the operating point of a transient (§16 H7), the
+    /// body only when the device has one and the body contact only with bodyMod 1, where it is a node of its own; an element
+    /// left out starts at 0 (`b4soiset.c` 2116-2125) and holds nothing. **A card that gives k values gives the k-th alone**:
+    /// each `case` of the switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so the card `ic=a,b,c,d,e` is
+    /// `[None, None, None, None, Some(e)]` here and `ic=a` is `[Some(a), None, None, None, None]`.
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// How the body is reached: the terminal list of the public module that places this one (ngspice: the node count of
     /// the instance, which sets `bodyMod` in `b4soiset.c` 2262-2353).
     body: SoiBody = SoiBody::Floating;
@@ -3816,15 +3814,24 @@ analog for Bsim4SoiDevice {
     } else {
         0.0
     };
-    // b4soild.c 581-631: the first iteration (MODEINITJCT) starts from the ic voltages; ic of five values sets only icVPS
-    // (b4soipar.c 218-239), so icVDS, icVGS and icVBS are 0 and ngspice takes the guess vgs = type vth0 + 0.1 with every
-    // other voltage 0. With off (MODEINITJCT or MODEINITFIX) every voltage starts at 0. vges and vgms start at vgs, the
-    // source at 0, so the gate nodes are seeded at type vgs; the other seeds are 0 either way.
+    // b4soild.c 581-631: the first iteration (MODEINITJCT) starts from the ic voltages, 0 where the card gives none
+    // (b4soiset.c 2116-2125); with icVDS, icVGS and icVBS all 0 ngspice takes the guess vgs = type vth0 + 0.1 with every other
+    // voltage 0. With off (MODEINITJCT or MODEINITFIX) every voltage starts at 0. vges and vgms start at vgs, vdbs and vsbs at
+    // vbs, the source at 0, so each node is seeded at type times its voltage to the source.
+    let initial_voltages = [ic[0].unwrap_or(0.0), ic[1].unwrap_or(0.0), ic[2].unwrap_or(0.0), ic[3].unwrap_or(0.0), ic[4].unwrap_or(0.0)]; // icVDS, icVGS, icVBS, icVES, icVPS
+    let initial_zero = initial_voltages[0] == 0.0 && initial_voltages[1] == 0.0 && initial_voltages[2] == 0.0;
     let seed_vgs = if off {
         0.0
-    } else {
+    } else if initial_zero {
         sign * instance_vth0 + 0.1
+    } else {
+        sign * initial_voltages[1]
     };
+    let seeded = !off && !initial_zero;
+    let seed_vds = if seeded { sign * initial_voltages[0] } else { 0.0 };
+    let seed_vbs = if seeded { sign * initial_voltages[2] } else { 0.0 };
+    let seed_ves = if seeded { sign * initial_voltages[3] } else { 0.0 };
+    let seed_vps = if seeded { sign * initial_voltages[4] } else { 0.0 };
     // The evaluation at vbsusr limits nothing: ngspice's MODEINITSMSIG load reads the operating point's voltages as they are
     // (b4soild.c 506-524), and the evaluation owns no limit state
     let vg = if stamps {
@@ -3833,7 +3840,7 @@ analog for Bsim4SoiDevice {
         v(gate)
     };
     let vd = if stamps {
-        limit(v(drain), |new, old| step_limit(new, old, 3.0), 0.0)
+        limit(v(drain), |new, old| step_limit(new, old, 3.0), sign * seed_vds)
     } else {
         v(drain)
     };
@@ -3843,14 +3850,14 @@ analog for Bsim4SoiDevice {
         v(source)
     };
     let vp = if body_contact_exists && stamps {
-        limit(v(p), |new, old| step_limit(new, old, 3.0), 0.0)
+        limit(v(p), |new, old| step_limit(new, old, 3.0), sign * seed_vps)
     } else if body_contact_exists {
         v(p)
     } else {
         0.0
     };
     let ve = if stamps {
-        limit(v(e), |new, old| step_limit(new, old, 3.0), 0.0)
+        limit(v(e), |new, old| step_limit(new, old, 3.0), sign * seed_ves)
     } else {
         v(e)
     };
@@ -3883,9 +3890,9 @@ analog for Bsim4SoiDevice {
     let vbs_limited = if !stamps {
         vbs_node
     } else if vds >= 0.0 {
-        limit(vbs_node, |new, old| step_limit(new, old, 0.2), 0.0)
+        limit(vbs_node, |new, old| step_limit(new, old, 0.2), seed_vbs)
     } else {
-        limit(vbs_node - vds, |new, old| step_limit(new, old, 0.2), 0.0) + vds
+        limit(vbs_node - vds, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
     };
     // b4soild.c 506-517: with vbsusr given, the small-signal load (MODEINITSMSIG: the AC and the noise analyses, acan.c 148,
     // noisean.c 217) evaluates the device at vbs = vbsusr and keeps every stamp against the body. So the sweep reads vbs
@@ -3906,18 +3913,18 @@ analog for Bsim4SoiDevice {
     let vsbs_node = sign * (v(sbody) - v(source));
     let vdbs = if rbodymod_selected != 0 && stamps {
         if vds >= 0.0 {
-            limit(vdbs_node, |new, old| step_limit(new, old, 0.2), 0.0)
+            limit(vdbs_node, |new, old| step_limit(new, old, 0.2), seed_vbs)
         } else {
-            limit(vdbs_node - vds, |new, old| step_limit(new, old, 0.2), 0.0) + vds
+            limit(vdbs_node - vds, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
         }
     } else {
         vdbs_node
     };
     let vsbs = if rbodymod_selected != 0 && stamps {
         if vds >= 0.0 {
-            limit(vsbs_node, |new, old| step_limit(new, old, 0.2), 0.0)
+            limit(vsbs_node, |new, old| step_limit(new, old, 0.2), seed_vbs)
         } else {
-            limit(vsbs_node - vds, |new, old| step_limit(new, old, 0.2), 0.0) + vds
+            limit(vsbs_node - vds, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds) + vds
         }
     } else {
         vsbs_node
@@ -5376,13 +5383,27 @@ analog for Bsim4SoiDevice {
             i(gate, b) +> multiplier * sign * ig_agbcp2;
         }
     }
-    // b4soild.c 583-587 under MODEUIC, b4soipar.c 218-239 and b4soigetic.c: of the initial voltages of `ic` ngspice keeps
-    // only the body contact-source one (each case of the param switch ends in `break`), held in the operating point of a
-    // transient (§16 H7) and released at its first step, with bodyMod 1 only (the param's comment says why). getic stores
-    // node differences and the load sets the device frame to `type * icVPS`, so the held difference carries no polarity sign.
-    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS, icVES, icVPS
-    if stamps && ic.is_some() && held && body_mode == 1 {
-        v(p, s) +> initial_voltages[4];
+    // b4soild.c 583-587 under MODEUIC and b4soigetic.c 36-55: each given element of `ic` holds its pair of terminals in the
+    // operating point of a transient (§16 H7) and is released at its first step. getic stores the differences of the terminals
+    // d, g, b, e and p to s and the load sets the device frame to `type * icV…`, so the held difference carries no polarity
+    // sign. Without a body (soimod 2) b is not a node of the device; without bodyMod 1 the contact is ground or the body
+    // itself, so a hold there would fix the source or the body.
+    if stamps && held {
+        if ic[0].is_some() {
+            v(d, s) +> initial_voltages[0];
+        }
+        if ic[1].is_some() {
+            v(g, s) +> initial_voltages[1];
+        }
+        if ic[2].is_some() && has_body {
+            v(b, s) +> initial_voltages[2];
+        }
+        if ic[3].is_some() {
+            v(e, s) +> initial_voltages[3];
+        }
+        if ic[4].is_some() && body_mode == 1 {
+            v(p, s) +> initial_voltages[4];
+        }
     }
 
     // b4soiask.c 264-364: the quantities ngspice reports, in its names. `vbs`, `vgs`, `vds` and `ves` are the branch
@@ -8182,15 +8203,13 @@ pub module Bsim4Soi(d: Electrical, g: Electrical, s: Electrical, e: Electrical) 
     vbdr_max: Option<f64>;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B4SOIicVDS`, `B4SOIicVGS`,
-    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). ngspice-47 stores only the last element a card writes: each `case` of the
-    /// switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so of a five-element vector only the body
-    /// contact-source element is given, and the other four stay 0 (`b4soiset.c` 2116-2125) and are read by no equation.
-    /// Given, the body contact branch is held at the fifth element in the operating point of a transient (§16 H7) with
-    /// bodyMod 1 only, where the contact is a node of its own: with bodyMod 0 the contact is the ground and with bodyMod 2
-    /// it is the body, so a hold there would fix the source or the body, which ngspice's load never sets from `icVPS`
-    /// (`b4soild.c` 583-587, 1428-1429). ngspice also accepts one to four elements (`b4soipar.c` 218-239); the param takes
-    /// all five.
-    ic: Option<[f64; 5]>;
+    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). A given element starts the Newton iteration of an equilibrium solve times
+    /// the polarity (`b4soild.c` 581-631) and holds its pair of terminals in the operating point of a transient (§16 H7), the
+    /// body only when the device has one and the body contact only with bodyMod 1, where it is a node of its own; an element
+    /// left out starts at 0 (`b4soiset.c` 2116-2125) and holds nothing. **A card that gives k values gives the k-th alone**:
+    /// each `case` of the switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so the card `ic=a,b,c,d,e` is
+    /// `[None, None, None, None, Some(e)]` here and `ic=a` is `[Some(a), None, None, None, None]`.
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
@@ -10095,15 +10114,13 @@ pub module Bsim4SoiBodyContact(d: Electrical, g: Electrical, s: Electrical, e: E
     vbdr_max: Option<f64>;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B4SOIicVDS`, `B4SOIicVGS`,
-    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). ngspice-47 stores only the last element a card writes: each `case` of the
-    /// switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so of a five-element vector only the body
-    /// contact-source element is given, and the other four stay 0 (`b4soiset.c` 2116-2125) and are read by no equation.
-    /// Given, the body contact branch is held at the fifth element in the operating point of a transient (§16 H7) with
-    /// bodyMod 1 only, where the contact is a node of its own: with bodyMod 0 the contact is the ground and with bodyMod 2
-    /// it is the body, so a hold there would fix the source or the body, which ngspice's load never sets from `icVPS`
-    /// (`b4soild.c` 583-587, 1428-1429). ngspice also accepts one to four elements (`b4soipar.c` 218-239); the param takes
-    /// all five.
-    ic: Option<[f64; 5]>;
+    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). A given element starts the Newton iteration of an equilibrium solve times
+    /// the polarity (`b4soild.c` 581-631) and holds its pair of terminals in the operating point of a transient (§16 H7), the
+    /// body only when the device has one and the body contact only with bodyMod 1, where it is a node of its own; an element
+    /// left out starts at 0 (`b4soiset.c` 2116-2125) and holds nothing. **A card that gives k values gives the k-th alone**:
+    /// each `case` of the switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so the card `ic=a,b,c,d,e` is
+    /// `[None, None, None, None, Some(e)]` here and `ic=a` is `[Some(a), None, None, None, None]`.
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
@@ -12008,15 +12025,13 @@ pub module Bsim4SoiBodyNode(d: Electrical, g: Electrical, s: Electrical, e: Elec
     vbdr_max: Option<f64>;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B4SOIicVDS`, `B4SOIicVGS`,
-    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). ngspice-47 stores only the last element a card writes: each `case` of the
-    /// switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so of a five-element vector only the body
-    /// contact-source element is given, and the other four stay 0 (`b4soiset.c` 2116-2125) and are read by no equation.
-    /// Given, the body contact branch is held at the fifth element in the operating point of a transient (§16 H7) with
-    /// bodyMod 1 only, where the contact is a node of its own: with bodyMod 0 the contact is the ground and with bodyMod 2
-    /// it is the body, so a hold there would fix the source or the body, which ngspice's load never sets from `icVPS`
-    /// (`b4soild.c` 583-587, 1428-1429). ngspice also accepts one to four elements (`b4soipar.c` 218-239); the param takes
-    /// all five.
-    ic: Option<[f64; 5]>;
+    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). A given element starts the Newton iteration of an equilibrium solve times
+    /// the polarity (`b4soild.c` 581-631) and holds its pair of terminals in the operating point of a transient (§16 H7), the
+    /// body only when the device has one and the body contact only with bodyMod 1, where it is a node of its own; an element
+    /// left out starts at 0 (`b4soiset.c` 2116-2125) and holds nothing. **A card that gives k values gives the k-th alone**:
+    /// each `case` of the switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so the card `ic=a,b,c,d,e` is
+    /// `[None, None, None, None, Some(e)]` here and `ic=a` is `[Some(a), None, None, None, None]`.
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
     /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
@@ -13919,15 +13934,13 @@ pub module Bsim4SoiSelfHeating(d: Electrical, g: Electrical, s: Electrical, e: E
     vbdr_max: Option<f64>;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B4SOIicVDS`, `B4SOIicVGS`,
-    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). ngspice-47 stores only the last element a card writes: each `case` of the
-    /// switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so of a five-element vector only the body
-    /// contact-source element is given, and the other four stay 0 (`b4soiset.c` 2116-2125) and are read by no equation.
-    /// Given, the body contact branch is held at the fifth element in the operating point of a transient (§16 H7) with
-    /// bodyMod 1 only, where the contact is a node of its own: with bodyMod 0 the contact is the ground and with bodyMod 2
-    /// it is the body, so a hold there would fix the source or the body, which ngspice's load never sets from `icVPS`
-    /// (`b4soild.c` 583-587, 1428-1429). ngspice also accepts one to four elements (`b4soipar.c` 218-239); the param takes
-    /// all five.
-    ic: Option<[f64; 5]>;
+    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). A given element starts the Newton iteration of an equilibrium solve times
+    /// the polarity (`b4soild.c` 581-631) and holds its pair of terminals in the operating point of a transient (§16 H7), the
+    /// body only when the device has one and the body contact only with bodyMod 1, where it is a node of its own; an element
+    /// left out starts at 0 (`b4soiset.c` 2116-2125) and holds nothing. **A card that gives k values gives the k-th alone**:
+    /// each `case` of the switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so the card `ic=a,b,c,d,e` is
+    /// `[None, None, None, None, Some(e)]` here and `ic=a` is `[Some(a), None, None, None, None]`.
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
     /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
@@ -15830,15 +15843,13 @@ pub module Bsim4SoiBodyContactSelfHeating(d: Electrical, g: Electrical, s: Elect
     vbdr_max: Option<f64>;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B4SOIicVDS`, `B4SOIicVGS`,
-    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). ngspice-47 stores only the last element a card writes: each `case` of the
-    /// switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so of a five-element vector only the body
-    /// contact-source element is given, and the other four stay 0 (`b4soiset.c` 2116-2125) and are read by no equation.
-    /// Given, the body contact branch is held at the fifth element in the operating point of a transient (§16 H7) with
-    /// bodyMod 1 only, where the contact is a node of its own: with bodyMod 0 the contact is the ground and with bodyMod 2
-    /// it is the body, so a hold there would fix the source or the body, which ngspice's load never sets from `icVPS`
-    /// (`b4soild.c` 583-587, 1428-1429). ngspice also accepts one to four elements (`b4soipar.c` 218-239); the param takes
-    /// all five.
-    ic: Option<[f64; 5]>;
+    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). A given element starts the Newton iteration of an equilibrium solve times
+    /// the polarity (`b4soild.c` 581-631) and holds its pair of terminals in the operating point of a transient (§16 H7), the
+    /// body only when the device has one and the body contact only with bodyMod 1, where it is a node of its own; an element
+    /// left out starts at 0 (`b4soiset.c` 2116-2125) and holds nothing. **A card that gives k values gives the k-th alone**:
+    /// each `case` of the switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so the card `ic=a,b,c,d,e` is
+    /// `[None, None, None, None, Some(e)]` here and `ic=a` is `[Some(a), None, None, None, None]`.
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
     /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
@@ -17741,15 +17752,13 @@ pub module Bsim4SoiBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electric
     vbdr_max: Option<f64>;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B4SOIicVDS`, `B4SOIicVGS`,
-    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). ngspice-47 stores only the last element a card writes: each `case` of the
-    /// switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so of a five-element vector only the body
-    /// contact-source element is given, and the other four stay 0 (`b4soiset.c` 2116-2125) and are read by no equation.
-    /// Given, the body contact branch is held at the fifth element in the operating point of a transient (§16 H7) with
-    /// bodyMod 1 only, where the contact is a node of its own: with bodyMod 0 the contact is the ground and with bodyMod 2
-    /// it is the body, so a hold there would fix the source or the body, which ngspice's load never sets from `icVPS`
-    /// (`b4soild.c` 583-587, 1428-1429). ngspice also accepts one to four elements (`b4soipar.c` 218-239); the param takes
-    /// all five.
-    ic: Option<[f64; 5]>;
+    /// `B4SOIicVBS`, `B4SOIicVES`, `B4SOIicVPS`). A given element starts the Newton iteration of an equilibrium solve times
+    /// the polarity (`b4soild.c` 581-631) and holds its pair of terminals in the operating point of a transient (§16 H7), the
+    /// body only when the device has one and the body contact only with bodyMod 1, where it is a node of its own; an element
+    /// left out starts at 0 (`b4soiset.c` 2116-2125) and holds nothing. **A card that gives k values gives the k-th alone**:
+    /// each `case` of the switch of `b4soipar.c` 218-239 ends in `break` (its "v4.2 bugfix"), so the card `ic=a,b,c,d,e` is
+    /// `[None, None, None, None, Some(e)]` here and `ic=a` is `[Some(a), None, None, None, None]`.
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
     signal drain: Electrical;
     /// The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source resistance (ngspice: the node `source`, `sNodePrime`).

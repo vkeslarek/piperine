@@ -1152,12 +1152,11 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIDDicVDS`, `B3SOIDDicVGS`,
-    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). Given, they seed the first iteration of an equilibrium solve times
-    /// the polarity, and each branch is held at its element in the operating point of a transient (§16 H7), the body only
-    /// when it is not tied to `p` and the body contact only with the body behind its contact resistance; left out, each is
-    /// 0 (`b3soiddset.c` 890-899). ngspice also accepts one to four elements (`b3soiddpar.c` 108-132); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). A given element seeds the first iteration of an equilibrium solve
+    /// times the polarity and holds its branch in the operating point of a transient (§16 H7), the body only when it is not
+    /// tied to `p` and the body contact only with the body behind its contact resistance; an element left out seeds 0
+    /// (`b3soiddset.c` 890-899) and holds nothing. A card that gives k values gives the first k (`b3soiddpar.c` 108-132).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the parasitic bipolar current off.
     bjtoff: i32 = 0;
     /// Debug selector: above 1, or -1, the observation nodes of `b3soiddset.c` 1040-1200 hold internal values (-1 also
@@ -2529,7 +2528,7 @@ analog for Bsim3SoiDdDevice {
 
     // b3soiddld.c 378-411: the first iteration (MODEINITJCT): the ic values, or with all of vds, vgs and vbs zero the guess
     // vgs = type 0.1 + vth0; off starts every voltage at 0
-    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS, icVES, icVPS (b3soiddset.c 890-899)
+    let initial_voltages = [ic[0].unwrap_or(0.0), ic[1].unwrap_or(0.0), ic[2].unwrap_or(0.0), ic[3].unwrap_or(0.0), ic[4].unwrap_or(0.0)]; // icVDS, icVGS, icVBS, icVES, icVPS (b3soiddset.c 890-899)
     let ic_all_zero = initial_voltages[0] == 0.0 && initial_voltages[1] == 0.0 && initial_voltages[2] == 0.0;
     let seed_vgs = if off {
         0.0
@@ -3260,36 +3259,36 @@ analog for Bsim3SoiDdDevice {
     let body_noise = 2.0 * CHARGE * (2.0 * noif * ibs * multiplier).abs();
 
     // b3soiddld.c 4011-4024, 4086-4156 and the charges of 3788-3829: the currents and charges into the terminals, each
-    // node to the source; a given `ic` holds the branches in the operating point of a transient (§16 H7) at the node
-    // differences it names: `b3soiddgetic.c` stores node differences and `b3soiddld.c` 379-383 sets the device frame to
+    // node to the source; each given element of `ic` holds its branch in the operating point of a transient (§16 H7) at
+    // the node difference it names: `b3soiddgetic.c` stores node differences and `b3soiddld.c` 379-383 sets the device frame to
     // `type * icV…`, so the held difference carries no polarity sign
     let held = analysis(Analysis::Transient) && is_static();
-    if ic.is_some() && held {
+    if ic[0].is_some() && held {
         v(drain, source) +> initial_voltages[0];
     } else {
         i(drain, source) +> multiplier * type_sign * (drain_current + ddt(qdrn));
         i(drain, source) +> noise(channel_noise, "id");
         i(drain, source) +> noise(flicker_noise_density, "1overf");
     }
-    if ic.is_some() && held {
+    if ic[1].is_some() && held {
         v(g, source) +> initial_voltages[1];
     } else {
         i(g, source) +> multiplier * type_sign * ddt(qgate);
     }
-    if ic.is_some() && held && body_mod != 2 {
+    if ic[2].is_some() && held && body_mod != 2 {
         v(body_node, source) +> initial_voltages[2];
     } else {
         i(body_node, source) +> multiplier * type_sign * (body_current + ddt(qbody));
         i(body_node, source) +> noise(body_noise, "fb");
     }
-    if ic.is_some() && held {
+    if ic[3].is_some() && held {
         v(e, source) +> initial_voltages[3];
     } else {
         i(e, source) +> multiplier * type_sign * ddt(qsub);
     }
     if body_mod == 1 {
         i(body_node, p) +> multiplier * type_sign * ibp;
-        if ic.is_some() && held {
+        if ic[4].is_some() && held {
             v(p, source) +> initial_voltages[4];
         }
     }
@@ -3449,12 +3448,11 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIDDicVDS`, `B3SOIDDicVGS`,
-    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). Given, they seed the first iteration of an equilibrium solve times
-    /// the polarity, and each branch is held at its element in the operating point of a transient (§16 H7), the body only
-    /// when it is not tied to `p` and the body contact only with the body behind its contact resistance; left out, each is
-    /// 0 (`b3soiddset.c` 890-899). ngspice also accepts one to four elements (`b3soiddpar.c` 108-132); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). A given element seeds the first iteration of an equilibrium solve
+    /// times the polarity and holds its branch in the operating point of a transient (§16 H7), the body only when it is not
+    /// tied to `p` and the body contact only with the body behind its contact resistance; an element left out seeds 0
+    /// (`b3soiddset.c` 890-899) and holds nothing. A card that gives k values gives the first k (`b3soiddpar.c` 108-132).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the parasitic bipolar current off.
     bjtoff: i32 = 0;
     /// Debug selector: above 1, or -1, the observation nodes of `b3soiddset.c` 1040-1200 hold internal values (-1 also
@@ -4281,12 +4279,11 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIDDicVDS`, `B3SOIDDicVGS`,
-    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). Given, they seed the first iteration of an equilibrium solve times
-    /// the polarity, and each branch is held at its element in the operating point of a transient (§16 H7), the body only
-    /// when it is not tied to `p` and the body contact only with the body behind its contact resistance; left out, each is
-    /// 0 (`b3soiddset.c` 890-899). ngspice also accepts one to four elements (`b3soiddpar.c` 108-132); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). A given element seeds the first iteration of an equilibrium solve
+    /// times the polarity and holds its branch in the operating point of a transient (§16 H7), the body only when it is not
+    /// tied to `p` and the body contact only with the body behind its contact resistance; an element left out seeds 0
+    /// (`b3soiddset.c` 890-899) and holds nothing. A card that gives k values gives the first k (`b3soiddpar.c` 108-132).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the parasitic bipolar current off.
     bjtoff: i32 = 0;
     /// Debug selector: above 1, or -1, the observation nodes of `b3soiddset.c` 1040-1200 hold internal values (-1 also
@@ -5113,12 +5110,11 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIDDicVDS`, `B3SOIDDicVGS`,
-    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). Given, they seed the first iteration of an equilibrium solve times
-    /// the polarity, and each branch is held at its element in the operating point of a transient (§16 H7), the body only
-    /// when it is not tied to `p` and the body contact only with the body behind its contact resistance; left out, each is
-    /// 0 (`b3soiddset.c` 890-899). ngspice also accepts one to four elements (`b3soiddpar.c` 108-132); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). A given element seeds the first iteration of an equilibrium solve
+    /// times the polarity and holds its branch in the operating point of a transient (§16 H7), the body only when it is not
+    /// tied to `p` and the body contact only with the body behind its contact resistance; an element left out seeds 0
+    /// (`b3soiddset.c` 890-899) and holds nothing. A card that gives k values gives the first k (`b3soiddpar.c` 108-132).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the parasitic bipolar current off.
     bjtoff: i32 = 0;
     /// Debug selector: above 1, or -1, the observation nodes of `b3soiddset.c` 1040-1200 hold internal values (-1 also
@@ -5943,12 +5939,11 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIDDicVDS`, `B3SOIDDicVGS`,
-    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). Given, they seed the first iteration of an equilibrium solve times
-    /// the polarity, and each branch is held at its element in the operating point of a transient (§16 H7), the body only
-    /// when it is not tied to `p` and the body contact only with the body behind its contact resistance; left out, each is
-    /// 0 (`b3soiddset.c` 890-899). ngspice also accepts one to four elements (`b3soiddpar.c` 108-132); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). A given element seeds the first iteration of an equilibrium solve
+    /// times the polarity and holds its branch in the operating point of a transient (§16 H7), the body only when it is not
+    /// tied to `p` and the body contact only with the body behind its contact resistance; an element left out seeds 0
+    /// (`b3soiddset.c` 890-899) and holds nothing. A card that gives k values gives the first k (`b3soiddpar.c` 108-132).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the parasitic bipolar current off.
     bjtoff: i32 = 0;
     /// Debug selector: above 1, or -1, the observation nodes of `b3soiddset.c` 1040-1200 hold internal values (-1 also
@@ -6773,12 +6768,11 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIDDicVDS`, `B3SOIDDicVGS`,
-    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). Given, they seed the first iteration of an equilibrium solve times
-    /// the polarity, and each branch is held at its element in the operating point of a transient (§16 H7), the body only
-    /// when it is not tied to `p` and the body contact only with the body behind its contact resistance; left out, each is
-    /// 0 (`b3soiddset.c` 890-899). ngspice also accepts one to four elements (`b3soiddpar.c` 108-132); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). A given element seeds the first iteration of an equilibrium solve
+    /// times the polarity and holds its branch in the operating point of a transient (§16 H7), the body only when it is not
+    /// tied to `p` and the body contact only with the body behind its contact resistance; an element left out seeds 0
+    /// (`b3soiddset.c` 890-899) and holds nothing. A card that gives k values gives the first k (`b3soiddpar.c` 108-132).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the parasitic bipolar current off.
     bjtoff: i32 = 0;
     /// Debug selector: above 1, or -1, the observation nodes of `b3soiddset.c` 1040-1200 hold internal values (-1 also
@@ -7603,12 +7597,11 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIDDicVDS`, `B3SOIDDicVGS`,
-    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). Given, they seed the first iteration of an equilibrium solve times
-    /// the polarity, and each branch is held at its element in the operating point of a transient (§16 H7), the body only
-    /// when it is not tied to `p` and the body contact only with the body behind its contact resistance; left out, each is
-    /// 0 (`b3soiddset.c` 890-899). ngspice also accepts one to four elements (`b3soiddpar.c` 108-132); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIDDicVBS`, `B3SOIDDicVES`, `B3SOIDDicVPS`). A given element seeds the first iteration of an equilibrium solve
+    /// times the polarity and holds its branch in the operating point of a transient (§16 H7), the body only when it is not
+    /// tied to `p` and the body contact only with the body behind its contact resistance; an element left out seeds 0
+    /// (`b3soiddset.c` 890-899) and holds nothing. A card that gives k values gives the first k (`b3soiddpar.c` 108-132).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the parasitic bipolar current off.
     bjtoff: i32 = 0;
     /// Debug selector: above 1, or -1, the observation nodes of `b3soiddset.c` 1040-1200 hold internal values (-1 also

@@ -676,7 +676,9 @@ def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, model='
         fields.append('off: true')
     if case.ic:
         sign = 1 if pol == 'nmos' else -1
-        fields.append('ic: Some([' + ', '.join(number(float(x) * sign) for x in case.ic) + '])')
+        # of a card's `ic` ngspice keeps the last element alone (b4soipar.c 218-239, ledger B4SOI-5)
+        given = len(case.ic) - 1
+        fields.append('ic: [' + ', '.join(f'Some({number(float(case.ic[k]) * sign)})' if k == given else 'None' for k in range(5)) + ']')
     for n, v in model_values(case, pol):
         msl = NG_TO_MSL[n]
         if not is_default(msl, v):

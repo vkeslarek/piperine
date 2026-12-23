@@ -195,7 +195,7 @@ class Bench:
         flags = ''
         fields = []
         instance = dict(instance or {})
-        ic = instance.pop('ic', None)  # ngspice's ic=vds,vgs,vbs,ves,vps: the param `ic` takes all five
+        ic = instance.pop('ic', None)  # ngspice's ic=vds,vgs,vbs,ves,vps: an element the card leaves out is `None` in the param `ic`
         for key, value in instance.items():
             param = m.params[key]
             if key in MSL_ONLY:
@@ -209,7 +209,7 @@ class Bench:
             if len(ic) != 5:
                 raise ValueError('the param ic takes all five elements: %r' % (ic,))
             fields.append(('ic=' + ','.join(number(v) for v in ic), None))
-            fields.append((None, 'ic: Some([%s])' % ', '.join(number(v) for v in ic)))
+            fields.append((None, 'ic: [%s]' % ', '.join(['Some(%s)' % number(v) for v in ic] + ['None'] * (5 - len(ic)))))
         case.device(name, card, spice_nodes, msl_ports, fields, flags)
 
     @staticmethod

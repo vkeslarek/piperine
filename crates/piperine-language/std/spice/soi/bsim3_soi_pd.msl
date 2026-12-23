@@ -716,11 +716,10 @@ module Bsim3SoiPdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIPDicVDS`, `B3SOIPDicVGS`,
-    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). Given, each branch is held at its element in the operating point of
-    /// a transient (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; left out, each is 0
-    /// (`b3soipdset.c` 1064-1073). ngspice also accepts one to four elements (`b3soipdpar.c` 152-176); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). A given element holds its branch in the operating point of a transient
+    /// (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; an element left out holds nothing. A
+    /// card that gives k values gives the first k (`b3soipdpar.c` 152-176).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the bipolar collector current off.
     bjtoff: i32 = 0;
     /// Debug selector (ngspice's table text repeats "BJT on/off flag"): not zero, the nodes `vbs_node` to `qjd_node` hold
@@ -3132,7 +3131,7 @@ analog for Bsim3SoiPdDevice {
     // b3soipdld.c 3861-4010, the initial conditions of 350-372 and b3soipdgetic.c 26-50: the currents of the nodes; the
     // initial conditions hold their branches (§16 H7), the voltages of `ic` being those of the nodes
     let held = analysis(Analysis::Transient) && is_static();
-    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS, icVES, icVPS
+    let initial_voltages = [ic[0].unwrap_or(0.0), ic[1].unwrap_or(0.0), ic[2].unwrap_or(0.0), ic[3].unwrap_or(0.0), ic[4].unwrap_or(0.0)]; // icVDS, icVGS, icVBS, icVES, icVPS
     if stamps {
         // b3soipdnoi.c 214-264: the flicker noise, a source of the stamping device only; `noimod` 2 and 3 take the BSIM
         // form of the mode's voltages, any other value than 1 to 4 leaves the source at its unit density
@@ -3179,17 +3178,17 @@ analog for Bsim3SoiPdDevice {
         } else {
             noise(1.0, "1overf")
         };
-        if ic.is_some() && held {
+        if ic[0].is_some() && held {
             v(drain, source) +> initial_voltages[0];
         } else {
             i(drain, source) +> multiplier * (drain_current + drain_charge_current) + white_noise(channel_density, "id") + flicker;
         }
-        if ic.is_some() && held {
+        if ic[1].is_some() && held {
             v(g, source) +> initial_voltages[1];
         } else {
             i(g, source) +> multiplier * (gate_current + gate_charge_current);
         }
-        if ic.is_some() && held {
+        if ic[2].is_some() && held {
             v(b, source) +> initial_voltages[2];
         } else {
             i(b, source) +> multiplier * (body_current + body_charge_current) + white_noise(
@@ -3197,7 +3196,7 @@ analog for Bsim3SoiPdDevice {
                 "fb",
             );
         }
-        if ic.is_some() && held {
+        if ic[3].is_some() && held {
             v(e, source) +> initial_voltages[3];
         } else {
             i(e, source) +> multiplier * back_gate_charge_current;
@@ -3205,7 +3204,7 @@ analog for Bsim3SoiPdDevice {
         // b3soipdset.c 1131-1197: the body contact; bodyMod 1 joins it to the body through the body resistance, bodyMod 2 makes
         // it the body, bodyMod 0 leaves it untouched
         if body_mod == 1 {
-            if ic.is_some() && held {
+            if ic[4].is_some() && held {
                 v(p, source) +> initial_voltages[4];
             } else {
                 i(p, source) +> multiplier * contact_current;
@@ -3355,11 +3354,10 @@ pub module Bsim3SoiPd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIPDicVDS`, `B3SOIPDicVGS`,
-    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). Given, each branch is held at its element in the operating point of
-    /// a transient (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; left out, each is 0
-    /// (`b3soipdset.c` 1064-1073). ngspice also accepts one to four elements (`b3soipdpar.c` 152-176); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). A given element holds its branch in the operating point of a transient
+    /// (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; an element left out holds nothing. A
+    /// card that gives k values gives the first k (`b3soipdpar.c` 152-176).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the bipolar collector current off.
     bjtoff: i32 = 0;
     /// Debug selector (ngspice's table text repeats "BJT on/off flag"): not zero, the nodes `vbs_node` to `qjd_node` hold
@@ -4360,11 +4358,10 @@ pub module Bsim3SoiPdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIPDicVDS`, `B3SOIPDicVGS`,
-    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). Given, each branch is held at its element in the operating point of
-    /// a transient (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; left out, each is 0
-    /// (`b3soipdset.c` 1064-1073). ngspice also accepts one to four elements (`b3soipdpar.c` 152-176); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). A given element holds its branch in the operating point of a transient
+    /// (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; an element left out holds nothing. A
+    /// card that gives k values gives the first k (`b3soipdpar.c` 152-176).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the bipolar collector current off.
     bjtoff: i32 = 0;
     /// Debug selector (ngspice's table text repeats "BJT on/off flag"): not zero, the nodes `vbs_node` to `qjd_node` hold
@@ -5365,11 +5362,10 @@ pub module Bsim3SoiPdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIPDicVDS`, `B3SOIPDicVGS`,
-    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). Given, each branch is held at its element in the operating point of
-    /// a transient (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; left out, each is 0
-    /// (`b3soipdset.c` 1064-1073). ngspice also accepts one to four elements (`b3soipdpar.c` 152-176); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). A given element holds its branch in the operating point of a transient
+    /// (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; an element left out holds nothing. A
+    /// card that gives k values gives the first k (`b3soipdpar.c` 152-176).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the bipolar collector current off.
     bjtoff: i32 = 0;
     /// Debug selector (ngspice's table text repeats "BJT on/off flag"): not zero, the nodes `vbs_node` to `qjd_node` hold
@@ -6368,11 +6364,10 @@ pub module Bsim3SoiPdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIPDicVDS`, `B3SOIPDicVGS`,
-    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). Given, each branch is held at its element in the operating point of
-    /// a transient (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; left out, each is 0
-    /// (`b3soipdset.c` 1064-1073). ngspice also accepts one to four elements (`b3soipdpar.c` 152-176); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). A given element holds its branch in the operating point of a transient
+    /// (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; an element left out holds nothing. A
+    /// card that gives k values gives the first k (`b3soipdpar.c` 152-176).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the bipolar collector current off.
     bjtoff: i32 = 0;
     /// Debug selector (ngspice's table text repeats "BJT on/off flag"): not zero, the nodes `vbs_node` to `qjd_node` hold
@@ -7371,11 +7366,10 @@ pub module Bsim3SoiPdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIPDicVDS`, `B3SOIPDicVGS`,
-    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). Given, each branch is held at its element in the operating point of
-    /// a transient (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; left out, each is 0
-    /// (`b3soipdset.c` 1064-1073). ngspice also accepts one to four elements (`b3soipdpar.c` 152-176); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). A given element holds its branch in the operating point of a transient
+    /// (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; an element left out holds nothing. A
+    /// card that gives k values gives the first k (`b3soipdpar.c` 152-176).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the bipolar collector current off.
     bjtoff: i32 = 0;
     /// Debug selector (ngspice's table text repeats "BJT on/off flag"): not zero, the nodes `vbs_node` to `qjd_node` hold
@@ -8374,11 +8368,10 @@ pub module Bsim3SoiPdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIPDicVDS`, `B3SOIPDicVGS`,
-    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). Given, each branch is held at its element in the operating point of
-    /// a transient (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; left out, each is 0
-    /// (`b3soipdset.c` 1064-1073). ngspice also accepts one to four elements (`b3soipdpar.c` 152-176); the param takes all
-    /// five.
-    ic: Option<[f64; 5]>;
+    /// `B3SOIPDicVBS`, `B3SOIPDicVES`, `B3SOIPDicVPS`). A given element holds its branch in the operating point of a transient
+    /// (§16 H7), the body contact only with bodyMod 1, where it is a node of its own; an element left out holds nothing. A
+    /// card that gives k values gives the first k (`b3soipdpar.c` 152-176).
+    ic: [Option<f64>; 5] = [None, None, None, None, None];
     /// BJT on/off flag: 1 turns the bipolar collector current off.
     bjtoff: i32 = 0;
     /// Debug selector (ngspice's table text repeats "BJT on/off flag"): not zero, the nodes `vbs_node` to `qjd_node` hold
