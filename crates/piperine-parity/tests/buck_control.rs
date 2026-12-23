@@ -5,8 +5,11 @@
 //! it on the 200 MHz oscillator. The expected values are the difference equations of
 //! `examples/buck/SPEC.md` §6.2 to §6.4 (the PID) and §7.2 (the ramp) written here in plain
 //! `i32` arithmetic, sample by sample, and compared with every value the solver committed, bit
-//! for bit. `SetpointReg` (SPEC §7.1) takes the data written and saturates a large code.
+//! for bit. `SetpointReg` (SPEC §7.1) takes the data written and saturates a large code. The start of the converter (the run
+//! `startup`) with the PID in fixed point is compared with the same start with the PID in `i32` (FIX-01 AC 6).
 #![cfg(unix)]
+
+use std::path::{Path, PathBuf};
 
 use piperine_parity::project::ParityProject;
 
@@ -28,6 +31,33 @@ struct BuckControlModels;
 impl BuckControlModels {
     fn project() -> ParityProject {
         BuckProject::with_buck("control.msl")
+    }
+}
+
+/// The start of the converter, `Startup` of `benches/startup.msl`, over one build of the buck package.
+struct BuckStartup;
+
+impl BuckStartup {
+    /// The root of the buck package as it was before fixed point: its sources, copied with `tests/buck/control_integer.msl`
+    /// in the place of `control.msl`.
+    fn integer_package() -> PathBuf {
+        let package = Path::new(env!("CARGO_TARGET_TMPDIR")).join("buck_integer_control");
+        std::fs::create_dir_all(&package).expect("the directory of the copied package");
+        let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src");
+        for entry in std::fs::read_dir(sources).expect("the sources of the buck") {
+            let source = entry.expect("a directory entry").path();
+            let name = source.file_name().expect("a source file");
+            std::fs::copy(&source, package.join(name)).expect("a source is copied");
+        }
+        std::fs::copy(BuckProject::fixture("control_integer.msl"), package.join("control.msl")).expect("the integer control path");
+        package.join("lib.msl")
+    }
+
+    /// The 600 us of the run `startup` over the package rooted at `library`.
+    fn run(library: &Path) -> Seen {
+        let bench = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/benches/startup.msl");
+        let project = ParityProject::new(&bench).dependency("buck", library);
+        BuiltDesign::of(&project, "Startup").run(600e-6, 1e-8)
     }
 }
 
@@ -203,4 +233,22 @@ fn the_setpoint_register_takes_known_data_and_saturates() {
     let made = seen.commits("SetpointBench.reg");
     assert_eq!(made.len(), 4, "four commits: the fourth is the held value: {made:?}");
     assert!(made.iter().all(|t| *t % (5 * NS) == 5 * NS / 2), "each at a rising edge: {made:?}");
+}
+
+#[test]
+fn fix01_ac6_buck_s_pid_rewritten_fixed_point_types() {
+    // FIX-01 AC 6: every duty word of the run `startup`, and what the loop keeps to compute it, is the `i32` version's, at
+    // the same instant. The buck writes no record to `checks`, so the two streams are the empty one.
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src/lib.msl");
+    let fixed = BuckStartup::run(&package);
+    let integer = BuckStartup::run(&BuckStartup::integer_package());
+    for path in ["Startup.buck.ctl.duty", "Startup.buck.ctl.reference", "Startup.buck.ctl.pid.integ", "Startup.buck.ctl.pid.deriv", "Startup.mode", "Startup.pgood"] {
+        assert_eq!(NetChanges::series(&fixed, path), NetChanges::series(&integer, path), "{path}");
+    }
+    // the start is one: the reference reaches the 128 codes of setpoint 0 and the duty word moved with it
+    let reference = NetChanges::series(&fixed, "Startup.buck.ctl.reference");
+    let last = reference.last().expect("the reference has a value");
+    assert_eq!(ByteInteger::decode(&last.1, 2, false), 128, "the reference ramps to setpoint 0");
+    let duty = NetChanges::series(&fixed, "Startup.buck.ctl.duty");
+    assert!(duty.len() > 100, "the duty word follows the ramp: {} changes", duty.len());
 }

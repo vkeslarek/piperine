@@ -49,9 +49,9 @@ digital for RefRamp {
 /// C(z) = Kp + Ki / (1 − z⁻¹) + Kd · (1 − z⁻¹) / (1 − a · z⁻¹),   Kp = 4, Ki = 0.5, Kd = 64, a = 1/4
 /// ```
 ///
-/// in Q4 fixed point (`GAPS.md` G1: integers with the scale in their names). Every gain is an
-/// exact integer over 16, the derivative pole is a shift, and the output is a duty word in
-/// 1/3200 of the period. The integrator is clamped to the output
+/// in Q4 fixed point (`SFix<32, 4>`, a signed number with four fraction bits). Every gain is an
+/// exact `SFix<16, 4>`, its product with an `SFix<16, 0>` error is an `SFix<32, 4>`, the derivative
+/// pole is a shift, and the output is a duty word in 1/3200 of the period. The integrator is clamped to the output
 /// range and holds while the output is saturated in the direction the error pushes
 /// (conditional integration). The sample read at the start of period n sets the duty of period
 /// n + 1: the DPWM latches `duty` at its next wrap (SPEC §9).
@@ -62,10 +62,10 @@ pub module Pid(
     in meas: Bit<u10>,
     out duty: Bit<u12> = 0,
 ) {
-    /// Integral term, Q4 duty LSBs.
-    signal integ: Bit<i32> = 0;
-    /// Filtered derivative term, Q4 duty LSBs.
-    signal deriv: Bit<i32> = 0;
+    /// Integral term, duty LSBs with four fraction bits.
+    signal integ: Bit<SFix<32, 4>> = SFix { raw: 0 };
+    /// Filtered derivative term, duty LSBs with four fraction bits.
+    signal deriv: Bit<SFix<32, 4>> = SFix { raw: 0 };
     /// The error of the previous sample, in codes.
     signal e_prev: Bit<i16> = 0;
 }
@@ -73,19 +73,22 @@ pub module Pid(
 digital for Pid {
     on tick.rise() {
         if !run {
-            integ <- 0;
-            deriv <- 0;
+            integ <- SFix { raw: 0 };
+            deriv <- SFix { raw: 0 };
             e_prev <- 0;
             duty <- 0;
         } else {
             let e = ((reference as i16) - (meas as i16)).clamp(E_MIN, E_MAX);
-            let p = KP_Q4 * (e as i32);
-            let d = (deriv >> D_POLE_SHIFT) + KD_Q4 * ((e - e_prev) as i32);
-            let u = (p + integ + d) >> Q_SHIFT;
+            let error = SFix::<16, 0> { raw: e };
+            let p = SFix::<16, 4> { raw: KP_Q4 as i16 } * error;
+            let step = SFix::<16, 0> { raw: e - e_prev };
+            let d = SFix::<32, 4> { raw: deriv.raw >> D_POLE_SHIFT } + SFix::<16, 4> { raw: KD_Q4 as i16 } * step;
+            let u = (p + integ + d).raw >> Q_SHIFT;
             let u_max = DUTY_MAX as i32;
             let windup = (u > u_max && e > 0) || (u < 0 && e < 0);
             if !windup {
-                integ <- (integ + KI_Q4 * (e as i32)).clamp(0, u_max << Q_SHIFT);
+                let sum = integ + SFix::<16, 4> { raw: KI_Q4 as i16 } * error;
+                integ <- SFix { raw: sum.raw.clamp(0, u_max << Q_SHIFT) };
             }
             deriv <- d;
             e_prev <- e;
