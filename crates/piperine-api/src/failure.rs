@@ -145,6 +145,9 @@ impl Failure {
             AnalogError::Unsettled { domain, tick, drives } => AnalogError::Unsettled { domain: *domain, tick: *tick, drives: drives.clone() },
             AnalogError::Cancelled { time } => AnalogError::Cancelled { time: *time },
             AnalogError::WithCause { domain, detail, cause } => AnalogError::WithCause { domain: *domain, detail: detail.clone(), cause: cause.to_string().into() },
+            AnalogError::Scattering { frequency, port, cause } => {
+                AnalogError::Scattering { frequency: *frequency, port: *port, cause: Box::new(Failure::duplicate_fault(cause)) }
+            }
         }
     }
 }
