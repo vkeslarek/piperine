@@ -29,8 +29,8 @@ fn chk01_ac3_initial_value_signal_fails_where_report_e0231() {
         "code",
     );
     // a value the `where` holds for, with and without a written initial value
-    // `u8` has no `Default`, so a carrier with no written value is one of a type that has one (§3.3.4)
-    for body in ["signal code: Bit<u8> = 168 where code <= 168;", "signal code: Bit<UFix<8, 0>> where code.raw == 0;"] {
+    // `u8` has no `Default`: a carrier with no written value takes its value from (0, 0) on from its driver (§3.3.4)
+    for body in ["signal code: Bit<u8> = 168 where code <= 168;", "signal code: Bit<u8> where code <= 168; code = 7u8;"] {
         SourceElaboration::ir(&format!("module Top() {{ {body} }}"), "Top");
     }
 }

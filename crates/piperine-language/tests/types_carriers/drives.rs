@@ -3,6 +3,7 @@
 //! may be written on (`E0311`, `E0264`). Every source
 //! is a design of `Top` over the embedded standard library.
 
+use piperine_language::pom::Design;
 use piperine_language_fixtures::checked::CheckedSource;
 
 /// The sources of the drive rules.
@@ -100,7 +101,8 @@ fn own02_ac7_value_written_port_continuous_nature_value_input() {
     // a bundle port has no value to start: each field's comes from its driver (§7 rule 10)
     let bundle = "struct Pair { out a: Bit, out b: Bit }\nmodule Give(p: Pair = 0) { p.a = false; p.b = true; }\nmodule Top() { }\n";
     // the resolution of bundles reports it, so the source does not resolve far enough for a check
-    let codes: Vec<String> = CheckedSource::standard_outcome(bundle).into_iter().map(|(code, _)| code).collect();
+    let design = Design::builder().source("top.msl", bundle).build();
+    let codes: Vec<String> = design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect();
     assert_eq!(codes, ["E0264"], "{bundle}");
     // the ports that do take one
     for port in ["out x: Bit = true", "in x: Bit = true", "x: Total = 1.0"] {
