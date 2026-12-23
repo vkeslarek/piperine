@@ -3,7 +3,6 @@
 use piperine_ir::{TypeConstant, IrReal};
 use super::control::{ControlArgument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use std::cmp::Ordering;
 use piperine_numbers::dynamic::DynamicInteger;
@@ -162,7 +161,8 @@ impl ConstEval<'_, '_> {
                         Some(order) => known(!(if inclusive { order.is_le() } else { order.is_lt() })),
                         None => known(true),
                     },
-                    _ => Err(ConstFault::refused(expr, ValueForm::IsEmptyOfRangeWithMissingBound)),
+                    // a range that lacks a bound has no end there to cross (H.6 rule 2)
+                    _ => known(false),
                 }
             }
             CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
