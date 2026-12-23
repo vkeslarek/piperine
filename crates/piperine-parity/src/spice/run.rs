@@ -470,6 +470,7 @@ impl TransientComparison<'_> {
         let cap = self.run.card.largest_step()?.map_or(printed, |stated| stated.min(printed));
         let mut options = TransientAnalysisOptions::new(stop, cap).with_reentry(Reentry::LastStep);
         options.max_time_step = cap;
+        options.max_steps = options.max_steps.max(Self::STEPS_PER_LARGEST * (stop / cap).ceil() as usize);
         Ok(options)
     }
 
@@ -486,7 +487,6 @@ impl TransientComparison<'_> {
     fn waveform(&self, quantity: &Quantity, result: &piperine_solver::prelude::TransientAnalysisResult) -> Result<Waveform, String> {
         let mut times = Vec::new();
         let mut values = Vec::new();
-        options.max_steps = options.max_steps.max(Self::STEPS_PER_LARGEST * (stop / cap).ceil() as usize);
         for step in result.iter() {
             let value = quantity.read(|node| step.get_node(&self.run.bench.node(node)), |source| step.get_branch(self.run.bench.source(source))).ok_or_else(|| format!("{}: no `{}` in a step", self.run.label, quantity.vector()))?;
             times.push(step.time());
@@ -513,10 +513,11 @@ impl TransientComparison<'_> {
         Ok(comparisons)
     }
 
-    /// The waveform at each print point against ngspice's value there; the number compared.
+    /// The waveform at each print point against ngspice's value there, read between the twin's steps to the order of its
+    /// integrator, so that the difference is the two solutions' and not the reading's; the number compared.
     fn compare_points(&self, golden: &Golden, quantity: &Quantity, waveform: &Waveform, rows: &[(f64, f64)]) -> Result<usize, String> {
         for (time, wanted) in rows {
-            let actual = waveform.at(*time).ok_or_else(|| format!("{}: the time {time:e} s lies outside the solver's result", self.run.label))?;
+            let actual = waveform.at_second_order(*time).ok_or_else(|| format!("{}: the time {time:e} s lies outside the solver's result", self.run.label))?;
             self.run.contract.assert(&self.run.point(golden, &quantity.vector(), Coordinate::Time(*time)), *wanted, actual);
         }
         Ok(rows.len())
