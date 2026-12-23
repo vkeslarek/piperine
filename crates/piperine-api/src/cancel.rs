@@ -1,5 +1,6 @@
 //! `CancelToken`: how another thread asks a run or a batch to stop. A run reads it between two accepted steps of its transient,
-//! a batch between two points; a stop is `Failure::Cancelled`.
+//! a batch between two points; a stop is `Failure::Cancelled`. A turn of a firmware (`extern "cosim"`) is part of a step: the run reads
+//! the token once the firmware answers, or fails at its `watchdog` when it never does.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
