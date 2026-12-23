@@ -178,6 +178,12 @@ impl Ir {
         }
         FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: vec![statement], expressions: Vec::new(), seen: BTreeSet::new() }.found()
     }
+
+    /// Whether the evaluation of `expression` where it stands can fault, in itself, in what runs under it or in a function it
+    /// calls.
+    pub fn expression_can_fault(&self, expression: ExpressionId) -> bool {
+        FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: Vec::new(), expressions: vec![expression], seen: BTreeSet::new() }.found()
+    }
 }
 
 impl Body<'_> {

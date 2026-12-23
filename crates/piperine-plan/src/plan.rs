@@ -25,6 +25,7 @@ use std::collections::BTreeSet;
 
 use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
+use crate::prepared::PreparedValues;
 use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DelayInterpolation, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
@@ -694,6 +695,8 @@ pub struct BodyPlan {
     functions: Vec<FunctionPlan>,
     /// What each reaction of the shape does, in the shape's order.
     reactions: Vec<ReactionPlan>,
+    /// The values params alone give, which the analog functions read from one pin.
+    prepared: PreparedValues,
 }
 
 impl BodyPlan {
@@ -1193,6 +1196,11 @@ impl BodyPlan {
     /// What each reaction of the shape does, in the shape's order.
     pub fn reactions(&self) -> &[ReactionPlan] {
         &self.reactions
+    }
+
+    /// The values params alone give, computed once per change of them.
+    pub fn prepared(&self) -> &PreparedValues {
+        &self.prepared
     }
 
     /// Every read of a function of the digital half, in function order.

@@ -1,0 +1,181 @@
+//! The values of an `analog` body that read params alone (`PreparedValues`, `.specs/features/spec-closure/params-once.md`): which
+//! expressions are stored, which statements are left out, the steps that compute them and the faults they hold, by what the
+//! code reads and not by how it is written.
+
+use piperine_ir::{Body, Expression, Ir, Statement, ValueType};
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_plan::{BodyPlan, PreparedCode, PreparedValues};
+
+/// The device `D` the tests plan, whose block is the text of the test.
+struct PreparedSource {
+    /// The elaborated design.
+    ir: Ir,
+}
+
+impl PreparedSource {
+    /// The items the blocks use.
+    const ITEMS: &'static str = "use std::core::panic;
+struct Line { time: f64, gain: f64 }
+fn setup(r: f64) -> Line { Line { time: r.sqrt(), gain: 1.0 / r } }
+fn both(line: Line, x: f64) -> f64 { line.time * x + line.gain }
+fn warmed(r: f64) -> f64 { r * temperature().unwrap_or(300.0) }
+fn aged(r: f64) -> f64 { r * now() }
+";
+
+    /// The design whose device `D(p)`, of the params `r` and `l`, has the block `block`.
+    fn new(block: &str) -> PreparedSource {
+        let source = format!("{}pub module D(p: Electrical) {{ r: f64 = 4.0; l: f64 = 2.0; }}\nanalog for D {{\n{block}\n}}\nmodule Top() {{ signal a: Electrical; let d = D(a); }}\n", Self::ITEMS);
+        PreparedSource { ir: SourceElaboration::ir(&source, "Top") }
+    }
+
+    /// The body `D`.
+    fn body(&self) -> Body<'_> {
+        self.ir.bodies().find(|body| body.name() == "D").expect("the body D")
+    }
+
+    /// The plan of `D`.
+    fn plan(&self) -> BodyPlan {
+        BodyPlan::build(self.body()).expect("D plans")
+    }
+
+    /// The names of the locals the steps of `values` bind or write, by step, and `value` for a step that computes a value.
+    fn steps(&self, values: &PreparedValues) -> Vec<String> {
+        let name = |local: &u32| self.body().locals()[*local as usize].name.clone();
+        values
+            .steps()
+            .iter()
+            .map(|step| match step.code {
+                PreparedCode::Item(_) => "value".to_string(),
+                PreparedCode::Statement(_) => step.given.iter().map(name).collect::<Vec<_>>().join(" "),
+            })
+            .collect()
+    }
+
+    /// How many statements of the block itself the functions of the device still run.
+    fn kept(&self, values: &PreparedValues) -> usize {
+        self.body().analog().expect("an analog block").iter().filter(|statement| values.omitted(**statement).is_none()).count()
+    }
+
+    /// Asserts that the device prepares nothing.
+    fn assert_none(block: &str) {
+        let source = PreparedSource::new(block);
+        let plan = source.plan();
+        assert!(plan.prepared().is_empty(), "{block}: {:?}", plan.prepared());
+        assert_eq!(source.kept(plan.prepared()), source.body().analog().expect("an analog block").len(), "{block}");
+    }
+}
+
+#[test]
+fn a_let_of_a_call_is_computed_once_and_leaves_the_block() {
+    let source = PreparedSource::new("let g = (-r).exp(); i(p) +> g * v(p);");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.steps(values), ["g", "value"]);
+    assert_eq!(values.items().len(), 1);
+    assert_eq!(*source.ir.expression_type(values.items()[0].expression), ValueType::F64);
+    assert_eq!((values.items()[0].offset, values.items()[0].width, values.items()[0].slot), (0, 8, None));
+    assert_eq!((values.size(), values.can_fault()), (8, false));
+    assert_eq!(source.kept(values), 1, "the contribution alone stays");
+}
+
+#[test]
+fn the_largest_constant_part_of_a_mixed_expression_is_stored() {
+    let source = PreparedSource::new("i(p) +> v(p) * (r.sqrt() / l);");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.steps(values), ["value"]);
+    let stored = source.ir.expression(values.items()[0].expression);
+    assert!(matches!(stored, Expression::Binary { operator: piperine_ir::BinaryOp::Div, .. }), "the quotient, not its root: {stored:?}");
+    assert!(values.item(values.items()[0].expression).is_some(), "the expression reads its own item");
+}
+
+#[test]
+fn a_local_a_loop_writes_is_prepared_with_the_loop() {
+    let source = PreparedSource::new("let s = 0.0; for k in 0..4 { s += r * (k as f64); } i(p) +> s * v(p);");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.steps(values), ["s", "s", "value"]);
+    assert_eq!(source.kept(values), 1);
+    let loops = &values.steps()[1];
+    assert_eq!((loops.written.len(), loops.slot), (1, Some(0)), "a loop may pass its bound, so it holds a slot");
+    assert_eq!(values.items()[0].slot, Some(1), "and so does the value read from what it writes");
+    assert_eq!(values.size(), 9, "the value, then the byte of the faults");
+}
+
+#[test]
+fn a_local_read_between_two_writes_is_two_values() {
+    let source = PreparedSource::new("let s = r.sqrt(); i(p) +> s * v(p); s = s * l; i(p) +> s * v(p) * v(p); i(p) +> s;");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.steps(values), ["s", "value", "s", "value"], "the third read is the second's value");
+    assert_eq!(values.items().iter().map(|item| item.offset).collect::<Vec<_>>(), [0, 8]);
+}
+
+#[test]
+fn one_operation_stays_in_the_block() {
+    PreparedSource::assert_none("i(p) +> v(p) / r;");
+    PreparedSource::assert_none("let half = r / 2.0; i(p) +> half * v(p);");
+}
+
+#[test]
+fn the_temperature_and_the_analysis_stand_while_the_params_do_and_the_time_does_not() {
+    for constant in ["temperature().unwrap_or(300.0) * r", "warmed(r)", "if analysis(Analysis::Ac) { r / 25.0 } else { r / 100.0 }"] {
+        let source = PreparedSource::new(&format!("let g = {constant}; i(p) +> g * v(p);"));
+        assert_eq!(source.plan().prepared().items().len(), 1, "{constant}");
+        assert_eq!(source.kept(source.plan().prepared()), 1, "{constant}");
+    }
+    for varying in ["now() * r", "aged(r)", "v(p) * r * r", "if is_static() { r.sqrt() * v(p) } else { v(p) }"] {
+        let source = PreparedSource::new(&format!("let g = {varying}; i(p) +> g;"));
+        let values = source.plan().prepared().clone();
+        assert!(source.steps(&values).iter().all(|step| step == "value"), "{varying}: g is no constant: {values:?}");
+        assert_eq!(source.kept(&values), 2, "{varying}: its let stays");
+    }
+}
+
+#[test]
+fn a_local_written_under_a_potential_is_no_constant() {
+    let source = PreparedSource::new("let w = r.sqrt(); if v(p) > 1.0 { w = 2.0; } i(p) +> w * v(p);");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.steps(values), ["value"], "the root its let starts from is stored, the local is not");
+    assert_eq!(source.kept(values), 3);
+}
+
+#[test]
+fn a_field_read_twice_is_one_value_and_a_struct_passed_whole_is_stored_whole() {
+    let source = PreparedSource::new("let line = setup(r); i(p) +> line.gain * v(p) + line.gain + line.time;");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.steps(values), ["line", "value", "value"]);
+    let whole = PreparedSource::new("let line = setup(r); i(p) +> both(line, v(p));");
+    let plan = whole.plan();
+    let values = plan.prepared();
+    assert_eq!(values.items().iter().map(|item| item.width).collect::<Vec<_>>(), [16]);
+    assert!(matches!(whole.ir.expression_type(values.items()[0].expression), ValueType::Struct(_)));
+}
+
+#[test]
+fn a_function_value_stays_in_the_block_with_what_it_captures() {
+    let source = PreparedSource::new("let root = r.sqrt(); let f = |x: f64| x * root; i(p) +> f(v(p)) + root;");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.kept(values), 3, "the closure and the local it captures stay: {values:?}");
+    let root = source.body().analog().expect("a block")[0];
+    let Statement::Let { initial_value, .. } = source.ir.statement(root) else { panic!("the first statement binds root") };
+    assert!(values.item(*initial_value).is_some(), "and the value of the captured local is stored");
+}
+
+#[test]
+fn a_statement_that_faults_keeps_its_place_and_marks_what_reads_it() {
+    let source = PreparedSource::new("let g = if r < 0.0 { panic(\"r is negative\") } else { r.sqrt() }; let h = g * 2.0; i(p) +> h * v(p);");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.steps(values), ["g", "h", "value"]);
+    assert_eq!(values.steps().iter().map(|step| step.slot).collect::<Vec<_>>(), [Some(0), Some(1), Some(2)]);
+    assert_eq!(values.steps().iter().map(|step| step.attempted.len()).collect::<Vec<_>>(), [0, 1, 1]);
+    let block = source.body().analog().expect("a block");
+    assert_eq!(values.omitted(block[0]), Some(Some(0)), "the panic is raised where its let stood");
+    assert_eq!(values.omitted(block[1]), Some(None), "a product raises nothing of its own");
+    assert_eq!(values.omitted(block[2]), None);
+    assert_eq!(values.size(), 9);
+}

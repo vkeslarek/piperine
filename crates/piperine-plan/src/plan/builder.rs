@@ -14,6 +14,7 @@ use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, ReadSet, Plan
 use crate::digital::{CarrierLayout, PlanDigital};
 use crate::error::PlanError;
 use crate::pin::PinLayout;
+use crate::prepared::PreparedValues;
 
 /// The global pins a body reads: its temperature, whether the run set it, and the analysis kinds.
 struct GlobalPins {
@@ -27,12 +28,13 @@ pub(super) struct BodyPlanBuilder<'a> {
     body: Body<'a>,
     shape: PlanShape,
     received: Vec<PlanReceived>,
+    prepared: PreparedValues,
 }
 
 impl<'a> BodyPlanBuilder<'a> {
     /// A builder of `body`'s plan, with an empty shape.
     pub(super) fn new(body: Body<'a>) -> Self {
-        BodyPlanBuilder { body, shape: PlanShape::new(), received: BodyPlan::received(body) }
+        BodyPlanBuilder { body, shape: PlanShape::new(), received: BodyPlan::received(body), prepared: PreparedValues::of(body) }
     }
 
     /// Plans the body, or names what it holds that has no layout.
@@ -47,7 +49,7 @@ impl<'a> BodyPlanBuilder<'a> {
         }
         let builder = self.shape.into_builder();
         let shape = builder.freeze().map_err(|refused| PlanError::new(self.body.name(), format!("the shape is refused: {refused}")))?;
-        Ok(BodyPlan { shape, builder, functions, reactions })
+        Ok(BodyPlan { shape, builder, functions, reactions, prepared: self.prepared })
     }
 
     /// The `file:line:col` text of the origin of branch `b`: where it was first written, else the body.
