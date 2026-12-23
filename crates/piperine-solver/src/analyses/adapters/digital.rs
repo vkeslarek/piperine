@@ -24,7 +24,7 @@ use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 use crate::circuit::bind::{BindBound, NameMap};
 use crate::circuit::forceable::BoundForce;
 use crate::protocol::{
-    AdvanceOutcome, AnalogCopySlot, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
+    AdvanceOutcome, AnalogCopySlot, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
     SideHorizon, SideLandingCause, SideObservations, SinkInterest, Tick,
 };
 
@@ -472,6 +472,15 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn stop_first_microstep(&mut self, tick: Tick) {
         self.digital.stop_first_microstep(DigitalTick(tick));
+    }
+
+    fn check_host(&self, work: &HostWork, at: Tick) -> Result<()> {
+        let checked = match work {
+            HostWork::Commit { net, bytes } => self.digital.commit_target(DigitalNetId(net.0), 0, bytes.len()).map(|_| ()),
+            HostWork::Force { place, bytes } => self.digital.check_force(DigitalNetId(place.net.0), place.element, bytes.len()),
+            HostWork::Release { place } => self.digital.check_release(DigitalNetId(place.net.0), place.element, DigitalTick(at)),
+        };
+        checked.map_err(DigitalSolverAdapter::digital_error)
     }
 
     fn force(&mut self, place: HostPlace, bytes: &[u8], at: Tick) -> Result<()> {

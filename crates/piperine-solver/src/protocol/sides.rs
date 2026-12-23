@@ -93,6 +93,30 @@ pub struct HostPlace {
     pub element: Option<u64>,
 }
 
+/// What a host does to a run it pauses, resolved: every net by its id, every value as its bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HostWork {
+    /// A write of a whole net.
+    Commit {
+        /// The net.
+        net: NetId,
+        /// Its bytes.
+        bytes: Vec<u8>,
+    },
+    /// A force of a net or an element.
+    Force {
+        /// What is forced.
+        place: HostPlace,
+        /// The bytes it holds.
+        bytes: Vec<u8>,
+    },
+    /// The release of a forced net or element.
+    Release {
+        /// What is released.
+        place: HostPlace,
+    },
+}
+
 /// When a watch of the host's on a net fires, judged at the end of each microstep.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DigitalWatchCondition {
@@ -538,6 +562,9 @@ pub trait DigitalSide {
     /// The instant `tick`, which the owner is about to run, suspends after its microstep 0
     /// (`InstantOutcome::host_stop`): the analog side reached a crossing the host waits for there.
     fn stop_first_microstep(&mut self, tick: Tick);
+    /// Refuses by name the `work` that `host_commit`, `force` or `release_force` at `at` would refuse for what it asks.
+    /// Nothing changes: the owner asks before it opens the instant `at` again.
+    fn check_host(&self, work: &HostWork, at: Tick) -> Result<()>;
     /// Forces `place` to `bytes` from `at` on, whatever its writers give: due at microstep 0 of `at`, or at the next
     /// microstep when `at` is the instant suspended or reopened, as `host_commit` is.
     fn force(&mut self, place: HostPlace, bytes: &[u8], at: Tick) -> Result<()>;

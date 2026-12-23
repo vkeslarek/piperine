@@ -3,7 +3,7 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use super::super::sides::{AnalogSide, DigitalSide, DigitalWaits, DigitalWatch, HostCrossing, HostPlace, NetId, Tick};
+use super::super::sides::{AnalogSide, DigitalSide, DigitalWaits, DigitalWatch, HostCrossing, HostWork, Tick};
 use super::host::SetOutcome;
 use super::{Ended, PauseReason, Protocol};
 
@@ -19,30 +19,6 @@ pub struct ProtocolWaits {
     pub crossings: Vec<(u32, HostCrossing)>,
     /// The time to pause at after the whole instant, seconds; `None` for the stop of the run.
     pub stop: Option<f64>,
-}
-
-/// What a host does to a run it pauses, resolved: every net by its id, every value as its bytes.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum HostWork {
-    /// A write of a whole net.
-    Commit {
-        /// The net.
-        net: NetId,
-        /// Its bytes.
-        bytes: Vec<u8>,
-    },
-    /// A force of a net or an element.
-    Force {
-        /// What is forced.
-        place: HostPlace,
-        /// The bytes it holds.
-        bytes: Vec<u8>,
-    },
-    /// The release of a forced net or element.
-    Release {
-        /// What is released.
-        place: HostPlace,
-    },
 }
 
 /// The state of a run a host pauses, beside the protocol's own.
@@ -120,8 +96,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// Does `work` between two calls: at microstep 0 of the time `at`, which must come after the instant the run is at, or
-    /// at the next microstep of that instant (`None`), which the next call runs first when the instant was over. A write
-    /// the shadow refuses changes nothing.
+    /// at the next microstep of that instant (`None`), which the next call runs first when the instant was over. It is
+    /// checked before the instant is opened again: a refused one, an error or a write the shadow refuses, changes nothing.
     pub(crate) fn act(&mut self, work: &HostWork, at: Option<f64>) -> Result<SetOutcome> {
         let instant = self.instant_tick();
         let tick = at.map_or(instant, |time| self.tick(time));
@@ -133,6 +109,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         {
             return Ok(refused);
         }
+        self.discrete.check_host(work, tick)?;
         if tick == instant && self.step.is_none() {
             let host = self.host.get_or_insert_default();
             if !std::mem::replace(&mut host.reopened, true) {

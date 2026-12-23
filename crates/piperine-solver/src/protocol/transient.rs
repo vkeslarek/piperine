@@ -38,7 +38,6 @@ use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use host::Waiter;
 use host_run::HostRun;
-pub(crate) use host_run::HostWork;
 pub use host_run::ProtocolWaits;
 use instant_stage::StepInProgress;
 pub(crate) use parts::ProtocolParts;

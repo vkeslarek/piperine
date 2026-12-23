@@ -207,16 +207,27 @@ impl EngineDigital {
     /// Refused by name, and nothing changes: a place that is no discrete net or element of an array net, bytes that are
     /// not the whole of it, a param, a record stream, and any net of a plan that holds a fused unit.
     pub fn host_force(&mut self, net: DigitalNetId, element: Option<u64>, bytes: &[u8], at: DigitalTick) -> Result<(), DigitalError> {
-        let size = self.forceable_size(net, element)?;
-        if bytes.len() != size as usize {
+        self.check_force(net, element, bytes.len())?;
+        self.push_host(HostEntry { kind: PendingKind::Force, net, element, offset: 0, bytes }, at)
+    }
+
+    /// What `host_force` refuses a force of `net`, or of its `element`, to a value of `length` bytes for. Nothing changes.
+    pub fn check_force(&self, net: DigitalNetId, element: Option<u64>, length: usize) -> Result<(), DigitalError> {
+        if length != self.forceable_size(net, element)? as usize {
             return Err(self.host_refusal(net, "a force gives the whole value of the net"));
         }
-        self.push_host(HostEntry { kind: PendingKind::Force, net, element, offset: 0, bytes }, at)
+        Ok(())
     }
 
     /// Releases `net`, or its `element`, from its force at `at`: it takes the value its writers last gave.
     /// Refused by name, and nothing changes, when the place is not forced by then.
     pub fn host_release(&mut self, net: DigitalNetId, element: Option<u64>, at: DigitalTick) -> Result<(), DigitalError> {
+        self.check_release(net, element, at)?;
+        self.push_host(HostEntry { kind: PendingKind::Release, net, element, offset: 0, bytes: &[] }, at)
+    }
+
+    /// What `host_release` refuses a release of `net`, or of its `element`, at `at` for. Nothing changes.
+    pub fn check_release(&self, net: DigitalNetId, element: Option<u64>, at: DigitalTick) -> Result<(), DigitalError> {
         self.forceable_size(net, element)?;
         let forced = match self.queue.last_force(net, element, self.host_due(at)) {
             Some(asked) => asked == PendingKind::Force,
@@ -225,7 +236,7 @@ impl EngineDigital {
         if !forced {
             return Err(self.host_refusal(net, "it is not forced and no force of it is due by then"));
         }
-        self.push_host(HostEntry { kind: PendingKind::Release, net, element, offset: 0, bytes: &[] }, at)
+        Ok(())
     }
 
     /// The size of the value of `net`, or of its `element`, when the host may force it; the refusal when it may not.

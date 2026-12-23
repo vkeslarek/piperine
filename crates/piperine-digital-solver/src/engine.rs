@@ -514,17 +514,20 @@ impl EngineDigital {
     /// A member net of a fused unit is written in its unit's state: a register slot at its offset in `registers`; a
     /// slot of `derived`, or one whose `PREVIOUS` the unit keeps, is refused by name.
     pub fn host_commit(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: DigitalTick) -> Result<(), DigitalError> {
-        if (net.0 as usize) < self.plan.nets.len() {
-            let (target, offset_in_target) = self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
-            if target != net {
-                return self.host_commit(target, offset_in_target, bytes, at);
-            }
-        }
-        let Some(spec) = self.plan.nets.get(net.0 as usize) else {
+        let (net, offset) = self.commit_target(net, offset, bytes.len())?;
+        self.push_host(HostEntry { kind: PendingKind::Commit, net, element: None, offset, bytes }, at)
+    }
+
+    /// Where a host commit of `length` bytes at `offset` of `net` lands (the net itself, or the state of the fused unit
+    /// it is a member of), or what `host_commit` refuses it for. Nothing changes.
+    pub fn commit_target(&self, net: DigitalNetId, offset: u32, length: usize) -> Result<(DigitalNetId, u32), DigitalError> {
+        if net.0 as usize >= self.plan.nets.len() {
             return Err(DigitalError::HostWrite { net: format!("#{}", net.0), reason: "no such net" });
-        };
-        let end = offset as u64 + bytes.len() as u64;
-        if end > spec.size as u64 || (spec.kind == DigitalNetKind::Event && !bytes.is_empty()) {
+        }
+        let (target, offset) = self.plan.fused.host_target(&self.plan.nets, net, offset, length)?;
+        let spec = &self.plan.nets[target.0 as usize];
+        let end = offset as u64 + length as u64;
+        if end > spec.size as u64 || (spec.kind == DigitalNetKind::Event && length > 0) {
             return Err(DigitalError::HostWrite {
                 net: spec.name.clone(),
                 reason: "the bytes lie outside the net (an event net holds none)",
@@ -533,7 +536,7 @@ impl EngineDigital {
         if spec.structural && self.running {
             return Err(DigitalError::HostWrite { net: spec.name.clone(), reason: "a STRUCTURAL pin cannot change during a run" });
         }
-        self.push_host(HostEntry { kind: PendingKind::Commit, net, element: None, offset, bytes }, at)
+        Ok((target, offset))
     }
 
     /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`

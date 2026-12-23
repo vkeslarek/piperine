@@ -204,6 +204,30 @@ fn a_force_stays_in_effect_in_an_analysis() {
 }
 
 #[test]
+fn a_refused_action_leaves_the_instant_over() {
+    // AC 6: at a stop the instant is over, and an action taken there opens it again; a refused one does not, so an
+    // analysis is taken there and the run goes on as if nothing had been asked
+    let bench = |refused: bool| {
+        let mut run = InstantBench::clocked(STOP);
+        let log = HandLog::default();
+        assert_eq!(run.advance_into(Some(PAUSE), &log), LiveReason::Stop);
+        if refused {
+            let (before, code) = (run.bytes(), run.place("code"));
+            let error = run.live.act(&LiveAction::Release { place: code }, ActAt::Now).expect_err("nothing forces the net").to_string();
+            assert!(error.contains("`code`") && error.contains("not forced"), "{error}");
+            run.live.act(&LiveAction::Force { place: code, bytes: vec![0; 2] }, ActAt::Now).expect_err("the net has one byte");
+            assert!(run.bytes() == before);
+            run.analyze(&InstantAnalysis::OperatingPoint, &HandLog::default()).expect("the instant is over");
+        }
+        assert_eq!(run.advance_into(None, &log), LiveReason::End);
+        (run.live.finish().expect("the result"), log)
+    };
+    let ((plain, plain_log), (refused, refused_log)) = (bench(false), bench(true));
+    InstantBench::assert_same_bits(&refused, &plain);
+    assert!(*refused_log.observations.borrow() == *plain_log.observations.borrow(), "the sink hears the same");
+}
+
+#[test]
 fn a_continued_run_is_the_one_no_analysis_was_run_in() {
     // AC 54: the same transient, paused at the same places and continued to the same stop, with and without the
     // analyses: every step at the same time with the same bits, and the same observations
