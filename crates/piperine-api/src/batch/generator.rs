@@ -38,9 +38,16 @@ impl DrawGenerator {
         DrawGenerator::mix(drawn ^ DrawGenerator::hash(label))
     }
 
-    /// The word as a uniform value: the middle of one of 2^53 cells of the unit interval.
+    /// The unit value of `label` in draw `draw`, in (0, 1).
     pub(crate) fn unit(&self, draw: u32, label: &str) -> f64 {
-        ((self.word(draw, label) >> 11) as f64 + 0.5) * (1.0 / (1u64 << 53) as f64)
+        DrawGenerator::unit_of(self.word(draw, label))
+    }
+
+    /// `word` as a uniform value: the middle of one of 2^53 cells of the unit interval, and never 1: the middle of the last
+    /// cell rounds to 1, so the largest `f64` below 1 takes its place.
+    pub(crate) fn unit_of(word: u64) -> f64 {
+        let middle = ((word >> 11) as f64 + 0.5) * (1.0 / (1u64 << 53) as f64);
+        middle.min(1.0f64.next_down())
     }
 
     /// The standard normal deviate of the unit value of `label` in draw `draw`.
@@ -179,6 +186,15 @@ mod tests {
         assert_eq!(generator.word(0, "Top.r2.r"), 7302542662914513677);
         assert_eq!(generator.deviate(0, "Top.r2.r").to_bits(), 0xbfd0e627c98db9c7);
         assert_eq!(generator.word(0, "Resistor::r"), 3682127426801790367);
+    }
+
+    #[test]
+    fn the_word_of_the_last_cell_stays_below_one() {
+        // `reference/draws.py`: the middle of the last cell rounds to 1, whose deviate is no number
+        let unit = DrawGenerator::unit_of(u64::MAX);
+        assert_eq!(unit.to_bits(), 0x3fefffffffffffff);
+        let found = DrawGenerator::normal(unit);
+        assert!(Ulps::between(found, f64::from_bits(0x40206b48528cea51)) <= 2, "{found:?}");
     }
 
     #[test]

@@ -384,7 +384,7 @@ impl DrawGenerator {
     pub(crate) fn hash(label: &str) -> u64;
     /// mix(mix(mix(seed + 0x9E3779B97F4A7C15) ^ draw) ^ hash(label))
     pub(crate) fn word(&self, draw: u32, label: &str) -> u64;
-    /// ((word >> 11) + 0.5) * 2^-53: in (0, 1), never 0 and never 1.
+    /// ((word >> 11) + 0.5) * 2^-53, the smaller of it and the largest f64 below 1 (the last middle rounds to 1): in (0, 1), never 0 and never 1.
     pub(crate) fn unit(&self, draw: u32, label: &str) -> f64;
     /// The standard normal deviate of `unit`: Wichura's AS241 (PPND16), coefficients and order of operations as `reference/draws.py`.
     pub(crate) fn deviate(&self, draw: u32, label: &str) -> f64;
