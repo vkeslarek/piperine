@@ -5,30 +5,13 @@ front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C105	run lang-elab-values names no test closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside
-spec-closure	C106	run lang-elab-values names no test closures::elab01_ac3_closure_captures_local_capture_value_local_had
-spec-closure	C107	run lang-elab-values names no test closures::elab01_ac4_call_chain_through_environments_passes_call_depth
 spec-closure	C109	run lang-elab-digital names no test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal
 spec-closure	C110	run lang-elab-digital names no test commits::elab02_ac3_index_dispatched_commit_read_out_range_run
 spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc
 spec-closure	C112	run lang-elab-digital names no test commits::elab02_ac5_commit_s_selector_not_const_drive_checks
 spec-closure	C123	run lang-elab-values names no test elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator
 spec-closure	C124	run lang-types-values names no test values::elab06_ac2_range_t_iterator_t_written_type_model
-spec-closure	C125	run lang-elab-digital names no test event_values::elab06_ac3_let_c_cross_x_written_body_c
-spec-closure	C126	run lang-elab-digital names no test event_values::elab06_ac4_cross_placed_analog_block_accept_e0443_retired
-spec-closure	C127	run lang-elab-values names no test elaboration_values::elab06_ac5_closure_map_value_no_closure_literal_accept
-spec-closure	C128	run lang-types-carriers names no test handles::elab07_ac1_reference_discrete_carrier_param_stands_where_expected
-spec-closure	C129	run lang-types-carriers names no test handles::elab07_ac2_position_names_reference_type_let_parameter_result
-spec-closure	C130	run lang-types-carriers names no test handles::elab07_ac3_event_read_bool_outside_guard_reaction_body
-spec-closure	C131	run lang-types-values names no test values::elab07_ac4_written_expression_type_range_full_t_expected_type
-spec-closure	C132	run lang-types-carriers names no test carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload
-spec-closure	C133	run api-records names no test records::elab08_ac2_text_chosen_run_time_field_emit_m
-spec-closure	C134	run api-records names no test records::elab08_ac3_record_field_enum_without_repr_enum_r
-spec-closure	C135	run lang-elab-structure names no test value_params::elab09_ac1_param_has_type_str_template_type_closure
 spec-closure	C136	run lang-elab-structure names no test value_params::elab09_ac2_value_bound_such_param_has_content_stage
-spec-closure	C137	run api-session names no test metadata::elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata
-spec-closure	C138	run lang-elab-values names no test function_pointers::elab10_ac1_function_item_closure_captures_nothing_stands_where
-spec-closure	C139	run lang-elab-values names no test function_pointers::elab10_ac2_closure_captures_stands_where_fn_r_expected
 spec-closure	C140	run lang-elab-values names no test function_pointers::elab10_ac3_fn_pointer_called_before_assigned_report_e0183
 spec-closure	C141	run lang-types-carriers names no test handles::elab11_ac1_none_some_n_written_parameter_type_option
 spec-closure	C142	run lang-types-carriers names no test handles::elab11_ac2_such_parameter_bound_reference_lifted_lift_call

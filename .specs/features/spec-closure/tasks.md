@@ -10844,7 +10844,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::a_discarded_lock_never_takes_a_placed_entrys_lock` passes: an entry placed between the look and the removal keeps its lock file, and an absent entry's lock file is removed (`cargo test -p piperine-transpile --test compile`)
+- [ ] `cache::a_discarded_lock_never_takes_the_lock_of_a_placed_entry` passes: an entry placed between the look and the removal keeps its lock file, and an absent entry's lock file is removed (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`
