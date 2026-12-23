@@ -4,7 +4,7 @@ Run `python3 draws.py`: it prints every value the tests of T21, T22 and T27 pin.
 Rust code is written from design.md and held to these numbers.
 
 word(seed, draw, label) = mix(mix(mix(seed + GOLDEN) ^ draw) ^ fnv1a64(label)), the SplitMix64 finalizer three times.
-unit(word)              = ((word >> 11) + 0.5) * 2**-53, in (0, 1), never 0 and never 1.
+unit(word)              = ((word >> 11) + 0.5) * 2**-53, at most the largest float below 1: in (0, 1), never 0 and never 1.
 deviate(u)              = Wichura's AS241 PPND16, the inverse of the normal distribution; only + - * / for |u - 0.5| <= 0.425.
 """
 import math
@@ -33,7 +33,8 @@ def word(seed, draw, label):
 
 
 def unit(w):
-    return ((w >> 11) + 0.5) * 2.0 ** -53
+    # the middle of the last cell rounds to 1.0: the largest float below 1 takes its place
+    return min(((w >> 11) + 0.5) * 2.0 ** -53, math.nextafter(1.0, 0.0))
 
 
 A = [3.3871328727963666080e0, 1.3314166789178437745e2, 1.9715909503065514427e3, 1.3731693765509461125e4,
@@ -90,6 +91,8 @@ if __name__ == "__main__":
         print(f"deviate({u}) = {mine!r}  statistics: {theirs!r}")
         assert mine == theirs or abs(mine - theirs) <= 4e-16 * abs(theirs)
     print()
+    show("unit of the last word", unit(MASK))
+    show("  deviate", deviate(unit(MASK)))
     for label in ["Top.r1.r", "Top.r2.r", "Resistor::r"]:
         for draw in range(3):
             w = word(7, draw, label)
