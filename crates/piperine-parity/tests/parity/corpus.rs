@@ -339,3 +339,9 @@ fn every_jfet_fixture_has_a_twin_within_the_contract() {
     // PROOF-02 AC 1 (U1)
     FixtureTwin::compare_family("jfet");
 }
+
+#[test]
+fn every_mos1_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("mos1");
+}

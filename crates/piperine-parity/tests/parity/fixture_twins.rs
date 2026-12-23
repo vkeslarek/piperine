@@ -77,6 +77,14 @@ impl FixtureTwin {
         FixtureTwin { fixture: "jfet_id_vds", family: "jfet", model: "tests/spice/jfet/jfet/jfet_id_vds.msl", reading: Reading::Sweep { swept: "vd", measured: "vd", rows: 26 } },
         FixtureTwin { fixture: "noise_jfet", family: "jfet", model: "tests/fixture_twins/noise_jfet.msl", reading: Reading::Noise { node: "d", rows: 21 } },
         FixtureTwin { fixture: "noise_jfet_nlev3", family: "jfet", model: "tests/fixture_twins/noise_jfet_nlev3.msl", reading: Reading::Noise { node: "d", rows: 21 } },
+        FixtureTwin { fixture: "nmos_fixed", family: "mos1", model: "tests/spice/mosfet/mos1/nmos_fixed.msl", reading: Reading::OperatingPoint(&["d", "g"]) },
+        FixtureTwin { fixture: "nmos_id_vds", family: "mos1", model: "tests/spice/mosfet/mos1/nmos_id_vds.msl", reading: Reading::Sweep { swept: "vd", measured: "vd", rows: 26 } },
+        FixtureTwin { fixture: "nmos_id_vgs", family: "mos1", model: "tests/spice/mosfet/mos1/nmos_id_vgs.msl", reading: Reading::Sweep { swept: "vg", measured: "vd", rows: 21 } },
+        FixtureTwin { fixture: "nmos_load", family: "mos1", model: "tests/spice/mosfet/mos1/nmos_load.msl", reading: Reading::OperatingPoint(&["d"]) },
+        FixtureTwin { fixture: "uic_mos", family: "mos1", model: "tests/fixture_twins/uic_mos.msl", reading: Reading::Transient { node: "out", stop: 5e-6, step: 5e-9, rows: 100 } },
+        FixtureTwin { fixture: "noise_mos_linear", family: "mos1", model: "tests/spice/mosfet/mos1/noise_mos_linear.msl", reading: Reading::Noise { node: "d", rows: 21 } },
+        FixtureTwin { fixture: "noise_mos_cox0", family: "mos1", model: "tests/spice/mosfet/mos1/noise_mos_cox0.msl", reading: Reading::Noise { node: "d", rows: 11 } },
+        FixtureTwin { fixture: "noise_mos_tox1e7", family: "mos1", model: "tests/spice/mosfet/mos1/noise_mos_tox1e7.msl", reading: Reading::Noise { node: "d", rows: 11 } },
     ];
 
     /// The twin's file.
