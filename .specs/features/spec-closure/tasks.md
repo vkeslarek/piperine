@@ -147,7 +147,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T656 | 29 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641, T658, T661, T690, T691 | 16 |
-| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750–T756, T758–T763, T779, T850 | 40 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750–T756, T758–T763, T779, T850, T893 | 41 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
@@ -1383,6 +1383,7 @@ T761 -> T762
 T762 -> T763
 T761 -> T779
 T761 -> T850
+T850 -> T893
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
@@ -1395,6 +1396,7 @@ T761 -> T850
 | piperine-parity | T263 | T262 |
 | front end: `panic` and `str` | T754, T755, T756, T758, T759, T760, T761, T762, T763 | T751 |
 | front end: reach and lookups | T779, T850 | T761 |
+| front end: faults of the models | T893 | T850 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
 | front end: elaboration | T265 | T263, T264, T594, T595, T596, T597, T620, T607, T751, T752, T753 |
 
@@ -1626,6 +1628,25 @@ T761 -> T850
 **Tests**: integration: `crates/piperine-ir/tests/model/observables.rs`, `crates/piperine-language/tests/types_carriers/handles.rs`; unit: `pom/resolve/names.rs`, `types/module/handles.rs`, `types/stage/bindings.rs`
 **Gate**: Build; Run ir-model; Run lang-pom; Run lang-types-carriers; Run lang-elab-analog; Run transpile-print
 **Commit**: `perf(lang): names are looked up in an index, not searched for`
+
+#### T893: Functions of one name are named by their paths
+
+**What**: Fault F10 of the SPICE models: private functions of one name in two files of the library printed as one name, so any design with a `Resistor` and a `Jfet` was refused by the printer. The IR name of a free function is decided once from the declarations: its written name while no other function has it, else its path; a function of the library yields to one of a project; one in a namespace below a namespace of `std` always has its path, because the files a design reads may not decide a name; two crates that hold one path are told apart by the crate; two functions of one path in the blocks of one body by their place. A function given as a generic argument and a closure's owner are spelled by the same name.
+**Where**: `crates/piperine-language/src/elaboration/elaborator/naming.rs`, `elaborator/state.rs`, `functions/instances.rs`, `crates/piperine-language/src/types/checked_type.rs`
+**Depends on**: T850
+**Requirement**: NAME-01
+**Touches**: front end
+**Owner**: front end: faults of the models lane (`sc-g-faults`)
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `generics::functions_of_one_name_are_named_by_their_paths` passes (`lang-elab-structure`)
+- [ ] `generics::functions_of_one_path_in_two_crates_are_named_by_their_crates` passes (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/generics.rs`
+**Gate**: Build; Run lang-elab-structure; Run lang-elab-values; Run transpile-print
+**Commit**: `fix(lang): functions of one name are named by their paths`
 
 #### T757: A `fn` expanded where it is differentiated costs one body per distinct call
 
@@ -17369,7 +17390,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | SM-27 | 3 | C613–C615 | T734 | 6i |
 | SM-28 | 3 | C616–C618 | T735 | 6i |
 | SM-29 | 13 | C619–C624, C626–C632 | T736, T737 | 6i |
-| NAME-01 | 5 | C41–C45 | T127, T144, T145, T147, T148, T151 | 4b, 4d |
+| NAME-01 | 5 | C41–C45 | T127, T144, T145, T147, T148, T151, T893 | 4b, 4d, 6c |
 | NAME-02 | 2 | C46–C47 | T131, T146 | 4c, 4d |
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |

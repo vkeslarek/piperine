@@ -1,6 +1,6 @@
 //! The types of the supported subset, as data.
 
-use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, Design, NumberFamily, PrimitiveType, Reflect};
+use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, DeclarationKind, Design, NumberFamily, PrimitiveType, Reflect};
 
 /// A type of the subset. There is no inference variable but the capture of a function type ([`Capture`]): what is outside
 /// the subset is refused by the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
@@ -214,12 +214,47 @@ impl TypeSpelling {
         let name = data.name.as_ref()?;
         match self {
             TypeSpelling::Message => Some(name.text.clone()),
-            TypeSpelling::Path => {
-                let declared = design.declaration(declaration);
-                let qualified = declared.qualified_name();
-                Some(if declared.owning_crate().is_std() { format!("std::{qualified}") } else { qualified })
-            }
+            TypeSpelling::Path => Some(self.qualified(design, declaration)),
         }
+    }
+
+    /// The path of `declaration`, one with no name of its own (a block of behavior) included: `std::` first for one the library
+    /// declares, and `crate$name::` first where another crate holds an item of the same path, so `fir::gain` of the root and of a
+    /// dependency are two names. No name of a source holds a `$`.
+    pub fn qualified(self, design: &Design, declaration: DeclarationId) -> String {
+        let declared = design.declaration(declaration);
+        let qualified = declared.qualified_name();
+        let owner = declared.owning_crate();
+        if owner.is_std() {
+            format!("std::{qualified}")
+        } else if Self::is_held_by_another_crate(design, declaration) {
+            format!("crate${}::{qualified}", owner.name())
+        } else {
+            qualified
+        }
+    }
+
+    /// Whether a crate other than that of `declaration`, the library apart, holds an item at the path of the item of a
+    /// namespace that is or holds `declaration`.
+    fn is_held_by_another_crate(design: &Design, declaration: DeclarationId) -> bool {
+        let owner = design.declaration(declaration).owning_crate();
+        let mut others = design.crates().into_iter().filter(|other| *other != owner && !other.is_std()).peekable();
+        if others.peek().is_none() {
+            return false;
+        }
+        let mut path = Vec::new();
+        let mut at = Some(design.declaration(declaration));
+        while let Some(declared) = at {
+            // what is below an item of a namespace is in it: the path starts at that item
+            if matches!(declared.declared_in().map(|holder| holder.kind()), Some(DeclarationKind::Namespace(_))) {
+                path.push(declared);
+            }
+            at = declared.declared_in();
+        }
+        others.any(|other| {
+            let found = path.iter().rev().try_fold(other.root().declaration(), |holder, declared| holder.children().into_iter().find(|child| child.name().is_some() && child.name() == declared.name()));
+            found.is_some() && !path.is_empty()
+        })
     }
 }
 
