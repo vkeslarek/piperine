@@ -816,7 +816,7 @@ impl Session {
     }
 
     /// The elaborated design.
-    pub fn ir(&self) -> &Ir {
+    pub(crate) fn ir(&self) -> &Ir {
         self.design.ir()
     }
 
@@ -838,7 +838,7 @@ impl Session {
 
     /// The bound circuit, for a host that runs an analysis of its own; `None` once the
     /// session's run has taken it.
-    pub fn circuit(&mut self) -> Option<&mut CircuitInstance> {
+    pub(crate) fn circuit(&mut self) -> Option<&mut CircuitInstance> {
         self.circuit.as_mut()
     }
 
