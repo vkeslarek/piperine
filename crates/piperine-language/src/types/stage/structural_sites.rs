@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elaboration::{CoreSite, ProbeChoices};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design, LanguageItem};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, Design, LanguageItem};
 use crate::types::{Callee, CheckedType};
 
 use super::judge::GivenInput;
@@ -64,16 +64,17 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
     }
 
     /// Whether the `if` or `match` `expression`, whose branches are the statements `blocks` and the expressions `branches`,
-    /// yields a node or places an instance in a branch: the condition then chooses structure (row 4).
+    /// yields a node or places a module with no result in a branch: the condition then chooses structure (row 4). A module with a
+    /// result is placed whatever the condition, which chooses only the value read (§8.3.4).
     fn chooses_structure<'s>(&self, expression: BodyExpressionId, blocks: Vec<&'s [crate::pom::BodyStatementId]>, branches: impl Iterator<Item = BodyExpressionId>) -> bool {
         let yields_node = matches!(self.types[expression.index()], Some(CheckedType::Node(_) | CheckedType::AnyNode));
-        yields_node || blocks.iter().any(|statements| self.places(statements, std::iter::empty())) || branches.into_iter().any(|branch| self.places(&[], std::iter::once(branch)))
+        yields_node || blocks.iter().any(|statements| self.places(statements, std::iter::empty(), Self::is_plain)) || branches.into_iter().any(|branch| self.places(&[], std::iter::once(branch), Self::is_plain))
     }
 
     /// Whether a loop body, the statements `statements`, places an instance or a core site, or contributes (row 18).
     fn builds_structure(&self, statements: &[crate::pom::BodyStatementId], roots: impl Iterator<Item = BodyExpressionId>) -> bool {
         let contributes = BodyWalk::new(self.design).nested_statements(statements).iter().any(|statement| matches!(self.design.statement_node(*statement).kind, BodyStatementKind::Contribution { .. }));
-        contributes || self.places(statements, roots) || self.places_core_sites(statements)
+        contributes || self.places(statements, roots, |_, _| true) || self.places_core_sites(statements)
     }
 
     /// Whether `statements` place a core site (§8.3.6): each is a placement, one copy per iteration of the loop around it.
@@ -88,8 +89,14 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()))
     }
 
-    /// Whether `statements` and `roots` place an instance: a call whose callee the check recorded as a module.
-    fn places(&self, statements: &[crate::pom::BodyStatementId], roots: impl Iterator<Item = BodyExpressionId>) -> bool {
+    /// Whether the module `module` has no result: its instance is no value.
+    fn is_plain(&self, module: DeclarationId) -> bool {
+        matches!(&self.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_none())
+    }
+
+    /// Whether `statements` and `roots` place an instance of a module that is `counted`: a call whose callee the check recorded as a
+    /// module.
+    fn places(&self, statements: &[crate::pom::BodyStatementId], roots: impl Iterator<Item = BodyExpressionId>, counted: impl Fn(&Self, DeclarationId) -> bool) -> bool {
         let walk = BodyWalk::new(self.design);
         let mut pending: Vec<BodyExpressionId> = roots.collect();
         pending.extend(walk.nested_statements(statements).into_iter().chain(statements.iter().copied()).flat_map(|statement| walk.statement_own_expressions(statement)));
@@ -98,7 +105,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
             if !visited.insert(at) {
                 continue;
             }
-            if matches!(self.callees.get(&at), Some(Callee::Module(_))) {
+            if matches!(self.callees.get(&at), Some(Callee::Module(module)) if counted(self, *module)) {
                 return true;
             }
             pending.extend(walk.expression_children(&self.design.expression_node(at).kind));

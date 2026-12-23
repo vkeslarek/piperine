@@ -314,6 +314,8 @@ impl ModuleTyping<'_, '_> {
                 }),
                 _ => None,
             },
+            // the values a template's block binds choose no template: each is judged as a bound value (row 8, `E0321`)
+            BodyExpressionKind::Struct { class: crate::pom::StructClass::Template(_), .. } => self.state.design.template_base(expr).and_then(|base| self.run_variable(base, followed)),
             kind => crate::pom::BodyWalk::new(self.state.design).expression_children(kind).into_iter().find_map(|child| self.run_read(child, followed)),
         }
     }
