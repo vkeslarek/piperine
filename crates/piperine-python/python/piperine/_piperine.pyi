@@ -1,5 +1,6 @@
 """Type information for the private native extension."""
 
+from collections.abc import Callable
 from os import PathLike
 from typing import Any
 
@@ -94,6 +95,45 @@ class _CancelToken:
     @property
     def cancelled(self) -> bool: ...
 
+class _Draw:
+    """The native mirror of one draw of a Monte Carlo run."""
+
+    @property
+    def index(self) -> int: ...
+    @property
+    def values(self) -> list[tuple[str, float]]: ...
+    @property
+    def targets(self) -> list[tuple[str, float]]: ...
+    @property
+    def requires(self) -> list[tuple[str, bool]]: ...
+    @property
+    def fatal(self) -> bool: ...
+    @property
+    def failure(self) -> Any | None: ...
+
+class _MonteCarloReport:
+    """The native mirror of a Monte Carlo report."""
+
+    @property
+    def draws(self) -> list[_Draw]: ...
+    @property
+    def yield_share(self) -> float: ...
+    @property
+    def passed(self) -> bool: ...
+    def table(self) -> _Table: ...
+
+class _OptimizeReport:
+    """The native mirror of an optimization report."""
+
+    @property
+    def best(self) -> list[tuple[str, float]]: ...
+    @property
+    def margins(self) -> list[tuple[str, float]]: ...
+    @property
+    def candidates(self) -> int: ...
+    @property
+    def stopped(self) -> str: ...
+
 class _Project:
     """The native project mirror."""
 
@@ -108,3 +148,24 @@ class _Project:
     def check(self) -> _Checked: ...
     def compile(self, run: str | None = None, keywords: dict[str, Any] | None = None) -> _CompiledDesign: ...
     def session(self, run: str | None = None, keywords: dict[str, Any] | None = None) -> _Session: ...
+    def sweep(
+        self,
+        run: str | None,
+        arguments: dict[str, Any],
+        on_point: Callable[..., object] | None = None,
+        keywords: dict[str, Any] | None = None,
+    ) -> _Table: ...
+    def monte_carlo(
+        self,
+        run: str | None,
+        arguments: dict[str, Any],
+        on_point: Callable[..., object] | None = None,
+        keywords: dict[str, Any] | None = None,
+    ) -> _MonteCarloReport: ...
+    def optimize(
+        self,
+        run: str | None,
+        arguments: dict[str, Any],
+        on_point: Callable[..., object] | None = None,
+        keywords: dict[str, Any] | None = None,
+    ) -> _OptimizeReport: ...
