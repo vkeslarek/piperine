@@ -144,7 +144,7 @@
 <li><b>Conferência em execução</b>: pino, instância ou taxa fora da descrição devolvem <code>ConfigError</code> com o nome, no simulador e no chip.</li>
 <li><b>O simulador lê a mesma descrição</b>: pedir o timer 7 de um chip com 6 falha no simulador como falharia no silício.</li>
 </ul>
-<p>No MSL, as conexões são posicionais, então os nomes dos pinos moram num <code>bundle</code>. A placa escreve <code>chip.gpio34</code>. Na carga, o core compara o que o MSL declarou (quantos pads, quais são do ADC, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
+<p>No MSL, as conexões são posicionais, então os nomes dos pinos moram numa <code>struct</code> de nets (o que a spec chama de <em>bundle</em>). A placa escreve <code>chip.gpio34</code>. Na carga, o core compara o que o MSL declarou (quantos pads, quais são do ADC, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
 <div class="two">
 <!--listing package.msl | proposta | O pacote em MSL-->
 <!--listing board.msl | proposta | A placa da fonte-->

@@ -809,31 +809,31 @@ pub const ESP32_WROOM_32E: ChipDescription = ChipDescription {
 <li><b>Conferência em execução</b>: pino, instância ou taxa fora da descrição devolvem <code>ConfigError</code> com o nome, no simulador e no chip.</li>
 <li><b>O simulador lê a mesma descrição</b>: pedir o timer 7 de um chip com 6 falha no simulador como falharia no silício.</li>
 </ul>
-<p>No MSL, as conexões são posicionais, então os nomes dos pinos moram num <code>bundle</code>. A placa escreve <code>chip.gpio34</code>. Na carga, o core compara o que o MSL declarou (quantos pads, quais são do ADC, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
+<p>No MSL, as conexões são posicionais, então os nomes dos pinos moram numa <code>struct</code> de nets (o que a spec chama de <em>bundle</em>). A placa escreve <code>chip.gpio34</code>. Na carga, o core compara o que o MSL declarou (quantos pads, quais são do ADC, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
 <div class="two">
-<div class="codebox prop"><div class="cap"><span>O pacote em MSL</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// std::mcu::esp32 -- o pacote visto pelo MSL: um bundle cujos campos são os nomes dos pinos
-pub bundle Esp32Wroom32EPins {
-    en: Electrical,
-    gpio0: Electrical,  gpio2: Electrical,  gpio4: Electrical,  gpio5: Electrical,
-    gpio16: Electrical, gpio17: Electrical, gpio18: Electrical, gpio19: Electrical,
-    gpio21: Electrical, gpio22: Electrical, gpio23: Electrical, gpio25: Electrical,
-    gpio26: Electrical, gpio27: Electrical, gpio32: Electrical, gpio33: Electrical,
-    gpio34: Electrical, gpio35: Electrical, gpio36: Electrical, gpio39: Electrical,
+<div class="codebox prop"><div class="cap"><span>O pacote em MSL</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// std::mcu::esp32 -- o pacote visto pelo MSL: uma struct de nets (um bundle) cujos campos são os nomes dos pinos
+pub struct Esp32Wroom32EPins {
+    pub en: Electrical,
+    pub gpio0: Electrical,  pub gpio2: Electrical,  pub gpio4: Electrical,  pub gpio5: Electrical,
+    pub gpio16: Electrical, pub gpio17: Electrical, pub gpio18: Electrical, pub gpio19: Electrical,
+    pub gpio21: Electrical, pub gpio22: Electrical, pub gpio23: Electrical, pub gpio25: Electrical,
+    pub gpio26: Electrical, pub gpio27: Electrical, pub gpio32: Electrical, pub gpio33: Electrical,
+    pub gpio34: Electrical, pub gpio35: Electrical, pub gpio36: Electrical, pub gpio39: Electrical,
     // ... os demais pinos do módulo
 }
 
 /// O módulo: o `Mcu` genérico com os números elétricos do ESP32 e os nomes ligados aos índices.
-pub module Esp32Wroom32E&lt;F: Fn(McuIo)&gt;(pins: Esp32Wroom32EPins, vdd: Electrical, gnd: Electrical) {
+pub module Esp32Wroom32E&lt;F: Fn(McuIo)&gt;(pins: Esp32Wroom32EPins, vdd: Electrical, vss: Electrical) {
     firmware: F;
     signal pad: [Electrical; 40];
-    let chip = Mcu(pad, vdd, gnd) {
+    let chip = Mcu(pad, vdd, vss) {
         firmware: firmware, pads: 40,
         adc_bits: 12, adc_pads: [36, 37, 38, 39, 32, 33, 34, 35],      // ADC1, canais 0 a 7
         dac_pads: [25, 26],
         ron: 30.0, rpull: 45k, tr: 5n, imax: 20m,                      // formato; valores da folha de dados
     };
-    let gpio18 = Wire(pins.gpio18, pad[18]);
-    let gpio34 = Wire(pins.gpio34, pad[34]);
+    let gpio18 = Short(pins.gpio18, pad[18]);
+    let gpio34 = Short(pins.gpio34, pad[34]);
     // ... um por pino
 }</code></pre></div>
 <div class="codebox prop"><div class="cap"><span>A placa da fonte</span><span class="tag prop">proposta</span><button class="copy" type="button">Copiar</button></div><pre><code>// board/src/board.msl
