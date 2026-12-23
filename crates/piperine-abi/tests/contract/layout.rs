@@ -100,13 +100,13 @@ fn the_last_accepted_term_has_the_annex_c_layout() {
     assert_eq!(read.operator, TermOperator::LastAccepted);
 }
 
-/// A device whose one record stream `s` holds a text leaf (ABI §1.7).
+/// A device whose one record stream `s` holds a text index (ABI §1.7).
 struct TextRecordDevice;
 
 impl TextRecordDevice {
-    /// The shape with the field `v` of leaf `TEXT` and `count`, or the refusal of the validator.
+    /// The shape with the field `v` of leaf `TEXT_INDEX` and `count`, or the refusal of the validator.
     fn frozen(count: u32) -> Result<SharedShape, String> {
-        let fields = [ShapeField { name: Str::from_str("v"), leaf: leaf::TEXT, offset: 0, count }];
+        let fields = [ShapeField { name: Str::from_str("v"), leaf: leaf::TEXT_INDEX, offset: 0, count }];
         let layout = ShapeLayout { size: 4 * count, align: 4, fields: List::from_slice(&fields) };
         let mut builder = ShapeBuilder::new();
         builder.discrete_pin(DiscretePinSpecification::new("s", &layout, Linkage::private()).origin("records.msl:1:1").flag(DiscretePinFlag::RecordStream));
@@ -116,14 +116,14 @@ impl TextRecordDevice {
 
 #[test]
 fn a_record_text_field_is_a_leaf_index() {
-    // the leaf is the twelfth constant, with the size of a `U32` (ABI §1.6), and a record field of it is one value (§1.7)
-    assert_eq!((leaf::TEXT, ShapeField::leaf_size(leaf::TEXT)), (12, Some(4)));
+    // the leaf is the thirteenth constant, with the size of a `U32` (ABI §1.6), and a record field of it is one value (§1.7)
+    assert_eq!((leaf::TEXT_INDEX, ShapeField::leaf_size(leaf::TEXT_INDEX)), (13, Some(4)));
     let shape = TextRecordDevice::frozen(1).expect("a text field freezes");
     // SAFETY: the pointer stays valid while `shape` lives, which outlives the borrow.
     let raw = unsafe { &*shape.as_raw() };
     let pin = raw.discrete_pins.get(0).expect("the record stream");
     let field = pin.layout.fields.get(0).expect("one field");
-    assert_eq!((pin.layout.size, field.leaf, field.offset, field.count), (4, leaf::TEXT, 0, 1));
+    assert_eq!((pin.layout.size, field.leaf, field.offset, field.count), (4, leaf::TEXT_INDEX, 0, 1));
     let refused = TextRecordDevice::frozen(2).err().expect("two text values are no field");
-    assert!(refused.contains("text leaf of count 2"), "{refused}");
+    assert!(refused.contains("text index of count 2"), "{refused}");
 }

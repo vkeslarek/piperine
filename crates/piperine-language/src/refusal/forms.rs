@@ -99,7 +99,8 @@ pub enum ValueForm {
     SumThroughWrittenAdd,
     /// `extern` function
     ExternFunction,
-    /// `extern` module
+    /// an `extern` module whose ABI string does not run: `extern "osdi" module` (owner `foreign-models`, GAPS L33), and an
+    /// `extern "intrinsic"` module of `std` that is no core module
     ExternModule,
     /// field access
     FieldAccess,
@@ -508,7 +509,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CastToWidthWrittenAsExpression), text: "a cast to an integer width written as a const expression", owner: RefusalOwner::Gap("L115") },
         RefusalRow { form: RefusedForm::Value(ValueForm::SumThroughWrittenAdd), text: "`sum` at run time of a type whose `+` is a written `impl`", owner: RefusalOwner::Gap("L114") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern` module", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldAccess), text: "field access", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfTypeInValueType), text: "a field of type `{}` in a value type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FlipType), text: "`flip` type", owner: RefusalOwner::Unswept },

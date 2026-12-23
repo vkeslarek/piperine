@@ -12,7 +12,7 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray, 
+use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
@@ -292,6 +292,7 @@ impl IrBuilder {
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
+            external: None,
             dependencies: DependenciesMemo::default(),
         });
         BodyId(self.bodies.len() as u32 - 1)
@@ -574,6 +575,13 @@ impl IrBuilder {
     /// `BodySpec`.
     pub fn mark_body_instance(&mut self, body: BodyId, instance: GenericInstance) -> Result<(), BuildError> {
         self.body_data(body)?.instance = Some(instance);
+        Ok(())
+    }
+
+    /// Records that `body` stands for the foreign device `external` (`extern "cosim" module`): set after `body`, so a body
+    /// lowered from MSL needs no extra field in its `BodySpec`. `Ir::check` holds the body to ports and listed params.
+    pub fn external(&mut self, body: BodyId, external: ExternalBody) -> Result<(), BuildError> {
+        self.body_data(body)?.external = Some(external);
         Ok(())
     }
 

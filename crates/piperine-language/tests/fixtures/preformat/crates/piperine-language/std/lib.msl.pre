@@ -11,7 +11,8 @@
 //! names it or one of its items (`#[on_demand]`, §3.6.2).
 //! `prelude` re-exports every `pub` item of the others, and the variants of `Option`: its items
 //! are visible in every file with no import. `spice` is the one namespace the prelude does not re-export: the SPICE model
-//! library (§22.13), whose files a design reads only when it names the path `std::spice` (§3.6.2).
+//! library (§22.13), whose files a design reads only when it names the path `std::spice` (§3.6.2); nor is `mcu`, the
+//! generic MCU (§22.15), read only when a design names `std::mcu`.
 //!
 //! Every name a model writes is a keyword or a declaration (NAME-01): the primitive types (`bool`, `str`, `Event`, `UInt`,
 //! `Int`, `Float`), the bounds `Nature` and `Fn` and the carrier methods are declarations of `core`, and `gnd` is the one
@@ -57,3 +58,4 @@ pub mod complex;
 pub mod prelude;
 
 pub mod spice;
+pub mod mcu;

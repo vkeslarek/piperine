@@ -7,6 +7,7 @@
 use std::process::{Command, Stdio};
 
 use crate::error::TranspileError;
+use crate::spawn_gate::SpawnGate;
 
 /// The check that the host can link a `cdylib` before a compiler is used or downloaded.
 pub struct Linker;
@@ -29,12 +30,8 @@ impl Linker {
 
     /// Whether `program arguments` runs and exits with success, its output discarded.
     fn succeeds(program: &str, arguments: &[&str]) -> bool {
-        Command::new(program)
-            .args(arguments)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
+        let mut command = Command::new(program);
+        command.args(arguments).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        SpawnGate::spawn(&mut command).and_then(|mut child| child.wait()).is_ok_and(|status| status.success())
     }
 }

@@ -10,6 +10,7 @@ mod exits;
 pub(super) mod expressions;
 pub(super) mod files;
 mod filtered_sequences;
+pub(super) mod link;
 mod imported;
 mod intrinsics;
 mod iterators;

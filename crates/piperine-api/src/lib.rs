@@ -15,6 +15,7 @@
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
 //! - [`record`]: an `emit` record, its decoding, and where a session hands it.
+//! - [`external_records`]: the records of an extern device, read by its descriptor and stamped where their commits come due.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
 //! - [`settings`]: the compiler settings a host reads from its environment.
@@ -34,6 +35,7 @@
 
 pub mod composite;
 mod csv_table;
+mod external_records;
 pub mod failure;
 pub mod fusion;
 mod held;

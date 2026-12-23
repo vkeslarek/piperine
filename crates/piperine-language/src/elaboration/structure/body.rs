@@ -260,6 +260,7 @@ impl StructureLowering<'_, '_, '_> {
         let built = self.state.builder.observation(body, observation);
         self.built(built);
         self.digital().finish_structure(body);
+        self.mark_external(module, body);
         for (plus, minus) in &merged {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);

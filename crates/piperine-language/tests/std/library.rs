@@ -692,8 +692,9 @@ fn monitors_resolve_into_std_monitor() {
 /// The seventeen namespaces of the library, the prelude last.
 const NAMESPACES: [&str; 17] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "complex", "prelude"];
 
-/// The namespaces the root declares and the prelude does not re-export: the SPICE model library (§22.13).
-const OUTSIDE_THE_PRELUDE: [&str; 1] = ["spice"];
+/// The namespaces the root declares and the prelude does not re-export: the SPICE model library (§22.13) and the
+/// generic MCU (§22.15).
+const OUTSIDE_THE_PRELUDE: [&str; 2] = ["spice", "mcu"];
 
 /// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions and modules (§22.8).
 const NESTED_NAMESPACES: [&str; 3] = ["core::solve", "core::analog", "core::structure"];

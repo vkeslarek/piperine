@@ -79,7 +79,7 @@ fn a_sink_that_states_nothing_reads_everything() {
 fn a_sink_that_selects_reads_its_nets_and_streams_in_the_order_of_the_whole() {
     let whole = InverterChain::run(None);
     assert!(InverterChain::paths(&whole).iter().any(|path| path == "a"), "the whole run observes `a`");
-    let selected = InverterChain::run(Some(SinkInterest::Selected { nets: vec!["c".into(), "b".into()], streams: vec![], traces: false }));
+    let selected = InverterChain::run(Some(SinkInterest::Selected { nets: vec!["c".into(), "b".into()], streams: vec![], traces: false, commits: false }));
     let wanted: Vec<SideObservation> = whole
         .into_iter()
         .filter(|o| (o.path == "c" || o.path == "b") && !matches!(o.kind, ObservationKind::Commit { .. } | ObservationKind::Trace { .. }))

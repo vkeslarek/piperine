@@ -12,6 +12,7 @@ impl<'a> IrPrinter<'a> {
         let at = self.at(&body.origin);
         let instance = body.instance.as_ref().map(|instance| format!("  instance of {}", instance.item)).unwrap_or_default();
         self.line(0, &format!("body {}{at}{instance}", IrPrinter::name(&body.name)));
+        self.external(body);
         let scope = PrintScope { locals: &body.locals, params: &body.params, nodes: &body.nodes, carriers: &body.carriers, streams: &body.streams, session_parameters: &body.session_parameters };
         self.params(scope, body);
         self.signals(body);
@@ -25,6 +26,16 @@ impl<'a> IrPrinter<'a> {
         self.drives(PrintScope { locals: body.locals_of_drives(), ..scope }, body);
         self.events(scope, body);
         self.behavior(scope, body);
+    }
+
+    /// The `extern` line of an external body: its interface, its library and the model it binds.
+    fn external(&mut self, body: &BodyData) {
+        let Some(external) = &body.external else { return };
+        let model = external.model.as_deref().map(|model| format!(" model {}", IrPrinter::name(model))).unwrap_or_default();
+        let at = self.at(&external.origin);
+        // the path's own quoted form: a path that is not UTF-8 keeps its bytes escaped, so no two paths print alike
+        let library = format!("{:?}", external.library);
+        self.line(1, &format!("extern \"{}\" link {library}{model}{at}", external.abi.text()));
     }
 
     /// The `param` lines: type, default, `where` check and `structural` mark.

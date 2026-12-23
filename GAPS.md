@@ -115,7 +115,7 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
-| L33 | `extern` modules: `"osdi"`, `"cosim"`, `#[link]` | §8.5.7–§8.5.16 | `extern module` | L |
+| L33 | `extern "osdi"` modules, owner `foreign-models` | §8.5.7–§8.5.16 | `extern "osdi" module` | L |
 | L107 | the flow of a branch the module gives no potential contribution is the sum of every contribution to it, wherever the read stands: each block of the `analog` code puts the statements that add to it before the statements that read it; a `trace` or an `emit` is never moved across another one, so a read in a trace that must follow an add made in a later trace is refused by name, `P0001`: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it" (owner `spec-closure` T440, which writes the trace from source; found by T86's flow sum) | §11 rule 1, §14.2.3 | `P0001`: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it" | M |
 | L110 | an enum whose `#[repr(uN)]` tag has more than 64 levels (`N` from 65 to 128): the checker accepts it and a const reads its discriminants (§1.3.7), but the IR types, the plan and the device ABI lay a tag out in at most 64 levels, so a design that holds one is refused by name. Owner `spec-closure` T715, which lays such a tag out (found by T257, which gave `#[repr(uN)]` its range up to 128; the spec asks for tags up to 128 levels, so this is a gap and not a limit of the language) | §1.3.7, §2 rule 5 | `P0001`: "an enum whose tag has more than 64 levels, which no device lays out" | M |
 | L114 | `sum` at run time of an array, a range or an iterator of a type whose `+` is a written `impl Add` (with `Zero`): the loop a run builds adds numbers. A const computes it, and `fold` with the zero and `+` runs it. Owner `spec-closure` T753 (found by the 6c verification) | H.7 rule 9 | `P0001`: "`sum` at run time of a type whose `+` is a written `impl`" | S |
@@ -156,7 +156,7 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
 | - | ------- | ---- | ---- |
 | L58 | Stdlib refused with the form it is built on: `AckWithin` (a `u32` param), `limvds` as a function value (L9). The generics group runs since `generics` phase E | §22 | by its group |
 | L59 | the closure of `map`, `and_then` or `then` when it is not a literal | H.3 | `P0001` naming the form | S |
-| L61 | sweeping or setting a key param after `Session::open`: a param that fixes the structure (a selector, an initial value, a reached param) is folded into the body at elaboration, so a `dc` sweep of it, or a `set` of it between open and the run, needs one elaboration per value. Today `E0803` refuses both naming the param; the before-run request param (`--param`) works (owner `sweeps-montecarlo-optimization`; found by `analog-structure` verification F1) | §23.1 rule 7, §8.1.2 | `E0803` | M |
+| L61 | sweeping or setting a key param after `Session::open`: a param that fixes the structure (a selector, an initial value, a reached param, or an extern module's param its descriptor marks `STRUCTURAL`, read when the instance is created, §8.5.10) is folded into the body at elaboration, so a `dc` sweep of it, or a `set` of it between open and the run, needs one elaboration per value. Today `E0803` refuses both naming the param; the before-run request param (`--param`) works (owner `sweeps-montecarlo-optimization`; found by `analog-structure` verification F1) | §23.1 rule 7, §8.1.2 | `E0803` | M |
 
 ### 4.7 The compiled design
 
@@ -412,7 +412,7 @@ does not count.
 | II §7 bundles | 95 % | bundles, `flip`, literals, `impl` on a bundle, generic bundles and arrays of bundles run (`resolved-nets-bundles`); a bundle is no value, by design (`E0264`) |
 | III §8–§8.2 modules, ports, params, the body | 90 % | generic modules and generation (the body and a `digital` block, and the body of a hoisted module, phase E) run: placements, nodes, carriers, definitions, hoisted placements and `let`s in generation, an item only some iterations make among them; arrays of carriers and nodes as ports and signals run |
 | III §8.3 instances in expressions | 90 % | `Water` and the stdlib items of §22 run (`generics` phase E) |
-| III §8.4–§8.5 templates, run settings (`temperature()`, `multiplicity()`), extern | 85 % | templates (of generic modules too), placement through a template or a binning function, `Fn(P)` bounds, `inst.name` through a template, the run settings `temperature()` and `multiplicity()` run, and `inst.name` reads a node, a carrier, a param and a `let` through children of children at any depth; left: `extern` modules (L33) |
+| III §8.4–§8.5 templates, run settings (`temperature()`, `multiplicity()`), extern | 85 % | templates (of generic modules too), placement through a template or a binning function, `Fn(P)` bounds, `inst.name` through a template, the run settings `temperature()` and `multiplicity()` run, and `inst.name` reads a node, a carrier, a param and a `let` through children of children at any depth; `extern "cosim"` modules run (their library opened and matched when the host opens the design); left: `extern "osdi"` modules (L33) |
 | IV §10–§11 analog | 80 % | an ideal-step `slew` (L60) |
 | IV §12–§13 digital, events | 70 % | an event function runs every form of a body; arrays of carriers, element and field commits run (composite-values phase C) |
 | IV §14 core primitives | 85 % | `others`, `include_str` |
@@ -429,12 +429,11 @@ does not count.
 
 ## 10. Reference lists
 
-**Error codes of the spec that no source file mentions (10 of 193).** A code counts as mentioned when it is spelled
-outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them, and `E0458` when `spice-models` T87 raised it. `E0440` is retired (T182, amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the missing impl. `E0444` (a `cross` tolerance later than `param`, §13 rule 21) is written by spec-closure T205, named by the position table (`types/stage/positions.rs`, row 17) and raised by T228; `E0122` left the spec when spec-closure T213 retired it. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
+**Error codes of the spec that no source file mentions (6 of 193).** A code counts as mentioned when it is spelled
+outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them, and `E0458` when `spice-models` T87 raised it, and `E0371`, `E0372`, `E0373` and `E0374` when `mcu-cosim` raised them (the ABI string, the `#[link]` and its library, the match with the descriptor and the ports of an extern module). `E0440` is retired (T182, amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the missing impl. `E0444` (a `cross` tolerance later than `param`, §13 rule 21) is written by spec-closure T205, named by the position table (`types/stage/positions.rs`, row 17) and raised by T228; `E0122` left the spec when spec-closure T213 retired it. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
 raised: they are the variants of `RunCode` (`piperine-analog-solver/src/error.rs`). `E0803` to `E0806` are raised
 by `session.rs` and `host.rs`; `E0701` is retired (T55): the width mismatch of `cast` is the `E0127` of its `where`, raised by the elaborator.
 `E0123 E0124
-E0371 E0372 E0373 E0374
 E0440 E0807 E0808 E0809`
 
 **Entries of the previous file that changed.**
@@ -461,7 +460,7 @@ E0440 E0807 E0808 E0809`
 | Unknown semantics (delivered) | nothing open (L18 and L19 closed by `unknown-semantics`; L51, L52 and L53 by `unknown-semantics-events`; S6, S8 and G6 closed by `explicit-unknowns`; its phase B delivered `Logic<N>`, `logic` and `matches_bits`, L68) | L |
 | Host II (delivered in part by `host-ii`) | H1, H3, H6, H9; B4 (Python) is closed for the current host by `python-host`, the rest with `host-iii` | L |
 | Speed | V13, V16, PSS on the device ABI | L |
-| Foreign models | L12, L33 | L |
+| Foreign models | L12, L33 (`extern "osdi"`; `extern "cosim"` delivered by `mcu-cosim`) | L |
 | Language server | B3 | M, deferred |
 | Documents | X2, H13 (X1 closed by `fix/idtmod-wrap`) | S |
 

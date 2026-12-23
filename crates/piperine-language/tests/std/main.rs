@@ -6,6 +6,7 @@ mod explicit_nodes;
 mod fixed_point;
 mod galleries;
 mod library;
+mod mcu;
 
 mod on_demand;
 mod spice;

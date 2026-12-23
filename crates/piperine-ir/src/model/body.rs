@@ -1,5 +1,7 @@
 //! The structure of one body: its params, nodes, branches, children and the records that tie them together.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use crate::dependencies::DependenciesMemo;
@@ -123,6 +125,10 @@ pub struct BodyData {
     /// Set by `IrBuilder::bind_child_carriers`; empty for a child with none.
     #[serde(default)]
     pub(crate) child_carriers: Vec<Vec<Option<u32>>>,
+    /// The foreign device this body stands for (`extern "cosim" module`, §8.5.7): `None` for a body lowered from MSL. An
+    /// external body has ports and listed params and no behavior of its own (`Ir::check`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) external: Option<ExternalBody>,
     /// The memo of `Body::dependencies`: derived, so outside equality and serialization.
     #[serde(skip)]
     pub(crate) dependencies: DependenciesMemo,
@@ -364,4 +370,34 @@ pub enum ChildValue {
     /// An expression over the parent body's params: literals, params, operators, casts, math
     /// functions and calls. It reads no node, carrier, local or environment.
     Expression(ExpressionId),
+}
+
+/// The foreign device an `extern` module names (§8.5.7 to §8.5.11): the interface it speaks, the library its `#[link]`
+/// resolves to, and the model of that library it binds. The library is a path: the IR never opens it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalBody {
+    /// The interface the foreign device speaks.
+    pub abi: ExternalAbi,
+    /// The library file, resolved against the directory of the declaring source (§8.5.9).
+    pub library: PathBuf,
+    /// The model of the library the module binds, `#[link(.., model = "m")]`; `None` when the link names none.
+    pub model: Option<String>,
+    /// Where the `extern` module was declared.
+    pub origin: IrOrigin,
+}
+
+/// The interface of an external body's foreign device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExternalAbi {
+    /// `extern "cosim"`: a device of the Piperine device ABI with discrete ports only (§8.5.11).
+    Cosim,
+}
+
+impl ExternalAbi {
+    /// The ABI string the source writes for this interface.
+    pub fn text(self) -> &'static str {
+        match self {
+            ExternalAbi::Cosim => "cosim",
+        }
+    }
 }

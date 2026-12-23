@@ -75,6 +75,14 @@ its own shape.
 For a field appended to a table entry, an older solver reads a newer library by skipping the tail of
 each element; a newer solver refuses an older library's list. This asymmetry is the rule.
 
+**11.5 The revision.** While the contract is unreleased and changes in place (11.1), `piperine-abi` carries a
+revision number, `REVISION`, raised at every change of the sources of its `raw` module; a test of the crate holds
+the number to a digest of those sources, recorded beside each number. A Rust producer that links `piperine-abi`
+writes `piperine-abi r<N>` in `Library.build`, `<N>` its `REVISION` (`RawLibrary::revised`). A loader MUST refuse
+a library whose build string has that form and names another revision than its own, naming both. A build string
+of another form, such as the transpiler's `piperine-transpile`, names no revision and is checked by 11.3 alone.
+*(PARA REVISÃO, pending user review)*
+
 ## 12. Threading
 
 **12.1** No two calls on one instance overlap. The caller serializes them.

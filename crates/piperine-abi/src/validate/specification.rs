@@ -255,11 +255,11 @@ impl<'s> Validator<'s> {
         }
     }
 
-    /// A field of `layout` whose bytes run past the layout's size, or a text leaf that is not one value (§1.7).
+    /// A field of `layout` whose bytes run past the layout's size, or a text index that is not one value (§1.7).
     fn field_out_of_range(layout: &ShapeLayout<'_>) -> Option<String> {
         layout.fields.iter().find_map(|field| {
-            if field.leaf == leaf::TEXT && field.count != 1 {
-                return Some(format!("field {} is a text leaf of count {}, not 1", field.name.as_str(), field.count));
+            if field.leaf == leaf::TEXT_INDEX && field.count != 1 {
+                return Some(format!("field {} is a text index of count {}, not 1", field.name.as_str(), field.count));
             }
             let end = u64::from(field.offset) + ShapeField::leaf_size(field.leaf)? as u64 * u64::from(field.count);
             (end > u64::from(layout.size)).then(|| format!("field {} ends at byte {end} of {}", field.name.as_str(), layout.size))
