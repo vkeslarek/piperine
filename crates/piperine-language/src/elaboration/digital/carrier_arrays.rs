@@ -200,7 +200,7 @@ impl DigitalLowering<'_, '_, '_> {
         while self.levels_written(repeated) > held
             && let BodyExpressionKind::ArrayRepeat { element: inner, len } = self.state.design.expression_node(repeated).kind.clone()
         {
-            lengths.push(self.repeat_length(len, bindings)?);
+            lengths.push(self.repeat_length(repeated, len, bindings)?);
             repeated = inner;
         }
         if self.levels_written(repeated) <= held {
@@ -236,20 +236,15 @@ impl DigitalLowering<'_, '_, '_> {
         levels
     }
 
-    /// The length `K` of a written `[x; K]`, folded over `bindings`. `None` after a diagnostic.
-    fn repeat_length(&mut self, length: BodyExpressionId, bindings: &Bindings) -> Option<u64> {
-        let folded = match self.state.constants.value(length, bindings) {
-            Ok(TypeConstant::Integer(length)) => u64::try_from(length).ok(),
-            Ok(_) => None,
+    /// The length `K` of a written `[x; K]`, the expression `repeat`, folded over `bindings`. `None` after a diagnostic.
+    fn repeat_length(&mut self, repeat: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Option<u64> {
+        match self.state.constants.repeat_count(repeat, length, bindings) {
+            Ok(count) => Some(count),
             Err(fault) => {
                 self.const_fault(&fault, "the length of an initial value");
-                return None;
+                None
             }
-        };
-        if folded.is_none() {
-            self.unexplained("the length of an initial value is no `usize`");
         }
-        folded
     }
 
     /// The lengths of the first `levels` levels of the array constant `value`, outermost first.

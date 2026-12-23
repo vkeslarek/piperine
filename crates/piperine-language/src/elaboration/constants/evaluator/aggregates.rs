@@ -24,15 +24,21 @@ impl ConstEval<'_, '_> {
 
     /// `[x; N]`: `x` evaluated once, `N` copies of it.
     pub(super) fn repeat_value(&mut self, expr: BodyExpressionId, element: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let count = match self.integer(length) {
-            Some(count) => count as usize,
-            None => match self.fold(length, bindings)? {
-                TypeConstant::Integer(count) if count >= 0 => count as usize,
-                _ => return Err(ConstFault::panicked(expr, "an array length below zero")),
-            },
-        };
+        let count = self.repeat_count(expr, length, bindings)? as usize;
         let value = self.carried(element, bindings)?;
         Ok(self.make(CompositeKind::Array, vec![value; count]))
+    }
+
+    /// The `K` of a written `[x; K]`, the expression `expr`, over `bindings`. A length the checker folded has no type of
+    /// its own, so it is read as written before it is evaluated.
+    pub(in crate::elaboration) fn repeat_count(&mut self, expr: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<u64, ConstFault> {
+        if let Some(count) = self.integer(length) {
+            return Ok(count as u64);
+        }
+        match self.fold(length, bindings)? {
+            TypeConstant::Integer(count) if count >= 0 => Ok(count as u64),
+            _ => Err(ConstFault::panicked(expr, "an array length below zero")),
+        }
     }
 
     /// `Name { field: value, .. }` of a struct or an enum variant: its fields in declaration order,
