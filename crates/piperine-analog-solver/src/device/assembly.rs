@@ -48,6 +48,9 @@ pub(crate) struct AssemblyHeld {
     pub value: f64,
     /// For a `LIMIT`, the `PROPOSED` value `x` of this iteration.
     pub proposed: f64,
+    /// For a `LIMIT`, from `x̂` to the input with no limit anywhere: `x − x̂`, plus what the limits `x` reads are away from
+    /// theirs, by the partial against each.
+    pub distance: f64,
     /// `LAST`: the value held.
     pub last: f64,
     /// `AGE`: 0 none held, 1 from the last accepted solution, 2 from the
@@ -105,6 +108,8 @@ pub(crate) struct InstanceState {
     pub functions: Vec<FnState>,
     /// Per limit, by limit index.
     pub held: Vec<AssemblyHeld>,
+    /// Per limit, one slope of its unlimited input per column of its plan.
+    pub limit_slopes: Vec<Vec<f64>>,
     /// Per term; used by `DDT` terms only.
     pub ddt: Vec<History>,
     /// Per term; used by `DELAY` terms only.
@@ -238,7 +243,7 @@ impl InstanceState {
                 }
             }
             if let Some((fi, _)) = x.proposed {
-                for (p, _) in &x.partial {
+                for p in x.partial.iter().map(|(p, _)| p).chain(x.chain.iter().map(|link| &link.partial)) {
                     let v = self.functions[fi].jacobian[*p];
                     if !v.is_finite() {
                         return Self::not_finite(inst, format!("partial {p} of input `{}`.PROPOSED", x.name), &x.origin, v);
@@ -346,6 +351,7 @@ impl Assembly {
                     })
                     .collect(),
                 held: vec![AssemblyHeld::default(); inst.limits.len()],
+                limit_slopes: inst.limits.iter().map(|limit| vec![0.0; limit.columns.len()]).collect(),
                 ddt: vec![History::default(); inst.terms.len()],
                 delay: vec![Delayed::default(); inst.terms.len()],
                 convolution: vec![Convolved::default(); inst.terms.len()],
@@ -387,8 +393,8 @@ impl Assembly {
 
     /// Evaluates, at iterate `x`, every analog function a Newton solve needs
     /// (those writing terms or limits) whose read bytes changed since its
-    /// last call: the functions writing limits first, then, with each
-    /// limit's `x̂` taken from them, the rest. Then checks every value and
+    /// last call: the functions writing limits first, each after the ones
+    /// whose limits it reads, then, with every `x̂` taken, the rest. Then checks every value and
     /// seeded partial the solve reads.
     pub fn evaluate(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         self.evaluate_for(x, amb, Need::NEWTON)
@@ -397,23 +403,17 @@ impl Assembly {
     /// [`evaluate`](Self::evaluate) for the outputs `need` names.
     pub(crate) fn evaluate_for(&mut self, x: &[f64], amb: SolveEnvironment, need: Need) -> Result<(), AnalogError> {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
-            for pass in [true, false] {
-                for (fi, f) in inst.functions.iter().enumerate() {
-                    let needed = f.rows
-                        || f.kernel == KernelRole::SteadyGain
-                        || (need.response && f.kernel == KernelRole::Response)
-                        || (need.stimulus && f.stimulus)
-                        || (need.noise && f.noise)
-                        || (need.watch && f.watch);
-                    if needed && f.limits == pass {
-                        let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
-                        if st.functions[fi].call(inst, f, &ctx, &mut self.scratch)? {
-                            Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
-                        }
-                    }
+            let limits = Limits::new(inst);
+            limits.hold_unwritten(st);
+            let rest = (0..inst.functions.len()).filter(|function| !inst.functions[*function].limits && need.calls(&inst.functions[*function]));
+            for fi in inst.limit_order.iter().copied().chain(rest) {
+                let f = &inst.functions[fi];
+                let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
+                if st.functions[fi].call(inst, f, &ctx, &mut self.scratch)? {
+                    Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
                 }
-                if pass {
-                    Limits::new(inst).take_iterates(st, need.small_signal);
+                if f.limits {
+                    limits.take_iterates(fi, st, need.small_signal);
                 }
             }
             st.check_finite(inst, need)?;
@@ -1022,6 +1022,16 @@ pub(crate) struct Need {
 }
 
 impl Need {
+    /// Whether a solve with this need calls `function`.
+    fn calls(self, function: &FnPlan) -> bool {
+        function.rows
+            || function.kernel == KernelRole::SteadyGain
+            || (self.response && function.kernel == KernelRole::Response)
+            || (self.stimulus && function.stimulus)
+            || (self.noise && function.noise)
+            || (self.watch && function.watch)
+    }
+
     pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false };
     pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true };
     pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true };
