@@ -116,6 +116,29 @@ impl<'a> SmallSignal<'a> {
         }
     }
 
+    /// The small-signal value of term `t` at `solution`, the phasors by unknown index: `w·(Σ g·x_j + Σ g·(RE + j·IM))`
+    /// over its partials against the unknowns and against `STIM` inputs, `w` the term's response. It is what the
+    /// matrix and the right side of the term's row sum to.
+    pub(crate) fn term_phasor(&self, t: &TermPlan, solution: &[Complex64]) -> Complex64 {
+        let columns = Limits::new(self.instance).linear(t, self.state);
+        let moved: Complex64 = columns.cols().filter_map(|(column, partial)| column.index().map(|unknown| partial * solution[unknown])).sum();
+        self.response(t) * (moved + self.driven(t))
+    }
+
+    /// `Σ g·(RE + j·IM)` over the partials `g` of term `t` against `STIM` inputs.
+    fn driven(&self, t: &TermPlan) -> Complex64 {
+        let Some((function, _)) = t.value else { return Complex64::new(0.0, 0.0) };
+        t.via
+            .iter()
+            .filter_map(|(partial, held)| match *held {
+                HeldRead::Source(source) => Some((*partial, &self.instance.sources[source])),
+                HeldRead::Limit(_) => None,
+            })
+            .filter(|(_, source)| source.kind == SmallSignalSourceKind::Stimulus)
+            .map(|(partial, source)| self.state.functions[function].jacobian[partial] * self.phasor(source))
+            .sum()
+    }
+
     /// Adds `s` to the right side of `plus` and `−s` to that of `minus`.
     fn stamp_source(t: &TermPlan, s: Complex64, out: &mut ComplexStamps) {
         if let Some(p) = &t.plus {

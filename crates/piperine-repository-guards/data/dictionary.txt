@@ -2195,6 +2195,7 @@ periods
 permit
 permitted
 perturbation
+perturbed
 phase
 phased
 phases
@@ -3096,6 +3097,8 @@ terminals
 terminate
 terminated
 terminates
+termination
+terminations
 terms
 test
 tested

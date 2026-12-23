@@ -20,5 +20,5 @@ pub use sides::{
 pub use transient::host::{HostContext, SetOutcome, Waiter};
 pub use sink::{Sink, SinkInterest};
 pub use statistics::{InstantCause, StepEnd, StepStatistics, ZeroWidthCause};
-pub use step::{StepObserver, StepView};
+pub use step::{StepObserver, StepView, TermRead};
 pub use transient::{Ended, Protocol, ProtocolOptions};

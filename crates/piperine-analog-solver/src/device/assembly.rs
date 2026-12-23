@@ -6,6 +6,7 @@
 //! `set_discrete` (ABI Annex D). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
+use num_complex::Complex64;
 use piperine_abi::shape::index::DiscretePinIndex;
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
@@ -539,6 +540,34 @@ impl Assembly {
         state.valid.then(|| state.f64(w))
     }
 
+    /// The flow of term `term` of instance `instance` at the last accepted solution, an equilibrium when
+    /// `equilibrium`: what the term adds to its equation there. A `FLOW` term gives its value, linearized through its
+    /// limits as the solve reads it; a `DDT` term the companion current of its last stage, and 0 at an equilibrium
+    /// ([`term_value`](Self::term_value) gives its argument, the charge). `None` for an unknown name, a term not yet
+    /// evaluated, and a term of any other operator: those form a state on a pin of their own, never the flow of a
+    /// branch.
+    pub fn accepted_flow(&self, instance: &str, term: &str, equilibrium: bool) -> Option<f64> {
+        let (index, at) = self.term_index(instance, term).ok()?;
+        let (plan, state) = (&self.plan.instances[index], &self.state[index]);
+        let term = &plan.terms[at];
+        let (writer, _) = term.value?;
+        if !state.functions[writer].valid {
+            return None;
+        }
+        match term.operator {
+            TermOperator::Direct => Some(Limits::new(plan).linear(term, state).value),
+            TermOperator::TimeDerivative if equilibrium => Some(0.0),
+            TermOperator::TimeDerivative => Some(state.ddt[at].current_back(1)),
+            TermOperator::Delay | TermOperator::LastAccepted | TermOperator::Convolution => None,
+        }
+    }
+
+    /// Whether term `term` of instance `instance` is a `DDT` term, whose flow is a companion current; `false` for an
+    /// unknown name.
+    pub fn is_companion_current(&self, instance: &str, term: &str) -> bool {
+        self.term_index(instance, term).is_ok_and(|(index, at)| self.plan.instances[index].terms[at].operator == TermOperator::TimeDerivative)
+    }
+
     /// The `(t, x)` samples a `CONVOLUTION` term of instance `path` keeps after compaction, oldest
     /// first; `None` for an unknown instance or a term that is no convolution.
     pub fn convolution_history(&self, path: &str, name: &str) -> Option<&[(f64, f64)]> {
@@ -715,14 +744,37 @@ impl Assembly {
         instance: &str,
         term: &str,
     ) -> Result<TermLinearization, AnalogError> {
-        let index = self.instance_index(instance)?;
-        let Some(term_index) = self.plan.instances[index].terms.iter().position(|t| t.name == term) else {
-            return Err(AnalogError::device(format!("instance `{instance}` has no term `{term}`")));
-        };
+        let (index, term_index) = self.term_index(instance, term)?;
         self.evaluate_for(operating_point, ambient, Need { small_signal: true, response: true, ..Need::NEWTON })?;
         let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
         let instance_plan = &self.plan.instances[index];
         Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_linearization(&instance_plan.terms[term_index]))
+    }
+
+    /// The small-signal value of term `term` of instance `instance` at `operating_point` and sweep frequency
+    /// `ambient.frequency`, where the unknowns have the phasors `solution`: its operator's response applied, and what
+    /// its `STIM` inputs drive included. An unknown instance or term is an error naming it.
+    pub fn term_phasor(
+        &mut self,
+        operating_point: &[f64],
+        ambient: SolveEnvironment,
+        instance: &str,
+        term: &str,
+        solution: &[Complex64],
+    ) -> Result<Complex64, AnalogError> {
+        let (index, term_index) = self.term_index(instance, term)?;
+        self.evaluate_for(operating_point, ambient, Need::AC)?;
+        let omega = 2.0 * std::f64::consts::PI * ambient.frequency;
+        let instance_plan = &self.plan.instances[index];
+        Ok(SmallSignal::new(instance_plan, &self.state[index], omega).term_phasor(&instance_plan.terms[term_index], solution))
+    }
+
+    /// The positions of the instance at `instance` in the plan and of its term `term`; an unknown one is an error
+    /// naming it.
+    pub fn term_index(&self, instance: &str, term: &str) -> Result<(usize, usize), AnalogError> {
+        let index = self.instance_index(instance)?;
+        let found = self.plan.instances[index].terms.iter().position(|t| t.name == term);
+        found.map(|at| (index, at)).ok_or_else(|| AnalogError::device(format!("instance `{instance}` has no term `{term}`")))
     }
 
     /// The position of the instance at `path` in the plan.
