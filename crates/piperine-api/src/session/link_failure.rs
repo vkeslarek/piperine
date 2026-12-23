@@ -65,7 +65,7 @@ impl LinkFailure<'_> {
     /// The module of `design` whose declaration starts at `origin`: the file of that name, the line and the column (1-based,
     /// the column in characters).
     fn module_at<'d>(design: &'d Design, origin: &IrOrigin) -> Option<Declaration<'d>> {
-        let file = design.files().into_iter().find(|file| file.name() == origin.file)?;
+        let file = design.files().into_iter().find(|file| *file.name() == *origin.file)?;
         let mut lines = file.text().split_inclusive('\n');
         let line_start: usize = lines.by_ref().take(origin.line.checked_sub(1)? as usize).map(str::len).sum();
         let line = lines.next()?;

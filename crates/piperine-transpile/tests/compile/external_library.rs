@@ -61,7 +61,7 @@ impl LinkedDesign {
         match failure {
             TranspileError::External { code, module, origin, path: linked, cause } => {
                 assert_eq!((code, module.as_str(), linked.as_path()), ("E0372", "Core", path), "{cause}");
-                assert_eq!((origin.file.as_str(), origin.line), ("top.msl", 1), "at the module's link: {origin:?}");
+                assert_eq!((&*origin.file, origin.line), ("top.msl", 1), "at the module's link: {origin:?}");
                 cause
             }
             other => panic!("an E0372, not {other}"),
