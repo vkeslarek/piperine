@@ -96,7 +96,7 @@ impl Differentiation<'_> {
     /// `None` when the call has the tangent 0.
     pub(crate) fn tangent_call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<Option<ExpressionId>, NotDifferentiable> {
         let Some(data) = self.builder.function_data(function).cloned() else {
-            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
+            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone(), pass: None });
         };
         if !self.carries(&data.return_type) {
             return Ok(None);
@@ -126,7 +126,7 @@ impl Differentiation<'_> {
             return Ok(made);
         }
         let Some(original) = self.builder.function_data(function).cloned() else {
-            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
+            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone(), pass: None });
         };
         let carrying: Vec<bool> = original.params.iter().map(|param| self.carries(&param.value_type)).collect();
         let parts = TangentFunction::of(&original.params, &original.locals, &carrying);
@@ -181,7 +181,7 @@ impl Differentiation<'_> {
         for statement in kind.statements() {
             statements.push(self.moved_statement(*statement, layout, &origin)?);
         }
-        let moved = kind.with_operands(&operands).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone() })?;
+        let moved = kind.with_operands(&operands).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone(), pass: None })?;
         let moved = Self::moved_locals(moved, statements, layout);
         Ok(self.add_expression(moved, value_type, &origin))
     }
@@ -223,7 +223,7 @@ impl Differentiation<'_> {
             }
             Some(Statement::Trace { site, fields }) => Statement::Trace { site, fields: self.moved_fields(fields, layout)? },
             Some(Statement::Emit { stream, fields }) => Statement::Emit { stream, fields: self.moved_fields(fields, layout)? },
-            None => return Err(NotDifferentiable { form: "a statement the builder never handed out", origin: origin.clone() }),
+            None => return Err(NotDifferentiable { form: "a statement the builder never handed out", origin: origin.clone(), pass: None }),
             // a contribution, a commit and a `bound_step` are no statement of a function: `Ir::check` reports each as outside
             // the analog block or the body, so a copy of one stays a finding of the check, never a refusal here
             Some(other) => other,

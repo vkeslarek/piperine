@@ -81,7 +81,7 @@ impl TangentPass {
     pub(crate) const OTHER: Variable = Variable::Potential { plus: Terminal::Node(1), minus: Terminal::Ground };
 
     /// The pass over the block `write` gives with its locals.
-    fn run(write: impl FnOnce(&mut IrBuilder) -> (Vec<Local>, Vec<StatementId>)) -> Result<TangentPass, NotDifferentiable> {
+    pub(crate) fn run(write: impl FnOnce(&mut IrBuilder) -> (Vec<Local>, Vec<StatementId>)) -> Result<TangentPass, NotDifferentiable> {
         let mut builder = IrBuilder::new();
         let (locals, statements) = write(&mut builder);
         let given = locals.clone();

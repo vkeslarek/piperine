@@ -147,7 +147,7 @@ impl Differentiation<'_> {
             return Ok(Tangent::Of(self.add_expression(Expression::Ddx { value, variable }, value_type, origin)));
         }
         if frame.trees && frame.is_bound(local) && !frame.written_tangents.known.contains(&local) {
-            return Err(NotDifferentiable { form: Self::TANGENT_NOT_WRITTEN, origin: origin.clone() });
+            return Err(NotDifferentiable { form: Self::TANGENT_NOT_WRITTEN, origin: origin.clone(), pass: None });
         }
         Ok(Tangent::Zero)
     }
@@ -768,7 +768,7 @@ impl Differentiation<'_> {
             (Expression::Break(_), _) => (breaks, true),
             (Expression::Return(_), ReturnExit::Break(depth)) if depth == frame.loops.len() => (breaks, true),
             // a closure whose `return` sits in a loop is called as one (`closure_exit`), never written where it is called
-            (Expression::Return(_), ReturnExit::Break(_)) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() }),
+            (Expression::Return(_), ReturnExit::Break(_)) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone(), pass: None }),
             (Expression::Return(_), exit) => (exit == ReturnExit::Pair, false),
             _ => return Ok(Flat { moves: false, acts: true }),
         };
@@ -837,7 +837,7 @@ impl Differentiation<'_> {
                 let flats = self.flat_operands(&asked, true)?;
                 for (argument, flat) in arguments.iter().zip(flats) {
                     if self.tangent_at_point(*argument)? != Tangent::Zero {
-                        return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                        return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
                     }
                     // every leaf reads the arguments: each is computed once
                     self.hold(*argument, flat)?;
@@ -845,7 +845,7 @@ impl Differentiation<'_> {
                 let call = self.call_through(&dispatch, arguments, value_type, origin)?;
                 self.flat_in_its_place(expression, call)
             }
-            Some(_) => Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() }),
+            Some(_) => Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None }),
             None => {
                 let asked: Vec<(ExpressionId, bool)> = std::iter::once((callee, true)).chain(asked).collect();
                 let flats = self.flat_operands(&asked, true)?;
@@ -880,7 +880,7 @@ impl Differentiation<'_> {
     /// pair of its value and its tangent, from its end and from every `return`.
     fn flat_closure_call(&mut self, expression: ExpressionId, callee: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         let Some(Expression::Closure { body, .. }) = self.builder.expression_kind(callee).cloned() else {
-            return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() });
+            return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone(), pass: None });
         };
         // the body runs inside the closure: no loop around the call is one its `break`s reach, and its `return`s are its own
         let frame = self.code()?;

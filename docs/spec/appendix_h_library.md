@@ -83,8 +83,8 @@ no method yields a silent 0: where the tangent is 0, the cell says 0 and the rea
 | --- | --- | --- | --- |
 | `abs` | `fn abs(self) -> Self` |  | `signum(x) · dx` |
 | `sqrt` | `fn sqrt(self) -> Self` | NaN below zero | `dx / (2 · sqrt(x))` |
-| `powf` | `fn powf(self, e: Self) -> Self` |  | `e · x.powf(e - 1.0) · dx + ln(x) · x.powf(e) · de`; the second term is present only when `de` is not identically 0 |
-| `powi` | `fn powi(self, e: i32) -> Self` |  | `e · x.powi(e - 1) · dx` |
+| `powf` | `fn powf(self, e: Self) -> Self` |  | `e · x.powf(e - 1.0) · dx + ln(x) · x.powf(e) · de`; the first term is 0 where `e` is 0, and the second is present only when `de` is not identically 0 *(PARA REVISÃO)* |
+| `powi` | `fn powi(self, e: i32) -> Self` |  | `e · x.powi(e - 1) · dx`, 0 where `e` is 0 *(PARA REVISÃO)* |
 | `exp` | `fn exp(self) -> Self` |  | `exp(x) · dx` |
 | `ln` | `fn ln(self) -> Self` |  | `dx / x` |
 | `log10` | `fn log10(self) -> Self` |  | `dx / (x · ln(10.0))` |

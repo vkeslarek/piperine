@@ -42,6 +42,7 @@ mod block;
 mod dispatch;
 mod forward;
 mod functions;
+mod orders;
 mod need;
 mod point;
 mod remainder;
@@ -86,12 +87,18 @@ pub struct NotDifferentiable {
     pub form: &'static str,
     /// Where the form stands.
     pub origin: IrOrigin,
+    /// The pass of the unrolled loop it is refused in, from 1, for a `ddx` that reads its own result ([`Differentiation::ORDER_ABOVE_HIGHEST`]).
+    pub pass: Option<u32>,
 }
 
 impl fmt::Display for NotDifferentiable {
     /// Writes the unsupported form and its source location.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} cannot be differentiated (at {}:{}:{})", self.form, self.origin.file, self.origin.line, self.origin.column)
+        write!(f, "{} cannot be differentiated", self.form)?;
+        if let Some(pass) = self.pass {
+            write!(f, " in pass {pass} of its loop")?;
+        }
+        write!(f, " (at {}:{}:{})", self.origin.file, self.origin.line, self.origin.column)
     }
 }
 
@@ -198,7 +205,7 @@ impl<'b> Differentiation<'b> {
     /// `result`, unless a tangent it needed could not be written: [`Differentiation::RECURSIVE_CAPTURE`].
     pub(crate) fn written<T>(&mut self, result: Result<T, NotDifferentiable>) -> Result<T, NotDifferentiable> {
         match self.unwritable.take() {
-            Some(origin) => Err(NotDifferentiable { form: Self::RECURSIVE_CAPTURE, origin }),
+            Some(origin) => Err(NotDifferentiable { form: Self::RECURSIVE_CAPTURE, origin, pass: None }),
             None => result,
         }
     }
@@ -208,7 +215,7 @@ impl<'b> Differentiation<'b> {
     pub(crate) fn tangent(&mut self, expression: ExpressionId) -> Result<Tangent, NotDifferentiable> {
         let (kind, value_type, origin) = match self.builder.expression_data(expression) {
             Some(data) => (data.kind.clone(), data.value_type.clone(), data.origin.clone()),
-            None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: IrOrigin { file: String::new(), line: 0, column: 0 } }),
+            None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: IrOrigin { file: String::new(), line: 0, column: 0 }, pass: None }),
         };
         // an integer, a boolean, a unit or a text has no tangent against a real variable
         if !self.carries(&value_type) {
@@ -276,7 +283,7 @@ impl<'b> Differentiation<'b> {
         let mut lets = Vec::new();
         for (field, local) in environment.iter().enumerate() {
             let Some((name, value_type)) = self.frame.as_ref().and_then(|frame| frame.locals.get(*local as usize)).map(|local| (local.name.clone(), local.value_type.clone())) else {
-                return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
+                return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone(), pass: None });
             };
             if !self.carries(&value_type) {
                 continue;
@@ -319,7 +326,7 @@ impl<'b> Differentiation<'b> {
     fn value_call(&mut self, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         for argument in arguments {
             if self.tangent_at_point(*argument)? != Tangent::Zero {
-                return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
             }
         }
         Ok(match self.tangent(callee)? {
@@ -348,7 +355,7 @@ impl<'b> Differentiation<'b> {
             Expression::Table { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableSlope { abscissa, table, control }, origin)?,
             Expression::TableSlope { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: 2, table, control }, origin)?,
             Expression::TableDerivative { abscissa, order, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: order + 1, table, control }, origin)?,
-            other => return Err(NotDifferentiable { form: Self::form_name(&other), origin: origin.clone() }),
+            other => return Err(NotDifferentiable { form: Self::form_name(&other), origin: origin.clone(), pass: None }),
         };
         Ok(self.tangent_expression(derivative))
     }
@@ -406,7 +413,7 @@ impl<'b> Differentiation<'b> {
     /// an error.
     fn local(&mut self, local: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let Some(frame) = &self.frame else {
-            return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
+            return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone(), pass: None });
         };
         // the decision of a call of a function value reads a held local's tangent where it stands (`point.rs`)
         if frame.reading_point && frame.point.zero_tangent(local) {
@@ -761,7 +768,7 @@ impl<'b> Differentiation<'b> {
     /// (`statements`), so a block that holds a statement here stands outside a function.
     fn block(&mut self, statements: &[crate::ids::StatementId], value: Option<ExpressionId>, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         if !statements.is_empty() {
-            return Err(NotDifferentiable { form: "a block with `let` outside a function", origin: origin.clone() });
+            return Err(NotDifferentiable { form: "a block with `let` outside a function", origin: origin.clone(), pass: None });
         }
         match value {
             Some(value) => self.tangent(value),
