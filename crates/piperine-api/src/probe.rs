@@ -382,6 +382,12 @@ impl Probe {
         declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
     }
 
+    /// Whether this is an analog signal, which has a value at every step of the continuous side and a Fourier table: a node,
+    /// a flow, or an `f64` operating-point variable. A discrete net and a param are not.
+    pub(crate) fn is_analog_signal(&self) -> bool {
+        matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
+    }
+
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {

@@ -423,9 +423,10 @@ impl Recorder {
 /// step's solution and net reader.
 pub(crate) struct Tap(pub(crate) Rc<RefCell<Recorder>>);
 
-impl StepObserver for Tap {
-    fn step(&mut self, step: &StepView<'_>) {
-        self.0.borrow_mut().step(step.time(), &|column| match column {
+impl Tap {
+    /// The cell of `column` at `step`; `None` when the step holds no value for it.
+    pub(crate) fn cell(column: &Column, step: &StepView<'_>) -> Result<Option<TableCell>, Failure> {
+        match column {
             Column::Unknown { index } => Ok(step.unknown(*index).map(TableCell::Real)),
             Column::Net { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
             Column::Shaped { id, shape, leaf, .. } => step.net_bytes(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose(),
@@ -436,7 +437,13 @@ impl StepObserver for Tap {
             Column::Variable { instance, name, value_type, shape } => {
                 step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(&format!("{instance}.{name}"), value_type, shape.as_ref(), bytes)).transpose()
             }
-        });
+        }
+    }
+}
+
+impl StepObserver for Tap {
+    fn step(&mut self, step: &StepView<'_>) {
+        self.0.borrow_mut().step(step.time(), &|column| Tap::cell(column, step));
     }
 }
 
