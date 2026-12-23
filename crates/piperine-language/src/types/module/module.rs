@@ -144,6 +144,10 @@ impl ModuleTyping<'_, '_> {
             let held = self.generated_type(decl, node.clone());
             self.state.result.carriers.insert(decl, held);
         }
+        if let Some(condition) = signal.where_ {
+            let generated = !self.generation_loops(decl).is_empty();
+            self.carriers().signal_where(decl, ty.as_ref(), generated, condition);
+        }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
         if let CheckedType::Carrier { nature, .. } = &ty
             && NatureRules::of(self.state.design, *nature).resolved

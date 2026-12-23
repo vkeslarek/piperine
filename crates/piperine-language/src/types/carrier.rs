@@ -10,6 +10,7 @@ mod event;
 mod reaction;
 pub(super) mod nature_identity;
 pub(super) mod resolve_choice;
+mod signal_where;
 pub(super) mod tables;
 
 use std::ops::{Deref, DerefMut};

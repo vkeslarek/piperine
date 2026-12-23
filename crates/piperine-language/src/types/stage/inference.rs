@@ -657,6 +657,10 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// What naming `declaration` at `expr` carries. A generic function named as a value is the instance the name takes,
     /// whose calls through a bound reach the `impl`s that instance chooses.
     fn read_named(&mut self, expr: BodyExpressionId, declaration: DeclarationId) -> Staged {
+        // a signal's own name in its `where` is the value being committed, known as a param is (§5.1.11)
+        if self.types.committed_reads.contains(&expr) {
+            return Staged::reading(Stage::Param, StageCause::Declared(declaration));
+        }
         if matches!(self.design.declaration_data(declaration).kind, DeclarationKind::Fn(_)) && self.types.instantiation(expr).is_some() {
             let environment = self.callee_environment(expr);
             let call = self.contract_in(declaration, environment);

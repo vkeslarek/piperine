@@ -2,8 +2,9 @@
 //! writes them. A row says what its position admits (the latest stage), whether `emit` and a placement may stand there, and
 //! which code reports an expression that exceeds it. The table is data only: each row family of phase 5b plugs its judge in
 //! beside it (`judge.rs`, `rows/`), and a guard (`stages::the_position_table_is_the_spec_table`) holds it to the spec's
-//! table, cell by cell. Two cells of B.2.1 still leave out a code that is not defined yet, the `E0231` clauses of row 11 and
-//! `E0607` of row 5; the task that defines each adds it here, and to the spec, when it lands.
+//! table, cell by cell. Two cells of B.2.1 still leave out a code: the `E0231` clauses of row 11, which the judge never
+//! reports (the run and the elaborator do, §5.1.11), and `E0607` of row 5, which the task that defines it adds here, and
+//! to the spec, when it lands.
 
 use super::Stage;
 

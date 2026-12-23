@@ -58,6 +58,8 @@ pub struct Types<'d> {
     /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
     pub(super) lifts: BTreeMap<BodyExpressionId, Instantiation>,
     pub(super) carriers: BTreeMap<DeclarationId, CheckedType>,
+    /// The reads of a signal's own name inside its `where` (§5.1.11): each is the value being committed.
+    pub(super) committed_reads: BTreeSet<BodyExpressionId>,
     /// The array carriers whose element drives only the elaborator can judge, per instance (`DeferredCoverage`).
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
@@ -267,6 +269,7 @@ impl<'d> Types<'d> {
             omissions: BTreeMap::new(),
             lifts: BTreeMap::new(),
             carriers: BTreeMap::new(),
+            committed_reads: BTreeSet::new(),
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
