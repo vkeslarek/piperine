@@ -24,7 +24,7 @@ fn chk01_ac3_initial_value_signal_fails_where_report_e0231() {
     InitialSource::refused("module Top() { floor: u8 = 4; signal code: Bit<u8> = 2 where code >= floor; }", "2", "code");
     // in an instance, over the param its placement binds
     InitialSource::refused(
-        "module Held() { limit: u8 = 168; signal code: Bit<u8> = 100 where code <= limit; }\nmodule Top() { let h = Held { limit: 50 }(); }",
+        "module Held() { limit: u8 = 168; signal code: Bit<u8> = 100 where code <= limit; }\nmodule Top() { let h = Held() { limit: 50 }; }",
         "100",
         "code",
     );
