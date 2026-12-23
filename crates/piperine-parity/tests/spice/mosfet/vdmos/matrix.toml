@@ -204,9 +204,18 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the safe-operating-area warnings themselves (vgs, vgd, vds, id, idr, pd derated and fixed, te) against ngspice's soa_printf lines"
+condition = "the safe-operating-area warnings of vdmossoachk.c, vgs, vgd and vds in both directions, id, idr and pd fixed and derated at the instance temperature, none for a device inside its limits: ngspice's warnings against the records of the module"
 analysis = "op"
-reason = "the walker compares no record stream with ngspice's warning text: the model writes the records gate_source_over_voltage, gate_drain_over_voltage, drain_source_over_voltage, drain_over_current, reverse_over_current, over_power, over_power_derated and over_temperature in `on settle`, and ngspice prints them only under `.options warn=1`; there is no quantity to compare"
+case = "soa_warnings"
+quantities = ["limits(m1)", "limits(m2)", "limits(m3)", "limits(m4)", "limits(m5)", "limits(m6)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area warnings of a self-heating device, the power derated at the case temperature and the case temperature over te_max"
+analysis = "op"
+case = "soa_warnings_self_heating"
+quantities = ["limits(m1)"]
+contract = "DC_CURRENT"
 
 [[cell]]
 condition = "the self-heating network in a transient: the junction heated through cthj, rthjc and rthca"
@@ -228,9 +237,100 @@ analysis = "dc"
 reason = "not a twin of the same circuit: ngspice's thermal nodes carry the absolute temperature in degrees Celsius, so its electrical resistor rthk from tc to node 0 pins the case near 0 C; the library's thermal nodes carry the rise above the ambient (design 3.7 rule 3) and the twins have no thermal resistor to place. The network itself is held by self_heating and self_heating_transient"
 
 [[cell]]
-condition = "the reported quantities id, ig, vgs, vds, cgd, cds, idio, qdio, von, sourceconductance, drainconductance, gm, gds, cqgs, cqgd, qgs, qgd, p, cgs, is, rd, rs compared with ngspice's @m1[...]"
+condition = "the quantities ngspice reports for an n-channel power transistor in saturation with the quasi-saturation of its drift region, m 3: the voltages and the resistances"
 analysis = "op"
-reason = "need SC3: the walker and the host read no operating-point variable of an instance yet"
+case = "reported_quasi_saturation"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[von]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel power transistor in saturation with the quasi-saturation of its drift region, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ig]", "@m1[idio]", "@m1[gm]", "@m1[gds]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[cqgs]", "@m1[cqgd]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel power transistor in saturation with the quasi-saturation of its drift region, m 3: the capacitances and the charges"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@m1[cgs=analog.cgs]", "@m1[cgd]", "@m1[cds]", "@m1[qdio]", "@m1[qgs]", "@m1[qgd]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel power transistor in the linear region, m 3: the voltages and the resistances"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[von]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel power transistor in the linear region, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ig]", "@m1[idio]", "@m1[gm]", "@m1[gds]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[cqgs]", "@m1[cqgd]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel power transistor in the linear region, m 3: the capacitances and the charges"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[cgs=analog.cgs]", "@m1[cgd]", "@m1[cds]", "@m1[qdio]", "@m1[qgs]", "@m1[qgd]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel power transistor in the reverse mode with its body diode conducting, m 3: the voltages and the resistances"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[von]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel power transistor in the reverse mode with its body diode conducting, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ig]", "@m1[idio]", "@m1[gm]", "@m1[gds]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[cqgs]", "@m1[cqgd]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel power transistor in the reverse mode with its body diode conducting, m 3: the capacitances and the charges"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[cgs=analog.cgs]", "@m1[cgd]", "@m1[cds]", "@m1[qdio]", "@m1[qgs]", "@m1[qgd]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel power transistor switched off, its body diode conducting with the soft recovery of vp, m 3: the voltages and the resistances"
+analysis = "op"
+case = "reported_recovery"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[von]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel power transistor switched off, its body diode conducting with the soft recovery of vp, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_recovery"
+quantities = ["@m1[ig]", "@m1[idio]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[cqgs]", "@m1[cqgd]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel power transistor switched off, its body diode conducting with the soft recovery of vp, m 3: the capacitances and the charges"
+analysis = "op"
+case = "reported_recovery"
+quantities = ["@m1[cgs=analog.cgs]", "@m1[cgd]", "@m1[cds]", "@m1[qdio]", "@m1[qgs]", "@m1[qgd]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate and the diode charges and their currents ngspice reports for a power transistor while its gate rises and its drain falls, 1e9 in parallel over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_charges"
+quantities = ["@m1[qgs]", "@m1[qgd]", "@m1[qdio]", "@m1[cqgs]", "@m1[cqgd]", "@m1[idio]", "@m1[ig]", "@m1[is=analog.is]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported gds in the reverse mode with lambda"
+analysis = "op"
+reason = "ngspice-47 takes the slope of 1 + lambda vds over vds for the slope over -vds in the reverse mode (deviations.md VDMOS-2: @m1[gds] 40.932 S against 40.739 S by central differences of its @m1[id]), while the library reports the derivative of its current; the case reported_reverse holds gds with lambda 0"
 
 [[cell]]
 condition = "the quasi-saturation in AC, a device in its triode region with rq and vq: the drain conductance of the operating point a constant: the magnitude at the drain"

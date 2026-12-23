@@ -304,9 +304,10 @@ fn a_hicum2_pnp_is_the_npn_mirrored() {
     }
 }
 
-/// The safe-operating-area records of `Hicum2` and `Hicum2SelfHeating` (`hicum2soachk.c` 40-66), which ngspice prints as
-/// warnings and no parity cell compares: the bench `tests/spice/bipolar/hicum2/soa_records.msl` places two transistors past
-/// each of their three bounds and one inside all three.
+/// The safe-operating-area records of `Hicum2` and `Hicum2SelfHeating` (`hicum2soachk.c` 40-66), on both modules: the
+/// matrix holds those of `Hicum2` to ngspice's warnings (`limits(...)`), and the bench
+/// `tests/spice/bipolar/hicum2/soa_records.msl` places two transistors past each of their three bounds and one inside all
+/// three.
 struct HicumSafeOperatingArea;
 
 impl HicumSafeOperatingArea {

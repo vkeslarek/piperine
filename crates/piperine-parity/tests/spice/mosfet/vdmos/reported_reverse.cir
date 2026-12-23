@@ -1,0 +1,8 @@
+* the quantities ngspice reports for a p-channel power transistor in the reverse mode with its body diode conducting, m 3
+VD d 0 DC 0.9
+VG g 0 DC -6
+M1 d g 0 vcard m=3
+.model vcard vdmos (pchan vto=-4 kp=15 mtriode=0.4 ksubthres=0.12 subshift=0.16 theta=0.01 rs=5m rd=10m rg=3 rds=1e6 cgdmax=9000p cgdmin=300p a=0.25 cgs=5500p cjo=11000p vj=0.6 fc=0.3 rb=80m bv=200 n=1.1 tt=250n vq=100 rq=0.5 lambda=0 is=1e-10)
+.options reltol=1e-6
+.op
+.end

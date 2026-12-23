@@ -1,0 +1,32 @@
+//! Twin of `inverter_three_lines.cir`: the circuit of ngspice's txl2_3_line deck, two MOS inverters each driving a lossy line and a third line at the input, driven by a pulse of 2.40 V to 2.42 V with 8 ns edges.
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+use std::spice::passive::Capacitor;
+use std::spice::source::{VoltageSource, pulse};
+
+module InverterThreeLines() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    signal d: Electrical;
+    signal e: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    let m5 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1.8e-05), l: Some(9e-07), vto: Some(0.8), kp: Some(4.8e-05), gamma: Some(0.3), phi: Some(0.55), lambda: 0.0, cgso: 0.0, cgdo: 0.0, cj: Some(0.0), cjsw: Some(0.0), tox: Some(1.8e-05), ld: 0.0 }(gnd, g, a, gnd);
+    let m6 = Mos1 { polarity: MosfetPolarity::Pmos, w: Some(3.6e-05), l: Some(1e-06), vto: Some(-0.8), kp: Some(2.1e-05), gamma: Some(0.45), phi: Some(0.61), lambda: 0.0, cgso: 0.0, cgdo: 0.0, cj: Some(0.0), cjsw: Some(0.0), tox: Some(1.8e-05), ld: 0.0 }(vdd, g, a, vdd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1.8e-05), l: Some(9e-07), vto: Some(0.8), kp: Some(4.8e-05), gamma: Some(0.3), phi: Some(0.55), lambda: 0.0, cgso: 0.0, cgdo: 0.0, cj: Some(0.0), cjsw: Some(0.0), tox: Some(1.8e-05), ld: 0.0 }(gnd, b, c, gnd);
+    let m2 = Mos1 { polarity: MosfetPolarity::Pmos, w: Some(3.6e-05), l: Some(1e-06), vto: Some(-0.8), kp: Some(2.1e-05), gamma: Some(0.45), phi: Some(0.61), lambda: 0.0, cgso: 0.0, cgdo: 0.0, cj: Some(0.0), cjsw: Some(0.0), tox: Some(1.8e-05), ld: 0.0 }(vdd, b, c, vdd);
+    let cn2 = Capacitor { c: 0.025398e-12 }(a, gnd);
+    let cn3 = Capacitor { c: 0.007398e-12 }(b, gnd);
+    let cn4 = Capacitor { c: 0.025398e-12 }(c, gnd);
+    let cn5 = Capacitor { c: 0.007398e-12 }(d, gnd);
+    let cn6 = Capacitor { c: 0.007398e-12 }(e, gnd);
+    let cn7 = Capacitor { c: 0.007398e-12 }(g, gnd);
+    let y1 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(a, b);
+    let y2 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(c, d);
+    let y3 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(e, g);
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let vs = VoltageSource(g, gnd) { waveform: pulse { v1: 2.4, v2: 2.42, td: 1n, tr: 8n, tf: 8n, pw: Some(8n), per: Some(60n) } };
+}

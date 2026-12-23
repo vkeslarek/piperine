@@ -302,9 +302,114 @@ analysis = "sens"
 reason = "ngspice-47 has no sensitivity functions for level 6 (DEVsenSetup, DEVsenLoad are NULL in mos6init.c): there is no ngspice result to compare"
 
 [[cell]]
-condition = "the reported quantities: gm, gds, gmbs, gbd, gbs, cgs, cgd, cgb, cbd, cbs, von, vdsat, id, vgs, vds, vbs"
+condition = "the quantities ngspice reports for a level-6 transistor in saturation under a reverse body bias: the voltages, the threshold, vdsat, the critical voltages and the resistances"
 analysis = "op"
-reason = "blocked on need SC3 of tasks.md: the walker and the host read no operating-point variable (`@m1[gm]` has no MSL reading: `--print B.m1.gm` is E0801); `is`, `rs`, `rd`, `cbd`, `cbs` are also params, whose path the param keeps (§21 rule 5)"
+case = "reported_saturation"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor in saturation under a reverse body bias: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor in saturation under a reverse body bias: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor in the linear region: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor in the linear region: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor in the linear region: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor in the reverse mode: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor in the reverse mode: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor in the reverse mode: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor whose bulk-source junction conducts: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor whose bulk-source junction conducts: the currents, the conductances and the power (without gm, gds and the bulk transconductance)"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor whose bulk-source junction conducts: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor whose bulk-drain junction conducts in the reverse mode: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor whose bulk-drain junction conducts in the reverse mode: the currents, the conductances and the power (without gm, gds and the bulk transconductance)"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-6 transistor whose bulk-drain junction conducts in the reverse mode: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reported cgd with cgdo different from cgso"
+analysis = "op"
+reason = "mos6ask.c 227 adds the gate-source overlap factor to @m1[cgd] in place of the gate-drain one, while the charge of mos6load.c takes the drain's (deviations.md MOS6-1); the reported_* cells hold cgd with the two factors equal"
 
 [[cell]]
 condition = "a p-channel transistor with the gate, drain and bulk held at icvgs -1 V, icvds -1.5 V and icvbs 0.5 V in the operating point of a transient, then released: each hold is the node difference the param names, unsigned by the polarity (mos6load.c 389-391 sets the device frame to type * icV)"

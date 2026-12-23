@@ -922,9 +922,11 @@ quantities = ["i(vd)", "i(vg)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/bsim3soipd/RampVg2.cir: the body potential @m1[vbs] its print line reads"
+condition = "ngspice's tests/bsim3soipd/RampVg2.cir: the body potential @m1[vbs] its print line reads, over one pulse of the gate"
 analysis = "tran"
-reason = "the floating body is a signal inside the device module; the walker reads a reported value (`@m1[name=device.name]`, SPM-17) at an operating point only, and RampVg2 is a transient, so the drain voltage of the case ramp_vg2 is compared instead (the case reported_quantities compares reported values at an operating point)"
+case = "ramp_vg2_body"
+quantities = ["@m1[vbs=device.vbs]"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "the drain sweep of self_heating_contact (n-channel, shmod 1), vds 0 to 3 V in steps of 0.05 V: the drain current i(vd)"

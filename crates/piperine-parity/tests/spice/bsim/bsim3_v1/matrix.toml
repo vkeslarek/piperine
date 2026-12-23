@@ -690,6 +690,58 @@ analysis = "ac"
 reason = "ngspice-47's b3v1acld.c leaves out the substrate-current conductances gbbs, gbgs and gbds that b3v1ld.c stamps, so its AC answer is not the linearization of its DC currents (deviations.md BSIM3V1-1); the substrate current is compared in DC"
 
 [[cell]]
-condition = "the reported quantities gm, gds, gmbs, vth, vdsat, id, vbs, vgs and vds of b3v1ask.c against ngspice's @m1[...], in the normal and the reverse mode"
+condition = "the quantities ngspice reports for an n-channel transistor in saturation, a million in parallel: the voltages"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); meanwhile the DC cells hold id, vth and vdsat through the drain current, and the AC cells hold gm, gds and gmbs through the small-signal response"
+case = "reported_saturation"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in saturation, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[id]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[id]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in the reverse mode, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in the reverse mode, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[id]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor with a forward body, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_forward_body"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor with a forward body, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_forward_body"
+quantities = ["@m1[id]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]"]
+contract = "DC_CURRENT"
+

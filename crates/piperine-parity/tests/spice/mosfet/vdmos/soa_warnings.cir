@@ -1,0 +1,21 @@
+* the safe-operating-area warnings: a conducting n-channel device past its forward limits, one with its gate reversed, a p-channel device of multiplier 2, a fixed power limit, a power derated at the instance temperature, and a device inside every limit
+VD d 0 DC 3
+VG g 0 DC 5
+VN n 0 DC -4
+VDP dp 0 DC -3
+VGP gp 0 DC -5
+M1 d g 0 forward
+M2 d n 0 reverse
+M3 dp gp 0 pchannel m=2
+M4 d g 0 fixed
+M5 d g 0 derated temp=77
+M6 d g 0 within
+.model forward vdmos (vto=4 kp=2 vgs_max=4.5 vgd_max=1.5 vds_max=2.5 vgsr_max=20 vgdr_max=20 id_max=0.5 idr_max=0.6)
+.model reverse vdmos (vto=4 kp=2 vgs_max=20 vgd_max=20 vgsr_max=3 vgdr_max=6)
+.model pchannel vdmos (pchan vto=-4 kp=2 vgs_max=4.2 vgd_max=1.2 vds_max=2.2 id_max=0.4 idr_max=0.7 pd_max=1.1)
+.model fixed vdmos (vto=4 kp=2 pd_max=2 id_max=10)
+.model derated vdmos (vto=4 kp=2 pd_max=1.5 id_max=10 derating=0.01 tnom=27)
+.model within vdmos (vto=4 kp=2 vgs_max=6 vgd_max=3 vds_max=4 id_max=5 idr_max=5 pd_max=50)
+.options warn=1
+.op
+.end

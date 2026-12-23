@@ -1014,4 +1014,14 @@ analog for Mos3 {
     let cbd = polarity_sign * ddx(qbd, v(b, source));
     /// The bulk-source capacitance [F].
     let cbs = polarity_sign * ddx(qbs, v(b, source));
+    // the parameters of the card at `tnom`, given or derived from the process (mos3temp.c), as ngspice reads them back from
+    // the model card (`@card[vto]`, mos3mask.c)
+    /// The zero-bias threshold voltage [V].
+    let vto = model_vto;
+    /// The transconductance parameter [A/V^2].
+    let kp = transconductance;
+    /// The bulk threshold parameter [V^0.5].
+    let gamma = model_gamma;
+    /// The surface potential [V].
+    let phi = model_phi;
 }

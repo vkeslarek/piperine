@@ -118,9 +118,18 @@ quantities = ["v(b)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "ngspice's ltra1_1_line and ltra2_2_line decks"
+condition = "the circuit of ngspice's ltra1_1_line deck, a MOS inverter driving the RLC line into a capacitor, with the pulse of the deck 15 ns earlier, to 5 ns, before both ends come near 0 V"
 analysis = "tran"
-reason = "their drivers are level-1 MOSFETs (m5, m6), and Mos1 is not delivered on this branch (spice-models T69; lane b delivers it, so at the merge this reason no longer holds and SPM-34 requires the cells); the line of ltra1_1_line is the line of the rlc_step cell, driven by a pulse source"
+case = "inverter_one_line"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the circuit of ngspice's ltra2_2_line deck, two MOS inverters each driving an RLC line, driven by a pulse of 2.3 V to 2.6 V with 8 ns edges, which moves both stages and keeps them off the rails"
+analysis = "tran"
+case = "inverter_two_lines"
+quantities = ["v(a)", "v(b)", "v(c)", "v(d)"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "three temperatures and a nominal temperature other than 27 C"

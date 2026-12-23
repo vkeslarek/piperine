@@ -515,14 +515,14 @@ contract = "DC_CURRENT"
 condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto) at vds 2 V and vgf 1.5 V, the flat-band voltages vfbf -0.9 V and vfbb -0.5 V given, gammab 0.4: the two ngspice reports of the instance (soi3ask.c 140, 340): the reported vfbf and vfbb; at rest here (js, lambda, rd, rs, theta, u0)"
 analysis = "op"
 case = "reported_flat_bands_given"
-quantities = ["@m1[vfbf=device.vfbf]", "@m1[vfbb=device.vfbb]"]
+quantities = ["@m1[vfbf=device.analog.vfbf]", "@m1[vfbb=device.analog.vfbb]"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto) at vds 2 V and vgf 1.5 V, the flat-band voltages from the doping with nqff 1e10, nqfb 2e10 and nssb 1e10: the two ngspice reports of the instance (soi3ask.c 140, 340): the reported vfbf and vfbb; at rest here (js, lambda, rd, rs, theta, u0)"
 analysis = "op"
 case = "reported_flat_bands_doping"
-quantities = ["@m1[vfbf=device.vfbf]", "@m1[vfbb=device.vfbb]"]
+quantities = ["@m1[vfbf=device.analog.vfbf]", "@m1[vfbb=device.analog.vfbb]"]
 contract = "DC_CURRENT"
 
 [[cell]]

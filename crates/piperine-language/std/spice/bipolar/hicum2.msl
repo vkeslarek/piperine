@@ -2354,8 +2354,11 @@ analog for Hicum2 {
     let vsc = v(c, s);
     // ngspice's `ic`, the collector current; the param `ic` has the name (spec 21 rule 5), so it is `ic_`
     let ic_ = polarity_sign * (it - ibci - external_collector_state - substrate_collector_state);
-    let ib = polarity_sign * (ibei + ibci + external_collector_state + substrate_transfer_state);
-    let ie = polarity_sign * (-ibei - peripheral_state - it);
+    // the current from the base into the emitter, whole: hicum2ask.c leaves the peripheral branch out of `ib` and takes the
+    // internal one before its recombination and tunnelling currents (hicumL2.cpp 2283), so its `ib` is not the base current
+    let base_into_emitter = internal_base_emitter + peripheral_base_emitter + gmin() * (vbiei + vbpei);
+    let ib = base_into_emitter + polarity_sign * (ibci + external_collector_state + substrate_transfer_state);
+    let ie = -base_into_emitter - polarity_sign * it;
     let is = polarity_sign * (substrate_collector_state - substrate_transfer_state);
     let rcx_t = device.rcx_t;
     let re_t = device.re_t;
@@ -2386,7 +2389,8 @@ analog for Hicum2 {
         0.0
     };
     let tf = currents.transfer.transit_time;
-    let ft = gmi / (2.0 * PI * (cpii + cpix + cmui + cmux + (rcx_t + re_t + (re_t + rb) / betaac)) * gmi * (cmui + cmux));
+    // the formula of the comment in hicum2ask.c, whose code closes the parenthesis before `gmi`
+    let ft = gmi / (2.0 * PI * (cpii + cpix + cmui + cmux + (rcx_t + re_t + (re_t + rb) / betaac) * gmi * (cmui + cmux)));
     let ick = currents.critical;
     let tk = ambient;
     let dtsh = if selfheat {
@@ -2959,8 +2963,11 @@ analog for Hicum2SelfHeating {
     let vsc = v(c, s);
     // ngspice's `ic`, the collector current; the param `ic` has the name (spec 21 rule 5), so it is `ic_`
     let ic_ = polarity_sign * (it - ibci - external_collector_state - substrate_collector_state);
-    let ib = polarity_sign * (ibei + ibci + external_collector_state + substrate_transfer_state);
-    let ie = polarity_sign * (-ibei - peripheral_state - it);
+    // the current from the base into the emitter, whole: hicum2ask.c leaves the peripheral branch out of `ib` and takes the
+    // internal one before its recombination and tunnelling currents (hicumL2.cpp 2283), so its `ib` is not the base current
+    let base_into_emitter = internal_base_emitter + peripheral_base_emitter + gmin() * (vbiei + vbpei);
+    let ib = base_into_emitter + polarity_sign * (ibci + external_collector_state + substrate_transfer_state);
+    let ie = -base_into_emitter - polarity_sign * it;
     let is = polarity_sign * (substrate_collector_state - substrate_transfer_state);
     let rcx_t = device.rcx_t;
     let re_t = device.re_t;
@@ -2991,7 +2998,8 @@ analog for Hicum2SelfHeating {
         0.0
     };
     let tf = currents.transfer.transit_time;
-    let ft = gmi / (2.0 * PI * (cpii + cpix + cmui + cmux + (rcx_t + re_t + (re_t + rb) / betaac)) * gmi * (cmui + cmux));
+    // the formula of the comment in hicum2ask.c, whose code closes the parenthesis before `gmi`
+    let ft = gmi / (2.0 * PI * (cpii + cpix + cmui + cmux + (rcx_t + re_t + (re_t + rb) / betaac) * gmi * (cmui + cmux)));
     let ick = currents.critical;
     let tk = ambient;
     let dtsh = if selfheat {

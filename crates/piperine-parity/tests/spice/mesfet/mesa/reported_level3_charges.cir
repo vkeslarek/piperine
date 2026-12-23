@@ -1,0 +1,8 @@
+* the gate charges and the charge currents ngspice reports for a level-3 MESA MESFET while its gate rises through the threshold, 1e+12 in parallel over seconds so that they stand far above the floor of the contract
+VD d 0 DC 2.0
+VG g 0 PULSE(-2.6 0.3 0.02 3 1 10 20)
+Z1 d g 0 ncard l=1u w=150u m=1e+12
+.model ncard nmf (level=3 rdi=2.7 rsi=2.7 mu=0.2 m=2.2 vto=-2.04 eta=1.5 tc=0.001 sigma0=0.02 vsigma=0.1 vsigmat=1.37 delta=5 beta=0.0085 ggr=0 lambda=0.04)
+.options interp reltol=1e-6
+.tran 0.02 3 2 0.0002
+.end

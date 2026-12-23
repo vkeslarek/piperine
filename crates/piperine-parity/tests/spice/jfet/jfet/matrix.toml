@@ -64,9 +64,67 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the reported quantities gm, gds, ggs, ggd, ig, id, igd, is, qgs, qgd, p compared with ngspice's @j1[...]"
+condition = "the quantities ngspice reports for an n-channel level-1 JFET in saturation, area 2.5 and m 3: the voltages"
 analysis = "op"
-reason = "need SC3: the walker and the host read no operating-point variable of an instance yet"
+case = "reported_saturation"
+quantities = ["@j1[vgs]", "@j1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-1 JFET in saturation, area 2.5 and m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-1 JFET in the linear region, area 2.5 and m 3: the voltages"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@j1[vgs]", "@j1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-1 JFET in the linear region, area 2.5 and m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel level-1 JFET in the inverse mode, its gate-drain junction conducting, area 2.5 and m 3: the voltages"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@j1[vgs]", "@j1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel level-1 JFET in the inverse mode, its gate-drain junction conducting, area 2.5 and m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-1 JFET whose gate-source junction conducts, area 2.5 and m 3: the voltages"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@j1[vgs]", "@j1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-1 JFET whose gate-source junction conducts, area 2.5 and m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a level-1 JFET while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_charges"
+quantities = ["@j1[qgs]", "@j1[qgd]", "@j1[cqgs]", "@j1[cqgd]"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "the pinch-off at vgs = -1 V: vds stepped finely across vgs - vt0, where the linear region meets saturation"

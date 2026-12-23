@@ -1,0 +1,14 @@
+//! Twin of `reported_source_junction.cir`: the quantities ngspice reports for a level-1 transistor whose bulk-source junction conducts, a million n-channel transistors in parallel, so that the capacitances stand far above the floor of the contract: gbs, ibs, cbs and qbs above fc pb, with every other quantity but the conductances of the channel.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module ReportedSourceJunction() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    let vd = Source { dc: 3.0 }(d, gnd);
+    let vg = Source { dc: 2.5 }(g, gnd);
+    let vb = Source { dc: 0.3 }(b, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), m: Some(1000000.0), ad: Some(2e-11), pd: 1.4e-05, ps: 1.6e-05, as_: Some(3e-11), rd: Some(20.0), rs: Some(30.0), cj: Some(0.0003), mj: 0.4, cjsw: Some(3e-10), mjsw: 0.3, pb: 0.7, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, is: 1e-15, tox: Some(3e-08), nsub: Some(2000000000000000.0), nss: 50000000000.0, u0: 600.0, lambda: 0.02 }(d, g, gnd, b);
+}

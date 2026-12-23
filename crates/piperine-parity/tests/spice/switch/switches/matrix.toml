@@ -144,9 +144,18 @@ analysis = "noise"
 reason = "recorded deviation of ngspice-47, not of the library: sw/swload.c lines 62-64 (csw/cswload.c the same) set the state of the small-signal load (MODEINITSMSIG, run by noisean.c line 217 and acan.c line 148) to CKTstate1, which a plain operating point never writes (cktsetup.c line 193 allocates it zeroed; only dctran.c line 318 and dctrcurv.c line 432 copy into it), so ngspice computes every switch open in AC and noise: noise_closed.cir prints onoise_spectrum[0] = 1.170437e-09, the open value, and an AC run of the closed switch gives vm(out) = 0.999 where its operating point gives 0.0495; the same defect is recorded for the e2e twin in tests/parity/noise.rs lines 155-165. The twin (case noise_current) is held to the closed form 4 k T / ron into the node impedance 1k || ron by `the_closed_current_switch_has_the_thermal_noise_of_its_on_resistance` in tests/parity/spice/switch.rs; the deviation is SW-1 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
-condition = "a DC sweep of the control up and down through the band"
+condition = "a DC sweep of the control up and down through the band, of both switches: the state is carried from point to point"
 analysis = "dc"
-reason = "the walker solves each point of a DC sweep as an operating point of its own (SweepComparison sets the source and solves from scratch), so the state of the switch is not carried from point to point and a hysteresis loop cannot be traced there; the transient cells voltage_hysteresis, voltage_negative_hysteresis and current_hysteresis sweep the control up and down"
+case = "sweep_hysteresis"
+quantities = ["v(out1)", "v(out2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a DC sweep of the control up and down through the inverted band of a negative hysteresis, of both switches"
+analysis = "dc"
+case = "sweep_negative_hysteresis"
+quantities = ["v(out1)", "v(out2)"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
 condition = "a nominal temperature other than 27 C"

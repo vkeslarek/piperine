@@ -53,9 +53,23 @@ analysis = "ac"
 reason = "ngspice-47's txl has no AC routine of its own (txlinit.c 48: DEVacLoad = TXLload, the transient load), so its AC is degenerate: measured, vm(b) of step_matched is 2.70e-12 at every frequency; deviation TXL-1 (ngspice's bugs): the library's AC (the admittance and the delayed, filtered far end of the line, not zeroed in a small-signal sweep) is held to the closed form of a matched lossless line by the_small_signal_lines_equal_the_matched_line_in_closed_form"
 
 [[cell]]
-condition = "ngspice's txl1_1_line and txl2_3_line decks"
+condition = "the circuit of ngspice's txl1_1_line deck, a MOS inverter driving the lossy line into a capacitor, driven by a pulse of 2.2 V to 2.35 V with 8 ns edges, which the whole picoseconds of ngspice's line resolve"
 analysis = "tran"
-reason = "their drivers are level-1 MOSFETs, and Mos1 is not delivered on this branch (spice-models T69; lane b delivers it, so at the merge this reason no longer holds and SPM-34 requires the cells); the line of txl1_1_line is the line of the step_matched cell"
+case = "inverter_one_line"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the circuit of ngspice's txl2_3_line deck, two MOS inverters each driving a lossy line and a third line at the input, driven by a pulse of 2.40 V to 2.42 V with 8 ns edges"
+analysis = "tran"
+case = "inverter_three_lines"
+quantities = ["v(a)", "v(b)", "v(c)", "v(d)", "v(e)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's txl1_1_line and txl2_3_line decks with their own pulse, 0 to 5 V with edges of 0.2 ns"
+analysis = "tran"
+reason = "ngspice does not converge as its step falls: txlload.c 55-58 truncate the time to whole picoseconds, and an edge of 25 V/ns moves 25 mV in one, so on txl1_1_line v(2) at 16.2 ns reads 3.7325, 3.7274 and 3.7223 V at largest steps of 4, 2 and 1 ps, 1.4 of TRAN_VOLTAGE apart at each halving, and after the fall both ends are millivolts from 0 V; the circuits of the two decks are compared by the cells inverter_one_line and inverter_three_lines with edges the picoseconds resolve"
 
 [[cell]]
 condition = "three temperatures and a nominal temperature other than 27 C"

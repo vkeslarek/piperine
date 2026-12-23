@@ -64,8 +64,9 @@ impl SharedTwin {
         rest.starts_with("()").then_some(rest)
     }
 
-    /// The compiled twin, its failures reported under `label`, the name of the case.
-    pub fn load(self, label: &str) -> Bench {
-        Bench::load_sources(label, self.sources)
+    /// The compiled twin, its failures reported under `label`, the name of the case; its device library writes the
+    /// operating-point variables `observed` names below the top (`m1.gm`).
+    pub fn load(self, label: &str, observed: &[String]) -> Bench {
+        Bench::load_sources(label, self.sources, observed)
     }
 }

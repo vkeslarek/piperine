@@ -388,7 +388,7 @@ contract = "DC_VOLTAGE"
 [[cell]]
 condition = "disto_diode: the small-signal distortion analysis (.disto)"
 analysis = "distortion"
-reason = "ngspice .disto is a Volterra small-signal analysis the walker has no card for; its matrix analysis `distortion` is the .four of a transient, which four_diode covers"
+reason = "MSL has no such analysis, by design: ngspice's .disto solves a Volterra series over the second and third derivatives each device writes for it (diodisto.c, distoan.c), and spec §16.3 measures distortion from a transient and the host's Fourier analysis, so there is no result of Piperine to compare; that route is held to ngspice's .four by the case four_diode"
 
 [[cell]]
 condition = "the reported quantities of a reverse diode: depletion charge only"
