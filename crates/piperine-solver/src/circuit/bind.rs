@@ -26,7 +26,7 @@ use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
 use piperine_digital_solver::landing::TimePointRule;
-use piperine_digital_solver::engine::EngineDigital;
+use piperine_digital_solver::engine::{EngineDigital, EngineShadow};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
@@ -409,24 +409,72 @@ pub(crate) struct Recipe {
     pub temperature: f64,
     /// The nodes the host may hold at a voltage, in the order it named them.
     pub forceable: Vec<ForceableNode>,
+    /// The run's temperature, kelvin, and whether the run gave it (`BindBound::set_temperature`); `None` until a host or
+    /// the first analysis says it.
+    pub run_temperature: Option<(f64, bool)>,
 }
 
 impl BindBound {
-    /// Takes over what the host wrote and the run's temperature from `earlier`, a binding of the same instances whose
-    /// nets have the same ids: the writes stay the host's initial writes, and the analog copy and the idle engine hold
-    /// them at once, as when they were made.
-    pub(crate) fn take_writes(&mut self, earlier: BindBound) {
-        let BindBound { host_writes, temperature, .. } = earlier;
-        for (net, bytes) in temperature.iter().chain(&host_writes) {
-            if let Some(slot) = self.names.slots.get(net) {
-                self.analog.set_discrete(*slot, bytes);
+    /// Checks a host write of `bytes` to the net `net`, named `name`, on its shadow, and takes it (ABI Annex D). A
+    /// refusal, or a write that needs an instance in another shape, is the error, and nothing changes.
+    pub(crate) fn write_checked(&mut self, name: &str, net: DigitalNetId, bytes: Vec<u8>) -> Result<()> {
+        let refused = |why: String| Err(AnalogError::simple(SolverDomain::Device, format!("`{name}`: {why}")));
+        match self.digital.shadow(net, 0, &bytes).map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))? {
+            EngineShadow::Accept => {
+                self.take_write(net, bytes);
+                Ok(())
             }
-            if self.digital.plan().nets[net.0 as usize].param {
-                self.digital.seed_param(*net, bytes);
-            }
+            EngineShadow::Refused { check } => refused(format!("the write is refused, where condition {check} is false")),
+            EngineShadow::Reshape { instance } => refused(format!("the write would need instance {instance} in another shape")),
         }
-        self.host_writes = host_writes;
-        self.temperature = temperature;
+    }
+
+    /// Takes a host write already checked: one of the host's initial writes of every later analysis, in place of an
+    /// earlier one of the same net. The analog copy holds it at once, and the idle engine too when the net is a param's,
+    /// so the next write's `where` reads it.
+    pub(crate) fn take_write(&mut self, net: DigitalNetId, bytes: Vec<u8>) {
+        if !self.host_changes.iter().any(|(n, _)| *n == net) {
+            self.host_changes.push((net, self.digital.read(net).to_vec()));
+        }
+        self.host_writes.retain(|(n, _)| *n != net);
+        if let Some(slot) = self.names.slots.get(&net) {
+            self.analog.set_discrete(*slot, &bytes);
+        }
+        if self.digital.plan().nets[net.0 as usize].param {
+            self.digital.seed_param(net, &bytes);
+        }
+        self.host_writes.push((net, bytes));
+    }
+
+    /// Takes the host's writes of `earlier`, the binding this one replaces: each to the net of the same name, whose id
+    /// may be another. The params are not among them: the recipe both were bound from holds their values. A written net
+    /// this binding does not have, or has with another layout, is refused by its name.
+    pub(crate) fn keep_writes(&mut self, earlier: &BindBound) -> Result<()> {
+        let plan = earlier.digital.plan();
+        for (net, bytes) in &earlier.host_writes {
+            let Some(written) = plan.nets.get(net.0 as usize) else {
+                return Err(AnalogError::simple(SolverDomain::Device, "the circuit cannot be bound again while a run holds its digital engine"));
+            };
+            if written.param {
+                continue;
+            }
+            let gone = |why: &str| {
+                let name = &written.name;
+                Err(AnalogError::simple(SolverDomain::Device, format!("the host wrote the net `{name}`, and the circuit bound again {why}: the change is refused, for the value would be lost")))
+            };
+            let Some(kept) = self.digital.plan().net_by_name(&written.name) else { return gone("has no net of that name") };
+            let spec = &self.digital.plan().nets[kept.0 as usize];
+            let same_layout = match (plan.net_layout(*net), self.digital.plan().net_layout(kept)) {
+                (Some(before), Some(now)) => before.equals(now),
+                (None, None) => true,
+                _ => false,
+            };
+            if !same_layout || (written.size, written.count) != (spec.size, spec.count) {
+                return gone("has it with another layout");
+            }
+            self.write_checked(&written.name, kept, bytes.clone())?;
+        }
+        Ok(())
     }
 
     /// An accepted solution of the assembly, as the discrete side reads it.

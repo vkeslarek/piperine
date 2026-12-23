@@ -201,6 +201,7 @@ impl CircuitBuilder {
             time_point_rule: self.time_point_rule,
             temperature,
             forceable: Vec::new(),
+            run_temperature: None,
         };
         let bound = Bind::run(BindInput {
             specs: recipe.specs.clone(),
