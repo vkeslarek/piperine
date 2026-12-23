@@ -2,6 +2,7 @@
 mod devices;
 use devices::*;
 use std::spice::mesfet::{Hfet2, HfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
 
 module SwitchingPhfet() {
     signal vin: Electrical;
