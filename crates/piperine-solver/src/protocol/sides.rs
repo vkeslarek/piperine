@@ -247,9 +247,10 @@ pub struct InstantOutcome {
 
 impl InstantOutcome {
     /// Joins the outcome `settled` of the settle phase run after the instant's rounds: what the
-    /// phase changed and finished is added, and the settle commits it reports are the ones held.
+    /// phase changed, passed through and finished is added, and the settle commits it reports are the ones held.
     pub(super) fn absorb_settle(&mut self, settled: InstantOutcome) {
         self.boundary.extend(settled.boundary);
+        self.passing.extend(settled.passing);
         self.host_param_write |= settled.host_param_write;
         self.finish |= settled.finish;
         self.settle_boundary = settled.settle_boundary;

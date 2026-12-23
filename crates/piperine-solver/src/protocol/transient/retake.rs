@@ -128,6 +128,11 @@ impl Readings {
         Some(if self.zero_width { RetakeReading::ZeroWidth(round.boundary.clone(), ZeroWidthCause::CrossingChange) } else { RetakeReading::Retake })
     }
 
+    /// The crossing nets fired in the instant so far.
+    pub(super) fn fired(&self) -> &[EventNetId] {
+        &self.fired
+    }
+
     /// Takes the crossings the host waits for that the solves so far made.
     pub(super) fn take_host_crossings(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.host_crossings)
