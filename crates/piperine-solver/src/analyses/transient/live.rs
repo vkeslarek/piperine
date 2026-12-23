@@ -68,6 +68,9 @@ pub enum HostWait {
     Equals(HostPlace, Vec<u8>),
     /// A record is written to one of these record nets.
     Record(Vec<NetId>),
+    /// A record is written to one of these record nets, or a force or a release of the host's takes effect: what a host waits
+    /// for that keeps the record of both in one stream.
+    RecordOrForce(Vec<NetId>),
     /// This time comes, seconds: the run pauses after microstep 0 of its instant.
     Time(f64),
     /// `v(plus) - v(minus)` crosses `level`.
@@ -99,7 +102,7 @@ pub enum LiveReason {
     Wait {
         /// Its place in `Until::waits`.
         index: usize,
-        /// The record it waited for, when it waits for one.
+        /// The record it waited for, when it waits for one: of a `RecordOrForce`, the force or the release when that came first.
         record: Option<SideObservation>,
     },
     /// The stop of `Until` was reached.
@@ -435,7 +438,10 @@ impl LiveTransient {
                 HostWait::Rise(place) => (*place, DigitalWatchCondition::Rise),
                 HostWait::Fall(place) => (*place, DigitalWatchCondition::Fall),
                 HostWait::Equals(place, bytes) => (*place, DigitalWatchCondition::Equals(bytes.clone())),
-                HostWait::Record(nets) => {
+                HostWait::Record(nets) | HostWait::RecordOrForce(nets) => {
+                    if matches!(wait, HostWait::RecordOrForce(_)) {
+                        waits.forces.push(index);
+                    }
                     let watch = |net: &NetId| (index, DigitalWatch { place: HostPlace { net: *net, element: None }, condition: DigitalWatchCondition::Record });
                     waits.watches.extend(nets.iter().map(watch));
                     continue;

@@ -123,19 +123,30 @@ pub(crate) struct HostWaits {
     first: Option<DigitalTick>,
     /// A watch fired in the instant the look-ahead runs.
     fired_ahead: bool,
+    /// The waits for what the host itself does: a force or a release that takes effect.
+    forces: Vec<u32>,
+    /// A force or a release took effect in the microstep.
+    forced: bool,
 }
 
 impl HostWaits {
+    /// Notes that a force or a release took effect in the microstep.
+    pub(crate) fn note_force(&mut self) {
+        self.forced = true;
+    }
+
     /// A microstep opens: the watches of untracked nets note what those hold.
     pub(crate) fn open_microstep(&mut self, store: &Store) {
+        self.forced = false;
         for armed in &mut self.watches {
             armed.open(store);
         }
     }
 
-    /// The index of each wait a watch of which fires in the microstep `here`, once each, in the order of the watches.
+    /// The index of each wait that fires in the microstep `here`, once each: those for a force first, then those with a watch,
+    /// in the order of the watches.
     pub(crate) fn fired(&self, store: &Store, queue: &Queue, here: Instant) -> Vec<u32> {
-        let mut fired = Vec::new();
+        let mut fired = if self.forced { self.forces.clone() } else { Vec::new() };
         for armed in &self.watches {
             if !fired.contains(&armed.wait) && armed.fires(store, queue, here) {
                 fired.push(armed.wait);
@@ -181,7 +192,13 @@ impl EngineDigital {
     /// tick whose instant suspends after its microstep 0. Every net named is one of the plan's.
     pub fn watch_host(&mut self, watches: Vec<(u32, HostWatch)>, stop: Option<DigitalTick>) {
         let watches = watches.into_iter().map(|(wait, watch)| ArmedWatch::new(&self.plan, &self.store, wait, watch)).collect();
-        self.host_waits = HostWaits { watches, stop, first: None, fired_ahead: false };
+        self.host_waits = HostWaits { watches, stop, first: None, ..HostWaits::default() };
+    }
+
+    /// The waits, by index, a force or a release of the host's fires from now on, in the microstep it takes effect in:
+    /// said after `watch_host`, whose next call forgets them.
+    pub fn watch_forces(&mut self, waits: Vec<u32>) {
+        self.host_waits.forces = waits;
     }
 
     /// What suspends the instant after the microstep `here`, whose reactions ran: the watches that fired, and, after

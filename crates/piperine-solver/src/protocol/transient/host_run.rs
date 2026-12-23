@@ -13,6 +13,8 @@ use super::{Ended, PauseReason, Protocol};
 pub struct ProtocolWaits {
     /// The watches on nets, each with the index of its wait.
     pub watches: Vec<(u32, DigitalWatch)>,
+    /// The index of each wait a force or a release of the host's fires: it is due like a commit, so nothing runs past it.
+    pub forces: Vec<u32>,
     /// The times waited for, seconds, each with its index: the run pauses after microstep 0 of the time's instant.
     pub times: Vec<(u32, f64)>,
     /// The crossings waited for, each with its index.
@@ -143,7 +145,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         }
         let times: Vec<(u32, Tick)> = waits.times.iter().map(|(index, time)| (*index, self.tick(*time))).collect();
         let stop = times.iter().map(|(_, at)| *at).min();
-        self.discrete.watch_host(&DigitalWaits { watches: waits.watches.clone(), stop });
+        self.discrete.watch_host(&DigitalWaits { watches: waits.watches.clone(), forces: waits.forces.clone(), stop });
         self.analog.watch_crossings(&waits.crossings);
         let pause = waits.stop.map(|time| self.tick(time));
         let watches = !waits.watches.is_empty() || !waits.crossings.is_empty();

@@ -475,6 +475,7 @@ impl DigitalSide for DigitalSolverAdapter {
             })
             .collect();
         self.digital.watch_host(watches, waits.stop.map(DigitalTick));
+        self.digital.watch_forces(waits.forces.clone());
     }
 
     fn stop_first_microstep(&mut self, tick: Tick) {

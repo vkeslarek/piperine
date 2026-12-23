@@ -284,8 +284,10 @@ impl EngineDigital {
                     self.function_run().force(p.net, p.element, &p.bytes, here);
                 }
                 self.observation.observe_force(&names, p.net, p.element, here, &p.bytes);
+                self.host_waits.note_force();
             } else if !last || self.function_run().release(p.net, p.element, here) {
                 self.observation.observe_release(&names, p.net, p.element, here);
+                self.host_waits.note_force();
             }
         }
         for p in forces {

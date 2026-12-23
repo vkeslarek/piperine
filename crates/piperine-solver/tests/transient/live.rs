@@ -6,13 +6,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use piperine_abi::layout::LOW;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy, SetOutcome, Solver,
+    ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy, SetOutcome, Solver,
     TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, StepObserver, StepView, Tick};
@@ -275,6 +276,31 @@ fn a_force_refused_before_a_run_changes_nothing() {
     assert!(refused.contains("node `held`") && refused.contains("not forced"), "{refused}");
     let stop = live.advance(&Until::default(), NoHands::lend()).expect("the run begins");
     assert_eq!(stop.reason, LiveReason::End);
+}
+
+#[test]
+fn a_force_and_a_release_end_a_wait_for_them() {
+    // the clock holds `code` low up to 100 us, so the force changes nothing: it fires all the same, and so do the two that
+    // are given at a pause
+    let mut live = Live::of(Live::spoken_to(), Live::options());
+    let code = HostPlace { net: NetId(live.circuit().bound().names.nets["net:code"].0), element: None };
+    let name = live.digital_plan().nets[code.net.0 as usize].name.clone();
+    let force = LiveAction::Force { place: code, bytes: LOW.to_vec() };
+    assert_eq!(live.act(&force, ActAt::Time(5.0e-5)).expect("the net is forced"), SetOutcome::Committed);
+    let until = Until { waits: vec![HostWait::Time(9.0e-4), HostWait::RecordOrForce(Vec::new())], stop: None };
+    let next = |live: &mut LiveTransient| {
+        let stop = live.advance(&until, NoHands::lend()).expect("the run goes on");
+        let LiveReason::Wait { index: 1, record: Some(record) } = stop.reason else { panic!("a force ends the call, found {:?}", stop.reason) };
+        (stop.at.tick, stop.at.microstep, record.path, record.kind)
+    };
+    let at = 50_000_000_000;
+    assert_eq!(next(&mut live), (at, 0, name.clone(), ObservationKind::Force { bytes: LOW.to_vec() }));
+    live.act(&LiveAction::Release { place: code }, ActAt::Now).expect("the net is forced");
+    assert_eq!(next(&mut live), (at, 1, name, ObservationKind::Release));
+    live.act(&LiveAction::ForceNode { node: "held".to_string(), value: 0.25 }, ActAt::Now).expect("the node is forceable");
+    assert_eq!(next(&mut live), (at, 2, "held".to_string(), ObservationKind::Force { bytes: 0.25f64.to_le_bytes().to_vec() }));
+    let stop = live.advance(&until, NoHands::lend()).expect("the run goes on");
+    assert_eq!(stop.reason, LiveReason::Wait { index: 0, record: None }, "nothing else is forced");
 }
 
 #[test]

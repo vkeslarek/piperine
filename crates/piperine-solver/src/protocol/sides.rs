@@ -146,6 +146,8 @@ pub struct DigitalWatch {
 pub struct DigitalWaits {
     /// Each watch, with the index of the wait it belongs to (a wait on a stream has one watch per net of the stream).
     pub watches: Vec<(u32, DigitalWatch)>,
+    /// The index of each wait a force or a release of the host's fires as it takes effect.
+    pub forces: Vec<u32>,
     /// The earliest time the host waits for: its instant is a landing, and suspends after its microstep 0.
     pub stop: Option<Tick>,
 }

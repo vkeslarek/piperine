@@ -9,10 +9,31 @@ use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan};
 use super::live::HostWait;
 use crate::protocol::{NetId, ObservationKind, SideObservation, Sink, SinkInterest};
 
+/// One wait for a record.
+struct RecordWait {
+    /// Its index.
+    index: usize,
+    /// The streams it names.
+    streams: Vec<String>,
+    /// Whether a force and a release of the host's are records it waits for.
+    forces: bool,
+}
+
+impl RecordWait {
+    /// Whether it waits for `o`.
+    fn takes(&self, o: &SideObservation) -> bool {
+        match &o.kind {
+            ObservationKind::Record { .. } => self.streams.contains(&o.path),
+            ObservationKind::Force { .. } | ObservationKind::Release => self.forces,
+            _ => false,
+        }
+    }
+}
+
 /// The record waits of one call, by the index of each.
 pub(super) struct RecordWaits {
-    /// The index of each wait and the streams it names.
-    waited: Vec<(usize, Vec<String>)>,
+    /// The record waits.
+    waited: Vec<RecordWait>,
     /// The first record each wait was given.
     kept: RefCell<Vec<(usize, SideObservation)>>,
 }
@@ -21,7 +42,10 @@ impl RecordWaits {
     /// The record waits among `waits`, over the nets of `plan`.
     pub(super) fn of(waits: &[HostWait], plan: &DigitalPlan) -> RecordWaits {
         let waited = waits.iter().enumerate().filter_map(|(index, wait)| match wait {
-            HostWait::Record(nets) => Some((index, nets.iter().flat_map(|net| RecordWaits::streams(plan, *net)).collect())),
+            HostWait::Record(nets) | HostWait::RecordOrForce(nets) => {
+                let streams = nets.iter().flat_map(|net| RecordWaits::streams(plan, *net)).collect();
+                Some(RecordWait { index, streams, forces: matches!(wait, HostWait::RecordOrForce(_)) })
+            }
             _ => None,
         });
         RecordWaits { waited: waited.collect(), kept: RefCell::default() }
@@ -42,13 +66,10 @@ impl RecordWaits {
 
     /// Keeps `o` for each wait it is the first record of.
     fn keep(&self, o: &SideObservation) {
-        if !matches!(o.kind, ObservationKind::Record { .. }) {
-            return;
-        }
         let mut kept = self.kept.borrow_mut();
-        for (index, streams) in &self.waited {
-            if streams.contains(&o.path) && !kept.iter().any(|(at, _)| at == index) {
-                kept.push((*index, o.clone()));
+        for wait in self.waited.iter().filter(|wait| wait.takes(o)) {
+            if !kept.iter().any(|(at, _)| *at == wait.index) {
+                kept.push((wait.index, o.clone()));
             }
         }
     }
@@ -96,7 +117,7 @@ impl Sink for WaitingSink<'_> {
     fn interest(&self) -> SinkInterest {
         let mut reads = self.reads.clone();
         if let SinkInterest::Selected { streams, .. } = &mut reads {
-            for stream in self.records.waited.iter().flat_map(|(_, streams)| streams) {
+            for stream in self.records.waited.iter().flat_map(|wait| &wait.streams) {
                 if !streams.contains(stream) {
                     streams.push(stream.clone());
                 }
