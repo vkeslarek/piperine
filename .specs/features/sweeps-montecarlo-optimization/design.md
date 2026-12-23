@@ -308,7 +308,7 @@ impl DesignCache {
 pub(crate) struct BatchRunner<'a> { design: &'a CompiledDesign, spec: &'a RunSpec, options: &'a BatchOptions }
 impl<'a> BatchRunner<'a> {
     pub(crate) fn new(design: &'a CompiledDesign, spec: &'a RunSpec, options: &'a BatchOptions) -> BatchRunner<'a>;
-    /// `options.jobs`, else the machine's `available_parallelism`, else 1.
+    /// `options.jobs`; else 1 when `design.shares_state_between_sessions()`; else the machine's `available_parallelism`, else 1.
     pub(crate) fn jobs(&self) -> usize;
     /// Runs every point and hands each outcome to `deliver` in index order; `Failure::Cancelled` when the token is cancelled.
     pub(crate) fn run(&self, points: &mut dyn Iterator<Item = BatchPoint>, deliver: &mut dyn FnMut(PointOutcome)) -> Result<(), Failure>;
@@ -322,6 +322,8 @@ impl<'a> BatchRunner<'a> {
 3. The coordinator keeps the outcomes that arrived ahead of their turn and calls `deliver` in index order. It sends point `k` only while `k < delivered + 2 * jobs`: **at most `2 * jobs` finished points wait**, and at most `jobs` sessions exist.
 4. Between two sends the coordinator reads the token. When it is cancelled it sends no more, waits for the running points, delivers what is in order, and returns `Failure::Cancelled`. The token is also in each point's `RequestOptions`, so a transient inside a point stops at its next accepted step, and that point is not delivered.
 5. With `jobs == 1` no thread is started: the coordinator runs each point itself.
+
+**A design with a firmware runs one point at a time (ruling of the orchestrator, 2026-12-23; for the user's review).** The mutable `static`s of a firmware an `extern "cosim"` device runs are shared by every session of the process, so two points at once would read and write each other's state. A batch over a design that places such a device therefore runs on one thread unless the request names a thread count (`jobs`): a count given is used as it is, and the host that names it answers for the firmware. The design says it: `CompiledDesign::shares_state_between_sessions()`. The structures of one batch may differ in this, so the count is read from the base design and every variant the cache builds: when a variant places such a device and `jobs` was not given, its points run one at a time too. One thread alone does not reset the `static`s between two points: a firmware that needs a fresh start sets them in its entry.
 
 **What a point is, exactly.** `BatchPoint::run` calls `design.session(&point_spec)`, where the point's request is `spec.point()` with the point's structural values added by `with_values`; then `Session::set_value` for every other value, in order; then `Session::run(&mut verdict)`. A value its param's `where` refuses stops there with `E0802`: the point is **not simulated**. This is the only place a value of a batch is written, so SMO-02 AC 8, SMO-07 AC 12 and SMO-10 AC 4 are one rule.
 
@@ -475,7 +477,7 @@ optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area
 | `mc` | table: `draws` (whole, at least 1), `seed` (whole, default 0), `constraints` (array of strings, default none) | none | `--mc draws=<n>,seed=<s>` |
 | `vary` | array of tables: `param`, `dist` (`normal` or `uniform`), one of `rel`, `sigma`, or `lo` with `hi`; `per` (`instance` or `global`, only with `Module::param`, default `instance`) | none | `--vary <param>=<dist>,<key>=<value>,..`, repeatable; a flag list replaces the key |
 | `optimize` | table: `vary`, `objectives`, `constraints`, `combine` (`worst` or `sum`), `method` (`nelder-mead` or `gradient`), `objective` (`targets` or `yield`), `max_iterations` (default 200 per varied param) | none | none (U2) |
-| `jobs` | whole, at least 1 | one per core (U1) | `--jobs <n>` |
+| `jobs` | whole, at least 1 | one per core (U1); 1 for a design that places an `extern "cosim"` device | `--jobs <n>` |
 
 - **One rule for a table flag**: the entries of the table as `key=value`, separated by commas. `--sweeps` keeps the spelling the spec approved.
 - `BatchKeys` (`src/request/batch_keys.rs`) reads the five keys from the run table (with spans) and from the flag texts (without), and types them into `Sweep`, `MonteCarlo`, `Optimize`. Every fault is a `P0010` at the key, as the other keys'.

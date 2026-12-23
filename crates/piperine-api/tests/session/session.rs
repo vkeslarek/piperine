@@ -268,11 +268,11 @@ fn a_session_returns_the_statistics_of_its_last_transient() {
     };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
-    assert!(session.statistics().is_none(), "no statistics before a run");
+    assert!(session.outcome().statistics.is_none(), "no statistics before a run");
 
     let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
 
-    let statistics = session.statistics().expect("statistics after a transient");
+    let statistics = session.outcome().statistics.as_ref().expect("statistics after a transient");
     assert!(statistics.steps().accepted() > 10);
     assert_eq!(statistics.steps().accepted() as usize, table.rows.len() - 1, "one row per accepted step after the first");
     assert_eq!(statistics.steps().accepted() as usize, statistics.analog().steps_accepted);
@@ -287,13 +287,13 @@ fn a_session_times_the_setup_the_steps_and_the_teardown_of_its_transient() {
     let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
-    assert!(session.run_timing().is_none(), "no timing before a run");
+    assert!(session.outcome().timing.is_none(), "no timing before a run");
 
     let started = std::time::Instant::now();
     session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let wall = started.elapsed();
 
-    let timing = session.run_timing().expect("the phases of a transient");
+    let timing = session.outcome().timing.expect("the phases of a transient");
     assert!(timing.steps() > std::time::Duration::ZERO, "the steps after the start took time");
     assert!(timing.setup() + timing.steps() + timing.teardown() <= wall, "the phases lie within the run");
 }
@@ -972,7 +972,7 @@ fn core03_ac3_where_run_key_ttol_dt_min_given() {
     };
     let mut session = run(Some(1e-9), Some(1e-7)).unwrap_or_else(|failure| panic!("{failure}"));
     session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
-    let smallest = session.statistics().expect("a transient ran").analog().min_time_step;
+    let smallest = session.outcome().statistics.as_ref().expect("a transient ran").analog().min_time_step;
     assert!(smallest >= 1e-7 * (1.0 - 1e-9), "no step is under dt_min: {smallest:e}");
     for (ttol, dt_min, key) in [(Some(0.0), None, "ttol"), (Some(f64::INFINITY), None, "ttol"), (None, Some(-1e-15), "dt_min"), (None, Some(f64::NAN), "dt_min"), (None, Some(1e-6), "dt_min")] {
         match run(ttol, dt_min) {

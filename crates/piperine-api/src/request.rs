@@ -310,8 +310,10 @@ impl RunSpec {
         for (path, value) in values {
             given.params.retain(|(entry, _)| !self.names_same_param(entry, path));
             given.param_texts.retain(|(entry, _)| !self.names_same_param(entry, path));
+            // a text is read after every number, so a number that must win over one that may name its param goes after it, as text
+            let shadowed = given.param_texts.iter().any(|(entry, _)| RunSpec::may_name_same_param(entry, path));
             match value {
-                HostValue::Real(real) => given.params.push((path.clone(), *real)),
+                HostValue::Real(real) if !shadowed => given.params.push((path.clone(), *real)),
                 other => given.param_texts.push((path.clone(), other.shown())),
             }
         }
@@ -325,6 +327,12 @@ impl RunSpec {
     /// This request without its batch keys: what one point runs.
     pub fn point(&self) -> RunSpec {
         RunSpec { sweep: None, monte_carlo: None, optimize: None, jobs: None, ..self.clone() }
+    }
+
+    /// Whether two param paths may name the same param when the request names no `top`: one is the other under one more name.
+    fn may_name_same_param(one: &str, other: &str) -> bool {
+        let under = |full: &str, relative: &str| full.split_once('.').is_some_and(|(_, rest)| rest == relative);
+        under(one, other) || under(other, one)
     }
 
     /// Whether two param paths name the same param: one may be in full and the other relative to the `top` this request names.
@@ -872,6 +880,13 @@ points = 5
         let third = given(&second, &[("Top.r1.r", HostValue::Real(5e3)), ("Top.sections", HostValue::Real(4.0))]);
         assert_eq!(third.params, [("Top.r1.r".to_string(), 5000.0), ("Top.sections".to_string(), 4.0)]);
         assert!(third.param_texts.is_empty(), "{:?}", third.param_texts);
+        // the full path of a param given by its bare name, and, with no `top` named, a number after the text it may replace
+        let bare = given(&base, &[("r", HostValue::Real(1.0)), ("Top.r", HostValue::Real(2.0))]);
+        assert_eq!(bare.params, [("Top.r".to_string(), 2.0)]);
+        let topless = RunSpec::from_flags("a", &RequestOverrides { analysis: Some("op".into()), param_texts: vec![("r".into(), "1k".into())], ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        let after = given(&topless, &[("Top.r", HostValue::Real(2e3))]);
+        assert!(after.params.is_empty(), "{:?}", after.params);
+        assert_eq!(after.param_texts, [("r".to_string(), "1k".to_string()), ("Top.r".to_string(), "2000".to_string())]);
         // flags merged later start from the values
         let merged = third.merged(&RequestOverrides { reltol: Some(1e-4), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(merged.params, third.params);

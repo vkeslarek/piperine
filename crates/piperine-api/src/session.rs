@@ -50,7 +50,7 @@ use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::fusion::{FusionDecision, FusionRunReport};
-use crate::noise::{NoiseProbe, NoiseReport};
+use crate::noise::NoiseProbe;
 use crate::held::Held;
 use crate::host::{HostAction, TimedChange, TimedSet};
 use crate::metadata::{DeclaredAlias, Metadata};
@@ -68,9 +68,9 @@ use crate::table_file::TableFile;
 use crate::project::Project;
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
-use crate::statistics::TransientStatistics;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
-use crate::run_timing::{RunTiming, StepStamps};
+use crate::outcome::RunOutcome;
+use crate::run_timing::StepStamps;
 
 /// How the design of a session was built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,8 +108,6 @@ pub struct Session {
     transfer: Option<Transfer>,
     /// The output and input a `noise` run resolved at open.
     noise: Option<NoiseProbe>,
-    /// The report of the `noise` run this session took.
-    noise_report: Option<NoiseReport>,
     /// The params a `sens` run differentiates by, resolved against the design, in the order given.
     with_respect_to: Vec<ParamPath>,
     /// The host's drives due after the start of the transient, in the order given.
@@ -121,18 +119,14 @@ pub struct Session {
     pub(crate) sources: NodeSources,
     /// The value of every param of every instance, which a `set` keeps with what derives from it.
     pub(crate) params: Params,
-    /// The counts of the transient this session took, `None` before it and for any other analysis.
-    statistics: Option<TransientStatistics>,
-    /// When the steps of the running transient were observed; taken into `run_timing` as the run returns.
+    /// What the run gives beside its table; the fusion report alone before it.
+    outcome: RunOutcome,
+    /// When the steps of the running transient were observed; taken into the outcome's timing as the run returns.
     pub(crate) step_stamps: Option<Rc<RefCell<StepStamps>>>,
-    /// How long the phases of the last transient run took.
-    run_timing: Option<RunTiming>,
     /// How long each stage of this session's open took.
     compile_timing: CompileTiming,
     /// How many rows of the table the run's `table_file` holds, once the run has written it.
     table_rows: Option<u64>,
-    /// Whether the run is fused, and the report of the design's fusion plan.
-    fusion: FusionRunReport,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -154,11 +148,14 @@ pub struct ParamPath {
 
 impl ParamPath {
     /// `entry`, `<instance>.<param>` split at the last dot, the instance in full or relative to
-    /// `top`; `E0801` when it names no param of an instance of `ir`.
+    /// `top`; a name with no dot is a param of `top` itself. `E0801` when it names no param of an instance of `ir`.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamPath, Failure> {
         let nothing = |why: &str| Failure::Host { code: "E0801", message: format!("`{entry}` names no param of the design: {why}") };
-        let (path, param) = entry.rsplit_once('.').ok_or_else(|| nothing("a param path is <instance>.<param>"))?;
-        let instance = [path.to_string(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)).ok_or_else(|| nothing("no instance of that path"))?;
+        let (instance, param) = match entry.rsplit_once('.') {
+            Some((path, param)) => ([path.to_string(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)), param),
+            None => (ir.instance_at(top), entry),
+        };
+        let instance = instance.ok_or_else(|| nothing("no instance of that path"))?;
         if !instance.body().params().iter().any(|p| p.name == param) {
             return Err(nothing(&format!("the instance `{}` has no param `{param}`", instance.path())));
         }
@@ -219,7 +216,7 @@ pub struct ParamTarget {
 
 impl ParamTarget {
     /// `entry` as a param of `ir`, or as a leaf of a composite param (`<instance>.<param>.<leaf>`,
-    /// the instance in full or relative to `top`). `E0801` when it names neither; a composite
+    /// the instance in full or relative to `top`, and left out for a param of `top` itself). `E0801` when it names neither; a composite
     /// param named without a leaf is `E0802` listing its leaves.
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamTarget, Failure> {
         match ParamPath::resolve(ir, top, entry) {
@@ -244,16 +241,17 @@ impl ParamTarget {
     }
 
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
-    /// it, then what remains as the leaf (`num[2]`, `x`, `0`, `[1]`).
+    /// it, then what remains as the leaf (`num[2]`, `x`, `0`, `[1]`). With no instance path left the param is `top`'s own.
     fn leaf(ir: &Ir, top: &str, entry: &str) -> Option<ParamTarget> {
         let segments: Vec<&str> = entry.split('.').collect();
-        for split in (1..segments.len()).rev() {
+        for split in (0..segments.len()).rev() {
             let path = segments[..split].join(".");
             let rest = segments[split..].join(".");
             let name_end = rest.find(['.', '[']).unwrap_or(rest.len());
             let (name, leaf) = rest.split_at(name_end);
             let leaf = leaf.strip_prefix('.').unwrap_or(leaf);
-            let Some(instance) = [path.clone(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)) else { continue };
+            let found = if split == 0 { ir.instance_at(top) } else { [path.clone(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)) };
+            let Some(instance) = found else { continue };
             if leaf.is_empty() || !instance.body().params().iter().any(|p| p.name == name && ir.is_composite_value(&p.value_type)) {
                 continue;
             }
@@ -440,7 +438,7 @@ impl Session {
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(ir, &params, &texts, compiled, &mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
-        Ok(Session { circuit: Some(circuit), design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion })
+        Ok(Session { circuit: Some(circuit), design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), step_stamps: None, compile_timing, table_rows: None })
     }
 
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.
@@ -631,16 +629,10 @@ impl Session {
             .collect()
     }
 
-    /// How the steps of this session's transient were spent: `None` before it ran, and for any
-    /// analysis but a transient.
-    pub fn statistics(&self) -> Option<&TransientStatistics> {
-        self.statistics.as_ref()
-    }
-
-    /// How long the setup, the steps and the teardown of the transient run took; `None` before the run and for
-    /// another analysis.
-    pub fn run_timing(&self) -> Option<RunTiming> {
-        self.run_timing
+    /// What the run gives beside its table: the noise report, the Fourier tables, the statistics and the timing of a transient,
+    /// and the fusion report, which alone is there before the run.
+    pub fn outcome(&self) -> &RunOutcome {
+        &self.outcome
     }
 
     /// How long each stage of this session's open took: the design loaded, checked and elaborated, planned, printed,
@@ -745,12 +737,6 @@ impl Session {
         self.noise.as_ref()
     }
 
-    /// The report of the noise run this session took: its densities, totals and groups; `None`
-    /// before the run and for any other analysis.
-    pub fn noise_report(&self) -> Option<&NoiseReport> {
-        self.noise_report.as_ref()
-    }
-
     /// The top module's name.
     pub fn top(&self) -> &str {
         self.design.top()
@@ -777,12 +763,6 @@ impl Session {
         self.design.built()
     }
 
-    /// Whether the run is fused, every reason it is not, and the report of the design's fusion plan: its domains and
-    /// each instance left out with its reason.
-    pub fn fusion_report(&self) -> &FusionRunReport {
-        &self.fusion
-    }
-
     /// The bound circuit, for a host that runs an analysis of its own; `None` once the
     /// session's run has taken it.
     pub fn circuit(&mut self) -> Option<&mut CircuitInstance> {
@@ -796,7 +776,7 @@ impl Session {
         self.refuse_batch()?;
         let entered = std::time::Instant::now();
         let table = self.run_to_table(sink);
-        self.run_timing = self.step_stamps.take().and_then(|stamps| stamps.borrow().timing(entered, std::time::Instant::now()));
+        self.outcome.timing = self.step_stamps.take().and_then(|stamps| stamps.borrow().timing(entered, std::time::Instant::now()));
         table
     }
 

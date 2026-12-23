@@ -64,7 +64,7 @@ impl Hiss {
     /// The output density at each frequency of the noise run of `top` measuring `output`.
     fn density(top: &str, output: &str) -> Vec<f64> {
         let (session, _) = Self::run(top, output).unwrap_or_else(|f| panic!("{top}: {f}"));
-        session.noise_report().expect("a report").output.clone()
+        session.outcome().noise.as_ref().expect("a report").output.clone()
     }
 
     /// Asserts each density equals its closed form to `relative`.
@@ -103,7 +103,7 @@ fn two_sources_sharing_a_name_stay_independent() {
     // AO-03 AC 8: two sources named `hiss` add as powers, not as amplitudes (`sqrt(1e-18 + 3e-18)`,
     // not `sqrt(1e-18) + sqrt(3e-18)`), and the report holds them as the one group `hiss`.
     let (session, _) = Hiss::run("SameNameBench", "o").unwrap_or_else(|f| panic!("{f}"));
-    let report = session.noise_report().expect("a report");
+    let report = session.outcome().noise.as_ref().expect("a report");
     Hiss::assert_densities("same name", &report.output, |_| 1e3 * (4e-18_f64).sqrt(), 1e-9);
     let names: Vec<&str> = report.groups.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["hiss"], "one group by name");

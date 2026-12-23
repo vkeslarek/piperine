@@ -65,7 +65,7 @@ impl<'s> TransientRunner<'s> {
                 Ok((result, tran.stop()))
             })
             .map_err(|error| Failure::from_fault("transient", error, recorder.borrow().reached(), &design))?;
-        session.statistics = Some(TransientStatistics::new(result.statistics().clone(), result.stats.clone()));
+        session.outcome.statistics = Some(TransientStatistics::new(result.statistics().clone(), result.stats.clone()));
         let (table, rows) = Self::table(solver, recorder, ticks, *finished.borrow())?;
         session.table_rows = rows;
         Ok(table)

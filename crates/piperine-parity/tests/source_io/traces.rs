@@ -48,7 +48,7 @@ impl Traced {
         let mut kept = Kept::default();
         let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
         let records = kept.0;
-        let rejected = session.statistics().map_or(0, |statistics| statistics.analog().steps_rejected);
+        let rejected = session.outcome().statistics.as_ref().map_or(0, |statistics| statistics.analog().steps_rejected);
         (table, records, rejected)
     }
 

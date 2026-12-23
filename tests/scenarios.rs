@@ -263,7 +263,7 @@ impl Comparison {
         let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", scenario.name()));
         let ran = Ran { table, build };
         let Some(golden) = check.golden else { return };
-        let report = session.noise_report().expect("a noise run keeps its report");
+        let report = session.outcome().noise.as_ref().expect("a noise run keeps its report");
         let wanted = golden.real(export);
         golden.expect_rows(export, &wanted, rows);
         golden.same_grid(export, &report.frequencies);

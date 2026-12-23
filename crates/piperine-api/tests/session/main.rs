@@ -11,6 +11,7 @@ mod fusion;
 mod metadata;
 mod natures;
 mod option_unwrap;
+mod outcome;
 mod operating_point_lets;
 mod probes;
 mod project;

@@ -123,7 +123,7 @@ class RequestKeys:
     """The keys of the Rust request and the ones the Python host takes."""
 
     #: Rust fields the Python host does not take as keywords, and why.
-    COMMAND_LINE_ONLY = {"csv", "records", "plot", "all_checks"}
+    COMMAND_LINE_ONLY = {"csv", "records", "plot", "all_checks"} | {"sweeps", "mc", "vary", "jobs"}  # the last four until the batch calls take them
     #: A field the Python host spells differently.
     SPELLING = {"with_respect_to": "wrt"}
     #: The keywords that are no field of `RequestOverrides`: the alias of `resolution`, and the token, a field of `RequestOptions`.

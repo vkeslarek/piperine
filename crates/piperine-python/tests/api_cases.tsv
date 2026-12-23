@@ -98,7 +98,6 @@ Session::built	Session.built	test_built_reports_the_compiled_source	the build pr
 Session::drive	Session.drive	test_a_drive_and_a_set_at_at_zero_mix_before_the_analysis	a drive at 0 sets the input
 Session::drive_pattern	Session.drive_pattern	test_drive_pattern_drives_a_four_state_port	the pattern is the port value
 Session::metadata	Session.metadata	test_metadata_keeps_parameter_order_where_text_and_structural_flags	metadata before a run
-Session::noise_report	Session.noise_report	test_noise_has_its_table_and_the_rust_report	the noise report
 Session::open	Session.__init__	test_session_path_is_the_project_session_alias	Session(path, ...) opens
 Session::run	Session.records	test_a_record_snapshot_never_consumes_the_records	records are snapshots
 Session::run	Session.run	test_records_keep_delivery_order_and_source_fields	run returns a Table
@@ -124,7 +123,6 @@ Table	Table.to_pandas	test_pandas_preserves_column_order_dtypes_and_typed_object
 Table	Table.to_polars	test_polars_preserves_column_order_dtypes_and_typed_objects	the Polars frame
 Table::expanded	Table.to_csv	test_csv_expands_composites_keeps_types_and_never_reruns	CSV expands composites
 Project::request	Project.session	test_a_twin_matches_the_rust_host_values	the seven twins match the Rust host typed values
-Session::statistics	Session.statistics	test_statistics_are_none_before_the_run_and_after_an_operating_point	None before the run and for an operating point
 TransientStatistics	TransientStatistics	test_a_transient_reports_its_steps_and_their_causes	a frozen dataclass of the two counts
 TransientStatistics::steps	TransientStatistics.steps	test_a_transient_reports_its_steps_and_their_causes	accepted steps are at least the printed intervals
 TransientStatistics::analog	TransientStatistics.analog	test_a_transient_reports_its_steps_and_their_causes	rejections equal their two causes
@@ -160,3 +158,8 @@ OptimizeReport	OptimizeReport.margins	test_an_optimization_reports_its_best	both
 OptimizeReport	OptimizeReport.candidates	test_an_optimization_reports_its_best	the first simplex at least
 OptimizeReport	OptimizeReport.stopped	test_an_optimization_reports_its_best	the bound of one iteration
 OptimizeStop	OptimizeReport.stopped	test_an_optimization_reports_its_best	max_iterations
+RunOutcome	Outcome	test_noise_has_its_table_and_the_rust_report	the outcome of a noise run
+RunOutcome	Outcome.noise	test_noise_has_its_table_and_the_rust_report	None before the run, then the report
+RunOutcome	Outcome.fourier	test_a_transient_reports_its_steps_and_their_causes	empty without the key
+RunOutcome	Outcome.statistics	test_a_transient_reports_its_steps_and_their_causes	the counts of the transient
+Session::outcome	Session.outcome	test_statistics_are_none_before_the_run_and_after_an_operating_point	its sections are empty before the run

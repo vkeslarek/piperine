@@ -39,6 +39,7 @@ FACADE_CLASSES = (
     "AliasInfo",
     "NodeSource",
     "NoiseReport",
+    "Outcome",
     "Built",
     "Failure",
     "PackageError",
@@ -167,6 +168,8 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
         for variant in ("Compiled", "Cached")
     },
     "DrawOutcome.result": ("Draw.failure", "a draw that ran has `targets`, `requires` and `fatal`; one that did not has its `failure`"),
+    "RunOutcome.timing": ("Session.run", "the timing of a run's phases is the Rust bench's measurement; a Python host times its own `run`"),
+    "RunOutcome.fusion": ("Session.outcome", "the fusion report is the Rust host's diagnostic; a Python member waits for question D2's run key"),
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
 }
 

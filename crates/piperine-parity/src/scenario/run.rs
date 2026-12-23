@@ -106,7 +106,7 @@ impl ScenarioRun {
         self.stimulus.apply(&mut session).map_err(|refusal| fail("stimulus", &refusal))?;
         let mut delivered = RunRecords::default();
         let table = session.run(&mut delivered).map_err(|failure| fail("run", &failure))?;
-        let accepted_steps = session.statistics().map_or(0, |statistics| statistics.steps().accepted());
+        let accepted_steps = session.outcome().statistics.as_ref().map_or(0, |statistics| statistics.steps().accepted());
         // the session holds the build's libraries: it goes before the directory does
         drop(session);
         let RunRecords { records, checks } = delivered;
