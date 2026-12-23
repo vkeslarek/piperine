@@ -376,11 +376,10 @@ adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four anal
 
 ## 8. Unproven
 
-- **U1. Parity covers 23 small circuits** (`tests/e2e/twins/*.msl` less the shared `devices.msl`: a divider, a
-  current source, four diode circuits, `ac_rc`, `tran_rc`, `tran_dq`, `tran_jump`, `tran_corner`, `tran_floor`,
-  `uic_rc`, `tf_divider`, `pz_lowpass`, `sens_divider`, `pss_rc`, `temp_res`, `tnom_res`, `delay_tline`, and the
-  noise twins `noise_rc`, `noise_switch`, `noise_diode`). 43 of the 66 `.cir` fixtures have no MSL twin: BJT, JFET,
-  MOS 1 to 3, the MOS and JFET noise netlists, distortion, homotopy, the URC lines. Two twins (`diode_iv`,
+- **U1 (closed by `spec-closure` T422 to T431).** The 43 `.cir` fixtures with no `.msl` beside them have a twin in the
+  table of `crates/piperine-parity/tests/parity/fixture_twins.rs`, under `tests/spice/` or `tests/fixture_twins/`
+  (`corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl`). `disto_diode` is compared on its `.ac`
+  fundamental only: there is no small-signal distortion analysis (H2). Two of the older twins (`diode_iv`,
   `tran_rc`) sit near the tolerance floor.
 - **U2. No second implementation of digital or mixed-signal behavior.** It is tested against the spec's own
   expected values, `examples/buck/SPEC.md` and the event engine for a fused run.
