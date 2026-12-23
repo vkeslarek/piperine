@@ -1,0 +1,7 @@
+* the noise of a reverse diode: shot noise of its leakage
+V1 vin 0 DC -2.0 AC 1
+R1 vin out 1k noisy=0
+D1 out 0 dm 
+.model dm D is=1e-9 rs=5
+.noise v(out) V1 dec 10 10 100k
+.end

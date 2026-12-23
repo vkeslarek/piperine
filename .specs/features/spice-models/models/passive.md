@@ -144,7 +144,7 @@ Aliases ngspice accepts (not MSL names; listed in the Book's translation table):
 
 | MSL name | ngspice name | Type | Default in ngspice | Given-ness | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `inductance` | `inductance` | real | — | given-ness read | Inductance of inductor |
+| `l` | `inductance` | real | — | given-ness read | Inductance of inductor |
 | `ic` | `ic` | real | — | unresolved | Initial current through inductor |
 | `temp` | `temp` | real | `<temperature of the run>` | computed default | Instance operating temperature |
 | `dtemp` | `dtemp` | real | `0.0` | given-ness read | Instance temperature difference with the rest of the circuit |
@@ -162,7 +162,7 @@ Read-only quantities (4; each becomes an operating-point variable of the same na
 
 | MSL name | ngspice name | Type | Default in ngspice | Given-ness | Meaning |
 | --- | --- | --- | --- | --- | --- |
-| `ind` | `ind` | real | `0.0` | given-ness read | Model inductance |
+| `l` | `ind` | real | `0.0` | given-ness read | Model inductance |
 | `tc1` | `tc1` | real | `0.0` | given-ness read | First order temp. coefficient |
 | `tc2` | `tc2` | real | `0.0` | given-ness read | Second order temp. coefficient |
 | `tnom` | `tnom` | real | `<nominal temperature of the run>` | computed default | Parameter measurement temperature |

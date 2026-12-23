@@ -1,0 +1,14 @@
+//! Twin of `charges_linear_hot.cir`: the charges at 100 C by the linear law tlevc 1 with tlev 1, tnom 20 C, of a conducting device: cts, tvjs, ttf1, ttr1.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module ChargesLinearHot() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 2.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 10k }(vin, b);
+    let v2 = Source { dc: 3.0 }(c, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, tlev: 1, xtb: 1.5, tlevc: 1, rb: 50.0, re: Some(1.0), rc: Some(10.0), cje: 1p, vje: 0.8, mje: 0.35, cte: 2e-3, tvje: 1e-3, cjc: 0.5p, vjc: 0.7, mjc: 0.4, ctc: 1.5e-3, tvjc: 1.2e-3, cjs: 0.3p, vjs: 0.6, mjs: 0.3, cts: 1e-3, tvjs: 8e-4, tf: 0.3n, ttf1: 2e-3, tr: 10n, ttr1: 3e-3, tnom: 20.0 }(c, b, gnd, gnd);
+}

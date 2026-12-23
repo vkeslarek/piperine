@@ -1,0 +1,16 @@
+//! Twin of `nmos_qa_dcsweep01_vgp16_t27.cir`: nmos, tests/bsimsoi dcSweep01: id-vd from 0.1 to 1.6 V at V(g) = 1.6 V, 27 C (soimod=0, mobmod=1).
+mod devices;
+use devices::*;
+use std::spice::soi::Bsim4Soi;
+
+module NmosQaDcsweep01Vgp16T27() {
+    signal d: Electrical;
+    signal e: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 1.6 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let ve = Source { dc: 0.0 }(e, gnd);
+    let m1 = Bsim4Soi { l: 4e-08, w: 2e-07, capmod: 3, igcmod: 1, igmod: 1, tsi: 9e-08, tox: 2e-09, toxref: 2e-09, tbox: 4e-07, toxqm: Some(2e-09), rbody: Some(0.0), rbsh: Some(0.0), xj: Some(7e-08), rhalo: 0.0, nch: Some(1e+19), ngate: 3e+20, wint: 5.5544e-09, lint: 2e-09, xpart: 1.0, toxm: Some(2e-09), k1: Some(0.6), k2: Some(1e-10), k3: 0.231, w0: 0.0, dvt2: 0.127, dvt1w: 0.0, dvt2w: 0.0, eta0: 1.7958, dsub: Some(1.7577), voff: -0.10382, u0: Some(200.0), ub: 5.9e-19, uc: Some(2.9e-11), prwg: 2.5, prwb: 0.76, rdsw: 0.695, a0: 0.0, a2: 0.7, vsat: 99820.0, keta: 0.0, pdiblc2: 0.05, pdiblcb: 0.89459, drout: 2.0, pvag: 0.116, alpha0: 5.0707e-09, beta0: 0.0007605, beta1: 0.0002767, beta2: 0.094512, vdsatii0: 0.72051, tii: -0.5062, lii: 2.835e-09, esatii: 2213500.0, sii0: 2.0387, sii1: 0.04093, sii2: 9.8e-11, siid: 0.008025, aigc: Some(1.0), bigc: Some(0.05022), cigc: Some(0.075), aigsd: Some(0.43), bigsd: Some(0.054), cigsd: Some(0.075), bgidl: 0.0, voxh: 1.5, deltavox: 0.004, ntun: 1.0, nrecf0: 1.5, nrecr0: 2.0, isdif: 0.0001, isrec: 0.01, istun: 5e-05, vrec0: 1.0, nbjt: 0.7888, lbjt0: 1.4381e-06, vabjt: 0.001, aely: 10819000000.0, lpe0: Some(3e-09), tt: 4e-10, cgso: Some(5e-11), cgdo: Some(5e-11), dlc: Some(0.0), dwc: Some(0.0), cf: Some(0.0), csdmin: Some(0.0), csdesw: 8.73e-11, delvt: -0.031456, moin: 25.0, ckappa: 3.2309, cgdl: 1.5533e-10, cgsl: 1.5533e-10, kt1: -0.11573, kt1l: -4e-10, kt2: -0.25, ute: -1.2189, ua1: 5.005e-12, ub1: -8.835e-19, uc1: Some(-6e-11), prt: 51.149, rth0: Some(0.02), cth0: Some(1e-05), at: 8479.0, tpbswg: 5.86e-05, tcjswg: 0.00092578, ntrecf: -0.55338, ntrecr: -0.15688, xbjt: 1.0968, xdif: Some(1.4551), xrec: 2.6e-11, xtun: 25.308, fnoimod: 0, tnoimod: 2, af: 2.15, ef: 1.119, kf: 1.67e-26, w0flk: 0.001 }(d, g, s, e);
+}

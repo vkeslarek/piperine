@@ -1,0 +1,11 @@
+* the thermal noise of rs, read at the substrate: rs of 2 kOhm in series with a noiseless load of 10 kOhm from the substrate terminal to ground, the output v(s), where rs gives 4.55e-9 of the 4.76e-9 V/sqrt(Hz) of the 13 sources; ngspice leaves rs and iccp out of its output density (deviations.md VBIC-1), so the twin is held to the per-source density of rs, the sum of the 13 per-source densities and the band total
+V1 vin 0 DC 0.9 AC 1
+R1 vin b 1000 noisy=0
+V2 vcc 0 DC 0.3
+R2 vcc c 1000 noisy=0
+R3 s 0 10000 noisy=0
+Q1 c b 0 s n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 rs=2000 cje=1e-13 isp=1e-15 wsp=0.7 nfp=1.05 ibeip=1e-18
++ ibenp=2e-15 ibcip=1e-17 ncip=1.1 ibcnp=3e-15 ncnp=1.8 ikp=0.0002)
+.noise v(s) v1 dec 3 1k 1Meg 1
+.end

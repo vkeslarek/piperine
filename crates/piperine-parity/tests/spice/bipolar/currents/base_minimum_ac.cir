@@ -1,0 +1,8 @@
+* the small-signal base resistance falling to rbm with the base charge, irb left out, ikf making qb follow the bias: ngspice stamps the operating point's gx as a constant, the base and the collector current from 1 MHz to 10 GHz
+V2 vb 0 DC 0.95 AC 1
+V1 c 0 DC 3
+R2 vb b 50
+Q1 c b 0 0 qm
+.model qm NPN (is=1e-15 bf=100 rb=200 rbm=20 ikf=0.02 cje=2p cjc=1p tf=0.2n)
+.ac dec 10 1Meg 10G
+.end

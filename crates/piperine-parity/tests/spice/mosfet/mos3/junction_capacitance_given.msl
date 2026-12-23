@@ -1,0 +1,14 @@
+//! Twin of `junction_capacitance_given.cir`: the zero-bias junction capacitances cbd and cbs given in place of cj, with the sidewall of cjsw, both junctions reversed, the bulk driven through 10 kOhm.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos3, MosfetPolarity};
+
+module JunctionCapacitanceGiven() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -1.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 10000.0 }(vin, b);
+    let v2 = Source { dc: 1.0 }(d, gnd);
+    let m1 = Mos3 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), ad: Some(1e-10), pd: 4e-05, ps: 3e-05, vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), tox: 2.5e-08, cbd: Some(2e-13), cbs: Some(1e-13), cj: Some(0.0003), cjsw: Some(5e-10) }(d, gnd, gnd, b);
+}

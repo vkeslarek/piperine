@@ -1,4 +1,5 @@
-//! The guards of the SPICE model library `std::spice`: the notice, its header and its sentence. Each guard is shown on a
+//! The guards of the SPICE model library `std::spice`: the notice, its header and its sentence, the map of ngspice's
+//! parameters, the interface pages, the excluded devices and the generated terminal-list modules. Each guard is shown on a
 //! violating input and a clean one, and then run over the library as it is.
 
 /// The notice of ngspice-47's `COPYING`, the 'Modified BSD' section, as ngspice gives it.
@@ -88,6 +89,32 @@ mod notice {
         let found = SpiceNoticeRules::violations(&[SpiceSource::new("passive.msl", &licence_only)], &notice, NGSPICE_LICENCE);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("licence line"), "{found:?}");
+    }
+
+    #[test]
+    fn a_model_file_under_a_bsim4_licence_carries_its_own_licence_line() {
+        let notice = NoticeText::listing(&["a.c"]);
+        for (path, line) in [("bsim/bsim4.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4), ("bsim/bsim4_v7.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS)] {
+            let text = ModelText::clean("a.c").replace(SpiceNoticeRules::HEADER_LICENCE, line);
+            assert!(SpiceNoticeRules::violations(&[SpiceSource::new(path, &text)], &notice, NGSPICE_LICENCE).is_empty(), "{path}: {line}");
+        }
+    }
+
+    #[test]
+    fn a_licence_line_on_the_wrong_file_is_refused() {
+        let notice = NoticeText::listing(&["a.c"]);
+        for (path, line) in [
+            ("bsim/bsim4.msl", SpiceNoticeRules::HEADER_LICENCE),
+            ("bsim/bsim4.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS),
+            ("bsim/bsim4_v5.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4),
+            ("passive/capacitor.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4),
+            ("diode/diode.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS),
+        ] {
+            let text = ModelText::clean("a.c").replace(SpiceNoticeRules::HEADER_LICENCE, line);
+            let found = SpiceNoticeRules::violations(&[SpiceSource::new(path, &text)], &notice, NGSPICE_LICENCE);
+            assert_eq!(found.len(), 1, "{path}: {found:?}");
+            assert!(found[0].contains("licence line"), "{path}: {found:?}");
+        }
     }
 
     #[test]
@@ -285,8 +312,8 @@ mod map {
     #[test]
     fn parameters_has_one_row_per_settable_parameter_of_the_in_scope_devices() {
         let rows = ParameterRow::all();
-        assert_eq!(rows.len(), 11027, "757 instance and 10,270 model parameters");
-        assert_eq!(rows.iter().filter(|row| row.table == "instance").count(), 757);
+        assert_eq!(rows.len(), 11034, "762 instance and 10,272 model parameters: the 757 instance ones of ngspice's input tables and the `off` of the MESFETs and `m` of `mes` its setters set, and the 10,270 model ones and `rel`, `abs` of `ltra`, which its table marks output-only and its setter sets");
+        assert_eq!(rows.iter().filter(|row| row.table == "instance").count(), 762);
         let devices: BTreeSet<&str> = rows.iter().map(|row| row.device.as_str()).collect();
         assert_eq!(devices.len(), 51, "51 directories, one of which also holds the mutual inductor");
         assert!(rows.iter().any(|row| row.device == "ind" && row.table == "MUTpTable"), "the mutual inductor is the 52nd device");
@@ -306,7 +333,7 @@ mod map {
     #[test]
     fn every_row_is_a_param_or_a_row_of_the_closed_list_and_never_neither() {
         let ids = ClosedList::ids();
-        assert_eq!(ids.len(), 16, "the closed list of design section 3.9: {ids:?}");
+        assert_eq!(ids.len(), 20, "the closed list of design section 3.9: {ids:?}");
         let rows = ParameterRow::all();
         let mut used = BTreeSet::new();
         for row in &rows {
@@ -512,5 +539,108 @@ mod excluded {
         assert_eq!(code_models.iter().collect::<BTreeSet<_>>().len(), 81, "no name twice");
         let listed: Vec<String> = devices.into_iter().chain(code_models).collect();
         assert_eq!(ExcludedNames::missing(&listed, &gaps), Vec::<String>::new(), "a row of GAPS.md says `not provided` for each name");
+    }
+}
+
+mod variants {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
+
+    use piperine_repository_guards::SourceTree;
+
+    /// The generator of the terminal-list modules of the SOI and HiSIM_HV devices: `tools/variants.py` of the feature
+    /// `spice-models`, which writes each public module's param block from its private `<Device>Device` module.
+    struct VariantsTool;
+
+    impl VariantsTool {
+        /// The library's `std/spice` directory.
+        fn library() -> PathBuf {
+            SourceTree::workspace_root().join("crates/piperine-language/std/spice")
+        }
+
+        /// The run of `variants.py --check` over the `std/spice` directory `library`.
+        fn check(library: &Path) -> Output {
+            let tool = SourceTree::workspace_root().join(".specs/features/spice-models/tools/variants.py");
+            Command::new("python3").arg("-I").arg(tool).arg("--check").env("VARIANTS_STD", library).output().expect("python3 is installed: the variants check never skips")
+        }
+
+        /// A copy of `relative` (a path below `std/spice`) in `directory`, with the last line of its text that holds
+        /// `from` changed to hold `to`: a hand edit of a generated module.
+        fn edited_copy(directory: &Path, relative: &str, from: &str, to: &str) {
+            let text = std::fs::read_to_string(VariantsTool::library().join(relative)).expect("the device file");
+            let at = text.rfind(from).expect("the text to edit is in the file");
+            let edited = format!("{}{}{}", &text[..at], to, &text[at + from.len()..]);
+            let target = directory.join(relative);
+            std::fs::create_dir_all(target.parent().expect("a file below std/spice")).expect("the copy's directory");
+            std::fs::write(target, edited).expect("the edited copy");
+        }
+    }
+
+    #[test]
+    fn a_hand_edit_of_a_generated_terminal_list_module_is_refused() {
+        let copy = tempfile::tempdir().expect("a scratch directory");
+        VariantsTool::edited_copy(copy.path(), "soi/bsim3_soi_pd.msl", "    tox: f64", "    tox_hand_edited: f64");
+        let output = VariantsTool::check(copy.path());
+        assert!(!output.status.success(), "variants.py --check refuses the edited copy");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("soi/bsim3_soi_pd.msl"), "it names the file: {}", String::from_utf8_lossy(&output.stdout));
+    }
+
+    #[test]
+    fn every_generated_terminal_list_module_of_the_library_is_as_the_generator_writes_it() {
+        let output = VariantsTool::check(&VariantsTool::library());
+        assert!(output.status.success(), "variants.py --check: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    }
+}
+
+mod interface_tool {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
+
+    use piperine_repository_guards::SourceTree;
+
+    /// The writer of the interface pages: `tools/interface.py` of the feature `spice-models`. Its `--check` compares each page
+    /// it writes with what it writes, and each row of the page with the param of the module.
+    struct InterfaceTool;
+
+    impl InterfaceTool {
+        /// The directory of the feature.
+        fn feature() -> PathBuf {
+            SourceTree::workspace_root().join(".specs/features/spice-models")
+        }
+
+        /// The run of `interface.py --check` over the pages of the directory `pages`.
+        fn check(pages: &Path) -> Output {
+            let tool = InterfaceTool::feature().join("tools/interface.py");
+            Command::new("python3").arg("-I").arg(tool).arg("--check").env("INTERFACE_PAGES", pages).output().expect("python3 is installed: the interface check never skips")
+        }
+
+        /// A copy of the pages in `directory`, with the first `from` of `page` changed to `to`: a hand edit of a page.
+        fn edited_copy(directory: &Path, page: &str, from: &str, to: &str) {
+            for entry in std::fs::read_dir(InterfaceTool::feature().join("interface")).expect("the pages' directory") {
+                let path = entry.expect("a page").path();
+                std::fs::copy(&path, directory.join(path.file_name().expect("a page has a name"))).expect("the page's copy");
+            }
+            let target = directory.join(page);
+            let text = std::fs::read_to_string(&target).expect("the page");
+            assert!(text.contains(from), "the text to edit is in {page}");
+            std::fs::write(target, text.replacen(from, to, 1)).expect("the edited page");
+        }
+    }
+
+    #[test]
+    fn a_hand_edit_of_an_interface_page_is_refused() {
+        let copy = tempfile::tempdir().expect("a scratch directory");
+        InterfaceTool::edited_copy(copy.path(), "jfet.md", "`f64 = 27.0`", "`f64 = 25.0`");
+        let output = InterfaceTool::check(copy.path());
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(!output.status.success(), "interface.py --check refuses the edited copy");
+        assert!(said.contains("the page is not what `tools/interface.py jfet` writes"), "it names the page: {said}");
+        assert!(said.contains("in the module"), "it names the row that is not the module's param: {said}");
+    }
+
+    #[test]
+    fn every_interface_page_is_as_the_tool_writes_it_and_states_the_params_of_its_modules() {
+        let output = InterfaceTool::check(&InterfaceTool::feature().join("interface"));
+        assert!(output.status.success(), "interface.py --check: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     }
 }

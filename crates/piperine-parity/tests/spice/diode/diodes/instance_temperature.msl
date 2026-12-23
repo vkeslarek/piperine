@@ -1,0 +1,12 @@
+//! Twin of `instance_temperature.cir`: an instance temperature of 60 C.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module InstanceTemperature() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 100.0 };
+    let d1 = Diode(r#out, gnd) { temp: Some(60.0), rs: 10.0, trs: 0.01, trs2: 1e-4 };
+}

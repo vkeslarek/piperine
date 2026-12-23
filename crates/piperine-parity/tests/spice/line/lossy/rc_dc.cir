@@ -1,0 +1,8 @@
+* an RC line: the DC sweep is the series resistance r len
+V1 s 0 DC 1
+Rs s a 100
+O1 a 0 b 0 rcline
+Rl b 0 1k
+.model rcline ltra r=1e5 c=1e-10 len=1e-3
+.dc V1 0 2 0.5
+.end

@@ -1,0 +1,18 @@
+//! Twin of `soa_warnings.cir`: the safe-operating-area warnings of an npn of multiplier 2 and a pnp each past all six limits, and of an npn inside them.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module SoaWarnings() {
+    signal c1: Electrical;
+    signal b1: Electrical;
+    signal c2: Electrical;
+    signal b2: Electrical;
+    let vc1 = Source { dc: 5.0 }(c1, gnd);
+    let vb1 = Source { dc: 0.75 }(b1, gnd);
+    let vc2 = Source { dc: -5.0 }(c2, gnd);
+    let vb2 = Source { dc: -0.75 }(b2, gnd);
+    let q1 = Bjt { m: Some(2.0), is: 1e-15, bf: 100.0, vbe_max: 0.7, vbc_max: 4.0, vce_max: 4.5, ic_max: 1m, ib_max: 10u, pd_max: Some(5m) }(c1, b1, gnd, gnd);
+    let q2 = Bjt { polarity: BjtPolarity::Pnp, is: 1e-15, bf: 50.0, vbe_max: 0.6, vbc_max: 3.0, vce_max: 3.5, ic_max: 2m, ib_max: 20u, pd_max: Some(7m) }(c2, b2, gnd, gnd);
+    let q3 = Bjt { is: 1e-15, bf: 100.0, vbe_max: 1.0, vbc_max: 6.0, vce_max: 6.0, ic_max: 1.0, ib_max: 1.0, pd_max: Some(1.0) }(c1, b1, gnd, gnd);
+}

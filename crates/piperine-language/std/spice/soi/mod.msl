@@ -1,1 +1,25 @@
-//! The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
+//! The SPICE soi: the silicon-on-insulator transistors (M). STAG (`Soi3`) and the BSIMSOI models, each with its terminal lists.
+
+pub mod terminals;
+
+pub mod soi3;
+
+pub mod bsim3_soi_pd;
+
+pub mod bsim3_soi_fd;
+
+pub mod bsim3_soi_dd;
+
+pub mod bsim4_soi;
+
+pub use terminals::SoiBody;
+
+pub use soi3::{Soi3, Soi3Body, Soi3BodySelfHeating, Soi3Polarity};
+
+pub use bsim3_soi_pd::{Bsim3SoiPd, Bsim3SoiPdBodyContact, Bsim3SoiPdBodyContactSelfHeating, Bsim3SoiPdBodyNode, Bsim3SoiPdBodyNodeSelfHeating, Bsim3SoiPdSelfHeating};
+
+pub use bsim3_soi_fd::{Bsim3SoiFd, Bsim3SoiFdBodyContact, Bsim3SoiFdBodyContactSelfHeating, Bsim3SoiFdBodyNode, Bsim3SoiFdBodyNodeSelfHeating, Bsim3SoiFdSelfHeating};
+
+pub use bsim3_soi_dd::{Bsim3SoiDd, Bsim3SoiDdBodyContact, Bsim3SoiDdBodyContactSelfHeating, Bsim3SoiDdBodyNode, Bsim3SoiDdBodyNodeSelfHeating, Bsim3SoiDdSelfHeating};
+
+pub use bsim4_soi::{Bsim4Soi, Bsim4SoiBodyContact, Bsim4SoiBodyContactSelfHeating, Bsim4SoiBodyNode, Bsim4SoiBodyNodeSelfHeating, Bsim4SoiSelfHeating};

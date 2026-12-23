@@ -1,0 +1,22 @@
+//! Twin of `bare_pmos_output.cir`: the output characteristic of a bare p-channel card (tox only): the p-channel defaults of vth0, u0, noia and the like.
+mod devices;
+use devices::*;
+use std::spice::bsim::{Bsim3V32, Bsim3V32Version};
+use std::spice::mosfet::MosfetPolarity;
+
+/// The card of the twin (`.model bare_pmos`).
+alias BarePmos = Bsim3V32 {
+    polarity: MosfetPolarity::Pmos,
+    version: Bsim3V32Version::V324,
+    tox: 1.5e-08,
+};
+
+module BarePmosOutput() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -3.5 }(g, gnd);
+    let vb = Source { dc: 0.5 }(b, gnd);
+    let m1 = BarePmos { l: 3.5e-07, w: 1.0e-05 }(d, g, gnd, b);
+}

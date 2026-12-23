@@ -1,0 +1,6 @@
+* a DC sweep of a voltage source across a divider, through 0 and both signs
+V1 vin 0 DC 2
+R1 vin out 1000
+R2 out 0 3000
+.dc V1 -2 2 0.25
+.end

@@ -1,0 +1,12 @@
+//! Twin of `noiseless.cir`: noisy off on one of two resistors.
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+module Noiseless() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(0.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1000.0 };
+    let r2 = Resistor(r#out, gnd) { r: 2000.0, noisy: false };
+    let c1 = Capacitor(r#out, gnd) { c: 1n };
+}

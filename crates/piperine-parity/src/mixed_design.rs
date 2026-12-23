@@ -27,6 +27,11 @@ impl Sink for SeenSink {
 }
 
 impl Seen {
+    /// A sink that appends what it observes to this `Seen`.
+    pub fn sink(&self) -> Box<dyn Sink> {
+        Box::new(SeenSink(self.clone()))
+    }
+
     /// The value changes of the net `Top.<name>`: instant in seconds and bytes, in order.
     pub fn changes(&self, name: &str) -> Vec<(f64, Vec<u8>)> {
         let path = format!("Top.{name}");
@@ -142,7 +147,7 @@ impl BuiltDesign {
         let mut solver = Solver::new(circuit)
             .with_context(context)
             .with_tran_opts(options)
-            .with_sink(Box::new(SeenSink(seen.clone())))
+            .with_sink(seen.sink())
             .build();
         let result = solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));
         (seen, result)

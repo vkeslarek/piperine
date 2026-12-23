@@ -1,0 +1,17 @@
+//! Twin of `pmos_velocity_saturation.cir`: pmos, the saturation velocity and its overshoot moved (vmax = 1.1e7, vover = 0.6, voverp = 0.6, vovers, voversp) with no drain resistance (corsrd 0) at L = 2 um, where the channel limits the current: id-vds at vgs = 10 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosVelocitySaturation() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { polarity: MosfetPolarity::Pmos, w: 5e-05, corsrd: 0, coovlps: Some(0), vmax: 11000000.0, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, vover: 0.6, voverp: 0.6, qme2: 1.0, vovers: 10.0, voversp: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(d, g, s, b);
+}

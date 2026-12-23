@@ -1,0 +1,16 @@
+//! Twin of `smoke_phfet.cir`: a phfet biased through resistors, with the defaults of its polarity (vt0, eta, mu, vs) and the five resistances.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet1, HfetPolarity};
+
+module SmokePhfet() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal gg: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: -1.5 }(vdd, gnd);
+    let r1 = Resistor { r: 1000.0 }(vdd, d);
+    let v2 = Source { dc: -0.5 }(gg, gnd);
+    let r2 = Resistor { r: 1000.0 }(gg, g);
+    let z1 = Hfet1 { polarity: HfetPolarity::Phfet, l: 1e-6, w: 10e-6, rd: 10.0, rs: 10.0, rg: 5.0, ri: 2.0, rf: 2.0 }(d, g, gnd);
+}

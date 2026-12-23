@@ -1,0 +1,2277 @@
+// Derived from ngspice-47: src/spicelib/devices/soi3/soi3.c, src/spicelib/devices/soi3/soi3ask.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3defs.h, src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3mpar.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3par.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The thick-film silicon-on-insulator transistor of ngspice (`M`, level 60, STAG 2.7 of the University of Southampton):
+//! the front and back gate, the body with its two junctions per side and the parasitic bipolar transistor, the surface
+//! potentials of the channel with velocity saturation, the channel length modulation and impact ionisation, the charge model
+//! of `soi3cap.c` with the overlap capacitances, and the thermal network of up to five stages fed by the dissipated power.
+//! The functions of this file restate `soi3temp.c`, `soi3load.c` and `soi3cap.c` piece by piece, in their order.
+
+use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_TEMPERATURE};
+
+use std::spice::junction::{band_gap_energy, built_in_potential_shift, potential_at_temperature, reference_potential, thermal_voltage};
+
+use std::spice::temperature::{device_kelvin, StoredHeat};
+
+/// The type of an SOI3 transistor: the sign of its voltages and currents.
+pub enum Soi3Polarity {
+    /// `nsoi`: the voltages are the node differences.
+    Nsoi,
+    /// `psoi`: the voltages are the node differences with their sign changed.
+    Psoi,
+}
+
+/// The largest exponent `exp` takes without overflow (`MAX_EXP_ARG` of ngspice, `src/include/ngspice/defines.h`).
+const MAXIMUM_EXPONENT: f64 = 709.0;
+
+/// The permittivity of vacuum as `soi3temp.c` writes it, F/m (the literal `8.854214871e-12`, not `CONSTepsZero`).
+const STAG_VACUUM_PERMITTIVITY: f64 = 8.854214871e-12;
+
+/// The relative permittivity of the oxide in `soi3temp.c` (the literal `3.9`).
+const OXIDE_RELATIVE_PERMITTIVITY: f64 = 3.9;
+
+/// The relative permittivity of silicon in `soi3temp.c` (the literal `11.7`).
+const SILICON_RELATIVE_PERMITTIVITY: f64 = 11.7;
+
+/// The intrinsic carrier density of silicon `soi3temp.c` compares the doping with, m^-3 (the literal `1.45e16`).
+const INTRINSIC_DENSITY: f64 = 1.45e16;
+
+/// The saturation current `soi3temp.c` takes for the critical voltage when the junction has none, A (the literal `1.0e-15`).
+const CRITICAL_SATURATION_CURRENT: f64 = 1.0e-15;
+
+/// The largest rise of the temperature node per Newton iteration, K (the `10` of `soi3load.c` 790).
+const TEMPERATURE_RISE_STEP: f64 = 10.0;
+
+/// The smoothing voltage of the channel charges of `soi3cap.c` (`sigmaC`, 1e-8 V).
+const CHARGE_SMOOTHING: f64 = 1e-8;
+
+/// The smallest value whose logarithm the noise function takes (`N_MINLOG` of `src/include/ngspice/noisedef.h`).
+const MINIMUM_NOISE: f64 = 1e-38;
+
+/// The default channel length and width of ngspice's MOS devices, m (`CKTdefaultMosL`, `CKTdefaultMosW`).
+const DEFAULT_MOS_SIZE: f64 = 1e-4;
+
+/// The silicon band gap at `kelvin`, eV: `1.16 - 7.02e-4 T^2 / (T + 1108)`. From ngspice-47 `soi3temp.c` 80-81, 327-328.
+fn silicon_band_gap(kelvin: f64) -> f64 {
+    band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin)
+}
+
+/// The permittivity of an insulator of relative permittivity `relative` over its thickness, F/m^2: `Cof`, `Cob` and `Cb`
+/// of `soi3temp.c` 105-110.
+fn layer_capacitance(relative: f64, thickness: f64) -> f64 {
+    relative * STAG_VACUUM_PERMITTIVITY / thickness
+}
+
+/// The flat-band voltage from a threshold voltage extracted at the drain bias `vdex`, with the surface potential factor
+/// `delta0` (a negative `delta0` is taken as 0, a negative `vdex` as its magnitude), the improved threshold conversion of
+/// Jim Benson. From ngspice-47 `soi3temp.c` 205-235 and 252-276.
+fn extracted_flat_band(
+    vtex: f64,
+    vdex: f64,
+    delta0: f64,
+    phi: f64,
+    gamma: f64,
+    surface_factor: f64,
+    nominal_thermal: f64,
+    sign: f64,
+) -> f64 {
+    let delta = if delta0 < 0.0 {
+        0.0
+    } else {
+        delta0
+    };
+    let drain_bias = if vdex < 0.0 {
+        -vdex
+    } else {
+        vdex
+    };
+    let exponential = ((delta * phi) / (2.0 * nominal_thermal)).min(MAXIMUM_EXPONENT).exp();
+    let potential = ((2.0 + delta) * phi / 2.0) + drain_bias / 2.0;
+    vtex - sign * (surface_factor * potential + gamma * (potential + nominal_thermal * exponential).sqrt())
+}
+
+/// The front flat-band voltage from the work functions of the gate and the silicon and the fixed oxide charge, when the
+/// doping is given and `vfbf` is not: the gate type `gate_type` (0 aluminium, 1 opposite to the substrate, -1 the same),
+/// the gap `nominal_gap` at `tnom` and the fixed charge density `nqff` [cm^-2]. From ngspice-47 `soi3temp.c` 153-173.
+fn work_function_flat_band(sign: f64, phi: f64, gate_type: f64, nominal_gap: f64, nqff: f64, front_capacitance: f64) -> f64 {
+    let silicon_fermi = sign * 0.5 * phi;
+    let gate_work_function = if gate_type != 0.0 {
+        let gate_fermi = sign * gate_type * 0.5 * nominal_gap;
+        3.25 + 0.5 * nominal_gap - gate_fermi
+    } else {
+        3.2
+    };
+    let difference = gate_work_function - (3.25 + 0.5 * nominal_gap + silicon_fermi);
+    difference - nqff * 1e4 * CHARGE / front_capacitance
+}
+
+/// The factor that brings a zero-bias junction capacitance given at `tnom` to the reference temperature: `1 / (1 + mj
+/// (4e-4 (Tnom - Tref) - gmaold))`. From ngspice-47 `soi3temp.c` 383-386.
+fn capacitance_nominal_factor(grading: f64, old_shift: f64, nominal: f64) -> f64 {
+    1.0 / (1.0 + grading * (4e-4 * (nominal - REFERENCE_TEMPERATURE) - old_shift))
+}
+
+/// The factor that brings a zero-bias junction capacitance from the reference temperature to `kelvin`: `1 + mj (4e-4 (T -
+/// Tref) - gmanew)`. From ngspice-47 `soi3temp.c` 392-394.
+fn capacitance_temperature_factor(grading: f64, new_shift: f64, kelvin: f64) -> f64 {
+    1.0 + grading * (4e-4 * (kelvin - REFERENCE_TEMPERATURE) - new_shift)
+}
+
+/// The zero-bias capacitance of a body junction: `cbd` (`cbs`) at the device's temperature when given, else the sidewall
+/// factor `cj` over the junction area `w tb`, else the abrupt-junction value of the dopings `nsub` and `nplus` [cm^-3] at
+/// the junction potential. From ngspice-47 `soi3temp.c` 422-453 and 469-500.
+fn zero_bias_junction_capacitance(
+    given: Option<f64>,
+    temperature_capacitance: f64,
+    sidewall_given: bool,
+    sidewall_capacitance: f64,
+    junction_area: f64,
+    nplus: f64,
+    doping: f64,
+    junction_potential: f64,
+    nominal_factor: f64,
+    temperature_factor: f64,
+) -> f64 {
+    if given.is_some() {
+        temperature_capacitance
+    } else if sidewall_given {
+        sidewall_capacitance * junction_area
+    } else {
+        let ratio = (1e6 * nplus * doping) / (nplus + doping);
+        let base = ((ratio * SILICON_RELATIVE_PERMITTIVITY * STAG_VACUUM_PERMITTIVITY * CHARGE) / (2.0 * junction_potential)).sqrt();
+        base * nominal_factor * temperature_factor * junction_area
+    }
+}
+
+/// The critical voltage of the body junctions, from the saturation current density per width (or, without one, the
+/// saturation current, or 1e-15 A): `vt ln(vt / (sqrt(2) is))`. From ngspice-47 `soi3temp.c` 399-412.
+fn junction_critical_voltage(vt: f64, density: f64, current: f64, width: f64) -> f64 {
+    if density == 0.0 {
+        if current == 0.0 {
+            vt * (vt / (2.0_f64.sqrt() * CRITICAL_SATURATION_CURRENT)).ln()
+        } else {
+            vt * (vt / (2.0_f64.sqrt() * current)).ln()
+        }
+    } else {
+        vt * (vt / (2.0_f64.sqrt() * density * width)).ln()
+    }
+}
+
+/// The conductance of a series resistance: `1 / r` when the resistance is given, else `1 / (rsh squares)` when the sheet
+/// resistance is given, else `w / rw` (with `w` in microns) when the width factor is not zero, else none; a given zero is
+/// no conductance. From ngspice-47 `soi3temp.c` 515-594.
+fn series_conductance(resistance: Option<f64>, sheet: Option<f64>, squares: f64, width_factor: f64, width: f64) -> f64 {
+    match resistance {
+        Some(value) => {
+            if value != 0.0 {
+                1.0 / value
+            } else {
+                0.0
+            }
+        }
+        None => match sheet {
+            Some(value) => {
+                if value != 0.0 {
+                    1.0 / (value * squares)
+                } else {
+                    0.0
+                }
+            }
+            None => {
+                if width_factor != 0.0 {
+                    (width / width_factor) * 1e6
+                } else {
+                    0.0
+                }
+            }
+        },
+    }
+}
+
+/// The number of stages of the thermal network: how many of `rt`, `rt1`, ..., `rt4`, from the first, are not zero.
+/// From ngspice-47 `soi3set.c` 479-496.
+fn thermal_stage_count(rt: f64, rt1: f64, rt2: f64, rt3: f64, rt4: f64) -> i32 {
+    if rt == 0.0 {
+        0
+    } else if rt1 == 0.0 {
+        1
+    } else if rt2 == 0.0 {
+        2
+    } else if rt3 == 0.0 {
+        3
+    } else if rt4 == 0.0 {
+        4
+    } else {
+        5
+    }
+}
+
+/// The per-iteration limiting of a body junction voltage of `soi3load.c` (`DEVsoipnjlim`): above `vcrit` a step larger than
+/// `2 vt` is taken logarithmically (to `vcrit` when the logarithm has no argument), and a fall larger than `2 vt` is
+/// taken logarithmically too. From ngspice-47 `soi3load.c` 2576-2607.
+fn soi_junction_limit(new: f64, old: f64, vt: f64, vcrit: f64) -> f64 {
+    if new > vcrit && (new - old).abs() > (vt + vt) {
+        if old > 0.0 {
+            let arg = 1.0 + (new - old) / vt;
+            if arg > 0.0 {
+                old + vt * arg.ln()
+            } else {
+                vcrit
+            }
+        } else {
+            vt * (new / vt).ln()
+        }
+    } else if (new - old).abs() < (vt + vt) {
+        new
+    } else if new > old {
+        new
+    } else {
+        let arg = 1.0 + (old - new) / vt;
+        old - vt * arg.ln()
+    }
+}
+
+/// The per-iteration limiting of the temperature rise: it may climb by at most 10 K. From ngspice-47 `soi3load.c` 789-793.
+fn temperature_rise_limit(new: f64, old: f64) -> f64 {
+    if new > (TEMPERATURE_RISE_STEP + old) {
+        TEMPERATURE_RISE_STEP + old
+    } else {
+        new
+    }
+}
+
+/// `scale ln(1 + exp(x / scale))`, a smooth floor at zero, or `x` itself above `scale` times the largest exponent: the
+/// transforms of `vg`, `A0` and `AL`. From ngspice-47 `soi3load.c` 1006-1011, 1015-1030.
+fn smooth_floor(x: f64, scale: f64) -> f64 {
+    if x > (scale * MAXIMUM_EXPONENT) {
+        x
+    } else {
+        scale * (1.0 + (x / scale).exp()).ln()
+    }
+}
+
+/// The gate voltage kept above the threshold of strong inversion `constant` by `5 vt ln(1 + exp((vg - constant) / (5 vt)))`,
+/// or `vg` when it is far above it. From ngspice-47 `soi3load.c` 1035-1054.
+fn strong_inversion_gate(vg: f64, constant: f64, vt: f64) -> f64 {
+    if (vg - constant) < (5.0 * vt * MAXIMUM_EXPONENT) {
+        (5.0 * vt) * (1.0 + ((vg - constant) / (5.0 * vt)).exp()).ln() + constant
+    } else {
+        vg
+    }
+}
+
+/// The surface potential of strong inversion at one end of the channel: `A + chiphi dT + vt ln(((L / gamma)^2 - A) / vt)`,
+/// with `L = vgx - eta_s (A - vt)`, and `vt ln(vt / gamma^2)` in place of the logarithm when its argument is not positive.
+/// From ngspice-47 `soi3load.c` 1056-1069.
+fn strong_inversion_potential(
+    gate: f64,
+    end_potential: f64,
+    gamma: f64,
+    surface_factor: f64,
+    vt: f64,
+    chiphi: f64,
+    rise: f64,
+) -> f64 {
+    let level = gate - surface_factor * (end_potential - vt);
+    let term = ((level / gamma) * (level / gamma) - end_potential) / vt;
+    if term <= 0.0 {
+        end_potential + chiphi * rise + vt * (vt / (gamma * gamma)).ln()
+    } else {
+        end_potential + chiphi * rise + vt * term.ln()
+    }
+}
+
+/// A surface potential `psi` kept below `ceiling` by the smooth minimum of `soi3load.c`: `vt ln(1 + exp(psi / vt) / (1 +
+/// exp((psi - ceiling) / vt)))` when `small`, else `psi - vt ln(1 + exp((psi - ceiling) / vt))`, and `ceiling` itself
+/// when `psi` is far above it. From ngspice-47 `soi3load.c` 1071-1086, 1118-1143.
+fn smooth_minimum(psi: f64, ceiling: f64, vt: f64, small: bool) -> f64 {
+    if (psi - ceiling) < (vt * MAXIMUM_EXPONENT) {
+        let excess = ((psi - ceiling) / vt).exp();
+        if small {
+            vt * (1.0 + (psi / vt).exp() / (1.0 + excess)).ln()
+        } else {
+            psi - vt * (1.0 + excess).ln()
+        }
+    } else {
+        ceiling
+    }
+}
+
+/// `vdslim` of the smoothed channel length modulation: `vds vdsat / (vds^2m + vdsat^2m)^(1/2m)`, with the powers taken by
+/// `ceil(2m)` repeated products as the loop of `soi3load.c` takes them. From ngspice-47 `soi3load.c` 1484-1495.
+fn smoothed_saturation_voltage(vds: f64, vdsat: f64, exponent: f64) -> f64 {
+    let vds_power = 1.0;
+    let vdsat_power = 1.0;
+    let index = 0.0;
+    while index < 2.0 * exponent {
+        vds_power = vds_power * vds;
+        vdsat_power = vdsat_power * vdsat;
+        index = index + 1.0;
+    }
+    let factor = (-(vds_power + vdsat_power).ln() / (2.0 * exponent)).exp();
+    vds * vdsat * factor
+}
+
+/// The voltage `Vmx` beyond saturation that drives the channel length modulation: smoothed by `mexp` when it is positive
+/// (zero when `vdsat` is not positive), else `vds - vdsat`. From ngspice-47 `soi3load.c` 1480-1523.
+fn modulation_voltage(vds: f64, vdsat: f64, exponent: f64) -> f64 {
+    if exponent > 0.0 {
+        if vdsat > 0.0 {
+            vds - smoothed_saturation_voltage(vds, vdsat, exponent)
+        } else {
+            0.0
+        }
+    } else {
+        vds - vdsat
+    }
+}
+
+/// The exponential of a body junction, `exp(v / (n vt))` cut at the largest exponent. From ngspice-47 `soi3load.c` 1712-1713.
+fn junction_exponential(voltage: f64, emission: f64, vt: f64) -> f64 {
+    (voltage / (emission * vt)).min(MAXIMUM_EXPONENT).exp()
+}
+
+/// The current gain of the parasitic bipolar transistor scaled by the effective length: `betabjt L^-betaexp`, written
+/// as ngspice writes the exponents 1 and 2. From ngspice-47 `soi3load.c` 1689-1705.
+fn bipolar_gain(betabjt: f64, betaexp: f64, length: f64, log_length: f64) -> f64 {
+    if betaexp != 1.0 {
+        if betaexp != 2.0 {
+            betabjt * (-betaexp * log_length).exp()
+        } else {
+            betabjt / (length * length)
+        }
+    } else {
+        betabjt / length
+    }
+}
+
+/// A transit time of the parasitic bipolar transistor scaled by the effective length: `tau L^tauexp`, written as ngspice
+/// writes the exponents 1 and 2. From ngspice-47 `soi3load.c` 2086-2106.
+fn bipolar_transit_time(tau: f64, tauexp: f64, length: f64, log_length: f64) -> f64 {
+    if tauexp != 2.0 {
+        if tauexp != 1.0 {
+            tau * (tauexp * log_length).exp()
+        } else {
+            tau * length
+        }
+    } else {
+        tau * (length * length)
+    }
+}
+
+/// The depletion charge of a body junction at `voltage`: `pb C (1 - arg^(1 - mj)) / (1 - mj)` below `fc pb` (the square
+/// root taken when `mj` is 0.5), and the quadratic `f4 + v (f2 + v f3 / 2)` above; zero without a capacitance.
+/// From ngspice-47 `soi3load.c` 1872-1904 and 1916-1946, `soi3temp.c` 455-467.
+fn depletion_charge(
+    voltage: f64,
+    capacitance: f64,
+    potential: f64,
+    grading: f64,
+    boundary: f64,
+    linear: f64,
+    quadratic: f64,
+    constant: f64,
+) -> f64 {
+    if capacitance != 0.0 {
+        if voltage < boundary {
+            let arg = 1.0 - voltage / potential;
+            let sarg = if grading == 0.5 {
+                1.0 / arg.sqrt()
+            } else {
+                (-grading * arg.ln()).exp()
+            };
+            potential * (capacitance * (1.0 - arg * sarg) / (1.0 - grading))
+        } else {
+            constant + voltage * (linear + voltage * (quadratic / 2.0))
+        }
+    } else {
+        0.0
+    }
+}
+
+/// The first coefficient of the depletion charge above `fc pb`: `f2 = C (1 - fc (1 + mj)) sarg / arg`.
+/// From ngspice-47 `soi3temp.c` 455-458.
+fn depletion_linear(capacitance: f64, coefficient: f64, grading: f64) -> f64 {
+    let arg = 1.0 - coefficient;
+    let sarg = (-grading * arg.ln()).exp();
+    capacitance * (1.0 - coefficient * (1.0 + grading)) * sarg / arg
+}
+
+/// The second coefficient of the depletion charge above `fc pb`: `f3 = C mj sarg / arg / pb`.
+/// From ngspice-47 `soi3temp.c` 459-460.
+fn depletion_quadratic(capacitance: f64, coefficient: f64, grading: f64, potential: f64) -> f64 {
+    let arg = 1.0 - coefficient;
+    let sarg = (-grading * arg.ln()).exp();
+    capacitance * grading * sarg / arg / potential
+}
+
+/// The constant of the depletion charge above `fc pb`: `f4 = C pb (1 - arg sarg) / (1 - mj) - f3 / 2 (fc pb)^2 - fc pb f2`.
+/// From ngspice-47 `soi3temp.c` 461-466.
+fn depletion_constant(
+    capacitance: f64,
+    coefficient: f64,
+    grading: f64,
+    potential: f64,
+    boundary: f64,
+    linear: f64,
+    quadratic: f64,
+) -> f64 {
+    let arg = 1.0 - coefficient;
+    let sarg = (-grading * arg.ln()).exp();
+    capacitance * potential * (1.0 - arg * sarg) / (1.0 - grading) - quadratic / 2.0 * (boundary * boundary) - boundary * linear
+}
+
+/// The intrinsic charges of the channel region (`soi3cap.c`, `SOI3cap`): the gate, the body and the charge of the drain end.
+struct ChannelCharges {
+    /// The intrinsic front gate charge `Qg`, C.
+    gate: f64,
+    /// The intrinsic body charge `Qb` with the accumulation charge, C.
+    body: f64,
+    /// The intrinsic charge of the drain end of the channel (of the source when the device runs reversed), `Qd`, C.
+    drain_end: f64,
+}
+
+/// A normalised channel charge kept below zero by `-sigmaC ln(1 + exp(-q / sigmaC))`, or the charge itself when it is far
+/// below zero. From ngspice-47 `soi3cap.c` 152-159, 165-171.
+fn smooth_negative_charge(charge: f64) -> f64 {
+    if (-charge / CHARGE_SMOOTHING) < MAXIMUM_EXPONENT {
+        -CHARGE_SMOOTHING * (1.0 + (-charge / CHARGE_SMOOTHING).exp()).ln()
+    } else {
+        charge
+    }
+}
+
+/// The ratio `F` of the inversion levels at the drain and the source end: 1 in deep subthreshold, never below zero.
+/// From ngspice-47 `soi3cap.c` 128-139.
+fn inversion_ratio(drain_level: f64, source_level: f64) -> f64 {
+    if source_level <= 0.0 {
+        1.0
+    } else {
+        let ratio = drain_level / source_level;
+        if ratio < 0.0 {
+            0.0
+        } else {
+            ratio
+        }
+    }
+}
+
+/// The charges of the channel region of `soi3cap.c`: the gradual-channel charges over the shortened length `L / (1 + ld /
+/// L)`, the accumulation charge of the body and the charges of the saturated drain region of length `ld`, with the body
+/// share `csf` and the drain taking half of the region's channel charge. The back gate holds no intrinsic charge in
+/// ngspice-47 (Part 10 of `soi3cap.c`). From ngspice-47 `soi3cap.c` 111-314 and 392-404.
+fn channel_charges(
+    width_capacitance: f64,
+    length: f64,
+    gamma: f64,
+    vt: f64,
+    delta: f64,
+    csf: f64,
+    body_factor: f64,
+    alpha: f64,
+    gate_drive: f64,
+    drain_potential: f64,
+    source_potential: f64,
+    modulation_length: f64,
+) -> ChannelCharges {
+    let drain_level = gate_drive - alpha * drain_potential;
+    let source_level = gate_drive - alpha * source_potential;
+    let ratio = inversion_ratio(drain_level, source_level);
+    let ratio_squared = ratio * ratio;
+    let length_factor = 1.0 + modulation_length / length;
+    let shortened = length / length_factor;
+    let channel_shape = (ratio * ratio + ratio + 1.0) / (ratio + 1.0);
+    let channel = smooth_negative_charge(-2.0 * source_level * channel_shape / 3.0);
+    let drain_shape = (3.0 * ratio_squared * ratio + 6.0 * ratio_squared + 4.0 * ratio + 2.0) / ((1.0 + ratio) * (1.0 + ratio));
+    let drain = smooth_negative_charge(-2.0 * source_level * drain_shape / 15.0);
+    let body = -gamma * (body_factor + (delta / alpha) * (gate_drive + channel));
+    let gate = -channel - body;
+    let gate_voltage = gate_drive + gamma * body_factor;
+    let accumulation_voltage = if (-gate_voltage / vt) > MAXIMUM_EXPONENT {
+        gate_voltage
+    } else {
+        -vt * (1.0 + (-gate_voltage / vt).exp()).ln()
+    };
+    let accumulation = -width_capacitance * length * accumulation_voltage;
+    let saturated_channel = -drain_level;
+    let saturated_body = -gamma * csf * (body_factor + delta * drain_potential);
+    let saturated_drain = 0.5 * saturated_channel;
+    let saturated_gate = -saturated_channel - saturated_body;
+    ChannelCharges {
+        gate: width_capacitance * shortened * gate - accumulation + width_capacitance * modulation_length * saturated_gate,
+        body: width_capacitance * shortened * body + accumulation + width_capacitance * modulation_length * saturated_body,
+        drain_end: width_capacitance * shortened * drain + width_capacitance * modulation_length * saturated_drain,
+    }
+}
+
+/// An SOI3 transistor with drain `d`, front gate `gf`, source `s`, back gate `gb`, body `b` and temperature node `t` (ngspice
+/// level 60, STAG 2.7), with every terminal of ngspice's six-node list. The variants of the shorter lists place it with the
+/// terminals they lack as signals of their own. The drain and source resistances have their internal nodes, the
+/// temperature node is fed by the dissipated power through `rt`, `ct` and up to four more stages `rt1`/`ct1` to `rt4`/`ct4`
+/// (or held at zero rise when `rt` is zero), and every temperature-dependent quantity of `soi3temp.c` is restated over the
+/// params and the device's temperature.
+/// From ngspice-47 `src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3ask.c`; see `std/spice/NOTICE`.
+module Soi3Device(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical, t: Thermal) {
+    /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
+    polarity: Soi3Polarity = Soi3Polarity::Nsoi;
+    /// Length [m]; left out, ngspice's default MOS length (`defl`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
+    l: Option<f64>;
+    /// Width [m]; left out, ngspice's default MOS width (`defw`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
+    w: Option<f64>;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Source area [m^2], read by the back gate-source overlap capacitance with `cgbso` (ngspice: `as`).
+    as_: Option<f64>;
+    /// Drain area [m^2], read by the back gate-drain overlap capacitance with `cgbdo`.
+    ad: Option<f64>;
+    /// Body area [m^2], read by the back gate-body overlap capacitance with `cgbbo`.
+    ab: Option<f64>;
+    /// Drain squares, for the sheet resistance; zero is taken as 1.
+    nrd: f64 = 1.0;
+    /// Source squares, for the sheet resistance; zero is taken as 1.
+    nrs: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial D-S voltage [V].
+    icvds: Option<f64>;
+    /// Initial GF-S voltage [V].
+    icvgfs: Option<f64>;
+    /// Initial GB-S voltage [V].
+    icvgbs: Option<f64>;
+    /// Initial B-S voltage [V].
+    icvbs: Option<f64>;
+    /// Instance temperature [°C]; not used while the device heats itself (`rt` not zero), as in `soi3temp.c`.
+    temp: Option<f64>;
+    /// Instance lumped thermal resistance [K/W]; left out, `rta` over the thermal area, else `tob / (kox area)`, else 0 when
+    /// `kox` is 0. Zero holds the temperature node at no rise.
+    rt: Option<f64>;
+    /// Instance lumped thermal capacitance [J/K]; left out, `cta` times the thermal area, else `dsi shsi area tb`.
+    ct: Option<f64>;
+    /// Second thermal resistance [K/W].
+    rt1: f64 = 0.0;
+    /// Second thermal capacitance [J/K].
+    ct1: f64 = 0.0;
+    /// Third thermal resistance [K/W].
+    rt2: f64 = 0.0;
+    /// Third thermal capacitance [J/K].
+    ct2: f64 = 0.0;
+    /// Fourth thermal resistance [K/W].
+    rt3: f64 = 0.0;
+    /// Fourth thermal capacitance [J/K].
+    ct3: f64 = 0.0;
+    /// Fifth thermal resistance [K/W].
+    rt4: f64 = 0.0;
+    /// Fifth thermal capacitance [J/K].
+    ct4: f64 = 0.0;
+    /// Threshold voltage [V] (ngspice: `vto`, `vt0`); given, it sets the front flat-band voltage.
+    vto: Option<f64>;
+    /// Front flat-band voltage [V]; used when the doping `nsub` is given and neither `vto` nor `vtex` is.
+    vfbf: Option<f64>;
+    /// Transconductance parameter [A/V^2]; left out, `u0` times the front oxide capacitance.
+    kp: Option<f64>;
+    /// Body factor [V^0.5]; left out, from `nsub`, else 0.
+    gamma: Option<f64>;
+    /// Surface potential [V]; left out, from `nsub` (at least 0.1 V), else 0.
+    phi: Option<f64>;
+    /// Channel length modulation [m/V]: the length `lambda Vmx` cut from the channel beyond saturation (`soi3load.c` 1524-1536); given, the `lambda` model is used even with `lx`.
+    lambda: Option<f64>;
+    /// Vertical field mobility degradation [1/V].
+    theta: f64 = 0.0;
+    /// Drain ohmic resistance [Ω]; given, `rsh` and `rdw` are not used.
+    rd: Option<f64>;
+    /// Source ohmic resistance [Ω]; given, `rsh` and `rsw` are not used.
+    rs: Option<f64>;
+    /// B-D junction capacitance [F]; left out, from `cj`, else from the dopings.
+    cbd: Option<f64>;
+    /// B-S junction capacitance [F]; left out, from `cj`, else from the dopings.
+    cbs: Option<f64>;
+    /// Bulk junction saturation current [A], used when `js` is 0.
+    is: f64 = 0.0;
+    /// Second bulk junction saturation current [A], used when `js1` is 0.
+    is1: f64 = 0.0;
+    /// Bulk junction potential [V].
+    pb: f64 = 0.8;
+    /// Front gate-source overlap capacitance per width [F/m]; left out, `ld` times the front oxide capacitance.
+    cgfso: Option<f64>;
+    /// Front gate-drain overlap capacitance per width [F/m]; left out, `ld` times the front oxide capacitance.
+    cgfdo: Option<f64>;
+    /// Front gate-body overlap capacitance per length [F/m]; left out, `0.1 fmin` times the front oxide capacitance.
+    cgfbo: Option<f64>;
+    /// Back gate-source overlap capacitance per area [F/m^2], times `as`; left out, from `fmin`, `ld` and the width.
+    cgbso: Option<f64>;
+    /// Back gate-drain overlap capacitance per area [F/m^2], times `ad`; left out, from `fmin`, `ld` and the width.
+    cgbdo: Option<f64>;
+    /// Back gate-body overlap capacitance per area [F/m^2], times `ab`; left out, from `fmin` and the size.
+    cgbbo: Option<f64>;
+    /// Sheet resistance [Ω/sq]; given, `rdw` and `rsw` are not used.
+    rsh: Option<f64>;
+    /// Side junction capacitance per area [F/m^2] (ngspice: `cj`, the sidewall factor of the film).
+    cj: Option<f64>;
+    /// Side grading coefficient (ngspice: `mj`, the sidewall grading of the film).
+    mj: f64 = 0.5;
+    /// Bulk junction saturation current density per width [A/m].
+    js: f64 = 1.0e-10;
+    /// Second bulk junction saturation current density per width [A/m].
+    js1: f64 = 0.0;
+    /// Front oxide thickness [m].
+    tof: f64 where tof != 0.0;
+    /// Back oxide thickness [m].
+    tob: f64 where tob != 0.0;
+    /// Body film thickness [m].
+    tb: f64 where tb != 0.0;
+    /// Lateral diffusion [m].
+    ld: f64 = 0.0;
+    /// Surface mobility [cm^2/(V s)] (ngspice: `u0`, `uo`); left out, 600 when `kp` is left out too, else 0.
+    u0: Option<f64>;
+    /// Forward bias junction fit parameter.
+    fc: f64 = 0.5;
+    /// Oxide thermal conductivity [W/(m K)]; 0 switches the default self-heating off.
+    kox: f64 = 1.4;
+    /// Specific heat of silicon [J/(kg K)].
+    shsi: f64 = 700.0;
+    /// Density of silicon [kg/m^3].
+    dsi: f64 = 2330.0;
+    /// Substrate (body) doping [cm^-3]; given, it must exceed the intrinsic density and sets `phi`, `gamma` and the flat-band voltages.
+    nsub: Option<f64> where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY;
+    /// Gate type: 1 opposite to the body, -1 the same, 0 aluminium; left out, 1 when the flat-band voltage is computed from `nsub`, else 0.
+    tpg: Option<i32>;
+    /// Front fixed oxide charge density [cm^-2].
+    nqff: f64 = 0.0;
+    /// Back fixed oxide charge density [cm^-2].
+    nqfb: f64 = 0.0;
+    /// Front surface state density [cm^-2].
+    nssf: f64 = 0.0;
+    /// Back surface state density [cm^-2]; ngspice-47 computes its capacitance and reads it in no equation.
+    nssb: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// DIBL coefficient [m].
+    sigma: f64 = 0.0;
+    /// Temperature coefficient of the flat-band voltage [V/K].
+    chifb: f64 = 0.0;
+    /// Temperature coefficient of `phi` [V/K].
+    chiphi: f64 = 0.0;
+    /// Narrow width factor [m].
+    deltaw: f64 = 0.0;
+    /// Short channel factor [m].
+    deltal: f64 = 0.0;
+    /// Saturation velocity [cm/s]; 0 is no velocity saturation.
+    vsat: f64 = 0.0;
+    /// Thermal exponent of the mobility.
+    k: f64 = 1.5;
+    /// Channel length modulation length, the alternative to `lambda` [m]; used with `vp` and `mexp` when `lambda` is left out.
+    lx: Option<f64>;
+    /// Channel length modulation voltage of the alternative model [V].
+    vp: f64 = 0.0;
+    /// Impact ionisation field adjustment factor.
+    eta: f64 = 1.0;
+    /// First impact ionisation coefficient [1/cm].
+    alpha0: f64 = 0.0;
+    /// Second impact ionisation coefficient [V/cm].
+    beta0: f64 = 1.92e6;
+    /// Impact ionisation drain region length [m].
+    lm: f64 = 0.0;
+    /// First coefficient of the impact ionisation drain region length [m/V].
+    lm1: f64 = 0.0;
+    /// Second coefficient of the impact ionisation drain region length [m/V^2].
+    lm2: f64 = 0.0;
+    /// Diode ideality factor; zero is taken as 1.
+    etad: f64 = 1.0;
+    /// Second diode ideality factor; zero is taken as 1.
+    etad1: f64 = 1.0;
+    /// Impact ionisation temperature coefficient [V/(cm K)].
+    chibeta: f64 = 0.0;
+    /// Back flat-band voltage [V]; left out, from the work function and `nqfb` with `nsub`, else 0.
+    vfbb: Option<f64>;
+    /// Back body factor [V^0.5]; ngspice-47 passes it to `SOI3cap`, which ignores it (`NG_IGNORE(gammaB)`): it changes no equation.
+    gammab: Option<f64>;
+    /// Junction temperature factor [K]; left out, the band gap at the device's temperature over `k / q`.
+    chid: Option<f64>;
+    /// Second junction temperature factor [K]; left out, the band gap at the device's temperature over `k / q`.
+    chid1: Option<f64>;
+    /// Weight of the temperature rise in the thermal voltage of the junctions (1 with it, 0 without).
+    dvt: i32 = 1;
+    /// Flicker noise model: 0 `kf id^af / (f L^2 Cof)`, 1 `kf (m id)^af / (f L W m Cof)`, 2 `kf (m gmf)^2 / (Cof W m L f^af)`.
+    nlev: i32 = 0;
+    /// Current gain of the parasitic bipolar transistor.
+    betabjt: f64 = 0.0;
+    /// Forward transit time of the parasitic bipolar transistor [s].
+    tauf: f64 = 0.0;
+    /// Reverse transit time of the parasitic bipolar transistor [s].
+    taur: f64 = 0.0;
+    /// Length exponent of the current gain of the parasitic bipolar transistor.
+    betaexp: f64 = 2.0;
+    /// Length exponent of the transit times of the parasitic bipolar transistor.
+    tauexp: f64 = 0.0;
+    /// Source resistance width scaling factor [Ω µm].
+    rsw: f64 = 0.0;
+    /// Drain resistance width scaling factor [Ω µm].
+    rdw: f64 = 0.0;
+    /// Minimum feature size of the technology [µm].
+    fmin: f64 = 0.0;
+    /// Extracted threshold voltage [V]; given without `vto`, it sets the front flat-band voltage.
+    vtex: Option<f64>;
+    /// Drain bias at which `vtex` was extracted [V].
+    vdex: f64 = 0.0;
+    /// Surface potential factor of the `vtex` conversion.
+    delta0: f64 = 0.0;
+    /// Saturation region charge sharing factor.
+    csf: f64 = 0.5;
+    /// Doping of the N+ or P+ regions [cm^-3].
+    nplus: f64 = 1e20;
+    /// Thermal resistance area scaling factor [K m^2/W].
+    rta: Option<f64>;
+    /// Thermal capacitance area scaling factor [J/(K m^2)].
+    cta: Option<f64>;
+    /// Exponent of the channel length modulation smoothing.
+    mexp: f64 = 0.0;
+    /// The body `b` is a terminal of the placement (ngspice's fifth node); false, the variant passes a signal of its own,
+    /// which only the device's stamps hold: the body floats. Changes no equation.
+    body_port: bool = false;
+    /// The temperature node `t` is a terminal of the placement (ngspice's sixth node); false, the variant passes a signal of
+    /// its own, which the device's thermal network holds. Changes no equation.
+    thermal_port: bool = false;
+    /// The drain behind its resistance.
+    signal drain: Electrical;
+    /// The source behind its resistance.
+    signal source: Electrical;
+    /// The first internal node of the thermal network (`tout1`).
+    signal tout1: Thermal;
+    /// The second internal node of the thermal network (`tout2`).
+    signal tout2: Thermal;
+    /// The third internal node of the thermal network (`tout3`).
+    signal tout3: Thermal;
+    /// The fourth internal node of the thermal network (`tout4`).
+    signal tout4: Thermal;
+    /// The front gate-source voltage of an n-channel device before its limit.
+    signal unlimited_front_gate_source: Tracked;
+    /// The front gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_front_gate_drain: Tracked;
+    /// The voltage between the drain and the source of an n-channel device in the direction of its mode, from the limited gate voltage, before its limit.
+    signal unlimited_mode_drain_source: Tracked;
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The body-drain voltage of an n-channel device before its limit.
+    signal unlimited_body_drain: Tracked;
+    /// The rise of the temperature node, not below zero, before its limit.
+    signal unlimited_temperature_rise: Tracked;
+    /// The charge of the branch from the body to the inner source, kept for its rate.
+    signal stored_source_branch_charge: Charge;
+    /// The charge of the branch from the body to the inner drain, kept for its rate.
+    signal stored_drain_branch_charge: Charge;
+    /// The charge of the front gate, kept for its rate.
+    signal stored_front_gate_charge: Charge;
+    /// The charge of the back gate, kept for its rate.
+    signal stored_back_gate_charge: Charge;
+    /// The heat of the first stage of the thermal network, kept for its rate.
+    signal first_heat: StoredHeat;
+    /// The heat of the second stage of the thermal network, kept for its rate.
+    signal second_heat: StoredHeat;
+    /// The heat of the third stage of the thermal network, kept for its rate.
+    signal third_heat: StoredHeat;
+    /// The heat of the fourth stage of the thermal network, kept for its rate.
+    signal fourth_heat: StoredHeat;
+    /// The heat of the fifth stage of the thermal network, kept for its rate.
+    signal fifth_heat: StoredHeat;
+    /// The charge of the drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the source, kept for its rate.
+    signal stored_source_charge: Charge;
+    /// The charge of the drain junction, kept for its rate.
+    signal stored_drain_junction_charge: Charge;
+    /// The charge of the source junction, kept for its rate.
+    signal stored_source_junction_charge: Charge;
+}
+
+analog for Soi3Device {
+    let polarity_sign = match polarity {
+        Soi3Polarity::Nsoi => 1.0,
+        Soi3Polarity::Psoi => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+
+    // soi3set.c 255-283: the channel length modulation model
+    let lambda_value = lambda.unwrap_or(0.0);
+    let lx_value = lx.unwrap_or(0.0);
+    let use_lambda = !(lx.is_some() && lx_value != 0.0 && lambda.is_none() && vp != 0.0 && mexp > 0.0);
+    let etad_value = if etad == 0.0 {
+        1.0
+    } else {
+        etad
+    };
+    let etad1_value = if etad1 == 0.0 {
+        1.0
+    } else {
+        etad1
+    };
+
+    // soi3set.c 307-312: the squares
+    let drain_squares = if nrd == 0.0 {
+        1.0
+    } else {
+        nrd
+    };
+    let source_squares = if nrs == 0.0 {
+        1.0
+    } else {
+        nrs
+    };
+
+    // soi3set.c 336-400: the internal drain and source nodes
+    let drain_node = rd.unwrap_or(0.0) != 0.0 || (rsh.unwrap_or(0.0) != 0.0 && drain_squares != 0.0) || rdw != 0.0;
+    let source_node = rs.unwrap_or(0.0) != 0.0 || (rsh.unwrap_or(0.0) != 0.0 && source_squares != 0.0) || rsw != 0.0;
+
+    // soi3set.c 401-470: the thermal resistance and capacitance (the setup reads `l` and `w` before their defaults)
+    let thermal_area = (w.unwrap_or(0.0) + 2.0 * 1e-6 * fmin) * (l.unwrap_or(0.0) + 4.0 * 1e-6 * fmin);
+    let rt_value = match rt {
+        Some(value) => value,
+        None => match rta {
+            Some(factor) => factor / thermal_area,
+            None => {
+                if kox != 0.0 {
+                    tob / (kox * thermal_area)
+                } else {
+                    0.0
+                }
+            }
+        },
+    };
+    let ct_value = match ct {
+        Some(value) => value,
+        None => match cta {
+            Some(factor) => factor * thermal_area,
+            None => dsi * shsi * thermal_area * tb,
+        },
+    };
+    let thermal_stages = thermal_stage_count(rt_value, rt1, rt2, rt3, rt4);
+
+    // soi3temp.c 69-86: the model at its nominal temperature
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let nominal_thermal = thermal_voltage(nominal);
+    let nominal_gap = silicon_band_gap(nominal);
+    let nominal_shift = built_in_potential_shift(nominal, nominal_gap);
+
+    // soi3temp.c 103-124: the oxide and film capacitances and the transconductance
+    let front_capacitance = layer_capacitance(OXIDE_RELATIVE_PERMITTIVITY, tof);
+    let back_capacitance = layer_capacitance(OXIDE_RELATIVE_PERMITTIVITY, tob);
+    let front_states = CHARGE * nssf * 1e4;
+    let surface_factor = 1.0 + front_states / front_capacitance;
+    let surface_mobility = match kp {
+        Some(_) => u0.unwrap_or(0.0),
+        None => u0.unwrap_or(600.0),
+    };
+    let transconductance = match kp {
+        Some(value) => value,
+        None => surface_mobility * front_capacitance * 1e-4,
+    };
+
+    // soi3temp.c 126-286: the doping, the surface potential, the body factor and the flat-band voltages
+    let doping = nsub.unwrap_or(0.0);
+    let doped = nsub.is_some();
+    let phi_value = match phi {
+        Some(value) => value,
+        None => {
+            if doped {
+                (2.0 * nominal_thermal * (doping * 1e6 / INTRINSIC_DENSITY).ln()).max(0.1)
+            } else {
+                0.0
+            }
+        }
+    };
+    let gamma_value = match gamma {
+        Some(value) => value,
+        None => {
+            if doped {
+                (2.0 * 11.70 * STAG_VACUUM_PERMITTIVITY * CHARGE * doping * 1e6).sqrt() / front_capacitance
+            } else {
+                0.0
+            }
+        }
+    };
+    let gate_type = match tpg {
+        Some(value) => value as f64,
+        None => {
+            if doped && vfbf.is_none() {
+                1.0
+            } else {
+                0.0
+            }
+        }
+    };
+    let threshold_flat_band = vto.unwrap_or(0.0) - polarity_sign * (surface_factor * phi_value + gamma_value * phi_value.sqrt());
+    let extracted = extracted_flat_band(
+        vtex.unwrap_or(0.0),
+        vdex,
+        delta0,
+        phi_value,
+        gamma_value,
+        surface_factor,
+        nominal_thermal,
+        polarity_sign,
+    );
+    let front_flat_band = if doped {
+        if vto.is_some() {
+            threshold_flat_band
+        } else if vtex.is_some() {
+            extracted
+        } else {
+            match vfbf {
+                Some(value) => value,
+                None => work_function_flat_band(polarity_sign, phi_value, gate_type, nominal_gap, nqff, front_capacitance),
+            }
+        }
+    } else if vtex.is_some() && vto.is_none() {
+        extracted
+    } else {
+        threshold_flat_band
+    };
+    let back_flat_band = match vfbb {
+        Some(value) => value,
+        None => {
+            if doped {
+                (1.0 - polarity_sign) * 0.5 * phi_value - nqfb * 1e4 * CHARGE / back_capacitance
+            } else {
+                0.0
+            }
+        }
+    };
+    let velocity_reference = if vsat != 0.0 {
+        0.8 * (nominal / 600.0).exp()
+    } else {
+        0.0
+    };
+
+    // soi3temp.c 318-356: the instance temperature and size
+    let ambient = device_kelvin(None, 0.0);
+    let kelvin = if rt_value != 0.0 {
+        ambient
+    } else {
+        device_kelvin(temp, 0.0)
+    };
+    let vt = thermal_voltage(kelvin);
+    let ratio = kelvin / nominal;
+    let gap = silicon_band_gap(kelvin);
+    let chid_value = chid.unwrap_or(CHARGE * gap / BOLTZMANN);
+    let chid1_value = chid1.unwrap_or(CHARGE * gap / BOLTZMANN);
+    let drawn_length = l.unwrap_or(DEFAULT_MOS_SIZE);
+    let width = w.unwrap_or(DEFAULT_MOS_SIZE);
+    let length = if drawn_length - 2.0 * ld <= 0.0 {
+        drawn_length + 2.0 * ld
+    } else {
+        drawn_length
+    };
+
+    // soi3temp.c 358-381: the temperature update of the mobility, the potentials and the saturation currents
+    let mobility_ratio = (k * ratio.ln()).exp();
+    let temperature_transconductance = transconductance / mobility_ratio;
+    let temperature_mobility = surface_mobility / mobility_ratio;
+    let temperature_phi = potential_at_temperature(phi_value, nominal, kelvin, nominal_gap, gap);
+    let temperature_front_flat_band = front_flat_band + (polarity_sign * gate_type * 0.5 * (nominal_gap - gap)) + (polarity_sign * 0.5 * (phi_value - temperature_phi));
+    let temperature_back_flat_band = back_flat_band + (1.0 - polarity_sign) * 0.5 * (temperature_phi - phi_value);
+    let temperature_threshold = temperature_front_flat_band + polarity_sign * (gamma_value * temperature_phi.sqrt() + surface_factor * temperature_phi);
+    let saturation_factor = (-gap / vt + nominal_gap / nominal_thermal).exp();
+    let saturation = is * saturation_factor;
+    let saturation_second = is1 * saturation_factor;
+    let saturation_density = js * saturation_factor;
+    let saturation_density_second = js1 * saturation_factor;
+
+    // soi3temp.c 383-397: the junction potential and capacitances
+    let reference_junction = reference_potential(pb, nominal, nominal_gap);
+    let old_shift = (pb - reference_junction) / reference_junction;
+    let nominal_factor = capacitance_nominal_factor(mj, old_shift, nominal);
+    let junction_potential = potential_at_temperature(pb, nominal, kelvin, nominal_gap, gap);
+    let new_shift = (junction_potential - reference_junction) / reference_junction;
+    let temperature_factor = capacitance_temperature_factor(mj, new_shift, kelvin);
+    let temperature_cbd = cbd.unwrap_or(0.0) * nominal_factor * temperature_factor;
+    let temperature_cbs = cbs.unwrap_or(0.0) * nominal_factor * temperature_factor;
+    let temperature_sidewall = cj.unwrap_or(0.0) * nominal_factor * temperature_factor;
+    let depletion_boundary = fc * junction_potential;
+
+    // soi3temp.c 399-412: the critical voltages
+    let drain_critical = junction_critical_voltage(vt, saturation_density, saturation, width);
+    let source_critical = junction_critical_voltage(vt, saturation_density, saturation, width);
+
+    // soi3temp.c 422-512: the zero-bias junction capacitances and the coefficients above `fc pb`
+    let junction_area = width * tb;
+    let zero_bias_drain = zero_bias_junction_capacitance(
+        cbd,
+        temperature_cbd,
+        cj.is_some(),
+        temperature_sidewall,
+        junction_area,
+        nplus,
+        doping,
+        junction_potential,
+        nominal_factor,
+        temperature_factor,
+    );
+    let drain_linear = depletion_linear(zero_bias_drain, fc, mj);
+    let drain_quadratic = depletion_quadratic(zero_bias_drain, fc, mj, junction_potential);
+    let drain_constant = depletion_constant(
+        zero_bias_drain,
+        fc,
+        mj,
+        junction_potential,
+        depletion_boundary,
+        drain_linear,
+        drain_quadratic,
+    );
+    let zero_bias_source = zero_bias_junction_capacitance(
+        cbs,
+        temperature_cbs,
+        cj.is_some(),
+        temperature_sidewall,
+        junction_area,
+        nplus,
+        doping,
+        junction_potential,
+        nominal_factor,
+        temperature_factor,
+    );
+    let source_linear = depletion_linear(zero_bias_source, fc, mj);
+    let source_quadratic = depletion_quadratic(zero_bias_source, fc, mj, junction_potential);
+    let source_constant = depletion_constant(
+        zero_bias_source,
+        fc,
+        mj,
+        junction_potential,
+        depletion_boundary,
+        source_linear,
+        source_quadratic,
+    );
+
+    // soi3temp.c 515-594: the drain and source conductances
+    let drain_conductance = series_conductance(rd, rsh, drain_squares, rdw, width);
+    let source_conductance = series_conductance(rs, rsh, source_squares, rsw, width);
+
+    // soi3load.c 182-201: the effective length and the junction saturation currents (per unit width)
+    let effective_length = length - 2.0 * ld;
+    let log_length = effective_length.ln();
+    let drain_saturation = if saturation_density == 0.0 {
+        saturation
+    } else {
+        saturation_density * width
+    };
+    let source_saturation = drain_saturation;
+    let drain_saturation_second = if saturation_density_second == 0.0 {
+        saturation_second
+    } else {
+        saturation_density_second * width
+    };
+    let source_saturation_second = drain_saturation_second;
+
+    // soi3load.c 208-267: the overlap capacitances
+    let front_source_overlap = match cgfso {
+        Some(factor) => factor * width,
+        None => ld * width * front_capacitance,
+    };
+    let front_drain_overlap = match cgfdo {
+        Some(factor) => factor * width,
+        None => ld * width * front_capacitance,
+    };
+    let front_body_overlap = match cgfbo {
+        Some(factor) => factor * effective_length,
+        None => effective_length * (0.1 * 1e-6 * fmin) * front_capacitance,
+    };
+    let back_source_overlap = if cgbso.is_some() && (cgbso.unwrap_or(0.0) == 0.0 || as_.is_some()) {
+        cgbso.unwrap_or(0.0) * as_.unwrap_or(0.0)
+    } else {
+        (2.0 * 1e-6 * fmin + ld) * width * back_capacitance
+    };
+    let back_drain_overlap = if cgbdo.is_some() && (cgbdo.unwrap_or(0.0) == 0.0 || ad.is_some()) {
+        cgbdo.unwrap_or(0.0) * ad.unwrap_or(0.0)
+    } else {
+        (2.0 * 1e-6 * fmin + ld) * width * back_capacitance
+    };
+    let back_body_overlap = if cgbbo.is_some() && (cgbbo.unwrap_or(0.0) == 0.0 || ab.is_some()) {
+        cgbbo.unwrap_or(0.0) * ab.unwrap_or(0.0)
+    } else {
+        effective_length * (0.1 * 1e-6 * fmin + width) * back_capacitance
+    };
+
+    // soi3load.c 269-275: the gain factor and the low-field mobility
+    let gain = temperature_transconductance * width / effective_length;
+    let low_field_mobility = temperature_transconductance / front_capacitance;
+
+    // soi3load.c 434-455 and 742-873: the terminal voltages, their initial values and their limiting; the limiting of the
+    // gate takes the threshold `tVto` where ngspice takes the previous iterate's `von`, and chooses its form by the sign of
+    // the present drain voltage where ngspice reads the previous one
+    let threshold = polarity_sign * temperature_threshold;
+    let vgfs_raw = polarity_sign * v(gf, source);
+    let vgbs = polarity_sign * v(gb, source);
+    let vds_raw = polarity_sign * v(drain, source);
+    let vbs_raw = polarity_sign * v(b, source);
+    let vgfd_raw = vgfs_raw - vds_raw;
+    let vbd_raw = vbs_raw - vds_raw;
+    let initial_zero = icvds.unwrap_or(0.0) == 0.0 && icvgfs.unwrap_or(0.0) == 0.0 && icvbs.unwrap_or(0.0) == 0.0 && icvgbs.unwrap_or(0.0) == 0.0;
+    let seed_vds = if off || initial_zero {
+        0.0
+    } else {
+        polarity_sign * icvds.unwrap_or(0.0)
+    };
+    let seed_vgfs = if off {
+        0.0
+    } else if initial_zero {
+        polarity_sign * temperature_threshold
+    } else {
+        polarity_sign * icvgfs.unwrap_or(0.0)
+    };
+    let seed_vbs = if off {
+        0.0
+    } else if initial_zero {
+        -1.0
+    } else {
+        polarity_sign * icvbs.unwrap_or(0.0)
+    };
+    potential(unlimited_front_gate_source) +> vgfs_raw;
+    potential(unlimited_front_gate_drain) +> vgfd_raw;
+    let limited_gate = if vds_raw >= 0.0 {
+        limit(unlimited_front_gate_source, |new, old| fetlim(new, old, threshold), seed_vgfs)
+    } else {
+        limit(unlimited_front_gate_drain, |new, old| fetlim(new, old, threshold), seed_vgfs - seed_vds)
+    };
+    potential(unlimited_mode_drain_source) +> if vds_raw >= 0.0 {
+        limited_gate - vgfd_raw
+    } else {
+        limited_gate - vgfs_raw
+    };
+    let (vgfs, vds) = if vds_raw >= 0.0 {
+        let drain_voltage = limit(unlimited_mode_drain_source, limvds, seed_vds);
+        (limited_gate, drain_voltage)
+    } else {
+        let drain_voltage = -limit(unlimited_mode_drain_source, limvds, -seed_vds);
+        (limited_gate + drain_voltage, drain_voltage)
+    };
+    potential(unlimited_body_source) +> vbs_raw;
+    potential(unlimited_body_drain) +> vbd_raw;
+    let (vbs, vbd) = if vds >= 0.0 {
+        let body_source = limit(unlimited_body_source, |new, old| soi_junction_limit(new, old, vt, source_critical), seed_vbs);
+        (body_source, body_source - vds)
+    } else {
+        let body_drain = limit(unlimited_body_drain, |new, old| soi_junction_limit(new, old, vt, drain_critical), seed_vbs - seed_vds);
+        (body_drain + vds, body_drain)
+    };
+
+    // soi3load.c 434-475 and 789-833: the temperature rise of the node and the rises of the stages of the network
+    potential(unlimited_temperature_rise) +> potential(t).max(0.0);
+    let temperature_rise = if thermal_stages > 0 {
+        limit(unlimited_temperature_rise, temperature_rise_limit, 0.0)
+    } else {
+        0.0
+    };
+    let fifth_rise = if thermal_stages > 4 {
+        potential(tout4).max(0.0)
+    } else {
+        0.0
+    };
+    let fourth_rise = if thermal_stages > 3 {
+        (potential(tout3) - fifth_rise).max(0.0)
+    } else {
+        0.0
+    };
+    let third_rise = if thermal_stages > 2 {
+        (potential(tout2) - fourth_rise - fifth_rise).max(0.0)
+    } else {
+        0.0
+    };
+    let second_rise = if thermal_stages > 1 {
+        (potential(tout1) - third_rise - fourth_rise - fifth_rise).max(0.0)
+    } else {
+        0.0
+    };
+    let first_rise = if thermal_stages > 0 {
+        temperature_rise - second_rise - third_rise - fourth_rise - fifth_rise
+    } else {
+        0.0
+    };
+
+    // the series resistances: each resistance that makes its node has it (soi3set.c 336-400), the others are short
+    if drain_node {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain) + white_noise(
+            4.0 * BOLTZMANN * (ambient + temperature_rise) * drain_conductance * multiplier,
+            "rd",
+        );
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_node {
+        i(s, source) +> multiplier * source_conductance * v(s, source) + white_noise(
+            4.0 * BOLTZMANN * (ambient + temperature_rise) * source_conductance * multiplier,
+            "rs",
+        );
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // soi3load.c 877-898: the mode; reversed, the drain and the source exchange roles (soi3load.c 991-994)
+    let forward = vds >= 0.0;
+    let mode_sign = if forward {
+        1.0
+    } else {
+        -1.0
+    };
+    let vgfd = vgfs - vds;
+    let vgbd = vgbs - vds;
+    let vgfb = vgfs - vbs;
+    let vgbb = vgbs - vbs;
+    let channel_vsb = if forward {
+        -vbs
+    } else {
+        -vbd
+    };
+    let channel_vdb = if forward {
+        -vbd
+    } else {
+        -vbs
+    };
+    let channel_vds = mode_sign * vds;
+
+    // soi3load.c 997-1029: the gate voltage, the body factor and the end potentials
+    let short_channel = sigma / effective_length;
+    let vg = vgfb - temperature_front_flat_band * polarity_sign + short_channel * channel_vds - chifb * temperature_rise;
+    let body_factor = gamma_value * (1.0 + deltaw / width) * (1.0 - deltal / effective_length);
+    let vgy = smooth_floor(vg, vt);
+    let subthreshold_root = ((vgy / surface_factor) + (body_factor * body_factor) / (4.0 * surface_factor * surface_factor)).sqrt();
+    let psi_ss = (subthreshold_root - 0.5 * body_factor / surface_factor) * (subthreshold_root - 0.5 * body_factor / surface_factor);
+    let source_end = temperature_phi + channel_vsb;
+    let drain_end = temperature_phi + channel_vdb;
+    let source_end_smooth = smooth_floor(source_end, vt);
+    let drain_end_smooth = smooth_floor(drain_end, vt);
+
+    // soi3load.c 1033-1069: the strong inversion potentials of the two ends
+    let source_constant_gate = surface_factor * source_end_smooth - vt * (surface_factor - 1.0) + body_factor * source_end_smooth.sqrt();
+    let source_gate = strong_inversion_gate(vg, source_constant_gate, vt);
+    let drain_constant_gate = surface_factor * drain_end_smooth - vt * (surface_factor - 1.0) + body_factor * drain_end_smooth.sqrt();
+    let drain_gate = strong_inversion_gate(vg, drain_constant_gate, vt);
+    let psi_si0 = strong_inversion_potential(source_gate, source_end, body_factor, surface_factor, vt, chiphi, temperature_rise);
+    let psi_sil = strong_inversion_potential(drain_gate, drain_end, body_factor, surface_factor, vt, chiphi, temperature_rise);
+
+    // soi3load.c 1071-1086: the potential at the source end before saturation
+    let exponent_limit = vt * MAXIMUM_EXPONENT;
+    let source_not_big = !(psi_si0 > exponent_limit);
+    let psi_st0 = smooth_minimum(psi_si0, psi_ss, vt, source_not_big);
+    let source_small = (psi_si0 - psi_ss) < exponent_limit && source_not_big;
+
+    // soi3load.c 1088-1116: the thermal mobility factor, the body charge factors and the saturation potential
+    let thermal_mobility = (-k * (1.0 + (temperature_rise / kelvin)).ln()).exp();
+    let root_zero = (psi_st0 + 1E-25).sqrt();
+    let root_one = (1.0 + psi_st0).sqrt();
+    let delta = 0.5 / root_one;
+    let alpha = surface_factor + body_factor * delta;
+    let gate_over_body = vg - psi_st0;
+    let body_charge_factor = root_zero - delta * psi_st0;
+    let gate_drive = vg - body_factor * body_charge_factor;
+    let gate_drive_thermal = gate_drive + alpha * vt;
+    let velocity_factor = if vsat == 0.0 {
+        0.0
+    } else {
+        0.8 * ((kelvin + temperature_rise) / 600.0).exp()
+    };
+    let saturation_field = if vsat == 0.0 {
+        0.0
+    } else {
+        (temperature_mobility / vsat) * 1e-2 * thermal_mobility * (1.0 + velocity_factor) / (effective_length * (1.0 + velocity_reference))
+    };
+    let mobility_saturation = saturation_field - 0.5 * theta;
+    let excess = ((gate_drive / alpha) - psi_st0).max(0.0);
+    let saturation_root = 0.5 * (1.0 + (1.0 + (2.0 * mobility_saturation * excess) / (1.0 + theta * gate_over_body)).sqrt());
+    let psi_slsat = psi_st0 + excess / saturation_root;
+
+    // soi3load.c 1118-1148: the surface potentials of the source and the drain end
+    let psi_s0 = smooth_minimum(psi_si0, psi_slsat, vt, source_small);
+    let psi_sl_smooth = smooth_minimum(psi_sil, psi_slsat, vt, psi_sil < exponent_limit);
+    let psi_sl = if psi_s0 > psi_sl_smooth {
+        psi_s0
+    } else {
+        psi_sl_smooth
+    };
+
+    // soi3load.c 1154-1156: the intrinsic current
+    let source_function = (gate_drive_thermal - 0.5 * alpha * psi_s0) * psi_s0;
+    let drain_function = (gate_drive_thermal - 0.5 * alpha * psi_sl) * psi_sl;
+    let intrinsic_current = gain * (drain_function - source_function);
+
+    // soi3load.c 1434-1437: the high field mobility
+    let field_factor = 1.0 + theta * (vg - 0.5 * (psi_sl + psi_s0)) + saturation_field * (psi_sl - psi_s0);
+    let degraded_current = intrinsic_current / field_factor;
+
+    // soi3load.c 1474-1550: the channel length modulation
+    let vdsat_intrinsic = psi_slsat - psi_st0 + vt;
+    let beyond_saturation = modulation_voltage(channel_vds, vdsat_intrinsic, mexp);
+    let modulation_length = if use_lambda {
+        lambda_value * beyond_saturation
+    } else {
+        lx_value * (1.0 + beyond_saturation / vp).ln()
+    };
+    let modulation_factor = 1.0 + (modulation_length / effective_length);
+    let modulated_current = degraded_current * modulation_factor;
+
+    // soi3load.c 1557-1567: the thermal mobility
+    let idrain = modulated_current * thermal_mobility;
+    let effective_mobility = low_field_mobility / field_factor * thermal_mobility;
+
+    // soi3load.c 1576-1613: the impact ionisation current
+    let ionisation_voltage = channel_vds + eta * (psi_s0 - psi_slsat);
+    let ionisation_voltage_smooth = if ionisation_voltage > exponent_limit {
+        ionisation_voltage
+    } else {
+        vt * (1.0 + (ionisation_voltage / vt).min(MAXIMUM_EXPONENT).exp()).ln() + 1e-25
+    };
+    let effective_gate = vg - channel_vsb - surface_factor * temperature_phi - body_factor * temperature_phi.sqrt();
+    let region_drive = channel_vds - effective_gate;
+    let region_length = lm + lm1 * region_drive + lm2 * region_drive * region_drive;
+    let region_exponential = (region_length / (lm / 40.0).max(1e-10)).min(MAXIMUM_EXPONENT).exp();
+    let region_effective = (lm / 40.0) * (1.0 + region_exponential).ln();
+    let ionisation_beta = 100.0 * (beta0 + chibeta * temperature_rise);
+    let ionisation_exponential = (-(region_effective * ionisation_beta) / ionisation_voltage_smooth).min(MAXIMUM_EXPONENT).exp();
+    let multiplication = (100.0 * alpha0 / ionisation_beta) * ionisation_voltage_smooth * ionisation_exponential;
+    let impact = multiplication * idrain;
+    let impact_drain = if forward {
+        impact
+    } else {
+        0.0
+    };
+    let impact_source = if forward {
+        0.0
+    } else {
+        impact
+    };
+
+    // soi3load.c 1637-1646: the saturation voltage and the dissipated power (with the series resistances)
+    let vdsat_external = psi_slsat - psi_s0;
+    let series_resistance = (if drain_conductance == 0.0 {
+        0.0
+    } else {
+        1.0 / drain_conductance
+    }) + (if source_conductance == 0.0 {
+        0.0
+    } else {
+        1.0 / source_conductance
+    });
+    let power = (channel_vds + idrain * series_resistance) * idrain;
+
+    // soi3load.c 1684-1762: the body junctions, the parasitic bipolar transistor and the second junctions
+    let heated = kelvin + temperature_rise;
+    let junction_kelvin = kelvin + dvt as f64 * temperature_rise;
+    let junction_vt = BOLTZMANN_OVER_CHARGE * junction_kelvin;
+    let bipolar_effective = bipolar_gain(betabjt, betaexp, effective_length, log_length);
+    let bipolar_alpha = bipolar_effective / (bipolar_effective + 1.0);
+    let junction_heating = ((chid_value * temperature_rise) / (kelvin * heated)).min(MAXIMUM_EXPONENT).exp();
+    let junction_heating_second = ((chid1_value * temperature_rise) / (kelvin * heated)).min(MAXIMUM_EXPONENT).exp();
+    let heated_source = source_saturation * junction_heating;
+    let heated_source_second = source_saturation_second * junction_heating_second;
+    let evbs = junction_exponential(vbs, etad_value, junction_vt);
+    let evbs_second = junction_exponential(vbs, etad1_value, junction_vt);
+    let source_junction = heated_source * (evbs - 1.0) + (heated_source_second * (evbs_second - 1.0) + gmin() * vbs);
+    let bipolar_drain = bipolar_alpha * heated_source * (evbs - 1.0);
+    let heated_drain = drain_saturation * junction_heating;
+    let heated_drain_second = drain_saturation_second * junction_heating_second;
+    let evbd = junction_exponential(vbd, etad_value, junction_vt);
+    let evbd_second = junction_exponential(vbd, etad1_value, junction_vt);
+    let drain_junction = heated_drain * (evbd - 1.0) + (heated_drain_second * (evbd_second - 1.0) + gmin() * vbd);
+    let bipolar_source = bipolar_alpha * heated_drain * (evbd - 1.0);
+
+    // soi3load.c 1833-1846: the drain current of the terminal
+    let drain_current = if forward {
+        idrain - drain_junction + impact + bipolar_drain
+    } else {
+        -idrain - drain_junction + bipolar_drain
+    };
+
+    // soi3load.c 1863-1946: the depletion charges of the body junctions
+    let qbs_junction = depletion_charge(
+        vbs,
+        zero_bias_source,
+        junction_potential,
+        mj,
+        depletion_boundary,
+        source_linear,
+        source_quadratic,
+        source_constant,
+    );
+    let qbd_junction = depletion_charge(
+        vbd,
+        zero_bias_drain,
+        junction_potential,
+        mj,
+        depletion_boundary,
+        drain_linear,
+        drain_quadratic,
+        drain_constant,
+    );
+
+    // soi3load.c 2007-2059, soi3cap.c: the intrinsic charges of the channel
+    let intrinsic = channel_charges(
+        width * front_capacitance,
+        effective_length,
+        body_factor,
+        vt,
+        delta,
+        csf,
+        body_charge_factor,
+        alpha,
+        gate_drive,
+        psi_sl,
+        psi_s0,
+        modulation_length,
+    );
+
+    // soi3load.c 2086-2124: the charges of the parasitic bipolar transistor
+    let forward_transit = bipolar_transit_time(tauf, tauexp, effective_length, log_length);
+    let reverse_transit = bipolar_transit_time(taur, tauexp, effective_length, log_length);
+    let charge_bipolar_source = forward_transit * bipolar_drain;
+    let charge_bipolar_drain = reverse_transit * bipolar_source;
+
+    // soi3cap.c 447-490 (`SOI3capEval`): the terminal charges with the overlap charges
+    let charge_front_gate = intrinsic.gate + front_drain_overlap * vgfd + front_source_overlap * vgfs + front_body_overlap * vgfb;
+    let charge_body = intrinsic.body - front_body_overlap * vgfb - back_body_overlap * vgbb;
+    let charge_back_gate = back_drain_overlap * vgbd + back_source_overlap * vgbs + back_body_overlap * vgbb;
+    let charge_drain_end = if forward {
+        intrinsic.drain_end - front_drain_overlap * vgfd - back_drain_overlap * vgbd
+    } else {
+        intrinsic.drain_end - front_source_overlap * vgfs - back_source_overlap * vgbs
+    };
+    let charge_other_end = -(charge_front_gate + charge_body + charge_drain_end + charge_back_gate);
+    let charge_drain = if forward {
+        charge_drain_end
+    } else {
+        charge_other_end
+    };
+    let charge_source = if forward {
+        charge_other_end
+    } else {
+        charge_drain_end
+    };
+
+    // the conductances `soi3ask.c` reports are those of `soi3load.c` (`gmf`, `gds`, `gmbs` against the
+    // voltages of the mode, `gbd`, `gbs` with `gmin`), scaled by `m` as `soi3ask.c` scales them
+    let channel_gmf = polarity_sign * ddx(idrain, v(gf, source));
+    let channel_gmb = polarity_sign * ddx(idrain, v(gb, source));
+    let channel_gmbs = polarity_sign * ddx(idrain, v(b, source));
+    let channel_gds = if forward {
+        polarity_sign * ddx(idrain, v(drain, source))
+    } else {
+        -polarity_sign * (ddx(idrain, v(drain, source)) + ddx(idrain, v(gf, source)) + ddx(idrain, v(b, source)) + ddx(idrain, v(gb, source)))
+    };
+
+    // soi3load.c 2340-2421: the currents of the nodes; the initial conditions hold their branches (§16 H7)
+    let held = analysis(Analysis::Transient) && is_static();
+    let noise_kelvin = ambient + temperature_rise;
+    let flicker = if nlev == 2 {
+        noise(
+            kf * (channel_gmf * multiplier) * (channel_gmf * multiplier) / (front_capacitance * width * multiplier * effective_length * (af * freq().abs().max(MINIMUM_NOISE).ln()).exp()),
+            "1overf",
+        )
+    } else if nlev == 1 {
+        noise(
+            kf * (af * (drain_current * multiplier).abs().max(MINIMUM_NOISE).ln()).exp() / (freq() * effective_length * width * multiplier * front_capacitance),
+            "1overf",
+        )
+    } else {
+        noise(
+            kf * (af * drain_current.abs().max(MINIMUM_NOISE).ln()).exp() / (freq() * effective_length * effective_length * front_capacitance),
+            "1overf",
+        )
+    };
+    // the holds are between the terminals, the nodes `soi3ic.c` reads; the flows between the inner nodes stay beside them
+    if icvds.is_some() && held {
+        v(d, s) +> icvds.unwrap_or(0.0);
+    } else {
+        i(d, s) +> 0.0;
+    }
+    i(drain, source) +> multiplier * polarity_sign * mode_sign * idrain + white_noise(
+        4.0 * BOLTZMANN * noise_kelvin * effective_mobility * multiplier * (charge_drain + charge_source).abs() / (effective_length * effective_length),
+        "id",
+    ) + flicker;
+    if icvbs.is_some() && held {
+        v(b, s) +> icvbs.unwrap_or(0.0);
+    } else {
+        i(b, s) +> 0.0;
+    }
+    // ngspice's stamp takes `gbs - gmin`, `gbd - gmin` (`soi3load.c`): the converged junction currents hold `gmin` twice.
+    charge(stored_source_branch_charge) +> qbs_junction + charge_bipolar_source - charge_source;
+    i(b, source) +> multiplier * polarity_sign * (source_junction + gmin() * vbs - impact_source - bipolar_source + ddt(stored_source_branch_charge));
+    charge(stored_drain_branch_charge) +> qbd_junction + charge_bipolar_drain - charge_drain;
+    i(b, drain) +> multiplier * polarity_sign * (drain_junction + gmin() * vbd - impact_drain - bipolar_drain + ddt(stored_drain_branch_charge));
+    charge(stored_front_gate_charge) +> charge_front_gate;
+    i(gf, b) +> multiplier * polarity_sign * ddt(stored_front_gate_charge);
+    charge(stored_back_gate_charge) +> charge_back_gate;
+    i(gb, b) +> multiplier * polarity_sign * ddt(stored_back_gate_charge);
+    if icvgfs.is_some() && held {
+        v(gf, s) +> icvgfs.unwrap_or(0.0);
+    } else {
+        i(gf, s) +> 0.0;
+    }
+    if icvgbs.is_some() && held {
+        v(gb, s) +> icvgbs.unwrap_or(0.0);
+    } else {
+        i(gb, s) +> 0.0;
+    }
+
+    // soi3load.c 2381-2399 and 2500-2547: the thermal network; with `rt` zero the node is held at no rise
+    if thermal_stages == 0 {
+        potential(t) +> 0.0;
+    } else {
+        flow(t) +> -multiplier * power;
+    }
+    potential(first_heat) +> ct_value * first_rise;
+    if thermal_stages == 1 {
+        flow(t) +> multiplier * ((1.0 / rt_value) * potential(t) + ddt(first_heat));
+    }
+    if thermal_stages > 1 {
+        flow(t, tout1) +> multiplier * ((1.0 / rt_value) * potential(t, tout1) + ddt(first_heat));
+    } else {
+        potential(tout1) +> 0.0;
+    }
+    potential(second_heat) +> ct1 * second_rise;
+    if thermal_stages == 2 {
+        flow(tout1) +> multiplier * ((1.0 / rt1) * potential(tout1) + ddt(second_heat));
+    }
+    if thermal_stages > 2 {
+        flow(tout1, tout2) +> multiplier * ((1.0 / rt1) * potential(tout1, tout2) + ddt(second_heat));
+    } else {
+        potential(tout2) +> 0.0;
+    }
+    potential(third_heat) +> ct2 * third_rise;
+    if thermal_stages == 3 {
+        flow(tout2) +> multiplier * ((1.0 / rt2) * potential(tout2) + ddt(third_heat));
+    }
+    if thermal_stages > 3 {
+        flow(tout2, tout3) +> multiplier * ((1.0 / rt2) * potential(tout2, tout3) + ddt(third_heat));
+    } else {
+        potential(tout3) +> 0.0;
+    }
+    potential(fourth_heat) +> ct3 * fourth_rise;
+    if thermal_stages == 4 {
+        flow(tout3) +> multiplier * ((1.0 / rt3) * potential(tout3) + ddt(fourth_heat));
+    }
+    potential(fifth_heat) +> ct4 * fifth_rise;
+    if thermal_stages > 4 {
+        flow(tout3, tout4) +> multiplier * ((1.0 / rt3) * potential(tout3, tout4) + ddt(fourth_heat));
+        flow(tout4) +> multiplier * ((1.0 / rt4) * potential(tout4) + ddt(fifth_heat));
+    } else {
+        potential(tout4) +> 0.0;
+    }
+
+    // soi3ask.c: the reported quantities (the back gate charge and its current are not among them: their rows are
+    // commented out in the table of `soi3.c` and `soi3ask.c` has no case for them)
+    let sourceconductance = source_conductance * multiplier;
+    let drainconductance = drain_conductance * multiplier;
+    let von = temperature_threshold;
+    let vdsat = polarity_sign * vdsat_external;
+    let sourcevcrit = source_critical;
+    let drainvcrit = drain_critical;
+    let id = drain_current * multiplier;
+    let ibs = source_junction * multiplier;
+    let ibd = drain_junction * multiplier;
+    let gmbs = channel_gmbs * multiplier;
+    let gmf = channel_gmf * multiplier;
+    let gmb = channel_gmb * multiplier;
+    let gds = channel_gds * multiplier;
+    let gbd = polarity_sign * ddx(drain_junction, v(b, source)) * multiplier;
+    let gbs = polarity_sign * ddx(source_junction, v(b, source)) * multiplier;
+    let capbd = polarity_sign * ddx(qbd_junction, v(b, source)) * multiplier;
+    let capbs = polarity_sign * ddx(qbs_junction, v(b, source)) * multiplier;
+    let cbd0 = zero_bias_drain * multiplier;
+    let cbs0 = zero_bias_source * multiplier;
+    let qgf = charge_front_gate * multiplier;
+    let iqgf = ddt(stored_front_gate_charge) * multiplier;
+    let qd = charge_drain * multiplier;
+    charge(stored_drain_charge) +> charge_drain;
+    let iqd = ddt(stored_drain_charge) * multiplier;
+    let qs = charge_source * multiplier;
+    charge(stored_source_charge) +> charge_source;
+    let iqs = ddt(stored_source_charge) * multiplier;
+    let qbd = qbd_junction * multiplier;
+    charge(stored_drain_junction_charge) +> qbd_junction;
+    let iqbd = ddt(stored_drain_junction_charge) * multiplier;
+    let qbs = qbs_junction * multiplier;
+    charge(stored_source_junction_charge) +> qbs_junction;
+    let iqbs = ddt(stored_source_junction_charge) * multiplier;
+    // soi3ask.c 140-141, 340-341: `vfbf` and `vfbb` report the flat-band voltages at the temperature under ngspice's names;
+    // bound last, they shadow the params of the same names, which no line after them reads (the host reads them at
+    // `<instance>.analog.vfbf`, spec-closure 6i)
+    let vfbf = temperature_front_flat_band;
+    let vfbb = temperature_back_flat_band;
+}
+
+// The terminal lists of the device, each a module (written by `.specs/features/spice-models/tools/variants.py`; do not edit).
+
+/// `Soi3` with four terminals: the body floats as an internal node and the thermal network ends in an internal temperature node. The equations are `Soi3Device`'s.
+/// From ngspice-47 `src/spicelib/devices/soi3/soi3.c, src/spicelib/devices/soi3/soi3ask.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3defs.h, src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3mpar.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3par.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c`; see `std/spice/NOTICE`.
+pub module Soi3(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical) {
+    /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
+    polarity: Soi3Polarity = Soi3Polarity::Nsoi;
+    /// Length [m]; left out, ngspice's default MOS length (`defl`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
+    l: Option<f64>;
+    /// Width [m]; left out, ngspice's default MOS width (`defw`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
+    w: Option<f64>;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Source area [m^2], read by the back gate-source overlap capacitance with `cgbso` (ngspice: `as`).
+    as_: Option<f64>;
+    /// Drain area [m^2], read by the back gate-drain overlap capacitance with `cgbdo`.
+    ad: Option<f64>;
+    /// Body area [m^2], read by the back gate-body overlap capacitance with `cgbbo`.
+    ab: Option<f64>;
+    /// Drain squares, for the sheet resistance; zero is taken as 1.
+    nrd: f64 = 1.0;
+    /// Source squares, for the sheet resistance; zero is taken as 1.
+    nrs: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial D-S voltage [V].
+    icvds: Option<f64>;
+    /// Initial GF-S voltage [V].
+    icvgfs: Option<f64>;
+    /// Initial GB-S voltage [V].
+    icvgbs: Option<f64>;
+    /// Initial B-S voltage [V].
+    icvbs: Option<f64>;
+    /// Instance temperature [°C]; not used while the device heats itself (`rt` not zero), as in `soi3temp.c`.
+    temp: Option<f64>;
+    /// Instance lumped thermal resistance [K/W]; left out, `rta` over the thermal area, else `tob / (kox area)`, else 0 when
+    /// `kox` is 0. Zero holds the temperature node at no rise.
+    rt: Option<f64>;
+    /// Instance lumped thermal capacitance [J/K]; left out, `cta` times the thermal area, else `dsi shsi area tb`.
+    ct: Option<f64>;
+    /// Second thermal resistance [K/W].
+    rt1: f64 = 0.0;
+    /// Second thermal capacitance [J/K].
+    ct1: f64 = 0.0;
+    /// Third thermal resistance [K/W].
+    rt2: f64 = 0.0;
+    /// Third thermal capacitance [J/K].
+    ct2: f64 = 0.0;
+    /// Fourth thermal resistance [K/W].
+    rt3: f64 = 0.0;
+    /// Fourth thermal capacitance [J/K].
+    ct3: f64 = 0.0;
+    /// Fifth thermal resistance [K/W].
+    rt4: f64 = 0.0;
+    /// Fifth thermal capacitance [J/K].
+    ct4: f64 = 0.0;
+    /// Threshold voltage [V] (ngspice: `vto`, `vt0`); given, it sets the front flat-band voltage.
+    vto: Option<f64>;
+    /// Front flat-band voltage [V]; used when the doping `nsub` is given and neither `vto` nor `vtex` is.
+    vfbf: Option<f64>;
+    /// Transconductance parameter [A/V^2]; left out, `u0` times the front oxide capacitance.
+    kp: Option<f64>;
+    /// Body factor [V^0.5]; left out, from `nsub`, else 0.
+    gamma: Option<f64>;
+    /// Surface potential [V]; left out, from `nsub` (at least 0.1 V), else 0.
+    phi: Option<f64>;
+    /// Channel length modulation [m/V]: the length `lambda Vmx` cut from the channel beyond saturation (`soi3load.c` 1524-1536); given, the `lambda` model is used even with `lx`.
+    lambda: Option<f64>;
+    /// Vertical field mobility degradation [1/V].
+    theta: f64 = 0.0;
+    /// Drain ohmic resistance [Ω]; given, `rsh` and `rdw` are not used.
+    rd: Option<f64>;
+    /// Source ohmic resistance [Ω]; given, `rsh` and `rsw` are not used.
+    rs: Option<f64>;
+    /// B-D junction capacitance [F]; left out, from `cj`, else from the dopings.
+    cbd: Option<f64>;
+    /// B-S junction capacitance [F]; left out, from `cj`, else from the dopings.
+    cbs: Option<f64>;
+    /// Bulk junction saturation current [A], used when `js` is 0.
+    is: f64 = 0.0;
+    /// Second bulk junction saturation current [A], used when `js1` is 0.
+    is1: f64 = 0.0;
+    /// Bulk junction potential [V].
+    pb: f64 = 0.8;
+    /// Front gate-source overlap capacitance per width [F/m]; left out, `ld` times the front oxide capacitance.
+    cgfso: Option<f64>;
+    /// Front gate-drain overlap capacitance per width [F/m]; left out, `ld` times the front oxide capacitance.
+    cgfdo: Option<f64>;
+    /// Front gate-body overlap capacitance per length [F/m]; left out, `0.1 fmin` times the front oxide capacitance.
+    cgfbo: Option<f64>;
+    /// Back gate-source overlap capacitance per area [F/m^2], times `as`; left out, from `fmin`, `ld` and the width.
+    cgbso: Option<f64>;
+    /// Back gate-drain overlap capacitance per area [F/m^2], times `ad`; left out, from `fmin`, `ld` and the width.
+    cgbdo: Option<f64>;
+    /// Back gate-body overlap capacitance per area [F/m^2], times `ab`; left out, from `fmin` and the size.
+    cgbbo: Option<f64>;
+    /// Sheet resistance [Ω/sq]; given, `rdw` and `rsw` are not used.
+    rsh: Option<f64>;
+    /// Side junction capacitance per area [F/m^2] (ngspice: `cj`, the sidewall factor of the film).
+    cj: Option<f64>;
+    /// Side grading coefficient (ngspice: `mj`, the sidewall grading of the film).
+    mj: f64 = 0.5;
+    /// Bulk junction saturation current density per width [A/m].
+    js: f64 = 1.0e-10;
+    /// Second bulk junction saturation current density per width [A/m].
+    js1: f64 = 0.0;
+    /// Front oxide thickness [m].
+    tof: f64 where tof != 0.0;
+    /// Back oxide thickness [m].
+    tob: f64 where tob != 0.0;
+    /// Body film thickness [m].
+    tb: f64 where tb != 0.0;
+    /// Lateral diffusion [m].
+    ld: f64 = 0.0;
+    /// Surface mobility [cm^2/(V s)] (ngspice: `u0`, `uo`); left out, 600 when `kp` is left out too, else 0.
+    u0: Option<f64>;
+    /// Forward bias junction fit parameter.
+    fc: f64 = 0.5;
+    /// Oxide thermal conductivity [W/(m K)]; 0 switches the default self-heating off.
+    kox: f64 = 1.4;
+    /// Specific heat of silicon [J/(kg K)].
+    shsi: f64 = 700.0;
+    /// Density of silicon [kg/m^3].
+    dsi: f64 = 2330.0;
+    /// Substrate (body) doping [cm^-3]; given, it must exceed the intrinsic density and sets `phi`, `gamma` and the flat-band voltages.
+    nsub: Option<f64> where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY;
+    /// Gate type: 1 opposite to the body, -1 the same, 0 aluminium; left out, 1 when the flat-band voltage is computed from `nsub`, else 0.
+    tpg: Option<i32>;
+    /// Front fixed oxide charge density [cm^-2].
+    nqff: f64 = 0.0;
+    /// Back fixed oxide charge density [cm^-2].
+    nqfb: f64 = 0.0;
+    /// Front surface state density [cm^-2].
+    nssf: f64 = 0.0;
+    /// Back surface state density [cm^-2]; ngspice-47 computes its capacitance and reads it in no equation.
+    nssb: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// DIBL coefficient [m].
+    sigma: f64 = 0.0;
+    /// Temperature coefficient of the flat-band voltage [V/K].
+    chifb: f64 = 0.0;
+    /// Temperature coefficient of `phi` [V/K].
+    chiphi: f64 = 0.0;
+    /// Narrow width factor [m].
+    deltaw: f64 = 0.0;
+    /// Short channel factor [m].
+    deltal: f64 = 0.0;
+    /// Saturation velocity [cm/s]; 0 is no velocity saturation.
+    vsat: f64 = 0.0;
+    /// Thermal exponent of the mobility.
+    k: f64 = 1.5;
+    /// Channel length modulation length, the alternative to `lambda` [m]; used with `vp` and `mexp` when `lambda` is left out.
+    lx: Option<f64>;
+    /// Channel length modulation voltage of the alternative model [V].
+    vp: f64 = 0.0;
+    /// Impact ionisation field adjustment factor.
+    eta: f64 = 1.0;
+    /// First impact ionisation coefficient [1/cm].
+    alpha0: f64 = 0.0;
+    /// Second impact ionisation coefficient [V/cm].
+    beta0: f64 = 1.92e6;
+    /// Impact ionisation drain region length [m].
+    lm: f64 = 0.0;
+    /// First coefficient of the impact ionisation drain region length [m/V].
+    lm1: f64 = 0.0;
+    /// Second coefficient of the impact ionisation drain region length [m/V^2].
+    lm2: f64 = 0.0;
+    /// Diode ideality factor; zero is taken as 1.
+    etad: f64 = 1.0;
+    /// Second diode ideality factor; zero is taken as 1.
+    etad1: f64 = 1.0;
+    /// Impact ionisation temperature coefficient [V/(cm K)].
+    chibeta: f64 = 0.0;
+    /// Back flat-band voltage [V]; left out, from the work function and `nqfb` with `nsub`, else 0.
+    vfbb: Option<f64>;
+    /// Back body factor [V^0.5]; ngspice-47 passes it to `SOI3cap`, which ignores it (`NG_IGNORE(gammaB)`): it changes no equation.
+    gammab: Option<f64>;
+    /// Junction temperature factor [K]; left out, the band gap at the device's temperature over `k / q`.
+    chid: Option<f64>;
+    /// Second junction temperature factor [K]; left out, the band gap at the device's temperature over `k / q`.
+    chid1: Option<f64>;
+    /// Weight of the temperature rise in the thermal voltage of the junctions (1 with it, 0 without).
+    dvt: i32 = 1;
+    /// Flicker noise model: 0 `kf id^af / (f L^2 Cof)`, 1 `kf (m id)^af / (f L W m Cof)`, 2 `kf (m gmf)^2 / (Cof W m L f^af)`.
+    nlev: i32 = 0;
+    /// Current gain of the parasitic bipolar transistor.
+    betabjt: f64 = 0.0;
+    /// Forward transit time of the parasitic bipolar transistor [s].
+    tauf: f64 = 0.0;
+    /// Reverse transit time of the parasitic bipolar transistor [s].
+    taur: f64 = 0.0;
+    /// Length exponent of the current gain of the parasitic bipolar transistor.
+    betaexp: f64 = 2.0;
+    /// Length exponent of the transit times of the parasitic bipolar transistor.
+    tauexp: f64 = 0.0;
+    /// Source resistance width scaling factor [Ω µm].
+    rsw: f64 = 0.0;
+    /// Drain resistance width scaling factor [Ω µm].
+    rdw: f64 = 0.0;
+    /// Minimum feature size of the technology [µm].
+    fmin: f64 = 0.0;
+    /// Extracted threshold voltage [V]; given without `vto`, it sets the front flat-band voltage.
+    vtex: Option<f64>;
+    /// Drain bias at which `vtex` was extracted [V].
+    vdex: f64 = 0.0;
+    /// Surface potential factor of the `vtex` conversion.
+    delta0: f64 = 0.0;
+    /// Saturation region charge sharing factor.
+    csf: f64 = 0.5;
+    /// Doping of the N+ or P+ regions [cm^-3].
+    nplus: f64 = 1e20;
+    /// Thermal resistance area scaling factor [K m^2/W].
+    rta: Option<f64>;
+    /// Thermal capacitance area scaling factor [J/(K m^2)].
+    cta: Option<f64>;
+    /// Exponent of the channel length modulation smoothing.
+    mexp: f64 = 0.0;
+    /// The body node the device module holds as ngspice holds the node this list lacks.
+    signal body: Electrical;
+    /// The temperature node the device module holds as ngspice holds the node this list lacks.
+    signal temperature: Thermal;
+    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: false, thermal_port: false }(d, gf, s, gb, body, temperature);
+}
+
+/// `Soi3` with five terminals: the body `b`; the thermal network ends in an internal temperature node. The equations are `Soi3Device`'s.
+/// From ngspice-47 `src/spicelib/devices/soi3/soi3.c, src/spicelib/devices/soi3/soi3ask.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3defs.h, src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3mpar.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3par.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c`; see `std/spice/NOTICE`.
+pub module Soi3Body(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical) {
+    /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
+    polarity: Soi3Polarity = Soi3Polarity::Nsoi;
+    /// Length [m]; left out, ngspice's default MOS length (`defl`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
+    l: Option<f64>;
+    /// Width [m]; left out, ngspice's default MOS width (`defw`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
+    w: Option<f64>;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Source area [m^2], read by the back gate-source overlap capacitance with `cgbso` (ngspice: `as`).
+    as_: Option<f64>;
+    /// Drain area [m^2], read by the back gate-drain overlap capacitance with `cgbdo`.
+    ad: Option<f64>;
+    /// Body area [m^2], read by the back gate-body overlap capacitance with `cgbbo`.
+    ab: Option<f64>;
+    /// Drain squares, for the sheet resistance; zero is taken as 1.
+    nrd: f64 = 1.0;
+    /// Source squares, for the sheet resistance; zero is taken as 1.
+    nrs: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial D-S voltage [V].
+    icvds: Option<f64>;
+    /// Initial GF-S voltage [V].
+    icvgfs: Option<f64>;
+    /// Initial GB-S voltage [V].
+    icvgbs: Option<f64>;
+    /// Initial B-S voltage [V].
+    icvbs: Option<f64>;
+    /// Instance temperature [°C]; not used while the device heats itself (`rt` not zero), as in `soi3temp.c`.
+    temp: Option<f64>;
+    /// Instance lumped thermal resistance [K/W]; left out, `rta` over the thermal area, else `tob / (kox area)`, else 0 when
+    /// `kox` is 0. Zero holds the temperature node at no rise.
+    rt: Option<f64>;
+    /// Instance lumped thermal capacitance [J/K]; left out, `cta` times the thermal area, else `dsi shsi area tb`.
+    ct: Option<f64>;
+    /// Second thermal resistance [K/W].
+    rt1: f64 = 0.0;
+    /// Second thermal capacitance [J/K].
+    ct1: f64 = 0.0;
+    /// Third thermal resistance [K/W].
+    rt2: f64 = 0.0;
+    /// Third thermal capacitance [J/K].
+    ct2: f64 = 0.0;
+    /// Fourth thermal resistance [K/W].
+    rt3: f64 = 0.0;
+    /// Fourth thermal capacitance [J/K].
+    ct3: f64 = 0.0;
+    /// Fifth thermal resistance [K/W].
+    rt4: f64 = 0.0;
+    /// Fifth thermal capacitance [J/K].
+    ct4: f64 = 0.0;
+    /// Threshold voltage [V] (ngspice: `vto`, `vt0`); given, it sets the front flat-band voltage.
+    vto: Option<f64>;
+    /// Front flat-band voltage [V]; used when the doping `nsub` is given and neither `vto` nor `vtex` is.
+    vfbf: Option<f64>;
+    /// Transconductance parameter [A/V^2]; left out, `u0` times the front oxide capacitance.
+    kp: Option<f64>;
+    /// Body factor [V^0.5]; left out, from `nsub`, else 0.
+    gamma: Option<f64>;
+    /// Surface potential [V]; left out, from `nsub` (at least 0.1 V), else 0.
+    phi: Option<f64>;
+    /// Channel length modulation [m/V]: the length `lambda Vmx` cut from the channel beyond saturation (`soi3load.c` 1524-1536); given, the `lambda` model is used even with `lx`.
+    lambda: Option<f64>;
+    /// Vertical field mobility degradation [1/V].
+    theta: f64 = 0.0;
+    /// Drain ohmic resistance [Ω]; given, `rsh` and `rdw` are not used.
+    rd: Option<f64>;
+    /// Source ohmic resistance [Ω]; given, `rsh` and `rsw` are not used.
+    rs: Option<f64>;
+    /// B-D junction capacitance [F]; left out, from `cj`, else from the dopings.
+    cbd: Option<f64>;
+    /// B-S junction capacitance [F]; left out, from `cj`, else from the dopings.
+    cbs: Option<f64>;
+    /// Bulk junction saturation current [A], used when `js` is 0.
+    is: f64 = 0.0;
+    /// Second bulk junction saturation current [A], used when `js1` is 0.
+    is1: f64 = 0.0;
+    /// Bulk junction potential [V].
+    pb: f64 = 0.8;
+    /// Front gate-source overlap capacitance per width [F/m]; left out, `ld` times the front oxide capacitance.
+    cgfso: Option<f64>;
+    /// Front gate-drain overlap capacitance per width [F/m]; left out, `ld` times the front oxide capacitance.
+    cgfdo: Option<f64>;
+    /// Front gate-body overlap capacitance per length [F/m]; left out, `0.1 fmin` times the front oxide capacitance.
+    cgfbo: Option<f64>;
+    /// Back gate-source overlap capacitance per area [F/m^2], times `as`; left out, from `fmin`, `ld` and the width.
+    cgbso: Option<f64>;
+    /// Back gate-drain overlap capacitance per area [F/m^2], times `ad`; left out, from `fmin`, `ld` and the width.
+    cgbdo: Option<f64>;
+    /// Back gate-body overlap capacitance per area [F/m^2], times `ab`; left out, from `fmin` and the size.
+    cgbbo: Option<f64>;
+    /// Sheet resistance [Ω/sq]; given, `rdw` and `rsw` are not used.
+    rsh: Option<f64>;
+    /// Side junction capacitance per area [F/m^2] (ngspice: `cj`, the sidewall factor of the film).
+    cj: Option<f64>;
+    /// Side grading coefficient (ngspice: `mj`, the sidewall grading of the film).
+    mj: f64 = 0.5;
+    /// Bulk junction saturation current density per width [A/m].
+    js: f64 = 1.0e-10;
+    /// Second bulk junction saturation current density per width [A/m].
+    js1: f64 = 0.0;
+    /// Front oxide thickness [m].
+    tof: f64 where tof != 0.0;
+    /// Back oxide thickness [m].
+    tob: f64 where tob != 0.0;
+    /// Body film thickness [m].
+    tb: f64 where tb != 0.0;
+    /// Lateral diffusion [m].
+    ld: f64 = 0.0;
+    /// Surface mobility [cm^2/(V s)] (ngspice: `u0`, `uo`); left out, 600 when `kp` is left out too, else 0.
+    u0: Option<f64>;
+    /// Forward bias junction fit parameter.
+    fc: f64 = 0.5;
+    /// Oxide thermal conductivity [W/(m K)]; 0 switches the default self-heating off.
+    kox: f64 = 1.4;
+    /// Specific heat of silicon [J/(kg K)].
+    shsi: f64 = 700.0;
+    /// Density of silicon [kg/m^3].
+    dsi: f64 = 2330.0;
+    /// Substrate (body) doping [cm^-3]; given, it must exceed the intrinsic density and sets `phi`, `gamma` and the flat-band voltages.
+    nsub: Option<f64> where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY;
+    /// Gate type: 1 opposite to the body, -1 the same, 0 aluminium; left out, 1 when the flat-band voltage is computed from `nsub`, else 0.
+    tpg: Option<i32>;
+    /// Front fixed oxide charge density [cm^-2].
+    nqff: f64 = 0.0;
+    /// Back fixed oxide charge density [cm^-2].
+    nqfb: f64 = 0.0;
+    /// Front surface state density [cm^-2].
+    nssf: f64 = 0.0;
+    /// Back surface state density [cm^-2]; ngspice-47 computes its capacitance and reads it in no equation.
+    nssb: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// DIBL coefficient [m].
+    sigma: f64 = 0.0;
+    /// Temperature coefficient of the flat-band voltage [V/K].
+    chifb: f64 = 0.0;
+    /// Temperature coefficient of `phi` [V/K].
+    chiphi: f64 = 0.0;
+    /// Narrow width factor [m].
+    deltaw: f64 = 0.0;
+    /// Short channel factor [m].
+    deltal: f64 = 0.0;
+    /// Saturation velocity [cm/s]; 0 is no velocity saturation.
+    vsat: f64 = 0.0;
+    /// Thermal exponent of the mobility.
+    k: f64 = 1.5;
+    /// Channel length modulation length, the alternative to `lambda` [m]; used with `vp` and `mexp` when `lambda` is left out.
+    lx: Option<f64>;
+    /// Channel length modulation voltage of the alternative model [V].
+    vp: f64 = 0.0;
+    /// Impact ionisation field adjustment factor.
+    eta: f64 = 1.0;
+    /// First impact ionisation coefficient [1/cm].
+    alpha0: f64 = 0.0;
+    /// Second impact ionisation coefficient [V/cm].
+    beta0: f64 = 1.92e6;
+    /// Impact ionisation drain region length [m].
+    lm: f64 = 0.0;
+    /// First coefficient of the impact ionisation drain region length [m/V].
+    lm1: f64 = 0.0;
+    /// Second coefficient of the impact ionisation drain region length [m/V^2].
+    lm2: f64 = 0.0;
+    /// Diode ideality factor; zero is taken as 1.
+    etad: f64 = 1.0;
+    /// Second diode ideality factor; zero is taken as 1.
+    etad1: f64 = 1.0;
+    /// Impact ionisation temperature coefficient [V/(cm K)].
+    chibeta: f64 = 0.0;
+    /// Back flat-band voltage [V]; left out, from the work function and `nqfb` with `nsub`, else 0.
+    vfbb: Option<f64>;
+    /// Back body factor [V^0.5]; ngspice-47 passes it to `SOI3cap`, which ignores it (`NG_IGNORE(gammaB)`): it changes no equation.
+    gammab: Option<f64>;
+    /// Junction temperature factor [K]; left out, the band gap at the device's temperature over `k / q`.
+    chid: Option<f64>;
+    /// Second junction temperature factor [K]; left out, the band gap at the device's temperature over `k / q`.
+    chid1: Option<f64>;
+    /// Weight of the temperature rise in the thermal voltage of the junctions (1 with it, 0 without).
+    dvt: i32 = 1;
+    /// Flicker noise model: 0 `kf id^af / (f L^2 Cof)`, 1 `kf (m id)^af / (f L W m Cof)`, 2 `kf (m gmf)^2 / (Cof W m L f^af)`.
+    nlev: i32 = 0;
+    /// Current gain of the parasitic bipolar transistor.
+    betabjt: f64 = 0.0;
+    /// Forward transit time of the parasitic bipolar transistor [s].
+    tauf: f64 = 0.0;
+    /// Reverse transit time of the parasitic bipolar transistor [s].
+    taur: f64 = 0.0;
+    /// Length exponent of the current gain of the parasitic bipolar transistor.
+    betaexp: f64 = 2.0;
+    /// Length exponent of the transit times of the parasitic bipolar transistor.
+    tauexp: f64 = 0.0;
+    /// Source resistance width scaling factor [Ω µm].
+    rsw: f64 = 0.0;
+    /// Drain resistance width scaling factor [Ω µm].
+    rdw: f64 = 0.0;
+    /// Minimum feature size of the technology [µm].
+    fmin: f64 = 0.0;
+    /// Extracted threshold voltage [V]; given without `vto`, it sets the front flat-band voltage.
+    vtex: Option<f64>;
+    /// Drain bias at which `vtex` was extracted [V].
+    vdex: f64 = 0.0;
+    /// Surface potential factor of the `vtex` conversion.
+    delta0: f64 = 0.0;
+    /// Saturation region charge sharing factor.
+    csf: f64 = 0.5;
+    /// Doping of the N+ or P+ regions [cm^-3].
+    nplus: f64 = 1e20;
+    /// Thermal resistance area scaling factor [K m^2/W].
+    rta: Option<f64>;
+    /// Thermal capacitance area scaling factor [J/(K m^2)].
+    cta: Option<f64>;
+    /// Exponent of the channel length modulation smoothing.
+    mexp: f64 = 0.0;
+    /// The temperature node the device module holds as ngspice holds the node this list lacks.
+    signal temperature: Thermal;
+    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: false }(d, gf, s, gb, b, temperature);
+}
+
+/// `Soi3` with six terminals (the one list ngspice-47 runs: with four or five nodes its matrix setup asserts on the node -1): the body `b` and the temperature node `t`. The equations are `Soi3Device`'s.
+/// From ngspice-47 `src/spicelib/devices/soi3/soi3.c, src/spicelib/devices/soi3/soi3ask.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3defs.h, src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3mpar.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3par.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c`; see `std/spice/NOTICE`.
+pub module Soi3BodySelfHeating(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical, t: Thermal) {
+    /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
+    polarity: Soi3Polarity = Soi3Polarity::Nsoi;
+    /// Length [m]; left out, ngspice's default MOS length (`defl`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
+    l: Option<f64>;
+    /// Width [m]; left out, ngspice's default MOS width (`defw`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
+    w: Option<f64>;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Source area [m^2], read by the back gate-source overlap capacitance with `cgbso` (ngspice: `as`).
+    as_: Option<f64>;
+    /// Drain area [m^2], read by the back gate-drain overlap capacitance with `cgbdo`.
+    ad: Option<f64>;
+    /// Body area [m^2], read by the back gate-body overlap capacitance with `cgbbo`.
+    ab: Option<f64>;
+    /// Drain squares, for the sheet resistance; zero is taken as 1.
+    nrd: f64 = 1.0;
+    /// Source squares, for the sheet resistance; zero is taken as 1.
+    nrs: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial D-S voltage [V].
+    icvds: Option<f64>;
+    /// Initial GF-S voltage [V].
+    icvgfs: Option<f64>;
+    /// Initial GB-S voltage [V].
+    icvgbs: Option<f64>;
+    /// Initial B-S voltage [V].
+    icvbs: Option<f64>;
+    /// Instance temperature [°C]; not used while the device heats itself (`rt` not zero), as in `soi3temp.c`.
+    temp: Option<f64>;
+    /// Instance lumped thermal resistance [K/W]; left out, `rta` over the thermal area, else `tob / (kox area)`, else 0 when
+    /// `kox` is 0. Zero holds the temperature node at no rise.
+    rt: Option<f64>;
+    /// Instance lumped thermal capacitance [J/K]; left out, `cta` times the thermal area, else `dsi shsi area tb`.
+    ct: Option<f64>;
+    /// Second thermal resistance [K/W].
+    rt1: f64 = 0.0;
+    /// Second thermal capacitance [J/K].
+    ct1: f64 = 0.0;
+    /// Third thermal resistance [K/W].
+    rt2: f64 = 0.0;
+    /// Third thermal capacitance [J/K].
+    ct2: f64 = 0.0;
+    /// Fourth thermal resistance [K/W].
+    rt3: f64 = 0.0;
+    /// Fourth thermal capacitance [J/K].
+    ct3: f64 = 0.0;
+    /// Fifth thermal resistance [K/W].
+    rt4: f64 = 0.0;
+    /// Fifth thermal capacitance [J/K].
+    ct4: f64 = 0.0;
+    /// Threshold voltage [V] (ngspice: `vto`, `vt0`); given, it sets the front flat-band voltage.
+    vto: Option<f64>;
+    /// Front flat-band voltage [V]; used when the doping `nsub` is given and neither `vto` nor `vtex` is.
+    vfbf: Option<f64>;
+    /// Transconductance parameter [A/V^2]; left out, `u0` times the front oxide capacitance.
+    kp: Option<f64>;
+    /// Body factor [V^0.5]; left out, from `nsub`, else 0.
+    gamma: Option<f64>;
+    /// Surface potential [V]; left out, from `nsub` (at least 0.1 V), else 0.
+    phi: Option<f64>;
+    /// Channel length modulation [m/V]: the length `lambda Vmx` cut from the channel beyond saturation (`soi3load.c` 1524-1536); given, the `lambda` model is used even with `lx`.
+    lambda: Option<f64>;
+    /// Vertical field mobility degradation [1/V].
+    theta: f64 = 0.0;
+    /// Drain ohmic resistance [Ω]; given, `rsh` and `rdw` are not used.
+    rd: Option<f64>;
+    /// Source ohmic resistance [Ω]; given, `rsh` and `rsw` are not used.
+    rs: Option<f64>;
+    /// B-D junction capacitance [F]; left out, from `cj`, else from the dopings.
+    cbd: Option<f64>;
+    /// B-S junction capacitance [F]; left out, from `cj`, else from the dopings.
+    cbs: Option<f64>;
+    /// Bulk junction saturation current [A], used when `js` is 0.
+    is: f64 = 0.0;
+    /// Second bulk junction saturation current [A], used when `js1` is 0.
+    is1: f64 = 0.0;
+    /// Bulk junction potential [V].
+    pb: f64 = 0.8;
+    /// Front gate-source overlap capacitance per width [F/m]; left out, `ld` times the front oxide capacitance.
+    cgfso: Option<f64>;
+    /// Front gate-drain overlap capacitance per width [F/m]; left out, `ld` times the front oxide capacitance.
+    cgfdo: Option<f64>;
+    /// Front gate-body overlap capacitance per length [F/m]; left out, `0.1 fmin` times the front oxide capacitance.
+    cgfbo: Option<f64>;
+    /// Back gate-source overlap capacitance per area [F/m^2], times `as`; left out, from `fmin`, `ld` and the width.
+    cgbso: Option<f64>;
+    /// Back gate-drain overlap capacitance per area [F/m^2], times `ad`; left out, from `fmin`, `ld` and the width.
+    cgbdo: Option<f64>;
+    /// Back gate-body overlap capacitance per area [F/m^2], times `ab`; left out, from `fmin` and the size.
+    cgbbo: Option<f64>;
+    /// Sheet resistance [Ω/sq]; given, `rdw` and `rsw` are not used.
+    rsh: Option<f64>;
+    /// Side junction capacitance per area [F/m^2] (ngspice: `cj`, the sidewall factor of the film).
+    cj: Option<f64>;
+    /// Side grading coefficient (ngspice: `mj`, the sidewall grading of the film).
+    mj: f64 = 0.5;
+    /// Bulk junction saturation current density per width [A/m].
+    js: f64 = 1.0e-10;
+    /// Second bulk junction saturation current density per width [A/m].
+    js1: f64 = 0.0;
+    /// Front oxide thickness [m].
+    tof: f64 where tof != 0.0;
+    /// Back oxide thickness [m].
+    tob: f64 where tob != 0.0;
+    /// Body film thickness [m].
+    tb: f64 where tb != 0.0;
+    /// Lateral diffusion [m].
+    ld: f64 = 0.0;
+    /// Surface mobility [cm^2/(V s)] (ngspice: `u0`, `uo`); left out, 600 when `kp` is left out too, else 0.
+    u0: Option<f64>;
+    /// Forward bias junction fit parameter.
+    fc: f64 = 0.5;
+    /// Oxide thermal conductivity [W/(m K)]; 0 switches the default self-heating off.
+    kox: f64 = 1.4;
+    /// Specific heat of silicon [J/(kg K)].
+    shsi: f64 = 700.0;
+    /// Density of silicon [kg/m^3].
+    dsi: f64 = 2330.0;
+    /// Substrate (body) doping [cm^-3]; given, it must exceed the intrinsic density and sets `phi`, `gamma` and the flat-band voltages.
+    nsub: Option<f64> where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY;
+    /// Gate type: 1 opposite to the body, -1 the same, 0 aluminium; left out, 1 when the flat-band voltage is computed from `nsub`, else 0.
+    tpg: Option<i32>;
+    /// Front fixed oxide charge density [cm^-2].
+    nqff: f64 = 0.0;
+    /// Back fixed oxide charge density [cm^-2].
+    nqfb: f64 = 0.0;
+    /// Front surface state density [cm^-2].
+    nssf: f64 = 0.0;
+    /// Back surface state density [cm^-2]; ngspice-47 computes its capacitance and reads it in no equation.
+    nssb: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// DIBL coefficient [m].
+    sigma: f64 = 0.0;
+    /// Temperature coefficient of the flat-band voltage [V/K].
+    chifb: f64 = 0.0;
+    /// Temperature coefficient of `phi` [V/K].
+    chiphi: f64 = 0.0;
+    /// Narrow width factor [m].
+    deltaw: f64 = 0.0;
+    /// Short channel factor [m].
+    deltal: f64 = 0.0;
+    /// Saturation velocity [cm/s]; 0 is no velocity saturation.
+    vsat: f64 = 0.0;
+    /// Thermal exponent of the mobility.
+    k: f64 = 1.5;
+    /// Channel length modulation length, the alternative to `lambda` [m]; used with `vp` and `mexp` when `lambda` is left out.
+    lx: Option<f64>;
+    /// Channel length modulation voltage of the alternative model [V].
+    vp: f64 = 0.0;
+    /// Impact ionisation field adjustment factor.
+    eta: f64 = 1.0;
+    /// First impact ionisation coefficient [1/cm].
+    alpha0: f64 = 0.0;
+    /// Second impact ionisation coefficient [V/cm].
+    beta0: f64 = 1.92e6;
+    /// Impact ionisation drain region length [m].
+    lm: f64 = 0.0;
+    /// First coefficient of the impact ionisation drain region length [m/V].
+    lm1: f64 = 0.0;
+    /// Second coefficient of the impact ionisation drain region length [m/V^2].
+    lm2: f64 = 0.0;
+    /// Diode ideality factor; zero is taken as 1.
+    etad: f64 = 1.0;
+    /// Second diode ideality factor; zero is taken as 1.
+    etad1: f64 = 1.0;
+    /// Impact ionisation temperature coefficient [V/(cm K)].
+    chibeta: f64 = 0.0;
+    /// Back flat-band voltage [V]; left out, from the work function and `nqfb` with `nsub`, else 0.
+    vfbb: Option<f64>;
+    /// Back body factor [V^0.5]; ngspice-47 passes it to `SOI3cap`, which ignores it (`NG_IGNORE(gammaB)`): it changes no equation.
+    gammab: Option<f64>;
+    /// Junction temperature factor [K]; left out, the band gap at the device's temperature over `k / q`.
+    chid: Option<f64>;
+    /// Second junction temperature factor [K]; left out, the band gap at the device's temperature over `k / q`.
+    chid1: Option<f64>;
+    /// Weight of the temperature rise in the thermal voltage of the junctions (1 with it, 0 without).
+    dvt: i32 = 1;
+    /// Flicker noise model: 0 `kf id^af / (f L^2 Cof)`, 1 `kf (m id)^af / (f L W m Cof)`, 2 `kf (m gmf)^2 / (Cof W m L f^af)`.
+    nlev: i32 = 0;
+    /// Current gain of the parasitic bipolar transistor.
+    betabjt: f64 = 0.0;
+    /// Forward transit time of the parasitic bipolar transistor [s].
+    tauf: f64 = 0.0;
+    /// Reverse transit time of the parasitic bipolar transistor [s].
+    taur: f64 = 0.0;
+    /// Length exponent of the current gain of the parasitic bipolar transistor.
+    betaexp: f64 = 2.0;
+    /// Length exponent of the transit times of the parasitic bipolar transistor.
+    tauexp: f64 = 0.0;
+    /// Source resistance width scaling factor [Ω µm].
+    rsw: f64 = 0.0;
+    /// Drain resistance width scaling factor [Ω µm].
+    rdw: f64 = 0.0;
+    /// Minimum feature size of the technology [µm].
+    fmin: f64 = 0.0;
+    /// Extracted threshold voltage [V]; given without `vto`, it sets the front flat-band voltage.
+    vtex: Option<f64>;
+    /// Drain bias at which `vtex` was extracted [V].
+    vdex: f64 = 0.0;
+    /// Surface potential factor of the `vtex` conversion.
+    delta0: f64 = 0.0;
+    /// Saturation region charge sharing factor.
+    csf: f64 = 0.5;
+    /// Doping of the N+ or P+ regions [cm^-3].
+    nplus: f64 = 1e20;
+    /// Thermal resistance area scaling factor [K m^2/W].
+    rta: Option<f64>;
+    /// Thermal capacitance area scaling factor [J/(K m^2)].
+    cta: Option<f64>;
+    /// Exponent of the channel length modulation smoothing.
+    mexp: f64 = 0.0;
+    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: true }(d, gf, s, gb, b, t);
+}

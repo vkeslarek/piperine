@@ -1,0 +1,7 @@
+* five lumps (urc_lump5), operating point
+V1 in 0 DC 5
+U1 in out 0 um l=1m n=5
+Rload out 0 1k
+.model um urc rperl=5e5 cperl=5e-6
+.op
+.end

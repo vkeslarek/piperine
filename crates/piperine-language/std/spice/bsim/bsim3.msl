@@ -1,0 +1,2849 @@
+// Derived from ngspice-47: src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/bsim3/b3ld.c, src/spicelib/devices/bsim3/b3noi.c, src/spicelib/devices/bsim3/b3ask.c, src/spicelib/devices/bsim3/b3soachk.c, src/spicelib/devices/bsim3/b3acld.c, src/spicelib/devices/bsim3/b3.c, src/spicelib/devices/devsup.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The BSIM3v3.3.0 transistor of ngspice (`M`, level 8 and 49, `bsim3/`): the params of the model card and the instance,
+//! the size- and temperature-dependent parameters (ngspice's `pParam`, the 83 binned sets and what `b3temp.c` derives
+//! from them) as body `let`s, the fatal checks of `b3temp.c` and `b3check.c` as `where`s (the two that read the run's
+//! temperature as a `fatal` of `on settle()`), and the drain current of `b3ld.c` (threshold, mobility per `mobmod`,
+//! saturation, output resistance, substrate current, the junction diodes, the series resistances and the limiting), its
+//! charges (`capmod` 0 to 3, each `xpart`, the overlaps and the junctions)
+//! and the charge-deficit node of `nqsmod` 1, the noise of `b3noi.c`, the reported quantities of `b3ask.c` as named
+//! `let`s, and the safe-operating-area records of `b3soachk.c`. The small-signal relaxation of `acnqsmod` 1
+//! (`b3acld.c`) is written under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`.
+
+use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
+use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
+
+use std::spice::temperature::device_kelvin;
+
+/// The permittivity of the gate oxide of the BSIM3 sources, `EPSOX` of `b3set.c`, `b3temp.c` and `b3ld.c` [F/m].
+const OXIDE_PERMITTIVITY: f64 = 3.453133e-11;
+
+/// The permittivity of silicon of the BSIM3 sources, `EPSSI` [F/m].
+const SILICON_PERMITTIVITY: f64 = 1.03594e-10;
+
+/// The value of pi the BSIM3 sources write, `PI` of `b3set.c` and `b3temp.c` (ten digits, not the library's `PI`).
+const BSIM_PI: f64 = 3.141592654;
+
+/// The elementary charge of the BSIM3 sources, `Charge_q` [C].
+const BSIM_CHARGE: f64 = 1.60219e-19;
+
+/// Boltzmann's constant over the elementary charge of the BSIM3 sources, `KboQ` of `b3temp.c` [V/K].
+const BSIM_BOLTZMANN_OVER_CHARGE: f64 = 8.617087e-5;
+
+/// The value `exp` is clamped to from above, `MAX_EXP` of the BSIM3 sources.
+const MAXIMUM_EXPONENTIAL: f64 = 5.834617425e14;
+
+/// The value `exp` is clamped to from below, `MIN_EXP` of the BSIM3 sources.
+const MINIMUM_EXPONENTIAL: f64 = 1.713908431e-15;
+
+/// The argument beyond which `exp` is replaced by its clamp, `EXP_THRESHOLD` of the BSIM3 sources.
+const EXPONENT_THRESHOLD: f64 = 34.0;
+
+/// The square root of 2, `CONSTroot2` of ngspice (`sqrt(2.0)`, correctly rounded).
+const ROOT_TWO: f64 = 1.4142135623730951;
+
+/// The smoothing of the overlap charge of `capmod` 2 and 3, `DELTA_1` of `b3ld.c` [V].
+const OVERLAP_SMOOTHING: f64 = 0.02;
+
+/// The smoothing of the effective flat-band voltage of `capmod` 2 and 3, `DELTA_3` of `b3ld.c` [V].
+const FLAT_BAND_SMOOTHING: f64 = 0.02;
+
+/// The smoothing of the effective drain voltage of the charge model, `DELTA_4` of `b3ld.c` [V].
+const DRAIN_SMOOTHING: f64 = 0.02;
+
+/// The scale of the charge-deficit node of `nqsmod` 1, `ScalingFactor` of `b3ld.c`.
+const NQS_SCALING: f64 = 1.0e-9;
+
+/// The floor of a logarithm's argument in the noise, `N_MINLOG` of ngspice.
+const MINIMUM_LOGARITHM_ARGUMENT: f64 = 1.0e-38;
+
+/// The offset of a channel dimension, `dl`, `dlc`, `dw` or `dwc` of `b3temp.c` 186-201: `base + (by_length / L^length_exponent
+/// + by_width / W^width_exponent + by_area / (L^length_exponent W^width_exponent))`, summed in ngspice's order.
+fn size_offset(base: f64, by_length: f64, by_width: f64, by_area: f64, length: f64, width: f64, length_exponent: f64, width_exponent: f64) -> f64 {
+    let length_power = length.powf(length_exponent);
+    let width_power = width.powf(width_exponent);
+    base + (by_length / length_power + by_width / width_power + by_area / (length_power * width_power))
+}
+
+/// The effective channel length `leff = l + xl - 2 dl` of `b3temp.c` 202, from the length offsets `lint`, `ll`, `lw`, `lwl`
+/// (or their C-V counterparts) and the exponents `lln`, `lwn`.
+fn effective_length(l: f64, w: f64, xl: f64, lint: f64, ll: f64, lw: f64, lwl: f64, lln: f64, lwn: f64) -> f64 {
+    l + xl - 2.0 * size_offset(lint, ll, lw, lwl, l, w, lln, lwn)
+}
+
+/// The effective channel width `weff = w + xw - 2 dw` of `b3temp.c` 210, from the width offsets `wint`, `wl`, `ww`, `wwl`
+/// (or their C-V counterparts) and the exponents `wln`, `wwn`.
+fn effective_width(l: f64, w: f64, xw: f64, wint: f64, wl: f64, ww: f64, wwl: f64, wln: f64, wwn: f64) -> f64 {
+    w + xw - 2.0 * size_offset(wint, wl, ww, wwl, l, w, wln, wwn)
+}
+
+/// The binning factor of one dimension, `Inv_L` or `Inv_W` of `b3temp.c` 233-243: `1e-6 / size` when `binunit` is 1
+/// (the binning params are per µm), else `1 / size`.
+fn bin_inverse(size: f64, binunit: i32) -> f64 {
+    if binunit == 1 {
+        1.0e-6 / size
+    } else {
+        1.0 / size
+    }
+}
+
+/// The binning factor of the cross term, `Inv_LW` of `b3temp.c` 235-243: `1e-12 / (leff weff)` when `binunit` is 1, else
+/// `1 / (leff weff)`.
+fn bin_inverse_area(length: f64, width: f64, binunit: i32) -> f64 {
+    if binunit == 1 {
+        1.0e-12 / (length * width)
+    } else {
+        1.0 / (length * width)
+    }
+}
+
+/// The size-dependent value of a binned param, `b3temp.c` 252-588: `base + by_length Inv_L + by_width Inv_W + by_area Inv_LW`.
+fn binned(base: f64, by_length: f64, by_width: f64, by_area: f64, length: f64, width: f64, binunit: i32) -> f64 {
+    base + by_length * bin_inverse(length, binunit) + by_width * bin_inverse(width, binunit) + by_area * bin_inverse_area(length, width, binunit)
+}
+
+/// Whether `value` lies in `[lowest, highest]`.
+fn is_within(value: f64, lowest: f64, highest: f64) -> bool {
+    value >= lowest && value <= highest
+}
+
+/// A doping concentration as ngspice's setter stores it: a value above `threshold` is read in m^-3 and becomes cm^-3.
+/// From ngspice-47 `b3mpar.c` 135-146, 548-559, 891-902, 1234-1245 (`nch` and its terms above 1e20, `ngate` above
+/// 1.000001e24, the terms of `ngate` above 1e23, each value on its own).
+fn doping_per_cubic_centimetre(value: f64, threshold: f64) -> f64 {
+    if value > threshold {
+        value * 1.0e-6
+    } else {
+        value
+    }
+}
+
+/// The low-field mobility left out of the card, `b3set.c` 174: 0.067 for `Nmos`, 0.025 for `Pmos` [m²/(V s)].
+fn default_mobility(polarity: MosfetPolarity) -> f64 {
+    match polarity {
+        MosfetPolarity::Nmos => 0.067,
+        MosfetPolarity::Pmos => 0.025,
+    }
+}
+
+/// The low-field mobility at the device temperature, `u0temp` of `b3temp.c` 596-599: a binned `u0` above 1 is in
+/// cm²/(V s) and is divided by 1e4, then multiplied by `(T / tnom)^ute`.
+fn mobility_at_temperature(mobility: f64, exponent: f64, ratio: f64) -> f64 {
+    let scaled = if mobility > 1.0 {
+        mobility / 1.0e4
+    } else {
+        mobility
+    };
+    scaled * ratio.powf(exponent)
+}
+
+/// A junction capacitance at the device temperature, `b3temp.c` 98-125: `capacitance (1 + coefficient delta)` while the
+/// factor is at least 0, else 0.
+fn junction_capacitance_at_temperature(capacitance: f64, coefficient: f64, delta: f64) -> f64 {
+    let shift = coefficient * delta;
+    if shift >= -1.0 {
+        capacitance * (1.0 + shift)
+    } else {
+        0.0
+    }
+}
+
+/// A junction potential no lower than `floor`: `b3temp.c` 47-58 clamps `pb`, `pbsw`, `pbswg` to 0.1 and 126-141 their
+/// temperature values to 0.01.
+fn at_least(value: f64, floor: f64) -> f64 {
+    if value < floor {
+        floor
+    } else {
+        value
+    }
+}
+
+/// `T1 (1 + 2 T1)` with `T1 = exp(exponent)`, `T1` clamped to `MIN_EXP` below `-EXP_THRESHOLD`: the short-channel and
+/// narrow-width factor of `b3temp.c` 738-757 and of `b3ld.c`.
+fn short_channel_factor(exponent: f64) -> f64 {
+    let decay = if exponent > -EXPONENT_THRESHOLD {
+        exponent.exp()
+    } else {
+        MINIMUM_EXPONENTIAL
+    };
+    decay * (1.0 + 2.0 * decay)
+}
+
+/// A value replaced by its opposite when it is positive: `b3temp.c` 661-664 makes `vbx` and `vbm` negative.
+fn non_positive(value: f64) -> f64 {
+    if value > 0.0 {
+        -value
+    } else {
+        value
+    }
+}
+
+/// The source or drain series resistance of the area calculation method, `ACM_SourceDrainResistances` of `devsup.c`
+/// 186-230 for one side: `acm` 1 and 11 from the LDD resistance `r` over the width plus `rsh squares` plus the contact
+/// resistance `contact`; `acm` 2, 3, 12, 13 the same when the squares are given, else from `hdif`. `acm` 0 is `rsh squares`
+/// (`b3temp.c` 794-798).
+fn series_resistance(acm: i32, squares_given: bool, squares: f64, ld: f64, ldif: f64, hdif: f64, wmlt: f64, w: f64, xw: f64, rsh: f64, r: f64, contact: f64) -> f64 {
+    if acm == 0 {
+        rsh * squares
+    } else if acm == 1 || acm == 11 || squares_given {
+        (ld + ldif) / (w * wmlt + xw) * r + rsh * squares + contact
+    } else {
+        ((ld + ldif) * r + (hdif * wmlt) * rsh) / (w * wmlt + xw) + contact
+    }
+}
+
+/// The conductance of a series resistance, `b3temp.c` 834-841: `1 / resistance` above zero, else 0 (no internal node).
+fn series_conductance(resistance: f64) -> f64 {
+    if resistance > 0.0 {
+        1.0 / resistance
+    } else {
+        0.0
+    }
+}
+
+/// The drawn width of a diffusion of the area calculation method, `w * WMLT + XW` of `devsup.c`.
+fn diffusion_width(w: f64, wmlt: f64, xw: f64) -> f64 {
+    w * wmlt + xw
+}
+
+/// The area of a source or drain diffusion as `ACM_saturationCurrents` of `devsup.c` 233-330 reads it: `acm` 1 and 11 from
+/// the width; `acm` 2 (and 12 with `calcacm` 1) from `hdif` when the area is not given, else the given area times
+/// `wmlt^2`; `acm` 3 and 13 the same, halved for a diffusion the `geo` of the instance shares; `acm` 12 without `calcacm`
+/// the given area as it stands.
+fn saturation_diffusion_area(acm: i32, calcacm: i32, unshared: bool, given: bool, area: f64, hdif: f64, wmlt: f64, w: f64, xw: f64) -> f64 {
+    let width = diffusion_width(w, wmlt, xw);
+    if acm == 1 || acm == 11 {
+        width * wmlt
+    } else if (acm == 2 || acm == 12) && !(acm == 2 || calcacm == 1) {
+        area
+    } else if given {
+        area * wmlt * wmlt
+    } else if acm == 2 || acm == 12 || unshared {
+        2.0 * (hdif * wmlt) * width
+    } else {
+        (hdif * wmlt) * width
+    }
+}
+
+/// The perimeter of a source or drain diffusion as `ACM_saturationCurrents` of `devsup.c` 233-330 reads it, in the same
+/// cases as `saturation_diffusion_area`.
+fn saturation_diffusion_perimeter(acm: i32, calcacm: i32, unshared: bool, given: bool, perimeter: f64, hdif: f64, wmlt: f64, w: f64, xw: f64) -> f64 {
+    let width = diffusion_width(w, wmlt, xw);
+    if acm == 1 || acm == 11 {
+        width
+    } else if (acm == 2 || acm == 12) && !(acm == 2 || calcacm == 1) {
+        perimeter
+    } else if given {
+        perimeter * wmlt
+    } else if acm == 2 || acm == 12 {
+        4.0 * (hdif * wmlt) + 2.0 * width
+    } else if unshared {
+        4.0 * (hdif * wmlt) + width
+    } else {
+        2.0 * (hdif * wmlt)
+    }
+}
+
+/// The saturation current of a source or drain junction of the area calculation method, `ACM_saturationCurrents` of
+/// `devsup.c` 233-330: area times `js` plus perimeter times `jsw` (both at the device temperature), 1e-14 when not positive.
+fn area_calculation_saturation(area: f64, perimeter: f64, density: f64, sidewall_density: f64) -> f64 {
+    let current = area * density + perimeter * sidewall_density;
+    if current <= 0.0 {
+        1.0e-14
+    } else {
+        current
+    }
+}
+
+/// `(1 + 3 x) / (3 + 8 x)`, written as ngspice writes it (`(1 + 3 x) * (1 / (3 + 8 x))`), for `x` below -0.5, else `1 + x`:
+/// the smoothing of `b3ld.c` 520-545 (`dvt2`, `dvt2w`) and 615-630 (`n`).
+fn smoothed_one_plus(value: f64) -> f64 {
+    if value >= -0.5 {
+        1.0 + value
+    } else {
+        (1.0 + 3.0 * value) * (1.0 / (3.0 + 8.0 * value))
+    }
+}
+
+/// The current of a source or drain junction from the bulk, `b3ld.c` 418-480: the exponential below the limiting voltage
+/// (`vjsm`, or always when `ijth` is 0), its tangent from there on, and the shunt `gmin` in every case; `gmin voltage` alone
+/// when the saturation current is not positive.
+fn junction_diode_current(voltage: f64, saturation: f64, thermal: f64, limit_voltage: f64, limit_current: f64, ijth: f64, shunt: f64) -> f64 {
+    if saturation <= 0.0 {
+        shunt * voltage
+    } else if ijth == 0.0 || voltage < limit_voltage {
+        saturation * ((voltage / thermal).exp() - 1.0) + shunt * voltage
+    } else {
+        limit_current - saturation + limit_current / thermal * (voltage - limit_voltage) + shunt * voltage
+    }
+}
+
+/// A factor `1 / (1 + x)` smoothed below `x = -0.9` as `(17 + 20 x) / (0.8 + x)` (written `(17 + 20 x) * (1 / (0.8 + x))`):
+/// `keta` (`b3ld.c` 791-800) and `pdiblcb` (`b3ld.c` 1033-1045).
+fn smoothed_inverse(value: f64) -> f64 {
+    if value >= -0.9 {
+        1.0 / (1.0 + value)
+    } else {
+        (17.0 + 20.0 * value) * (1.0 / (0.8 + value))
+    }
+}
+
+/// A value smoothed below 0.1 as `(0.2 - x) / (3 - 20 x)` (written `(0.2 - x) * (1 / (3 - 20 x))`): `Abulk0` and `Abulk`
+/// of `b3ld.c` 767-781.
+fn smoothed_abulk(value: f64) -> f64 {
+    if value < 0.1 {
+        (0.2 - value) * (1.0 / (3.0 - 20.0 * value))
+    } else {
+        value
+    }
+}
+
+/// The area of a source or drain diffusion as `ACM_junctionCapacitances` of `devsup.c` 355-555 reads it: `acm` 1 and 11 from
+/// the width; `acm` 2 (and 12 with `calcacm` 1) from `hdif` when the area is not given, else the given area times `wmlt^2`;
+/// `acm` 3 the same, halved for a diffusion the `geo` of the instance shares; `acm` 12 without `calcacm` the given area as
+/// it stands; `acm` 13 the given area times `wmlt^2` always.
+fn capacitance_diffusion_area(acm: i32, calcacm: i32, unshared: bool, given: bool, area: f64, hdif: f64, wmlt: f64, w: f64, xw: f64) -> f64 {
+    let width = diffusion_width(w, wmlt, xw);
+    if acm == 1 || acm == 11 {
+        width * wmlt
+    } else if acm == 12 && calcacm != 1 {
+        area
+    } else if given || acm == 13 {
+        area * wmlt * wmlt
+    } else if acm == 2 || acm == 12 || unshared {
+        2.0 * (hdif * wmlt) * width
+    } else {
+        (hdif * wmlt) * width
+    }
+}
+
+/// The perimeter of a source or drain diffusion as `ACM_junctionCapacitances` of `devsup.c` 355-555 reads it, in the same
+/// cases as `capacitance_diffusion_area`.
+fn capacitance_diffusion_perimeter(acm: i32, calcacm: i32, unshared: bool, given: bool, perimeter: f64, hdif: f64, wmlt: f64, w: f64, xw: f64) -> f64 {
+    let width = diffusion_width(w, wmlt, xw);
+    if acm == 1 || acm == 11 {
+        width
+    } else if acm == 12 && calcacm != 1 {
+        perimeter
+    } else if given || acm == 13 {
+        perimeter * wmlt
+    } else if acm == 2 || acm == 12 {
+        4.0 * (hdif * wmlt) + 2.0 * width
+    } else if unshared {
+        4.0 * (hdif * wmlt) + width
+    } else {
+        2.0 * (hdif * wmlt)
+    }
+}
+
+/// The zero-bias sidewall capacitance of a junction along the field oxide: `b3ld.c` 2268-2295 for `acm` 0 (the perimeter
+/// beyond the channel width `weff`), `ACM_junctionCapacitances` of `devsup.c` 355-555 otherwise (`acm` 2 puts a perimeter
+/// no longer than the width on the gate capacitance, as ngspice does).
+fn sidewall_capacitance(acm: i32, perimeter: f64, width: f64, sidewall: f64, gate: f64) -> f64 {
+    if acm == 0 {
+        if perimeter < width {
+            0.0
+        } else {
+            sidewall * (perimeter - width)
+        }
+    } else if acm == 1 || acm == 11 || acm == 3 {
+        perimeter * sidewall
+    } else if perimeter > width {
+        (perimeter - width) * sidewall
+    } else if acm == 2 {
+        perimeter * gate
+    } else {
+        0.0
+    }
+}
+
+/// The zero-bias sidewall capacitance of a junction along the gate, in the cases of `sidewall_capacitance`.
+fn gate_edge_capacitance(acm: i32, perimeter: f64, width: f64, gate: f64) -> f64 {
+    if acm == 0 {
+        if perimeter < width {
+            gate * perimeter
+        } else {
+            gate * width
+        }
+    } else if acm == 1 || acm == 11 {
+        0.0
+    } else if acm == 3 {
+        width * gate
+    } else if perimeter > width {
+        width * gate
+    } else if acm == 2 {
+        0.0
+    } else {
+        perimeter * gate
+    }
+}
+
+/// The charge of one part of a reverse-biased junction, `b3ld.c` 2327-2365: `pb cz (1 - (1 - v/pb)^(1 - mj)) / (1 - mj)`,
+/// with the square root ngspice takes for `mj = 0.5`; 0 when the capacitance is not positive.
+fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
+    if capacitance > 0.0 {
+        let argument = 1.0 - voltage / potential;
+        let power = if grading == 0.5 {
+            1.0 / argument.sqrt()
+        } else {
+            (-grading * argument.ln()).exp()
+        };
+        potential * capacitance * (1.0 - argument * power) / (1.0 - grading)
+    } else {
+        0.0
+    }
+}
+
+/// The charge of a junction from the bulk at `voltage`, `b3ld.c` 2321-2410: the sum of the three reverse-biased parts
+/// at and below no bias, and the linear extension `v (C0 + v C1 / 2)` above it. At no bias the reverse sum is exactly 0
+/// and its tangent is the sum of the three zero-bias capacitances, ngspice's `capbs = czbs + czbssw + czbsswg` of the
+/// special case `vbs == 0` (2334-2337, 2384-2387), so that case is no separate arm.
+fn junction_charge(voltage: f64, bottom: f64, sidewall: f64, gate_edge: f64, potentials: (f64, f64, f64), gradings: (f64, f64, f64)) -> f64 {
+    if voltage <= 0.0 {
+        reverse_depletion_charge(voltage, bottom, potentials.0, gradings.0)
+            + reverse_depletion_charge(voltage, sidewall, potentials.1, gradings.1)
+            + reverse_depletion_charge(voltage, gate_edge, potentials.2, gradings.2)
+    } else {
+        let total = bottom + sidewall + gate_edge;
+        let slope = voltage * (bottom * gradings.0 / potentials.0 + sidewall * gradings.1 / potentials.1 + gate_edge * gradings.2 / potentials.2);
+        voltage * (total + 0.5 * slope)
+    }
+}
+
+/// The gate overlap charge at the drain or the source, `b3ld.c` 2495-2550: linear for `capmod` 0; with the lightly doped
+/// region `cgdl`/`cgsl` of bias-dependent width for `capmod` 1; its smoothed form for 2 and 3.
+fn overlap_charge(capmod: i32, voltage: f64, overlap: f64, width: f64, lightly_doped: f64, kappa: f64) -> f64 {
+    if capmod == 0 {
+        overlap * voltage
+    } else if capmod == 1 {
+        if voltage < 0.0 {
+            let root = (1.0 - 4.0 * voltage / kappa).sqrt();
+            overlap * voltage - width * 0.5 * lightly_doped * kappa * (root - 1.0)
+        } else {
+            (width * lightly_doped + overlap) * voltage
+        }
+    } else {
+        let shifted = voltage + OVERLAP_SMOOTHING;
+        let shifted_root = (shifted * shifted + 4.0 * OVERLAP_SMOOTHING).sqrt();
+        let smoothed = 0.5 * (shifted - shifted_root);
+        let lightly_doped_capacitance = width * lightly_doped;
+        let root = (1.0 - 4.0 * smoothed / kappa).sqrt();
+        (overlap + lightly_doped_capacitance) * voltage - lightly_doped_capacitance * (smoothed + 0.5 * kappa * (root - 1.0))
+    }
+}
+
+/// The source charge of the 40/60 partition of `capmod` 1 to 3 (`b3ld.c` 1700-1720, 1880-1895, 2155-2170):
+/// `-(capacitance / 2 / s^2) (v (2 a^2 / 3 + v (v - 4 a / 3)) - 2 a^3 / 15)` with `s` the twelfth of the denominator `12 (v - a / 2)`.
+fn forty_sixty_source_charge(capacitance: f64, overdrive: f64, bulk_drop: f64, denominator: f64) -> f64 {
+    let twelfth = denominator / 12.0;
+    let scale = 0.5 * capacitance / (twelfth * twelfth);
+    let cubic = overdrive * (2.0 * bulk_drop * bulk_drop / 3.0 + overdrive * (overdrive - 4.0 * bulk_drop / 3.0)) - 2.0 * bulk_drop * bulk_drop * bulk_drop / 15.0;
+    -scale * cubic
+}
+
+/// The flicker density of `noimod` 2, 3 and 6 (`b3noi.c` 236-258): the parallel combination `Ssi Swi / (Ssi + Swi)` of the
+/// strong- and weak-inversion densities, 0 when their sum is not positive.
+fn parallel_density(strong: f64, weak: f64) -> f64 {
+    let sum = weak + strong;
+    if sum > 0.0 {
+        (strong * weak) / sum
+    } else {
+        0.0
+    }
+}
+
+/// The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body `let`s, evaluated when a param or the
+/// run's temperature changes (design 3.7 rule 2), named `sized_<param>` for the binned value of a param.
+/// From ngspice-47 `src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/bsim3/b3ld.c, src/spicelib/devices/bsim3/b3noi.c, src/spicelib/devices/bsim3/b3ask.c, src/spicelib/devices/bsim3/b3soachk.c, src/spicelib/devices/bsim3/b3acld.c, src/spicelib/devices/bsim3/b3.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
+pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
+    /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card, `type` +1 or -1).
+    polarity: MosfetPolarity = MosfetPolarity::Nmos;
+    /// Length [m].
+    l: f64 = 5e-6;
+    /// Width [m].
+    w: f64 = 5e-6;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Drain area [m^2].
+    ad: Option<f64>;
+    /// Source area [m^2] (ngspice: `as`).
+    as_: Option<f64>;
+    /// Drain perimeter [m].
+    pd: Option<f64>;
+    /// Source perimeter [m].
+    ps: Option<f64>;
+    /// Number of squares in drain.
+    nrd: Option<f64>;
+    /// Number of squares in source.
+    nrs: Option<f64>;
+    /// The device starts off: the first Newton iterate of an equilibrium solve has every limited voltage at zero (ngspice's
+    /// `MODEINITJCT` with `off`, `b3ld.c` 203-215). A path-only param: it changes the path to the operating point, never
+    /// the answer (spec §22.13 rule 12); in a circuit with several operating points no run is held to the one it reaches.
+    off: bool = false;
+    /// Non-quasi-static model selector.
+    nqsmod: i32 = 0;
+    /// AC NQS model selector.
+    acnqsmod: i32 = 0;
+    /// ACM model drain/source connection: 0 and 2 leave the drain unshared, 0 and 1 the source; any other value shares
+    /// both, as `devsup.c` 309-333 reads it (no `where`: ngspice maps every value).
+    geo: i32 = 0;
+    /// Zero bias threshold voltage variation [V].
+    delvto: f64 = 0.0;
+    /// Low field mobility multiplier.
+    mulu0: f64 = 1.0;
+    /// GS initial voltage [V].
+    icvgs: Option<f64>;
+    /// DS initial voltage [V].
+    icvds: Option<f64>;
+    /// BS initial voltage [V].
+    icvbs: Option<f64>;
+    /// Capacitance model selector: 0 to 3. ngspice has no branch for another value and reads unset charges
+    /// (`b3ld.c` 1265-1955), so the `where` refuses it.
+    capmod: i32 = 3 where capmod >= 0 && capmod <= 3;
+    /// Mobility model selector: 1, 2, and any other value runs the third form (`b3ld.c` 804-822), with the `uc` and `uc1`
+    /// defaults of the third only at 3 (`b3set.c` 165-172); no `where`: ngspice maps every value.
+    mobmod: i32 = 1;
+    /// Noise model selector: 1 to 6. ngspice has no branch for another value and adds an unset channel noise density
+    /// (`b3noi.c` 181-218, a local of `BSIM3noise`), so the `where` refuses it.
+    noimod: i32 = 1 where noimod >= 1 && noimod <= 6;
+    /// Area calculation method selector. ngspice's `devsup.c` (227, 345) leaves the resistances and saturation currents
+    /// unset for a value not listed, so the `where` refuses it.
+    acm: i32 = 0 where acm == 0 || acm == 1 || acm == 2 || acm == 3 || acm == 11 || acm == 12 || acm == 13;
+    /// Area calculation method ACM=12: 1 computes the areas from `hdif`; any other value does not (`devsup.c` 281, 294
+    /// test `== 1`), and a positive value with `acm` other than 12 is replaced by 0 (`b3check.c` 178-182). No `where`.
+    calcacm: i32 = 0;
+    /// Model parameter checking selector: 1 makes the replacements of `b3check.c` 234-340; any other value does not (it
+    /// tests `== 1`). No `where`.
+    paramchk: i32 = 0;
+    /// Bin unit selector: 1 reads the binned terms in µm; any other value in m (`b3temp.c` 240 tests `== 1`). No `where`.
+    binunit: i32 = 1;
+    /// Gate oxide thickness in meters [m].
+    tox: f64 = 1.5e-8 where tox > 0.0;
+    /// Gate oxide thickness used in extraction [m].
+    toxm: Option<f64> where toxm.is_none() || toxm.unwrap_or(1.0) > 0.0;
+    /// Drain/Source and channel coupling capacitance [F/m^2].
+    cdsc: f64 = 0.00024;
+    /// Body-bias dependence of cdsc [F/(V m^2)].
+    cdscb: f64 = 0.0;
+    /// Drain-bias dependence of cdsc [F/(V m^2)].
+    cdscd: f64 = 0.0;
+    /// Interface state capacitance [F/m^2].
+    cit: f64 = 0.0;
+    /// Subthreshold swing Coefficient.
+    nfactor: f64 = 1.0;
+    /// Junction depth in meters [m].
+    xj: f64 = 1.5e-7;
+    /// Saturation velocity at tnom [m/s].
+    vsat: f64 = 80000.0;
+    /// Temperature coefficient of vsat [m/s].
+    at: f64 = 33000.0;
+    /// Non-uniform depletion width effect coefficient.
+    a0: f64 = 1.0;
+    /// Gate bias coefficient of Abulk [1/V].
+    ags: f64 = 0.0;
+    /// Non-saturation effect coefficient [1/V].
+    a1: f64 = 0.0;
+    /// Non-saturation effect coefficient.
+    a2: f64 = 1.0;
+    /// Body-bias coefficient of non-uniform depletion width effect [1/V].
+    keta: f64 = -0.047;
+    /// Substrate doping concentration [cm^-3].
+    nsub: f64 = 6e16;
+    /// Channel doping concentration [cm^-3]; a value above 1e20 is read in m^-3 (`b3mpar.c` 138).
+    nch: Option<f64>;
+    /// Poly-gate doping concentration [cm^-3]; a value above 1.000001e24 is read in m^-3 (`b3mpar.c` 144).
+    ngate: f64 = 0.0;
+    /// Vth body coefficient [V^0.5].
+    gamma1: Option<f64>;
+    /// Vth body coefficient [V^0.5].
+    gamma2: Option<f64>;
+    /// Vth transition body Voltage [V].
+    vbx: Option<f64>;
+    /// Maximum body voltage [V].
+    vbm: f64 = -3.0;
+    /// Doping depth [m].
+    xt: f64 = 1.55e-7;
+    /// Bulk effect coefficient 1 [V^0.5].
+    k1: Option<f64>;
+    /// Temperature coefficient of Vth [V].
+    kt1: f64 = -0.11;
+    /// Temperature coefficient of Vth [V m].
+    kt1l: f64 = 0.0;
+    /// Body-coefficient of kt1.
+    kt2: f64 = 0.022;
+    /// Bulk effect coefficient 2.
+    k2: Option<f64>;
+    /// Narrow width effect coefficient.
+    k3: f64 = 80.0;
+    /// Body effect coefficient of k3 [1/V].
+    k3b: f64 = 0.0;
+    /// Narrow width effect parameter [m].
+    w0: f64 = 2.5e-6;
+    /// Lateral non-uniform doping effect [m].
+    nlx: f64 = 1.74e-7;
+    /// Short channel effect coeff. 0.
+    dvt0: f64 = 2.2;
+    /// Short channel effect coeff. 1.
+    dvt1: f64 = 0.53;
+    /// Short channel effect coeff. 2 [1/V].
+    dvt2: f64 = -0.032;
+    /// Narrow Width coeff. 0 [1/m].
+    dvt0w: f64 = 0.0;
+    /// Narrow Width effect coeff. 1 [1/m].
+    dvt1w: f64 = 5300000.0;
+    /// Narrow Width effect coeff. 2 [1/V].
+    dvt2w: f64 = -0.032;
+    /// DIBL coefficient of output resistance.
+    drout: f64 = 0.56;
+    /// DIBL coefficient in the subthreshold region.
+    dsub: Option<f64>;
+    /// Threshold voltage [V].
+    vth0: Option<f64>;
+    /// Linear gate dependence of mobility [m/V].
+    ua: f64 = 2.25e-9;
+    /// Temperature coefficient of ua [m/V].
+    ua1: f64 = 4.31e-9;
+    /// Quadratic gate dependence of mobility [(m/V)^2].
+    ub: f64 = 5.87e-19;
+    /// Temperature coefficient of ub [(m/V)^2].
+    ub1: f64 = -7.61e-18;
+    /// Body-bias dependence of mobility [m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)].
+    uc: Option<f64>;
+    /// Temperature coefficient of uc [m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)].
+    uc1: Option<f64>;
+    /// Low-field mobility at Tnom [m^2/(V s) (a value above 1 is read in cm^2/(V s))].
+    u0: Option<f64>;
+    /// Temperature coefficient of mobility.
+    ute: f64 = -1.5;
+    /// Threshold voltage offset [V].
+    voff: f64 = -0.08;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Gate-source overlap capacitance per width [F/m].
+    cgso: Option<f64>;
+    /// Gate-drain overlap capacitance per width [F/m].
+    cgdo: Option<f64>;
+    /// Gate-bulk overlap capacitance per length [F/m].
+    cgbo: Option<f64>;
+    /// Channel charge partitioning.
+    xpart: f64 = 0.0;
+    /// Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node,
+    /// `u0 elm / (cox weffCV leffCV^3)` times the channel charge (`b3temp.c` 620-621). ngspice's instance copy (802-803)
+    /// divides by a stale root where `leffCV^2` is meant, so in ngspice-47 `elm` changes nothing (deviation BSIM3-3).
+    elm: f64 = 5.0;
+    /// Effective Vds parameter [V].
+    delta: f64 = 0.01;
+    /// Source-drain sheet resistance [Ω/□].
+    rsh: f64 = 0.0;
+    /// Source-drain resistance per width [Ω µm^wr].
+    rdsw: f64 = 0.0;
+    /// Gate-bias effect on parasitic resistance [1/V].
+    prwg: f64 = 0.0;
+    /// Body-effect on parasitic resistance [V^-0.5].
+    prwb: f64 = 0.0;
+    /// Temperature coefficient of parasitic resistance [Ω µm^wr].
+    prt: f64 = 0.0;
+    /// Subthreshold region DIBL coefficient.
+    eta0: f64 = 0.08;
+    /// Subthreshold region DIBL coefficient [1/V].
+    etab: f64 = -0.07;
+    /// Channel length modulation Coefficient.
+    pclm: f64 = 1.3;
+    /// Drain-induced barrier lowering coefficient.
+    pdiblc1: f64 = 0.39;
+    /// Drain-induced barrier lowering coefficient.
+    pdiblc2: f64 = 0.0086;
+    /// Body-effect on drain-induced barrier lowering [1/V].
+    pdiblcb: f64 = 0.0;
+    /// Substrate current body-effect coefficient [V/m].
+    pscbe1: f64 = 424000000.0;
+    /// Substrate current body-effect coefficient [m/V].
+    pscbe2: f64 = 1e-5;
+    /// Gate dependence of output resistance parameter.
+    pvag: f64 = 0.0;
+    /// Source/drain junction reverse saturation current density [A/m^2].
+    js: f64 = 0.0001;
+    /// Sidewall junction reverse saturation current density [A/m].
+    jsw: f64 = 0.0;
+    /// Source/drain junction built-in potential [V].
+    pb: f64 = 1.0;
+    /// Source/drain junction emission coefficient.
+    nj: f64 = 1.0;
+    /// Junction current temperature exponent.
+    xti: f64 = 3.0;
+    /// Source/drain bottom junction capacitance grading coefficient.
+    mj: f64 = 0.5;
+    /// Source/drain sidewall junction capacitance built in potential [V].
+    pbsw: f64 = 1.0;
+    /// Source/drain sidewall junction capacitance grading coefficient.
+    mjsw: f64 = 0.33;
+    /// Source/drain (gate side) sidewall junction capacitance built in potential [V].
+    pbswg: Option<f64>;
+    /// Source/drain (gate side) sidewall junction capacitance grading coefficient.
+    mjswg: Option<f64>;
+    /// Source/drain bottom junction capacitance per unit area [F/m^2].
+    cj: f64 = 0.0005;
+    /// Flat Band Voltage parameter for capmod=0 only [V].
+    vfbcv: f64 = -1.0;
+    /// Flat Band Voltage [V].
+    vfb: Option<f64>;
+    /// Source/drain sidewall junction capacitance per unit periphery [F/m].
+    cjsw: f64 = 5e-10;
+    /// Source/drain (gate side) sidewall junction capacitance per unit width [F/m].
+    cjswg: Option<f64>;
+    /// Temperature coefficient of pb [V/K].
+    tpb: f64 = 0.0;
+    /// Temperature coefficient of cj [1/K].
+    tcj: f64 = 0.0;
+    /// Temperature coefficient of pbsw [V/K].
+    tpbsw: f64 = 0.0;
+    /// Temperature coefficient of cjsw [1/K].
+    tcjsw: f64 = 0.0;
+    /// Temperature coefficient of pbswg [V/K].
+    tpbswg: f64 = 0.0;
+    /// Temperature coefficient of cjswg [1/K].
+    tcjswg: f64 = 0.0;
+    /// Exponential coefficient for finite charge thickness [m/V].
+    acde: f64 = 1.0;
+    /// Coefficient for gate-bias dependent surface potential [V^0.5].
+    moin: f64 = 15.0;
+    /// C-V turn-on/off parameter.
+    noff: f64 = 1.0;
+    /// C-V lateral-shift parameter [V].
+    voffcv: f64 = 0.0;
+    /// Lint offset for noise calculation [m].
+    lintnoi: f64 = 0.0;
+    /// Length reduction parameter [m].
+    lint: f64 = 0.0;
+    /// Length reduction parameter [m^(1+lln)].
+    ll: f64 = 0.0;
+    /// Length reduction parameter for CV [m^(1+lln)].
+    llc: Option<f64>;
+    /// Length reduction parameter.
+    lln: f64 = 1.0;
+    /// Length reduction parameter [m^(1+lwn)].
+    lw: f64 = 0.0;
+    /// Length reduction parameter for CV [m^(1+lwn)].
+    lwc: Option<f64>;
+    /// Length reduction parameter.
+    lwn: f64 = 1.0;
+    /// Length reduction parameter [m^(1+lln+lwn)].
+    lwl: f64 = 0.0;
+    /// Length reduction parameter for CV [m^(1+lln+lwn)].
+    lwlc: Option<f64>;
+    /// Minimum length for the model [m].
+    lmin: f64 = 0.0;
+    /// Maximum length for the model [m].
+    lmax: f64 = 1.0;
+    /// Length correction parameter [m].
+    xl: f64 = 0.0 where effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn) > 0.0 && lintnoi <= effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn) / 2.0;
+    /// Width correction parameter [m].
+    xw: f64 = 0.0;
+    /// Width dependence of rds.
+    wr: f64 = 1.0;
+    /// Width reduction parameter [m].
+    wint: f64 = 0.0;
+    /// Width reduction parameter [m/V].
+    dwg: f64 = 0.0;
+    /// Width reduction parameter [m/V^0.5].
+    dwb: f64 = 0.0;
+    /// Width reduction parameter [m^(1+wln)].
+    wl: f64 = 0.0;
+    /// Width reduction parameter for CV [m^(1+wln)].
+    wlc: Option<f64>;
+    /// Width reduction parameter.
+    wln: f64 = 1.0;
+    /// Width reduction parameter [m^(1+wwn)].
+    ww: f64 = 0.0;
+    /// Width reduction parameter for CV [m^(1+wwn)].
+    wwc: Option<f64>;
+    /// Width reduction parameter.
+    wwn: f64 = 1.0;
+    /// Width reduction parameter [m^(1+wln+wwn)].
+    wwl: f64 = 0.0 where effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn) > 0.0;
+    /// Width reduction parameter for CV [m^(1+wln+wwn)].
+    wwlc: Option<f64>;
+    /// Minimum width for the model [m].
+    wmin: f64 = 0.0;
+    /// Maximum width for the model [m].
+    wmax: f64 = 1.0;
+    /// Abulk narrow width parameter [m].
+    b0: f64 = 0.0;
+    /// Abulk narrow width parameter [m].
+    b1: f64 = 0.0;
+    /// New C-V model parameter [F/m].
+    cgsl: f64 = 0.0;
+    /// New C-V model parameter [F/m].
+    cgdl: f64 = 0.0;
+    /// New C-V model parameter [V].
+    ckappa: f64 = 0.6;
+    /// Fringe capacitance parameter [F/m].
+    cf: Option<f64>;
+    /// Vdsat parameter for C-V model [m].
+    clc: f64 = 1e-7;
+    /// Vdsat parameter for C-V model.
+    cle: f64 = 0.6;
+    /// Delta W for C-V model [m].
+    dwc: Option<f64> where effective_width(l, w, xw, dwc.unwrap_or(wint), wlc.unwrap_or(wl), wwc.unwrap_or(ww), wwlc.unwrap_or(wwl), wln, wwn) > 0.0;
+    /// Delta L for C-V model [m].
+    dlc: Option<f64> where effective_length(l, w, xl, dlc.unwrap_or(lint), llc.unwrap_or(ll), lwc.unwrap_or(lw), lwlc.unwrap_or(lwl), lln, lwn) > 0.0;
+    /// ACM Parameter: Distance Gate - contact [m].
+    hdif: f64 = 0.0;
+    /// ACM Parameter: Length of LDD Gate-Source/Drain [m].
+    ldif: f64 = 0.0;
+    /// ACM Parameter: Length of LDD under Gate [m].
+    ld: f64 = 0.0;
+    /// ACM Parameter: Resistance of LDD drain side [Ω m].
+    rd: f64 = 0.0;
+    /// ACM Parameter: Resistance of LDD source side [Ω m].
+    rs: f64 = 0.0;
+    /// ACM Parameter: Resistance contact drain side [Ω].
+    rdc: f64 = 0.0;
+    /// ACM Parameter: Resistance contact source side [Ω].
+    rsc: f64 = 0.0;
+    /// ACM Parameter: Width shrink factor.
+    wmlt: f64 = 1.0;
+    /// Substrate current model parameter [m/V].
+    alpha0: f64 = 0.0;
+    /// Substrate current model parameter [1/V].
+    alpha1: f64 = 0.0;
+    /// Substrate current model parameter [V].
+    beta0: f64 = 30.0;
+    /// Diode limiting current [A].
+    ijth: f64 = 0.1 where ijth >= 0.0;
+    /// Length dependence of cdsc: adds this over `leff` to `cdsc` [(F/m^2) µm].
+    lcdsc: f64 = 0.0;
+    /// Length dependence of cdscb: adds this over `leff` to `cdscb` [(F/(V m^2)) µm].
+    lcdscb: f64 = 0.0;
+    /// Length dependence of cdscd: adds this over `leff` to `cdscd` [(F/(V m^2)) µm].
+    lcdscd: f64 = 0.0;
+    /// Length dependence of cit: adds this over `leff` to `cit` [(F/m^2) µm].
+    lcit: f64 = 0.0;
+    /// Length dependence of nfactor: adds this over `leff` to `nfactor` [µm].
+    lnfactor: f64 = 0.0;
+    /// Length dependence of xj: adds this over `leff` to `xj` [(m) µm].
+    lxj: f64 = 0.0;
+    /// Length dependence of vsat: adds this over `leff` to `vsat` [(m/s) µm].
+    lvsat: f64 = 0.0;
+    /// Length dependence of at: adds this over `leff` to `at` [(m/s) µm].
+    lat: f64 = 0.0;
+    /// Length dependence of a0: adds this over `leff` to `a0` [µm].
+    la0: f64 = 0.0;
+    /// Length dependence of ags: adds this over `leff` to `ags` [(1/V) µm].
+    lags: f64 = 0.0;
+    /// Length dependence of a1: adds this over `leff` to `a1` [(1/V) µm].
+    la1: f64 = 0.0;
+    /// Length dependence of a2: adds this over `leff` to `a2` [µm].
+    la2: f64 = 0.0;
+    /// Length dependence of keta: adds this over `leff` to `keta` [(1/V) µm].
+    lketa: f64 = 0.0;
+    /// Length dependence of nsub: adds this over `leff` to `nsub` [(cm^-3) µm].
+    lnsub: f64 = 0.0;
+    /// Length dependence of nch: adds this over `leff` to `nch` [(cm^-3) µm]; a value above 1e20 is read in m^-3.
+    lnch: f64 = 0.0;
+    /// Length dependence of ngate: adds this over `leff` to `ngate` [(cm^-3) µm]; a value above 1e23 is read in m^-3.
+    lngate: f64 = 0.0;
+    /// Length dependence of gamma1: adds this over `leff` to `gamma1` [(V^0.5) µm].
+    lgamma1: f64 = 0.0;
+    /// Length dependence of gamma2: adds this over `leff` to `gamma2` [(V^0.5) µm].
+    lgamma2: f64 = 0.0;
+    /// Length dependence of vbx: adds this over `leff` to `vbx` [(V) µm].
+    lvbx: f64 = 0.0;
+    /// Length dependence of vbm: adds this over `leff` to `vbm` [(V) µm].
+    lvbm: f64 = 0.0;
+    /// Length dependence of xt: adds this over `leff` to `xt` [(m) µm].
+    lxt: f64 = 0.0;
+    /// Length dependence of k1: adds this over `leff` to `k1` [(V^0.5) µm].
+    lk1: f64 = 0.0;
+    /// Length dependence of kt1: adds this over `leff` to `kt1` [(V) µm].
+    lkt1: f64 = 0.0;
+    /// Length dependence of kt1l: adds this over `leff` to `kt1l` [(V m) µm].
+    lkt1l: f64 = 0.0;
+    /// Length dependence of kt2: adds this over `leff` to `kt2` [µm].
+    lkt2: f64 = 0.0;
+    /// Length dependence of k2: adds this over `leff` to `k2` [µm].
+    lk2: f64 = 0.0;
+    /// Length dependence of k3: adds this over `leff` to `k3` [µm].
+    lk3: f64 = 0.0;
+    /// Length dependence of k3b: adds this over `leff` to `k3b` [(1/V) µm].
+    lk3b: f64 = 0.0;
+    /// Length dependence of w0: adds this over `leff` to `w0` [(m) µm].
+    lw0: f64 = 0.0;
+    /// Length dependence of nlx: adds this over `leff` to `nlx` [(m) µm].
+    lnlx: f64 = 0.0;
+    /// Length dependence of dvt0: adds this over `leff` to `dvt0` [µm].
+    ldvt0: f64 = 0.0;
+    /// Length dependence of dvt1: adds this over `leff` to `dvt1` [µm].
+    ldvt1: f64 = 0.0;
+    /// Length dependence of dvt2: adds this over `leff` to `dvt2` [(1/V) µm].
+    ldvt2: f64 = 0.0;
+    /// Length dependence of dvt0w: adds this over `leff` to `dvt0w` [(1/m) µm].
+    ldvt0w: f64 = 0.0;
+    /// Length dependence of dvt1w: adds this over `leff` to `dvt1w` [(1/m) µm].
+    ldvt1w: f64 = 0.0;
+    /// Length dependence of dvt2w: adds this over `leff` to `dvt2w` [(1/V) µm].
+    ldvt2w: f64 = 0.0;
+    /// Length dependence of drout: adds this over `leff` to `drout` [µm].
+    ldrout: f64 = 0.0;
+    /// Length dependence of dsub: adds this over `leff` to `dsub` [µm].
+    ldsub: f64 = 0.0;
+    /// Length dependence of vth0: adds this over `leff` to `vth0` [(V) µm].
+    lvth0: f64 = 0.0;
+    /// Length dependence of ua: adds this over `leff` to `ua` [(m/V) µm].
+    lua: f64 = 0.0;
+    /// Length dependence of ua1: adds this over `leff` to `ua1` [(m/V) µm].
+    lua1: f64 = 0.0;
+    /// Length dependence of ub: adds this over `leff` to `ub` [((m/V)^2) µm].
+    lub: f64 = 0.0;
+    /// Length dependence of ub1: adds this over `leff` to `ub1` [((m/V)^2) µm].
+    lub1: f64 = 0.0;
+    /// Length dependence of uc: adds this over `leff` to `uc` [(m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)) µm].
+    luc: f64 = 0.0;
+    /// Length dependence of uc1: adds this over `leff` to `uc1` [(m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)) µm].
+    luc1: f64 = 0.0;
+    /// Length dependence of u0: adds this over `leff` to `u0` [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm].
+    lu0: f64 = 0.0;
+    /// Length dependence of ute: adds this over `leff` to `ute` [µm].
+    lute: f64 = 0.0;
+    /// Length dependence of voff: adds this over `leff` to `voff` [(V) µm].
+    lvoff: f64 = 0.0;
+    /// Length dependence of elm: adds this over `leff` to `elm` [µm].
+    lelm: f64 = 0.0;
+    /// Length dependence of delta: adds this over `leff` to `delta` [(V) µm].
+    ldelta: f64 = 0.0;
+    /// Length dependence of rdsw: adds this over `leff` to `rdsw` [(Ω µm^wr) µm].
+    lrdsw: f64 = 0.0;
+    /// Length dependence of prwg: adds this over `leff` to `prwg` [(1/V) µm].
+    lprwg: f64 = 0.0;
+    /// Length dependence of prwb: adds this over `leff` to `prwb` [(V^-0.5) µm].
+    lprwb: f64 = 0.0;
+    /// Length dependence of prt: adds this over `leff` to `prt` [(Ω µm^wr) µm].
+    lprt: f64 = 0.0;
+    /// Length dependence of eta0: adds this over `leff` to `eta0` [µm].
+    leta0: f64 = 0.0;
+    /// Length dependence of etab: adds this over `leff` to `etab` [(1/V) µm].
+    letab: f64 = -0.0;
+    /// Length dependence of pclm: adds this over `leff` to `pclm` [µm].
+    lpclm: f64 = 0.0;
+    /// Length dependence of pdiblc1: adds this over `leff` to `pdiblc1` [µm].
+    lpdiblc1: f64 = 0.0;
+    /// Length dependence of pdiblc2: adds this over `leff` to `pdiblc2` [µm].
+    lpdiblc2: f64 = 0.0;
+    /// Length dependence of pdiblcb: adds this over `leff` to `pdiblcb` [(1/V) µm].
+    lpdiblcb: f64 = 0.0;
+    /// Length dependence of pscbe1: adds this over `leff` to `pscbe1` [(V/m) µm].
+    lpscbe1: f64 = 0.0;
+    /// Length dependence of pscbe2: adds this over `leff` to `pscbe2` [(m/V) µm].
+    lpscbe2: f64 = 0.0;
+    /// Length dependence of pvag: adds this over `leff` to `pvag` [µm].
+    lpvag: f64 = 0.0;
+    /// Length dependence of wr: adds this over `leff` to `wr` [µm].
+    lwr: f64 = 0.0;
+    /// Length dependence of dwg: adds this over `leff` to `dwg` [(m/V) µm].
+    ldwg: f64 = 0.0;
+    /// Length dependence of dwb: adds this over `leff` to `dwb` [(m/V^0.5) µm].
+    ldwb: f64 = 0.0;
+    /// Length dependence of b0: adds this over `leff` to `b0` [(m) µm].
+    lb0: f64 = 0.0;
+    /// Length dependence of b1: adds this over `leff` to `b1` [(m) µm].
+    lb1: f64 = 0.0;
+    /// Length dependence of cgsl: adds this over `leff` to `cgsl` [(F/m) µm].
+    lcgsl: f64 = 0.0;
+    /// Length dependence of cgdl: adds this over `leff` to `cgdl` [(F/m) µm].
+    lcgdl: f64 = 0.0;
+    /// Length dependence of ckappa: adds this over `leff` to `ckappa` [(V) µm].
+    lckappa: f64 = 0.0;
+    /// Length dependence of cf: adds this over `leff` to `cf` [(F/m) µm].
+    lcf: f64 = 0.0;
+    /// Length dependence of clc: adds this over `leff` to `clc` [(m) µm].
+    lclc: f64 = 0.0;
+    /// Length dependence of cle: adds this over `leff` to `cle` [µm].
+    lcle: f64 = 0.0;
+    /// Length dependence of alpha0: adds this over `leff` to `alpha0` [(m/V) µm].
+    lalpha0: f64 = 0.0;
+    /// Length dependence of alpha1: adds this over `leff` to `alpha1` [(1/V) µm].
+    lalpha1: f64 = 0.0;
+    /// Length dependence of beta0: adds this over `leff` to `beta0` [(V) µm].
+    lbeta0: f64 = 0.0;
+    /// Length dependence of vfbcv: adds this over `leff` to `vfbcv` [(V) µm].
+    lvfbcv: f64 = 0.0;
+    /// Length dependence of vfb: adds this over `leff` to `vfb` [(V) µm].
+    lvfb: f64 = 0.0;
+    /// Length dependence of acde: adds this over `leff` to `acde` [(m/V) µm].
+    lacde: f64 = 0.0;
+    /// Length dependence of moin: adds this over `leff` to `moin` [(V^0.5) µm].
+    lmoin: f64 = 0.0;
+    /// Length dependence of noff: adds this over `leff` to `noff` [µm].
+    lnoff: f64 = 0.0;
+    /// Length dependence of voffcv: adds this over `leff` to `voffcv` [(V) µm].
+    lvoffcv: f64 = 0.0;
+    /// Width dependence of cdsc: adds this over `weff` to `cdsc` [(F/m^2) µm].
+    wcdsc: f64 = 0.0;
+    /// Width dependence of cdscb: adds this over `weff` to `cdscb` [(F/(V m^2)) µm].
+    wcdscb: f64 = 0.0;
+    /// Width dependence of cdscd: adds this over `weff` to `cdscd` [(F/(V m^2)) µm].
+    wcdscd: f64 = 0.0;
+    /// Width dependence of cit: adds this over `weff` to `cit` [(F/m^2) µm].
+    wcit: f64 = 0.0;
+    /// Width dependence of nfactor: adds this over `weff` to `nfactor` [µm].
+    wnfactor: f64 = 0.0;
+    /// Width dependence of xj: adds this over `weff` to `xj` [(m) µm].
+    wxj: f64 = 0.0;
+    /// Width dependence of vsat: adds this over `weff` to `vsat` [(m/s) µm].
+    wvsat: f64 = 0.0;
+    /// Width dependence of at: adds this over `weff` to `at` [(m/s) µm].
+    wat: f64 = 0.0;
+    /// Width dependence of a0: adds this over `weff` to `a0` [µm].
+    wa0: f64 = 0.0;
+    /// Width dependence of ags: adds this over `weff` to `ags` [(1/V) µm].
+    wags: f64 = 0.0;
+    /// Width dependence of a1: adds this over `weff` to `a1` [(1/V) µm].
+    wa1: f64 = 0.0;
+    /// Width dependence of a2: adds this over `weff` to `a2` [µm].
+    wa2: f64 = 0.0;
+    /// Width dependence of keta: adds this over `weff` to `keta` [(1/V) µm].
+    wketa: f64 = 0.0;
+    /// Width dependence of nsub: adds this over `weff` to `nsub` [(cm^-3) µm].
+    wnsub: f64 = 0.0;
+    /// Width dependence of nch: adds this over `weff` to `nch` [(cm^-3) µm]; a value above 1e20 is read in m^-3.
+    wnch: f64 = 0.0;
+    /// Width dependence of ngate: adds this over `weff` to `ngate` [(cm^-3) µm]; a value above 1e23 is read in m^-3.
+    wngate: f64 = 0.0;
+    /// Width dependence of gamma1: adds this over `weff` to `gamma1` [(V^0.5) µm].
+    wgamma1: f64 = 0.0;
+    /// Width dependence of gamma2: adds this over `weff` to `gamma2` [(V^0.5) µm].
+    wgamma2: f64 = 0.0;
+    /// Width dependence of vbx: adds this over `weff` to `vbx` [(V) µm].
+    wvbx: f64 = 0.0;
+    /// Width dependence of vbm: adds this over `weff` to `vbm` [(V) µm].
+    wvbm: f64 = 0.0;
+    /// Width dependence of xt: adds this over `weff` to `xt` [(m) µm].
+    wxt: f64 = 0.0;
+    /// Width dependence of k1: adds this over `weff` to `k1` [(V^0.5) µm].
+    wk1: f64 = 0.0;
+    /// Width dependence of kt1: adds this over `weff` to `kt1` [(V) µm].
+    wkt1: f64 = 0.0;
+    /// Width dependence of kt1l: adds this over `weff` to `kt1l` [(V m) µm].
+    wkt1l: f64 = 0.0;
+    /// Width dependence of kt2: adds this over `weff` to `kt2` [µm].
+    wkt2: f64 = 0.0;
+    /// Width dependence of k2: adds this over `weff` to `k2` [µm].
+    wk2: f64 = 0.0;
+    /// Width dependence of k3: adds this over `weff` to `k3` [µm].
+    wk3: f64 = 0.0;
+    /// Width dependence of k3b: adds this over `weff` to `k3b` [(1/V) µm].
+    wk3b: f64 = 0.0;
+    /// Width dependence of w0: adds this over `weff` to `w0` [(m) µm].
+    ww0: f64 = 0.0;
+    /// Width dependence of nlx: adds this over `weff` to `nlx` [(m) µm].
+    wnlx: f64 = 0.0;
+    /// Width dependence of dvt0: adds this over `weff` to `dvt0` [µm].
+    wdvt0: f64 = 0.0;
+    /// Width dependence of dvt1: adds this over `weff` to `dvt1` [µm].
+    wdvt1: f64 = 0.0;
+    /// Width dependence of dvt2: adds this over `weff` to `dvt2` [(1/V) µm].
+    wdvt2: f64 = 0.0;
+    /// Width dependence of dvt0w: adds this over `weff` to `dvt0w` [(1/m) µm].
+    wdvt0w: f64 = 0.0;
+    /// Width dependence of dvt1w: adds this over `weff` to `dvt1w` [(1/m) µm].
+    wdvt1w: f64 = 0.0;
+    /// Width dependence of dvt2w: adds this over `weff` to `dvt2w` [(1/V) µm].
+    wdvt2w: f64 = 0.0;
+    /// Width dependence of drout: adds this over `weff` to `drout` [µm].
+    wdrout: f64 = 0.0;
+    /// Width dependence of dsub: adds this over `weff` to `dsub` [µm].
+    wdsub: f64 = 0.0;
+    /// Width dependence of vth0: adds this over `weff` to `vth0` [(V) µm].
+    wvth0: f64 = 0.0;
+    /// Width dependence of ua: adds this over `weff` to `ua` [(m/V) µm].
+    wua: f64 = 0.0;
+    /// Width dependence of ua1: adds this over `weff` to `ua1` [(m/V) µm].
+    wua1: f64 = 0.0;
+    /// Width dependence of ub: adds this over `weff` to `ub` [((m/V)^2) µm].
+    wub: f64 = 0.0;
+    /// Width dependence of ub1: adds this over `weff` to `ub1` [((m/V)^2) µm].
+    wub1: f64 = 0.0;
+    /// Width dependence of uc: adds this over `weff` to `uc` [(m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)) µm].
+    wuc: f64 = 0.0;
+    /// Width dependence of uc1: adds this over `weff` to `uc1` [(m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)) µm].
+    wuc1: f64 = 0.0;
+    /// Width dependence of u0: adds this over `weff` to `u0` [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm].
+    wu0: f64 = 0.0;
+    /// Width dependence of ute: adds this over `weff` to `ute` [µm].
+    wute: f64 = 0.0;
+    /// Width dependence of voff: adds this over `weff` to `voff` [(V) µm].
+    wvoff: f64 = 0.0;
+    /// Width dependence of elm: adds this over `weff` to `elm` [µm].
+    welm: f64 = 0.0;
+    /// Width dependence of delta: adds this over `weff` to `delta` [(V) µm].
+    wdelta: f64 = 0.0;
+    /// Width dependence of rdsw: adds this over `weff` to `rdsw` [(Ω µm^wr) µm].
+    wrdsw: f64 = 0.0;
+    /// Width dependence of prwg: adds this over `weff` to `prwg` [(1/V) µm].
+    wprwg: f64 = 0.0;
+    /// Width dependence of prwb: adds this over `weff` to `prwb` [(V^-0.5) µm].
+    wprwb: f64 = 0.0;
+    /// Width dependence of prt: adds this over `weff` to `prt` [(Ω µm^wr) µm].
+    wprt: f64 = 0.0;
+    /// Width dependence of eta0: adds this over `weff` to `eta0` [µm].
+    weta0: f64 = 0.0;
+    /// Width dependence of etab: adds this over `weff` to `etab` [(1/V) µm].
+    wetab: f64 = 0.0;
+    /// Width dependence of pclm: adds this over `weff` to `pclm` [µm].
+    wpclm: f64 = 0.0;
+    /// Width dependence of pdiblc1: adds this over `weff` to `pdiblc1` [µm].
+    wpdiblc1: f64 = 0.0;
+    /// Width dependence of pdiblc2: adds this over `weff` to `pdiblc2` [µm].
+    wpdiblc2: f64 = 0.0;
+    /// Width dependence of pdiblcb: adds this over `weff` to `pdiblcb` [(1/V) µm].
+    wpdiblcb: f64 = 0.0;
+    /// Width dependence of pscbe1: adds this over `weff` to `pscbe1` [(V/m) µm].
+    wpscbe1: f64 = 0.0;
+    /// Width dependence of pscbe2: adds this over `weff` to `pscbe2` [(m/V) µm].
+    wpscbe2: f64 = 0.0;
+    /// Width dependence of pvag: adds this over `weff` to `pvag` [µm].
+    wpvag: f64 = 0.0;
+    /// Width dependence of wr: adds this over `weff` to `wr` [µm].
+    wwr: f64 = 0.0;
+    /// Width dependence of dwg: adds this over `weff` to `dwg` [(m/V) µm].
+    wdwg: f64 = 0.0;
+    /// Width dependence of dwb: adds this over `weff` to `dwb` [(m/V^0.5) µm].
+    wdwb: f64 = 0.0;
+    /// Width dependence of b0: adds this over `weff` to `b0` [(m) µm].
+    wb0: f64 = 0.0;
+    /// Width dependence of b1: adds this over `weff` to `b1` [(m) µm].
+    wb1: f64 = 0.0;
+    /// Width dependence of cgsl: adds this over `weff` to `cgsl` [(F/m) µm].
+    wcgsl: f64 = 0.0;
+    /// Width dependence of cgdl: adds this over `weff` to `cgdl` [(F/m) µm].
+    wcgdl: f64 = 0.0;
+    /// Width dependence of ckappa: adds this over `weff` to `ckappa` [(V) µm].
+    wckappa: f64 = 0.0;
+    /// Width dependence of cf: adds this over `weff` to `cf` [(F/m) µm].
+    wcf: f64 = 0.0;
+    /// Width dependence of clc: adds this over `weff` to `clc` [(m) µm].
+    wclc: f64 = 0.0;
+    /// Width dependence of cle: adds this over `weff` to `cle` [µm].
+    wcle: f64 = 0.0;
+    /// Width dependence of alpha0: adds this over `weff` to `alpha0` [(m/V) µm].
+    walpha0: f64 = 0.0;
+    /// Width dependence of alpha1: adds this over `weff` to `alpha1` [(1/V) µm].
+    walpha1: f64 = 0.0;
+    /// Width dependence of beta0: adds this over `weff` to `beta0` [(V) µm].
+    wbeta0: f64 = 0.0;
+    /// Width dependence of vfbcv: adds this over `weff` to `vfbcv` [(V) µm].
+    wvfbcv: f64 = 0.0;
+    /// Width dependence of vfb: adds this over `weff` to `vfb` [(V) µm].
+    wvfb: f64 = 0.0;
+    /// Width dependence of acde: adds this over `weff` to `acde` [(m/V) µm].
+    wacde: f64 = 0.0;
+    /// Width dependence of moin: adds this over `weff` to `moin` [(V^0.5) µm].
+    wmoin: f64 = 0.0;
+    /// Width dependence of noff: adds this over `weff` to `noff` [µm].
+    wnoff: f64 = 0.0;
+    /// Width dependence of voffcv: adds this over `weff` to `voffcv` [(V) µm].
+    wvoffcv: f64 = 0.0;
+    /// Cross-term dependence of cdsc: adds this over `leff weff` to `cdsc` [(F/m^2) µm^2].
+    pcdsc: f64 = 0.0;
+    /// Cross-term dependence of cdscb: adds this over `leff weff` to `cdscb` [(F/(V m^2)) µm^2].
+    pcdscb: f64 = 0.0;
+    /// Cross-term dependence of cdscd: adds this over `leff weff` to `cdscd` [(F/(V m^2)) µm^2].
+    pcdscd: f64 = 0.0;
+    /// Cross-term dependence of cit: adds this over `leff weff` to `cit` [(F/m^2) µm^2].
+    pcit: f64 = 0.0;
+    /// Cross-term dependence of nfactor: adds this over `leff weff` to `nfactor` [µm^2].
+    pnfactor: f64 = 0.0;
+    /// Cross-term dependence of xj: adds this over `leff weff` to `xj` [(m) µm^2].
+    pxj: f64 = 0.0 where binned(xj, lxj, wxj, pxj, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0;
+    /// Cross-term dependence of vsat: adds this over `leff weff` to `vsat` [(m/s) µm^2].
+    pvsat: f64 = 0.0;
+    /// Cross-term dependence of at: adds this over `leff weff` to `at` [(m/s) µm^2].
+    pat: f64 = 0.0;
+    /// Cross-term dependence of a0: adds this over `leff weff` to `a0` [µm^2].
+    pa0: f64 = 0.0;
+    /// Cross-term dependence of ags: adds this over `leff weff` to `ags` [(1/V) µm^2].
+    pags: f64 = 0.0;
+    /// Cross-term dependence of a1: adds this over `leff weff` to `a1` [(1/V) µm^2].
+    pa1: f64 = 0.0;
+    /// Cross-term dependence of a2: adds this over `leff weff` to `a2` [µm^2].
+    pa2: f64 = 0.0;
+    /// Cross-term dependence of keta: adds this over `leff weff` to `keta` [(1/V) µm^2].
+    pketa: f64 = 0.0;
+    /// Cross-term dependence of nsub: adds this over `leff weff` to `nsub` [(cm^-3) µm^2].
+    pnsub: f64 = 0.0 where binned(nsub, lnsub, wnsub, pnsub, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0;
+    /// Cross-term dependence of nch: adds this over `leff weff` to `nch` [(cm^-3) µm^2]; a value above 1e20 is read in m^-3.
+    pnch: f64 = 0.0 where binned(doping_per_cubic_centimetre(nch.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lnch, 1.0e20), doping_per_cubic_centimetre(wnch, 1.0e20), doping_per_cubic_centimetre(pnch, 1.0e20), effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0;
+    /// Cross-term dependence of ngate: adds this over `leff weff` to `ngate` [(cm^-3) µm^2]; a value above 1e23 is read in
+    /// m^-3.
+    pngate: f64 = 0.0 where is_within(binned(doping_per_cubic_centimetre(ngate, 1.000001e24), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), 0.0, 1e25);
+    /// Cross-term dependence of gamma1: adds this over `leff weff` to `gamma1` [(V^0.5) µm^2].
+    pgamma1: f64 = 0.0;
+    /// Cross-term dependence of gamma2: adds this over `leff weff` to `gamma2` [(V^0.5) µm^2].
+    pgamma2: f64 = 0.0;
+    /// Cross-term dependence of vbx: adds this over `leff weff` to `vbx` [(V) µm^2].
+    pvbx: f64 = 0.0;
+    /// Cross-term dependence of vbm: adds this over `leff weff` to `vbm` [(V) µm^2].
+    pvbm: f64 = 0.0;
+    /// Cross-term dependence of xt: adds this over `leff weff` to `xt` [(m) µm^2].
+    pxt: f64 = 0.0;
+    /// Cross-term dependence of k1: adds this over `leff weff` to `k1` [(V^0.5) µm^2].
+    pk1: f64 = 0.0;
+    /// Cross-term dependence of kt1: adds this over `leff weff` to `kt1` [(V) µm^2].
+    pkt1: f64 = 0.0;
+    /// Cross-term dependence of kt1l: adds this over `leff weff` to `kt1l` [(V m) µm^2].
+    pkt1l: f64 = 0.0;
+    /// Cross-term dependence of kt2: adds this over `leff weff` to `kt2` [µm^2].
+    pkt2: f64 = 0.0;
+    /// Cross-term dependence of k2: adds this over `leff weff` to `k2` [µm^2].
+    pk2: f64 = 0.0;
+    /// Cross-term dependence of k3: adds this over `leff weff` to `k3` [µm^2].
+    pk3: f64 = 0.0;
+    /// Cross-term dependence of k3b: adds this over `leff weff` to `k3b` [(1/V) µm^2].
+    pk3b: f64 = 0.0;
+    /// Cross-term dependence of w0: adds this over `leff weff` to `w0` [(m) µm^2].
+    pw0: f64 = 0.0 where binned(w0, lw0, ww0, pw0, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) != -effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn);
+    /// Cross-term dependence of nlx: adds this over `leff weff` to `nlx` [(m) µm^2].
+    pnlx: f64 = 0.0 where binned(nlx, lnlx, wnlx, pnlx, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= -effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn);
+    /// Cross-term dependence of dvt0: adds this over `leff weff` to `dvt0` [µm^2].
+    pdvt0: f64 = 0.0;
+    /// Cross-term dependence of dvt1: adds this over `leff weff` to `dvt1` [µm^2].
+    pdvt1: f64 = 0.0 where binned(dvt1, ldvt1, wdvt1, pdvt1, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0;
+    /// Cross-term dependence of dvt2: adds this over `leff weff` to `dvt2` [(1/V) µm^2].
+    pdvt2: f64 = 0.0;
+    /// Cross-term dependence of dvt0w: adds this over `leff weff` to `dvt0w` [(1/m) µm^2].
+    pdvt0w: f64 = 0.0;
+    /// Cross-term dependence of dvt1w: adds this over `leff weff` to `dvt1w` [(1/m) µm^2].
+    pdvt1w: f64 = 0.0 where binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0;
+    /// Cross-term dependence of dvt2w: adds this over `leff weff` to `dvt2w` [(1/V) µm^2].
+    pdvt2w: f64 = 0.0;
+    /// Cross-term dependence of drout: adds this over `leff weff` to `drout` [µm^2].
+    pdrout: f64 = 0.0 where binned(drout, ldrout, wdrout, pdrout, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0;
+    /// Cross-term dependence of dsub: adds this over `leff weff` to `dsub` [µm^2].
+    pdsub: f64 = 0.0 where binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0;
+    /// Cross-term dependence of vth0: adds this over `leff weff` to `vth0` [(V) µm^2].
+    pvth0: f64 = 0.0;
+    /// Cross-term dependence of ua: adds this over `leff weff` to `ua` [(m/V) µm^2].
+    pua: f64 = 0.0;
+    /// Cross-term dependence of ua1: adds this over `leff weff` to `ua1` [(m/V) µm^2].
+    pua1: f64 = 0.0;
+    /// Cross-term dependence of ub: adds this over `leff weff` to `ub` [((m/V)^2) µm^2] (ngspice: `pub`).
+    pub_: f64 = 0.0;
+    /// Cross-term dependence of ub1: adds this over `leff weff` to `ub1` [((m/V)^2) µm^2].
+    pub1: f64 = 0.0;
+    /// Cross-term dependence of uc: adds this over `leff weff` to `uc` [(m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)) µm^2].
+    puc: f64 = 0.0;
+    /// Cross-term dependence of uc1: adds this over `leff weff` to `uc1` [(m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)) µm^2].
+    puc1: f64 = 0.0;
+    /// Cross-term dependence of u0: adds this over `leff weff` to `u0` [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm^2].
+    pu0: f64 = 0.0;
+    /// Cross-term dependence of ute: adds this over `leff weff` to `ute` [µm^2].
+    pute: f64 = 0.0;
+    /// Cross-term dependence of voff: adds this over `leff weff` to `voff` [(V) µm^2].
+    pvoff: f64 = 0.0;
+    /// Cross-term dependence of elm: adds this over `leff weff` to `elm` [µm^2].
+    pelm: f64 = 0.0;
+    /// Cross-term dependence of delta: adds this over `leff weff` to `delta` [(V) µm^2].
+    pdelta: f64 = 0.0 where binned(delta, ldelta, wdelta, pdelta, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0;
+    /// Cross-term dependence of rdsw: adds this over `leff weff` to `rdsw` [(Ω µm^wr) µm^2].
+    prdsw: f64 = 0.0;
+    /// Cross-term dependence of prwg: adds this over `leff weff` to `prwg` [(1/V) µm^2].
+    pprwg: f64 = 0.0;
+    /// Cross-term dependence of prwb: adds this over `leff weff` to `prwb` [(V^-0.5) µm^2].
+    pprwb: f64 = 0.0;
+    /// Cross-term dependence of prt: adds this over `leff weff` to `prt` [(Ω µm^wr) µm^2].
+    pprt: f64 = 0.0;
+    /// Cross-term dependence of eta0: adds this over `leff weff` to `eta0` [µm^2].
+    peta0: f64 = 0.0;
+    /// Cross-term dependence of etab: adds this over `leff weff` to `etab` [(1/V) µm^2].
+    petab: f64 = 0.0;
+    /// Cross-term dependence of pclm: adds this over `leff weff` to `pclm` [µm^2].
+    ppclm: f64 = 0.0 where binned(pclm, lpclm, wpclm, ppclm, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0;
+    /// Cross-term dependence of pdiblc1: adds this over `leff weff` to `pdiblc1` [µm^2].
+    ppdiblc1: f64 = 0.0;
+    /// Cross-term dependence of pdiblc2: adds this over `leff weff` to `pdiblc2` [µm^2].
+    ppdiblc2: f64 = 0.0;
+    /// Cross-term dependence of pdiblcb: adds this over `leff weff` to `pdiblcb` [(1/V) µm^2].
+    ppdiblcb: f64 = 0.0;
+    /// Cross-term dependence of pscbe1: adds this over `leff weff` to `pscbe1` [(V/m) µm^2].
+    ppscbe1: f64 = 0.0;
+    /// Cross-term dependence of pscbe2: adds this over `leff weff` to `pscbe2` [(m/V) µm^2].
+    ppscbe2: f64 = 0.0;
+    /// Cross-term dependence of pvag: adds this over `leff weff` to `pvag` [µm^2].
+    ppvag: f64 = 0.0;
+    /// Cross-term dependence of wr: adds this over `leff weff` to `wr` [µm^2].
+    pwr: f64 = 0.0;
+    /// Cross-term dependence of dwg: adds this over `leff weff` to `dwg` [(m/V) µm^2].
+    pdwg: f64 = 0.0;
+    /// Cross-term dependence of dwb: adds this over `leff weff` to `dwb` [(m/V^0.5) µm^2].
+    pdwb: f64 = 0.0;
+    /// Cross-term dependence of b0: adds this over `leff weff` to `b0` [(m) µm^2].
+    pb0: f64 = 0.0;
+    /// Cross-term dependence of b1: adds this over `leff weff` to `b1` [(m) µm^2].
+    pb1: f64 = 0.0 where binned(b1, lb1, wb1, pb1, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) != -effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn);
+    /// Cross-term dependence of cgsl: adds this over `leff weff` to `cgsl` [(F/m) µm^2].
+    pcgsl: f64 = 0.0;
+    /// Cross-term dependence of cgdl: adds this over `leff weff` to `cgdl` [(F/m) µm^2].
+    pcgdl: f64 = 0.0;
+    /// Cross-term dependence of ckappa: adds this over `leff weff` to `ckappa` [(V) µm^2].
+    pckappa: f64 = 0.0;
+    /// Cross-term dependence of cf: adds this over `leff weff` to `cf` [(F/m) µm^2].
+    pcf: f64 = 0.0;
+    /// Cross-term dependence of clc: adds this over `leff weff` to `clc` [(m) µm^2].
+    pclc: f64 = 0.0 where binned(clc, lclc, wclc, pclc, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) >= 0.0;
+    /// Cross-term dependence of cle: adds this over `leff weff` to `cle` [µm^2].
+    pcle: f64 = 0.0;
+    /// Cross-term dependence of alpha0: adds this over `leff weff` to `alpha0` [(m/V) µm^2].
+    palpha0: f64 = 0.0;
+    /// Cross-term dependence of alpha1: adds this over `leff weff` to `alpha1` [(1/V) µm^2].
+    palpha1: f64 = 0.0;
+    /// Cross-term dependence of beta0: adds this over `leff weff` to `beta0` [(V) µm^2].
+    pbeta0: f64 = 0.0;
+    /// Cross-term dependence of vfbcv: adds this over `leff weff` to `vfbcv` [(V) µm^2].
+    pvfbcv: f64 = 0.0;
+    /// Cross-term dependence of vfb: adds this over `leff weff` to `vfb` [(V) µm^2].
+    pvfb: f64 = 0.0;
+    /// Cross-term dependence of acde: adds this over `leff weff` to `acde` [(m/V) µm^2].
+    pacde: f64 = 0.0;
+    /// Cross-term dependence of moin: adds this over `leff weff` to `moin` [(V^0.5) µm^2].
+    pmoin: f64 = 0.0;
+    /// Cross-term dependence of noff: adds this over `leff weff` to `noff` [µm^2].
+    pnoff: f64 = 0.0;
+    /// Cross-term dependence of voffcv: adds this over `leff weff` to `voffcv` [(V) µm^2].
+    pvoffcv: f64 = 0.0;
+    /// Flicker noise parameter [1/(eV m^3) s^(1-ef)].
+    noia: Option<f64>;
+    /// Flicker noise parameter [1/(eV m) s^(1-ef)].
+    noib: Option<f64>;
+    /// Flicker noise parameter [m/eV s^(1-ef)].
+    noic: Option<f64>;
+    /// Flicker noise parameter [V/m].
+    em: f64 = 41000000.0;
+    /// Flicker noise frequency exponent.
+    ef: f64 = 1.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// Flicker noise coefficient [A^(2-af) s^(1-ef) F].
+    kf: f64 = 0.0;
+    /// Maximum voltage G-S branch [V].
+    vgs_max: f64 = 1e99;
+    /// Maximum voltage G-D branch [V].
+    vgd_max: f64 = 1e99;
+    /// Maximum voltage G-B branch [V].
+    vgb_max: Option<f64>;
+    /// Maximum voltage D-S branch [V].
+    vds_max: f64 = 1e99;
+    /// Maximum voltage B-S branch [V].
+    vbs_max: Option<f64>;
+    /// Maximum voltage B-D branch [V].
+    vbd_max: f64 = 1e99;
+    /// Maximum voltage G-S branch [V].
+    vgsr_max: Option<f64>;
+    /// Maximum voltage G-D branch [V].
+    vgdr_max: Option<f64>;
+    /// Maximum voltage G-B branch [V].
+    vgbr_max: Option<f64>;
+    /// Maximum voltage B-S branch [V].
+    vbsr_max: Option<f64>;
+    /// Maximum voltage B-D branch [V].
+    vbdr_max: Option<f64>;
+
+    // ---- b3set.c 50-930 and b3check.c: the model defaults ngspice computes and the values it replaces
+    let polarity_sign = match polarity {
+        MosfetPolarity::Nmos => 1.0,
+        MosfetPolarity::Pmos => -1.0,
+    };
+    // b3set.c 73 and 966: an `nqsmod` or `acnqsmod` other than 0 or 1 is replaced by 0 (a warning in ngspice)
+    let nqs_mode = if nqsmod == 0 || nqsmod == 1 {
+        nqsmod
+    } else {
+        0
+    };
+    let ac_nqs_mode = if acnqsmod == 0 || acnqsmod == 1 {
+        acnqsmod
+    } else {
+        0
+    };
+    // b3check.c 178: `calcacm` above 0 is replaced by 0 unless `acm` is 12
+    let area_calculation = if calcacm > 0 && acm != 12 {
+        0
+    } else {
+        calcacm
+    };
+    // b3set.c 87: `cox`, with the literal of `EPSOX`
+    let oxide_capacitance = OXIDE_PERMITTIVITY / tox;
+    let extraction_oxide_thickness = toxm.unwrap_or(tox);
+    let subthreshold_dibl = dsub.unwrap_or(drout);
+    let threshold_default = vth0.unwrap_or(polarity_sign * 0.7);
+    let mobility_body_coefficient = uc.unwrap_or(if mobmod == 3 {
+        -0.0465
+    } else {
+        -0.0465e-9
+    });
+    let mobility_body_temperature_coefficient = uc1.unwrap_or(if mobmod == 3 {
+        -0.056
+    } else {
+        -0.056e-9
+    });
+    let length_cv_by_length = llc.unwrap_or(ll);
+    let length_cv_by_width = lwc.unwrap_or(lw);
+    let length_cv_by_area = lwlc.unwrap_or(lwl);
+    let width_cv_by_length = wlc.unwrap_or(wl);
+    let width_cv_by_width = wwc.unwrap_or(ww);
+    let width_cv_by_area = wwlc.unwrap_or(wwl);
+    let width_offset_cv = dwc.unwrap_or(wint);
+    let length_offset_cv = dlc.unwrap_or(lint);
+    let fringe_capacitance = cf.unwrap_or(2.0 * OXIDE_PERMITTIVITY / BSIM_PI * (1.0 + 0.4e-6 / tox).ln());
+    // b3set.c 821-840: the overlap capacitances per unit width and length
+    let drain_overlap_default = cgdo.unwrap_or(if dlc.is_some() && length_offset_cv > 0.0 {
+        length_offset_cv * oxide_capacitance - cgdl
+    } else {
+        0.6 * xj * oxide_capacitance
+    });
+    let source_overlap_default = cgso.unwrap_or(if dlc.is_some() && length_offset_cv > 0.0 {
+        length_offset_cv * oxide_capacitance - cgsl
+    } else {
+        0.6 * xj * oxide_capacitance
+    });
+    let bulk_overlap_default = cgbo.unwrap_or(2.0 * width_offset_cv * oxide_capacitance);
+    // b3check.c 360-375: with `paramchk` 1 a negative overlap capacitance is replaced by 0
+    let drain_overlap = if paramchk == 1 && drain_overlap_default < 0.0 {
+        0.0
+    } else {
+        drain_overlap_default
+    };
+    let source_overlap = if paramchk == 1 && source_overlap_default < 0.0 {
+        0.0
+    } else {
+        source_overlap_default
+    };
+    let bulk_overlap = if paramchk == 1 && bulk_overlap_default < 0.0 {
+        0.0
+    } else {
+        bulk_overlap_default
+    };
+    // b3set.c 849-866 and b3temp.c 47-58: the gate-side junction follows the sidewall, every potential is at least 0.1
+    let gate_sidewall_capacitance = cjswg.unwrap_or(cjsw);
+    let bulk_potential = at_least(pb, 0.1);
+    let sidewall_potential = at_least(pbsw, 0.1);
+    let gate_sidewall_potential = at_least(pbswg.unwrap_or(pbsw), 0.1);
+    let gate_sidewall_grading = mjswg.unwrap_or(mjsw);
+    // b3set.c 871-888: the flicker-noise densities by polarity
+    let trap_density_a = noia.unwrap_or(match polarity {
+        MosfetPolarity::Nmos => 1e20,
+        MosfetPolarity::Pmos => 9.9e18,
+    });
+    let trap_density_b = noib.unwrap_or(match polarity {
+        MosfetPolarity::Nmos => 5e4,
+        MosfetPolarity::Pmos => 2.4e3,
+    });
+    let trap_density_c = noic.unwrap_or(match polarity {
+        MosfetPolarity::Nmos => -1.4e-12,
+        MosfetPolarity::Pmos => 1.4e-12,
+    });
+    // b3set.c 928-960: the instance defaults
+    let drain_area = ad.unwrap_or(0.0);
+    let source_area = as_.unwrap_or(0.0);
+    let drain_perimeter = pd.unwrap_or(0.0);
+    let source_perimeter = ps.unwrap_or(0.0);
+    let drain_squares = nrd.unwrap_or(if acm == 0 {
+        1.0
+    } else {
+        0.0
+    });
+    let source_squares = nrs.unwrap_or(if acm == 0 {
+        1.0
+    } else {
+        0.0
+    });
+
+    // ---- b3temp.c 39-141: the model's temperature update
+    let kelvin = device_kelvin(None, 0.0);
+    let nominal_kelvin = tnom + CELSIUS_TO_KELVIN;
+    let temperature_ratio = kelvin / nominal_kelvin;
+    let critical_voltage = VT0 * (VT0 / (ROOT_TWO * 1.0e-14)).ln();
+    let oxide_factor = (SILICON_PERMITTIVITY / OXIDE_PERMITTIVITY * tox).sqrt();
+    let nominal_thermal_voltage = BSIM_BOLTZMANN_OVER_CHARGE * nominal_kelvin;
+    let nominal_band_gap = 1.16 - 7.02e-4 * nominal_kelvin * nominal_kelvin / (nominal_kelvin + 1108.0);
+    let intrinsic_density = 1.45e10 * (nominal_kelvin / 300.15) * (nominal_kelvin / 300.15).sqrt() * (21.5565981 - nominal_band_gap / (2.0 * nominal_thermal_voltage)).exp();
+    let device_thermal_voltage = BSIM_BOLTZMANN_OVER_CHARGE * kelvin;
+    let band_gap = 1.16 - 7.02e-4 * kelvin * kelvin / (kelvin + 1108.0);
+    let saturation_density_raw = if kelvin != nominal_kelvin {
+        js * ((nominal_band_gap / nominal_thermal_voltage - band_gap / device_thermal_voltage + xti * (kelvin / nominal_kelvin).ln()) / nj).exp()
+    } else {
+        js
+    };
+    let sidewall_saturation_density_raw = if kelvin != nominal_kelvin {
+        jsw * ((nominal_band_gap / nominal_thermal_voltage - band_gap / device_thermal_voltage + xti * (kelvin / nominal_kelvin).ln()) / nj).exp()
+    } else {
+        jsw
+    };
+    let saturation_density = at_least(saturation_density_raw, 0.0);
+    let sidewall_saturation_density = at_least(sidewall_saturation_density_raw, 0.0);
+    let temperature_difference = kelvin - nominal_kelvin;
+    let area_junction_capacitance = junction_capacitance_at_temperature(cj, tcj, temperature_difference);
+    let sidewall_junction_capacitance = junction_capacitance_at_temperature(cjsw, tcjsw, temperature_difference);
+    let gate_sidewall_junction_capacitance = junction_capacitance_at_temperature(gate_sidewall_capacitance, tcjswg, temperature_difference);
+    let bulk_potential_at_temperature = at_least(bulk_potential - tpb * temperature_difference, 0.01);
+    let sidewall_potential_at_temperature = at_least(sidewall_potential - tpbsw * temperature_difference, 0.01);
+    let gate_sidewall_potential_at_temperature = at_least(gate_sidewall_potential - tpbswg * temperature_difference, 0.01);
+
+    // ---- b3temp.c 180-243: the effective channel dimensions of the instance's size
+    let length_offset = size_offset(lint, ll, lw, lwl, l, w, lln, lwn);
+    let length_offset_capacitance = size_offset(length_offset_cv, length_cv_by_length, length_cv_by_width, length_cv_by_area, l, w, lln, lwn);
+    let width_offset = size_offset(wint, wl, ww, wwl, l, w, wln, wwn);
+    let width_offset_capacitance = size_offset(width_offset_cv, width_cv_by_length, width_cv_by_width, width_cv_by_area, l, w, wln, wwn);
+    let channel_length = l + xl - 2.0 * length_offset;
+    let channel_width = w + xw - 2.0 * width_offset;
+    let channel_length_capacitance = l + xl - 2.0 * length_offset_capacitance;
+    let channel_width_capacitance = w + xw - 2.0 * width_offset_capacitance;
+
+    // ---- b3temp.c 252-588: the binned values at the instance's size
+    let sized_cdsc = binned(cdsc, lcdsc, wcdsc, pcdsc, channel_length, channel_width, binunit);
+    let sized_cdscb = binned(cdscb, lcdscb, wcdscb, pcdscb, channel_length, channel_width, binunit);
+    let sized_cdscd = binned(cdscd, lcdscd, wcdscd, pcdscd, channel_length, channel_width, binunit);
+    let sized_cit = binned(cit, lcit, wcit, pcit, channel_length, channel_width, binunit);
+    let sized_nfactor = binned(nfactor, lnfactor, wnfactor, pnfactor, channel_length, channel_width, binunit);
+    let sized_xj = binned(xj, lxj, wxj, pxj, channel_length, channel_width, binunit);
+    let sized_vsat = binned(vsat, lvsat, wvsat, pvsat, channel_length, channel_width, binunit);
+    let sized_at = binned(at, lat, wat, pat, channel_length, channel_width, binunit);
+    let sized_a0 = binned(a0, la0, wa0, pa0, channel_length, channel_width, binunit);
+    let sized_ags = binned(ags, lags, wags, pags, channel_length, channel_width, binunit);
+    let sized_a1 = binned(a1, la1, wa1, pa1, channel_length, channel_width, binunit);
+    let sized_a2 = binned(a2, la2, wa2, pa2, channel_length, channel_width, binunit);
+    let sized_keta = binned(keta, lketa, wketa, pketa, channel_length, channel_width, binunit);
+    let sized_nsub = binned(nsub, lnsub, wnsub, pnsub, channel_length, channel_width, binunit);
+    let sized_nch = binned(doping_per_cubic_centimetre(nch.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lnch, 1.0e20), doping_per_cubic_centimetre(wnch, 1.0e20), doping_per_cubic_centimetre(pnch, 1.0e20), channel_length, channel_width, binunit);
+    let sized_ngate = binned(doping_per_cubic_centimetre(ngate, 1.000001e24), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), channel_length, channel_width, binunit);
+    let sized_gamma1 = binned(gamma1.unwrap_or(0.0), lgamma1, wgamma1, pgamma1, channel_length, channel_width, binunit);
+    let sized_gamma2 = binned(gamma2.unwrap_or(0.0), lgamma2, wgamma2, pgamma2, channel_length, channel_width, binunit);
+    let sized_vbx = binned(vbx.unwrap_or(0.0), lvbx, wvbx, pvbx, channel_length, channel_width, binunit);
+    let sized_vbm = binned(vbm, lvbm, wvbm, pvbm, channel_length, channel_width, binunit);
+    let sized_xt = binned(xt, lxt, wxt, pxt, channel_length, channel_width, binunit);
+    let sized_vfb = binned(vfb.unwrap_or(0.0), lvfb, wvfb, pvfb, channel_length, channel_width, binunit);
+    let sized_k1 = binned(k1.unwrap_or(0.0), lk1, wk1, pk1, channel_length, channel_width, binunit);
+    let sized_kt1 = binned(kt1, lkt1, wkt1, pkt1, channel_length, channel_width, binunit);
+    let sized_kt1l = binned(kt1l, lkt1l, wkt1l, pkt1l, channel_length, channel_width, binunit);
+    let sized_k2 = binned(k2.unwrap_or(0.0), lk2, wk2, pk2, channel_length, channel_width, binunit);
+    let sized_kt2 = binned(kt2, lkt2, wkt2, pkt2, channel_length, channel_width, binunit);
+    let sized_k3 = binned(k3, lk3, wk3, pk3, channel_length, channel_width, binunit);
+    let sized_k3b = binned(k3b, lk3b, wk3b, pk3b, channel_length, channel_width, binunit);
+    let sized_w0 = binned(w0, lw0, ww0, pw0, channel_length, channel_width, binunit);
+    let sized_nlx = binned(nlx, lnlx, wnlx, pnlx, channel_length, channel_width, binunit);
+    let sized_dvt0 = binned(dvt0, ldvt0, wdvt0, pdvt0, channel_length, channel_width, binunit);
+    let sized_dvt1 = binned(dvt1, ldvt1, wdvt1, pdvt1, channel_length, channel_width, binunit);
+    let sized_dvt2 = binned(dvt2, ldvt2, wdvt2, pdvt2, channel_length, channel_width, binunit);
+    let sized_dvt0w = binned(dvt0w, ldvt0w, wdvt0w, pdvt0w, channel_length, channel_width, binunit);
+    let sized_dvt1w = binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, channel_length, channel_width, binunit);
+    let sized_dvt2w = binned(dvt2w, ldvt2w, wdvt2w, pdvt2w, channel_length, channel_width, binunit);
+    let sized_drout = binned(drout, ldrout, wdrout, pdrout, channel_length, channel_width, binunit);
+    let sized_dsub = binned(subthreshold_dibl, ldsub, wdsub, pdsub, channel_length, channel_width, binunit);
+    let sized_vth0 = binned(threshold_default, lvth0, wvth0, pvth0, channel_length, channel_width, binunit);
+    let sized_ua = binned(ua, lua, wua, pua, channel_length, channel_width, binunit);
+    let sized_ua1 = binned(ua1, lua1, wua1, pua1, channel_length, channel_width, binunit);
+    let sized_ub = binned(ub, lub, wub, pub_, channel_length, channel_width, binunit);
+    let sized_ub1 = binned(ub1, lub1, wub1, pub1, channel_length, channel_width, binunit);
+    let sized_uc = binned(mobility_body_coefficient, luc, wuc, puc, channel_length, channel_width, binunit);
+    let sized_uc1 = binned(mobility_body_temperature_coefficient, luc1, wuc1, puc1, channel_length, channel_width, binunit);
+    let sized_u0 = binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, channel_length, channel_width, binunit);
+    let sized_ute = binned(ute, lute, wute, pute, channel_length, channel_width, binunit);
+    let sized_voff = binned(voff, lvoff, wvoff, pvoff, channel_length, channel_width, binunit);
+    let sized_delta = binned(delta, ldelta, wdelta, pdelta, channel_length, channel_width, binunit);
+    let sized_rdsw = binned(rdsw, lrdsw, wrdsw, prdsw, channel_length, channel_width, binunit);
+    let sized_prwg = binned(prwg, lprwg, wprwg, pprwg, channel_length, channel_width, binunit);
+    let sized_prwb = binned(prwb, lprwb, wprwb, pprwb, channel_length, channel_width, binunit);
+    let sized_prt = binned(prt, lprt, wprt, pprt, channel_length, channel_width, binunit);
+    let sized_eta0 = binned(eta0, leta0, weta0, peta0, channel_length, channel_width, binunit);
+    let sized_etab = binned(etab, letab, wetab, petab, channel_length, channel_width, binunit);
+    let sized_pclm = binned(pclm, lpclm, wpclm, ppclm, channel_length, channel_width, binunit);
+    let sized_pdiblc1 = binned(pdiblc1, lpdiblc1, wpdiblc1, ppdiblc1, channel_length, channel_width, binunit);
+    let sized_pdiblc2 = binned(pdiblc2, lpdiblc2, wpdiblc2, ppdiblc2, channel_length, channel_width, binunit);
+    let sized_pdiblcb = binned(pdiblcb, lpdiblcb, wpdiblcb, ppdiblcb, channel_length, channel_width, binunit);
+    let sized_pscbe1 = binned(pscbe1, lpscbe1, wpscbe1, ppscbe1, channel_length, channel_width, binunit);
+    let sized_pscbe2 = binned(pscbe2, lpscbe2, wpscbe2, ppscbe2, channel_length, channel_width, binunit);
+    let sized_pvag = binned(pvag, lpvag, wpvag, ppvag, channel_length, channel_width, binunit);
+    let sized_wr = binned(wr, lwr, wwr, pwr, channel_length, channel_width, binunit);
+    let sized_dwg = binned(dwg, ldwg, wdwg, pdwg, channel_length, channel_width, binunit);
+    let sized_dwb = binned(dwb, ldwb, wdwb, pdwb, channel_length, channel_width, binunit);
+    let sized_b0 = binned(b0, lb0, wb0, pb0, channel_length, channel_width, binunit);
+    let sized_b1 = binned(b1, lb1, wb1, pb1, channel_length, channel_width, binunit);
+    let sized_alpha0 = binned(alpha0, lalpha0, walpha0, palpha0, channel_length, channel_width, binunit);
+    let sized_alpha1 = binned(alpha1, lalpha1, walpha1, palpha1, channel_length, channel_width, binunit);
+    let sized_beta0 = binned(beta0, lbeta0, wbeta0, pbeta0, channel_length, channel_width, binunit);
+    let sized_elm = binned(elm, lelm, welm, pelm, channel_length, channel_width, binunit);
+    let sized_cgsl = binned(cgsl, lcgsl, wcgsl, pcgsl, channel_length, channel_width, binunit);
+    let sized_cgdl = binned(cgdl, lcgdl, wcgdl, pcgdl, channel_length, channel_width, binunit);
+    let sized_ckappa = binned(ckappa, lckappa, wckappa, pckappa, channel_length, channel_width, binunit);
+    let sized_cf = binned(fringe_capacitance, lcf, wcf, pcf, channel_length, channel_width, binunit);
+    let sized_clc = binned(clc, lclc, wclc, pclc, channel_length, channel_width, binunit);
+    let sized_cle = binned(cle, lcle, wcle, pcle, channel_length, channel_width, binunit);
+    let sized_vfbcv = binned(vfbcv, lvfbcv, wvfbcv, pvfbcv, channel_length, channel_width, binunit);
+    let sized_acde = binned(acde, lacde, wacde, pacde, channel_length, channel_width, binunit);
+    let sized_moin = binned(moin, lmoin, wmoin, pmoin, channel_length, channel_width, binunit);
+    let sized_noff = binned(noff, lnoff, wnoff, pnoff, channel_length, channel_width, binunit);
+    let sized_voffcv = binned(voffcv, lvoffcv, wvoffcv, pvoffcv, channel_length, channel_width, binunit);
+
+    // ---- b3temp.c 589-602: the temperature dependence of the binned values
+    let abulk_cv_factor = 1.0 + (sized_clc / channel_length_capacitance).powf(sized_cle);
+    let temperature_offset = temperature_ratio - 1.0;
+    let mobility_linear = sized_ua + sized_ua1 * temperature_offset;
+    let mobility_quadratic = sized_ub + sized_ub1 * temperature_offset;
+    let mobility_body = sized_uc + sized_uc1 * temperature_offset;
+    let mobility_size_temperature = mobility_at_temperature(sized_u0, sized_ute, temperature_ratio);
+    let saturation_velocity = sized_vsat - sized_at * temperature_offset;
+    let drain_source_resistance_raw = (sized_rdsw + sized_prt * temperature_offset) / (channel_width * 1e6).powf(sized_wr);
+
+    // ---- b3check.c 290-340: with `paramchk` 1, `a2` is held in [0.01, 1] (with `a1` 0 above 1) and `rds0` is 0 when
+    // `rdsw` is negative or `rds0` is below 1 mΩ µm
+    let nonsaturation_second = if paramchk == 1 && sized_a2 < 0.01 {
+        0.01
+    } else if paramchk == 1 && sized_a2 > 1.0 {
+        1.0
+    } else {
+        sized_a2
+    };
+    let nonsaturation_first = if paramchk == 1 && sized_a2 > 1.0 {
+        0.0
+    } else {
+        sized_a1
+    };
+    let drain_source_resistance = if paramchk == 1 && sized_rdsw < 0.0 {
+        0.0
+    } else if paramchk == 1 && drain_source_resistance_raw > 0.0 && drain_source_resistance_raw < 0.001 {
+        0.0
+    } else {
+        drain_source_resistance_raw
+    };
+
+    // ---- b3temp.c 609-705: the overlap capacitances, the doping and the threshold of the size
+    let drain_overlap_capacitance = (drain_overlap + sized_cf) * channel_width_capacitance;
+    let source_overlap_capacitance = (source_overlap + sized_cf) * channel_width_capacitance;
+    let bulk_overlap_capacitance = bulk_overlap * channel_length_capacitance;
+    let channel_doping = if nch.is_none() && gamma1.is_some() {
+        3.021e22 * (sized_gamma1 * oxide_capacitance) * (sized_gamma1 * oxide_capacitance)
+    } else {
+        sized_nch
+    };
+    let surface_potential = 2.0 * nominal_thermal_voltage * (channel_doping / intrinsic_density).ln();
+    let sqrt_surface_potential = surface_potential.sqrt();
+    let surface_potential_three_halves = sqrt_surface_potential * surface_potential;
+    let depletion_width = (2.0 * SILICON_PERMITTIVITY / (BSIM_CHARGE * channel_doping * 1.0e6)).sqrt() * sqrt_surface_potential;
+    let sqrt_depletion_width = depletion_width.sqrt();
+    let characteristic_length = (3.0 * sized_xj * tox).sqrt();
+    let built_in_potential = nominal_thermal_voltage * (1.0e20 * channel_doping / (intrinsic_density * intrinsic_density)).ln();
+    let depletion_capacitance = (BSIM_CHARGE * SILICON_PERMITTIVITY * channel_doping * 1.0e6 / 2.0 / surface_potential).sqrt();
+    let debye_length = (SILICON_PERMITTIVITY * nominal_thermal_voltage / (BSIM_CHARGE * channel_doping * 1.0e6)).sqrt() / 3.0;
+    let charge_thickness_coefficient = sized_acde * (channel_doping / 2.0e16).powf(-0.25);
+    // b3temp.c 628-683: `k1` and `k2` given (either) replace the body-effect equations
+    let bulk_coefficients_given = k1.is_some() || k2.is_some();
+    let body_transition_voltage = if bulk_coefficients_given {
+        sized_vbx
+    } else if vbx.is_some() {
+        non_positive(sized_vbx)
+    } else {
+        non_positive(surface_potential - 7.7348e-4 * channel_doping * sized_xt * sized_xt)
+    };
+    let maximum_body_voltage = if bulk_coefficients_given {
+        sized_vbm
+    } else {
+        non_positive(sized_vbm)
+    };
+    let body_coefficient_channel = if bulk_coefficients_given || gamma1.is_some() {
+        sized_gamma1
+    } else {
+        5.753e-12 * channel_doping.sqrt() / oxide_capacitance
+    };
+    let body_coefficient_substrate = if bulk_coefficients_given || gamma2.is_some() {
+        sized_gamma2
+    } else {
+        5.753e-12 * sized_nsub.sqrt() / oxide_capacitance
+    };
+    let bulk_coefficient_two = if bulk_coefficients_given {
+        if k2.is_some() {
+            sized_k2
+        } else {
+            -0.0186
+        }
+    } else {
+        (body_coefficient_channel - body_coefficient_substrate) * ((surface_potential - body_transition_voltage).sqrt() - sqrt_surface_potential) / (2.0 * ((surface_potential * (surface_potential - maximum_body_voltage)).sqrt() - surface_potential) + maximum_body_voltage)
+    };
+    let bulk_coefficient_one = if bulk_coefficients_given {
+        if k1.is_some() {
+            sized_k1
+        } else {
+            0.53
+        }
+    } else {
+        body_coefficient_substrate - 2.0 * bulk_coefficient_two * (surface_potential - maximum_body_voltage).sqrt()
+    };
+    // b3temp.c 685-697: `vbsc`, the clamp of the body voltage
+    let body_voltage_clamp_raw = if bulk_coefficient_two < 0.0 {
+        let half_ratio = 0.5 * bulk_coefficient_one / bulk_coefficient_two;
+        let value = 0.9 * (surface_potential - half_ratio * half_ratio);
+        if value > -3.0 {
+            -3.0
+        } else if value < -30.0 {
+            -30.0
+        } else {
+            value
+        }
+    } else {
+        -30.0
+    };
+    let body_voltage_clamp = if body_voltage_clamp_raw > maximum_body_voltage {
+        maximum_body_voltage
+    } else {
+        body_voltage_clamp_raw
+    };
+    let flat_band_size = if vfb.is_some() {
+        sized_vfb
+    } else if vth0.is_some() {
+        polarity_sign * sized_vth0 - surface_potential - bulk_coefficient_one * sqrt_surface_potential
+    } else {
+        -1.0
+    };
+    let threshold_size = if vth0.is_some() {
+        sized_vth0
+    } else {
+        polarity_sign * (flat_band_size + surface_potential + bulk_coefficient_one * sqrt_surface_potential)
+    };
+    let oxide_bulk_coefficient_one = bulk_coefficient_one * tox / extraction_oxide_thickness;
+    let oxide_bulk_coefficient_two = bulk_coefficient_two * tox / extraction_oxide_thickness;
+    // b3temp.c 712-720: the DIBL factors at zero body bias
+    let dibl_length = (SILICON_PERMITTIVITY / OXIDE_PERMITTIVITY * tox * depletion_width).sqrt();
+    let subthreshold_dibl_decay = (-0.5 * sized_dsub * channel_length / dibl_length).exp();
+    let subthreshold_dibl_factor = subthreshold_dibl_decay + 2.0 * subthreshold_dibl_decay * subthreshold_dibl_decay;
+    let output_dibl_decay = (-0.5 * sized_drout * channel_length / dibl_length).exp();
+    let output_dibl_factor = sized_pdiblc1 * (output_dibl_decay + 2.0 * output_dibl_decay * output_dibl_decay) + sized_pdiblc2;
+    // b3temp.c 721-760: `vfbzb`, the flat band of the C-V model at zero bias
+    let potential_difference = built_in_potential - surface_potential;
+    let depletion_factor = oxide_factor * sqrt_depletion_width;
+    let narrow_width_shift = sized_dvt0w * short_channel_factor(-0.5 * sized_dvt1w * channel_width * channel_length / depletion_factor) * potential_difference;
+    let short_channel_shift = sized_dvt0 * short_channel_factor(-0.5 * sized_dvt1 * channel_length / depletion_factor) * potential_difference;
+    let narrow_width_term = tox * surface_potential / (channel_width + sized_w0);
+    let lateral_doping_factor = (1.0 + sized_nlx / channel_length).sqrt();
+    let threshold_temperature_term = oxide_bulk_coefficient_one * (lateral_doping_factor - 1.0) * sqrt_surface_potential + (sized_kt1 + sized_kt1l / channel_length) * (temperature_ratio - 1.0);
+    let zero_bias_threshold = polarity_sign * threshold_size - narrow_width_shift - short_channel_shift + sized_k3 * narrow_width_term + threshold_temperature_term;
+    let flat_band_zero_bias_size = zero_bias_threshold - surface_potential - bulk_coefficient_one * sqrt_surface_potential;
+
+    // ---- b3temp.c 765-772: the instance's shifts
+    let threshold_instance = threshold_size + delvto;
+    let flat_band_instance = flat_band_size + polarity_sign * delvto;
+    let flat_band_zero_bias = flat_band_zero_bias_size + polarity_sign * delvto;
+    let mobility = mobility_size_temperature * mulu0;
+    // tconst as b3temp.c 620-621 writes it, over leffCV^3. ngspice's instance copy (802-803) divides by the T0 last written
+    // (784, sqrt(1 + nlx / leff)) where leffCV^2 is meant, which scales the drift term of gtau by leffCV^2 / sqrt(1 + nlx /
+    // leff), about 1e-12 at 1 um, so elm moves nothing; the library computes the intended value (deviation BSIM3-3)
+    let elmore_constant = mobility * sized_elm / (oxide_capacitance * channel_width_capacitance * channel_length_capacitance * channel_length_capacitance * channel_length_capacitance);
+
+    // ---- b3temp.c 774-843: the source and drain series resistances
+    let drain_resistance = series_resistance(acm, nrd.is_some(), drain_squares, ld, ldif, hdif, wmlt, w, xw, rsh, rd, rdc);
+    let source_resistance = series_resistance(acm, nrs.is_some(), source_squares, ld, ldif, hdif, wmlt, w, xw, rsh, rs, rsc);
+    let drain_conductance = series_conductance(drain_resistance);
+    let source_conductance = series_conductance(source_resistance);
+
+    // ---- b3temp.c 844-890: the diode limiting voltages from the saturation currents of the drawn areas
+    let junction_thermal_voltage = device_thermal_voltage * nj;
+    let source_saturation_drawn = if source_area <= 0.0 && source_perimeter <= 0.0 {
+        1.0e-14
+    } else {
+        source_area * saturation_density + source_perimeter * sidewall_saturation_density
+    };
+    let drain_saturation_drawn = if drain_area <= 0.0 && drain_perimeter <= 0.0 {
+        1.0e-14
+    } else {
+        drain_area * saturation_density + drain_perimeter * sidewall_saturation_density
+    };
+    // ngspice leaves `vjsm` and `IsEvjsm` at 0 (the zeroed instance) when the current or `ijth` is not positive
+    let source_limit_voltage = if source_saturation_drawn > 0.0 && ijth > 0.0 {
+        junction_thermal_voltage * (ijth / source_saturation_drawn + 1.0).ln()
+    } else {
+        0.0
+    };
+    let source_limit_current = if source_saturation_drawn > 0.0 && ijth > 0.0 {
+        source_saturation_drawn * (source_limit_voltage / junction_thermal_voltage).exp()
+    } else {
+        0.0
+    };
+    let drain_limit_voltage = if drain_saturation_drawn > 0.0 && ijth > 0.0 {
+        junction_thermal_voltage * (ijth / drain_saturation_drawn + 1.0).ln()
+    } else {
+        0.0
+    };
+    let drain_limit_current = if drain_saturation_drawn > 0.0 && ijth > 0.0 {
+        drain_saturation_drawn * (drain_limit_voltage / junction_thermal_voltage).exp()
+    } else {
+        0.0
+    };
+
+    // ---- b3ld.c 380-416: the saturation currents of the junctions, from the drawn areas (`acm` 0) or the area
+    // calculation method (`ACM_saturationCurrents`, with `calcacm` as `b3check.c` leaves it)
+    let drain_unshared = geo == 0 || geo == 2;
+    let source_unshared = geo == 0 || geo == 1;
+    let drain_saturation = if acm == 0 {
+        drain_saturation_drawn
+    } else {
+        area_calculation_saturation(
+            saturation_diffusion_area(acm, area_calculation, drain_unshared, ad.is_some(), drain_area, hdif, wmlt, w, xw),
+            saturation_diffusion_perimeter(acm, area_calculation, drain_unshared, pd.is_some(), drain_perimeter, hdif, wmlt, w, xw),
+            saturation_density,
+            sidewall_saturation_density,
+        )
+    };
+    let source_saturation = if acm == 0 {
+        source_saturation_drawn
+    } else {
+        area_calculation_saturation(
+            saturation_diffusion_area(acm, area_calculation, source_unshared, as_.is_some(), source_area, hdif, wmlt, w, xw),
+            saturation_diffusion_perimeter(acm, area_calculation, source_unshared, ps.is_some(), source_perimeter, hdif, wmlt, w, xw),
+            saturation_density,
+            sidewall_saturation_density,
+        )
+    };
+
+    // ---- b3ld.c 2253-2320: the zero-bias capacitances of the junctions, from the drawn areas and perimeters (`acm` 0, the
+    // perimeter split at the channel width) or the area calculation method (`ACM_junctionCapacitances`, whose gate-edge
+    // capacitance is the one of the card, not scaled by the temperature, as `b3ld.c` passes it)
+    let junction_width = if acm == 0 {
+        channel_width
+    } else {
+        diffusion_width(w, wmlt, xw)
+    };
+    let junction_gate_capacitance = if acm == 0 {
+        gate_sidewall_junction_capacitance
+    } else {
+        gate_sidewall_capacitance
+    };
+    let drain_junction_area = if acm == 0 {
+        drain_area
+    } else {
+        capacitance_diffusion_area(acm, area_calculation, drain_unshared, ad.is_some(), drain_area, hdif, wmlt, w, xw)
+    };
+    let drain_junction_perimeter = if acm == 0 {
+        drain_perimeter
+    } else {
+        capacitance_diffusion_perimeter(acm, area_calculation, drain_unshared, pd.is_some(), drain_perimeter, hdif, wmlt, w, xw)
+    };
+    let source_junction_area = if acm == 0 {
+        source_area
+    } else {
+        capacitance_diffusion_area(acm, area_calculation, source_unshared, as_.is_some(), source_area, hdif, wmlt, w, xw)
+    };
+    let source_junction_perimeter = if acm == 0 {
+        source_perimeter
+    } else {
+        capacitance_diffusion_perimeter(acm, area_calculation, source_unshared, ps.is_some(), source_perimeter, hdif, wmlt, w, xw)
+    };
+    let drain_bottom_capacitance = area_junction_capacitance * drain_junction_area;
+    let drain_sidewall_capacitance = sidewall_capacitance(acm, drain_junction_perimeter, junction_width, sidewall_junction_capacitance, junction_gate_capacitance);
+    let drain_gate_edge_capacitance = gate_edge_capacitance(acm, drain_junction_perimeter, junction_width, junction_gate_capacitance);
+    let source_bottom_capacitance = area_junction_capacitance * source_junction_area;
+    let source_sidewall_capacitance = sidewall_capacitance(acm, source_junction_perimeter, junction_width, sidewall_junction_capacitance, junction_gate_capacitance);
+    let source_gate_edge_capacitance = gate_edge_capacitance(acm, source_junction_perimeter, junction_width, junction_gate_capacitance);
+    let junction_potentials = (bulk_potential_at_temperature, sidewall_potential_at_temperature, gate_sidewall_potential_at_temperature);
+    let junction_gradings = (mj, mjsw, gate_sidewall_grading);
+    // b3ld.c 1290: the gate area of the charge model, `CoxWL`
+    let charge_gate_capacitance = oxide_capacitance * channel_width_capacitance * channel_length_capacitance;
+
+    /// The drain behind the drain series resistance (`rsh nrd`, or the area calculation's), the terminal `d` when it is 0.
+    signal drain: Electrical;
+    /// The source behind the source series resistance, the terminal `s` when it is 0.
+    signal source: Electrical;
+    /// The charge deficit of the non-quasi-static channel (`nqsmod` 1), ngspice's `qNode`, scaled by 1e9; held at 0 when
+    /// `nqsmod` is 0.
+    signal charge_deficit_node: Electrical;
+    /// The drain flow of the channel relaxed by `taunet` (`acnqsmod` 1 in a small-signal sweep, `b3acld.c`), as a voltage
+    /// equal to the flow in amperes; held at 0 otherwise.
+    signal drain_relaxation_node: Electrical;
+    /// The source flow of the channel relaxed by `taunet`, as `drain_relaxation_node`.
+    signal source_relaxation_node: Electrical;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The bulk-drain voltage of an n-channel device before its limit.
+    signal unlimited_bulk_drain: Tracked;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the bulk, kept for its rate.
+    signal stored_bulk_charge: Charge;
+    /// The charge of the inner source, kept for its rate.
+    signal stored_source_charge: Charge;
+    /// The charge of the charge-deficit node, kept for its rate.
+    signal stored_deficit_charge: Charge;
+    /// The quasi-static charge of the channel, kept for its rate.
+    signal stored_channel_charge: Charge;
+    /// The intrinsic charge of the drain, kept for its rate.
+    signal stored_intrinsic_drain_charge: Charge;
+    /// The intrinsic charge of the source, kept for its rate.
+    signal stored_intrinsic_source_charge: Charge;
+}
+
+analog for Bsim3 {
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let held = analysis(Analysis::Transient) && is_static();
+
+    // ---- b3set.c 990-1060: a series resistance that is not 0 has its internal node, else the node is the terminal; its
+    // thermal noise is `rd` and `rs` of `b3noi.c` 171-179
+    if drain_resistance != 0.0 {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * kelvin * (drain_conductance * multiplier), "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_resistance != 0.0 {
+        i(s, source) +> multiplier * source_conductance * v(s, source) + white_noise(4.0 * BOLTZMANN * kelvin * (source_conductance * multiplier), "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // ---- b3ld.c 197-215: the first iterate of an equilibrium solve (`MODEINITJCT`): the `ic` values, or `vgs = vth0 + 0.1`,
+    // `vds = 0.1`, `vbs = 0` when the three are zero; 0 when `off` (design 3.7 rule 5)
+    let initial_given = icvds.unwrap_or(0.0) != 0.0 || icvgs.unwrap_or(0.0) != 0.0 || icvbs.unwrap_or(0.0) != 0.0;
+    let seed_drain_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * icvds.unwrap_or(0.0)
+    } else {
+        0.1
+    };
+    let seed_gate_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * icvgs.unwrap_or(0.0)
+    } else {
+        polarity_sign * threshold_instance + 0.1
+    };
+    let seed_bulk_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * icvbs.unwrap_or(0.0)
+    } else {
+        0.0
+    };
+
+    // ---- b3ld.c 362-385: the limiting. ngspice limits `vgs` (or `vgd`) with `fetlim` around the last `von` and `vds`
+    // with `limvds`, choosing by the sign of the last `vds`, then `vbs` (or `vbd`) with `pnjlim` by the sign of the new
+    // `vds`. Here each is its own `limit` instance chosen by the sign of the limited `vds`, around the zero-bias threshold
+    // (the path only; the converged answer is the unlimited model, spec 18 rule 5)
+    let fet_threshold = polarity_sign * threshold_instance;
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
+    let vds = limit(
+        unlimited_drain_source,
+        |new, old| if old >= 0.0 {
+            limvds(new, old)
+        } else {
+            -limvds(-new, -old)
+        },
+        seed_drain_source,
+    );
+    let forward = vds >= 0.0;
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * v(g, drain);
+    let gate_frame = if forward {
+        limit(unlimited_gate_source, |new, old| fetlim(new, old, fet_threshold), seed_gate_source)
+    } else {
+        limit(unlimited_gate_drain, |new, old| fetlim(new, old, fet_threshold), seed_gate_source - seed_drain_source)
+    };
+    potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
+    potential(unlimited_bulk_drain) +> polarity_sign * v(b, drain);
+    let bulk_frame = if forward {
+        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk_source)
+    } else {
+        limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk_source - seed_drain_source)
+    };
+    let vgs = if forward {
+        gate_frame
+    } else {
+        gate_frame + vds
+    };
+    let vbs = if forward {
+        bulk_frame
+    } else {
+        bulk_frame + vds
+    };
+    let vbd = vbs - vds;
+    let vgd = vgs - vds;
+    let vgb = vgs - vbs;
+
+    // ---- b3ld.c 418-480: the junction diodes, with the linear extension above `ijth`
+    let bulk_source_current = junction_diode_current(vbs, source_saturation, junction_thermal_voltage, source_limit_voltage, source_limit_current, ijth, gmin());
+    let bulk_drain_current = junction_diode_current(vbd, drain_saturation, junction_thermal_voltage, drain_limit_voltage, drain_limit_current, ijth, gmin());
+
+    // ---- b3ld.c 483-497: the mode; the channel is computed in the frame whose drain is the higher terminal
+    let drain_source_frame = if forward {
+        vds
+    } else {
+        -vds
+    };
+
+    // ---- b3ld.c 498-514: the effective body bias and the surface potential
+    let body_offset = bulk_frame - body_voltage_clamp - 0.001;
+    let body_root = (body_offset * body_offset - 0.004 * body_voltage_clamp).sqrt();
+    let body_smooth = body_voltage_clamp + 0.5 * (body_offset + body_root);
+    let vbseff = if body_smooth < bulk_frame {
+        bulk_frame
+    } else {
+        body_smooth
+    };
+    let phis = if vbseff > 0.0 {
+        surface_potential * (surface_potential / (surface_potential + vbseff))
+    } else {
+        surface_potential - vbseff
+    };
+    let sqrt_phis = if vbseff > 0.0 {
+        surface_potential_three_halves / (surface_potential + 0.5 * vbseff)
+    } else {
+        phis.sqrt()
+    };
+    let xdep = depletion_width * sqrt_phis / sqrt_surface_potential;
+
+    // ---- b3ld.c 516-612: the threshold voltage
+    let sqrt_xdep = xdep.sqrt();
+    let built_in_margin = built_in_potential - surface_potential;
+    let short_channel_length = oxide_factor * sqrt_xdep * smoothed_one_plus(sized_dvt2 * vbseff);
+    let narrow_width_length = oxide_factor * sqrt_xdep * smoothed_one_plus(sized_dvt2w * vbseff);
+    let theta = short_channel_factor(-0.5 * sized_dvt1 * channel_length / short_channel_length);
+    let threshold_theta = sized_dvt0 * theta;
+    let short_channel_threshold = threshold_theta * built_in_margin;
+    let narrow_width_threshold = sized_dvt0w * short_channel_factor(-0.5 * sized_dvt1w * channel_width * channel_length / narrow_width_length) * built_in_margin;
+    let temperature_threshold = oxide_bulk_coefficient_one * (lateral_doping_factor - 1.0) * sqrt_surface_potential + (sized_kt1 + sized_kt1l / channel_length + sized_kt2 * vbseff) * temperature_offset;
+    let dibl_raw = sized_eta0 + sized_etab * vbseff;
+    let dibl_coefficient = if dibl_raw < 1.0e-4 {
+        (2.0e-4 - dibl_raw) * (1.0 / (3.0 - 2.0e4 * dibl_raw))
+    } else {
+        dibl_raw
+    };
+    let dibl_shift = dibl_coefficient * subthreshold_dibl_factor * drain_source_frame;
+    let vth = polarity_sign * threshold_instance - bulk_coefficient_one * sqrt_surface_potential + oxide_bulk_coefficient_one * sqrt_phis - oxide_bulk_coefficient_two * vbseff - short_channel_threshold - narrow_width_threshold + (sized_k3 + sized_k3b * vbseff) * narrow_width_term + temperature_threshold - dibl_shift;
+
+    // ---- b3ld.c 614-635: the subthreshold swing `n`
+    let swing_depletion = sized_nfactor * SILICON_PERMITTIVITY / xdep;
+    let swing_coupling = sized_cdsc + sized_cdscb * vbseff + sized_cdscd * drain_source_frame;
+    let swing = smoothed_one_plus((swing_depletion + swing_coupling * theta + sized_cit) / oxide_capacitance);
+
+    // ---- b3ld.c 637-660: the depletion of the poly gate
+    let poly_onset = flat_band_instance + surface_potential;
+    let vgs_effective = if sized_ngate > 1.0e18 && sized_ngate < 1.0e25 && gate_frame > poly_onset {
+        let poly_scale = 1.0e6 * BSIM_CHARGE * SILICON_PERMITTIVITY * sized_ngate / (oxide_capacitance * oxide_capacitance);
+        let poly_root = (1.0 + 2.0 * (gate_frame - poly_onset) / poly_scale).sqrt();
+        let poly_drop = poly_scale * (poly_root - 1.0);
+        let poly_voltage = 0.5 * poly_drop * poly_drop / poly_scale;
+        let poly_margin = 1.12 - poly_voltage - 0.05;
+        let poly_smooth = (poly_margin * poly_margin + 0.224).sqrt();
+        gate_frame - (1.12 - 0.5 * (poly_margin + poly_smooth))
+    } else {
+        gate_frame
+    };
+
+    // ---- b3ld.c 662-715: the effective gate overdrive `Vgsteff`
+    let vgst = vgs_effective - vth;
+    let swing_voltage = 2.0 * swing * device_thermal_voltage;
+    let overdrive_ratio = vgst / swing_voltage;
+    let offset_argument = (2.0 * sized_voff - vgst) / swing_voltage;
+    let vgsteff = if overdrive_ratio > EXPONENT_THRESHOLD {
+        vgst
+    } else if offset_argument > EXPONENT_THRESHOLD {
+        device_thermal_voltage * depletion_capacitance / oxide_capacitance * ((vgst - sized_voff) / (swing * device_thermal_voltage)).exp()
+    } else {
+        let numerator = swing_voltage * (1.0 + overdrive_ratio.exp()).ln();
+        let slope = -oxide_capacitance / (device_thermal_voltage * depletion_capacitance) * offset_argument.exp();
+        numerator / (1.0 - swing_voltage * slope)
+    };
+
+    // ---- b3ld.c 717-745: the bias-dependent width and the source/drain resistance `Rds`
+    let surface_shift = sqrt_phis - sqrt_surface_potential;
+    let width_raw = channel_width - 2.0 * (sized_dwg * vgsteff + sized_dwb * surface_shift);
+    let width_bias = if width_raw < 2.0e-8 {
+        2.0e-8 * (4.0e-8 - width_raw) * (1.0 / (6.0e-8 - 2.0 * width_raw))
+    } else {
+        width_raw
+    };
+    let resistance_bias = sized_prwg * vgsteff + sized_prwb * surface_shift;
+    let rds = if resistance_bias >= -0.9 {
+        drain_source_resistance * (1.0 + resistance_bias)
+    } else {
+        drain_source_resistance * (0.8 + resistance_bias) * (1.0 / (17.0 + 20.0 * resistance_bias))
+    };
+
+    // ---- b3ld.c 747-802: the bulk charge factor `Abulk`; ngspice adds `dAbulk_dVg Vgsteff`, a value here
+    let abulk_body = 0.5 * oxide_bulk_coefficient_one / sqrt_phis;
+    let junction_depth_term = (sized_xj * xdep).sqrt();
+    let length_ratio = channel_length / (channel_length + 2.0 * junction_depth_term);
+    let abulk_term = sized_a0 * length_ratio + sized_b0 / (channel_width + sized_b1);
+    let abulk_zero_raw = 1.0 + abulk_body * abulk_term;
+    let abulk_gate = sized_ags * sized_a0 * (length_ratio * (length_ratio * length_ratio));
+    let abulk_raw = abulk_zero_raw + -abulk_body * abulk_gate * vgsteff;
+    let abulk_unscaled = smoothed_abulk(abulk_raw);
+    let keta_factor = smoothed_inverse(sized_keta * vbseff);
+    let abulk = abulk_unscaled * keta_factor;
+    let abulk_zero = smoothed_abulk(abulk_zero_raw) * keta_factor;
+
+    // ---- b3ld.c 804-842: the mobility, per `mobmod`
+    let degradation = if mobmod == 1 {
+        let field = (vgsteff + vth + vth) / tox;
+        field * (mobility_linear + mobility_body * vbseff + mobility_quadratic * field)
+    } else if mobmod == 2 {
+        vgsteff / tox * (mobility_linear + mobility_body * vbseff + mobility_quadratic * vgsteff / tox)
+    } else {
+        let field = (vgsteff + vth + vth) / tox;
+        field * (mobility_linear + mobility_quadratic * field) * (1.0 + mobility_body * vbseff)
+    };
+    let mobility_denominator = if degradation >= -0.8 {
+        1.0 + degradation
+    } else {
+        (0.6 + degradation) * (1.0 / (7.0 + 10.0 * degradation))
+    };
+    let ueff = mobility / mobility_denominator;
+
+    // ---- b3ld.c 844-935: the saturation voltage `Vdsat`
+    let width_velocity_capacitance = width_bias * saturation_velocity * oxide_capacitance;
+    let width_velocity_resistance = width_velocity_capacitance * rds;
+    let esat = 2.0 * saturation_velocity / ueff;
+    let esat_length = esat * channel_length;
+    let lambda = if nonsaturation_first == 0.0 {
+        nonsaturation_second
+    } else if nonsaturation_first > 0.0 {
+        let complement = 1.0 - nonsaturation_second;
+        let excess = complement - nonsaturation_first * vgsteff - 0.0001;
+        let root = (excess * excess + 0.0004 * complement).sqrt();
+        nonsaturation_second + complement - 0.5 * (excess + root)
+    } else {
+        let excess = nonsaturation_second + nonsaturation_first * vgsteff - 0.0001;
+        let root = (excess * excess + 0.0004 * nonsaturation_second).sqrt();
+        0.5 * (excess + root)
+    };
+    let vgst2vtm = vgsteff + 2.0 * device_thermal_voltage;
+    let abulk_over_overdrive = abulk / vgst2vtm;
+    let vdsat = if rds == 0.0 && lambda == 1.0 {
+        esat_length * vgst2vtm * (1.0 / (abulk * esat_length + vgst2vtm))
+    } else {
+        let abulk_resistance = abulk * width_velocity_resistance;
+        let overdrive_resistance = vgst2vtm * abulk_resistance;
+        let width_overdrive = vgst2vtm * width_velocity_resistance;
+        let quadratic = 2.0 * abulk * (abulk_resistance - 1.0 + 1.0 / lambda);
+        let linear = vgst2vtm * (2.0 / lambda - 1.0) + abulk * esat_length + 3.0 * overdrive_resistance;
+        let constant = vgst2vtm * (esat_length + 2.0 * width_overdrive);
+        let root = (linear * linear - 2.0 * quadratic * constant).sqrt();
+        (linear - root) / quadratic
+    };
+
+    // ---- b3ld.c 937-1007: the effective drain voltage `Vdseff` and `Vasat`
+    let vdseff_offset = vdsat - drain_source_frame - sized_delta;
+    let vdseff_root = (vdseff_offset * vdseff_offset + 4.0 * sized_delta * vdsat).sqrt();
+    // b3ld.c 976-981 set `Vdseff` and its gate and bulk derivatives to 0 at `Vds == 0` and keep `dVdseff_dVd`: the smooth
+    // expression is analytically 0 there with zero gate and bulk derivatives and that drain derivative, so it is written
+    // once, with no arm at zero (the arm would lose `gds`). ngspice's 0 is then never above `Vds` and the clamp of 1008
+    // does not apply at `Vds == 0`; the clamp below skips that point too, so the rounding residue of the smooth value
+    // cannot swap its drain derivative for 1
+    let vdseff_smooth = vdsat - 0.5 * (vdseff_offset + vdseff_root);
+    let saturation_share = 1.0 - 0.5 * abulk * vdsat / vgst2vtm;
+    let overdrive_resistance_product = width_velocity_resistance * vgsteff;
+    let vasat = (esat_length + vdsat + 2.0 * overdrive_resistance_product * saturation_share) / (2.0 / lambda - 1.0 + width_velocity_resistance * abulk);
+    let vdseff = if drain_source_frame != 0.0 && vdseff_smooth > drain_source_frame {
+        drain_source_frame
+    } else {
+        vdseff_smooth
+    };
+    let excess_drain_voltage = drain_source_frame - vdseff;
+
+    // ---- b3ld.c 1010-1095: the Early voltages: channel-length modulation, DIBL, the gate dependence and the
+    // substrate-current body effect
+    let vaclm = if sized_pclm > 0.0 && excess_drain_voltage > 1.0e-10 {
+        1.0 / (sized_pclm * abulk * characteristic_length) * (channel_length * (abulk + vgsteff / esat_length)) * excess_drain_voltage
+    } else {
+        MAXIMUM_EXPONENTIAL
+    };
+    let vadibl = if output_dibl_factor > 0.0 {
+        let saturation_product = abulk * vdsat;
+        let dibl_unscaled = (vgst2vtm - vgst2vtm * saturation_product / (vgst2vtm + saturation_product)) / output_dibl_factor;
+        dibl_unscaled * smoothed_inverse(sized_pdiblcb * vbseff)
+    } else {
+        MAXIMUM_EXPONENTIAL
+    };
+    let gate_early = sized_pvag / esat_length * vgsteff;
+    let gate_early_factor = if gate_early > -0.9 {
+        1.0 + gate_early
+    } else {
+        (0.8 + gate_early) * (1.0 / (17.0 + 20.0 * gate_early))
+    };
+    let early_voltage = vasat + gate_early_factor * (vaclm * vadibl / (vaclm + vadibl));
+    let vascbe = if sized_pscbe2 > 0.0 {
+        if excess_drain_voltage > sized_pscbe1 * characteristic_length / EXPONENT_THRESHOLD {
+            channel_length * (sized_pscbe1 * characteristic_length / excess_drain_voltage).exp() / sized_pscbe2
+        } else {
+            MAXIMUM_EXPONENTIAL * channel_length / sized_pscbe2
+        }
+    } else {
+        MAXIMUM_EXPONENTIAL
+    };
+
+    // ---- b3ld.c 1097-1130: the drain current
+    let beta = ueff * (oxide_capacitance * width_bias / channel_length);
+    let gate_factor = vgsteff * (1.0 - 0.5 * abulk * vdseff / vgst2vtm);
+    let velocity_factor = 1.0 + vdseff / esat_length;
+    let channel_conductance = beta * gate_factor / velocity_factor;
+    let linear_current = channel_conductance * (vdseff / (1.0 + channel_conductance * rds));
+    let saturation_current = linear_current * (1.0 + excess_drain_voltage / early_voltage);
+    let ids = saturation_current * (1.0 + excess_drain_voltage / vascbe);
+
+    // ---- b3ld.c 1150-1180: the substrate current
+    let impact_coefficient = sized_alpha0 + sized_alpha1 * channel_length;
+    let isub = if impact_coefficient <= 0.0 || sized_beta0 <= 0.0 {
+        0.0
+    } else {
+        let per_length = impact_coefficient / channel_length;
+        let multiplication = if excess_drain_voltage > sized_beta0 / EXPONENT_THRESHOLD {
+            per_length * excess_drain_voltage * (-sized_beta0 / excess_drain_voltage).exp()
+        } else {
+            per_length * MINIMUM_EXPONENTIAL * excess_drain_voltage
+        };
+        multiplication * saturation_current
+    };
+
+    // ---- b3ld.c 1252-2250: the intrinsic charges in the frame of the channel (`Vgs`, `Vds`, `Vbs` of the mode). With `xpart`
+    // below 0 ngspice computes none (1254-1258)
+    // `capmod` 0 reads `Vbs` itself below 0 (1267-1270); `capmod` 1 to 3 read the smoothed `Vbseff` of 500-504 (`VbseffCV`,
+    // 1585-1592); ngspice multiplies their body capacitances by `dVbseff_dVb` last (1698-1700, 1773-1775, 1937-1939, 2224-2226)
+    let zero_charge_body_bias = if vbseff < 0.0 {
+        bulk_frame
+    } else {
+        surface_potential - phis
+    };
+    let charge_body_bias = if vbseff < 0.0 {
+        vbseff
+    } else {
+        surface_potential - phis
+    };
+    let abulk_cv = abulk_zero * abulk_cv_factor;
+    let one_third_charge = charge_gate_capacitance / 3.0;
+    let two_thirds_charge = 2.0 * one_third_charge;
+
+    // b3ld.c 1260-1583: `capmod` 0, with its own threshold `vfbcv + phi + k1ox sqrtPhis`
+    let zero_threshold = sized_vfbcv + surface_potential + oxide_bulk_coefficient_one * sqrt_phis;
+    let zero_overdrive = vgs_effective - zero_threshold;
+    let zero_argument = vgs_effective - zero_charge_body_bias - sized_vfbcv;
+    let zero_saturation_voltage = zero_overdrive / abulk_cv;
+    let zero_saturated = zero_saturation_voltage <= drain_source_frame;
+    let zero_linear_drop = 2.0 * zero_saturation_voltage - drain_source_frame;
+    let zero_linear_ratio = drain_source_frame / (3.0 * zero_linear_drop);
+    let zero_linear_term = zero_linear_ratio * drain_source_frame;
+    let zero_partition_scale = 0.25 * charge_gate_capacitance * (zero_overdrive / zero_saturation_voltage);
+    let zero_saturation_charge = -two_thirds_charge * zero_overdrive;
+    let zero_gate = if zero_argument <= 0.0 {
+        charge_gate_capacitance * zero_argument
+    } else if zero_overdrive <= 0.0 {
+        let half_coefficient = 0.5 * oxide_bulk_coefficient_one;
+        charge_gate_capacitance * oxide_bulk_coefficient_one * ((half_coefficient * half_coefficient + zero_argument).sqrt() - half_coefficient)
+    } else if zero_saturated {
+        charge_gate_capacitance * (vgs_effective - sized_vfbcv - surface_potential - zero_saturation_voltage / 3.0)
+    } else {
+        charge_gate_capacitance * (vgs_effective - sized_vfbcv - surface_potential - 0.5 * (drain_source_frame - zero_linear_term))
+    };
+    let zero_drain = if zero_argument <= 0.0 || zero_overdrive <= 0.0 {
+        0.0
+    } else if zero_saturated {
+        if xpart > 0.5 {
+            0.0
+        } else if xpart < 0.5 {
+            0.4 * zero_saturation_charge
+        } else {
+            0.5 * zero_saturation_charge
+        }
+    } else if xpart > 0.5 {
+        zero_partition_scale * (2.0 * drain_source_frame - zero_linear_drop - 3.0 * zero_linear_term)
+    } else if xpart < 0.5 {
+        let quadratic = 8.0 * zero_saturation_voltage * zero_saturation_voltage - 6.0 * zero_saturation_voltage * drain_source_frame + 1.2 * drain_source_frame * drain_source_frame;
+        zero_partition_scale * (drain_source_frame - zero_linear_drop - zero_linear_ratio / zero_linear_drop * quadratic)
+    } else {
+        -zero_partition_scale * (zero_linear_drop + zero_linear_term)
+    };
+    let zero_bulk = if zero_argument <= 0.0 || zero_overdrive <= 0.0 {
+        -zero_gate
+    } else if zero_saturated {
+        -(zero_gate + zero_saturation_charge)
+    } else if xpart > 0.5 {
+        -(zero_gate + zero_drain + zero_partition_scale * (zero_linear_term - zero_linear_drop - 2.0 * drain_source_frame))
+    } else if xpart < 0.5 {
+        -(zero_gate - zero_partition_scale * (2.0 * (zero_linear_drop + zero_linear_term)))
+    } else {
+        -(zero_gate + zero_drain + zero_drain)
+    };
+    let zero_inversion = if zero_argument <= 0.0 || zero_overdrive <= 0.0 {
+        0.0
+    } else {
+        -(zero_gate + zero_bulk)
+    };
+
+    // b3ld.c 1584-1606: the overdrive of `capmod` 1 to 3, with `noff` and `voffcv`
+    let charge_swing = device_thermal_voltage * (swing * sized_noff);
+    let charge_overdrive_ratio = (vgst - sized_voffcv) / charge_swing;
+    let vgsteff_cv = if charge_overdrive_ratio > EXPONENT_THRESHOLD {
+        vgst - sized_voffcv
+    } else if charge_overdrive_ratio < -EXPONENT_THRESHOLD {
+        charge_swing * (1.0 + MINIMUM_EXPONENTIAL).ln()
+    } else {
+        charge_swing * (1.0 + charge_overdrive_ratio.exp()).ln()
+    };
+
+    // b3ld.c 1607-1789: `capmod` 1
+    let one_argument = vgs_effective - charge_body_bias - flat_band_zero_bias - vgsteff_cv;
+    let one_depletion = if one_argument <= 0.0 {
+        charge_gate_capacitance * one_argument
+    } else {
+        let half_coefficient = 0.5 * oxide_bulk_coefficient_one;
+        charge_gate_capacitance * oxide_bulk_coefficient_one * ((half_coefficient * half_coefficient + one_argument).sqrt() - half_coefficient)
+    };
+    let one_saturation_voltage = vgsteff_cv / abulk_cv;
+    let one_saturated = one_saturation_voltage < drain_source_frame;
+    let one_bulk_drop = abulk_cv * drain_source_frame;
+    let one_denominator = 12.0 * (vgsteff_cv - 0.5 * one_bulk_drop + 1.0e-20);
+    let one_correction = one_bulk_drop * (drain_source_frame / one_denominator);
+    let one_gate = if one_saturated {
+        one_depletion + charge_gate_capacitance * (vgsteff_cv - one_saturation_voltage / 3.0)
+    } else {
+        one_depletion + charge_gate_capacitance * (vgsteff_cv - 0.5 * drain_source_frame + one_correction)
+    };
+    let one_bulk = if one_saturated {
+        -one_depletion + one_third_charge * (one_saturation_voltage - vgsteff_cv)
+    } else {
+        -one_depletion + charge_gate_capacitance * (1.0 - abulk_cv) * (0.5 * drain_source_frame - one_correction)
+    };
+    let one_source = if one_saturated {
+        if xpart > 0.5 {
+            -two_thirds_charge * vgsteff_cv
+        } else if xpart < 0.5 {
+            -0.4 * charge_gate_capacitance * vgsteff_cv
+        } else {
+            -one_third_charge * vgsteff_cv
+        }
+    } else if xpart > 0.5 {
+        let doubled = one_denominator + one_denominator;
+        -charge_gate_capacitance * (0.5 * vgsteff_cv + 0.25 * one_bulk_drop - one_bulk_drop * one_bulk_drop / doubled)
+    } else if xpart < 0.5 {
+        forty_sixty_source_charge(charge_gate_capacitance, vgsteff_cv, one_bulk_drop, one_denominator)
+    } else {
+        -0.5 * (one_gate + one_bulk)
+    };
+
+    // b3ld.c 1790-1915 and 1916-1950: the accumulation and depletion charges shared by `capmod` 2 and 3
+    let flat_band_offset = flat_band_zero_bias - vgs_effective + charge_body_bias - FLAT_BAND_SMOOTHING;
+    let flat_band_root = if flat_band_zero_bias <= 0.0 {
+        (flat_band_offset * flat_band_offset - 4.0 * FLAT_BAND_SMOOTHING * flat_band_zero_bias).sqrt()
+    } else {
+        (flat_band_offset * flat_band_offset + 4.0 * FLAT_BAND_SMOOTHING * flat_band_zero_bias).sqrt()
+    };
+    let effective_flat_band = flat_band_zero_bias - 0.5 * (flat_band_offset + flat_band_root);
+    let depletion_argument = vgs_effective - effective_flat_band - charge_body_bias - vgsteff_cv;
+    let half_bulk_coefficient = 0.5 * oxide_bulk_coefficient_one;
+    let depletion_root = if oxide_bulk_coefficient_one == 0.0 {
+        0.0
+    } else if depletion_argument < 0.0 {
+        half_bulk_coefficient + depletion_argument / oxide_bulk_coefficient_one
+    } else {
+        (half_bulk_coefficient * half_bulk_coefficient + depletion_argument).sqrt()
+    };
+
+    // b3ld.c 1790-1900: `capmod` 2
+    let two_accumulation = charge_gate_capacitance * (effective_flat_band - flat_band_zero_bias);
+    let two_depletion = charge_gate_capacitance * oxide_bulk_coefficient_one * (depletion_root - half_bulk_coefficient);
+    let two_saturation_voltage = vgsteff_cv / abulk_cv;
+    let two_saturation_offset = two_saturation_voltage - drain_source_frame - DRAIN_SMOOTHING;
+    let two_saturation_root = (two_saturation_offset * two_saturation_offset + 4.0 * DRAIN_SMOOTHING * two_saturation_voltage).sqrt();
+    // b3ld.c 1846-1851 zero `VdseffCV` and its gate and bulk derivatives at `Vds == 0` and keep `dVdseffCV_dVd`: the
+    // smooth expression is analytically that (`V4 + T0 = 2 VdsatCV` there), so it has no arm at zero
+    let two_drain_voltage = two_saturation_voltage - 0.5 * (two_saturation_offset + two_saturation_root);
+    let two_bulk_drop = abulk_cv * two_drain_voltage;
+    let two_denominator = 12.0 * (vgsteff_cv - 0.5 * two_bulk_drop + 1e-20);
+    let two_correction = two_bulk_drop * (two_drain_voltage / two_denominator);
+    let two_inversion = -charge_gate_capacitance * (vgsteff_cv - 0.5 * two_bulk_drop + abulk_cv * two_correction);
+    let two_channel_gate = charge_gate_capacitance * (vgsteff_cv - 0.5 * two_drain_voltage + two_correction);
+    let two_channel_bulk = charge_gate_capacitance * (1.0 - abulk_cv) * (0.5 * two_drain_voltage - two_correction);
+    let two_source = if xpart > 0.5 {
+        let doubled = two_denominator + two_denominator;
+        -charge_gate_capacitance * (0.5 * vgsteff_cv + 0.25 * two_bulk_drop - two_bulk_drop * two_bulk_drop / doubled)
+    } else if xpart < 0.5 {
+        forty_sixty_source_charge(charge_gate_capacitance, vgsteff_cv, two_bulk_drop, two_denominator)
+    } else {
+        -0.5 * (two_channel_gate + two_channel_bulk)
+    };
+    let two_gate = two_channel_gate + two_accumulation + two_depletion;
+    let two_bulk = two_channel_bulk - (two_accumulation + two_depletion);
+
+    // b3ld.c 1916-2250: `capmod` 3, the charge-thickness model
+    let scaled_oxide = 1.0e8 * tox;
+    let centroid_exponent = (vgs_effective - charge_body_bias - flat_band_zero_bias) / scaled_oxide * charge_thickness_coefficient;
+    let centroid_raw = if -EXPONENT_THRESHOLD < centroid_exponent && centroid_exponent < EXPONENT_THRESHOLD {
+        debye_length * centroid_exponent.exp()
+    } else if centroid_exponent <= -EXPONENT_THRESHOLD {
+        debye_length * MINIMUM_EXPONENTIAL
+    } else {
+        debye_length * MAXIMUM_EXPONENTIAL
+    };
+    let centroid_link = 1.0e-3 * tox;
+    let centroid_offset = debye_length - centroid_raw - centroid_link;
+    let centroid_root = (centroid_offset * centroid_offset + 4.0 * centroid_link * debye_length).sqrt();
+    let accumulation_centroid = debye_length - 0.5 * (centroid_offset + centroid_root);
+    let accumulation_centroid_capacitance = SILICON_PERMITTIVITY / accumulation_centroid;
+    let accumulation_oxide_capacitance = oxide_capacitance / (oxide_capacitance + accumulation_centroid_capacitance) * accumulation_centroid_capacitance;
+    let accumulation_gate_capacitance = charge_gate_capacitance * accumulation_oxide_capacitance / oxide_capacitance;
+    let three_accumulation = accumulation_gate_capacitance * (effective_flat_band - flat_band_zero_bias);
+    let three_depletion = accumulation_gate_capacitance * oxide_bulk_coefficient_one * (depletion_root - half_bulk_coefficient);
+    let potential_denominator = if oxide_bulk_coefficient_one <= 0.0 {
+        0.25 * sized_moin * device_thermal_voltage
+    } else {
+        sized_moin * device_thermal_voltage * oxide_bulk_coefficient_one * oxide_bulk_coefficient_one
+    };
+    let potential_offset = if oxide_bulk_coefficient_one <= 0.0 {
+        0.5 * sqrt_surface_potential
+    } else {
+        oxide_bulk_coefficient_one * sqrt_surface_potential
+    };
+    let surface_potential_shift = device_thermal_voltage * (1.0 + (2.0 * potential_offset + vgsteff_cv) * vgsteff_cv / potential_denominator).ln();
+    let shifted_overdrive_offset = vgsteff_cv - surface_potential_shift - 0.001;
+    let shifted_overdrive = 0.5 * (shifted_overdrive_offset + (shifted_overdrive_offset * shifted_overdrive_offset + vgsteff_cv * 0.004).sqrt());
+    let inversion_field_offset = 4.0 * (vth - flat_band_zero_bias - surface_potential);
+    let doubled_oxide = scaled_oxide + scaled_oxide;
+    let inversion_field = if inversion_field_offset >= 0.0 {
+        (vgsteff_cv + inversion_field_offset) / doubled_oxide
+    } else {
+        (vgsteff_cv + 1.0e-20) / doubled_oxide
+    };
+    let inversion_centroid = 1.9e-9 / (1.0 + (0.7 * inversion_field.ln()).exp());
+    let inversion_centroid_capacitance = SILICON_PERMITTIVITY / inversion_centroid;
+    let inversion_oxide_capacitance = oxide_capacitance / (oxide_capacitance + inversion_centroid_capacitance) * inversion_centroid_capacitance;
+    let inversion_gate_capacitance = charge_gate_capacitance * inversion_oxide_capacitance / oxide_capacitance;
+    let three_saturation_voltage = shifted_overdrive / abulk_cv;
+    let three_saturation_offset = three_saturation_voltage - drain_source_frame - DRAIN_SMOOTHING;
+    let three_saturation_root = (three_saturation_offset * three_saturation_offset + 4.0 * DRAIN_SMOOTHING * three_saturation_voltage).sqrt();
+    // b3ld.c 2122-2127 zero `VdseffCV` and its gate and bulk derivatives at `Vds == 0` and keep `dVdseffCV_dVd`: both
+    // arms are analytically that (`T1 - T0 = 2 DELTA_4` in the second), so there is no arm at zero
+    let three_drain_voltage = if three_saturation_offset >= 0.0 {
+        three_saturation_voltage - 0.5 * (three_saturation_offset + three_saturation_root)
+    } else {
+        three_saturation_voltage * (1.0 - (DRAIN_SMOOTHING + DRAIN_SMOOTHING) / (three_saturation_root - three_saturation_offset))
+    };
+    let three_bulk_drop = abulk_cv * three_drain_voltage;
+    let three_denominator = 12.0 * (shifted_overdrive - 0.5 * three_bulk_drop + 1.0e-20);
+    let three_ratio = three_bulk_drop / three_denominator;
+    let three_channel_gate = inversion_gate_capacitance * (shifted_overdrive - three_bulk_drop * (0.5 - three_ratio));
+    let three_channel_bulk = inversion_gate_capacitance * (1.0 - abulk_cv) * (0.5 * three_drain_voltage - three_bulk_drop * three_drain_voltage / three_denominator);
+    let three_source = if xpart > 0.5 {
+        -inversion_gate_capacitance * (shifted_overdrive / 2.0 + three_bulk_drop / 4.0 - 0.5 * three_bulk_drop * three_bulk_drop / three_denominator)
+    } else if xpart < 0.5 {
+        forty_sixty_source_charge(inversion_gate_capacitance, shifted_overdrive, three_bulk_drop, three_denominator)
+    } else {
+        -0.5 * three_channel_gate
+    };
+    let three_gate = three_channel_gate + three_accumulation + three_depletion - three_channel_bulk;
+    let three_bulk = three_channel_bulk - (three_accumulation + three_depletion);
+
+    // b3ld.c 1254-2250: the intrinsic charges of the selected `capmod` (the drain charge closes the sum of the four)
+    let gate_intrinsic = if xpart < 0.0 {
+        0.0
+    } else if capmod == 0 {
+        zero_gate
+    } else if capmod == 1 {
+        one_gate
+    } else if capmod == 2 {
+        two_gate
+    } else {
+        three_gate
+    };
+    let bulk_intrinsic = if xpart < 0.0 {
+        0.0
+    } else if capmod == 0 {
+        zero_bulk
+    } else if capmod == 1 {
+        one_bulk
+    } else if capmod == 2 {
+        two_bulk
+    } else {
+        three_bulk
+    };
+    let drain_intrinsic = if xpart < 0.0 {
+        0.0
+    } else if capmod == 0 {
+        zero_drain
+    } else if capmod == 1 {
+        -(one_gate + one_bulk + one_source)
+    } else if capmod == 2 {
+        -(two_gate + two_bulk + two_source)
+    } else {
+        -(three_gate + three_bulk + three_source)
+    };
+    // The inversion charge the thermal noise of `noimod` 2 and 4 reads (`here->BSIM3qinv`); ngspice leaves it unset with
+    // `xpart` below 0, 0 here
+    let inversion_charge = if xpart < 0.0 {
+        0.0
+    } else if capmod == 0 {
+        zero_inversion
+    } else if capmod == 1 {
+        -(one_gate + one_bulk)
+    } else if capmod == 2 {
+        two_inversion
+    } else {
+        -three_channel_gate
+    };
+
+    // ---- b3ld.c 2476-2494: the relaxation of the non-quasi-static channel charge (`nqsmod` 1, Elmore), and its time
+    // constant `taunet` for the small-signal model of `acnqsmod` 1. In a small-signal sweep (`Ac`, and `Noise`, whose
+    // transfer ngspice also loads from `b3acld.c`) `acnqsmod` 1 replaces `nqsmod`: the charges are the quasi-static ones
+    // and the deficit node is held at 0 (`b3acld.c` 106-125, 431-440)
+    let small_signal_nqs = ac_nqs_mode != 0 && (analysis(Analysis::Ac) || analysis(Analysis::Noise));
+    let charge_deficit_mode = nqs_mode != 0 && !small_signal_nqs;
+    let channel_charge = -(bulk_intrinsic + gate_intrinsic);
+    let charge_deficit = polarity_sign * v(charge_deficit_node);
+    let relaxation_conductance = if nqs_mode != 0 || ac_nqs_mode != 0 {
+        (elmore_constant * channel_charge).abs() * NQS_SCALING + 16.0 * mobility * device_thermal_voltage / (channel_length_capacitance * channel_length_capacitance) * NQS_SCALING
+    } else {
+        0.0
+    };
+    // b3ld.c 2606-2640 and 2722-2756: the share of the channel charge the drain takes
+    let default_partition = if xpart < 0.5 {
+        0.4
+    } else if xpart > 0.5 {
+        0.0
+    } else {
+        0.5
+    };
+    let partition_fraction = if channel_charge.abs() <= 1.0e-5 * charge_gate_capacitance {
+        default_partition
+    } else {
+        drain_intrinsic / channel_charge
+    };
+    let drain_partition = if forward {
+        partition_fraction
+    } else {
+        1.0 - partition_fraction
+    };
+    let source_partition = if forward {
+        1.0 - partition_fraction
+    } else {
+        partition_fraction
+    };
+    // b3acld.c 50-100: with `acnqsmod` 1 the small-signal drain and source flows of the channel (`gm`, `gds`, `gmbs` and the
+    // intrinsic drain and source capacitances) are those of the quasi-static model through `1 / (1 + j omega taunet)`:
+    // ngspice writes the real part times `T2 = 1 / (1 + (omega taunet)^2)` and the imaginary part times
+    // `T3 = omega taunet T2`, which is that product. Here each flow is relaxed by a node of its own,
+    // `taunet ddt(y) + y = x`, which at the operating point is `y = x` and in the sweep is `x / (1 + j omega taunet)`. The
+    // gate takes what the drain and source do not, the bulk charge is not relaxed (`Cggr = -(Cdgr + Csgr + cbgb)`,
+    // `Cggi = -(Cdgi + Csgi)`). The junctions, the overlaps and the substrate current are not relaxed either. ngspice's
+    // body column of the drain and source rows carries the imaginary `gmbs` part with the opposite sign (383, 386);
+    // here `gmbs` is relaxed as `gm` and `gds` are (ledger row BSIM3-2)
+    let relaxation_time = if relaxation_conductance != 0.0 {
+        NQS_SCALING / relaxation_conductance
+    } else {
+        0.0
+    };
+    let drain_intrinsic_node = if forward {
+        drain_intrinsic
+    } else {
+        -(gate_intrinsic + bulk_intrinsic + drain_intrinsic)
+    };
+    let source_intrinsic_node = if forward {
+        -(gate_intrinsic + bulk_intrinsic + drain_intrinsic)
+    } else {
+        drain_intrinsic
+    };
+
+    // ---- b3ld.c 2495-2550: the overlap charges of the gate
+    let gate_drain_overlap = overlap_charge(capmod, vgd, drain_overlap_capacitance, channel_width_capacitance, sized_cgdl, sized_ckappa);
+    let gate_source_overlap = overlap_charge(capmod, vgs, source_overlap_capacitance, channel_width_capacitance, sized_cgsl, sized_ckappa);
+    let gate_bulk_overlap = bulk_overlap_capacitance * vgb;
+
+    // ---- b3ld.c 2559-2790: the charges of the terminals in the frame of the nodes: the drain charge of the channel is the
+    // source's in the reverse mode; with `nqsmod` 1 only the overlaps (the channel reaches the nodes through the deficit)
+    let gate_charge = if charge_deficit_mode {
+        gate_drain_overlap + gate_source_overlap + gate_bulk_overlap
+    } else {
+        gate_intrinsic + (gate_drain_overlap + gate_source_overlap + gate_bulk_overlap)
+    };
+    let bulk_charge = if charge_deficit_mode {
+        -gate_bulk_overlap
+    } else {
+        bulk_intrinsic - gate_bulk_overlap
+    };
+    let drain_charge = if forward {
+        if charge_deficit_mode {
+            -gate_drain_overlap
+        } else {
+            drain_intrinsic - gate_drain_overlap
+        }
+    } else if charge_deficit_mode {
+        -(gate_charge + bulk_charge + -gate_source_overlap)
+    } else {
+        -(gate_charge + bulk_charge + (drain_intrinsic - gate_source_overlap))
+    };
+    let source_charge = -(gate_charge + bulk_charge + drain_charge);
+
+    // ---- b3ld.c 2321-2410: the charges of the junctions
+    let bulk_source_charge = junction_charge(vbs, source_bottom_capacitance, source_sidewall_capacitance, source_gate_edge_capacitance, junction_potentials, junction_gradings);
+    let bulk_drain_charge = junction_charge(vbd, drain_bottom_capacitance, drain_sidewall_capacitance, drain_gate_edge_capacitance, junction_potentials, junction_gradings);
+
+    // ---- b3ask.c 70-240: the reported quantities, with the names of `b3.c` 36-65, scaled by `m` where ngspice scales them.
+    // The conductances and the capacitances of the channel are in its frame (the drain is the higher terminal), as ngspice
+    // keeps them
+    let id = multiplier * ids;
+    let ibs = multiplier * bulk_source_current;
+    let ibd = multiplier * bulk_drain_current;
+    let gate_transconductance = polarity_sign * if forward {
+        ddx(ids, v(g, source))
+    } else {
+        ddx(ids, v(g, drain))
+    };
+    let output_conductance = polarity_sign * if forward {
+        ddx(ids, v(drain, source))
+    } else {
+        -ddx(ids, v(drain, source))
+    };
+    let body_transconductance = polarity_sign * if forward {
+        ddx(ids, v(b, source))
+    } else {
+        ddx(ids, v(b, drain))
+    };
+    let gm = multiplier * gate_transconductance;
+    let gds = multiplier * output_conductance;
+    let gmbs = multiplier * body_transconductance;
+    let gbs = multiplier * polarity_sign * if forward {
+        ddx(bulk_source_current, v(b, source))
+    } else {
+        ddx(bulk_source_current, v(b, drain))
+    };
+    let gbd = multiplier * polarity_sign * if forward {
+        ddx(bulk_drain_current, v(b, source))
+    } else {
+        ddx(bulk_drain_current, v(b, drain))
+    };
+    let qg = multiplier * gate_charge;
+    let qd = multiplier * (drain_charge - bulk_drain_charge);
+    let qb = multiplier * (bulk_charge + bulk_drain_charge + bulk_source_charge);
+    let source_node_charge = multiplier * (source_charge - bulk_source_charge);
+    charge(stored_gate_charge) +> qg;
+    let cqg = ddt(stored_gate_charge);
+    charge(stored_drain_charge) +> qd;
+    let cqd = ddt(stored_drain_charge);
+    charge(stored_bulk_charge) +> qb;
+    let cqb = ddt(stored_bulk_charge);
+    let cgg = multiplier * polarity_sign * if forward {
+        ddx(gate_intrinsic, v(g, source))
+    } else {
+        ddx(gate_intrinsic, v(g, drain))
+    };
+    let cgd = multiplier * polarity_sign * if forward {
+        ddx(gate_intrinsic, v(drain, source))
+    } else {
+        -ddx(gate_intrinsic, v(drain, source))
+    };
+    let gate_bulk_capacitance = multiplier * polarity_sign * if forward {
+        ddx(gate_intrinsic, v(b, source))
+    } else {
+        ddx(gate_intrinsic, v(b, drain))
+    };
+    let cgs = -(cgg + cgd + gate_bulk_capacitance);
+    let cdg = multiplier * polarity_sign * if forward {
+        ddx(drain_intrinsic, v(g, source))
+    } else {
+        ddx(drain_intrinsic, v(g, drain))
+    };
+    let cdd = multiplier * polarity_sign * if forward {
+        ddx(drain_intrinsic, v(drain, source))
+    } else {
+        -ddx(drain_intrinsic, v(drain, source))
+    };
+    let drain_bulk_capacitance = multiplier * polarity_sign * if forward {
+        ddx(drain_intrinsic, v(b, source))
+    } else {
+        ddx(drain_intrinsic, v(b, drain))
+    };
+    let cds = -(cdg + cdd + drain_bulk_capacitance);
+    let cbg = multiplier * polarity_sign * if forward {
+        ddx(bulk_intrinsic, v(g, source))
+    } else {
+        ddx(bulk_intrinsic, v(g, drain))
+    };
+    let cbd = multiplier * polarity_sign * if forward {
+        ddx(bulk_intrinsic, v(drain, source))
+    } else {
+        -ddx(bulk_intrinsic, v(drain, source))
+    };
+    let bulk_bulk_capacitance = multiplier * polarity_sign * if forward {
+        ddx(bulk_intrinsic, v(b, source))
+    } else {
+        ddx(bulk_intrinsic, v(b, drain))
+    };
+    let cbs = -(cbg + cbd + bulk_bulk_capacitance);
+    let capbs = multiplier * polarity_sign * if forward {
+        ddx(bulk_source_charge, v(b, source))
+    } else {
+        ddx(bulk_source_charge, v(b, drain))
+    };
+    let capbd = multiplier * polarity_sign * if forward {
+        ddx(bulk_drain_charge, v(b, source))
+    } else {
+        ddx(bulk_drain_charge, v(b, drain))
+    };
+
+    // ---- b3noi.c 165-262: the noise of the channel. Thermal (`id`) per `noimod`: from `gm + gds + gmbs` (1, 3), the same
+    // weighted by the drain voltage below saturation (5, 6), or the inversion charge (2, 4). Flicker (`1overf`): `kf`, `af`,
+    // `ef` (1, 4, 5) or the unified model `StrongInversionNoiseEval` (`b3noi.c` 58-101) in parallel with its weak-inversion
+    // part (2, 3, 6). ngspice reads the circuit temperature, which `kelvin` is
+    let noise_drain_voltage = if vds < vdsat {
+        vds
+    } else {
+        vdsat
+    };
+    let channel_thermal_conductance = if noimod == 1 || noimod == 3 {
+        2.0 * (gate_transconductance + output_conductance + body_transconductance).abs() / 3.0 * multiplier
+    } else if noimod == 5 || noimod == 6 {
+        (3.0 - noise_drain_voltage / vdsat) * (gate_transconductance + output_conductance + body_transconductance).abs() / 3.0 * multiplier
+    } else {
+        multiplier * ueff * inversion_charge.abs() / (channel_length * channel_length + ueff * inversion_charge.abs() * rds)
+    };
+    let noise_drain_magnitude = vds.abs();
+    let noise_length = channel_length - 2.0 * lintnoi;
+    let noise_length_squared = noise_length * noise_length;
+    let noise_saturation_field = 2.0 * saturation_velocity / ueff;
+    let modulation_length = if em <= 0.0 {
+        0.0
+    } else {
+        let argument = (((noise_drain_magnitude - vdseff) / characteristic_length) + em) / noise_saturation_field;
+        let length = characteristic_length * at_least(argument, MINIMUM_LOGARITHM_ARGUMENT).ln();
+        if length < 0.0 {
+            0.0
+        } else {
+            length
+        }
+    };
+    let strong_numerator = CHARGE * CHARGE * 8.62e-5 * ids.abs() * kelvin * ueff;
+    let source_carriers = oxide_capacitance * vgsteff / CHARGE;
+    let drain_carriers = oxide_capacitance * vgsteff * (1.0 - abulk_over_overdrive * vdseff) / CHARGE;
+    let trap_sum = trap_density_a * at_least((source_carriers + 2.0e14) / (drain_carriers + 2.0e14), MINIMUM_LOGARITHM_ARGUMENT).ln()
+        + trap_density_b * (source_carriers - drain_carriers)
+        + trap_density_c * 0.5 * (source_carriers * source_carriers - drain_carriers * drain_carriers);
+    let modulation_numerator = 8.62e-5 * kelvin * ids.abs() * ids.abs();
+    let trap_density_at_drain = trap_density_a + trap_density_b * drain_carriers + trap_density_c * drain_carriers * drain_carriers;
+    let carrier_offset_squared = (drain_carriers + 2.0e14) * (drain_carriers + 2.0e14);
+    let weak_numerator = trap_density_a * 8.62e-5 * kelvin;
+
+    // ---- b3ld.c 2900-3160: the currents into the nodes, scaled by `m` and the polarity: the channel from the higher of
+    // drain and source to the other, with its thermal and flicker noise; the substrate current from that terminal to the
+    // bulk; the junctions from the bulk; the charges of the nodes; the deficit node of `nqsmod` 1
+    let channel_current = if forward {
+        ids
+    } else {
+        -ids
+    };
+    // an `icv…` given holds its branch in the operating point of a transient (§16 H7) at the node difference it names:
+    // `b3getic.c` 30-39 stores node differences and `b3ld.c` 203-205 sets the device frame to `type * icV…`, so the held
+    // difference carries no polarity sign
+    // the holds are between the terminals, the nodes `b3getic.c` reads; the flows between the inner nodes stay beside them
+    if icvds.is_some() && held {
+        v(d, s) +> icvds.unwrap();
+    } else {
+        i(d, s) +> 0.0;
+    }
+    i(drain, source) +> multiplier * polarity_sign * channel_current
+        + white_noise(4.0 * BOLTZMANN * kelvin * channel_thermal_conductance, "id")
+        + noise(
+            if noimod == 1 || noimod == 4 || noimod == 5 {
+                multiplier * kf * (af * at_least(ids.abs(), MINIMUM_LOGARITHM_ARGUMENT).ln()).exp() / (freq().powf(ef) * channel_length * channel_length * oxide_capacitance)
+            } else {
+                multiplier * parallel_density(
+                    strong_numerator / (1.0e8 * freq().powf(ef) * abulk_unscaled * oxide_capacitance * noise_length_squared) * trap_sum
+                        + modulation_numerator / (1.0e8 * freq().powf(ef) * noise_length_squared * channel_width) * modulation_length * trap_density_at_drain / carrier_offset_squared,
+                    weak_numerator / (channel_width * channel_length * freq().powf(ef) * 4.0e36) * ids * ids,
+                )
+            },
+            "1overf",
+        );
+    // b3ld.c 2930-2933, 2956-2959: the substrate current leaves the mode's drain (`ceqbd` forward, `ceqbs` reverse). The
+    // companion there pairs `gbds`, `gbgs`, `gbbs` with the same `vds`, `vgs`, `vbs` (`vbd` reverse) its matrix stamps
+    // multiply (2935-2940, 2961-2971), so ngspice's converged current is `csub` itself (1230, 1250), the `isub` written
+    // here; its `Gbb` already carries `dVbseff_dVb` (1238). (`b3v1ld.c` differs, see `Bsim3V1`.) Each
+    // contribution is always written and the mode chooses its value, so no selector reads a probe (§11 rule 3). The
+    // reverse-mode part runs on the branch (b, source); the `icvbs` hold is on (b, s), the terminals, so no branch has
+    // both kinds in one solve (§11 rule 2, E0418).
+    i(drain, b) +> multiplier * polarity_sign * if forward { isub } else { 0.0 };
+    if icvbs.is_some() && held {
+        v(b, s) +> icvbs.unwrap();
+    } else {
+        i(b, s) +> 0.0;
+    }
+    i(b, source) +> polarity_sign * ibs - multiplier * polarity_sign * if forward { 0.0 } else { isub };
+    i(b, drain) +> polarity_sign * ibd;
+    if icvgs.is_some() && held {
+        v(g, s) +> icvgs.unwrap();
+    } else {
+        i(g, s) +> 0.0;
+    }
+    i(g) +> polarity_sign * cqg;
+    i(drain) +> polarity_sign * cqd;
+    i(b) +> polarity_sign * cqb;
+    charge(stored_source_charge) +> source_node_charge;
+    i(source) +> polarity_sign * ddt(stored_source_charge);
+    charge(stored_deficit_charge) +> NQS_SCALING * charge_deficit;
+    charge(stored_channel_charge) +> channel_charge;
+    if charge_deficit_mode {
+        i(charge_deficit_node) +> multiplier * polarity_sign * (ddt(stored_deficit_charge) + relaxation_conductance * charge_deficit - ddt(stored_channel_charge));
+        i(g) +> -multiplier * polarity_sign * relaxation_conductance * charge_deficit;
+        i(drain) +> multiplier * polarity_sign * drain_partition * relaxation_conductance * charge_deficit;
+        i(source) +> multiplier * polarity_sign * source_partition * relaxation_conductance * charge_deficit;
+    } else {
+        v(charge_deficit_node) +> 0.0;
+    }
+    charge(stored_intrinsic_drain_charge) +> drain_intrinsic_node;
+    charge(stored_intrinsic_source_charge) +> source_intrinsic_node;
+    // b3acld.c 50-100 and 330-420: the relaxed flows of `acnqsmod` 1 in a small-signal sweep, added as the difference to
+    // the quasi-static ones above, so that the operating point is unchanged
+    if small_signal_nqs {
+        let drain_flow = channel_current + ddt(stored_intrinsic_drain_charge);
+        let source_flow = -channel_current + ddt(stored_intrinsic_source_charge);
+        i(drain_relaxation_node) +> v(drain_relaxation_node) - drain_flow + relaxation_time * ddt(drain_relaxation_node);
+        i(source_relaxation_node) +> v(source_relaxation_node) - source_flow + relaxation_time * ddt(source_relaxation_node);
+        let drain_correction = v(drain_relaxation_node) - drain_flow;
+        let source_correction = v(source_relaxation_node) - source_flow;
+        i(drain) +> multiplier * polarity_sign * drain_correction;
+        i(source) +> multiplier * polarity_sign * source_correction;
+        i(g) +> -multiplier * polarity_sign * (drain_correction + source_correction);
+    } else {
+        v(drain_relaxation_node) +> 0.0;
+        v(source_relaxation_node) +> 0.0;
+    }
+}
+
+digital for Bsim3 {
+    // b3soachk.c 30-341: the safe operating area, checked on the internal nodes after each accepted solution. A bound
+    // `*r_max` given makes the check one-sided by the polarity: the forward bound `*_max`, the reverse bound `*r_max`
+    on settle() {
+        // b3check.c 130-133 and 142-145: a mobility (`u0temp`) or a saturation velocity (`vsattemp`) at the device
+        // temperature that is not positive is fatal. Both read the run's temperature, so they are checked here and not
+        // in a `where` (a param's `where` is stage `param`).
+        let checked_length = effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn);
+        let checked_width = effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn);
+        let checked_ratio = device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN);
+        let checked_mobility = mobility_at_temperature(
+            binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, checked_length, checked_width, binunit),
+            binned(ute, lute, wute, pute, checked_length, checked_width, binunit),
+            checked_ratio,
+        );
+        if checked_mobility <= 0.0 {
+            fatal("Bsim3: the mobility at the device temperature (u0temp) is not positive");
+        }
+        let checked_velocity = binned(vsat, lvsat, wvsat, pvsat, checked_length, checked_width, binunit)
+            - binned(at, lat, wat, pat, checked_length, checked_width, binunit) * (checked_ratio - 1.0);
+        if checked_velocity <= 0.0 {
+            fatal("Bsim3: the saturation velocity at the device temperature (vsattemp) is not positive");
+        }
+        check_operating_area(
+            OperatingVoltages { vgs: v(g, source), vgd: v(g, drain), vgb: v(g, b), vds: v(drain, source), vbs: v(b, source), vbd: v(b, drain) },
+            OperatingLimits { vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max },
+            polarity_sign,
+        );
+    }
+}

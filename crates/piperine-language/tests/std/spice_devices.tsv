@@ -1,52 +1,52 @@
 device	family	phase	modules
-res	passive	1	
+res	passive	1	Resistor,SemiconductorResistor
 cap	passive	1	Capacitor,SemiconductorCapacitor
 ind	passive	2	Inductor,GeometricInductor,MutualInductor
-vsrc	source	1	VoltageSource,pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated,transient_noise,transient_random
+vsrc	source	1	VoltageSource,no_waveform,pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated,transient_noise,transient_random
 isrc	source	1	CurrentSource
 asrc	source	2	BehavioralVoltageSource,BehavioralCurrentSource,SensingBehavioralVoltageSource,SensingBehavioralCurrentSource
 vcvs	controlled	1	VoltageControlledVoltageSource
 vccs	controlled	1	VoltageControlledCurrentSource
 cccs	controlled	1	CurrentControlledCurrentSource
 ccvs	controlled	1	CurrentControlledVoltageSource
-sw	switch	3	
-csw	switch	3	
+sw	switch	3	VoltageControlledSwitch
+csw	switch	3	CurrentControlledSwitch
 tra	line	3	LosslessTransmissionLine
-urc	line	4	
-txl	line	10	
-cpl	line	10	
-ltra	line	10	
-dio	diode	4	
-jfet	jfet	5	
-jfet2	jfet	5	
-mes	mesfet	5	
-bjt	bipolar	6	
-vbic	bipolar	13	
-hicum2	bipolar	13	
-mos1	mosfet	7	
-mos2	mosfet	7	
-mos3	mosfet	7	
-mos6	mosfet	7	
-mos9	mosfet	7	
-vdmos	mosfet	8	
-mesa	mesfet	8	
-hfet1	mesfet	8	
-hfet2	mesfet	8	
-bsim1	bsim	11	
-bsim2	bsim	11	
-bsim3	bsim	12	
-bsim3v32	bsim	12	
-bsim3v1	bsim	12	
-bsim3v0	bsim	12	
-bsim4	bsim	14	
-bsim4v7	bsim	14	
-bsim4v6	bsim	14	
-bsim4v5	bsim	14	
-soi3	soi	15	
-bsim3soi_fd	soi	15	
-bsim3soi_dd	soi	15	
-bsim3soi_pd	soi	15	
-bsimsoi	soi	15	
-hisim2	hisim	16	
-hisimhv1	hisim	16	
-hisimhv2	hisim	16	
+urc	line	4	UniformRcLine
+txl	line	10	SingleLossyTransmissionLine
+cpl	line	10	CoupledTransmissionLines
+ltra	line	10	LossyTransmissionLine
+dio	diode	4	Diode,GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating
+jfet	jfet	5	Jfet
+jfet2	jfet	5	Jfet2
+mes	mesfet	5	Mesfet
+bjt	bipolar	6	Bjt
+vbic	bipolar	13	Vbic,VbicSelfHeating
+hicum2	bipolar	13	Hicum2,Hicum2SelfHeating
+mos1	mosfet	7	Mos1
+mos2	mosfet	7	Mos2
+mos3	mosfet	7	Mos3
+mos6	mosfet	7	Mos6
+mos9	mosfet	7	Mos9
+vdmos	mosfet	8	Vdmos,VdmosSelfHeating
+mesa	mesfet	8	Mesa
+hfet1	mesfet	8	Hfet1
+hfet2	mesfet	8	Hfet2
+bsim1	bsim	11	Bsim1
+bsim2	bsim	11	Bsim2
+bsim3	bsim	12	Bsim3
+bsim3v32	bsim	12	Bsim3V32
+bsim3v1	bsim	12	Bsim3V1
+bsim3v0	bsim	12	Bsim3V0
+bsim4	bsim	14	Bsim4
+bsim4v7	bsim	14	Bsim4V7
+bsim4v6	bsim	14	Bsim4V6
+bsim4v5	bsim	14	Bsim4V5
+soi3	soi	15	Soi3,Soi3Body,Soi3BodySelfHeating
+bsim3soi_fd	soi	15	Bsim3SoiFd,Bsim3SoiFdBodyContact,Bsim3SoiFdBodyNode,Bsim3SoiFdSelfHeating,Bsim3SoiFdBodyContactSelfHeating,Bsim3SoiFdBodyNodeSelfHeating
+bsim3soi_dd	soi	15	Bsim3SoiDd,Bsim3SoiDdBodyContact,Bsim3SoiDdBodyNode,Bsim3SoiDdSelfHeating,Bsim3SoiDdBodyContactSelfHeating,Bsim3SoiDdBodyNodeSelfHeating
+bsim3soi_pd	soi	15	Bsim3SoiPd,Bsim3SoiPdBodyContact,Bsim3SoiPdBodyNode,Bsim3SoiPdSelfHeating,Bsim3SoiPdBodyContactSelfHeating,Bsim3SoiPdBodyNodeSelfHeating
+bsimsoi	soi	15	Bsim4Soi,Bsim4SoiBodyContact,Bsim4SoiBodyNode,Bsim4SoiSelfHeating,Bsim4SoiBodyContactSelfHeating,Bsim4SoiBodyNodeSelfHeating
+hisim2	hisim	16	Hisim2
+hisimhv1	hisim	16	HisimHv1,HisimHv1Substrate,HisimHv1SelfHeating,HisimHv1SubstrateSelfHeating
+hisimhv2	hisim	16	HisimHv2,HisimHv2Substrate,HisimHv2SelfHeating,HisimHv2SubstrateSelfHeating

@@ -1,1 +1,17 @@
-//! The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
+//! The SPICE mesfet: the MESFETs and HFETs (Z). The Statz MESFET, the MESA model and the HFETs of levels 5 and 6 are delivered.
+
+pub mod mesfet;
+
+pub use mesfet::{Mesfet, MesfetPolarity};
+
+pub mod mesa;
+
+pub use mesa::{Mesa, MesaLevel};
+
+pub mod hfet1;
+
+pub use hfet1::{Hfet1, HfetPolarity};
+
+pub mod hfet2;
+
+pub use hfet2::Hfet2;

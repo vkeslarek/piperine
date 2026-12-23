@@ -1,0 +1,7 @@
+* a level-3 diode drawn by w, l and xw with its plates
+V1 vin 0 DC 1
+R1 vin out 10
+D1 out 0 dm w=10u l=20u wm=20u lm=30u wp=5u lp=8u
+.model dm D level=3 is=1e-4 jsw=1e-10 cjo=1e-4 cjp=1e-10 xom=1u xoi=0.5u xm=0.1u xp=0.2u xw=1u
+.op
+.end

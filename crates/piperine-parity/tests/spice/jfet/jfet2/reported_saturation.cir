@@ -1,0 +1,8 @@
+* the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in saturation, area 2.5 and m 3
+VD d 0 DC 5
+VG g 0 DC -0.5
+J1 d g 0 ncard area=2.5 m=3
+.model ncard njf (level=2 vt0=-2.5 beta=3e-3 p=2.2 q=2.1 delta=0.5 lfgam=0.02 lfg1=0.003 lfg2=0.0002 hfgam=0.03 hfeta=0.02 hfe1=0.002 vst=0.05 mvst=0.02 xi=20 z=0.7 ibd=1e-9 vbd=2 cgs=2p cgd=1p rd=2 rs=1 lambda=0.01 is=1e-14)
+.options reltol=1e-6
+.op
+.end

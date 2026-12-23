@@ -1,0 +1,7 @@
+* kp derived from u0 and the default tox, nothing else given but vto
+V1 d 0 DC 3.0
+V2 g 0 DC 0.0
+M1 d g 0 0 mn w=1e-05 l=2e-06
+.model mn NMOS (level=2 vto=1.0 u0=450.0)
+.dc v2 0.0 4.0 0.1
+.end

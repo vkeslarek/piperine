@@ -1,0 +1,12 @@
+//! Twin of `sidewall_charge.cir`: the charge of a separate sidewall diode in transient, against its explicit two-diode equivalent (ngspice integrates a capacitance as the separate sidewall charge, dioload.c lines 596-597).
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, pulse};
+
+module SidewallCharge() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 1.0, v2: -1.0, td: 10n, tr: 1n, tf: 1n, pw: Some(50n), per: Some(100n) } };
+    let r1 = Resistor(vin, r#out) { r: 100.0 };
+    let d1 = Diode(r#out, gnd) { pj: 2.0, mj: 0.33, jsw: 1e-14, rsw: Some(2.0), cjp: 2p };
+}

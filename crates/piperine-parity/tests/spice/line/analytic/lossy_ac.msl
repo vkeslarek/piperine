@@ -1,0 +1,25 @@
+//! The lossy line of `single_lossy/step_matched` (`R` = 12.45 ohm/m, `L` = 8.972 nH/m, `C` = 0.468 pF/m, 16 m, 50 ohm
+//! ends, `R length / 2 Z0` = 0.72) in a small-signal sweep, once as a `SingleLossyTransmissionLine` (`a`, `b`) and once as a
+//! one-line `CoupledTransmissionLines` (`c`, `d`). `the_small_signal_lossy_lines_equal_the_exact_line` holds both far ends to
+//! the exact two-port of the line from 300 MHz to 1 GHz, where the three-pole forms of `txlsetup.c` are within 1.6e-5 of it
+//! (computed from the poles and residues of `single_lossy/functions/grid.tsv`) and every pole and residue weighs: a wrong
+//! one, or the `H2 i'` term of the far current left out, misses the closed form. ngspice-47 has no reference (deviations
+//! TXL-1, CPL-2).
+mod devices;
+use devices::*;
+use std::spice::line::{CoupledTransmissionLines, SingleLossyTransmissionLine};
+
+module LossyAc() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a);
+    let y1 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(a, b);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+    let rsc = Resistor { r: 50.0 }(s, c);
+    let p1 = CoupledTransmissionLines::<1> { r: [[12.45]], l: [[8.972e-9]], g: [[0.0]], c: [[0.468e-12]], length: 16.0 }([c], [d]);
+    let rlc = Resistor { r: 50.0 }(d, gnd);
+}

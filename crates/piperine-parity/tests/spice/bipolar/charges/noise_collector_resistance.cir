@@ -1,0 +1,8 @@
+* the thermal noise rc of the collector resistance of a saturated transistor: a 200 Ohm rc, a noiseless load, at 1 kHz and 1 MHz
+V1 b 0 DC 0.85 AC 1
+V2 vcc 0 DC 5
+R1 vcc out 1k noisy=0
+Q1 out b 0 0 qn
+.model qn NPN (is=1e-16 bf=100 rc=200 cjc=1p)
+.noise v(out) V1 lin 2 1k 1Meg
+.end

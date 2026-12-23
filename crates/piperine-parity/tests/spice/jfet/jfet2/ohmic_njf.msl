@@ -1,0 +1,12 @@
+//! Twin of `ohmic_njf.cir`: the ohmic region of an n-channel transistor at a gate of -1 V, the drain swept over its first volt.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet2;
+
+module OhmicNjf() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -1.0 }(g, gnd);
+    let j1 = Jfet2 { beta: 0.00041, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0 }(d, g, gnd);
+}

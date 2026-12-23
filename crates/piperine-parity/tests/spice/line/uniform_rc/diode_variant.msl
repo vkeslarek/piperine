@@ -1,0 +1,12 @@
+//! Twin of `diode_variant.cir`: the diode variant (urc_isperl), operating point.
+use std::spice::line::UniformRcLine;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module DiodeVariant() {
+    signal input: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(input, gnd) { dc: Some(5.0) };
+    let u1 = UniformRcLine(input, r#out, gnd) { l: 1m, n: Some(5), rperl: 1e6, cperl: 1e-5, isperl: Some(1e-10) };
+    let rload = Resistor(r#out, gnd) { r: 1k };
+}

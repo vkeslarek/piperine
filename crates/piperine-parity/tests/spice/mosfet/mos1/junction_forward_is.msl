@@ -1,0 +1,12 @@
+//! Twin of `junction_forward_is.cir`: the bulk-source and bulk-drain junctions forward biased up to 0.75 V by the saturation current is, the transistor in cutoff.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module JunctionForwardIs() {
+    signal b: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(b, gnd);
+    let v2 = Source { dc: 0.0 }(d, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(4e-05), gamma: Some(0.45), phi: Some(0.6), lambda: 0.03, is: 1e-13, pb: 0.75 }(d, gnd, gnd, b);
+}

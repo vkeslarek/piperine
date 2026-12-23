@@ -1,0 +1,8 @@
+* the noise of a self-heating device: the thermal noise at the junction's temperature, the junction heated through rthjc and rthca
+V1 g 0 DC 4.3 AC 1
+V2 vdd 0 DC 10
+R1 vdd d 20 noisy=0
+M1 d g 0 tj tc mn thermal
+.model mn vdmos (vto=4 kp=2 lambda=0.01 rd=2 rs=1 kf=1e-24 af=1.3 rthjc=2 rthca=10)
+.noise v(d) V1 dec 10 10 100k
+.end

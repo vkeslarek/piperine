@@ -1,0 +1,14 @@
+//! Twin of `reverse_active.cir`: the reverse active region: the collector grounded, the emitter at 2 V, the base swept over the base-collector junction.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module ReverseActive() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal e: Electrical;
+    let v1 = Source { dc: 0.6 }(b, gnd);
+    let v2 = Source { dc: 0.0 }(c, gnd);
+    let v3 = Source { dc: 2.0 }(e, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, br: 4.0, nr: 1.02, var: Some(10.0), ikr: Some(0.005), isc: 1e-15, nc: 1.8 }(c, b, e, gnd);
+}

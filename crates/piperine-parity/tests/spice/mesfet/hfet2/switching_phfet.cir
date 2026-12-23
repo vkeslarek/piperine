@@ -1,0 +1,10 @@
+* a phfet gate switched through 2 kOhm with a resistive load: the charges with the capacitance params
+V1 vin 0 PULSE(0.0 -0.6 50p 50p 50p 400p 1n)
+R1 vin g 2000.0
+V2 vdd 0 DC -1.5
+R2 vdd d 2000.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm phfet level=6 mc=2.5 p=0.8 eta1=1.8 d1=2.5e-08 vt1=0.5 epsi=1.1e-10 cf=1e-15
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 2p 1n 0 4f
+.end

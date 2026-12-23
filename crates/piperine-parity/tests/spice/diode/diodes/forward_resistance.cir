@@ -1,0 +1,7 @@
+* forward limited by the series resistance
+V1 vin 0 DC 5
+R1 vin out 10
+D1 out 0 dm 
+.model dm D is=1e-14 rs=20
+.op
+.end

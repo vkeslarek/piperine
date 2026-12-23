@@ -1,0 +1,10 @@
+* the forward Gummel plot at 125 degrees Celsius, the collector at 1 V: the non-ideal B-E current iben raised to 5e-13 so it carries the base current at low bias, with its temperature laws eane and xin
+V1 b 0 DC 0.3
+V2 c 0 DC 1
+Q1 c b 0 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-13 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 eane=1.05 xin=2.8)
+.options temp=125
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc v1 0.3 0.9 0.02
+.end

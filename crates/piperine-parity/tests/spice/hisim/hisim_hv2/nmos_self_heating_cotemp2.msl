@@ -1,0 +1,16 @@
+//! Twin of `nmos_self_heating_cotemp2.cir`: nmos, cotemp 2 under self-heating (coselfheat 1, the temperature node internal) with the temperature coefficients rdtemp1 = rdvdtemp1 = 3e-3, rdtemp2 = rdvdtemp2 = 1e-6, vmaxt1 = 0.5, ninvd = 0.1 with ninvdt1 = 1e-2, rd = 0.05, cordrift 0: id-vds at vgs = 10 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosSelfHeatingCotemp2() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, coovlps: Some(0), coselfheat: 1, cotemp: 2, cordrift: 0, vmaxt1: 0.5, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.05, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdtemp1: 0.003, rdtemp2: 1e-06, rdvdtemp1: 0.003, rdvdtemp2: 1e-06, ninvd: 0.1, ninvdt1: 0.01, rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b);
+}

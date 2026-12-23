@@ -53,6 +53,8 @@ mod packages;
 mod pom;
 mod simulation;
 mod solver;
+mod spice_bipolar;
+mod spice_bsim;
 mod structure;
 mod types;
 mod values;

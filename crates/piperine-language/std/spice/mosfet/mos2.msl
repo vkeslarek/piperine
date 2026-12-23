@@ -1,0 +1,1155 @@
+// Derived from ngspice-47: src/spicelib/devices/mos2/mos2set.c, src/spicelib/devices/mos2/mos2temp.c, src/spicelib/devices/mos2/mos2load.c, src/spicelib/devices/mos2/mos2noi.c, src/spicelib/devices/mos2/mos2ask.c, src/spicelib/devices/devsup.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The MOS transistor of ngspice's level 2 (`M`, `level=2`): the Grove-Frohman model. The threshold has the narrow-channel
+//! (`delta`) and short-channel (`xj`) corrections and the fast surface states (`nfs`) of the subthreshold region; the
+//! mobility degrades with the gate field (`ucrit`, `uexp`); the saturation voltage is the Grove-Frohman one or, with a
+//! maximum drift velocity (`vmax`, `neff`), the smallest valid root of Baum's quartic, solved as `mos2load.c` solves it;
+//! the channel shortens by `lambda` or by the depletion width. Around the channel: the source/drain interchange, the
+//! process-derived `vto`, `kp`, `gamma` and `phi`, the temperature update of `mos2temp.c`, the bulk junctions with their
+//! charges, the overlap and Meyer gate capacitances, the series resistances with their internal nodes, the limiting and
+//! `off`, the `ic` holds, the noise of `mos2noi.c` per `nlev` and the quantities of `mos2ask.c`. Each function restates
+//! lines of `mos2temp.c` or `mos2load.c` in their order; the module's body `let`s follow `MOS2load` statement by statement (the Meyer charges are signals that read themselves through `last_accepted`, §14.15.3), and the `analog` block holds the contributions, the noise and the reported quantities.
+
+use std::spice::constants::{BOLTZMANN, CHARGE};
+
+use std::spice::junction::{band_gap_energy, capacitance_at_temperature, critical_voltage, potential_at_temperature, thermal_voltage};
+
+use std::spice::mosfet::meyer::{bulk_junction_charge, bulk_junction_current, limit_drain_source_voltage, limit_gate_source_voltage, meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance, resistance_conductance, sheet_conductance};
+
+use std::spice::mosfet::mos1::MosfetPolarity;
+
+use std::spice::temperature::device_kelvin;
+
+/// The permittivity of vacuum that `mos2temp.c` and `mos2load.c` write as a literal, F/m (8.854214871e-12; it differs from
+/// `std::spice::constants::VACUUM_PERMITTIVITY` in the fifth digit).
+const VACUUM_PERMITTIVITY_OF_MOS2: f64 = 8.854214871e-12;
+
+/// The permittivity of the gate oxide of `mos2temp.c`, F/m: `3.9 * 8.854214871e-12`.
+const OXIDE_PERMITTIVITY: f64 = 3.9 * VACUUM_PERMITTIVITY_OF_MOS2;
+
+/// The permittivity of silicon, F/m: `EPSSIL` of `mos2temp.c` and `mos2load.c`, `11.7 * 8.854214871e-12`.
+const SILICON_PERMITTIVITY: f64 = 11.7 * VACUUM_PERMITTIVITY_OF_MOS2;
+
+/// The intrinsic carrier density of silicon that `mos2temp.c` compares the substrate doping with, 1/m^3 (1.45e16).
+const INTRINSIC_DENSITY: f64 = 1.45e16;
+
+/// The channel length when `l` is left out, m: ngspice's built-in `defl` (`CKTdefaultMosL` of `cktinit.c`, 1e-4).
+const DEFAULT_LENGTH: f64 = 1e-4;
+
+/// The channel width when `w` is left out, m: ngspice's built-in `defw` (`CKTdefaultMosW` of `cktinit.c`, 1e-4).
+const DEFAULT_WIDTH: f64 = 1e-4;
+
+/// The drain-source voltage at or below which `mos2load.c` takes the channel current as zero, V (1.0e-10).
+const ZERO_DRAIN_VOLTAGE: f64 = 1.0e-10;
+
+/// The largest residual of the quartic at which `mos2load.c` takes a root as valid (1.0e-6).
+const QUARTIC_TOLERANCE: f64 = 1.0e-6;
+
+/// The depletion width of the punch-through limit when the substrate doping is left out, m (0.25e-6 of `mos2load.c`).
+const UNDOPED_PUNCH_THROUGH_WIDTH: f64 = 0.25e-6;
+
+/// The smallest number whose logarithm the noise of ngspice takes (`N_MINLOG` of `noisedef.h`, 1e-38).
+const SMALLEST_LOGARITHM_ARGUMENT: f64 = 1e-38;
+
+/// The surface potential computed from the substrate doping `doping` [1/cm^3] at the nominal thermal voltage
+/// `nominal_thermal`: `2 vtnom ln(nsub 1e6 / 1.45e16)`, at least 0.1 V.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2temp.c`; see `std/spice/NOTICE`.
+fn doped_surface_potential(nominal_thermal: f64, doping: f64) -> f64 {
+    let potential = 2.0 * nominal_thermal * (doping * 1e6 / INTRINSIC_DENSITY).ln();
+    if 0.1 > potential {
+        0.1
+    } else {
+        potential
+    }
+}
+
+/// The difference of the work functions of the gate and the substrate, `wkfngs`: the gate's work function by its type
+/// `gate_type` (3.2 V for an aluminium gate, `tpg` 0) less the substrate's, which the Fermi potential
+/// `polarity_sign * phi / 2` sets. `gap` is the band gap at the nominal temperature.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2temp.c`; see `std/spice/NOTICE`.
+fn work_function_difference(polarity_sign: f64, gate_type: i32, gap: f64, surface_potential: f64) -> f64 {
+    let fermi_substrate = polarity_sign * 0.5 * surface_potential;
+    let gate = if gate_type != 0 {
+        let fermi_gate = polarity_sign * (gate_type as f64) * 0.5 * gap;
+        3.25 + 0.5 * gap - fermi_gate
+    } else {
+        3.2
+    };
+    gate - (3.25 + 0.5 * gap + fermi_substrate)
+}
+
+/// The body-effect coefficient computed from the substrate doping `doping` [1/cm^3] and the oxide capacitance per area
+/// `oxide_capacitance` [F/m^2]: `sqrt(2 eps_si q nsub 1e6) / cox`.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2temp.c`; see `std/spice/NOTICE`.
+fn doped_body_effect(doping: f64, oxide_capacitance: f64) -> f64 {
+    (2.0 * 11.70 * VACUUM_PERMITTIVITY_OF_MOS2 * CHARGE * doping * 1e6).sqrt() / oxide_capacitance
+}
+
+/// The threshold voltage computed from the flat-band voltage: the work-function difference less the charge of the surface
+/// states `surface_states` [1/cm^2] over the oxide capacitance, plus `polarity_sign * (gamma sqrt(phi) + phi)`.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2temp.c`; see `std/spice/NOTICE`.
+fn doped_threshold(
+    work_function: f64,
+    surface_states: f64,
+    oxide_capacitance: f64,
+    polarity_sign: f64,
+    body_effect: f64,
+    surface_potential: f64,
+) -> f64 {
+    let flat_band = work_function - surface_states * 1e4 * CHARGE / oxide_capacitance;
+    flat_band + polarity_sign * (body_effect * surface_potential.sqrt() + surface_potential)
+}
+
+/// The depletion width factor `xd` of the substrate doping `doping` [1/cm^3]: `sqrt(2 eps_si / (q nsub 1e6))` [m/V^0.5].
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2temp.c`; see `std/spice/NOTICE`.
+fn depletion_width_factor(doping: f64) -> f64 {
+    ((SILICON_PERMITTIVITY + SILICON_PERMITTIVITY) / (CHARGE * doping * 1e6)).sqrt()
+}
+
+/// The square root of the depletion potential `phi - voltage` at a bulk voltage `voltage`, continued above zero bulk voltage
+/// by `sqrt(phi) / (1 + voltage / (2 phi))`: `sarg` of the source, `barg` of the drain and `bsarg` of the pinch-off point.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn depletion_root(surface_potential: f64, voltage: f64) -> f64 {
+    if voltage <= 0.0 {
+        (surface_potential - voltage).sqrt()
+    } else {
+        surface_potential.sqrt() / (1.0 + 0.5 * voltage / surface_potential)
+    }
+}
+
+/// The slope of `depletion_root` against the bulk voltage, `dsrgdb` and `dbrgdb` of `mos2load.c`, where `root` is the value
+/// of `depletion_root` at `voltage`. The threshold of the subthreshold region reads it as a term of its equation (the
+/// factor `xn` of the fast surface states), so it is a value of the model here, not a conductance.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn depletion_root_slope(surface_potential: f64, voltage: f64, root: f64) -> f64 {
+    if voltage <= 0.0 {
+        -0.5 / root
+    } else {
+        let cube = surface_potential * surface_potential.sqrt();
+        -0.5 * root * (root / cube)
+    }
+}
+
+/// The narrow-channel factor of the threshold, `factor` of `mos2load.c`: `delta pi eps_si / (4 cox)` over the unscaled
+/// oxide capacitance `unscaled_oxide_capacitance` of the channel, times its length.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn narrow_channel_factor(delta: f64, unscaled_oxide_capacitance: f64, effective_length: f64) -> f64 {
+    0.125 * delta * 2.0 * PI * SILICON_PERMITTIVITY / unscaled_oxide_capacitance * effective_length
+}
+
+/// The body-effect coefficient shortened by the depletion regions of the source and the drain, `gamasd` of `mos2load.c`:
+/// with a junction depth `xj`, each region of width `xd * root` takes `xj / (2 L) (sqrt(1 + 2 xd root / xj) - 1)` of it.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn short_channel_body_effect(
+    body_effect: f64,
+    doping: f64,
+    width_factor: f64,
+    junction_depth: f64,
+    effective_length: f64,
+    source_root: f64,
+    drain_root: f64,
+) -> f64 {
+    if body_effect > 0.0 || doping > 0.0 {
+        let drain_width = width_factor * drain_root;
+        let source_width = width_factor * source_root;
+        if junction_depth > 0.0 {
+            let ratio = 2.0 / junction_depth;
+            let source_argument = (1.0 + source_width * ratio).sqrt();
+            let drain_argument = (1.0 + drain_width * ratio).sqrt();
+            let share = 0.5 * junction_depth / effective_length;
+            body_effect * (1.0 - share * (source_argument - 1.0) - share * (drain_argument - 1.0))
+        } else {
+            body_effect * (1.0 - 0.0 - 0.0)
+        }
+    } else {
+        body_effect
+    }
+}
+
+/// The slope of `short_channel_body_effect` against the bulk voltage, `dgddvb` of `mos2load.c`, from the slopes of the two
+/// depletion roots. Like `depletion_root_slope`, the factor `xn` of the fast surface states reads it as a term of its
+/// equation. From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn short_channel_body_effect_slope(
+    body_effect: f64,
+    doping: f64,
+    width_factor: f64,
+    junction_depth: f64,
+    effective_length: f64,
+    source_root: f64,
+    drain_root: f64,
+    source_slope: f64,
+    drain_slope: f64,
+) -> f64 {
+    if (body_effect > 0.0 || doping > 0.0) && junction_depth > 0.0 {
+        let ratio = 2.0 / junction_depth;
+        let source_argument = (1.0 + width_factor * source_root * ratio).sqrt();
+        let drain_argument = (1.0 + width_factor * drain_root * ratio).sqrt();
+        let half = 0.5 / effective_length;
+        let source_term = half * (width_factor * source_slope) / source_argument;
+        let drain_term = half * (width_factor * drain_slope) / drain_argument;
+        -body_effect * (source_term + drain_term)
+    } else {
+        0.0
+    }
+}
+
+/// The factor `xn` of the fast surface states `fast_states` [1/(cm^2 V)]: `1 + q nfs 1e4 / cox + cdonco`, where `cdonco`
+/// is the change of the depletion charge with the surface potential, `-(gamasd dsrgdb + dgddvb sarg) + factor`.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn fast_state_factor(
+    fast_states: f64,
+    unscaled_oxide_capacitance: f64,
+    width: f64,
+    effective_length: f64,
+    body_effect: f64,
+    source_root: f64,
+    source_slope: f64,
+    body_effect_slope: f64,
+    narrow_factor: f64,
+) -> f64 {
+    let state_capacitance = CHARGE * fast_states * 1e4;
+    let depletion = -(body_effect * source_slope + body_effect_slope * source_root) + narrow_factor;
+    1.0 + state_capacitance / unscaled_oxide_capacitance * width * effective_length + depletion
+}
+
+/// The mobility degradation by the gate field, `ufact` of `mos2load.c`: 1 up to the critical overdrive
+/// `ucrit 100 eps_si / cox`, and `(critical / overdrive)^uexp` above it.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn mobility_degradation(overdrive: f64, critical_field: f64, field_exponent: f64, oxide_capacitance: f64) -> f64 {
+    let critical = critical_field * 100.0 * SILICON_PERMITTIVITY / oxide_capacitance;
+    if overdrive <= critical {
+        1.0
+    } else {
+        (field_exponent * (critical / overdrive).ln()).exp()
+    }
+}
+
+/// The saturation voltage of the Grove-Frohman equation, not below zero: `(vgsx - vbin) / eta + gamma^2 (1 - sqrt(1 + 4
+/// argv / gamma^2)) / 2` with `argv = (vgsx - vbin) / eta + phi - vbs`, zero where `argv` is not positive, and
+/// `(vgsx - vbin) / eta` without a body effect. From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn grove_frohman_saturation_voltage(gate: f64, built_in: f64, eta: f64, body_effect: f64, depletion_potential: f64) -> f64 {
+    if body_effect > 0.0 {
+        let squared = body_effect * body_effect;
+        let argument = (gate - built_in) / eta + depletion_potential;
+        if argument <= 0.0 {
+            0.0
+        } else {
+            let root = (1.0 + 4.0 * argument / squared).sqrt();
+            ((gate - built_in) / eta + squared * (1.0 - root) / 2.0).max(0.0)
+        }
+    } else {
+        ((gate - built_in) / eta).max(0.0)
+    }
+}
+
+/// The real root `y3` of the resolvent cubic of the quartic `x^4 + a1 x^3 + b1 x^2 + c1 x + d1`, by Cardano's formulas as
+/// `mos2load.c` writes them: the trigonometric form when the discriminant `p` is negative, else the sum of the two cube
+/// roots, each taken of the absolute value.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn resolvent_cubic_root(a1: f64, b1: f64, c1: f64, d1: f64) -> f64 {
+    let a = -b1;
+    let b = a1 * c1 - 4.0 * d1;
+    let c = -d1 * (a1 * a1 - 4.0 * b1) - c1 * c1;
+    let r = -a * a / 3.0 + b;
+    let s = 2.0 * a * a * a / 27.0 - a * b / 3.0 + c;
+    let r3 = r * r * r;
+    let s2 = s * s;
+    let p = s2 / 4.0 + r3 / 27.0;
+    let p0 = p.abs();
+    let p2 = p0.sqrt();
+    if p < 0.0 {
+        let modulus = (s2 / 4.0 + p0).sqrt();
+        let modulus = (modulus.ln() / 3.0).exp();
+        let angle = (-2.0 * p2 / s).atan();
+        2.0 * modulus * (angle / 3.0).cos() - a / 3.0
+    } else {
+        let first = (-s / 2.0 + p2).abs();
+        let first = (first.ln() / 3.0).exp();
+        let second = (-s / 2.0 - p2).abs();
+        let second = (second.ln() / 3.0).exp();
+        first + second - a / 3.0
+    }
+}
+
+/// `found`, or `root` when `root` is a valid root of the quartic and the smaller: a valid root is positive and leaves a
+/// residual of at most `QUARTIC_TOLERANCE`; the first valid root is taken, and each later one that is not greater
+/// replaces it. From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn smaller_valid_root(found: Option<f64>, root: f64, a1: f64, b1: f64, c1: f64, d1: f64) -> Option<f64> {
+    if root <= 0.0 {
+        found
+    } else {
+        let residual = root * root * root * root + a1 * root * root * root;
+        let residual = residual + b1 * root * root + c1 * root + d1;
+        if residual.abs() > QUARTIC_TOLERANCE {
+            found
+        } else {
+            match found {
+                Some(smallest) => {
+                    if root > smallest {
+                        Some(smallest)
+                    } else {
+                        Some(root)
+                    }
+                }
+                None => Some(root),
+            }
+        }
+    }
+}
+
+/// The two roots of the quadratic factor `x^2 + linear x + constant` of the quartic, offered to `smaller_valid_root` in
+/// ngspice's order (`+` then `-` the square root); a factor whose discriminant is negative offers none.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn quadratic_factor_roots(found: Option<f64>, linear: f64, constant: f64, a1: f64, b1: f64, c1: f64, d1: f64) -> Option<f64> {
+    let discriminant = linear * linear / 4.0 - constant;
+    if discriminant < 0.0 {
+        found
+    } else {
+        let root = discriminant.sqrt();
+        let found = smaller_valid_root(found, -linear / 2.0 + root, a1, b1, c1, d1);
+        smaller_valid_root(found, -linear / 2.0 - root, a1, b1, c1, d1)
+    }
+}
+
+/// The saturation voltage of Baum's theory of the scattering-limited velocity: the square of the smallest valid root `x`
+/// of the quartic in `sqrt(phi - vbs + vdsat)`, less `phi - vbs`, factored by Ferrari's method into four quadratics
+/// (`a1 / 2 +- a3`, `y3 / 2 +- b3`) taken in ngspice's order. Without a valid root it is `grove_frohman`, as in
+/// `mos2load.c`. From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn scattering_saturation_voltage(
+    grove_frohman: f64,
+    gate: f64,
+    built_in: f64,
+    eta: f64,
+    body_effect: f64,
+    depletion_potential: f64,
+    source_cube: f64,
+    drift_velocity: f64,
+    effective_length: f64,
+    mobility: f64,
+) -> f64 {
+    let v1 = (gate - built_in) / eta + depletion_potential;
+    let v2 = depletion_potential;
+    let xv = drift_velocity * effective_length / mobility;
+    let a1 = body_effect / 0.75;
+    let b1 = -2.0 * (v1 + xv);
+    let c1 = -2.0 * body_effect * xv;
+    let d1 = 2.0 * v1 * (v2 + xv) - v2 * v2 - 4.0 / 3.0 * body_effect * source_cube;
+    let y3 = resolvent_cubic_root(a1, b1, c1, d1);
+    let a3 = (a1 * a1 / 4.0 - b1 + y3).sqrt();
+    let b3 = (y3 * y3 / 4.0 - d1).sqrt();
+    let found = quadratic_factor_roots(None, a1 / 2.0 + a3, y3 / 2.0 + b3, a1, b1, c1, d1);
+    let found = quadratic_factor_roots(found, a1 / 2.0 - a3, y3 / 2.0 + b3, a1, b1, c1, d1);
+    let found = quadratic_factor_roots(found, a1 / 2.0 + a3, y3 / 2.0 - b3, a1, b1, c1, d1);
+    let found = quadratic_factor_roots(found, a1 / 2.0 - a3, y3 / 2.0 - b3, a1, b1, c1, d1);
+    match found {
+        Some(root) => root * root - depletion_potential,
+        None => grove_frohman,
+    }
+}
+
+/// The channel-length modulation `xlamda` at a drain voltage `vds` other than zero: `lambda` when it is given above zero
+/// or the doping is left out; else from the depletion width beyond pinch-off, by `(vds - vdsat) / 4` without a drift
+/// velocity and by `xls - xlv` of the scattering model with one.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn channel_length_modulation(
+    lambda: f64,
+    vds: f64,
+    vdsat: f64,
+    doping: f64,
+    width_factor: f64,
+    effective_length: f64,
+    drift_velocity: f64,
+    channel_charge: f64,
+    mobility: f64,
+) -> f64 {
+    if doping == 0.0 || lambda > 0.0 {
+        lambda
+    } else if drift_velocity <= 0.0 {
+        let argument = (vds - vdsat) / 4.0;
+        let root = (1.0 + argument * argument).sqrt();
+        width_factor / (effective_length * vds) * (argument + root).sqrt()
+    } else {
+        let velocity_width = width_factor / channel_charge.sqrt();
+        let velocity_length = drift_velocity * velocity_width / (2.0 * mobility);
+        let argument = (vds - vdsat).max(0.0);
+        let shortening = (velocity_length * velocity_length + argument).sqrt();
+        velocity_width / (effective_length * vds) * (shortening - velocity_length)
+    }
+}
+
+/// The share of the channel length left after the modulation `xlamda`, `clfact` of `mos2load.c`, limited at punch-through:
+/// when the shortened channel is shorter than the depletion width `xwb` of the bulk potential, it is `xwb / (1 + (deltal -
+/// xld) / xwb)`. Without a doping `xwb` is 0.25 um. From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn channel_length_factor(
+    modulation: f64,
+    vds: f64,
+    effective_length: f64,
+    width_factor: f64,
+    bulk_potential: f64,
+    doping: f64,
+) -> f64 {
+    let bulk_width = width_factor * bulk_potential.sqrt();
+    let undepleted = effective_length - bulk_width;
+    let factor = 1.0 - modulation * vds;
+    let shortened = effective_length * factor;
+    let shortening = modulation * vds * effective_length;
+    let bulk_width = if doping == 0.0 {
+        UNDOPED_PUNCH_THROUGH_WIDTH
+    } else {
+        bulk_width
+    };
+    if shortened < bulk_width {
+        bulk_width / (1.0 + (shortening - undepleted) / bulk_width) / effective_length
+    } else {
+        factor
+    }
+}
+
+/// The drain current of strong inversion at the drain voltage `vds`: `beta ((vgs - vbin - eta vds / 2) vds - gamma body /
+/// 1.5)`, with `body` the difference of the cubes of the depletion roots. With `vds` the drain voltage it is the linear
+/// region, with `vds` the saturation voltage the saturation region.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn strong_inversion_current(beta: f64, vgs: f64, built_in: f64, eta: f64, vds: f64, body_effect: f64, body: f64) -> f64 {
+    beta * ((vgs - built_in - eta * vds / 2.0) * vds - body_effect * body / 1.5)
+}
+
+/// The drain current below the turn-on voltage `von` with fast surface states: the current at `von` and `vdson = min(vdsat,
+/// vds)`, times `exp((vgs - von) / (vt xn))` (`exponent` is `1 / (vt xn)`).
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
+fn subthreshold_current(
+    beta: f64,
+    vgs: f64,
+    von: f64,
+    built_in: f64,
+    eta: f64,
+    vdson: f64,
+    body_effect: f64,
+    body: f64,
+    exponent: f64,
+) -> f64 {
+    let at_turn_on = beta * ((von - built_in - eta * vdson * 0.5) * vdson - body_effect * body / 1.5);
+    at_turn_on * (exponent * (vgs - von)).exp()
+}
+
+/// The channel noise of the drain current at `nlev` 3, `Sid` of `mos2noi.c` before `4 k T`: `2/3 beta vgst (1 + a + a^2)
+/// / (1 + a) gdsnoi`, with `a = 1 - vds / vdsat` in the linear region, 0 in saturation and no noise below the threshold.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2noi.c`; see `std/spice/NOTICE`.
+fn channel_noise_conductance(beta: f64, overdrive: f64, vds: f64, vdsat: f64, coefficient: f64) -> f64 {
+    if overdrive > 0.0 {
+        let alpha = if overdrive <= vds {
+            0.0
+        } else {
+            1.0 - (vds / vdsat)
+        };
+        2.0 / 3.0 * beta * overdrive * (1.0 + alpha + alpha * alpha) / (1.0 + alpha) * coefficient
+    } else {
+        0.0
+    }
+}
+
+/// A MOS transistor of ngspice's level 2 with drain `d`, gate `g`, source `s` and bulk `b`: the Grove-Frohman model with
+/// the saturation voltage of Baum's quartic under `vmax`, the narrow- and short-channel corrections of the threshold, the
+/// subthreshold region of `nfs`, the mobility degradation, the bulk junctions, the overlap and Meyer gate capacitances,
+/// the series resistances with their internal nodes and the noise per `nlev`. An internal node exists when `mos2set.c`
+/// makes it: its resistance is not zero, or its squares and the sheet resistance are not.
+/// From ngspice-47 `src/spicelib/devices/mos2/mos2set.c, src/spicelib/devices/mos2/mos2temp.c, src/spicelib/devices/mos2/mos2load.c, src/spicelib/devices/mos2/mos2noi.c, src/spicelib/devices/mos2/mos2ask.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
+pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
+    /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
+    polarity: MosfetPolarity = MosfetPolarity::Nmos;
+    /// Multiplier.
+    m: Option<f64>;
+    /// Length [m]; left out, ngspice's `defl` of 100 um.
+    l: Option<f64>;
+    /// Width [m]; left out, ngspice's `defw` of 100 um.
+    w: Option<f64>;
+    /// Drain area [m^2]; left out, 0.
+    ad: Option<f64>;
+    /// Source area [m^2]; left out, 0 (ngspice: `as`).
+    as_: Option<f64>;
+    /// Drain perimeter [m].
+    pd: f64 = 0.0;
+    /// Source perimeter [m].
+    ps: f64 = 0.0;
+    /// Drain squares.
+    nrd: f64 = 1.0;
+    /// Source squares.
+    nrs: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial D-S voltage [V].
+    icvds: Option<f64>;
+    /// Initial G-S voltage [V].
+    icvgs: Option<f64>;
+    /// Initial B-S voltage [V].
+    icvbs: Option<f64>;
+    /// Instance operating temperature [°C].
+    temp: Option<f64>;
+    /// Instance temperature difference [K].
+    dtemp: f64 = 0.0;
+    /// Threshold voltage [V]; left out, computed from `nsub` when it is given, else 0.
+    vto: Option<f64>;
+    /// Transconductance parameter [A/V^2]; left out, `u0 cox 1e-4`.
+    kp: Option<f64>;
+    /// Bulk threshold parameter [V^0.5]; left out, computed from `nsub` when it is given, else 0.
+    gamma: Option<f64>;
+    /// Surface potential [V]; left out, computed from `nsub` when it is given, else 0.6.
+    phi: Option<f64> where phi.is_none() || phi.unwrap_or(1.0) > 0.0;
+    /// Channel length modulation [1/V].
+    lambda: f64 = 0.0;
+    /// Drain ohmic resistance [Ω].
+    rd: Option<f64>;
+    /// Source ohmic resistance [Ω].
+    rs: Option<f64>;
+    /// B-D junction capacitance [F].
+    cbd: Option<f64>;
+    /// B-S junction capacitance [F].
+    cbs: Option<f64>;
+    /// Bulk junction sat. current [A].
+    is: f64 = 1e-14;
+    /// Bulk junction potential [V].
+    pb: f64 = 0.8;
+    /// Gate-source overlap cap. [F/m].
+    cgso: f64 = 0.0;
+    /// Gate-drain overlap cap. [F/m].
+    cgdo: f64 = 0.0;
+    /// Gate-bulk overlap cap. [F/m].
+    cgbo: f64 = 0.0;
+    /// Sheet resistance [Ω/□].
+    rsh: Option<f64>;
+    /// Bottom junction cap per area [F/m^2].
+    cj: Option<f64>;
+    /// Bottom grading coefficient.
+    mj: f64 = 0.5;
+    /// Side junction cap per area [F/m].
+    cjsw: Option<f64>;
+    /// Side grading coefficient.
+    mjsw: f64 = 0.33;
+    /// Bulk jct. sat. current density [A/m^2].
+    js: f64 = 0.0;
+    /// Oxide thickness [m].
+    tox: f64 = 1e-07;
+    /// Lateral diffusion [m].
+    ld: f64 = 0.0;
+    /// Surface mobility [cm^2/(V s)].
+    u0: f64 = 600.0;
+    /// Forward bias jct. fit parm.
+    fc: f64 = 0.5;
+    /// Substrate doping [1/cm^3]; given, it must exceed the intrinsic density of silicon, 1.45e10 cm^-3.
+    nsub: Option<f64> where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY;
+    /// Type of the gate material; ngspice documents 1 (opposite to the substrate), -1 (the same as the substrate) and 0 (aluminium), and computes with any integer: a value other than 0 scales the gate's Fermi level.
+    tpg: i32 = 1;
+    /// Surface state density [1/cm^2].
+    nss: f64 = 0.0;
+    /// Width effect on threshold.
+    delta: f64 = 0.0;
+    /// Crit. field exp for mob. deg.
+    uexp: f64 = 0.0;
+    /// Crit. field for mob. degradation [V/cm].
+    ucrit: f64 = 10000.0;
+    /// Maximum carrier drift velocity [m/s].
+    vmax: f64 = 0.0;
+    /// Junction depth [m].
+    xj: f64 = 0.0;
+    /// Total channel charge coeff.
+    neff: f64 = 1.0;
+    /// Fast surface state density [1/(cm^2 V)].
+    nfs: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// Noise model selection; ngspice documents 0 to 3: 0 the flicker noise of the drain current over the square of the effective length, 1 over the area, 2 and 3 of the transconductance; the channel noise is `2/3 gm` below 3, and from 3 on that of the channel charge, scaled by `gdsnoi`. ngspice accepts any integer: another value leaves the flicker density at its unit gain (`mos2noi.c`, no case of the `switch`).
+    nlev: i32 = 2;
+    /// Channel shot noise coefficient.
+    gdsnoi: f64 = 1.0;
+    /// The drain behind its resistance (ngspice's `internal#drain`).
+    signal drain: Electrical;
+    /// The source behind its resistance (ngspice's `internal#source`).
+    signal source: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The drain-source voltage in the normal mode, from the limited gate-source voltage, before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The source-drain voltage in the inverse mode, from the limited gate-drain voltage, before its limit.
+    signal unlimited_source_drain: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The bulk-drain voltage of an n-channel device before its limit.
+    signal unlimited_bulk_drain: Tracked;
+    /// The Meyer charge of the gate-source branch, moved from its last accepted value and kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The half of the gate-source Meyer capacitance, kept for its last accepted value.
+    signal gate_source_half_history: Tracked;
+    /// The Meyer charge of the gate-drain branch, moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The half of the gate-drain Meyer capacitance, kept for its last accepted value.
+    signal gate_drain_half_history: Tracked;
+    /// The Meyer charge of the gate-bulk branch, moved from its last accepted value and kept for its rate.
+    signal gate_bulk_charge: Charge;
+    /// The gate-bulk voltage, kept for its last accepted value.
+    signal gate_bulk_history: Tracked;
+    /// The half of the gate-bulk Meyer capacitance, kept for its last accepted value.
+    signal gate_bulk_half_history: Tracked;
+    /// The charge of the bulk-source junction, kept for its rate.
+    signal stored_bulk_source_charge: Charge;
+    /// The charge of the bulk-drain junction, kept for its rate.
+    signal stored_bulk_drain_charge: Charge;
+
+    // mos2set.c and mos2temp.c: the model's values
+    let polarity_sign = match polarity {
+        MosfetPolarity::Nmos => 1.0,
+        MosfetPolarity::Pmos => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    let length = l.unwrap_or(DEFAULT_LENGTH);
+    let width = w.unwrap_or(DEFAULT_WIDTH);
+    let drain_area = ad.unwrap_or(0.0);
+    let source_area = as_.unwrap_or(0.0);
+    let kelvin = device_kelvin(temp, dtemp);
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let nominal_thermal = thermal_voltage(nominal);
+    let nominal_gap = band_gap_energy(1.16, 7.02e-4, 1108.0, nominal);
+    let oxide_capacitance_factor = OXIDE_PERMITTIVITY / tox;
+    let transconductance = kp.unwrap_or(u0 * 1e-4 * oxide_capacitance_factor);
+    let doped = nsub.is_some();
+    let doping = nsub.unwrap_or(0.0);
+    let surface_potential = if doped && phi.is_none() {
+        doped_surface_potential(nominal_thermal, doping)
+    } else {
+        phi.unwrap_or(0.6)
+    };
+    let work_function = work_function_difference(polarity_sign, tpg, nominal_gap, surface_potential);
+    let body_effect = match gamma {
+        Some(given) => given,
+        None => {
+            if doped {
+                doped_body_effect(doping, oxide_capacitance_factor)
+            } else {
+                0.0
+            }
+        }
+    };
+    let zero_bias_threshold = match vto {
+        Some(given) => given,
+        None => {
+            if doped {
+                doped_threshold(work_function, nss, oxide_capacitance_factor, polarity_sign, body_effect, surface_potential)
+            } else {
+                0.0
+            }
+        }
+    };
+    let width_factor = if doped {
+        depletion_width_factor(doping)
+    } else {
+        0.0
+    };
+
+    // mos2temp.c: the instance at its temperature
+    let vt = thermal_voltage(kelvin);
+    let ratio = kelvin / nominal;
+    let gap = band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin);
+    let ratio4 = ratio * ratio.sqrt();
+    let temperature_transconductance = transconductance / ratio4;
+    let temperature_phi = potential_at_temperature(surface_potential, nominal, kelvin, nominal_gap, gap);
+    let temperature_built_in = zero_bias_threshold - polarity_sign * (body_effect * surface_potential.sqrt()) + 0.5 * (nominal_gap - gap) + polarity_sign * 0.5 * (temperature_phi - surface_potential);
+    let temperature_threshold = temperature_built_in + polarity_sign * body_effect * temperature_phi.sqrt();
+    let saturation_factor = (-gap / vt + nominal_gap / nominal_thermal).exp();
+    let temperature_saturation_current = is * saturation_factor;
+    let temperature_saturation_density = js * saturation_factor;
+    let temperature_bulk_potential = potential_at_temperature(pb, nominal, kelvin, nominal_gap, gap);
+    let temperature_cbd = capacitance_at_temperature(cbd.unwrap_or(0.0), mj, pb, nominal, kelvin, nominal_gap, gap);
+    let temperature_cbs = capacitance_at_temperature(cbs.unwrap_or(0.0), mj, pb, nominal, kelvin, nominal_gap, gap);
+    let temperature_cj = capacitance_at_temperature(cj.unwrap_or(0.0), mj, pb, nominal, kelvin, nominal_gap, gap);
+    let temperature_cjsw = capacitance_at_temperature(cjsw.unwrap_or(0.0), mjsw, pb, nominal, kelvin, nominal_gap, gap);
+    let saturation_by_current = temperature_saturation_density == 0.0 || drain_area == 0.0 || source_area == 0.0;
+    let drain_critical = if saturation_by_current {
+        critical_voltage(vt, multiplier * temperature_saturation_current)
+    } else {
+        critical_voltage(vt, multiplier * temperature_saturation_density * drain_area)
+    };
+    let source_critical = if saturation_by_current {
+        critical_voltage(vt, multiplier * temperature_saturation_current)
+    } else {
+        critical_voltage(vt, multiplier * temperature_saturation_density * source_area)
+    };
+    let drain_bottom = if cbd.is_some() {
+        temperature_cbd * multiplier
+    } else if cj.is_some() {
+        temperature_cj * drain_area * multiplier
+    } else {
+        0.0
+    };
+    let drain_side = if cjsw.is_some() {
+        temperature_cjsw * pd * multiplier
+    } else {
+        0.0
+    };
+    let source_bottom = if cbs.is_some() {
+        temperature_cbs * multiplier
+    } else if cj.is_some() {
+        temperature_cj * source_area * multiplier
+    } else {
+        0.0
+    };
+    let source_side = if cjsw.is_some() {
+        temperature_cjsw * ps * multiplier
+    } else {
+        0.0
+    };
+    let drain_conductance = match rd {
+        Some(resistance) => resistance_conductance(resistance, multiplier),
+        None => match rsh {
+            Some(sheet) => sheet_conductance(sheet, nrd, multiplier),
+            None => 0.0,
+        },
+    };
+    let source_conductance = match rs {
+        Some(resistance) => resistance_conductance(resistance, multiplier),
+        None => match rsh {
+            Some(sheet) => sheet_conductance(sheet, nrs, multiplier),
+            None => 0.0,
+        },
+    };
+
+    // mos2load.c: the values of the instance
+    let effective_length = length - 2.0 * ld;
+    let drain_saturation = if saturation_by_current {
+        multiplier * temperature_saturation_current
+    } else {
+        multiplier * temperature_saturation_density * drain_area
+    };
+    let source_saturation = if saturation_by_current {
+        multiplier * temperature_saturation_current
+    } else {
+        multiplier * temperature_saturation_density * source_area
+    };
+    let gate_source_overlap = overlap_capacitance(cgso, width, multiplier);
+    let gate_drain_overlap = overlap_capacitance(cgdo, width, multiplier);
+    let gate_bulk_overlap = overlap_capacitance(cgbo, effective_length, multiplier);
+    let beta = temperature_transconductance * width * multiplier / effective_length;
+    let unscaled_oxide_capacitance = oxide_capacitance_factor * effective_length * width;
+    let oxide_capacitance = unscaled_oxide_capacitance * multiplier;
+
+    // mos2load.c: the voltages, limited; MODEINITJCT gives the seeds, `off` zero
+    let initial_vds = icvds.unwrap_or(0.0);
+    let initial_vgs = icvgs.unwrap_or(0.0);
+    let initial_vbs = icvbs.unwrap_or(0.0);
+    let initial_zero = initial_vds == 0.0 && initial_vgs == 0.0 && initial_vbs == 0.0;
+    let seed_vds = if off || initial_zero {
+        0.0
+    } else {
+        polarity_sign * initial_vds
+    };
+    let seed_vgs = if off {
+        0.0
+    } else if initial_zero {
+        polarity_sign * temperature_threshold
+    } else {
+        polarity_sign * initial_vgs
+    };
+    let seed_vbs = if off {
+        0.0
+    } else if initial_zero {
+        -1.0
+    } else {
+        polarity_sign * initial_vbs
+    };
+    let limiting_threshold = polarity_sign * temperature_threshold;
+
+    // the gate voltage of the side that acts as the source is limited against the threshold (DEVfetlim), then the
+    // drain-source voltage (DEVlimvds, mirrored in reverse), then the bulk junction of that side (DEVpnjlim)
+    let raw_vgs = polarity_sign * v(g, source);
+    let raw_vds = polarity_sign * v(drain, source);
+    let raw_vbs = polarity_sign * v(b, source);
+    let raw_vgd = raw_vgs - raw_vds;
+    let limited_vgs = limit(unlimited_gate_source, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_vgs);
+    let limited_vgd = limit(unlimited_gate_drain, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_vgs - seed_vds);
+    let drain_source = if raw_vds >= 0.0 {
+        limit(unlimited_drain_source, |new, old| limit_drain_source_voltage(new, old), seed_vds)
+    } else {
+        -limit(unlimited_source_drain, |new, old| limit_drain_source_voltage(new, old), -seed_vds)
+    };
+    let gate_source = if raw_vds >= 0.0 {
+        limited_vgs
+    } else {
+        limited_vgd + drain_source
+    };
+    let bulk_source = if drain_source >= 0.0 {
+        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, vt, source_critical), seed_vbs)
+    } else {
+        limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, vt, drain_critical), seed_vbs - seed_vds) + drain_source
+    };
+    let bulk_drain = bulk_source - drain_source;
+    let gate_drain = gate_source - drain_source;
+    let gate_bulk = gate_source - bulk_source;
+
+    // the source/drain interchange: the channel is evaluated with the terminals swapped when vds < 0
+    let forward = drain_source >= 0.0;
+    let mode = if forward {
+        1.0
+    } else {
+        -1.0
+    };
+    let channel_vbs = if forward {
+        bulk_source
+    } else {
+        bulk_drain
+    };
+    let channel_vds = mode * drain_source;
+    let channel_vgs = if forward {
+        gate_source
+    } else {
+        gate_drain
+    };
+    let depletion_potential = temperature_phi - channel_vbs;
+    let source_root = depletion_root(temperature_phi, channel_vbs);
+    let source_slope = depletion_root_slope(temperature_phi, channel_vbs, source_root);
+    let drain_root = depletion_root(temperature_phi, channel_vbs - channel_vds);
+    let drain_slope = depletion_root_slope(temperature_phi, channel_vbs - channel_vds, drain_root);
+
+    // the threshold: the narrow-channel and the short-channel effects, and the fast surface states
+    let narrow_factor = narrow_channel_factor(delta, unscaled_oxide_capacitance, effective_length);
+    let eta = 1.0 + narrow_factor;
+    let built_in = temperature_built_in * polarity_sign + narrow_factor * depletion_potential;
+    let short_channel_gamma = short_channel_body_effect(body_effect, doping, width_factor, xj, effective_length, source_root, drain_root);
+    let short_channel_gamma_slope = short_channel_body_effect_slope(
+        body_effect,
+        doping,
+        width_factor,
+        xj,
+        effective_length,
+        source_root,
+        drain_root,
+        source_slope,
+        drain_slope,
+    );
+    let threshold = built_in + short_channel_gamma * source_root;
+    let fast_states = nfs != 0.0 && oxide_capacitance != 0.0;
+    let surface_state_factor = if fast_states {
+        fast_state_factor(
+            nfs,
+            unscaled_oxide_capacitance,
+            width,
+            effective_length,
+            short_channel_gamma,
+            source_root,
+            source_slope,
+            short_channel_gamma_slope,
+            narrow_factor,
+        )
+    } else {
+        0.0
+    };
+    let turn_on_voltage = if fast_states {
+        threshold + vt * surface_state_factor
+    } else {
+        threshold
+    };
+    let subthreshold_exponent = if fast_states {
+        1.0 / (vt * surface_state_factor)
+    } else {
+        0.0
+    };
+    let cutoff = !fast_states && channel_vgs <= built_in;
+    let overdrive = channel_vgs - turn_on_voltage;
+    let source_cube = source_root * source_root * source_root;
+    let drain_body = drain_root * drain_root * drain_root - source_cube;
+
+    // the effective mobility
+    let mobility_ratio = if oxide_capacitance <= 0.0 {
+        1.0
+    } else {
+        mobility_degradation(overdrive, ucrit, uexp, oxide_capacitance_factor)
+    };
+    let effective_mobility = u0 * 1e-4 * mobility_ratio;
+
+    // the saturation voltage: Grove-Frohman, then Baum's scattering-limited velocity
+    let saturation_gate = if fast_states {
+        channel_vgs.max(turn_on_voltage)
+    } else {
+        channel_vgs
+    };
+    let saturation_gamma = short_channel_gamma / eta;
+    let grove_frohman = grove_frohman_saturation_voltage(saturation_gate, built_in, eta, saturation_gamma, depletion_potential);
+    let computed_saturation = if vmax > 0.0 {
+        scattering_saturation_voltage(
+            grove_frohman,
+            saturation_gate,
+            built_in,
+            eta,
+            saturation_gamma,
+            depletion_potential,
+            source_cube,
+            vmax,
+            effective_length,
+            effective_mobility,
+        )
+    } else {
+        grove_frohman
+    };
+    let saturation_voltage = if cutoff {
+        0.0
+    } else {
+        computed_saturation
+    };
+
+    // the effective channel length, limited at punch-through
+    let saturation_root = depletion_root(temperature_phi, channel_vbs - saturation_voltage);
+    let saturation_body = saturation_root * saturation_root * saturation_root - source_cube;
+    let length_modulation = if channel_vds != 0.0 {
+        channel_length_modulation(lambda, channel_vds, saturation_voltage, doping, width_factor, effective_length, vmax, neff, effective_mobility)
+    } else {
+        lambda
+    };
+    let length_factor = channel_length_factor(length_modulation, channel_vds, effective_length, width_factor, temperature_bulk_potential, doping);
+    let effective_beta = beta * mobility_ratio / length_factor;
+
+    // the drain current by the mode of operation
+    let strong_inversion = if channel_vds <= saturation_voltage {
+        strong_inversion_current(effective_beta, channel_vgs, built_in, eta, channel_vds, short_channel_gamma, drain_body)
+    } else {
+        strong_inversion_current(effective_beta, channel_vgs, built_in, eta, saturation_voltage, short_channel_gamma, saturation_body)
+    };
+    let weak_inversion = if saturation_voltage <= 0.0 {
+        0.0
+    } else {
+        subthreshold_current(
+            effective_beta,
+            channel_vgs,
+            turn_on_voltage,
+            built_in,
+            eta,
+            saturation_voltage.min(channel_vds),
+            short_channel_gamma,
+            if channel_vds > saturation_voltage {
+                saturation_body
+            } else {
+                drain_body
+            },
+            subthreshold_exponent,
+        )
+    };
+    let channel_current = if cutoff || channel_vds <= ZERO_DRAIN_VOLTAGE {
+        0.0
+    } else if fast_states {
+        if channel_vgs > turn_on_voltage {
+            strong_inversion
+        } else {
+            weak_inversion
+        }
+    } else {
+        strong_inversion
+    };
+
+    // the bulk junction charges, each only when its junction has a capacitance (mos2load.c 1043, 1103)
+    let bulk_source_charge = if source_bottom != 0.0 || source_side != 0.0 {
+        bulk_junction_charge(bulk_source, source_bottom, source_side, temperature_bulk_potential, mj, mjsw, fc)
+    } else {
+        0.0
+    };
+    let bulk_drain_charge = if drain_bottom != 0.0 || drain_side != 0.0 {
+        bulk_junction_charge(bulk_drain, drain_bottom, drain_side, temperature_bulk_potential, mj, mjsw, fc)
+    } else {
+        0.0
+    };
+
+    // Meyer's capacitances (DEVqmeyer), with the source and the drain interchanged in reverse mode
+    let gate_source_half = if forward {
+        meyer_gate_source_capacitance(gate_source, gate_drain, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+    } else {
+        meyer_gate_drain_capacitance(gate_drain, gate_source, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+    };
+    let gate_drain_half = if forward {
+        meyer_gate_drain_capacitance(gate_source, gate_drain, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+    } else {
+        meyer_gate_source_capacitance(gate_drain, gate_source, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+    };
+    let gate_bulk_half = meyer_gate_bulk_capacitance(channel_vgs, turn_on_voltage, temperature_phi, oxide_capacitance);
+}
+
+analog for Mos2 {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> raw_vgs;
+    potential(unlimited_gate_drain) +> raw_vgd;
+    potential(unlimited_drain_source) +> limited_vgs - raw_vgd;
+    potential(unlimited_source_drain) +> limited_vgd - raw_vgs;
+    potential(unlimited_bulk_source) +> raw_vbs;
+    potential(unlimited_bulk_drain) +> raw_vbs - raw_vds;
+    // the gate charges: the step of the voltage times the capacitance averaged over the two accepted points (§14.15)
+    potential(gate_source_history) +> gate_source;
+    potential(gate_source_half_history) +> gate_source_half;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+        (Some(charge), Some(voltage), Some(half)) => (gate_source - voltage) * (gate_source_half + half + gate_source_overlap) + charge,
+        _ => (2.0 * gate_source_half + gate_source_overlap) * gate_source,
+    };
+    potential(gate_drain_history) +> gate_drain;
+    potential(gate_drain_half_history) +> gate_drain_half;
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+        (Some(charge), Some(voltage), Some(half)) => (gate_drain - voltage) * (gate_drain_half + half + gate_drain_overlap) + charge,
+        _ => (2.0 * gate_drain_half + gate_drain_overlap) * gate_drain,
+    };
+    potential(gate_bulk_history) +> gate_bulk;
+    potential(gate_bulk_half_history) +> gate_bulk_half;
+    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+        (Some(charge), Some(voltage), Some(half)) => (gate_bulk - voltage) * (gate_bulk_half + half + gate_bulk_overlap) + charge,
+        _ => (2.0 * gate_bulk_half + gate_bulk_overlap) * gate_bulk,
+    };
+
+    // mos2set.c: the internal nodes
+    let drain_node = rd.unwrap_or(0.0) != 0.0 || (nrd != 0.0 && rsh.unwrap_or(0.0) != 0.0);
+    let source_node = rs.unwrap_or(0.0) != 0.0 || (nrs != 0.0 && rsh.unwrap_or(0.0) != 0.0);
+    if drain_node {
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * kelvin * drain_conductance, "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_node {
+        i(s, source) +> source_conductance * v(s, source) + white_noise(4.0 * BOLTZMANN * kelvin * source_conductance, "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // the bulk-source and bulk-drain diodes
+    let bulk_source_current = bulk_junction_current(bulk_source, source_saturation, vt, gmin());
+    let bulk_drain_current = bulk_junction_current(bulk_drain, drain_saturation, vt, gmin());
+
+    charge(stored_bulk_source_charge) +> bulk_source_charge;
+    let cqbs = ddt(stored_bulk_source_charge);
+    charge(stored_bulk_drain_charge) +> bulk_drain_charge;
+    let cqbd = ddt(stored_bulk_drain_charge);
+
+    // the currents of the Meyer charges; outside a transient they are the capacitance of the operating point times the
+    // rate of its voltage, so that a small-signal sweep reads that capacitance (mos2acld.c; in a `Dc` solve `ddt` is 0 either way)
+    let small_signal = !analysis(Analysis::Transient);
+    let cqgs = if small_signal {
+        (2.0 * gate_source_half + gate_source_overlap) * ddt(gate_source_history)
+    } else {
+        ddt(gate_source_charge)
+    };
+    let cqgd = if small_signal {
+        (2.0 * gate_drain_half + gate_drain_overlap) * ddt(gate_drain_history)
+    } else {
+        ddt(gate_drain_charge)
+    };
+    let cqgb = if small_signal {
+        (2.0 * gate_bulk_half + gate_bulk_overlap) * ddt(gate_bulk_history)
+    } else {
+        ddt(gate_bulk_charge)
+    };
+
+    // mos2ask.c: the small-signal quantities, against the voltages of the channel as ngspice orients them
+    let gm = polarity_sign * ddx(channel_current, v(g, source));
+    let gmb = polarity_sign * ddx(channel_current, v(b, source));
+    let gds = if forward {
+        polarity_sign * ddx(channel_current, v(drain, source))
+    } else {
+        -polarity_sign * ddx(channel_current, v(drain, source)) - gm - gmb
+    };
+
+    // mos2noi.c: the channel's thermal noise per nlev and its flicker noise
+    let drain_current_static = mode * channel_current - bulk_drain_current;
+    let channel_noise = if nlev < 3 {
+        2.0 / 3.0 * gm.abs()
+    } else {
+        channel_noise_conductance(beta, channel_vgs - turn_on_voltage, channel_vds, saturation_voltage, gdsnoi)
+    };
+    let flicker_coefficient = if nlev == 0 {
+        multiplier * kf * (af * (drain_current_static / multiplier).abs().max(SMALLEST_LOGARITHM_ARGUMENT).ln()).exp() / (effective_length * effective_length * oxide_capacitance_factor)
+    } else if nlev == 1 {
+        multiplier * kf * (af * (drain_current_static / multiplier).abs().max(SMALLEST_LOGARITHM_ARGUMENT).ln()).exp() / (width * effective_length * oxide_capacitance_factor)
+    } else if nlev == 2 || nlev == 3 {
+        kf * gm * gm / multiplier / (width * effective_length * oxide_capacitance_factor)
+    } else {
+        1.0
+    };
+    let flicker_exponent = if nlev == 0 || nlev == 1 {
+        1.0
+    } else if nlev == 2 || nlev == 3 {
+        af
+    } else {
+        0.0
+    };
+
+    // mos2load.c: the currents and the charges of the branches, with the ic holds of a transient's operating point
+    let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `mos2ic.c` reads; the flows between the inner nodes stay beside them
+    if icvds.is_some() && held {
+        v(d, s) +> icvds.unwrap();
+    } else {
+        i(d, s) +> 0.0;
+    }
+    i(drain, source) +> polarity_sign * mode * channel_current + white_noise(4.0 * BOLTZMANN * kelvin * channel_noise, "id") + flicker_noise(flicker_coefficient, flicker_exponent, "1overf");
+    if icvgs.is_some() && held {
+        v(g, s) +> icvgs.unwrap();
+    } else {
+        i(g, s) +> 0.0;
+    }
+    i(g, source) +> polarity_sign * cqgs;
+    if icvbs.is_some() && held {
+        v(b, s) +> icvbs.unwrap();
+    } else {
+        i(b, s) +> 0.0;
+    }
+    i(b, source) +> polarity_sign * (bulk_source_current + cqbs);
+    i(b, drain) +> polarity_sign * (bulk_drain_current + cqbd);
+    i(g, drain) +> polarity_sign * cqgd;
+    i(g, b) +> polarity_sign * cqgb;
+
+    // mos2ask.c: the reported quantities
+    let vgs = gate_source;
+    let vds = drain_source;
+    let vbs = bulk_source;
+    let vbd = bulk_drain;
+    let qgs = charge(gate_source_charge);
+    let qgd = charge(gate_drain_charge);
+    let qgb = charge(gate_bulk_charge);
+    let qbd = bulk_drain_charge;
+    let qbs = bulk_source_charge;
+    let von = polarity_sign * turn_on_voltage;
+    let vdsat = polarity_sign * saturation_voltage;
+    let sourcevcrit = source_critical;
+    let drainvcrit = drain_critical;
+    let sourceconductance = source_conductance;
+    let drainconductance = drain_conductance;
+    let gbd = polarity_sign * ddx(bulk_drain_current, v(b, source));
+    let gbs = polarity_sign * ddx(bulk_source_current, v(b, source));
+    // ngspice reads `cgs` and `cgd` at the second entries of those names (`MOS2_CAPGS`, `MOS2_CAPGD` of mos2.c 71-72;
+    // mos2ask.c 182-201), and `cgb` at its one entry: twice the present half plus the overlap
+    let cgs = 2.0 * gate_source_half + gate_source_overlap;
+    let cgd = 2.0 * gate_drain_half + gate_drain_overlap;
+    let cgb = 2.0 * gate_bulk_half + gate_bulk_overlap;
+    let cbd0 = drain_bottom;
+    let cbdsw0 = drain_side;
+    let cbs0 = source_bottom;
+    let cbssw0 = source_side;
+    let ibd = bulk_drain_current + cqbd;
+    let ibs = bulk_source_current + cqbs;
+    let id = mode * channel_current - ibd;
+    let ig = cqgs + cqgd + cqgb;
+    let ib = ibd + ibs - cqgb;
+    let p = id * v(d) + ib * v(b) + ig * v(g) + (-id - ibd - ibs - ig) * v(s);
+    // the names below are also params: each `let` hides its param for the rest of the block (§1.7.2), so they come last
+    let cbd = polarity_sign * ddx(bulk_drain_charge, v(b, source));
+    let cbs = polarity_sign * ddx(bulk_source_charge, v(b, source));
+    let rd = if drain_node {
+        1.0 / drain_conductance
+    } else {
+        0.0
+    };
+    let rs = if source_node {
+        1.0 / source_conductance
+    } else {
+        0.0
+    };
+    let is = -id - ib - ig;
+}

@@ -31,6 +31,7 @@ pub mod golden;
 pub mod host;
 pub mod mixed_design;
 pub mod ngspice;
+pub mod observed_variable;
 pub mod panic_message;
 pub mod operating_point;
 pub mod probe;

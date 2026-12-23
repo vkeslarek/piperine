@@ -1,0 +1,12 @@
+//! Twin of `derived_default_oxide.cir`: kp derived from u0 and the default tox, nothing else given but vto.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+
+module DerivedDefaultOxide() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 3.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let m1 = Mos2 { w: Some(1e-05), l: Some(2e-06), vto: Some(1.0), u0: 450.0 }(d, g, gnd, gnd);
+}

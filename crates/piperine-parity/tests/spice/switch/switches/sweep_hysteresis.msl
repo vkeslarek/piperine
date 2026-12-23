@@ -1,0 +1,31 @@
+//! Twin of `sweep_hysteresis.cir`: a DC sweep whose control rises and then falls through the hysteresis band, of a voltage-controlled and of a current-controlled switch: each keeps its state from point to point.
+use std::spice::passive::Resistor;
+use std::spice::source::{BehavioralCurrentSource, BehavioralEnvironment, BehavioralVoltageSource, VoltageSource};
+use std::spice::switch::{CurrentControlledSwitch, VoltageControlledSwitch};
+
+/// The control voltage `2 - |v|` over the control `[v]`: it rises to 2 V and falls again as `v` runs from -2 V to 2 V.
+pub module rising_then_falling(c: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    2.0 - v(c[0]).abs()
+}
+
+/// The control current `2 mA - |v| 1 mS` over the control `[v]`.
+pub module rising_then_falling_current(c: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    2m - v(c[0]).abs() * 1m
+}
+
+module SweepHysteresis() {
+    signal x: Electrical;
+    signal c: Electrical;
+    signal a: Electrical;
+    signal vin: Electrical;
+    signal out1: Electrical;
+    signal out2: Electrical;
+    let v1 = VoltageSource(x, gnd) { dc: Some(0.0) };
+    let b1 = BehavioralVoltageSource(c, gnd, [x]) { value: rising_then_falling };
+    let b2 = BehavioralCurrentSource(gnd, a, [x]) { value: rising_then_falling_current };
+    let v2 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, out1) { r: 1k };
+    let s1 = VoltageControlledSwitch(out1, gnd, c, gnd) { vt: 1.0, vh: 0.25, ron: 10.0, roff: Some(100k) };
+    let r2 = Resistor(vin, out2) { r: 1k };
+    let w1 = CurrentControlledSwitch(out2, gnd, a, gnd) { it: 1m, ih: 0.25m, ron: 10.0, roff: Some(100k) };
+}

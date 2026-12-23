@@ -1,0 +1,7 @@
+* self-heating in DC with the SOA limits of temperature and derated power
+V1 vin 0 DC 2
+R1 vin out 10
+D1 out 0 tj dm thermal
+.model dm D is=1e-14 rs=1 rth0=200 tnom=25 te_max=50 pd_max=10m
+.op
+.end

@@ -1,0 +1,14 @@
+//! Twin of `noise_nlev2.cir`: the noise of an n-channel jfet in saturation with nlev left at 2, with the thermal noise of rd and rs.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module NoiseNlev2() {
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -0.5, ac: 1.0 }(g, gnd);
+    let v2 = Source { dc: 10.0 }(vdd, gnd);
+    let r1 = Resistor { r: 2000.0 }(vdd, d);
+    let j1 = Jfet { vt0: -2.0, beta: 1e-3, lambda: 0.02, b: 0.9, rd: 20.0, rs: 20.0, cgs: 2e-12, cgd: 1e-12, kf: 1e-17, af: 1.2 }(d, g, gnd);
+}

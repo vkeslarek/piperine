@@ -1,0 +1,14 @@
+//! Twin of `noise_base_shot.cir`: the shot noise ib of the base current alone: the base fed through a noiseless 100 kOhm, the collector held, at 1 kHz and 1 MHz.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module NoiseBaseShot() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 2.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 100k }(vin, b);
+    let v2 = Source { dc: 3.0 }(c, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, cje: 1p, tf: 1n }(c, b, gnd, gnd);
+}

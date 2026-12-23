@@ -1,0 +1,7 @@
+* the self-heating module with its junction and case held at the ambient equals the plain device: the plain output curve, the gate at 6 V
+V1 d 0 DC 0
+V2 g 0 DC 6
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=5.9 lambda=0.001 theta=0.015 ksubthres=0.27 rd=0.061 rs=0.018 rg=3 rds=1e7 is=60p n=1.1 rb=0.014 tcvth=-0.0065 mu=-1.27 texp0=1.5 rthjc=0.02 cthj=1e-3 rthca=1000 mtriode=0.8)
+.dc v1 0 10 0.25
+.end

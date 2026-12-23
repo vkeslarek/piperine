@@ -1,0 +1,14 @@
+//! Twin of `body_diode.cir`: the body diode with the gate off: forward through 100 Ohm, then reverse into its breakdown at 20 V, the drain swept from -2 V to 30 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+
+module BodyDiode() {
+    signal vin: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(vin, gnd);
+    let r1 = Resistor { r: 100.0 }(vin, d);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let m1 = Vdmos { vto: Some(4.0), kp: Some(25.0), is: 2.5e-12, n: 1.1, rb: 0.01, bv: Some(20.0), ibv: 1e-6, nbv: 2.0, xti: 3.0, eg: 1.11 }(d, g, gnd);
+}

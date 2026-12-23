@@ -1,0 +1,10 @@
+* ngspice's deck tests/mesa/mesgout.cir: the output conductance of a level 2 device moving from lambda to lambdahf around flo
+RD supply meter 20
+Z1 d g 0 driver l=1u w=10u
+RS floating 0 20
+VGS g 0 DC 0.5 AC 0.01
+VDS supply 0 DC 1.0
+VID meter d DC 0
+.model driver nmf level=2 n=1.44 rd=0 rs=0 vs=1.5e5 mu=0.25 d=2e-7 vto=0.1 m=2 lambda=0 sigma0=0 delfo=5 flo=0.5 tf=100000 lambdahf=120
+.ac DEC 10 0.001 1e6
+.end

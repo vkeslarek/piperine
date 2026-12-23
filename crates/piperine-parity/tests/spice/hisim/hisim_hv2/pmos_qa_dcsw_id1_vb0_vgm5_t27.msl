@@ -1,0 +1,17 @@
+//! Twin of `pmos_qa_dcsw_id1_vb0_vgm5_t27.cir`: pmos, tests/hisimhv2 dcSw_Id1_vb0: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; the card as given.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosQaDcswId1Vb0Vgm5T27() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0 }(d, g, s, b);
+}

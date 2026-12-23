@@ -1,0 +1,9 @@
+* the default current model, it 0 and ih 0, with no control current: ngspice closes the switch at the tie
+I1 0 a DC 0
+VS a 0 DC 0
+V2 vin 0 DC 5
+R1 vin out 1k
+W1 out 0 VS cm
+.model cm csw ron=10 roff=1M
+.op
+.end

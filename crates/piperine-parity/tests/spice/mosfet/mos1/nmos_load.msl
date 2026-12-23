@@ -1,0 +1,12 @@
+//! Twin of `nmos_load.cir`: the e2e fixture nmos_load: a diode-connected n-channel transistor under a 10 kOhm load.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module NmosLoad() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let r1 = Resistor { r: 10000.0 }(vdd, d);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(1.0), kp: Some(2e-05), lambda: 0.0 }(d, d, gnd, gnd);
+}

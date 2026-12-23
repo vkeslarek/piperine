@@ -1,0 +1,12 @@
+//! Twin of `reported_level2_gate_forward.cir`: the quantities ngspice reports for a level-2 MESA MESFET whose gate conducts, m 3.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesfetPolarity};
+
+module ReportedLevel2GateForward() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 1.2 }(d, gnd);
+    let vg = Source { dc: 0.75 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, l: 1e-06, w: 2e-05, m: Some(3.0), rd: 31.0, rs: 31.0, ri: 3.0, rf: 4.0, rg: 5.0, ggr: 0.0 }(d, g, gnd);
+}

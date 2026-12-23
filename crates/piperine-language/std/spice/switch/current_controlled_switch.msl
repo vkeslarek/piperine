@@ -1,0 +1,69 @@
+// Derived from ngspice-47: src/spicelib/devices/csw/cswload.c, src/spicelib/devices/csw/cswmpar.c, src/spicelib/devices/csw/cswnoise.c, src/spicelib/devices/csw/cswsetup.c, src/spicelib/devices/csw/cswtrunc.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The current-controlled switch of ngspice (`W`, model `csw`): the control is the current of the switch's own sensing
+//! branch, where ngspice names a voltage source.
+
+use std::spice::switch::voltage_controlled_switch::{SwitchInitial, switch_noise_density};
+
+/// A switch controlled by the current `i(sp, sn)` of its own sensing branch, a short from `sp` to `sn` whose flow is read:
+/// a conductance `1 / ron` from `p` to `n` while it is closed and `1 / roff` while it is open. It closes when the control
+/// rises through `it + |ih|` and opens when it falls through `it - |ih|`, as `VoltageControlledSwitch` does with a voltage,
+/// the inverted band of a negative `ih` included; the noise source is the thermal noise of the present conductance.
+/// From ngspice-47 `src/spicelib/devices/csw/cswload.c, src/spicelib/devices/csw/cswmpar.c, src/spicelib/devices/csw/cswnoise.c, src/spicelib/devices/csw/cswsetup.c, src/spicelib/devices/csw/cswtrunc.c`; see `std/spice/NOTICE`.
+pub module CurrentControlledSwitch(p: Electrical, n: Electrical, sp: Electrical, sn: Electrical) {
+    /// Threshold current [A].
+    it: f64 = 0.0;
+    /// Hysteresis current [A]; a negative value inverts the band.
+    ih: f64 = 0.0;
+    /// Resistance when closed [Ω] (ngspice holds the conductance `1 / ron`, default 1 S).
+    ron: f64 = 1.0 where ron > 0.0;
+    /// Resistance when open [Ω]; left out, `1 / gmin` of the run.
+    roff: Option<f64> where roff.is_none() || roff.unwrap_or(1.0) > 0.0;
+    /// The state in the operating point before the control is read (ngspice: `on`, `off`).
+    initial: SwitchInitial = SwitchInitial::Off;
+    /// The switch is closed.
+    signal closed: Bit = initial == SwitchInitial::On;
+    /// Positive while the control current is above the band.
+    signal above_band: Tracked;
+    /// Positive while the control current is below the band.
+    signal below_band: Tracked;
+    /// Positive while the control current is under the upper edge of the band.
+    signal under_upper_edge: Tracked;
+    /// Positive while the control current is over the lower edge of the band.
+    signal over_lower_edge: Tracked;
+}
+
+analog for CurrentControlledSwitch {
+    v(sp, sn) +> 0.0;
+    let on_conductance = 1.0 / ron;
+    let off_conductance = 1.0 / roff.unwrap_or(1.0 / gmin());
+    let conductance = if closed {
+        on_conductance
+    } else {
+        off_conductance
+    };
+    i(p, n) +> conductance * v(p, n) + white_noise(switch_noise_density(conductance), None);
+    potential(above_band) +> i(sp, sn) - (it + ih.abs());
+    potential(below_band) +> (it - ih.abs()) - i(sp, sn);
+    potential(under_upper_edge) +> (it + ih.abs()) - i(sp, sn);
+    potential(over_lower_edge) +> i(sp, sn) - (it - ih.abs());
+}
+
+digital for CurrentControlledSwitch {
+    on init() && ih <= 0.0 && i(sp, sn) >= it - ih.abs() && i(sp, sn) <= it + ih.abs() {
+        closed <- true;
+    }
+    on above(above_band) {
+        closed <- true;
+    }
+    on above(below_band) {
+        closed <- false;
+    }
+    on above(under_upper_edge) && !init() && ih < 0.0 {
+        closed <- false;
+    }
+    on above(over_lower_edge) && !init() && ih < 0.0 {
+        closed <- true;
+    }
+}

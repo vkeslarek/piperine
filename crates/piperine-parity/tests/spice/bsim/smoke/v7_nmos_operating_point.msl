@@ -1,0 +1,14 @@
+//! Twin of `v7_nmos_operating_point.cir`: a BSIM4 4.7 nmos with its defaults: the drain fed through a resistor, the gate at 1.0 V, the operating point.
+mod devices;
+use devices::*;
+use std::spice::bsim::{Bsim4V7, MosfetPolarity};
+
+module V7NmosOperatingPoint() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 1.0 }(vdd, gnd);
+    let r1 = Resistor { r: 1000.0 }(vdd, d);
+    let v2 = Source { dc: 1.0 }(g, gnd);
+    let m1 = Bsim4V7 { polarity: MosfetPolarity::Nmos, l: 1e-6, w: 10e-6 }(d, g, gnd, gnd);
+}

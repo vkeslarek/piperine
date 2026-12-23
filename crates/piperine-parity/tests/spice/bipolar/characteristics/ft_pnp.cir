@@ -1,0 +1,7 @@
+* ft against ic of a pnp at a middle collector current: the base and the collector current from 1 MHz to 10 GHz
+V1 b 0 DC -0.76 AC 1
+V2 c 0 DC -3
+Q1 c b 0 0 qf
+.model qf PNP (is=1e-16 bf=60 vaf=40 ikf=0.05 rb=80 re=2 rc=15 cje=1.5p vje=0.75 mje=0.4 tf=0.6n xtf=1.5 vtf=3 itf=0.03 ptf=20 cjc=0.8p vjc=0.65 mjc=0.45 xcjc=0.5 tr=20n cjs=0.5p)
+.ac dec 10 1Meg 10G
+.end

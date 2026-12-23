@@ -1,0 +1,12 @@
+//! Twin of `reverse_pjf.cir`: the inverse mode of a p-channel transistor: the drain swept above the source at a gate of 2.5 V, the gate-drain junction reverse biased.
+mod devices;
+use devices::*;
+use std::spice::jfet::{Jfet2, JfetPolarity};
+
+module ReversePjf() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 2.5 }(g, gnd);
+    let j1 = Jfet2 { polarity: JfetPolarity::Pjf, beta: 0.00041, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0 }(d, g, gnd);
+}

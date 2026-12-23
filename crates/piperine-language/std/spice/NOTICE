@@ -33,19 +33,482 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
+The HICUM level 2 files of ngspice-47 (src/spicelib/devices/hicum2/), from which std/spice/bipolar/hicum2.msl derives,
+carry a notice of their own, which follows verbatim. The three conditions and the disclaimer above, the 3-clause BSD
+licence, apply to them with these holders.
+
+License              : 3-clause BSD
+Spice3 Implementation: 2019-2020 Dietmar Warning, Markus Müller, Mario Krattenmacher
+Model Author         : (Copyright 1993-2024) Michael Schroter
+Further notices (PARA REVISÃO, pending the user's review)
+
+Some ngspice-47 models carry their own copyright and terms besides ngspice's licence. The models of this library that
+restate them carry those notices too; each follows verbatim as its ngspice source gives it.
+
+---
+
+BSIMSOI 4 (std/spice/soi/bsim4_soi.msl, std/spice/soi/terminals.msl), from ngspice-47's src/spicelib/devices/bsimsoi/BsimTerms_use, verbatim; the copyright line is that of the source files (b4soiset.c 5):
+
+Copyright 2010 Regents of the University of California.  All rights reserved.
+
+The terms under which the software is provided  are as the following.
+
+Software is distributed as is, completely without warranty or service
+support. The University of California and its employees are not liable
+for the condition or performance of the software.
+
+The University owns the copyright but shall not be liable for any
+infringement of copyright or other proprietary rights brought by third
+parties against the users of the software.
+
+The University of California hereby disclaims all implied warranties.
+
+The University of California grants the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions
+
+1. The users agree not to charge for the University of California code
+itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+the UC Berkeley BSIM Research Group that developed the software. This
+acknowledgment shall appear in the product documentation.
+
+3. The users agree to obey all U.S. Government restrictions governing
+redistribution or export of the software.
+
+4. The users agree to reproduce any copyright notice which appears on
+the software on any copy or modification of such made available 
+to others.
+
+---
+
+BSIM3SOI PD, FD and DD (std/spice/soi/bsim3_soi_pd.msl, bsim3_soi_fd.msl, bsim3_soi_dd.msl), from ngspice-47's src/spicelib/devices/bsim3soi_pd/BsimTerms_use (bsim3soi_fd/ and bsim3soi_dd/ hold the same file), verbatim; the copyright line is that of the source files (b3soipdset.c 2):
+
+Copyright 1990 Regents of the University of California.  All rights reserved.
+
+The terms under which the software is provided  are as the following.
+
+Software is distributed as is, completely without warranty or service
+support. The University of California and its employees are not liable
+for the condition or performance of the software.
+
+The University owns the copyright but shall not be liable for any
+infringement of copyright or other proprietary rights brought by third
+parties against the users of the software.
+
+The University of California hereby disclaims all implied warranties.
+
+The University of California grants the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions
+
+1. The users agree not to charge for the University of California code
+   itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+   the UC Berkeley BSIM Research Group that developed the software. This
+   acknowledgment shall appear in the product documentation.
+
+3. The users agree to obey all U.S. Government restrictions governing
+   redistribution or export of the software.
+
+4. The users agree to reproduce any copyright notice which appears on
+   the software on any copy or modification of such made available 
+   to others.
+
+---
+
+STAG (std/spice/soi/soi3.msl), the copyright of ngspice-47's src/spicelib/devices/soi3/soi3set.c 1-21, verbatim (the files carry no further terms):
+
+/**********
+STAG version 2.7
+Copyright 2000 owned by the United Kingdom Secretary of State for Defence
+acting through the Defence Evaluation and Research Agency.
+Developed by :     Jim Benson,
+                   Department of Electronics and Computer Science,
+                   University of Southampton,
+                   United Kingdom.
+With help from :   Nele D'Halleweyn, Ketan Mistry, Bill Redman-White,
+						 and Craig Easson.
+
+Based on STAG version 2.1
+Developed by :     Mike Lee,
+With help from :   Bernard Tenbroek, Bill Redman-White, Mike Uren, Chris Edwards
+                   and John Bunyan.
+Acknowledgements : Rupert Howes and Pete Mole.
+**********/
+
+/********** 
+Modified by Paolo Nenzi 2002
+ngspice integration
+
+---
+
+HiSIM2 (std/spice/hisim/hisim2.msl), from ngspice-47's src/spicelib/devices/hisim2/hsm2set.c 1-56, verbatim:
+
+/***********************************************************************
+
+ HiSIM (Hiroshima University STARC IGFET Model)
+ Copyright (C) 2014 Hiroshima University & STARC
+
+ MODEL NAME : HiSIM
+ ( VERSION : 2  SUBVERSION : 8  REVISION : 0 )
+ 
+ FILE : hsm2set.c
+
+ Date : 2014.6.5
+
+ released by 
+                Hiroshima University &
+                Semiconductor Technology Academic Research Center (STARC)
+***********************************************************************/
+
+/**********************************************************************
+
+The following source code, and all copyrights, trade secrets or other
+intellectual property rights in and to the source code in its entirety,
+is owned by the Hiroshima University and the STARC organization.
+
+All users need to follow the "HiSIM2 Distribution Statement and
+Copyright Notice" attached to HiSIM2 model.
+
+-----HiSIM2 Distribution Statement and Copyright Notice--------------
+
+Software is distributed as is, completely without warranty or service
+support. Hiroshima University or STARC and its employees are not liable
+for the condition or performance of the software.
+
+Hiroshima University and STARC own the copyright and grant users a perpetual,
+irrevocable, worldwide, non-exclusive, royalty-free license with respect 
+to the software as set forth below.   
+
+Hiroshima University and STARC hereby disclaim all implied warranties.
+
+Hiroshima University and STARC grant the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions
+
+1. The users agree not to charge for Hiroshima University and STARC code
+itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+Hiroshima University and STARC that developed the software. This
+acknowledgment shall appear in the product documentation.
+
+3. The users agree to reproduce any copyright notice which appears on
+the software on any copy or modification of such made available
+to others."
+
+
+*************************************************************************/
+
+---
+
+HiSIM_HV 1 (std/spice/hisim/hisim_hv1.msl), from ngspice-47's src/spicelib/devices/hisimhv1/hsmhveval.c 1-83, verbatim:
+
+/***********************************************************************
+
+ HiSIM (Hiroshima University STARC IGFET Model)
+ Copyright (C) 2012 Hiroshima University & STARC
+
+ MODEL NAME : HiSIM_HV 
+ ( VERSION : 1  SUBVERSION : 2  REVISION : 4 )
+ Model Parameter VERSION : 1.23
+ FILE : hsmhveval.c
+
+ DATE : 2013.04.30
+
+ released by 
+                Hiroshima University &
+                Semiconductor Technology Academic Research Center (STARC)
+***********************************************************************/
+
+/**********************************************************************
+
+The following source code, and all copyrights, trade secrets or other
+intellectual property rights in and to the source code in its entirety,
+is owned by the Hiroshima University and the STARC organization.
+
+All users need to follow the "HISIM_HV Distribution Statement and
+Copyright Notice" attached to HiSIM_HV model.
+
+-----HISIM_HV Distribution Statement and Copyright Notice--------------
+ Hiroshima University and/or Semiconductor Technology Academic Research 
+Center ("STARC") grants to Licensee a worldwide, royalty-free, 
+sub-licensable, retroactive, perpetual, irrevocable license to make, 
+have made, offer to sell, sell, import, export, use, copy, redistribute, 
+perform, display and incorporate HiSIM_HV intellectual property (the 
+"License") subject to the conditions set forth below. 
+ This License includes rights to use and modify copyrighted material 
+for any purpose if the copyright is acknowledged as well as the use of 
+related patents which STARC owns, has applied for or will apply for 
+in connection with HiSIM_HV intellectual property for the purpose of 
+implementing and using he HiSIM_HV intellectual property in connection
+with the standard. This license applies to all past and future versions 
+of HiSIM_HV.
+
+1. HiSIM_HV intellectual property is offered "as is" without any warranty, 
+explicit or implied, or service support. Hiroshima University, STARC, 
+its University staff and employees assume no liability for the quality 
+and performance of HiSIM_HV intellectual property.
+
+2. As the owner of the HiSIM_HV intellectual property, and all other 
+related rights, Hiroshima University and/or STARC grant the License 
+as set forth above.
+
+3. A Licensee may not charge an end user a fee for the HiSIM_HV source 
+code, which Hiroshima University and STARC own, by itself, however, 
+a Licensee may charge an end user a fee for alterations or additions 
+to the HiSIM_HV source code or for maintenance service.
+
+4. A Licensee of HiSIM_HV intellectual property agrees that Hiroshima 
+University and STARC are the developers of HiSIM_HV in all products 
+containing HiSIM_HV and the alteration thereof (subject to Licensee's 
+ownership of the alterations). 
+If future versions of HiSIM_HV incorporate elements of other CMC models 
+the copyrights of those elements remains with the original developers. 
+For this purpose the copyright notice as shown below shall be used.
+
+"The HiSIM_HV source code, and all copyrights, trade secrets or other 
+intellectual property rights in and to the source code, is owned 
+by Hiroshima University and/or STARC."
+
+5. A Licensee of HiSIM_HV intellectual property will comply with the 
+export obligations pertaining to the export of the HiSIM_HV intellectual 
+property.
+
+6.  By using HiSIM_HV intellectual property owned by Hiroshima University
+and/or STARC, Licensee agrees not to prosecute any patents or patent  
+held by Licensee that are required for implementation of HiSIM_HV against
+any party who is infringing those patents solely by implementing and/or
+using the HiSIM_HV standard.
+
+
+Toshimasa Asahara, President, Hiroshima University
+Mitiko Miura-Mattausch, Professor, Hiroshima University
+Katsuhiro Shimohigashi, President&CEO, STARC
+June. 2008  (revised in June 2011)
+*************************************************************************/
+
+---
+
+HiSIM_HV 2 (std/spice/hisim/hisim_hv2.msl), from ngspice-47's src/spicelib/devices/hisimhv2/hsmhv2set.c 1-59, verbatim:
+
+/***********************************************************************
+
+ HiSIM (Hiroshima University STARC IGFET Model)
+ Copyright (C) 2014 Hiroshima University & STARC
+
+ MODEL NAME : HiSIM_HV 
+ ( VERSION : 2  SUBVERSION : 2  REVISION : 0 ) 
+ Model Parameter 'VERSION' : 2.20
+ FILE : hsmhvset.c
+
+ DATE : 2014.6.11
+
+ released by 
+                Hiroshima University &
+                Semiconductor Technology Academic Research Center (STARC)
+***********************************************************************/
+
+/**********************************************************************
+
+The following source code, and all copyrights, trade secrets or other
+intellectual property rights in and to the source code in its entirety,
+is owned by the Hiroshima University and the STARC organization.
+
+All users need to follow the "HISIM_HV Distribution Statement and
+Copyright Notice" attached to HiSIM_HV model.
+
+-----HISIM_HV Distribution Statement and Copyright Notice--------------
+
+Software is distributed as is, completely without warranty or service
+support. Hiroshima University or STARC and its employees are not liable
+for the condition or performance of the software.
+
+Hiroshima University and STARC own the copyright and grant users a perpetual,
+irrevocable, worldwide, non-exclusive, royalty-free license with respect 
+to the software as set forth below.   
+
+Hiroshima University and STARC hereby disclaims all implied warranties.
+
+Hiroshima University and STARC grant the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions
+
+1. The users agree not to charge for Hiroshima University and STARC code
+itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+Hiroshima University and STARC that developed the software. This
+acknowledgment shall appear in the product documentation.
+
+3. The users agree to reproduce any copyright notice which appears on
+the software on any copy or modification of such made available
+to others."
+
+Toshimasa Asahara, President, Hiroshima University
+Mitiko Miura-Mattausch, Professor, Hiroshima University
+Katsuhiro Shimohigashi, President&CEO, STARC
+June 2008 (revised October 2011) 
+*************************************************************************/
+
 Files this library derives from:
 - src/frontend/trannoise/1-f-code.c
 - src/include/ngspice/1-f-code.h
 - src/include/ngspice/const.h
 - src/main.c
 - src/maths/misc/randnumb.c
+- src/spicelib/analysis/nevalsrc.c
 - src/spicelib/devices/asrc/asrcacld.c
 - src/spicelib/devices/asrc/asrcload.c
 - src/spicelib/devices/asrc/asrcpar.c
 - src/spicelib/devices/asrc/asrctemp.c
+- src/spicelib/devices/bjt/bjtacld.c
+- src/spicelib/devices/bjt/bjtask.c
 - src/spicelib/devices/bjt/bjtload.c
+- src/spicelib/devices/bjt/bjtnoise.c
 - src/spicelib/devices/bjt/bjtsetup.c
+- src/spicelib/devices/bjt/bjtsoachk.c
 - src/spicelib/devices/bjt/bjttemp.c
+- src/spicelib/devices/bsim1/b1eval.c
+- src/spicelib/devices/bsim1/b1ld.c
+- src/spicelib/devices/bsim1/b1moscap.c
+- src/spicelib/devices/bsim1/b1noi.c
+- src/spicelib/devices/bsim1/b1set.c
+- src/spicelib/devices/bsim1/b1temp.c
+- src/spicelib/devices/bsim2/b2eval.c
+- src/spicelib/devices/bsim2/b2ld.c
+- src/spicelib/devices/bsim2/b2moscap.c
+- src/spicelib/devices/bsim2/b2noi.c
+- src/spicelib/devices/bsim2/b2set.c
+- src/spicelib/devices/bsim2/b2temp.c
+- src/spicelib/devices/bsim3/b3.c
+- src/spicelib/devices/bsim3/b3acld.c
+- src/spicelib/devices/bsim3/b3ask.c
+- src/spicelib/devices/bsim3/b3check.c
+- src/spicelib/devices/bsim3/b3ld.c
+- src/spicelib/devices/bsim3/b3noi.c
+- src/spicelib/devices/bsim3/b3set.c
+- src/spicelib/devices/bsim3/b3soachk.c
+- src/spicelib/devices/bsim3/b3temp.c
+- src/spicelib/devices/bsim3soi_dd/b3soidd.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddask.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddcheck.c
+- src/spicelib/devices/bsim3soi_dd/b3soidddef.h
+- src/spicelib/devices/bsim3soi_dd/b3soiddgetic.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddld.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddmpar.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddnoi.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddpar.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddset.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddtemp.c
+- src/spicelib/devices/bsim3soi_fd/b3soifd.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdask.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdcheck.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdgetic.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdld.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdmpar.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdnoi.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdpar.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdset.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdtemp.c
+- src/spicelib/devices/bsim3soi_pd/b3soipd.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdask.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdcheck.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdgetic.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdld.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdmpar.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdnoi.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdpar.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdset.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdtemp.c
+- src/spicelib/devices/bsim3v0/b3v0.c
+- src/spicelib/devices/bsim3v0/b3v0ask.c
+- src/spicelib/devices/bsim3v0/b3v0ld.c
+- src/spicelib/devices/bsim3v0/b3v0mpar.c
+- src/spicelib/devices/bsim3v0/b3v0noi.c
+- src/spicelib/devices/bsim3v0/b3v0par.c
+- src/spicelib/devices/bsim3v0/b3v0set.c
+- src/spicelib/devices/bsim3v0/b3v0temp.c
+- src/spicelib/devices/bsim3v1/b3v1.c
+- src/spicelib/devices/bsim3v1/b3v1ask.c
+- src/spicelib/devices/bsim3v1/b3v1check.c
+- src/spicelib/devices/bsim3v1/b3v1ld.c
+- src/spicelib/devices/bsim3v1/b3v1mpar.c
+- src/spicelib/devices/bsim3v1/b3v1noi.c
+- src/spicelib/devices/bsim3v1/b3v1par.c
+- src/spicelib/devices/bsim3v1/b3v1set.c
+- src/spicelib/devices/bsim3v1/b3v1temp.c
+- src/spicelib/devices/bsim3v32/b3v32.c
+- src/spicelib/devices/bsim3v32/b3v32ask.c
+- src/spicelib/devices/bsim3v32/b3v32check.c
+- src/spicelib/devices/bsim3v32/b3v32ld.c
+- src/spicelib/devices/bsim3v32/b3v32noi.c
+- src/spicelib/devices/bsim3v32/b3v32set.c
+- src/spicelib/devices/bsim3v32/b3v32soachk.c
+- src/spicelib/devices/bsim3v32/b3v32temp.c
+- src/spicelib/devices/bsim4/b4.c
+- src/spicelib/devices/bsim4/b4acld.c
+- src/spicelib/devices/bsim4/b4ask.c
+- src/spicelib/devices/bsim4/b4check.c
+- src/spicelib/devices/bsim4/b4geo.c
+- src/spicelib/devices/bsim4/b4ld.c
+- src/spicelib/devices/bsim4/b4mpar.c
+- src/spicelib/devices/bsim4/b4noi.c
+- src/spicelib/devices/bsim4/b4set.c
+- src/spicelib/devices/bsim4/b4soachk.c
+- src/spicelib/devices/bsim4/b4temp.c
+- src/spicelib/devices/bsim4/bsim4def.h
+- src/spicelib/devices/bsim4v5/b4v5.c
+- src/spicelib/devices/bsim4v5/b4v5acld.c
+- src/spicelib/devices/bsim4v5/b4v5ask.c
+- src/spicelib/devices/bsim4v5/b4v5check.c
+- src/spicelib/devices/bsim4v5/b4v5geo.c
+- src/spicelib/devices/bsim4v5/b4v5ld.c
+- src/spicelib/devices/bsim4v5/b4v5mpar.c
+- src/spicelib/devices/bsim4v5/b4v5noi.c
+- src/spicelib/devices/bsim4v5/b4v5set.c
+- src/spicelib/devices/bsim4v5/b4v5soachk.c
+- src/spicelib/devices/bsim4v5/b4v5temp.c
+- src/spicelib/devices/bsim4v5/bsim4v5def.h
+- src/spicelib/devices/bsim4v6/b4v6.c
+- src/spicelib/devices/bsim4v6/b4v6acld.c
+- src/spicelib/devices/bsim4v6/b4v6ask.c
+- src/spicelib/devices/bsim4v6/b4v6check.c
+- src/spicelib/devices/bsim4v6/b4v6geo.c
+- src/spicelib/devices/bsim4v6/b4v6ld.c
+- src/spicelib/devices/bsim4v6/b4v6mpar.c
+- src/spicelib/devices/bsim4v6/b4v6noi.c
+- src/spicelib/devices/bsim4v6/b4v6set.c
+- src/spicelib/devices/bsim4v6/b4v6soachk.c
+- src/spicelib/devices/bsim4v6/b4v6temp.c
+- src/spicelib/devices/bsim4v6/bsim4v6def.h
+- src/spicelib/devices/bsim4v7/b4v7.c
+- src/spicelib/devices/bsim4v7/b4v7acld.c
+- src/spicelib/devices/bsim4v7/b4v7ask.c
+- src/spicelib/devices/bsim4v7/b4v7check.c
+- src/spicelib/devices/bsim4v7/b4v7geo.c
+- src/spicelib/devices/bsim4v7/b4v7ld.c
+- src/spicelib/devices/bsim4v7/b4v7mpar.c
+- src/spicelib/devices/bsim4v7/b4v7noi.c
+- src/spicelib/devices/bsim4v7/b4v7set.c
+- src/spicelib/devices/bsim4v7/b4v7soachk.c
+- src/spicelib/devices/bsim4v7/b4v7temp.c
+- src/spicelib/devices/bsim4v7/bsim4v7def.h
+- src/spicelib/devices/bsimsoi/b4soi.c
+- src/spicelib/devices/bsimsoi/b4soiask.c
+- src/spicelib/devices/bsimsoi/b4soicheck.c
+- src/spicelib/devices/bsimsoi/b4soidef.h
+- src/spicelib/devices/bsimsoi/b4soigetic.c
+- src/spicelib/devices/bsimsoi/b4soild.c
+- src/spicelib/devices/bsimsoi/b4soimpar.c
+- src/spicelib/devices/bsimsoi/b4soinoi.c
+- src/spicelib/devices/bsimsoi/b4soipar.c
+- src/spicelib/devices/bsimsoi/b4soiset.c
+- src/spicelib/devices/bsimsoi/b4soisoachk.c
+- src/spicelib/devices/bsimsoi/b4soitemp.c
 - src/spicelib/devices/cap/capload.c
 - src/spicelib/devices/cap/capparam.c
 - src/spicelib/devices/cap/capsetup.c
@@ -59,10 +522,91 @@ Files this library derives from:
 - src/spicelib/devices/ccvs/ccvspar.c
 - src/spicelib/devices/ccvs/ccvssacl.c
 - src/spicelib/devices/ccvs/ccvsset.c
+- src/spicelib/devices/cpl/cplload.c
+- src/spicelib/devices/cpl/cplsetup.c
+- src/spicelib/devices/csw/cswload.c
+- src/spicelib/devices/csw/cswmpar.c
+- src/spicelib/devices/csw/cswnoise.c
+- src/spicelib/devices/csw/cswsetup.c
+- src/spicelib/devices/csw/cswtrunc.c
 - src/spicelib/devices/devsup.c
+- src/spicelib/devices/dio/dioask.c
 - src/spicelib/devices/dio/dioload.c
+- src/spicelib/devices/dio/dionoise.c
 - src/spicelib/devices/dio/diosetup.c
+- src/spicelib/devices/dio/diosoachk.c
 - src/spicelib/devices/dio/diotemp.c
+- src/spicelib/devices/hfet1/hfet.c
+- src/spicelib/devices/hfet1/hfetacl.c
+- src/spicelib/devices/hfet1/hfetask.c
+- src/spicelib/devices/hfet1/hfetgetic.c
+- src/spicelib/devices/hfet1/hfetload.c
+- src/spicelib/devices/hfet1/hfetparam.c
+- src/spicelib/devices/hfet1/hfetsetup.c
+- src/spicelib/devices/hfet1/hfettemp.c
+- src/spicelib/devices/hfet2/hfet2.c
+- src/spicelib/devices/hfet2/hfet2acl.c
+- src/spicelib/devices/hfet2/hfet2ask.c
+- src/spicelib/devices/hfet2/hfet2load.c
+- src/spicelib/devices/hfet2/hfet2setup.c
+- src/spicelib/devices/hfet2/hfet2temp.c
+- src/spicelib/devices/hicum2/hicum2ask.c
+- src/spicelib/devices/hicum2/hicum2getic.c
+- src/spicelib/devices/hicum2/hicum2mpar.c
+- src/spicelib/devices/hicum2/hicum2noise.c
+- src/spicelib/devices/hicum2/hicum2param.c
+- src/spicelib/devices/hicum2/hicum2setup.c
+- src/spicelib/devices/hicum2/hicum2soachk.c
+- src/spicelib/devices/hicum2/hicumL2.cpp
+- src/spicelib/devices/hicum2/hicumL2temp.cpp
+- src/spicelib/devices/hisim2/hsm2.c
+- src/spicelib/devices/hisim2/hsm2acld.c
+- src/spicelib/devices/hisim2/hsm2ask.c
+- src/spicelib/devices/hisim2/hsm2def.h
+- src/spicelib/devices/hisim2/hsm2eval.c
+- src/spicelib/devices/hisim2/hsm2eval_dep.h
+- src/spicelib/devices/hisim2/hsm2evalenv.h
+- src/spicelib/devices/hisim2/hsm2getic.c
+- src/spicelib/devices/hisim2/hsm2ld.c
+- src/spicelib/devices/hisim2/hsm2noi.c
+- src/spicelib/devices/hisim2/hsm2set.c
+- src/spicelib/devices/hisim2/hsm2soachk.c
+- src/spicelib/devices/hisim2/hsm2temp.c
+- src/spicelib/devices/hisimhv1/hsmhv.c
+- src/spicelib/devices/hisimhv1/hsmhvask.c
+- src/spicelib/devices/hisimhv1/hsmhvdef.h
+- src/spicelib/devices/hisimhv1/hsmhveval.c
+- src/spicelib/devices/hisimhv1/hsmhveval_qover.h
+- src/spicelib/devices/hisimhv1/hsmhvevalenv.h
+- src/spicelib/devices/hisimhv1/hsmhvgetic.c
+- src/spicelib/devices/hisimhv1/hsmhvld.c
+- src/spicelib/devices/hisimhv1/hsmhvmpar.c
+- src/spicelib/devices/hisimhv1/hsmhvnoi.c
+- src/spicelib/devices/hisimhv1/hsmhvpar.c
+- src/spicelib/devices/hisimhv1/hsmhvset.c
+- src/spicelib/devices/hisimhv1/hsmhvsoachk.c
+- src/spicelib/devices/hisimhv1/hsmhvtemp.c
+- src/spicelib/devices/hisimhv1/hsmhvtemp_eval.h
+- src/spicelib/devices/hisimhv2/hsmhv2.c
+- src/spicelib/devices/hisimhv2/hsmhv2ask.c
+- src/spicelib/devices/hisimhv2/hsmhv2def.h
+- src/spicelib/devices/hisimhv2/hsmhv2eval.c
+- src/spicelib/devices/hisimhv2/hsmhv2eval_dep.h
+- src/spicelib/devices/hisimhv2/hsmhv2eval_dio.c
+- src/spicelib/devices/hisimhv2/hsmhv2eval_qover.h
+- src/spicelib/devices/hisimhv2/hsmhv2eval_rdrift.c
+- src/spicelib/devices/hisimhv2/hsmhv2evalenv.h
+- src/spicelib/devices/hisimhv2/hsmhv2getic.c
+- src/spicelib/devices/hisimhv2/hsmhv2ld.c
+- src/spicelib/devices/hisimhv2/hsmhv2mpar.c
+- src/spicelib/devices/hisimhv2/hsmhv2noi.c
+- src/spicelib/devices/hisimhv2/hsmhv2par.c
+- src/spicelib/devices/hisimhv2/hsmhv2set.c
+- src/spicelib/devices/hisimhv2/hsmhv2soachk.c
+- src/spicelib/devices/hisimhv2/hsmhv2temp.c
+- src/spicelib/devices/hisimhv2/hsmhv2temp_eval.h
+- src/spicelib/devices/hisimhv2/hsmhv2temp_eval_dio.h
+- src/spicelib/devices/hisimhv2/hsmhv2temp_eval_rdri.h
 - src/spicelib/devices/ind/indload.c
 - src/spicelib/devices/ind/indparam.c
 - src/spicelib/devices/ind/indsetup.c
@@ -73,13 +617,110 @@ Files this library derives from:
 - src/spicelib/devices/isrc/isrcload.c
 - src/spicelib/devices/isrc/isrcpar.c
 - src/spicelib/devices/isrc/isrctemp.c
+- src/spicelib/devices/jfet/jfetask.c
+- src/spicelib/devices/jfet/jfetload.c
+- src/spicelib/devices/jfet/jfetnoi.c
+- src/spicelib/devices/jfet/jfetset.c
+- src/spicelib/devices/jfet/jfettemp.c
+- src/spicelib/devices/jfet2/jfet2.c
+- src/spicelib/devices/jfet2/jfet2acld.c
+- src/spicelib/devices/jfet2/jfet2ask.c
+- src/spicelib/devices/jfet2/jfet2load.c
+- src/spicelib/devices/jfet2/jfet2noi.c
+- src/spicelib/devices/jfet2/jfet2parm.h
+- src/spicelib/devices/jfet2/jfet2set.c
+- src/spicelib/devices/jfet2/jfet2temp.c
+- src/spicelib/devices/jfet2/psmodel.c
+- src/spicelib/devices/jfet2/psmodel.h
+- src/spicelib/devices/ltra/ltraacct.c
+- src/spicelib/devices/ltra/ltraacld.c
+- src/spicelib/devices/ltra/ltraload.c
+- src/spicelib/devices/ltra/ltramisc.c
+- src/spicelib/devices/ltra/ltraset.c
+- src/spicelib/devices/ltra/ltratemp.c
+- src/spicelib/devices/ltra/ltratrun.c
+- src/spicelib/devices/mes/mesacl.c
+- src/spicelib/devices/mes/mesask.c
+- src/spicelib/devices/mes/mesload.c
+- src/spicelib/devices/mes/mesnoise.c
+- src/spicelib/devices/mes/mesparam.c
+- src/spicelib/devices/mes/messetup.c
+- src/spicelib/devices/mes/mestemp.c
+- src/spicelib/devices/mesa/mesaacl.c
+- src/spicelib/devices/mesa/mesaask.c
+- src/spicelib/devices/mesa/mesaload.c
+- src/spicelib/devices/mesa/mesamparam.c
+- src/spicelib/devices/mesa/mesaparam.c
+- src/spicelib/devices/mesa/mesasetup.c
+- src/spicelib/devices/mesa/mesatemp.c
+- src/spicelib/devices/mos1/mos1acld.c
+- src/spicelib/devices/mos1/mos1ask.c
 - src/spicelib/devices/mos1/mos1load.c
+- src/spicelib/devices/mos1/mos1noi.c
+- src/spicelib/devices/mos1/mos1set.c
 - src/spicelib/devices/mos1/mos1temp.c
+- src/spicelib/devices/mos2/mos2ask.c
+- src/spicelib/devices/mos2/mos2load.c
+- src/spicelib/devices/mos2/mos2noi.c
+- src/spicelib/devices/mos2/mos2set.c
+- src/spicelib/devices/mos2/mos2temp.c
+- src/spicelib/devices/mos3/mos3.c
+- src/spicelib/devices/mos3/mos3acld.c
+- src/spicelib/devices/mos3/mos3ask.c
+- src/spicelib/devices/mos3/mos3load.c
+- src/spicelib/devices/mos3/mos3mpar.c
+- src/spicelib/devices/mos3/mos3noi.c
+- src/spicelib/devices/mos3/mos3set.c
+- src/spicelib/devices/mos3/mos3temp.c
+- src/spicelib/devices/mos6/mos6.c
+- src/spicelib/devices/mos6/mos6ask.c
+- src/spicelib/devices/mos6/mos6load.c
+- src/spicelib/devices/mos6/mos6set.c
+- src/spicelib/devices/mos6/mos6temp.c
+- src/spicelib/devices/mos9/mos9.c
+- src/spicelib/devices/mos9/mos9acld.c
+- src/spicelib/devices/mos9/mos9ask.c
+- src/spicelib/devices/mos9/mos9load.c
+- src/spicelib/devices/mos9/mos9mpar.c
+- src/spicelib/devices/mos9/mos9noi.c
+- src/spicelib/devices/mos9/mos9set.c
+- src/spicelib/devices/mos9/mos9temp.c
+- src/spicelib/devices/res/resask.c
+- src/spicelib/devices/res/resload.c
+- src/spicelib/devices/res/resmpar.c
+- src/spicelib/devices/res/resnoise.c
+- src/spicelib/devices/res/resparam.c
+- src/spicelib/devices/res/ressetup.c
+- src/spicelib/devices/res/ressoachk.c
 - src/spicelib/devices/res/restemp.c
+- src/spicelib/devices/soi3/soi3.c
+- src/spicelib/devices/soi3/soi3ask.c
+- src/spicelib/devices/soi3/soi3cap.c
+- src/spicelib/devices/soi3/soi3defs.h
+- src/spicelib/devices/soi3/soi3load.c
+- src/spicelib/devices/soi3/soi3mpar.c
+- src/spicelib/devices/soi3/soi3nois.c
+- src/spicelib/devices/soi3/soi3par.c
+- src/spicelib/devices/soi3/soi3set.c
+- src/spicelib/devices/soi3/soi3temp.c
+- src/spicelib/devices/sw/swload.c
+- src/spicelib/devices/sw/swmparam.c
+- src/spicelib/devices/sw/swnoise.c
+- src/spicelib/devices/sw/swsetup.c
+- src/spicelib/devices/sw/swtrunc.c
 - src/spicelib/devices/tra/traacld.c
 - src/spicelib/devices/tra/traload.c
 - src/spicelib/devices/tra/trasetup.c
 - src/spicelib/devices/tra/tratemp.c
+- src/spicelib/devices/txl/txlload.c
+- src/spicelib/devices/txl/txlsetup.c
+- src/spicelib/devices/urc/urcsetup.c
+- src/spicelib/devices/vbic/vbicask.c
+- src/spicelib/devices/vbic/vbicload.c
+- src/spicelib/devices/vbic/vbicnoise.c
+- src/spicelib/devices/vbic/vbicsetup.c
+- src/spicelib/devices/vbic/vbicsoachk.c
+- src/spicelib/devices/vbic/vbictemp.c
 - src/spicelib/devices/vccs/vccsload.c
 - src/spicelib/devices/vccs/vccspar.c
 - src/spicelib/devices/vccs/vccssacl.c
@@ -88,8 +729,196 @@ Files this library derives from:
 - src/spicelib/devices/vcvs/vcvspar.c
 - src/spicelib/devices/vcvs/vcvssacl.c
 - src/spicelib/devices/vcvs/vcvsset.c
+- src/spicelib/devices/vdmos/vdmosacld.c
+- src/spicelib/devices/vdmos/vdmosask.c
+- src/spicelib/devices/vdmos/vdmosload.c
+- src/spicelib/devices/vdmos/vdmosnoi.c
+- src/spicelib/devices/vdmos/vdmosset.c
+- src/spicelib/devices/vdmos/vdmossoachk.c
+- src/spicelib/devices/vdmos/vdmostemp.c
 - src/spicelib/devices/vsrc/vsrcacct.c
 - src/spicelib/devices/vsrc/vsrcacld.c
 - src/spicelib/devices/vsrc/vsrcload.c
 - src/spicelib/devices/vsrc/vsrcpar.c
 - src/spicelib/devices/vsrc/vsrctemp.c
+
+The BSIM4 transistors (std::spice::bsim: bsim4.msl, bsim4_v7.msl, bsim4_v6.msl, bsim4_v5.msl). PARA REVISÃO: the
+user decides on these licences (review sm-e finding 14); design R7's premise, that every model is under ngspice's
+Modified BSD licence above, does not hold for this family.
+
+`Bsim4` (bsim4.msl) restates BSIM4 4.8.3 of ngspice-47's src/spicelib/devices/bsim4/, whose files carry this notice and
+are licensed under the Educational Community License, Version 2.0, given verbatim after it:
+
+/* ******************************************************************************
+   *  BSIM4 4.8.3 released on 05/19/2025                                        *
+   *  BSIM4 Model Equations                                                     *
+   ******************************************************************************
+
+   ******************************************************************************
+   *  Copyright (c) 2025 University of California                               *
+   *                                                                            *
+   *  Project Directors: Prof. Sayeef Salahuddin and Prof. Chenming Hu          *
+   *  Developers list: https://www.bsim.berkeley.edu/models/bsim4/auth_bsim4/   *
+   ******************************************************************************/
+/*
+Licensed under Educational Community License, Version 2.0 (the "License"); you may
+not use this file except in compliance with the License. You may obtain a copy of the license at
+http://opensource.org/licenses/ECL-2.0
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations
+under the License.
+
+BSIM4 model is supported by the members of Silicon Integration Initiative's Compact Model Coalition. A link to the most recent version of this
+standard can be found at: http://www.si2.org/cmc
+*/
+
+Educational Community License
+Version 2.0, April 2007
+
+http://www.osedu.org/licenses/
+
+The Educational Community License version 2.0 ("ECL") consists of the Apache 2.0 license, modified to change the scope of the patent grant in section 3 to be specific to the needs of the education communities using this license. The original Apache 2.0 license can be found at: http://www.apache.org/licenses/LICENSE-2.0
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
+
+"Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.
+
+"Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity. For the purposes of this definition, "control" means (i) the power, direct or indirect, to cause the direction or management of such entity, whether by contract or otherwise, or (ii) ownership of fifty percent (50%) or more of the outstanding shares, or (iii) beneficial ownership of such entity.
+
+"You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
+
+"Source" form shall mean the preferred form for making modifications, including but not limited to software source code, documentation source, and configuration files.
+
+"Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including but not limited to compiled object code, generated documentation, and conversions to other media types.
+
+"Work" shall mean the work of authorship, whether in Source or Object form, made available under the License, as indicated by a copyright notice that is included in or attached to the work (an example is provided in the Appendix below).
+
+"Derivative Works" shall mean any work, whether in Source or Object form, that is based on (or derived from) the Work and for which the editorial revisions, annotations, elaborations, or other modifications represent, as a whole, an original work of authorship. For the purposes of this License, Derivative Works shall not include works that remain separable from, or merely link (or bind by name) to the interfaces of, the Work and Derivative Works thereof.
+
+"Contribution" shall mean any work of authorship, including the original version of the Work and any modifications or additions to that Work or Derivative Works thereof, that is intentionally submitted to Licensor for inclusion in the Work by the copyright owner or by an individual or Legal Entity authorized to submit on behalf of the copyright owner. For the purposes of this definition, "submitted" means any form of electronic, verbal, or written communication sent to the Licensor or its representatives, including but not limited to communication on electronic mailing lists, source code control systems, and issue tracking systems that are managed by, or on behalf of, the Licensor for the purpose of discussing and improving the Work, but excluding communication that is conspicuously marked or otherwise designated in writing by the copyright owner as "Not a Contribution."
+
+"Contributor" shall mean Licensor and any individual or Legal Entity on behalf of whom a Contribution has been received by Licensor and subsequently incorporated within the Work.
+
+2. Grant of Copyright License.
+
+Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
+
+3. Grant of Patent License.
+
+Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable (except as stated in this section) patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work, where such license applies only to those patent claims licensable by such Contributor that are necessarily infringed by their Contribution(s) alone or by combination of their Contribution(s) with the Work to which such Contribution(s) was submitted. If You institute patent litigation against any entity (including a cross-claim or counterclaim in a lawsuit) alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, then any patent licenses granted to You under this License for that Work shall terminate as of the date such litigation is filed. Any patent license granted hereby with respect to contributions by an individual employed by an institution or organization is limited to patent claims where the individual that is the author of the Work is also the inventor of the patent claims licensed, and where the organization or institution has the right to grant such license under applicable grant and research funding agreements. No other express or implied licenses are granted.
+
+4. Redistribution.
+
+You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions:
+
+     a. You must give any other recipients of the Work or Derivative Works a copy of this License; and
+
+     b. You must cause any modified files to carry prominent notices stating that You changed the files; and
+
+     c. You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work, excluding those notices that do not pertain to any part of the Derivative Works; and
+
+     d. If the Work includes a "NOTICE" text file as part of its distribution, then any Derivative Works that You distribute must include a readable copy of the attribution notices contained within such NOTICE file, excluding those notices that do not pertain to any part of the Derivative Works, in at least one of the following places: within a NOTICE text file distributed as part of the Derivative Works; within the Source form or documentation, if provided along with the Derivative Works; or, within a display generated by the Derivative Works, if and wherever such third-party notices normally appear. The contents of the NOTICE file are for informational purposes only and do not modify the License. You may add Your own attribution notices within Derivative Works that You distribute, alongside or as an addendum to the NOTICE text from the Work, provided that such additional attribution notices cannot be construed as modifying the License.
+
+You may add Your own copyright statement to Your modifications and may provide additional or different license terms and conditions for use, reproduction, or distribution of Your modifications, or for any such Derivative Works as a whole, provided Your use, reproduction, and distribution of the Work otherwise complies with the conditions stated in this License.
+
+5. Submission of Contributions.
+
+Unless You explicitly state otherwise, any Contribution intentionally submitted for inclusion in the Work by You to the Licensor shall be under the terms and conditions of this License, without any additional terms or conditions. Notwithstanding the above, nothing herein shall supersede or modify the terms of any separate license agreement you may have executed with Licensor regarding such Contributions.
+
+6. Trademarks.
+
+This License does not grant permission to use the trade names, trademarks, service marks, or product names of the Licensor, except as required for reasonable and customary use in describing the origin of the Work and reproducing the content of the NOTICE file.
+
+7. Disclaimer of Warranty.
+
+Unless required by applicable law or agreed to in writing, Licensor provides the Work (and each Contributor provides its Contributions) on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied, including, without limitation, any warranties or conditions of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A PARTICULAR PURPOSE. You are solely responsible for determining the appropriateness of using or redistributing the Work and assume any risks associated with Your exercise of permissions under this License.
+
+8. Limitation of Liability.
+
+In no event and under no legal theory, whether in tort (including negligence), contract, or otherwise, unless required by applicable law (such as deliberate and grossly negligent acts) or agreed to in writing, shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages of any character arising as a result of this License or out of the use or inability to use the Work (including but not limited to damages for loss of goodwill, work stoppage, computer failure or malfunction, or any and all other commercial damages or losses), even if such Contributor has been advised of the possibility of such damages.
+
+9. Accepting Warranty or Additional Liability.
+
+While redistributing the Work or Derivative Works thereof, You may choose to offer, and charge a fee for, acceptance of support, warranty, indemnity, or other liability obligations and/or rights consistent with this License. However, in accepting such obligations, You may act only on Your own behalf and on Your sole responsibility, not on behalf of any other Contributor, and only if You agree to indemnify, defend, and hold each Contributor harmless for any liability incurred by, or claims asserted against, such Contributor by reason of your accepting any such warranty or additional liability.
+
+END OF TERMS AND CONDITIONS
+
+APPENDIX: How to apply the Educational Community License to your work
+
+To apply the Educational Community License to your work, attach
+the following boilerplate notice, with the fields enclosed by
+brackets "[]" replaced with your own identifying information.
+(Don't include the brackets!) The text should be enclosed in the
+appropriate comment syntax for the file format. We also recommend
+that a file or class name and description of purpose be included on
+the same "printed page" as the copyright notice for easier
+identification within third-party archives.
+
+  Copyright [yyyy] [name of copyright owner] Licensed under the
+  Educational Community License, Version 2.0 (the "License"); you may
+  not use this file except in compliance with the License. You may
+  obtain a copy of the License at
+
+  http://www.osedu.org/licenses/ECL-2.0
+
+  Unless required by applicable law or agreed to in writing,
+  software distributed under the License is distributed on an "AS IS"
+  BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express
+  or implied. See the License for the specific language governing
+  permissions and limitations under the License.
+
+`Bsim4V7`, `Bsim4V6` and `Bsim4V5` (bsim4_v7.msl, bsim4_v6.msl, bsim4_v5.msl) restate BSIM4.7.0, 4.6.5 and 4.5.0 of
+src/spicelib/devices/bsim4v7/, bsim4v6/ and bsim4v5/ (Copyright 2004, 2005, 2006 Regents of the University of California.
+All rights reserved; parts Copyright 2013 Dietmar Warning. All rights reserved.), provided under the terms of their
+B4TERMS_OF_USE, given verbatim; they are written as changes to bsim4.msl, so the notice above applies to them too. As
+those terms ask, this library acknowledges the UC Berkeley BSIM Research Group, which developed the BSIM4 model.
+
+
+The terms under which the software is provided  are as the following.
+
+Software is distributed as is, completely without warranty or service
+support. The University of California and its employees are not liable
+for the condition or performance of the software.
+
+The University owns the copyright but shall not be liable for any
+infringement of copyright or other proprietary rights brought by third
+parties against the users of the software.
+
+The University of California hereby disclaims all implied warranties.
+
+The University of California grants the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions:
+
+1. The users agree not to charge for the University of California code
+   itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+   the UC Berkeley BSIM Research Group that developed the software. This
+   acknowledgment shall appear in the product documentation.
+
+3. The users agree to obey all U.S. Government restrictions governing
+   redistribution or export of the software.
+
+4. The users agree to reproduce any copyright notice which appears on
+   the software on any copy or modification of such made available
+   to others.
+
+Chenming Hu, and Weidong Liu
+Mar. 2000
+- src/spicelib/parser/inp2m.c
+
+---
+
+fdlibm (the function `erfc` of std/spice/line/lossy.msl), from its s_erf.c, verbatim:
+
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.

@@ -1,0 +1,7 @@
+* NMOS level 2 diode-connected load (tests/e2e/twins/nmos2_load.cir)
+VDD supply 0 DC 5.0
+R1 supply d 10000.0
+M1 d d 0 0 nmod l=2e-06 w=1e-05
+.model nmod NMOS (level=2 vto=1.0 kp=2e-05 lambda=0.0)
+.op
+.end

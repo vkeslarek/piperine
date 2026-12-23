@@ -1,0 +1,7 @@
+* the drain current of the p-channel transistor against vds at vgs -3 V: the linear region and saturation
+V1 d 0 DC 0.0
+V2 g 0 DC -3.0
+M1 d g 0 0 p12l5 l=1.2e-6 w=5e-6
+.model p12l5 PMOS (level=6 tpg=-1 kc=6.42696e-06 nc=1.6536 kv=0.92145 nv=0.88345 lambda0=0.018966 lambda1=0.0084012 vto=-0.60865 gamma=0.89213 phi=1.0 tox=1.98e-8 ld=2.8e-7 nsub=4.9999999e17 nss=0.0 cj=6.852e-4 mj=0.429 pb=1.0 cjsw=5.217e-10 mjsw=0.351 cgso=7.29e-10 cgdo=7.29e-10)
+.dc v1 -5.0 0.0 0.25
+.end

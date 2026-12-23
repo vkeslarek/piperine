@@ -1,0 +1,12 @@
+//! Twin of `ft_peak.cir`: ft against ic, the collector current of the peak of ft, the diffusion charge with xtf and vtf: the base and the collector current from 1 MHz to 10 GHz, with the excess phase ptf and the xcjc split.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module FtPeak() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.78, ac: 1.0 }(b, gnd);
+    let v2 = Source { dc: 3.0 }(c, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, vaf: Some(50.0), ikf: Some(0.1), rb: 50.0, re: Some(1.0), rc: Some(10.0), cje: 1p, vje: 0.8, mje: 0.35, tf: 0.3n, xtf: 2.0, vtf: Some(4.0), itf: 0.05, ptf: 30.0, cjc: 0.5p, vjc: 0.7, mjc: 0.4, xcjc: 0.6, tr: 10n, cjs: 0.3p, vjs: 0.6, mjs: 0.3, fc: Some(0.6) }(c, b, gnd, gnd);
+}

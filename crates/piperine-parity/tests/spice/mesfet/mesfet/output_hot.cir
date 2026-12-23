@@ -1,0 +1,8 @@
+* the output curve of an nmf at 100 C, equal to the one at 27 C: ngspice's MESFET has no temperature law and its thermal voltage is the one at 27 C
+Vds d 0 DC 0
+Vgs g 0 DC -0.5
+Z1 d g 0 mesmod
+.model mesmod NMF (level=1 vt0=-1.3 alpha=3 beta=1.4e-3 lambda=0.05 b=0.5 rd=10 rs=10)
+.options temp=100
+.dc vds -1 3 0.05
+.end

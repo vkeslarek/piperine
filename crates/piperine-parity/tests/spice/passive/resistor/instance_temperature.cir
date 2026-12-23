@@ -1,0 +1,6 @@
+* an instance temperature of 80 C
+V1 vin 0 DC 10
+R1 vin out 1k
+R2 out 0 3k tc1=0.002 temp=80
+.op
+.end

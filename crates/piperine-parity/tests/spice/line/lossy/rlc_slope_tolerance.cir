@@ -1,0 +1,9 @@
+* not compared (the step-only reason cell of matrix.toml): the RLC line of rlc_step with nosteplimit and the slope tolerances rel=3 abs=5 of the step one delay after a changing slope
+V1 s 0 PULSE(0 5 15.9n 0.2n 0.2n 15.8n 32n)
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b 0 50
+.model lline ltra r=12.45 g=0 l=8.972e-9 c=0.468e-12 len=16 nosteplimit rel=3 abs=5
+.options interp
+.tran 0.2n 47n 0 0.1n
+.end

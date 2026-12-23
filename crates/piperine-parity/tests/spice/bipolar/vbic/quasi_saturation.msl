@@ -1,0 +1,13 @@
+//! Twin of `quasi_saturation.cir`: Kull's quasi-saturation of the epitaxial collector: the collector swept at a fixed base current, with the drift saturation vo, hrcf and the epitaxial charge.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+use std::spice::source::CurrentSource;
+
+module QuasiSaturation() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let i1 = CurrentSource { dc: Some(2e-05) }(gnd, b);
+    let v2 = Source { dc: 0.0 }(c, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, rcx: Some(10.0), rci: 200.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rs: Some(20.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, cje: 1e-13, cjc: 2e-14, tf: 1e-11, tr: 1e-10, vo: 1.0, gamm: 1e-10, hrcf: 0.1, qco: 1e-12 }(c, b, gnd, gnd);
+}

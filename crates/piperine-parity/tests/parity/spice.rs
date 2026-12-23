@@ -1,17 +1,26 @@
 //! The parity of the SPICE model library with ngspice-47: one module for the scaffold, one for the gates and, from the
 //! first model on, one module per family that walks its matrices.
 
+mod bipolar;
+mod bsim;
 mod controlled;
 mod diode;
+mod family_matrix;
 mod function_grid;
 mod gates;
+mod hisim;
+mod host_operating_point;
+mod jfet;
+mod line;
+mod matrix_walk;
+mod mesfet;
 mod mosfet;
 mod multiplicity;
-mod bipolar;
-mod line;
 mod passive;
 mod scaffold;
+mod soi;
 mod source;
+mod switch;
 
 /// The constants `std::spice::constants` handed to the prelude move no number: the matrices of the models that read
 /// them (the temperature of the diode, the transistor, the capacitor and the inductor, the phase of the sources) still agree

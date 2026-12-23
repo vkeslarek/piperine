@@ -1,0 +1,8 @@
+* the gate charges and the charge currents ngspice reports for a Parker-Skellern JFET (level 2) while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract
+VD d 0 DC 1.5
+VG g 0 PULSE(-3 0.5 0.02 3 1 10 20)
+J1 d g 0 ncard area=2.5 m=3
+.model ncard njf (level=2 vt0=-2.5 beta=3e-3 p=2.2 q=2.1 delta=0.5 lfgam=0.02 lfg1=0.003 lfg2=0.0002 hfgam=0.03 hfeta=0.02 hfe1=0.002 vst=0.05 mvst=0.02 xi=20 z=0.7 ibd=1e-9 vbd=2 cgs=2 cgd=1 lambda=0.01 is=1e-14)
+.options interp reltol=1e-6
+.tran 0.02 3 1 0.01
+.end

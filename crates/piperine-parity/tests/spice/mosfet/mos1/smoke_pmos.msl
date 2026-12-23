@@ -1,0 +1,14 @@
+//! Twin of `smoke_pmos.cir`: a p-channel level-1 transistor of multiplier 2, its drain and source resistances from the sheet resistance and its bulk junctions from the current density and the areas, in saturation through a load.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module SmokePmos() {
+    signal g: Electrical;
+    signal vss: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -2.0 }(g, gnd);
+    let v2 = Source { dc: -5.0 }(vss, gnd);
+    let r1 = Resistor { r: 10000.0 }(d, vss);
+    let m1 = Mos1 { polarity: MosfetPolarity::Pmos, w: Some(20e-6), l: Some(4e-6), m: Some(2.0), ad: Some(40e-12), as_: Some(40e-12), nrd: 2.0, nrs: 1.5, vto: Some(-0.8), kp: Some(2e-5), gamma: Some(0.5), phi: Some(0.7), lambda: 0.03, rsh: Some(15.0), js: 1e-4 }(d, g, gnd, gnd);
+}

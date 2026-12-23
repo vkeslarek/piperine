@@ -1,0 +1,428 @@
+// Derived from ngspice-47: src/spicelib/devices/hfet2/hfet2load.c, src/spicelib/devices/hfet2/hfet2setup.c, src/spicelib/devices/hfet2/hfet2temp.c, src/spicelib/devices/hfet2/hfet2ask.c, src/spicelib/devices/hfet2/hfet2.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The simplified HFET of ngspice (`Z`, `nhfet` or `phfet`, level 6): the charge-control channel of `Hfet1` with the
+//! temperature coefficient of `nmax`, the gate diodes with their recombination current, the gate-source and gate-drain
+//! charges stepped by the capacitance at the present point (`hfet2load.c`), the drain and source resistances with their
+//! internal nodes, the limiting of the gate voltages, the temperature update and the reported quantities. ngspice has no
+//! noise entry for this device: no noise source is placed.
+
+use std::spice::constants::{CHARGE, VT0};
+
+use std::spice::junction::thermal_voltage;
+
+use std::spice::mesfet::hfet1::{
+    HfetPolarity,
+    NEGLIGIBLE_SHEET_DENSITY,
+    barrier_capacitance,
+    channel_drain_current,
+    channel_saturation_current,
+    first_layer_density,
+    gate_drain_capacitance,
+    gate_source_capacitance,
+    second_layer_density,
+    unlimited_sheet_density,
+};
+
+use std::spice::temperature::device_kelvin;
+
+/// The square root of two (`CONSTroot2` of ngspice).
+const SQUARE_ROOT_OF_TWO: f64 = 1.4142135623730951;
+
+/// The saturation current of the critical voltage of the gate junctions, `1e-11` A of `hfet2temp.c`.
+const CRITICAL_SATURATION_CURRENT: f64 = 1e-11;
+
+/// The current of a gate junction of `Hfet2` at `voltage`: the diode of saturation current `saturation` and emission
+/// voltage `emission`, plus the recombination current of conductance `recombination` that falls with the factor `del`.
+/// From ngspice-47 `hfet2load.c`.
+fn gate_junction_current(voltage: f64, saturation: f64, emission: f64, recombination: f64, del: f64, vt: f64) -> f64 {
+    saturation * ((voltage / emission).exp() - 1.0) + recombination * voltage * (-voltage * del / vt).exp()
+}
+
+/// A simplified HFET with drain `d`, gate `g` and source `s` (ngspice level 6): the charge-control channel, the gate
+/// junctions, the charges and the two resistances of `hfet2load.c` with the temperature update of `hfet2temp.c`. An internal
+/// node exists when its resistance is not zero, as in `hfet2setup.c`.
+/// From ngspice-47 `src/spicelib/devices/hfet2/hfet2load.c, src/spicelib/devices/hfet2/hfet2setup.c, src/spicelib/devices/hfet2/hfet2temp.c, src/spicelib/devices/hfet2/hfet2ask.c`; see `std/spice/NOTICE`.
+pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
+    /// The type of the transistor: `Nhfet` or `Phfet` (ngspice: the `nhfet` or `phfet` of the model card).
+    polarity: HfetPolarity = HfetPolarity::Nhfet;
+    /// Device initially off: the gate voltages start at 0 instead of -1 V.
+    off: bool = false;
+    /// Length of device [m] (`hfet2setup.c` 132-133).
+    l: f64 = 1e-06;
+    /// Width of device [m] (`hfet2setup.c` 134-135).
+    w: f64 = 2e-05;
+    /// Parallel Multiplier.
+    m: Option<f64>;
+    /// Initial D-S voltage [V].
+    icvds: Option<f64>;
+    /// Initial G-S voltage [V].
+    icvgs: Option<f64>;
+    /// Instance temperature [°C].
+    temp: Option<f64>;
+    /// Instance temperature difference [K].
+    dtemp: f64 = 0.0;
+    /// Nominal temperature [°C]: ngspice has no such model param and reads the circuit's `.options tnom` (`hfet2temp.c` 48); 27 °C
+    /// is the option's built-in value (design 3.4 rule 6).
+    tnom: f64 = 27.0;
+    /// Fringe capacitance of each side of the gate [F].
+    cf: f64 = 0.0;
+    /// Thickness of the barrier layer [m].
+    d1: f64 = 3e-08;
+    /// Depth of the second layer [m]; given together with `eta2`, the second layer is in the channel; left out, 0.2 µm.
+    d2: Option<f64>;
+    /// Voltage factor of the recombination current of the gate junctions.
+    del: f64 = 0.04;
+    /// Width of the transition of the effective overdrive at the threshold.
+    delta: f64 = 3.0;
+    /// Thickness correction [m].
+    deltad: f64 = 4.5e-09;
+    /// Depth of device: the distance of the channel from the gate [m].
+    di: f64 = 4e-08;
+    /// Permittivity of the barrier layer [F/m].
+    epsi: f64 = 12.244 * 8.85418e-12;
+    /// Subthreshold ideality factor; left out, 1.28 for an `Nhfet` and 1.4 for a `Phfet`.
+    eta: Option<f64>;
+    /// Ideality factor of the barrier capacitance.
+    eta1: f64 = 2.0;
+    /// Ideality factor of the second layer; given together with `d2`, the second layer is in the channel; left out, 2.
+    eta2: Option<f64>;
+    /// Knee shape parameter of the sheet density and of the saturation current.
+    gamma: f64 = 3.0;
+    /// Recombination conductance of the gate junctions, per unit area [S/m^2].
+    ggr: f64 = 0.0;
+    /// Saturation current density of the gate junctions [A/m^2].
+    js: f64 = 0.0;
+    /// Temperature coefficient of `lambda` [1/(V K)].
+    klambda: f64 = 0.0;
+    /// Temperature coefficient of the mobility [m^2/(V s K)].
+    kmu: f64 = 0.0;
+    /// Temperature coefficient of `nmax` [1/(m^2 K)].
+    knmax: f64 = 0.0;
+    /// Temperature coefficient of the pinch-off voltage [V/K].
+    kvto: f64 = 0.0;
+    /// Output conductance parameter [1/V].
+    lambda: f64 = 0.15;
+    /// Knee shape parameter of the drain current (ngspice: the model's `m`).
+    m_knee: f64 = 3.0;
+    /// Knee shape parameter of the capacitances.
+    mc: f64 = 3.0;
+    /// Mobility [m^2/(V s)]; left out, 0.4 for an `Nhfet` and 0.03 for a `Phfet`.
+    mu: Option<f64>;
+    /// Ideality factor of the gate junctions.
+    n: f64 = 5.0;
+    /// Maximum sheet density of the channel [1/m^2].
+    nmax: f64 = 2e16;
+    /// Share of the channel charge the drain takes in saturation.
+    p: f64 = 1.0;
+    /// Drain ohmic resistance [Ω].
+    rd: f64 = 0.0;
+    /// Intrinsic drain resistance of the channel [Ω].
+    rdi: f64 = 0.0;
+    /// Source ohmic resistance [Ω].
+    rs: f64 = 0.0;
+    /// Intrinsic source resistance of the channel [Ω].
+    rsi: f64 = 0.0;
+    /// DIBL parameter: the drain-induced shift of the threshold.
+    sigma0: f64 = 0.057;
+    /// Saturation velocity [m/s]; left out, 1.5e5 for an `Nhfet` and 0.8e5 for a `Phfet`.
+    vs: Option<f64>;
+    /// Gate voltage scale of the threshold shift [V].
+    vsigma: f64 = 0.1;
+    /// Gate overdrive at which the threshold shift halves [V].
+    vsigmat: f64 = 0.3;
+    /// Pinch-off voltage [V]; left out, 0.15 for an `Nhfet` and -0.15 for a `Phfet`.
+    vt0: Option<f64>;
+    /// Threshold of the barrier capacitance [V]; left out, `vt0` plus the voltage of `nmax` across the barrier.
+    vt1: Option<f64>;
+    /// Threshold of the second layer [V]; left out, `vt0`.
+    vt2: Option<f64>;
+    /// The drain behind its resistance `rd`.
+    signal drain: Electrical;
+    /// The source behind its resistance `rs`.
+    signal source: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The charge of the gate-source branch, moved from its last accepted value and kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The charge of the gate-drain branch, moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+
+    let polarity_sign = match polarity {
+        HfetPolarity::Nhfet => 1.0,
+        HfetPolarity::Phfet => -1.0,
+    };
+    let is_n_type = polarity_sign > 0.0;
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let kelvin = device_kelvin(temp, dtemp);
+    let vt = thermal_voltage(kelvin);
+
+    // hfet2setup.c: the defaults that depend on the polarity
+    let threshold = vt0.unwrap_or(
+        if is_n_type {
+            0.15
+        } else {
+            -0.15
+        },
+    );
+    let ideality = eta.unwrap_or(
+        if is_n_type {
+            1.28
+        } else {
+            1.4
+        },
+    );
+    let mobility = mu.unwrap_or(
+        if is_n_type {
+            0.4
+        } else {
+            0.03
+        },
+    );
+    let saturation_velocity = vs.unwrap_or(
+        if is_n_type {
+            1.5e5
+        } else {
+            0.8e5
+        },
+    );
+    let second_ideality = eta2.unwrap_or(2.0);
+    let second_depth = d2.unwrap_or(0.2e-6);
+    let two_layers = eta2.is_some() && d2.is_some();
+
+    // hfet2temp.c: the thresholds and the instance quantities at the device temperature; `vt1` and `vt2` default to the
+    // `vt0` of the card, before its sign; ngspice's nominal temperature is the circuit's `tnom`, the param `tnom`
+    let drain_conductance = if rd != 0.0 {
+        1.0 / rd
+    } else {
+        0.0
+    };
+    let source_conductance = if rs != 0.0 {
+        1.0 / rs
+    } else {
+        0.0
+    };
+    let barrier_threshold = vt1.unwrap_or(threshold + CHARGE * nmax * di / epsi);
+    let second_threshold = vt2.unwrap_or(threshold);
+    let delta_square = delta * delta;
+    let temperature_rise = kelvin - (tnom + CELSIUS_TO_KELVIN);
+    let lambda_at_temperature = lambda + klambda * temperature_rise;
+    let mobility_at_temperature = mobility - kmu * temperature_rise;
+    let nmax_at_temperature = nmax - knmax * temperature_rise;
+    let threshold_at_temperature = polarity_sign * threshold - kvto * temperature_rise;
+    let junction_saturation = js * l * w / 2.0;
+    let recombination_conductance = ggr * l * w / 2.0;
+    let density_scale = epsi * ideality * vt / 2.0 / CHARGE / (di + deltad);
+    let second_density_scale = if eta2.is_some() {
+        epsi * second_ideality * vt / 2.0 / CHARGE / second_depth
+    } else {
+        0.0
+    };
+    let conductance_scale = CHARGE * w * mobility_at_temperature / l;
+    let maximum_current = CHARGE * nmax_at_temperature * saturation_velocity * w;
+    let critical = vt * (vt / (SQUARE_ROOT_OF_TWO * CRITICAL_SATURATION_CURRENT)).ln();
+
+    // the gate voltages, limited by `pnjlim` at ngspice's fixed thermal voltage and then by `fetlim`, from the seeds of
+    // `MODEINITJCT`; the gate-drain voltage is written over the gate-source and the drain-source probes, so that `gm` is
+    // taken at a fixed `vds`
+    let seed = if off {
+        0.0
+    } else {
+        -1.0
+    };
+    let vgs = limit(
+        unlimited_gate_source,
+        |new, old| fetlim(pnjlim(new, old, VT0, critical), old, threshold_at_temperature),
+        seed,
+    );
+    let vgd = limit(
+        unlimited_gate_drain,
+        |new, old| fetlim(pnjlim(new, old, VT0, critical), old, threshold_at_temperature),
+        seed,
+    );
+    let vds = vgs - vgd;
+
+    // the gate junctions
+    let junction_emission = n * vt;
+    let gate_source_current = gate_junction_current(vgs, junction_saturation, junction_emission, recombination_conductance, del, vt);
+    let gate_drain_current = gate_junction_current(vgd, junction_saturation, junction_emission, recombination_conductance, del, vt);
+
+    // the channel (`hfeta2`), evaluated at the drain voltage made positive; `hfet2load.c` passes `vgs` whenever that voltage
+    // is not zero, in the inverse mode too, and `vgd` at zero
+    let inverse = vds < 0.0;
+    let forward_vds = if inverse {
+        -vds
+    } else {
+        vds
+    };
+    let channel_vgs = if forward_vds > 0.0 {
+        vgs
+    } else {
+        vgd
+    };
+    let thermal_eta = ideality * vt;
+    let velocity_voltage = saturation_velocity / mobility_at_temperature * l;
+    let internal_resistance = rsi + rdi;
+    let bare_overdrive = channel_vgs - threshold_at_temperature;
+    let shift_exponential = ((bare_overdrive - vsigmat) / vsigma).exp();
+    let sigma = sigma0 / (1.0 + shift_exponential);
+    let overdrive = bare_overdrive + sigma * forward_vds;
+    let overdrive_ratio = 0.5 * overdrive / vt - 1.0;
+    let overdrive_root = (delta_square + overdrive_ratio * overdrive_ratio).sqrt();
+    let effective_overdrive = vt * (2.0 + overdrive_ratio + overdrive_root);
+    let overdrive_exponential = (overdrive / thermal_eta).exp();
+    let first_density = first_layer_density(density_scale, overdrive_exponential);
+    let second_density = if two_layers {
+        second_layer_density(second_density_scale, overdrive, threshold_at_temperature, second_threshold, second_ideality * vt)
+    } else {
+        0.0
+    };
+    let unlimited_density = unlimited_sheet_density(first_density, second_density, two_layers);
+    let channel_open = unlimited_density >= NEGLIGIBLE_SHEET_DENSITY;
+    let density_ratio = (unlimited_density / nmax_at_temperature).powf(gamma);
+    let sheet_density = unlimited_density / (1.0 + density_ratio).powf(1.0 / gamma);
+    let intrinsic_conductance = conductance_scale * sheet_density;
+    let channel_conductance = intrinsic_conductance / (1.0 + intrinsic_conductance * internal_resistance);
+    let saturation_current = channel_saturation_current(
+        conductance_scale * unlimited_density,
+        effective_overdrive,
+        velocity_voltage,
+        rsi,
+        maximum_current,
+        gamma,
+    );
+    let saturation_voltage = if channel_open {
+        saturation_current / channel_conductance
+    } else {
+        0.0
+    };
+    let forward_current = if channel_open {
+        channel_drain_current(channel_conductance, forward_vds, saturation_voltage, m_knee, lambda_at_temperature)
+    } else {
+        0.0
+    };
+
+    // the capacitances of the channel: the first term of `cgc` (`hfet2load.c` 460) is the rate of the sheet density with the
+    // gate voltage at a fixed drain voltage, `delnsnsm delnsmvgt delvgtvgs`, which is the `ddx` of the sheet density
+    // against the gate-source probe (`vgs` and `vgd` both move with it, `vds` does not), times the polarity for the
+    // device's own signs. The charges that read it read themselves through `last_accepted`, so they are body `let`s and
+    // this `ddx` stands in one: need SC24 (spec §14.2.1 admits `ddx` in `analog` alone, E0450)
+    let density_rate = polarity_sign * ddx(sheet_density, v(g, source));
+    let channel_capacitance = w * l * (CHARGE * density_rate + barrier_capacitance(d1, epsi, eta1 * vt, channel_vgs, barrier_threshold));
+    let forward_gate_source_capacitance = if channel_open {
+        gate_source_capacitance(cf, channel_capacitance, forward_vds, saturation_voltage, mc, p)
+    } else {
+        cf
+    };
+    let forward_gate_drain_capacitance = if channel_open {
+        gate_drain_capacitance(cf, channel_capacitance, forward_vds, saturation_voltage, mc, p)
+    } else {
+        cf
+    };
+
+    // the inverse mode: the current changes sign and the two capacitances change places
+    let drain_current = if inverse {
+        -forward_current
+    } else {
+        forward_current
+    };
+    let gate_source_capacitance_value = if inverse {
+        forward_gate_drain_capacitance
+    } else {
+        forward_gate_source_capacitance
+    };
+    let gate_drain_capacitance_value = if inverse {
+        forward_gate_source_capacitance
+    } else {
+        forward_gate_drain_capacitance
+    };
+}
+
+analog for Hfet2 {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * (v(g, source) - v(drain, source));
+    // the charges: each moves by the capacitance at the present point times the step of the limited gate voltage from the
+    // last accepted point (`hfet2load.c`, the charge storage block); the operating point, and the first step's start, is the
+    // capacitance times the voltage
+    potential(gate_source_history) +> vgs;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history)) {
+        (Some(previous_charge), Some(previous_voltage)) => {
+            previous_charge + gate_source_capacitance_value * (vgs - previous_voltage)
+        }
+        _ => gate_source_capacitance_value * vgs,
+    };
+    potential(gate_drain_history) +> vgd;
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history)) {
+        (Some(previous_charge), Some(previous_voltage)) => {
+            previous_charge + gate_drain_capacitance_value * (vgd - previous_voltage)
+        }
+        _ => gate_drain_capacitance_value * vgd,
+    };
+
+    // the internal nodes: each resistance that is not zero has its node, the other is short
+    if drain_conductance != 0.0 {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain);
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_conductance != 0.0 {
+        i(s, source) +> multiplier * source_conductance * v(s, source);
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // the charge currents; outside a transient they are the capacitance of the operating point times the voltage, which a
+    // small-signal sweep reads as ngspice stores it at `MODEINITSMSIG`, and in a `Dc` solve `ddt` is 0 either way
+    let small_signal = !analysis(Analysis::Transient);
+    let cqgs = multiplier
+        * if small_signal {
+            gate_source_capacitance_value * ddt(gate_source_history)
+        } else {
+            ddt(gate_source_charge)
+        };
+    let cqgd = multiplier
+        * if small_signal {
+            gate_drain_capacitance_value * ddt(gate_drain_history)
+        } else {
+            ddt(gate_drain_charge)
+        };
+
+    // the currents, with the `ic` holds of the transient's operating point: `hfet2load.c` takes `type * ic` as the voltage in
+    // the polarity's signs, so the node difference held is `ic` itself
+    let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `hfet2getic.c` reads; the flows between the inner nodes stay beside them
+    if icvgs.is_some() && held {
+        v(g, s) +> icvgs.unwrap();
+    } else {
+        i(g, s) +> 0.0;
+    }
+    i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs);
+    i(g, drain) +> polarity_sign * (multiplier * gate_drain_current + cqgd);
+    if icvds.is_some() && held {
+        v(d, s) +> icvds.unwrap();
+    } else {
+        i(d, s) +> 0.0;
+    }
+    i(drain, source) +> multiplier * polarity_sign * drain_current;
+
+    // the reported quantities of `hfet2ask.c`, in the polarity's own signs and with the multiplier
+    let cgd = multiplier * gate_drain_current + cqgd;
+    let cg = multiplier * (gate_source_current + gate_drain_current) + cqgs + cqgd;
+    let cd = multiplier * (drain_current - gate_drain_current) - cqgd;
+    let gm = multiplier * polarity_sign * ddx(drain_current, v(g, source));
+    let gds = multiplier * polarity_sign * ddx(drain_current, v(drain, source));
+    let ggs = multiplier * polarity_sign * ddx(gate_source_current, v(g, source));
+    let ggd = -multiplier * polarity_sign * ddx(gate_drain_current, v(drain, source));
+    let qgs = multiplier * charge(gate_source_charge);
+    let qgd = multiplier * charge(gate_drain_charge);
+    let cs = -(cd + cg);
+    // ngspice's `p`, the dissipated power: last, because its name is the param's (it shadows the param, as `mos1.msl` does)
+    let p = cd * v(d) + cg * v(g) - (cd + cg) * v(s);
+}

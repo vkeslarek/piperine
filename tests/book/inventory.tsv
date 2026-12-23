@@ -1045,3 +1045,200 @@ claim	host~44f20c77	44f20c77f6d34b02	holds	piperine/book::host::the_python_outco
 block	host#1	a649b94ad86cbfdb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	host#2	62cc3b853741a48b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	host#3	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	bipolar#1	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	-
+block	bipolar#2	a417ad4aad894d21	shown	-	-	-
+block	bipolar#3	52a39e2c851f50c1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#4	2e54c12ea69960af	shown	-	-	-
+block	bipolar#5	cd2575788ca93620	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#6	68c3295b108af28e	shown	-	-	-
+block	bipolar#7	8515418b4c3d949a	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#8	f55d04f8b1b5f29f	shown	-	-	-
+block	bipolar#9	00850989cd1743ea	shown	-	-	-
+block	bipolar#10	23b6f349171da004	shown	-	-	-
+block	bipolar#11	745b7161e0e8fc9c	run	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	-
+block	bipolar#12	1af4c0506da8726f	shown	-	-	-
+block	bipolar#13	3d674c8f4dc70e44	run	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	-
+block	bipolar#14	471632b9da65a00c	shown	-	-	-
+block	bipolar#15	f67408bc28c9a99e	shown	-	-	-
+block	bipolar#16	3bd180a8df255af4	shown	-	-	-
+block	bipolar#17	632d67bd4b9194fb	run	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	-
+block	bipolar#18	04a8bed173c31a93	shown	-	-	-
+claim	bipolar~e6b5bb82	e6b5bb82001f1f90	prose	-	-	They run when the forms they need are delivered: noise sources whose density is computed from the model's own values, the derivative of a value read back as a conductance, and the operating-point variables a run prints.
+claim	bipolar~0264dd30	0264dd30eaa55909	prose	-	-	An integrated process whose kit gives VBIC cards, a power or high-voltage design, a circuit that drives the transistor into saturation
+claim	bipolar~bf93a009	bf93a0090e23b451	prose	-	-	The epitaxial collector is a resistance that changes with the current and with the charge injected into it, so a transistor saturates before its collector-emitter voltage reaches zero.
+claim	bipolar~b6494d7f	b6494d7f334fbd5e	prose	-	-	VBIC was designed as an extension of Gummel-Poon, so a Gummel-Poon card can be carried over by hand: is, the Early voltages and the knee currents have VBIC parameters of the same meaning, the gain bf becomes the base saturation current ibei = is / bf, and qbm at 1 gives the base charge its Gummel-Poon form.
+claim	bipolar~e95d9413	e95d9413944a3ae5	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	Two sources hold the base at 0.7 V and the collector at 2 V; the emitter and the substrate are grounded:
+claim	bipolar~b80822e4	b80822e4b869d599	prose	-	-	Save the file as vbic_bias.msl and run its operating point, printing the collector current, the base current and their ratio, which the transistor reports by name:
+claim	bipolar~cba3b066	cba3b0664dd75bea	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	The collector current is TODO(run: q1.ic of the operating point of vbic_bias.msl, in µA) and the base current TODO(run: q1.ib, in A), so beta is TODO(run: q1.beta).
+claim	bipolar~6a779214	6a779214c01b91f3	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	With no Early voltage, no knee current and no resistance worth a millivolt, the collector current is the ideal transport current, is · exp(vbe / vt): the default is of 10−16 A times exp(0.7 / 0.025865), where 0.025865 V is the thermal voltage k·T/q at 27 &deg;C.
+claim	bipolar~258710ca	258710ca85abf94d	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	The base current is the same exponential with ibei, 10−18 A, in place of is.
+claim	bipolar~bb51ea4f	bb51ea4ff138ecc6	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	VBIC's 122 parameters fall into groups, each shaping one part of the transistor's behavior.
+claim	bipolar~85dc5e80	85dc5e800d4c2736	prose	-	-	The groups below follow the transistor from the current that crosses the base outwards.
+claim	bipolar~2fbe8f11	2fbe8f117761fe4c	prose	-	-	The current that crosses the base from emitter to collector is the difference of a forward and a reverse part, divided by the normalized base charge qb:
+claim	bipolar~5054a8fb	5054a8fbfa322198	prose	-	-	B-C weak avalanche parameter 1 [1/V].
+claim	bipolar~7e2efffb	7e2efffbcb1c15eb	prose	-	-	B-C weak avalanche parameter 2 [V].
+claim	bipolar~40016a78	40016a780ed5e726	prose	-	-	Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes xf1, xf2 (vbicload.c 702-748) [s].
+claim	bipolar~b6af6746	b6af674666bfb322	prose	-	-	B-E Flicker Noise 1/f dependence.
+claim	bipolar~b5dd719b	b5dd719b04d00a49	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	The card's transistor amplifies between a 1 k&Omega; load and a 5 V supply, its base held at 0.75 V with a small signal on it.
+claim	bipolar~bbdfbd5a	bbdfbd5ab471b26a	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	At the operating point, the collector sits at TODO(run: c of the operating point of CommonEmitter, in V), between the supply and the base, so the transistor is in its forward region, and q1.gm is its transconductance, the change of collector current per volt of base voltage.
+claim	bipolar~be1f8d9f	be1f8d9fb9a84dfc	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	In the AC sweep, the magnitude of c at low frequency is the voltage gain, and it comes out at TODO(run: mag(c) at 1 kHz of the AC sweep divided by q1.gm times 1 k&Omega;) of gm times the 1 k&Omega; load: the emitter resistance, the base resistance and the Early effect each take a part of it.
+claim	bipolar~b3240d03	b3240d0388b40ab9	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	Two copies of the card share one base voltage; one has its collector at 3 V, in the forward region, the other at 0.1 V, saturated, with its collector junction forward biased:
+claim	bipolar~b6ab3429	b6ab34296a8e72e3	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	The substrate current is_ of the forward transistor is a leakage, TODO(run: active.is_ of the operating point of Saturation, in A).
+claim	bipolar~c1e8e4dd	c1e8e4dd96493772	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	In saturation it is TODO(run: deep.is_, in A), larger by a factor of TODO(run: deep.is_ over active.is_): the forward-biased collector junction is the emitter junction of the substrate transistor, and the card's isp makes it conduct.
+claim	bipolar~a83e2669	a83e2669ba39d005	prose	-	-	The quantities a VBIC transistor reports are operating-point variables, read by the instance's path after an analysis, as q1.ic above.
+claim	bipolar~67397b7a	67397b7a3c0f172a	prose	-	-	They carry the names ngspice gives them:
+claim	bipolar~530560e5	530560e5b20bfae5	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	On the first listing, q1.gm is TODO(run: q1.gm of the operating point of vbic_bias.msl, in mS): the collector current divided by the thermal voltage, as for any transistor whose current is an ideal exponential of its base voltage.
+claim	bipolar~13dedb0e	13dedb0e1ca8e0fb	prose	-	-	ngspice reaches VBIC through level=4 or level=9 on an npn or pnp card.
+claim	bipolar~c07ca636	c07ca63687c26df7	prose	-	-	The transistor's output noise density is the sum of all thirteen. ngspice computes the same thirteen sources but leaves two of them, rs and iccp, out of the density it prints (its integrated totals hold all thirteen); the library counts every source, so on a card that sets rs or isp its density is the larger by those two sources.
+claim	bipolar~25409b4d	25409b4da4313384	prose	-	-	This one relation, the generalized integral charge-control relation, gives what the Gummel-Poon and VBIC models write as separate effects.
+claim	bipolar~020d9ca4	020d9ca4cfcf80bb	prose	-	-	For a transistor that stays far from high injection and from the peak speed, Vbic or Bjt gives the same answers with fewer parameters.
+claim	bipolar~28510001	285100016ac9b8fb	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	The answer is TODO(run: q1.ic_ of the operating point of hicum_bias.msl, in µA) of collector current and a current gain of TODO(run: q1.betadc), close to VBIC's at its defaults but not equal to it.
+claim	bipolar~4bba2124	4bba21240d465189	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	At low current every charge but qp0 is small, so the transfer current is close to c10 / qp0 · exp(vbe / vt), and the defaults c10 of 2·10−30 A²s and qp0 of 2·10−14 C make c10 / qp0 10−16 A, the same as VBIC's is.
+claim	bipolar~c63769df	c63769dfd804c3ec	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	The base current has ibeis, 10−18 A, as its saturation current, and the gain is again close to the ratio.
+claim	bipolar~33000bbf	33000bbf5b03c1d4	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	Its 86 values are grouped as the parameter groups below are:
+claim	bipolar~fef8c7d6	fef8c7d6cb0b6a80	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	HICUM level 2 has 144 parameters.
+claim	bipolar~8a20e25b	8a20e25bddde5f0e	prose	-	-	A capacitance has its zero-bias value, a built-in potential and a grading coefficient; the aj parameters cap it in forward bias, and the vpt parameters give the voltage at which the depletion layer reaches through its region.
+claim	bipolar~6b2dd566	6b2dd5669e239205	prose	-	-	Compatibility and the safe operating area: flcomp, the version of the model the card was written for, and vbe_max, vbc_max, vce_max, whose excess the model reports as a record at each accepted time point.
+claim	bipolar~25066ebb	25066ebbdc4d5be8	prose	-	-	Avalanche current factor [1/V].
+claim	bipolar~56eaaef7	56eaaef7ecfb3f1b	prose	-	-	Low current forward transit time at VBC=0V [s].
+claim	bipolar~afb5ca5a	afb5ca5a1505cbfa	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	For a small signal it is the transconductance over 2π times the capacitance the base must charge, gmi / (2π · (cpii + cpix + cmui + cmux)), where cpii and cmui hold the charge of the carriers in transit as well as that of the depletion layers.
+claim	bipolar~4fe86334	4fe86334620fe3f4	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	On this card the run gives TODO(run: whether gmi / (2π · (cpii + cpix + cmui + cmux)) peaks inside the sweep, its peak in GHz, and the vbe and q1.ic_ at the peak).
+claim	bipolar~3a942137	3a942137b56793b6	prose	-	-	A HICUM transistor reports these operating-point variables, with the names ngspice gives them:
+claim	bipolar~7f08ff69	7f08ff69b69df9e3	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	On the placing listing, q1.gmi is TODO(run: q1.gmi of the operating point of hicum_bias.msl, in mS): close to the collector current over the thermal voltage, as for VBIC, but below it, because the hole charge Qp grows with the bias and the transfer current is divided by it.
+claim	bipolar~9ec04f6c	9ec04f6c32052dba	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	Hicum2 can also heat itself with its thermal node kept inside, when flsh is 1 or 2 and rth is above zero, and reports the rise as dtsh.
+claim	bipolar~fa27dbe2	fa27dbe2fc53fe51	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of rth. warm carries TODO(run: warm.ic over cool.ic of the operating point of heating.msl) times the collector current of cool, which has the same card at the same bias but no thermal node, so its rth changes nothing. inside.dtsh, TODO(run: inside.dtsh of the operating point of heating.msl, in K), is the same product for the HICUM transistor, inside.p times its rth.
+claim	bipolar~3b5f5052	3b5f50529fd5af5c	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	With a thermal resistance of 10 000 K/W the loop of heating and current settles TODO(run: junction of the operating point of heating.msl, in K) up; give the same transistors a higher base voltage or a larger rth, and the rise and the current climb together.
+block	spice-bsim#1	0cf7981ce2d30815	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
+block	spice-bsim#2	6f6c92a5562571ed	shown	-	-	-
+block	spice-bsim#3	7397f924ef557584	fragment	spice-bsim#4	-	-
+block	spice-bsim#4	6a796116df1df2f8	run	piperine/book::spice_bsim::the_card_places_through_its_alias_and_a_placement_replaces_its_threshold	-	-
+block	spice-bsim#5	751fbe9e32916f94	shown	-	-	-
+block	spice-bsim#6	874042a6dcf3aa9b	run	piperine/book::spice_bsim::the_binning_function_places_the_short_and_the_long_bin	-	-
+block	spice-bsim#7	547fe45bf3a69eff	run	piperine/book::spice_bsim::the_slow_corner_carries_least_and_the_fast_corner_most	-	-
+block	spice-bsim#8	20714e88e8481167	run	piperine/book::spice_bsim::a_threshold_offset_and_a_lower_mobility_lower_the_current	-	-
+block	spice-bsim#9	93924a2411ebb7e3	run	piperine/book::spice_bsim::the_selectors_choose_their_equations	-	-
+block	spice-bsim#10	ef5de326879e9142	refused	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	-
+block	spice-bsim#11	5edc7683ae1cff90	run	piperine/book::spice_bsim::each_earlier_release_places_with_its_defaults	-	-
+block	spice-bsim#12	117759778d7c8cb4	run	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	-
+block	spice-bsim#13	9e5dc172a9a902df	shown	-	-	-
+block	spice-bsim#14	3a1762bc209fb26e	run	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	-
+block	spice-bsim#15	368ce1feaa3ff95e	shown	-	-	-
+block	spice-bsim#16	e98a9a88750b9991	shown	-	-	-
+claim	spice-bsim~719c0f54	719c0f547311aef1	prose	-	-	A foundry describes its transistors to designers with a model card, a list of a few hundred numbers extracted from measured silicon, and for the processes from the mid-1990s on that card is almost always a BSIM card.
+claim	spice-bsim~a12abe0f	a12abe0fa143f0b8	prose	-	-	The library has the releases ngspice carries; ngspice is the open-source SPICE simulator that Piperine is compared with, and each model of std::spice is its C source restated in MSL, equation by equation, so a card written for ngspice gives the same transistor here.
+claim	spice-bsim~19b3da58	19b3da5807f46524	prose	-	-	Below it a small current still flows, by diffusion, and it grows exponentially with the gate voltage; above it the current grows roughly with the square of the gate overdrive while the drain voltage is small, then stops growing with the drain voltage once the channel pinches off at the drain end, in saturation.
+claim	spice-bsim~da88921f	da88921fc3cd5708	prose	-	-	A card is a fit: its numbers mean something only inside the equations they were fitted with, so a BSIM3 card in any other model gives a different transistor.
+claim	spice-bsim~a29a34ba	a29a34ba30f01782	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	The source and the bulk are both on ground, the drain is at 3.3 V and the gate at 3 V, above the threshold of the default process, so the transistor is on and in saturation. l and w are the drawn length and width, in metres.
+claim	spice-bsim~bfa6f4c7	bfa6f4c7bcb4154c	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	The drain current is TODO(run: m1.id, in µA), positive, flowing into the drain; the threshold is below the gate's 3 V.
+claim	spice-bsim~ad7fc032	ad7fc032dfca1b32	holds	piperine/book::spice_bsim::the_table_of_reported_values_is_every_operating_point_variable_of_bsim3	-	The last section of the chapter lists every value a BSIM3 transistor reports.
+claim	spice-bsim~89359dde	89359dde97ef1f02	prose	-	-	A few things in the card are worth reading slowly. u0: 670.0 is a mobility in cm²/(V·s): BSIM3 reads a u0 above 1 in those units and divides it by 104, so a card from either convention works. vth0: 0.7 binds a param of type Option<f64>: a value given for an optional param is that value, and leaving it out is not the same as giving the default, because BSIM3 computes the threshold from the doping and the flat-band voltage when the card gives none.
+claim	spice-bsim~4a2c5c16	4a2c5c16efaa95da	holds	piperine/book::spice_bsim::the_card_places_through_its_alias_and_a_placement_replaces_its_threshold	-	With the lower threshold, m2 carries more current than m1 at the same bias: TODO(run: m2.id of the operating point of bench.msl, in µA) against TODO(run: m1.id, in µA).
+claim	spice-bsim~be24244e	be24244e5ca54d14	prose	-	-	In MSL that choice is a function that returns a template: given a length and a width, it answers with the card's alias and the size bound, and the caller places what it returns (chapter 7).
+claim	spice-bsim~eb9a343f	eb9a343f87dda971	prose	-	-	The two bins here are made up to show the form; a real binned process gives every value of each bin.
+claim	spice-bsim~b07e2104	b07e2104e819787d	holds	piperine/book::spice_bsim::the_binning_function_places_the_short_and_the_long_bin	-	The shorter transistor, m1, carries more current than m2 at the same bias: TODO(run: m1.id of the operating point of binning.msl, in µA) against TODO(run: m2.id, in µA).
+claim	spice-bsim~92e8d3e1	92e8d3e1b54fd7cf	prose	-	-	A foundry gives that spread as corner cards: a typical card, and cards whose transistors are slow or fast, usually by a higher or lower threshold and mobility.
+claim	spice-bsim~d4e9fa5b	d4e9fa5bf8144827	holds	piperine/book::spice_bsim::the_slow_corner_carries_least_and_the_fast_corner_most	-	At the same bias the slow transistor carries the least current and the fast one the most: TODO(run: slow.id, typical.id and fast.id of the operating point of corners.msl, in µA).
+claim	spice-bsim~28cdbcfd	28cdbcfd0a4b1dae	prose	-	-	A fixed offset like this one answers "how much does 5 mV move my circuit?".
+claim	spice-bsim~88d9ce30	88d9ce30134c5210	holds	piperine/book::spice_bsim::a_threshold_offset_and_a_lower_mobility_lower_the_current	-	The offset is a value of the instance, not of the card, so every transistor can have its own. m2 carries less current than m1: TODO(run: m2.id of the operating point of mismatch.msl, in µA) against TODO(run: m1.id, in µA).
+claim	spice-bsim~54732827	54732827f7d8481b	prose	-	-	The other question, "how often does my circuit fail?", is a Monte Carlo run: the host draws a delvto for every transistor by its path, from the distribution Pelgrom's law gives its size, runs the design once per draw and counts the failures.
+claim	spice-bsim~689dd7bc	689dd7bce97af7bd	prose	-	-	When the card gives no vth0, k1 or k2, the model computes them from nch, tox, vfb and the doping profile params gamma1, gamma2, nsub, xt and vbx.
+claim	spice-bsim~f6bedcbc	f6bedcbc481d908f	prose	-	-	The carriers reach the saturation velocity vsat, so the drain voltage at which the current saturates, Vdsat, is lower than the square law gives. a0, ags, b0, b1 and keta shape the bulk charge factor Abulk, which says how the depletion charge changes along the channel. a1 and a2 shape the transition into saturation. delta smooths the corner between the linear region and saturation.
+claim	spice-bsim~cbd1ca0f	cbd1ca0f66c4f82a	prose	-	-	Capacitance. capmod selects the model of the intrinsic charges (table below), and xpart how the channel charge is split between drain and source: 0 gives the drain 40 % of it in saturation, 0.5 gives each half, 1 gives the drain none; a negative xpart turns the intrinsic charges off.
+claim	spice-bsim~0822492a	0822492a4fa81132	holds	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	Where ngspice has no branch for a value and would compute with values it never set, the selector refuses the value by its where.
+claim	spice-bsim~aa56a6e6	aa56a6e64a596a0e	holds	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	The run stops with E0317, the code of a param value that fails its where, and names Top.m1.capmod and the value 4.
+claim	spice-bsim~5612ebfb	5612ebfb5ce4e54f	holds	piperine/book::spice_bsim::the_reference_table_of_bsim3_equals_the_texts_of_the_library	-	Every param of Bsim3, in the order the module declares them, with its type, its default and the text the library gives it.
+claim	spice-bsim~3808c15b	3808c15b54981c5a	prose	-	-	A unit is in brackets; "ngspice:" gives the name on an ngspice card where it differs.
+claim	spice-bsim~ee345b60	ee345b6035ec0342	prose	-	-	Gate bias coefficient of Abulk [1/V].
+claim	spice-bsim~91981e54	91981e54e5a57989	prose	-	-	Non-saturation effect coefficient [1/V].
+claim	spice-bsim~c3c2b716	c3c2b716751a9c92	prose	-	-	Body-bias coefficient of non-uniform depletion width effect [1/V].
+claim	spice-bsim~4abde342	4abde342db34e515	prose	-	-	Bulk effect coefficient 1 [V^0.5].
+claim	spice-bsim~4bad09ef	4bad09efd951b49c	prose	-	-	Body effect coefficient of k3 [1/V].
+claim	spice-bsim~4aa626ff	4aa626ffad730ab1	prose	-	-	2 [1/V].
+claim	spice-bsim~964918b7	964918b7c79adbca	prose	-	-	0 [1/m].
+claim	spice-bsim~e1cce6a2	e1cce6a27c3e239f	prose	-	-	1 [1/m].
+claim	spice-bsim~b74d153c	b74d153cbbd1e0de	prose	-	-	Body-bias dependence of mobility [m/V^2 (mobmod 1, 2), 1/V (mobmod 3)].
+claim	spice-bsim~6ab342f6	6ab342f6d91483cf	prose	-	-	Temperature coefficient of uc [m/V^2 (mobmod 1, 2), 1/V (mobmod 3)].
+claim	spice-bsim~a9d5bbe5	a9d5bbe590393d8d	prose	-	-	Low-field mobility at Tnom [m^2/(V s) (a value above 1 is read in cm^2/(V s))].
+claim	spice-bsim~d110bb35	d110bb35b38c4dd5	prose	-	-	Gate-bias effect on parasitic resistance [1/V].
+claim	spice-bsim~90dee46b	90dee46b0fa83236	prose	-	-	Subthreshold region DIBL coefficient [1/V].
+claim	spice-bsim~8c836775	8c83677577ad0c8d	prose	-	-	Body-effect on drain-induced barrier lowering [1/V].
+claim	spice-bsim~2470074e	2470074e75970edb	prose	-	-	Substrate current model parameter [1/V].
+claim	spice-bsim~d9456745	d94567458d8430e4	prose	-	-	Length dependence of ags: adds this over leff to ags [(1/V) µm].
+claim	spice-bsim~e7dcac02	e7dcac02e92aeb40	prose	-	-	Length dependence of a1: adds this over leff to a1 [(1/V) µm].
+claim	spice-bsim~26f5cff8	26f5cff85eee78da	prose	-	-	Length dependence of keta: adds this over leff to keta [(1/V) µm].
+claim	spice-bsim~1ca45011	1ca4501113464058	prose	-	-	Length dependence of k3b: adds this over leff to k3b [(1/V) µm].
+claim	spice-bsim~d8112a7d	d8112a7de2e6c9a4	prose	-	-	Length dependence of dvt2: adds this over leff to dvt2 [(1/V) µm].
+claim	spice-bsim~02a366c5	02a366c5e79c04b3	prose	-	-	Length dependence of dvt0w: adds this over leff to dvt0w [(1/m) µm].
+claim	spice-bsim~326aeb72	326aeb7236dc9643	prose	-	-	Length dependence of dvt1w: adds this over leff to dvt1w [(1/m) µm].
+claim	spice-bsim~75945a85	75945a856cc53b80	prose	-	-	Length dependence of dvt2w: adds this over leff to dvt2w [(1/V) µm].
+claim	spice-bsim~590edb35	590edb35bb03548c	prose	-	-	Length dependence of uc: adds this over leff to uc [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm].
+claim	spice-bsim~6b292283	6b2922836ccfef78	prose	-	-	Length dependence of uc1: adds this over leff to uc1 [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm].
+claim	spice-bsim~3d69a350	3d69a350380a9203	prose	-	-	Length dependence of u0: adds this over leff to u0 [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm].
+claim	spice-bsim~fbf27d89	fbf27d895d2299b8	prose	-	-	Length dependence of prwg: adds this over leff to prwg [(1/V) µm].
+claim	spice-bsim~c73db9ee	c73db9ee34dd52c0	prose	-	-	Length dependence of etab: adds this over leff to etab [(1/V) µm].
+claim	spice-bsim~5f174966	5f1749666eaa0d00	prose	-	-	Length dependence of pdiblcb: adds this over leff to pdiblcb [(1/V) µm].
+claim	spice-bsim~d10967c2	d10967c22631219a	prose	-	-	Length dependence of alpha1: adds this over leff to alpha1 [(1/V) µm].
+claim	spice-bsim~78f6ca1c	78f6ca1c6837d309	prose	-	-	Width dependence of ags: adds this over weff to ags [(1/V) µm].
+claim	spice-bsim~bfb393f7	bfb393f72abdaff3	prose	-	-	Width dependence of a1: adds this over weff to a1 [(1/V) µm].
+claim	spice-bsim~8c380f82	8c380f826c220409	prose	-	-	Width dependence of keta: adds this over weff to keta [(1/V) µm].
+claim	spice-bsim~8d886425	8d88642513f2a98d	prose	-	-	Width dependence of k3b: adds this over weff to k3b [(1/V) µm].
+claim	spice-bsim~84e60336	84e6033627587bb7	prose	-	-	Width dependence of dvt2: adds this over weff to dvt2 [(1/V) µm].
+claim	spice-bsim~00f56b37	00f56b374a3f57ce	prose	-	-	Width dependence of dvt0w: adds this over weff to dvt0w [(1/m) µm].
+claim	spice-bsim~6b072d49	6b072d49ed82b3a6	prose	-	-	Width dependence of dvt1w: adds this over weff to dvt1w [(1/m) µm].
+claim	spice-bsim~c0953806	c0953806f9f302a9	prose	-	-	Width dependence of dvt2w: adds this over weff to dvt2w [(1/V) µm].
+claim	spice-bsim~0f58288c	0f58288c0507f8cf	prose	-	-	Width dependence of uc: adds this over weff to uc [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm].
+claim	spice-bsim~9671e27a	9671e27a287a1599	prose	-	-	Width dependence of uc1: adds this over weff to uc1 [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm].
+claim	spice-bsim~21c9ea24	21c9ea2428f12538	prose	-	-	Width dependence of u0: adds this over weff to u0 [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm].
+claim	spice-bsim~1694f3fc	1694f3fcc625fe93	prose	-	-	Width dependence of prwg: adds this over weff to prwg [(1/V) µm].
+claim	spice-bsim~7515b594	7515b594537e3cff	prose	-	-	Width dependence of etab: adds this over weff to etab [(1/V) µm].
+claim	spice-bsim~fa0a1f1e	fa0a1f1e5d30a819	prose	-	-	Width dependence of pdiblcb: adds this over weff to pdiblcb [(1/V) µm].
+claim	spice-bsim~e2a00c12	e2a00c124b99fe31	prose	-	-	Width dependence of alpha1: adds this over weff to alpha1 [(1/V) µm].
+claim	spice-bsim~8919cf76	8919cf767643faab	prose	-	-	Cross-term dependence of ags: adds this over leff weff to ags [(1/V) µm^2].
+claim	spice-bsim~598c813a	598c813adc0cad85	prose	-	-	Cross-term dependence of a1: adds this over leff weff to a1 [(1/V) µm^2].
+claim	spice-bsim~bd385254	bd3852544fec8c45	prose	-	-	Cross-term dependence of keta: adds this over leff weff to keta [(1/V) µm^2].
+claim	spice-bsim~e04f5991	e04f5991f18ae221	prose	-	-	Cross-term dependence of k3b: adds this over leff weff to k3b [(1/V) µm^2].
+claim	spice-bsim~66ef476e	66ef476e34fe88d9	prose	-	-	Cross-term dependence of dvt2: adds this over leff weff to dvt2 [(1/V) µm^2].
+claim	spice-bsim~00954af8	00954af865cce6e0	prose	-	-	Cross-term dependence of dvt0w: adds this over leff weff to dvt0w [(1/m) µm^2].
+claim	spice-bsim~4287cb3a	4287cb3a7d0f1702	prose	-	-	Cross-term dependence of dvt1w: adds this over leff weff to dvt1w [(1/m) µm^2].
+claim	spice-bsim~afe271ac	afe271ac3a9d578f	prose	-	-	Cross-term dependence of dvt2w: adds this over leff weff to dvt2w [(1/V) µm^2].
+claim	spice-bsim~19a5f9ba	19a5f9ba48ddf145	prose	-	-	Cross-term dependence of uc: adds this over leff weff to uc [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm^2].
+claim	spice-bsim~521e9402	521e9402c9ab3da3	prose	-	-	Cross-term dependence of uc1: adds this over leff weff to uc1 [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm^2].
+claim	spice-bsim~7c0c1fae	7c0c1fae9fafaf54	prose	-	-	Cross-term dependence of u0: adds this over leff weff to u0 [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm^2].
+claim	spice-bsim~76d7e211	76d7e2113a0cc125	prose	-	-	Cross-term dependence of prwg: adds this over leff weff to prwg [(1/V) µm^2].
+claim	spice-bsim~7e300339	7e3003396b0c145d	prose	-	-	Cross-term dependence of etab: adds this over leff weff to etab [(1/V) µm^2].
+claim	spice-bsim~a413b7fd	a413b7fd3a7cee69	prose	-	-	Cross-term dependence of pdiblcb: adds this over leff weff to pdiblcb [(1/V) µm^2].
+claim	spice-bsim~7c087394	7c087394b19c79b9	prose	-	-	Cross-term dependence of alpha1: adds this over leff weff to alpha1 [(1/V) µm^2].
+claim	spice-bsim~9abd3971	9abd3971e27e6d15	prose	-	-	Flicker noise parameter [1/(eV m^3) s^(1-ef)].
+claim	spice-bsim~d7d8704c	d7d8704c7bae9393	holds	piperine/book::spice_bsim::a_heavier_load_lengthens_the_period	-	Change the three loads to c: 20f and the period grows, to TODO(run: the same spacing with the 20 fF loads, in ns): each stage has more charge to move.
+claim	spice-bsim~ab2d504e	ab2d504e825799d4	holds	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	After the first cycle the records come at a steady spacing: that spacing is the period, TODO(run: the last spacing of the rise records of ring.msl, in ns).
+claim	spice-bsim~faa86979	faa8697996098472	holds	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	It says how much gain each microampere buys, it depends on how strongly the transistor is inverted rather than on its size, and it is highest in weak inversion, where the current is exponential in the gate voltage and gm/id reaches 1 / (n·Vt).
+claim	spice-bsim~9c1e8f48	9c1e8f480b0f7b10	holds	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	The ratio is flat and high at the low gate voltages, TODO(run: m1.gm over m1.id at a gate of 0 V, in 1/V), and falls once the gate passes the threshold, to TODO(run: the same ratio at 1.8 V, in 1/V).
+claim	spice-bsim~e96167ea	e96167ea50266581	prose	-	-	Sweep the gate source from 0 to 1.8 V and print the current and the transconductance at each point:
+claim	spice-bsim~a290fea4	a290fea483e22f4c	holds	piperine/book::spice_bsim::the_operating_point_values_are_read_back_by_the_instance_path	-	A BSIM3 transistor reports its operating point as values of the instance, read by the instance's path: m1.vth for the threshold of m1.
+claim	spice-bsim~060771fe	060771fefe8c8c5d	holds	piperine/book::spice_bsim::the_operating_point_values_are_read_back_by_the_instance_path	-	The capacitances carry the sign of their derivative: cgg, the gate's charge against its own voltage, is positive, and cgs, the gate's charge against the source voltage, is negative, because raising the source takes charge off the gate.
+claim	spice-bsim~b35f5851	b35f58513d63b9de	holds	piperine/book::spice_bsim::the_noise_sources_have_the_names_the_book_gives	-	The noise analysis reports each source of a transistor by its name: rd and rs, the thermal noise of the drain and source resistances; id, the thermal noise of the channel; and 1overf, its flicker noise.
+claim	bipolar~ad89744e	ad89744eb57820e7	prose	-	-	HICUM is built to give it this shape: at low current it rises with the current, because a larger transconductance charges the junction capacitances faster; past the critical current ick, which the transistor reports too, the transit charge grows faster than the current and the transit frequency falls.
+claim	bipolar~96e50985	96e50985dbb824f5	prose	-	-	The forward transit time [s], the value ngspice reports as the transit frequency (below) [Hz] and the critical current [A].
+claim	bipolar~d0280b5c	d0280b5cfb25988f	prose	-	-	ft is the expression ngspice's HICUM reports, kept so the two agree.
+claim	bipolar~810cd079	810cd079a04f0474	prose	-	-	The stage places the card without its excess-phase delay, td: 0.0, for the reason the last part of the section gives.
+claim	bipolar~762752a7	762752a707b8a9ec	prose	-	-	The transport current then passes the excess-phase network, and gm is its derivative by the base-emitter voltage with the network's nodes held, which is what ngspice's VBIC reports too.
+claim	spice-bsim~e91c1067	e91c1067381fa2d6	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	A transistor with every model parameter at its default is a working transistor: the defaults describe a generic process with an oxide of 15 nm and a high threshold, TODO(run: m1.vth of the operating point of first.msl, in V), so the listing biases it as a process of a 3.3 V supply.
+claim	spice-bsim~2d8d0770	2d8d0770693e1a2a	prose	-	-	They run when the forms they need are delivered: noise sources whose density is computed from the model's own values, the derivative of a value read back as a conductance or a capacitance, and the operating-point variables a run prints.
+claim	spice-bsim~c17d62db	c17d62db09eb2974	prose	-	-	Until then each value a run gives is marked in the text as still to be run.
+claim	bipolar~b8e767db	b8e767db02052898	prose	-	-	Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k (hicum2param.c 48-63). ngspice names the third the C-S voltage (hicum2getic.c 43-47) but its load uses it as the S-C junction voltage (hicumL2.cpp 1255), and the module holds it there, as v(si, ci) [V].
+claim	spice-bsim~f606a4a8	f606a4a8b65dd55e	prose	-	-	Capacitance model selector: 0 to 3. ngspice has no branch for another value and reads unset charges (b3ld.c 1265-1955), so the where refuses it.
+claim	spice-bsim~6e11648d	6e11648d5181354a	prose	-	-	Noise model selector: 1 to 6. ngspice has no branch for another value and adds an unset channel noise density (b3noi.c 181-218, a local of BSIM3noise), so the where refuses it.
+claim	spice-bsim~5ddb62ca	5ddb62ca29c7d4b6	prose	-	-	Area calculation method selector. ngspice's devsup.c (227, 345) leaves the resistances and saturation currents unset for a value not listed, so the where refuses it.
+claim	bipolar~c776aaf0	c776aaf063c1dd7b	prose	-	-	Every resistance that is given, and the three with a default (rci, rbi, rbp), is stored as at least 0.01 &Omega;, as ngspice's setter stores it, so a card that gives one as zero still has its node and a resistance of 0.01 &Omega;.
+claim	bipolar~64acdbc1	64acdbc1f123f728	prose	-	-	Four answers are the library's own, where ngspice's stamp of the C code is not the derivative of its own currents: a pnp with excess phase (td above zero), whose operating point ngspice does not find; the rise of a pnp with self-heating, which ngspice does not hold at the power times rth; the transient of a card with qco above zero, whose ngspice answer moves with the step; and the small-signal rise of VbicSelfHeating below the thermal corner, whose sign ngspice turns over.
+claim	bipolar~637e5da7	637e5da7f95fc827	prose	-	-	In each the library gives the response of the currents and charges it computes, and a pnp is the npn mirrored.
+claim	spice-bsim~75615447	75615447a6675a09	prose	-	-	No selector refuses a value: release 3.0 maps every value of each to one of its branches.
+claim	spice-bsim~c7d50335	c7d50335780091a7	prose	-	-	A selector value for which ngspice has no branch is refused (capmod and noimod in Bsim3, Bsim3V32 and Bsim3V1, and acm in the two that have it; Bsim3V0 refuses none), where ngspice runs on with values it never set; every other value runs the branch ngspice runs.
+claim	spice-bsim~35d88250	35d882504ed35869	prose	-	-	Every conductance and capacitance is the derivative of the current or charge it belongs to. ngspice writes some by hand, and a few differ: the body capacitances of capmod 1 to 3 in Bsim3, by a factor close to 1; the body transconductance of acnqsmod: 1 in Bsim3, whose sign ngspice turns over, so that ngspice's transistor draws a drain current when its four terminals move together; two derivatives of release 3.2 in Bsim3V32, which equal 3.2.2's here; the substrate current's derivatives, which ngspice's Bsim3V1 leaves out of its small-signal analyses, and its second gmin of each junction; and a junction of Bsim3V0 forward above 0.5 V, whose current ngspice holds at its value at 0.5 V while it stamps the slope of the exponential.
+claim	bipolar~c6fb2b70	c6fb2b70b1b2475d	prose	-	-	Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of at their critical voltage (vbicload.c 250-268).
+claim	bipolar~50e58bd4	50e58bd40f712cc0	prose	-	-	It seeds the first Newton iterate with the junctions at 0 V, as ngspice's MODEINITJCT seed and INITFIX test do (hicumL2.cpp 1267, 1285, 2749), and changes the path to the operating point, never the answer (spec §22.13 rule 12); no circuit was found where it selects ngspice's answer.
+claim	spice-bsim~f688a701	f688a7015ffb4536	prose	-	-	A path-only param: it changes the path to the operating point, never the answer (spec §22.13 rule 12); in a circuit with several operating points no run is held to the one it reaches.
+claim	spice-bsim~b4dd3754	b4dd3754cdd66463	prose	-	-	The ic of a transistor holds its branches in the operating point of a transient and lets them go at the first step, what ngspice's .ic line on the same nodes gives. ngspice's instance ic sets a node only under uic, a transient that skips its operating point, which the language does not have.
+claim	spice-bsim~bf40644b	bf40644bfbcbe5e0	prose	-	-	Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node, u0 elm / (cox weffCV leffCV^3) times the channel charge (b3temp.c 620-621). ngspice's instance copy (802-803) divides by a stale root where leffCV^2 is meant, so in ngspice-47 elm changes nothing (deviation BSIM3-3).
+claim	spice-bsim~aab31cc1	aab31cc12fb076b9	prose	-	-	In Bsim3V0, ldvt0w, ldvt1w and ldvt2w are each their own param, as the release names them. ngspice 3.0's setter stores ldvt0w but sets the given-flag of ldvt0, so the setup zeroes it; it writes ldvt1w and ldvt2w into ldvt1 and ldvt2, which the setup zeroes unless the card gives ldvt1 or ldvt2 too, so the value is dropped or overwrites the one given before it.
+claim	spice-bsim~83e40645	83e4064526437492	prose	-	-	Bsim3V1's ldvt0w is its own param by the same rule, where ngspice 3.1's setter stores the value and sets the given-flag of ldvt0, so the setup zeroes it.

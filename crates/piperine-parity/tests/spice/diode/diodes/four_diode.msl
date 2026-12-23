@@ -1,0 +1,12 @@
+//! Twin of `four_diode.cir`: four_diode: the harmonics of a hard-driven diode.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, sine};
+
+module FourDiode() {
+    signal input: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(input, gnd) { waveform: sine { vo: 0.3, va: 0.3, freq: 1e6 } };
+    let r1 = Resistor(input, r#out) { r: 1000.0 };
+    let d1 = Diode(r#out, gnd) { is: 1e-14 };
+}

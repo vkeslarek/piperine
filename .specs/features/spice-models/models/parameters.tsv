@@ -53,7 +53,7 @@ cap	model	tnom	tnom	real
 cap	model	di	di	real	
 cap	model	thick	thick	real	
 cap	model	bv_max	bv_max	real	
-ind	instance	inductance	inductance	real	
+ind	instance	inductance	l	real	
 ind	instance	ic	ic	real	
 ind	instance	temp	temp	real	
 ind	instance	dtemp	dtemp	real	
@@ -62,7 +62,7 @@ ind	instance	tc1	tc1	real
 ind	instance	tc2	tc2	real	
 ind	instance	scale	scale	real	
 ind	instance	nt	nt	real	
-ind	model	ind	ind	real	
+ind	model	ind	l	real	
 ind	model	tc1	tc1	real	
 ind	model	tc2	tc2	real	
 ind	model	tnom	tnom	real	
@@ -166,14 +166,16 @@ ltra	model	l	l	real
 ltra	model	g	g	real	
 ltra	model	c	c	real	
 ltra	model	len	len	real	
-ltra	model	nocontrol		flag	ltra-flags
+ltra	model	rel	rel	real	
+ltra	model	abs	abs	real	
+ltra	model	nocontrol	nocontrol	flag	
 ltra	model	steplimit		flag	ltra-flags
 ltra	model	nosteplimit		flag	ltra-flags
 ltra	model	lininterp		flag	ltra-flags
 ltra	model	quadinterp		flag	ltra-flags
 ltra	model	mixedinterp		flag	ltra-flags
-ltra	model	truncnr		flag	ltra-flags
-ltra	model	truncdontcut		flag	ltra-flags
+ltra	model	truncnr	truncnr	flag	
+ltra	model	truncdontcut	truncdontcut	flag	
 ltra	model	compactrel	compactrel	real	
 ltra	model	compactabs	compactabs	real	
 txl	instance	pos_node		integer	node-vector
@@ -530,9 +532,9 @@ vbic	model	tvbbe1	tvbbe1	real
 vbic	model	tvbbe2	tvbbe2	real	
 vbic	model	tnbbe	tnbbe	real	
 vbic	model	ebbe	ebbe	real	
-vbic	model	dtemp	dtemp	real	
-vbic	model	vers	vers	real	
-vbic	model	vref	vref	real	
+vbic	model	dtemp	dtemp_model	real	
+vbic	model	vers		real	level-version
+vbic	model	vref		real	level-version
 vbic	model	vbe_max	vbe_max	real	
 vbic	model	vbc_max	vbc_max	real	
 vbic	model	vce_max	vce_max	real	
@@ -542,13 +544,13 @@ vbic	model	vbcfwd	vbcfwd	real
 vbic	model	vsubfwd	vsubfwd	real	
 hicum2	instance	area	area	real	
 hicum2	instance	off	off	flag	
-hicum2	instance	ic		real vector	ic-vector
+hicum2	instance	ic	ic	real vector	
 hicum2	instance	m	m	real	
 hicum2	instance	temp	temp	real	
 hicum2	instance	dt	dt	real	
-hicum2	instance	tk	tk	real	
-hicum2	instance	dtsh	dtsh	real	
-hicum2	instance	it	it	real	
+hicum2	instance	tk		real	read-only
+hicum2	instance	dtsh		real	read-only
+hicum2	instance	it		real	read-only
 hicum2	model	type		string	type-keyword
 hicum2	model	tnom	tnom	real	
 hicum2	model	version		string	level-version
@@ -766,7 +768,9 @@ jfet2	model	xc	xc	real
 jfet2	model	xi	xi	real	
 jfet2	model	z	z	real	
 jfet2	model	hfgam	hfgam	real	
+mes	instance	off	off	flag	
 mes	instance	area	area	real	
+mes	instance	m	m	real	
 mes	instance	ic		real vector	ic-vector
 mes	instance	icvds	icvds	real	
 mes	instance	icvgs	icvgs	real	
@@ -784,6 +788,7 @@ mes	model	is	is	real
 mes	model	fc	fc	real	
 mes	model	kf	kf	real	
 mes	model	af	af	real	
+mesa	instance	off	off	flag	
 mesa	instance	l	l	real	
 mesa	instance	w	w	real	
 mesa	instance	m	m	real	
@@ -822,7 +827,7 @@ mesa	model	mu	mu	real
 mesa	model	theta	theta	real	
 mesa	model	mu1	mu1	real	
 mesa	model	mu2	mu2	real	
-mesa	model	d	d	real	
+mesa	model	d	d_active	real	
 mesa	model	nd	nd	real	
 mesa	model	du	du	real	
 mesa	model	ndu	ndu	real	
@@ -853,6 +858,7 @@ mesa	model	gamma	gamma	real
 mesa	model	epsi	epsi	real	
 mesa	model	cas	cas	real	
 mesa	model	cbs	cbs	real	
+hfet1	instance	off	off	flag	
 hfet1	instance	l	l	real	
 hfet1	instance	w	w	real	
 hfet1	instance	m	m	real	
@@ -924,6 +930,7 @@ hfet1	model	gatemod	gatemod	integer
 hfet1	model	klambda	klambda	real	
 hfet1	model	kmu	kmu	real	
 hfet1	model	kvto	kvto	real	
+hfet2	instance	off	off	flag	
 hfet2	instance	l	l	real	
 hfet2	instance	w	w	real	
 hfet2	instance	m	m	real	
@@ -1119,11 +1126,11 @@ mos3	model	nss	nss	real
 mos3	model	vmax	vmax	real	
 mos3	model	xj	xj	real	
 mos3	model	nfs	nfs	real	
-mos3	model	xd	xd	real	
-mos3	model	alpha	alpha	real	
+mos3	model	xd		real	refused-by-ngspice
+mos3	model	alpha		real	refused-by-ngspice
 mos3	model	eta	eta	real	
 mos3	model	delta	delta	real	
-mos3	model	input_delta	input_delta	real	
+mos3	model	input_delta		real	refused-by-ngspice
 mos3	model	theta	theta	real	
 mos3	model	kappa	kappa	real	
 mos3	model	tnom	tnom	real	
@@ -1233,11 +1240,11 @@ mos9	model	nss	nss	real
 mos9	model	vmax	vmax	real	
 mos9	model	xj	xj	real	
 mos9	model	nfs	nfs	real	
-mos9	model	xd	xd	real	
-mos9	model	alpha	alpha	real	
+mos9	model	xd		real	refused-by-ngspice
+mos9	model	alpha		real	refused-by-ngspice
 mos9	model	eta	eta	real	
 mos9	model	delta	delta	real	
-mos9	model	input_delta	input_delta	real	
+mos9	model	input_delta		real	refused-by-ngspice
 mos9	model	theta	theta	real	
 mos9	model	kappa	kappa	real	
 mos9	model	tnom	tnom	real	
@@ -2013,7 +2020,7 @@ bsim3v32	instance	nqsmod	nqsmod	integer
 bsim3v32	instance	geo	geo	integer	
 bsim3v32	instance	delvto	delvto	real	
 bsim3v32	instance	mulu0	mulu0	real	
-bsim3v32	instance	ic		real vector	ic-vector
+bsim3v32	instance	ic	ic	real vector	
 bsim3v32	model	capmod	capmod	integer	
 bsim3v32	model	mobmod	mobmod	integer	
 bsim3v32	model	noimod	noimod	integer	
@@ -2022,7 +2029,7 @@ bsim3v32	model	acm	acm	integer
 bsim3v32	model	calcacm	calcacm	integer	
 bsim3v32	model	paramchk	paramchk	integer	
 bsim3v32	model	binunit	binunit	integer	
-bsim3v32	model	version		string	level-version
+bsim3v32	model	version	version	Bsim3V32Version	
 bsim3v32	model	tox	tox	real	
 bsim3v32	model	toxm	toxm	real	
 bsim3v32	model	cdsc	cdsc	real	
@@ -2447,7 +2454,7 @@ bsim3v1	instance	nrd	nrd	real
 bsim3v1	instance	nrs	nrs	real	
 bsim3v1	instance	off	off	flag	
 bsim3v1	instance	nqsmod	nqsmod	integer	
-bsim3v1	instance	ic		real vector	ic-vector
+bsim3v1	instance	ic	ic	real vector	
 bsim3v1	model	capmod	capmod	integer	
 bsim3v1	model	nqsmod	nqsmod	integer	
 bsim3v1	model	mobmod	mobmod	integer	
@@ -2820,7 +2827,7 @@ bsim3v0	instance	nrd	nrd	real
 bsim3v0	instance	nrs	nrs	real	
 bsim3v0	instance	off	off	flag	
 bsim3v0	instance	nqsmod	nqsmod	integer	
-bsim3v0	instance	ic		real vector	ic-vector
+bsim3v0	instance	ic	ic	real vector	
 bsim3v0	model	capmod	capmod	integer	
 bsim3v0	model	nqsmod	nqsmod	integer	
 bsim3v0	model	mobmod	mobmod	integer	
@@ -6690,7 +6697,7 @@ bsim3soi_fd	instance	ps	ps	real
 bsim3soi_fd	instance	nrd	nrd	real	
 bsim3soi_fd	instance	nrs	nrs	real	
 bsim3soi_fd	instance	off	off	flag	
-bsim3soi_fd	instance	ic		real vector	ic-vector
+bsim3soi_fd	instance	ic	ic	real vector	
 bsim3soi_fd	instance	bjtoff	bjtoff	integer	
 bsim3soi_fd	instance	debug	debug	integer	
 bsim3soi_fd	instance	rth0	rth0	real	
@@ -7095,7 +7102,7 @@ bsim3soi_dd	instance	ps	ps	real
 bsim3soi_dd	instance	nrd	nrd	real	
 bsim3soi_dd	instance	nrs	nrs	real	
 bsim3soi_dd	instance	off	off	flag	
-bsim3soi_dd	instance	ic		real vector	ic-vector
+bsim3soi_dd	instance	ic	ic	real vector	
 bsim3soi_dd	instance	bjtoff	bjtoff	integer	
 bsim3soi_dd	instance	debug	debug	integer	
 bsim3soi_dd	instance	rth0	rth0	real	
@@ -7500,7 +7507,7 @@ bsim3soi_pd	instance	ps	ps	real
 bsim3soi_pd	instance	nrd	nrd	real	
 bsim3soi_pd	instance	nrs	nrs	real	
 bsim3soi_pd	instance	off	off	flag	
-bsim3soi_pd	instance	ic		real vector	ic-vector
+bsim3soi_pd	instance	ic	ic	real vector	
 bsim3soi_pd	instance	bjtoff	bjtoff	integer	
 bsim3soi_pd	instance	debug	debug	integer	
 bsim3soi_pd	instance	rth0	rth0	real	
@@ -7514,7 +7521,7 @@ bsim3soi_pd	instance	psbcp	psbcp	real
 bsim3soi_pd	instance	agbcp	agbcp	real	
 bsim3soi_pd	instance	aebcp	aebcp	real	
 bsim3soi_pd	instance	vbsusr	vbsusr	real	
-bsim3soi_pd	instance	tnodeout	tnodeout	flag	
+bsim3soi_pd	instance	tnodeout		flag	thermal-flag
 bsim3soi_pd	model	capmod	capmod	integer	
 bsim3soi_pd	model	mobmod	mobmod	integer	
 bsim3soi_pd	model	noimod	noimod	integer	
@@ -7588,7 +7595,7 @@ bsim3soi_pd	model	pdiblc2	pdiblc2	real
 bsim3soi_pd	model	pdiblcb	pdiblcb	real	
 bsim3soi_pd	model	pvag	pvag	real	
 bsim3soi_pd	model	shmod	shmod	integer	
-bsim3soi_pd	model	ddmod	ddmod	integer	
+bsim3soi_pd	model	ddmod		integer	table-only
 bsim3soi_pd	model	tbox	tbox	real	
 bsim3soi_pd	model	tsi	tsi	real	
 bsim3soi_pd	model	xj	xj	real	
@@ -7996,7 +8003,7 @@ bsimsoi	instance	ps	ps	real
 bsimsoi	instance	nrd	nrd	real	
 bsimsoi	instance	nrs	nrs	real	
 bsimsoi	instance	off	off	flag	
-bsimsoi	instance	ic		real vector	ic-vector
+bsimsoi	instance	ic	ic	real vector	
 bsimsoi	instance	bjtoff	bjtoff	integer	
 bsimsoi	instance	debug	debug	integer	
 bsimsoi	instance	rth0	rth0	real	
@@ -8016,7 +8023,7 @@ bsimsoi	instance	agbcp2	agbcp2	real
 bsimsoi	instance	agbcpd	agbcpd	real	
 bsimsoi	instance	aebcp	aebcp	real	
 bsimsoi	instance	vbsusr	vbsusr	real	
-bsimsoi	instance	tnodeout	tnodeout	flag	
+bsimsoi	instance	tnodeout		flag	thermal-flag
 bsimsoi	instance	rgatemod	rgatemod	integer	
 bsimsoi	instance	rbodymod	rbodymod	integer	
 bsimsoi	model	mtrlmod	mtrlmod	integer	
@@ -9049,7 +9056,7 @@ hisim2	instance	nrs	nrs	real
 hisim2	instance	temp	temp	real	
 hisim2	instance	dtemp	dtemp	real	
 hisim2	instance	off	off	flag	
-hisim2	instance	ic		real vector	ic-vector
+hisim2	instance	ic	ic	real vector	
 hisim2	instance	corbnet	corbnet	integer	
 hisim2	instance	rbpb	rbpb	real	
 hisim2	instance	rbpd	rbpd	real	
@@ -9615,7 +9622,7 @@ hisim2	model	vgbr_max	vgbr_max	real
 hisim2	model	vbsr_max	vbsr_max	real	
 hisim2	model	vbdr_max	vbdr_max	real	
 hisimhv1	instance	coselfheat	coselfheat	integer	
-hisimhv1	instance	cosubnode	cosubnode	integer	
+hisimhv1	instance	cosubnode		integer	node-switch
 hisimhv1	instance	l	l	real	
 hisimhv1	instance	w	w	real	
 hisimhv1	instance	ad	ad	real	
@@ -9626,7 +9633,7 @@ hisimhv1	instance	nrd	nrd	real
 hisimhv1	instance	nrs	nrs	real	
 hisimhv1	instance	dtemp	dtemp	real	
 hisimhv1	instance	off	off	flag	
-hisimhv1	instance	ic		real vector	ic-vector
+hisimhv1	instance	ic	ic	real vector	
 hisimhv1	instance	corbnet	corbnet	integer	
 hisimhv1	instance	rbpb	rbpb	real	
 hisimhv1	instance	rbpd	rbpd	real	
@@ -9676,7 +9683,7 @@ hisimhv1	model	coign	coign	integer
 hisimhv1	model	codfm	codfm	integer	
 hisimhv1	model	coqovsm	coqovsm	integer	
 hisimhv1	model	coselfheat	coselfheat	integer	
-hisimhv1	model	cosubnode	cosubnode	integer	
+hisimhv1	model	cosubnode		integer	node-switch
 hisimhv1	model	cosym	cosym	integer	
 hisimhv1	model	cotemp	cotemp	integer	
 hisimhv1	model	coldrift	coldrift	integer	
@@ -10261,7 +10268,7 @@ hisimhv1	model	vgbr_max	vgbr_max	real
 hisimhv1	model	vbsr_max	vbsr_max	real	
 hisimhv1	model	vbdr_max	vbdr_max	real	
 hisimhv2	instance	coselfheat	coselfheat	integer	
-hisimhv2	instance	cosubnode	cosubnode	integer	
+hisimhv2	instance	cosubnode		integer	node-switch
 hisimhv2	instance	l	l	real	
 hisimhv2	instance	w	w	real	
 hisimhv2	instance	ad	ad	real	
@@ -10272,7 +10279,7 @@ hisimhv2	instance	nrd	nrd	real
 hisimhv2	instance	nrs	nrs	real	
 hisimhv2	instance	dtemp	dtemp	real	
 hisimhv2	instance	off	off	flag	
-hisimhv2	instance	ic		real vector	ic-vector
+hisimhv2	instance	ic	ic	real vector	
 hisimhv2	instance	corbnet	corbnet	integer	
 hisimhv2	instance	rbpb	rbpb	real	
 hisimhv2	instance	rbpd	rbpd	real	
@@ -10322,7 +10329,7 @@ hisimhv2	model	coign	coign	integer
 hisimhv2	model	codfm	codfm	integer	
 hisimhv2	model	coqovsm	coqovsm	integer	
 hisimhv2	model	coselfheat	coselfheat	integer	
-hisimhv2	model	cosubnode	cosubnode	integer	
+hisimhv2	model	cosubnode		integer	node-switch
 hisimhv2	model	cosym	cosym	integer	
 hisimhv2	model	cotemp	cotemp	integer	
 hisimhv2	model	coldrift	coldrift	integer	

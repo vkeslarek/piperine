@@ -1,0 +1,12 @@
+//! Twin of `safe_operating_limits.cir`: every safe-operating-area limit given, derated by rth0 above tnom: records only, no result changes.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module SafeOperatingLimits() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { rs: 2.0, fv_max: Some(0.6), bv_max: Some(4.0), id_max: Some(2m), pd_max: Some(2m), te_max: Some(60.0), rth0: Some(100.0), tnom: Some(20.0) };
+}

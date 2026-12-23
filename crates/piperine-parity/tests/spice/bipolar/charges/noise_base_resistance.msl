@@ -1,0 +1,14 @@
+//! Twin of `noise_base_resistance.cir`: the thermal noise rb of the base resistance, above the shot noise: a 5 kOhm rb, a noiseless load, at 1 kHz and 1 MHz.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module NoiseBaseResistance() {
+    signal b: Electrical;
+    signal vcc: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.7, ac: 1.0 }(b, gnd);
+    let v2 = Source { dc: 5.0 }(vcc, gnd);
+    let r1 = Resistor { r: 10k }(vcc, r#out);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, rb: 5k, cje: 1p }(r#out, b, gnd, gnd);
+}

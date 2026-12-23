@@ -1,0 +1,110 @@
+# The smoke matrix of HiSIM 2.8.0 (ngspice level 68): an operating point per polarity and case, the small-signal gain
+# of the charges and the noise of one nmos case, the library's Hisim2 against ngspice-47 with the cards of
+# `tests/hisim/{nmos,pmos}/parameters`. The drain is fed from 1.5 V through 1 kOhm, the gate is at 1.0 V (with an ac
+# stimulus in the ac and noise cases), the source is grounded and the bulk is at the case's body bias (all mirrored for
+# pmos).
+
+[[cell]]
+condition = "nmos, the channel current with corsrd = 0 and gdld (qaSpec test 1): the drain voltage"
+analysis = "op"
+case = "nmos_plain"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, the channel current with corsrd = 0 and gdld (qaSpec test 1): the supply current"
+analysis = "op"
+case = "nmos_plain"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the series resistances as internal nodes, corsrd = -1, rsh = 1, nrd and nrs, with a reverse body bias (qaSpec test 2): the drain voltage"
+analysis = "op"
+case = "nmos_series"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, the series resistances as internal nodes, corsrd = -1, rsh = 1, nrd and nrs, with a reverse body bias (qaSpec test 2): the supply current"
+analysis = "op"
+case = "nmos_series"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the channel current with corsrd = 0 and gdld (qaSpec test 1): the drain voltage"
+analysis = "op"
+case = "pmos_plain"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, the channel current with corsrd = 0 and gdld (qaSpec test 1): the supply current"
+analysis = "op"
+case = "pmos_plain"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the series resistances as internal nodes, corsrd = -1, rsh = 1, nrd and nrs, with a reverse body bias (qaSpec test 2): the drain voltage; at rest here (nrd, nrs)"
+analysis = "op"
+case = "pmos_series"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, the series resistances as internal nodes, corsrd = -1, rsh = 1, nrd and nrs, with a reverse body bias (qaSpec test 2): the supply current; at rest here (nrd, nrs)"
+analysis = "op"
+case = "pmos_series"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the depletion mode, codep = 1: the drain voltage"
+analysis = "op"
+case = "nmos_depletion"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, the depletion mode, codep = 1: the supply current"
+analysis = "op"
+case = "nmos_depletion"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the depletion mode, codep = 1: the drain voltage"
+analysis = "op"
+case = "pmos_depletion"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, the depletion mode, codep = 1: the supply current"
+analysis = "op"
+case = "pmos_depletion"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the intrinsic, overlap (nover, coovlp = 1), fringing and junction charges: the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_charges"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the NQS charges (conqs = 1): the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_nqs"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the channel thermal, 1/f and induced gate noise (cothrml, coflick, coign = 1): the output noise density and its total"
+analysis = "noise"
+case = "nmos_noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"

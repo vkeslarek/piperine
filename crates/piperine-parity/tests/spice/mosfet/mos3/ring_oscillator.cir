@@ -1,0 +1,19 @@
+* a three-stage CMOS ring oscillator of level-3 transistors started by a 5 ns pulse through 100 kOhm into its first node: the first oscillations
+VSUPPLY vdd 0 DC 3.0
+VK kick 0 PULSE(0.0 3.0 1e-09 1e-09 1e-09 5e-09 0.001)
+RK kick n1 1e5
+MN1 n2 n1 0 0 nmn1 w=1e-05 l=2e-06 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05
+.model nmn1 nmos (level=3 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=550.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MP1 n2 n1 vdd vdd pmp1 w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=2.4e-05 ps=2.4e-05
+.model pmp1 pmos (level=3 vto=-0.7 kp=3e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=250.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MN2 n3 n2 0 0 nmn2 w=1e-05 l=2e-06 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05
+.model nmn2 nmos (level=3 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=550.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MP2 n3 n2 vdd vdd pmp2 w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=2.4e-05 ps=2.4e-05
+.model pmp2 pmos (level=3 vto=-0.7 kp=3e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=250.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MN3 n1 n3 0 0 nmn3 w=1e-05 l=2e-06 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05
+.model nmn3 nmos (level=3 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=550.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MP3 n1 n3 vdd vdd pmp3 w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=2.4e-05 ps=2.4e-05
+.model pmp3 pmos (level=3 vto=-0.7 kp=3e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=250.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.2n 30n 0 200f
+.end

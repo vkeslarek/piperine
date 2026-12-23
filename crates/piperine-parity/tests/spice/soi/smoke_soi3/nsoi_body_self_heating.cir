@@ -1,0 +1,12 @@
+* an nsoi with its body and its temperature node as terminals, two thermal stages
+* the temperature node t is a terminal, with a two-stage thermal network given on the instance
+V1 vdd 0 DC 3.0
+V2 g 0 DC 1.5
+V3 bg 0 DC 0.0
+V4 b 0 DC 0.0
+R1 vdd d 1000.0
+M1 d g 0 bg b t ns l=1e-6 w=1e-5 rt=5000.0 ct=1e-12 rt1=2000.0 ct1=2e-12
+.model ns nsoi level=60 (tof=1e-8 tob=4e-7 tb=2e-7 nsub=1e17 u0=500.0 vto=0.6 theta=0.05 lambda=2e-8 rd=10.0 rs=10.0 js=1e-10)
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.op
+.end

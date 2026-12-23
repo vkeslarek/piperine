@@ -1,0 +1,9 @@
+* the quantities ngspice reports for a level-1 transistor whose bulk-drain junction conducts in the reverse mode, a million p-channel transistors in parallel, so that the capacitances stand far above the floor of the contract: gbd, ibd, cbd and qbd above fc pb, with every other quantity but the conductances of the channel
+VD d 0 DC 1.0
+VG g 0 DC -2.5
+VB b 0 DC 0.7
+M1 d g 0 b pcard w=10u l=2u m=1000000 ad=20p pd=14u ps=16u as=30p
+.model pcard pmos (level=1 rd=20 rs=30 cj=3e-4 mj=0.4 cjsw=3e-10 mjsw=0.3 pb=0.7 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 is=1e-15 tox=3e-8 nsub=2e15 nss=5e10 u0=600 lambda=0.02)
+.options reltol=1e-6
+.op
+.end

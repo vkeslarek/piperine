@@ -1,14 +1,15 @@
 //! Twin of `sensed_current_ac.cir`: the small-signal gain of an expression over a sensed current.
-mod devices;
-use devices::*;
-use std::spice::source::SensingBehavioralVoltageSource;
+use std::spice::passive::Resistor;
+use std::spice::source::{SensingBehavioralVoltageSource, VoltageSource};
 
 module SensedCurrentAc() {
-    signal a: Electrical;
-    signal mid: Electrical;
+    signal vin: Electrical;
+    signal s: Electrical;
+    signal t: Electrical;
     signal r#out: Electrical;
-    let v1 = Source { dc: 1.0, ac: 1.0 }(a, gnd);
-    let load = Resistor { r: 1000.0 }(mid, gnd);
-    let b1 = SensingBehavioralVoltageSource(r#out, gnd, [], [a], [mid]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) };
-    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, s) { r: 1k };
+    let r2 = Resistor(t, gnd) { r: 1k };
+    let b1 = SensingBehavioralVoltageSource(r#out, gnd, [], [s], [t]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) };
+    let r3 = Resistor(r#out, gnd) { r: 1k };
 }

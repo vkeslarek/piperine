@@ -1,0 +1,302 @@
+# The parity matrix of the transistor characteristics (design §6.2, T65): the library's Bjt against ngspice-47.
+
+[[cell]]
+condition = "the output curves of an npn with the Early effect: saturation, the knee and forward active, the collector current against vce"
+analysis = "dc"
+case = "output_npn"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a pnp with the Early effect: saturation, the knee and forward active, the collector current against vce"
+analysis = "dc"
+case = "output_pnp"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the reverse active region: the collector grounded, the emitter at 2 V, the base swept over the base-collector junction"
+analysis = "dc"
+case = "reverse_active"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "cut-off: the base swept from -2 V to 0.3 V under a collector at 5 V, the leakage and the reverse cubic currents"
+analysis = "dc"
+case = "cut_off"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "NPN common-emitter, from tests/e2e/twins/bjt_ce.cir"
+analysis = "op"
+case = "bjt_ce"
+quantities = ["v(col)", "v(base)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "NPN current mirror, from tests/e2e/twins/bjt_mirror.cir"
+analysis = "op"
+case = "bjt_mirror"
+quantities = ["v(ref)", "v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the Early voltages and their temperature coefficients at -25 C, the base currents forced, from tests/e2e/twins/temp_bjt.cir"
+analysis = "op"
+case = "temp_bjt_cold"
+quantities = ["v(c)", "v(c2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the Early voltages and their temperature coefficients at 100 C, the base currents forced, from tests/e2e/twins/temp_bjt.cir"
+analysis = "op"
+case = "temp_bjt_hot"
+quantities = ["v(c)", "v(c2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the safe-operating-area limits all exceeded with tnom and rth0 given: ngspice only warns, so the answer is the one without limits"
+analysis = "op"
+case = "soa_limits"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quasi-saturation of an npn driven deeper by a base step, conducting throughout (vrci > 0): rco, vo, gamma and the epitaxial charges qco; ngspice stamps the external charge Qbcx without gbcx vbcx and the type in its right-hand side (bjtload.c 956-957), the module integrates the charge (a recorded deviation); switched from cut-off, ngspice-47 stops at the switch with Timestep too small, the charges jumping by qco where vrci crosses 0 (bjtload.c 508, 541-559)"
+analysis = "tran"
+reason = "recorded deviation of ngspice-47, not of the library (TRAN_VOLTAGE of the case quasi_saturation_transient, kept as written): bjtload.c 956-957 stamp the right-hand side of the external epitaxial charge Qbcx as -m cbcx with neither -gbcx vbcx nor the type factor, while the charge is integrated at 813-816; a build patched to type (cbcx - gbcx vbcx) moves v(out) by up to 0.308 V at 300 ns (0.4326 stock, 0.1246 corrected) and v(b) by 2.15 mV, the stock error growing as the step shrinks; the module integrates ddt(Qbcx); ledger BJT-1 in .specs/features/spice-models/deviations.md, the measurements in oracle.md"
+
+[[cell]]
+condition = "the storage time of a saturated npn switched off by a negative base pulse: the reverse transit time tr against br"
+analysis = "tran"
+case = "storage_time"
+quantities = ["v(out)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the substrate capacitance of a vertical npn in AC: cjs, vjs, mjs on the collector, the substrate reverse biased"
+analysis = "ac"
+case = "substrate_vertical_ac"
+quantities = ["i(v2)", "i(v3)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the substrate capacitance of a lateral pnp in AC: cjs, vjs, mjs on the base, the substrate reverse biased"
+analysis = "ac"
+case = "substrate_lateral_ac"
+quantities = ["i(v1)", "i(v3)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ft against ic of a pnp at a middle collector current: the base and the collector current from 1 MHz to 10 GHz"
+analysis = "ac"
+case = "ft_pnp"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at -25 C by the SPICE law tlevc 0, tnom 50 C: every capacitance and transit-time temperature coefficient, ft from the base and the collector current"
+analysis = "ac"
+case = "charges_cold"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at 27 C by the SPICE law tlevc 0, tnom 50 C: every capacitance and transit-time temperature coefficient, ft from the base and the collector current"
+analysis = "ac"
+case = "charges_nominal"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at 100 C by the SPICE law tlevc 0, tnom 50 C: every capacitance and transit-time temperature coefficient, ft from the base and the collector current"
+analysis = "ac"
+case = "charges_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at 100 C by the linear law tlevc 1 with tlev 1, tnom 20 C, of a conducting device: cts, tvjs, ttf1, ttr1"
+analysis = "ac"
+case = "charges_linear_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at -25 C of a cut-off device by the linear law tlevc 1 with tlev 1, tnom 20 C: cte, ctc, cts, tvje, tvjc, tvjs"
+analysis = "ac"
+case = "charges_linear_cold"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges and currents at 70 C under the power law tlev 3 of the currents with tlevc 0"
+analysis = "ac"
+case = "charges_power_law"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the six noise sources of a pnp together, the base fed through a noiseless 50 kOhm, at 100 Hz and 100 kHz"
+analysis = "noise"
+case = "noise_pnp"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the six noise sources of two npn in parallel (m) at 100 C: the thermal noise at the device's temperature and the multiplicity in every density, at 100 Hz and 100 kHz"
+analysis = "noise"
+case = "noise_hot_multiplier"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the forward region with a biased substrate, area 2 and a million in parallel: vbe and vbc"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[vbe]", "@q1[vbc]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a lateral pnp transistor in saturation with its substrate junction conducting, area 2 and a million in parallel: vbe and vbc"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[vbe]", "@q1[vbc]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel: vbe and vbc"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[vbe]", "@q1[vbc]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in quasi-saturation (rco, qco), area 2 and a million in parallel: vbe and vbc"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@q1[vbe]", "@q1[vbc]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the forward region with a biased substrate, area 2 and a million in parallel: the currents and the power"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[ic]", "@q1[ib]", "@q1[ie]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a lateral pnp transistor in saturation with its substrate junction conducting, area 2 and a million in parallel: the currents and the power"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[ic]", "@q1[ib]", "@q1[ie]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel: the currents and the power"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[ic]", "@q1[ib]", "@q1[ie]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in quasi-saturation (rco, qco), area 2 and a million in parallel: the currents and the power"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@q1[ic]", "@q1[ib]", "@q1[ie]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the forward region with a biased substrate, area 2 and a million in parallel: the conductances"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[gm]", "@q1[gpi]", "@q1[gmu]", "@q1[go]", "@q1[gx]", "@q1[gdsub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a lateral pnp transistor in saturation with its substrate junction conducting, area 2 and a million in parallel: the conductances"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[gm]", "@q1[gpi]", "@q1[gmu]", "@q1[go]", "@q1[gx]", "@q1[gdsub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel: the conductances"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[gm]", "@q1[gpi]", "@q1[gmu]", "@q1[go]", "@q1[gx]", "@q1[gdsub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in quasi-saturation (rco, qco), area 2 and a million in parallel: the conductances"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@q1[gm]", "@q1[gpi]", "@q1[gmu]", "@q1[go]", "@q1[gx]", "@q1[gdsub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the forward region with a biased substrate, area 2 and a million in parallel: the capacitances, the charges and the slots of the charge currents, which hold the capacitances at an operating point"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[cpi]", "@q1[cmu]", "@q1[cbx]", "@q1[csub]", "@q1[cqbe]", "@q1[cqbc]", "@q1[cqbx]", "@q1[cqsub]", "@q1[cexbc]", "@q1[qbe]", "@q1[qbc]", "@q1[qbx]", "@q1[qsub]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a lateral pnp transistor in saturation with its substrate junction conducting, area 2 and a million in parallel: the capacitances, the charges and the slots of the charge currents, which hold the capacitances at an operating point"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[cpi]", "@q1[cmu]", "@q1[cbx]", "@q1[csub]", "@q1[cqbe]", "@q1[cqbc]", "@q1[cqbx]", "@q1[cqsub]", "@q1[cexbc]", "@q1[qbe]", "@q1[qbc]", "@q1[qbx]", "@q1[qsub]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel: the capacitances, the charges and the slots of the charge currents, which hold the capacitances at an operating point"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[cpi]", "@q1[cmu]", "@q1[cbx]", "@q1[csub]", "@q1[cqbe]", "@q1[cqbc]", "@q1[cqbx]", "@q1[cqsub]", "@q1[cexbc]", "@q1[qbe]", "@q1[qbc]", "@q1[qbx]", "@q1[qsub]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in quasi-saturation (rco, qco), area 2 and a million in parallel: the capacitances, the charges and the slots of the charge currents, which hold the capacitances at an operating point"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@q1[cpi]", "@q1[cmu]", "@q1[cbx]", "@q1[csub]", "@q1[cqbe]", "@q1[cqbc]", "@q1[cqbx]", "@q1[cqsub]", "@q1[cexbc]", "@q1[qbe]", "@q1[qbc]", "@q1[qbx]", "@q1[qsub]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges and the charge currents ngspice reports for an npn transistor while its base rises and its collector falls, with capacitances of farads over seconds so that they stand far above the floor of the contract, with the terminal currents and the substrate current"
+analysis = "tran"
+case = "reported_charges"
+quantities = ["@q1[qbe]", "@q1[cqbe]", "@q1[qbc]", "@q1[cqbc]", "@q1[qbx]", "@q1[cqbx]", "@q1[qsub]", "@q1[cqsub]", "@q1[is=analog.is]", "@q1[ic]", "@q1[ib]", "@q1[ie]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the excess-phase state cexbc ngspice reports in a transient (ptf 40), with the terminal currents"
+analysis = "tran"
+case = "reported_excess_phase"
+quantities = ["@q1[cexbc]", "@q1[ic]", "@q1[ib]", "@q1[ie]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported substrate current is at an operating point"
+analysis = "op"
+reason = "bjtask.c 248-252 report 0 in an equilibrium solve where ie holds the current of the substrate junction, while the library reports the current so that ic + ib + ie + is is zero (deviations.md BJT-2); the transient cell reported_charges holds it"
+
+[[cell]]
+condition = "the reported companion conductances geqcb, gcsub, geqbx"
+analysis = "tran"
+reason = "they are the integrator's coefficient CKTag[0] of ngspice's own step times a capacitance (bjtload.c 804, 846, 848), so they belong to the integration method and the step and not to the transistor; at an operating point ngspice reports 0, and the capacitances are held as cexbc, csub and cbx by the reported_* cells"
+
+[[cell]]
+condition = "the safe-operating-area warnings of bjtsoachk.c, every limit of an npn with a multiplier and of a pnp, none for a transistor inside its limits: ngspice's warnings against the records of the module"
+analysis = "op"
+case = "soa_warnings"
+quantities = ["limits(q1)", "limits(q2)", "limits(q3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area warning of a power derated by rth0 above a given tnom"
+analysis = "op"
+reason = "ngspice-47 prints no number to compare: bjtsoachk.c 123-125 pass the function `pow` where the power `pd` belongs, and every number of the line is shifted (an npn of 0.227 W at 77 C, pd_max 60m, rth0 1000: `Pd=0.01 W has exceeded Pd_max=5 W at Vce=0.000454 V ... Te=nan C`; deviations.md BJT-4)"
+

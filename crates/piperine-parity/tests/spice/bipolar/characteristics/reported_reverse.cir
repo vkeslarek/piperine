@@ -1,0 +1,9 @@
+* the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel
+VC c 0 DC -0.75
+VB b 0 DC -0.05
+VS s 0 DC -2
+Q1 c b 0 s ncard area=2 m=1000000
+.model ncard npn (bf=120 br=2 nf=1.02 nr=1.01 vaf=60 var=15 ikf=20m ikr=5m ise=1e-14 ne=1.6 isc=2e-14 nc=1.8 rb=60 irb=1e-4 rbm=10 re=1.5 rc=12 cje=1p vje=0.8 mje=0.35 tf=0.3n xtf=2 vtf=4 itf=0.05 ptf=0 cjc=0.5p vjc=0.7 mjc=0.4 xcjc=0.6 tr=10n cjs=0.3p vjs=0.6 mjs=0.3 iss=1e-16 ns=1.1 fc=0.45 is=1e-16)
+.options reltol=1e-6
+.op
+.end

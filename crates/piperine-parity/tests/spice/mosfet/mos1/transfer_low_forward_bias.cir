@@ -1,0 +1,8 @@
+* the transfer curve of an n-channel transistor at the low drain voltage vds = 0.1 V and vbs = 0.3 V, the linear branch of the body effect: cutoff and the linear region
+V1 g 0 DC 0.0
+V2 d 0 DC 0.1
+V3 b 0 DC 0.3
+M1 d g 0 b nm1 w=1e-05 l=2e-06
+.model nm1 nmos (level=1 vto=0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03)
+.dc v1 -1.0 3.0 0.05
+.end

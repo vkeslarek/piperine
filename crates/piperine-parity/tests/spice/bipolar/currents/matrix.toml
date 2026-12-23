@@ -139,3 +139,45 @@ analysis = "op"
 case = "collector_leakage"
 quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal base resistance with its crowding by irb and rbm, gx of the operating point a constant in the sweep: the magnitude of the base and the collector current"
+analysis = "ac"
+case = "base_crowding_ac"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal base resistance with its crowding by irb and rbm, gx of the operating point a constant in the sweep: the phase of the base and the collector current"
+analysis = "ac"
+case = "base_crowding_ac"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal base resistance falling to rbm with qb, irb left out, gx of the operating point a constant in the sweep: the magnitude of the base and the collector current"
+analysis = "ac"
+case = "base_minimum_ac"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal base resistance falling to rbm with qb, irb left out, gx of the operating point a constant in the sweep: the phase of the base and the collector current"
+analysis = "ac"
+case = "base_minimum_ac"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "tlev 2, outside the laws 0, 1 and 3: ngspice sets no saturation and no leakage current, the transistor carries only its gmin currents"
+analysis = "op"
+case = "temperature_law_outside"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "tlevc 2, outside the laws 0 and 1: ngspice sets no capacitance and no potential; the operating point reads no charge and is the one of the currents"
+analysis = "op"
+case = "capacitance_law_outside"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"

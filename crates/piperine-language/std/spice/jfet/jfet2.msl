@@ -1,0 +1,664 @@
+// Derived from ngspice-47: src/spicelib/devices/jfet2/jfet2.c, src/spicelib/devices/jfet2/jfet2acld.c, src/spicelib/devices/jfet2/jfet2ask.c, src/spicelib/devices/jfet2/jfet2load.c, src/spicelib/devices/jfet2/jfet2noi.c, src/spicelib/devices/jfet2/jfet2parm.h, src/spicelib/devices/jfet2/jfet2set.c, src/spicelib/devices/jfet2/jfet2temp.c, src/spicelib/devices/jfet2/psmodel.c, src/spicelib/devices/jfet2/psmodel.h, src/spicelib/analysis/nevalsrc.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The Parker-Skellern junction field-effect transistor of ngspice (`J`, level 2): the drain current of `psmodel.c` (the
+//! gate voltage modulated by the drain feedback and its trapped history, the exponential subthreshold limit, the dual
+//! power law, the early saturation and the thermal reduction by the averaged power), the gate junctions as forward and
+//! breakdown diodes, the gate charge of Statz split by ngspice's path integral between two accepted points, the drain-source
+//! capacitance, the drain and source resistances with their internal nodes, the limiting of the gate voltages, the
+//! temperature update of `jfet2temp.c`, the noise of `jfet2noi.c` and the quantities `jfet2ask.c` reports. Each function
+//! restates lines of `psmodel.c`, `jfet2load.c`, `jfet2temp.c` or `jfet2noi.c` in their order.
+//!
+//! The trapped gate voltages and the averaged power are states of ngspice that read the previous accepted time point
+//! (`CKTstate1`): they are explicit signals that read themselves through `last_accepted` (§14.15), as the gate charges are. In a
+//! small-signal sweep ngspice replaces them by first-order lags of time constants `taug` and `taud` (`PSacload`); the
+//! module states that response under `!analysis(Analysis::Transient)` on three nodes of the nature `State` (§22.2.1), each
+//! row the lag of its input, and holds them at zero in a transient. The three nodes exist on every instance, also with
+//! `taug = taud = 0`, where each row reads `pos = 0`: a generation `if` over `taug` and `taud` (§8.2.24) would make both
+//! params structural (§8.1.2), so a host could no longer set them during a run (§8.1.24), and every body `let` that reads
+//! the nodes would have to stand in that arm, under a name no other arm may take (§8.2.11), while the drain current reads
+//! them in both cases.
+
+use std::spice::constants::BOLTZMANN;
+
+use std::spice::jfet::jfet::JfetPolarity;
+
+use std::spice::junction::{band_gap_energy, capacitance_at_temperature, critical_voltage, potential_at_temperature, thermal_voltage};
+
+use std::spice::temperature::device_kelvin;
+
+/// The least argument of an exponential `psmodel.c` evaluates (`FX`): below it the exponential is taken as zero, and a
+/// gate overdrive below `FX` times the subthreshold potential is the extreme cut-off.
+const EXPONENT_FLOOR: f64 = -10.0;
+
+/// The largest argument of an exponential `psmodel.c` evaluates (`MX`): above it the exponential is continued linearly.
+const EXPONENT_CEILING: f64 = 40.0;
+
+/// `exp(40)`, the exponential at `EXPONENT_CEILING`, with ngspice's digits (`EMX` of `psmodel.c`).
+const EXPONENTIAL_CEILING: f64 = 2.353852668370199842e17;
+
+/// The fraction of the time step in the relaxation factors of the trap and of the power (`FOURTH` of `psmodel.h`).
+const STEP_FRACTION: f64 = 0.25;
+
+/// The square of the smoothing width of the channel narrowing in the gate charge of Statz (the `0.04` of `qgg` in
+/// `psmodel.c`) [V^2].
+const NARROWING_SMOOTHING: f64 = 0.04;
+
+/// The grading coefficient of the gate junction, fixed at one half in `jfet2temp.c` (the `.5` of `cjfact` and `cjfact1`).
+const GATE_GRADING: f64 = 0.5;
+
+/// The energy gap of the saturation current's temperature law, hard-coded in `jfet2temp.c` (`tSatCur`) [eV].
+const SATURATION_ENERGY_GAP: f64 = 1.11;
+
+/// The largest forward-bias coefficient of the depletion capacitance: `jfet2temp.c` replaces an `fc` above it by it, with a
+/// warning.
+const MAXIMUM_DEPLETION_COEFFICIENT: f64 = 0.95;
+
+/// The first iterate of the two gate voltages of a transistor that is not `off` (`MODEINITJCT` of `jfet2load.c`) [V].
+const INITIAL_GATE_VOLTAGE: f64 = -1.0;
+
+/// The smallest number whose logarithm ngspice takes (`N_MINLOG` of `noisedef.h`): the floor of the current in the flicker
+/// density of `jfet2noi.c`.
+const NOISE_MINIMUM: f64 = 1e-38;
+
+/// The saturation current of the gate junction at `kelvin`, from its value at `nominal` (`JFET2tSatCur` of `jfet2temp.c`):
+/// `is exp((T / Tn - 1) 1.11 / vt)`, with no emission coefficient and no exponent.
+/// From ngspice-47 `src/spicelib/devices/jfet2/jfet2temp.c`.
+fn gate_saturation_current(saturation: f64, kelvin: f64, nominal: f64) -> f64 {
+    let ratio = kelvin / nominal - 1.0;
+    saturation * (ratio * SATURATION_ENERGY_GAP / thermal_voltage(kelvin)).exp()
+}
+
+/// The conductance of a series resistance: its inverse, or zero for a resistance of zero (`JFET2drainConduct`,
+/// `JFET2sourceConduct` of `jfet2temp.c`). From ngspice-47 `src/spicelib/devices/jfet2/jfet2temp.c`.
+fn series_conductance(resistance: f64) -> f64 {
+    if resistance != 0.0 {
+        1.0 / resistance
+    } else {
+        0.0
+    }
+}
+
+/// The current of one gate junction at `voltage` (`PSids` of `psmodel.c`, the gate junction diodes): the forward diode of
+/// saturation current `saturation` and emission voltage `emission_voltage` with the shunt `gmin`, and the reverse
+/// "breakdown" exponential of current `breakdown_current` and potential `breakdown_voltage`; each exponential is zero below
+/// `EXPONENT_FLOOR` and continued linearly above `EXPONENT_CEILING`. From ngspice-47 `src/spicelib/devices/jfet2/psmodel.c`.
+fn gate_junction_current(
+    voltage: f64,
+    saturation: f64,
+    emission_voltage: f64,
+    breakdown_current: f64,
+    breakdown_voltage: f64,
+    gmin: f64,
+) -> f64 {
+    let forward_argument = voltage / emission_voltage;
+    let forward = if forward_argument > EXPONENT_FLOOR {
+        if forward_argument < EXPONENT_CEILING {
+            saturation * forward_argument.exp() - saturation + gmin * voltage
+        } else {
+            saturation * EXPONENTIAL_CEILING * (forward_argument - EXPONENT_CEILING + 1.0) - saturation + gmin * voltage
+        }
+    } else {
+        -saturation + gmin * voltage
+    };
+    let reverse_argument = -voltage / breakdown_voltage;
+    let reverse = if reverse_argument > EXPONENT_FLOOR {
+        if reverse_argument < EXPONENT_CEILING {
+            -(breakdown_current * reverse_argument.exp() - breakdown_current)
+        } else {
+            -(breakdown_current * EXPONENTIAL_CEILING * ((reverse_argument - EXPONENT_CEILING) + 1.0) - breakdown_current)
+        }
+    } else {
+        breakdown_current
+    };
+    forward + reverse
+}
+
+/// The relaxation factor of a state of time constant `time_constant` over a time step `step`: `(τ / (τ + step / 4))^4`
+/// (`h` of `PSids`, for the trap with `taug` and for the power with `taud`). From ngspice-47
+/// `src/spicelib/devices/jfet2/psmodel.c`.
+fn relaxation_factor(time_constant: f64, step: f64) -> f64 {
+    let factor = time_constant / (time_constant + step * STEP_FRACTION);
+    let squared = factor * factor;
+    squared * squared
+}
+
+/// The gate overdrive limited exponentially in the subthreshold region (`vgt` of `PSids`): `vst ln(1 + exp(vgst / vst))`,
+/// continued linearly above `EXPONENT_CEILING` times `vst`. `vgst` is the modulated overdrive and `subthreshold` the
+/// potential `vst` at the present drain voltage; the caller has checked that `vgst` is above `EXPONENT_FLOOR` times it.
+/// From ngspice-47 `src/spicelib/devices/jfet2/psmodel.c`.
+fn limited_gate_overdrive(vgst: f64, subthreshold: f64) -> f64 {
+    let ceiling = EXPONENT_CEILING * subthreshold;
+    if vgst > ceiling {
+        (EXPONENTIAL_CEILING / (EXPONENTIAL_CEILING + 1.0)) * (vgst - ceiling) + ceiling
+    } else {
+        subthreshold * (1.0 + (vgst / subthreshold).exp()).ln()
+    }
+}
+
+/// The intrinsic drain current of the dual power law with early saturation (`PSids`, from the dual power law to the Q-law
+/// equation), before the channel length modulation and the scaling by `beta`: `vgt` is the limited gate overdrive, `vdst`
+/// the drain voltage, `power_triode` and `power_saturated` the laws `p` and `q`, `dual_power` the derived `D3`, `knee` the
+/// derived `ZA`, `saturation_modulation` the param `mxi`, `saturation_potential` the derived `XI_WOO` and `velocity` the
+/// param `z`. From ngspice-47 `src/spicelib/devices/jfet2/psmodel.c`.
+fn dual_power_law_current(
+    vgt: f64,
+    vdst: f64,
+    power_triode: f64,
+    power_saturated: f64,
+    dual_power: f64,
+    knee: f64,
+    saturation_modulation: f64,
+    saturation_potential: f64,
+    velocity: f64,
+) -> f64 {
+    let power_difference = power_triode - power_saturated;
+    let vdp = vdst * dual_power * vgt.powf(power_difference);
+    let saturation_factor = vgt / (saturation_modulation * vgt + saturation_potential);
+    let vsat = vgt / (1.0 + saturation_factor);
+    let upper = knee * vdp + vsat / 2.0;
+    let lower = upper - vsat;
+    let curvature = vsat * vsat * velocity / 4.0;
+    let upper_root = (upper * upper + curvature).sqrt();
+    let lower_root = (lower * lower + curvature).sqrt();
+    let vdt = upper_root - lower_root;
+    let remaining = (vgt - vdt).powf(power_saturated - 1.0);
+    vdt * remaining + vgt * (vgt.powf(power_saturated - 1.0) - remaining)
+}
+
+/// The drain current of `PSids` before the channel length modulation, from the modulated gate overdrive `vgst` and the
+/// drain voltage `vdst`: zero in the extreme cut-off below `EXPONENT_FLOOR` times the subthreshold potential, else the dual
+/// power law of the limited overdrive. `vst` and `mvst` are the params of the subthreshold potential; the others are those
+/// of `dual_power_law_current`. From ngspice-47 `src/spicelib/devices/jfet2/psmodel.c`.
+fn intrinsic_drain_current(
+    vgst: f64,
+    vdst: f64,
+    vst: f64,
+    mvst: f64,
+    power_triode: f64,
+    power_saturated: f64,
+    dual_power: f64,
+    knee: f64,
+    saturation_modulation: f64,
+    saturation_potential: f64,
+    velocity: f64,
+) -> f64 {
+    let subthreshold = vst * (1.0 + mvst * vdst);
+    if vgst > EXPONENT_FLOOR * subthreshold {
+        let vgt = limited_gate_overdrive(vgst, subthreshold);
+        dual_power_law_current(vgt, vdst, power_triode, power_saturated, dual_power, knee, saturation_modulation, saturation_potential, velocity)
+    } else {
+        0.0
+    }
+}
+
+/// The gate charge of the Statz capacitance model at `vgs` and `vgd` (`qgg` of `psmodel.c`): `gamma` is `acgam`,
+/// `potential` the gate junction potential, `alpha` the reversal interval `ALPHA`, `threshold` `vt0`, `maximum` the forward
+/// capacitance potential `fc vbi`, `reduction` `xc`, and `source_capacitance` and `drain_capacitance` the zero-bias
+/// capacitances times the area. Its derivatives against `vgs` and `vgd` are the `cgs` and `cgd` `qgg` returns.
+/// From ngspice-47 `src/spicelib/devices/jfet2/psmodel.c`.
+fn gate_charge(
+    vgs: f64,
+    vgd: f64,
+    gamma: f64,
+    potential: f64,
+    alpha: f64,
+    threshold: f64,
+    maximum: f64,
+    reduction: f64,
+    source_capacitance: f64,
+    drain_capacitance: f64,
+) -> f64 {
+    let vds = vgs - vgd;
+    let remaining = 1.0 - reduction;
+    let reversal = (vds * vds + alpha).sqrt();
+    let effective = 0.5 * (vgs + vgd + reversal) + gamma * vds;
+    let narrowing = remaining * (effective - threshold);
+    let smoothed = (narrowing * narrowing + NARROWING_SMOOTHING).sqrt();
+    let depletion = effective + 0.5 * (smoothed - narrowing);
+    let below = depletion < maximum;
+    let root = if below {
+        (1.0 - depletion / potential).sqrt()
+    } else {
+        (1.0 - maximum / potential).sqrt()
+    };
+    let extension = if below {
+        0.0
+    } else {
+        let excess = 0.5 * (depletion - maximum);
+        let factor = 1.0 + excess / (potential - maximum);
+        excess * (1.0 + factor) / root
+    };
+    source_capacitance * ((potential + potential) * (1.0 - root) + extension) + drain_capacitance * (effective - reversal)
+}
+
+/// The thermal noise density of a conductance at `kelvin`, `4 k T g` (`NevalSrc`, `THERMNOISE`, which reads the circuit's
+/// temperature `CKTtemp`). From ngspice-47 `src/spicelib/analysis/nevalsrc.c`.
+fn thermal_density(kelvin: f64, conductance: f64) -> f64 {
+    4.0 * BOLTZMANN * kelvin * conductance
+}
+
+/// A Parker-Skellern junction field-effect transistor with drain `d`, gate `g` and source `s` (ngspice level 2): the drain
+/// current of `psmodel.c` with the drain feedback, its trapped history (`taug`) and the thermal reduction by the averaged
+/// power (`taud`), the gate junctions as forward and breakdown diodes, the gate charge of Statz split between the gate-source
+/// and the gate-drain branches as ngspice integrates it, the drain-source capacitance `cds`, the series resistances `rd` and
+/// `rs` with their internal nodes (a node exists when its resistance is not zero, as in `jfet2set.c`), the temperature
+/// update of `jfet2temp.c` and the noise sources `rd`, `rs`, `id` and `1overf`.
+/// From ngspice-47 `src/spicelib/devices/jfet2/jfet2.c, src/spicelib/devices/jfet2/jfet2acld.c, src/spicelib/devices/jfet2/jfet2ask.c, src/spicelib/devices/jfet2/jfet2load.c, src/spicelib/devices/jfet2/jfet2noi.c, src/spicelib/devices/jfet2/jfet2parm.h, src/spicelib/devices/jfet2/jfet2set.c, src/spicelib/devices/jfet2/jfet2temp.c, src/spicelib/devices/jfet2/psmodel.c, src/spicelib/devices/jfet2/psmodel.h`; see `std/spice/NOTICE`.
+pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
+    /// The type of the transistor: `Njf` or `Pjf` (ngspice: the `njf` or `pjf` of the model card).
+    polarity: JfetPolarity = JfetPolarity::Njf;
+    /// Device initially off.
+    off: bool = false;
+    /// Area factor.
+    area: f64 = 1.0;
+    /// Parallel Multiplier.
+    m: Option<f64>;
+    /// Initial D-S voltage [V] (ngspice: `ic-vds`).
+    icvds: Option<f64>;
+    /// Initial G-S voltage [V] (ngspice: `ic-vgs`).
+    icvgs: Option<f64>;
+    /// Instance temperature [°C].
+    temp: Option<f64>;
+    /// Instance temperature difference [K].
+    dtemp: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Capacitance vds modulation: the share of the drain voltage in the effective gate voltage of the gate charge.
+    acgam: f64 = 0.0;
+    /// Flicker Noise Exponent.
+    af: f64 = 1.0;
+    /// Transconductance parameter [A/V^2].
+    beta: f64 = 0.0001;
+    /// D-S junction capacitance [F].
+    cds: f64 = 0.0;
+    /// G-D junction capacitance [F].
+    cgd: f64 = 0.0;
+    /// G-S junction capacitance [F].
+    cgs: f64 = 0.0;
+    /// Coef of thermal current reduction [1/W].
+    delta: f64 = 0.0;
+    /// Drain feedback modulation: the ac source feedback.
+    hfeta: f64 = 0.0;
+    /// Ac source feedback vgd modulation [1/V].
+    hfe1: f64 = 0.0;
+    /// Ac source feedback vgs modulation [1/V].
+    hfe2: f64 = 0.0;
+    /// Ac drain feedback vgs modulation [1/V].
+    hfg1: f64 = 0.0;
+    /// Ac drain feedback vgd modulation [1/V].
+    hfg2: f64 = 0.0;
+    /// Modulation index for subthreshold current [1/V].
+    mvst: f64 = 0.0;
+    /// Saturation potential modulation parameter.
+    mxi: f64 = 0.0;
+    /// Forward bias junction fit parm; above 0.95 it is replaced by 0.95, as `jfet2temp.c` does.
+    fc: f64 = 0.5;
+    /// Breakdown current of diode jnc [A].
+    ibd: f64 = 0.0;
+    /// Gate junction saturation current [A].
+    is: f64 = 1e-14;
+    /// Flicker Noise Coefficient.
+    kf: f64 = 0.0;
+    /// Channel length modulation param [1/V].
+    lambda: f64 = 0.0;
+    /// Drain feedback parameter: the dc drain feedback.
+    lfgam: f64 = 0.0;
+    /// Dc drain feedback vgs modulation [1/V].
+    lfg1: f64 = 0.0;
+    /// Dc drain feedback vgd modulation [1/V].
+    lfg2: f64 = 0.0;
+    /// Gate junction ideality factor.
+    n: f64 = 1.0;
+    /// Power law (triode region).
+    p: f64 = 2.0;
+    /// Gate junction potential [V] (ngspice also takes `pb`).
+    vbi: f64 = 1.0;
+    /// Power Law (Saturated region).
+    q: f64 = 2.0;
+    /// Drain ohmic resistance [Ω].
+    rd: f64 = 0.0;
+    /// Source ohmic resistance [Ω].
+    rs: f64 = 0.0;
+    /// Thermal relaxation time [s].
+    taud: f64 = 0.0;
+    /// Drain feedback relaxation time [s].
+    taug: f64 = 0.0;
+    /// Breakdown potential of diode jnc [V].
+    vbd: f64 = 1.0;
+    /// Version number of PS model; ngspice-47 reads it nowhere, so it changes no result.
+    ver: f64 = 0.0;
+    /// Crit Poten subthreshold conductn [V].
+    vst: f64 = 0.0;
+    /// Threshold voltage [V] (ngspice also takes `vto`).
+    vt0: f64 = -2.0;
+    /// Amount of cap. red at pinch-off.
+    xc: f64 = 0.0;
+    /// Velocity saturation index.
+    xi: f64 = 1000.0;
+    /// Rate of velocity saturation.
+    z: f64 = 1.0;
+    /// High freq drain feedback parm; left out, `lfgam`.
+    hfgam: Option<f64>;
+    /// The drain behind its resistance `rd`.
+    signal drain: Electrical;
+    /// The source behind its resistance `rs`.
+    signal source: Electrical;
+    /// In a small-signal sweep, the part of the first gate voltage of `PSids` the trap does not follow: the voltage less
+    /// its lag of time constant `taug`. Zero outside a sweep.
+    signal first_trap_deviation: State;
+    /// In a small-signal sweep, the part of the second gate voltage of `PSids` the trap does not follow. Zero outside a
+    /// sweep.
+    signal second_trap_deviation: State;
+    /// In a small-signal sweep, the part of the dissipated power the average does not follow: the power less its lag of
+    /// time constant `taud`. Zero outside a sweep.
+    signal power_deviation: State;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The time of the solve, kept for the last accepted point.
+    signal moment: Tracked;
+    /// The trapped first gate voltage [V] (`VGSTRAP_NOW`): its value at the previous accepted point relaxed toward `first`.
+    signal first_trap: Tracked;
+    /// The trapped second gate voltage [V] (`VGDTRAP_NOW`), as `first_trap`.
+    signal second_trap: Tracked;
+    /// The averaged dissipated power [W] (`POWR_NOW`): its value at the previous accepted point relaxed toward the power.
+    signal power_average: Tracked;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The charge of the gate-source branch [C] (`QGS_NOW`): the whole gate charge outside a transient's steps, then the
+    /// previous charge plus the average of the two changes of the gate charge with `vgs`.
+    signal gate_source_charge: Charge;
+    /// The charge of the gate-drain branch [C] (`QGD_NOW`): the whole gate charge outside a transient's steps, then the
+    /// previous charge plus the average of the two changes of the gate charge with `vgd`.
+    signal gate_drain_charge: Charge;
+    /// The first gate voltage `PSids` reads, kept for its rate.
+    signal first_gate_voltage: Tracked;
+    /// The second gate voltage `PSids` reads, kept for its rate.
+    signal second_gate_voltage: Tracked;
+    /// The power the drain current dissipates, kept for its rate.
+    signal dissipated_power: Tracked;
+    /// The charge of the drain-source capacitance, kept for its rate.
+    signal stored_drain_source_charge: Charge;
+
+    // jfet2temp.c: the model's quantities at `tnom`, then the instance's at its temperature, then PSinstanceinit
+    /// The sign of the gate and drain voltages: 1 for an `Njf`, -1 for a `Pjf` (`JFET2type`).
+    let polarity_sign = match polarity {
+        JfetPolarity::Njf => 1.0,
+        JfetPolarity::Pjf => -1.0,
+    };
+    /// The effective multiplicity: `m`, else the run's, else 1 (§22.13 rule 11).
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    /// The temperature of the instance [K] (`JFET2temp`).
+    let kelvin = device_kelvin(temp, dtemp);
+    /// The temperature of the circuit [K] (`CKTtemp`), which the thermal noise of `NevalSrc` reads.
+    let circuit_kelvin = device_kelvin(None, 0.0);
+    /// The measurement temperature [K].
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    /// The thermal voltage of the instance [V].
+    let thermal = thermal_voltage(kelvin);
+    /// The band gap at `tnom` [eV] (`egfet1`).
+    let gap_nominal = band_gap_energy(1.16, 7.02e-4, 1108.0, nominal);
+    /// The band gap at the instance's temperature [eV] (`egfet`).
+    let gap = band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin);
+    /// The drain conductance of the model [S] (`JFET2drainConduct`).
+    let drain_conductance = series_conductance(rd);
+    /// The source conductance of the model [S] (`JFET2sourceConduct`).
+    let source_conductance = series_conductance(rs);
+    /// `fc`, replaced by 0.95 above it.
+    let coefficient = if fc > MAXIMUM_DEPLETION_COEFFICIENT {
+        MAXIMUM_DEPLETION_COEFFICIENT
+    } else {
+        fc
+    };
+    /// The gate saturation current at the instance's temperature [A] (`JFET2tSatCur`).
+    let saturation = gate_saturation_current(is, kelvin, nominal);
+    /// The zero-bias gate-source capacitance at the instance's temperature [F] (`JFET2tCGS`).
+    let capacitance_gate_source = capacitance_at_temperature(cgs, GATE_GRADING, vbi, nominal, kelvin, gap_nominal, gap);
+    /// The zero-bias gate-drain capacitance at the instance's temperature [F] (`JFET2tCGD`).
+    let capacitance_gate_drain = capacitance_at_temperature(cgd, GATE_GRADING, vbi, nominal, kelvin, gap_nominal, gap);
+    /// The gate junction potential at the instance's temperature [V] (`JFET2tGatePot`, `VBI`).
+    let gate_potential = potential_at_temperature(vbi, nominal, kelvin, gap_nominal, gap);
+    /// The forward capacitance potential [V] (`JFET2corDepCap`, `VMAX`).
+    let forward_capacitance_potential = coefficient * gate_potential;
+    /// The critical voltage of the gate limiting [V] (`JFET2vcrit`).
+    let critical = critical_voltage(thermal, saturation);
+    /// The span from the threshold to the gate potential [V] (`woo` of `PSinstanceinit`).
+    let pinch_off_span = gate_potential - vt0;
+    /// The saturation potential [V] (`XI_WOO`).
+    let saturation_potential = xi * pinch_off_span;
+    /// The saturation knee parameter (`ZA`).
+    let knee = (1.0 + z).sqrt() / 2.0;
+    /// The interval of the capacitance reversal [V^2] (`ALPHA`).
+    let reversal_interval = saturation_potential * saturation_potential / (xi + 1.0) / (xi + 1.0) / 4.0;
+    /// The dual power-law parameter (`D3`).
+    let dual_power = p / q / pinch_off_span.powf(p - q);
+    /// The high frequency drain feedback: `hfgam`, else `lfgam` (`jfet2set.c`).
+    let high_frequency_gamma = hfgam.unwrap_or(lfgam);
+    /// The seed of the two gate voltages: 0 when `off`, else -1 V (`MODEINITJCT`).
+    let seed = if off {
+        0.0
+    } else {
+        INITIAL_GATE_VOLTAGE
+    };
+
+    // jfet2load.c: the gate voltages, limited by pnjlim then by fetlim
+    /// The gate-source voltage of the transistor, limited [V] (`vgs`).
+    let vgs = limit(
+        unlimited_gate_source,
+        |new, old| fetlim(pnjlim(new, old, thermal, critical), old, vt0),
+        seed,
+    );
+    /// The gate-drain voltage of the transistor, limited [V] (`vgd`).
+    let vgd = limit(
+        unlimited_gate_drain,
+        |new, old| fetlim(pnjlim(new, old, thermal, critical), old, vt0),
+        seed,
+    );
+    /// The inverse mode of `jfet2load.c`: `PSids` is called with the two gate voltages swapped when `vds` is negative.
+    let inverse = vgs - vgd < 0.0;
+    /// The first gate voltage `PSids` reads: `vgs`, or `vgd` in the inverse mode [V].
+    let first = if inverse {
+        vgd
+    } else {
+        vgs
+    };
+    /// The second gate voltage `PSids` reads: `vgd`, or `vgs` in the inverse mode [V].
+    let second = if inverse {
+        vgs
+    } else {
+        vgd
+    };
+    /// The drain voltage `PSids` reads, not negative [V] (`vdst`).
+    let vdst = first - second;
+
+    // psmodel.c: the rate-dependent states, which read the previous accepted time point (`CKTstate1`)
+    /// The time of the previous accepted point, `None` outside a transient's steps (`TRAN_ANAL` false).
+    let previous_time = last_accepted(moment);
+    /// The relaxation factor of the trap over the present step, 0 outside a transient's steps (`h` with `taug`).
+    let gate_relaxation = match previous_time {
+        Some(time) => relaxation_factor(taug, now() - time),
+        None => 0.0,
+    };
+    /// The relaxation factor of the averaged power over the present step, 0 outside a transient's steps (`h` with `taud`).
+    let thermal_relaxation = match previous_time {
+        Some(time) => relaxation_factor(taud, now() - time),
+        None => 0.0,
+    };
+    /// The trapped first gate voltage the current reads: in a small-signal sweep, its lag of time constant `taug` [V].
+    let first_trapped = potential(first_trap) - pos(first_trap_deviation);
+    /// The trapped second gate voltage the current reads: in a small-signal sweep, its lag of time constant `taug` [V].
+    let second_trapped = potential(second_trap) - pos(second_trap_deviation);
+    /// The dc drain feedback (`LFg - LFg1 vgstrap + LFg2 vgdtrap`).
+    let drain_feedback = lfgam - lfg1 * first_trapped + lfg2 * second_trapped;
+    /// The ac source feedback (`eta`).
+    let source_feedback = hfeta - hfe1 * second_trapped + hfe2 * first_trapped;
+    /// The ac drain feedback (`gam`).
+    let high_frequency_feedback = high_frequency_gamma - hfg1 * first_trapped + hfg2 * second_trapped;
+    /// The gate overdrive modulated by the drain feedback and the trapped history [V] (`vgst`).
+    let vgst = first - vt0 - drain_feedback * second_trapped + source_feedback * (first_trapped - first) + high_frequency_feedback * (second_trapped - second);
+    /// The drain current after the channel length modulation and the scaling by `beta` and the area [A] (`idrain` before
+    /// the thermal reduction).
+    let modulated_current = intrinsic_drain_current(vgst, vdst, vst, mvst, p, q, dual_power, knee, mxi, saturation_potential, z) * beta * area * (1.0 + lambda * vdst);
+    /// The power the drain current dissipates at the present solution [W] (`vdst idrain`).
+    let instant_power = vdst * modulated_current;
+    /// The averaged power the thermal reduction reads: in a small-signal sweep, its lag of time constant `taud` [W].
+    let power_averaged = potential(power_average) - pos(power_deviation);
+    /// The drain current of `PSids` [A]: the modulated current reduced by the averaged power, `delta` read per area.
+    let reduced_current = modulated_current / (1.0 + power_averaged * delta / area);
+    /// The channel current from the drain to the source of the transistor [A] (`cd + cgd` of `jfet2load.c`).
+    let channel_current = if inverse {
+        -reduced_current
+    } else {
+        reduced_current
+    };
+    /// Quiescent drain feedback potential [V] (ngspice reports the second trap, `VGDTRAP_NOW`).
+    let vtrap = potential(second_trap);
+    /// Quiescent power dissipation [W] (`POWR_NOW`).
+    let vpave = potential(power_average);
+
+    // psmodel.c PScharge: the gate charge, split between the two branches by the path integral between accepted points
+    /// The gate-source voltage at the previous accepted point [V] (`VGS1`).
+    let vgs_before = last_accepted(gate_source_history);
+    /// The gate-drain voltage at the previous accepted point [V] (`VGD1`).
+    let vgd_before = last_accepted(gate_drain_history);
+    /// The gate charge of Statz at the present gate voltages [C] (`qgga`).
+    let charge_present = gate_charge(vgs, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area);
+    /// The charge of the drain-source capacitance [C] (`JFET2qds`).
+    let drain_source_charge = cds * area * (vgs - vgd);
+}
+
+analog for Jfet2 {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * v(g, drain);
+    potential(moment) +> now();
+    potential(first_trap) +> match last_accepted(first_trap) {
+        Some(before) => gate_relaxation * before + (1.0 - gate_relaxation) * first,
+        None => first,
+    };
+    potential(second_trap) +> match last_accepted(second_trap) {
+        Some(before) => gate_relaxation * before + (1.0 - gate_relaxation) * second,
+        None => second,
+    };
+    potential(power_average) +> match last_accepted(power_average) {
+        Some(before) => thermal_relaxation * before + (1.0 - thermal_relaxation) * instant_power,
+        None => instant_power,
+    };
+    potential(gate_source_history) +> vgs;
+    potential(gate_drain_history) +> vgd;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), vgs_before, vgd_before) {
+        (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present
+            - gate_charge(vgs_old, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
+            + gate_charge(vgs, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
+            - gate_charge(vgs_old, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)),
+        _ => charge_present,
+    };
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), vgs_before, vgd_before) {
+        (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present
+            - gate_charge(vgs, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
+            + gate_charge(vgs_old, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
+            - gate_charge(vgs_old, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)),
+        _ => charge_present,
+    };
+
+    // the internal nodes: each resistance that is not zero has its node and its thermal noise, the others are short
+    if rd != 0.0 {
+        i(d, drain) +> multiplier * drain_conductance * area * v(d, drain);
+        i(d, drain) +> white_noise(thermal_density(circuit_kelvin, drain_conductance * area * multiplier), "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if rs != 0.0 {
+        i(s, source) +> multiplier * source_conductance * area * v(s, source);
+        i(s, source) +> white_noise(thermal_density(circuit_kelvin, source_conductance * area * multiplier), "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // PSacload: in a small-signal sweep the trap and the averaged power lag their inputs by `taug` and `taud` (in a `Dc`
+    // solve `ddt` is 0 and the rows hold the deviations at zero); in a transient (its operating point included) they are the
+    // states of the body, and the deviations are zero
+    potential(first_gate_voltage) +> first;
+    potential(second_gate_voltage) +> second;
+    potential(dissipated_power) +> instant_power;
+    if !analysis(Analysis::Transient) {
+        rate(first_trap_deviation) +> taug * ddt(first_trap_deviation) + pos(first_trap_deviation) - taug * ddt(first_gate_voltage);
+        rate(second_trap_deviation) +> taug * ddt(second_trap_deviation) + pos(second_trap_deviation) - taug * ddt(second_gate_voltage);
+        rate(power_deviation) +> taud * ddt(power_deviation) + pos(power_deviation) - taud * ddt(dissipated_power);
+    } else {
+        rate(first_trap_deviation) +> pos(first_trap_deviation);
+        rate(second_trap_deviation) +> pos(second_trap_deviation);
+        rate(power_deviation) +> pos(power_deviation);
+    }
+
+    // PSids: the gate junction diodes, the same function of each gate voltage in both modes
+    let emission_voltage = thermal * n;
+    let gate_source_current = gate_junction_current(vgs, saturation * area, emission_voltage, ibd * area, vbd, gmin());
+    let gate_drain_current = gate_junction_current(vgd, saturation * area, emission_voltage, ibd * area, vbd, gmin());
+
+    // PScharge: the capacitances are the derivatives of the branch charges; outside a transient ngspice stamps the
+    // capacitances of the operating point (`JFET2qgs`, `JFET2qgd` at `MODEINITSMSIG`; in a `Dc` solve `ddt` is 0 either
+    // way), in a transient the branches integrate the charges
+    let gate_source_capacitance = polarity_sign * ddx(charge(gate_source_charge), v(g, source));
+    let gate_drain_capacitance = polarity_sign * ddx(charge(gate_drain_charge), v(g, drain));
+    let gate_source_charge_current = if !analysis(Analysis::Transient) {
+        gate_source_capacitance * ddt(gate_source_history)
+    } else {
+        ddt(gate_source_charge)
+    };
+    let gate_drain_charge_current = if !analysis(Analysis::Transient) {
+        gate_drain_capacitance * ddt(gate_drain_history)
+    } else {
+        ddt(gate_drain_charge)
+    };
+    charge(stored_drain_source_charge) +> drain_source_charge;
+    let drain_source_charge_current = ddt(stored_drain_source_charge);
+
+    // the quantities jfet2ask.c reports, scaled by the multiplicity as it scales them (`vgs`, `vgd`, `vtrap` and `vpave`
+    // are the body's)
+    let ig = multiplier * (gate_source_current + gate_drain_current + gate_source_charge_current + gate_drain_charge_current);
+    let id = multiplier * (channel_current - gate_drain_current - gate_drain_charge_current + drain_source_charge_current);
+    let igd = multiplier * (gate_drain_current + gate_drain_charge_current);
+    let gm = multiplier * polarity_sign * (ddx(channel_current, v(g, source)) + ddx(channel_current, v(g, drain)));
+    let gds = -multiplier * polarity_sign * ddx(channel_current, v(g, drain));
+    let ggs = multiplier * polarity_sign * ddx(gate_source_current, v(g, source));
+    let ggd = multiplier * polarity_sign * ddx(gate_drain_current, v(g, drain));
+    let qgs = multiplier * charge(gate_source_charge);
+    let qgd = multiplier * charge(gate_drain_charge);
+    let cqgs = multiplier * gate_source_charge_current;
+    let cqgd = multiplier * gate_drain_charge_current;
+    let gd = drain_conductance;
+    let gs = source_conductance;
+
+    // jfet2noi.c: the channel's thermal noise reads the transconductance, the flicker noise the drain current
+    let channel_conductance = 2.0 / 3.0 * gm.abs();
+    let flicker_coefficient = multiplier * kf * (channel_current - gate_drain_current).abs().max(NOISE_MINIMUM).powf(af);
+
+    // jfet2load.c: the stamps, each scaled by the multiplicity and turned by the polarity
+    let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `jfet2ic.c` reads; the flows between the inner nodes stay beside them
+    if icvgs.is_some() && held {
+        v(g, s) +> icvgs.unwrap();
+    } else {
+        i(g, s) +> 0.0;
+    }
+    i(g, source) +> polarity_sign * multiplier * (gate_source_current + gate_source_charge_current);
+    i(g, drain) +> polarity_sign * multiplier * (gate_drain_current + gate_drain_charge_current);
+    if icvds.is_some() && held {
+        v(d, s) +> icvds.unwrap();
+    } else {
+        i(d, s) +> 0.0;
+    }
+    i(drain, source) +> polarity_sign * multiplier * (channel_current + drain_source_charge_current);
+    i(drain, source) +> white_noise(thermal_density(circuit_kelvin, channel_conductance), "id");
+    i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
+
+    // the reported quantities that share their names with the params `is` and `p` come last, since a local shadows the param
+    // from its `let` on (§3.4.15): the source current and the power of `jfet2ask.c`, each times the multiplicity
+    let is = -(id + ig);
+    let p = id * v(d) + ig * v(g) - (id + ig) * v(s);
+}

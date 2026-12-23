@@ -1,0 +1,20 @@
+//! Twin of `temp_bjt_hot.cir`: the Early voltages and their temperature coefficients at 100 C, the base currents forced, from tests/e2e/twins/temp_bjt.cir.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+use std::spice::source::CurrentSource;
+
+module TempBjtHot() {
+    signal b: Electrical;
+    signal b2: Electrical;
+    signal vcc: Electrical;
+    signal c: Electrical;
+    signal c2: Electrical;
+    let ib = CurrentSource(gnd, b) { dc: Some(2u) };
+    let ib2 = CurrentSource(gnd, b2) { dc: Some(200u) };
+    let vcc_source = Source { dc: 10.0 }(vcc, gnd);
+    let rc = Resistor { r: 20k }(vcc, c);
+    let rc2 = Resistor { r: 20k }(vcc, c2);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, vaf: Some(50.0), tvaf1: -5e-3, var: Some(20.0), tvar1: -5e-3 }(c, b, gnd, gnd);
+    let q2 = Bjt { is: 1e-16, bf: 100.0, vaf: Some(50.0), tvaf1: -5e-3, var: Some(20.0), tvar1: -5e-3 }(c2, b2, gnd, gnd);
+}

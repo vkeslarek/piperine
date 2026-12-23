@@ -1,0 +1,616 @@
+# The parity matrix of HICUM level 2 (design §6.2, the bipolar row with self-heating and avalanche): the library's Hicum2
+# and Hicum2SelfHeating against ngspice-47, among them ngspice's own QA cards of tests/hicum2/npn.
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_1D` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_1d"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_1D_breakdown` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_1d_breakdown"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_1D_no_aval` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_1d_no_aval"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_cornoise` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_cornoise"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_full` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_full"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_full_sh` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_full_sh"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_full_subcoupl` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_full_subcoupl"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_full_subcoupl_peri_bias` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_full_subcoupl_peri_bias"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_full_subcoupl_peri_con` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_full_subcoupl_peri_con"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_full_subtran` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_full_subtran"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_internal` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_internal"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_lat_nqs` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_lat_nqs"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of ngspice's QA card `npn_vert_nqs` (tests/hicum2/npn)"
+analysis = "dc"
+case = "qa_npn_vert_nqs"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the forward Gummel plot of the full card as a pnp"
+analysis = "dc"
+reason = "ngspice-47 multiplies the junction voltages by the type twice (hicumL2.cpp 1462-1500 and again 1790-1797) and stores type times the currents (2275-2330), so its pnp is I = -f(+V) and the operating point fails (gmin and source stepping fail at V(base) = -0.3 V); the library applies the type once (deviations.md HICUM-1). The test a_hicum2_pnp_is_the_npn_mirrored holds the pnp twin gummel_pnp.msl of this directory (no .cir) to the npn of the same card at the mirrored bias, the cell gummel_npn_mirror"
+
+[[cell]]
+condition = "the forward Gummel plot of the full card as an npn at the bias the pnp mirrors: the reference of the pnp's closed form"
+analysis = "dc"
+case = "gummel_npn_mirror"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic at V(base) = 0.8 V up to 6 V, with avalanche and kavl (QA card `npn_1D_breakdown`)"
+analysis = "dc"
+case = "output_breakdown"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of the full card at V(base) = 0.8 V up to 4.3 V, above which the avalanche turns the curve back and one voltage has three solutions: saturation, quasi-saturation, Early effect and avalanche"
+analysis = "dc"
+case = "output_full"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of the full card at V(base) = 0.8 V and 100 C: the band-gap laws (vge, vgc, f1vg, f2vg) of the saturation currents and dvgbe of hjei and hf0, in saturation"
+analysis = "dc"
+case = "output_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the collector swept from 1 V to -0.7 V at V(base) = 0: the B-C junction forward, reverse active and cut-off (QA test `CBC_CCS`)"
+analysis = "dc"
+case = "reverse_collector"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the high-current fall-off of the full card: V(base) from 0.75 V to 1.05 V at V(coll) = 1.5 V"
+analysis = "dc"
+case = "high_current"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the high-current fall-off with self-heating on the thermal node inside the device (QA card `npn_full_sh`)"
+analysis = "dc"
+case = "high_current_self_heating"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the high-current fall-off with self-heating whose power is flsh 2: the junction currents and the series resistances heat too (hicumL2.cpp 2114-2134), and zetarth moves rth with the rise; re left out, with which ngspice-47 solves no operating point above V(base) = 0.75 V under flsh 2: the Veie squared over re term of that power has no oracle and is run by no cell, a known gap (deviations.md HICUM-2); ngspice-47 prints one 'temperature limiting function received NaN' (devsup.c 165-167) during the sweep, when it falls back to gmin stepping, which recovers, and every point of the sweep is finite"
+analysis = "dc"
+case = "high_current_self_heating_flsh2"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the high-current fall-off with self-heating on the thermal port of Hicum2SelfHeating, left to the device's own rth"
+analysis = "dc"
+case = "self_heating_port"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the full card at -50 C"
+analysis = "dc"
+case = "temperature_cold"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the full card at 150 C"
+analysis = "dc"
+case = "temperature_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an instance temperature of 80 C plus dt of 5 K (ngspice adds dt to a given temp)"
+analysis = "dc"
+case = "temperature_instance"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a card whose nominal temperature is 60 C, run at 27 C"
+analysis = "dc"
+case = "nominal_temperature"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "flcomp under 2.3: the temperature laws of HICUM 2.1 and the NQS network on"
+analysis = "dc"
+case = "legacy_compatibility"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "flcomp under 2.3 at 100 C in saturation (V(base) = 0.8 V, the collector swept 0 to 6 V): the HICUM 2.1 temperature laws with alb, and the substrate transistor, whose legacy itss_t is the temperature derivative ngspice writes (hicumL2temp.cpp 258-259)"
+analysis = "dc"
+case = "legacy_saturation"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the B-E tunnelling current on the internal junction (tunode 0), the base reverse biased to -1.5 V"
+analysis = "dc"
+case = "tunnelling_internal"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the B-E tunnelling current on the internal junction at 100 C: the band gap of f1vg and f2vg in the tunnelling parameters (hicumL2temp.cpp 403-420)"
+analysis = "dc"
+case = "tunnelling_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the C-S diode forward: the substrate swept from 0 to 0.9 V above the grounded collector and base at 100 C (iscs, msc and the band gap vgs)"
+analysis = "dc"
+case = "substrate_diode"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an area of 2 and a multiplier of 3, started off"
+analysis = "op"
+case = "area_multiplier"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a common-emitter stage of the full card in AC up to 100 GHz (depletion, diffusion and parasitic capacitances): magnitude"
+analysis = "ac"
+case = "ac_full"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a common-emitter stage of the full card in AC up to 100 GHz (depletion, diffusion and parasitic capacitances): phase"
+analysis = "ac"
+case = "ac_full"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): magnitude"
+analysis = "ac"
+case = "ac_lateral_spreading"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): phase"
+analysis = "ac"
+case = "ac_lateral_spreading"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): magnitude"
+analysis = "ac"
+case = "ac_lateral_spreading_length"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): phase"
+analysis = "ac"
+case = "ac_lateral_spreading_length"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: magnitude"
+analysis = "ac"
+case = "ac_lateral_spreading_legacy"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: phase"
+analysis = "ac"
+case = "ac_lateral_spreading_legacy"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: magnitude"
+analysis = "ac"
+case = "ac_lateral_spreading_length_legacy"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: phase"
+analysis = "ac"
+case = "ac_lateral_spreading_length_legacy"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage with the vertical NQS network (QA card `npn_vert_nqs`) in AC: magnitude"
+analysis = "ac"
+case = "ac_vertical_nqs"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage with the vertical NQS network (QA card `npn_vert_nqs`) in AC: phase"
+analysis = "ac"
+case = "ac_vertical_nqs"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage with the shunt capacitance across rbi (QA card `npn_lat_nqs`, fcrbi) in AC: magnitude"
+analysis = "ac"
+case = "ac_lateral_nqs"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage with the shunt capacitance across rbi (QA card `npn_lat_nqs`, fcrbi) in AC: phase"
+analysis = "ac"
+case = "ac_lateral_nqs"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage with the substrate network rsu, csu and the bias-dependent peripheral C-S capacitance (QA card `npn_full_subcoupl_peri_bias`) in AC: magnitude"
+analysis = "ac"
+case = "ac_substrate_coupling"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage with the substrate network rsu, csu and the bias-dependent peripheral C-S capacitance (QA card `npn_full_subcoupl_peri_bias`) in AC: phase"
+analysis = "ac"
+case = "ac_substrate_coupling"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage with the substrate transistor on (V(base) = 0.9 V, the collector on 100 ohm from 0.3 V, itss 1e-16) and its forward transit time tsf 10 ps, the charge qdsu of hicumL2.cpp 1097-1098, in AC: magnitude (tsf 10 % higher moves it 66x its contract, tsf removed 829x, measured with ngspice-47)"
+analysis = "ac"
+case = "ac_substrate_transistor"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage with the substrate transistor on (V(base) = 0.9 V, the collector on 100 ohm from 0.3 V, itss 1e-16) and its forward transit time tsf 10 ps, the charge qdsu of hicumL2.cpp 1097-1098, in AC: phase (tsf 10 % higher moves it 620x its contract, tsf removed 19,783x, measured with ngspice-47)"
+analysis = "ac"
+case = "ac_substrate_transistor"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage with self-heating in AC: the thermal network's pole (QA card `npn_full_sh`): magnitude"
+analysis = "ac"
+case = "ac_self_heating"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage with self-heating in AC: the thermal network's pole (QA card `npn_full_sh`): phase"
+analysis = "ac"
+case = "ac_self_heating"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the noise of the full card at the collector: the thermal noise of rcx, rbx, rbi, re and the shot noise of every junction"
+analysis = "noise"
+case = "noise_full"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of the full card at the collector, source by source: the thermal noise of rcx, rbx, rbi, re and the shot noise of each junction and of the avalanche current (the per-source spectra of hicum2noise.c)"
+analysis = "noise"
+case = "noise_full"
+quantities = ["onoise(q1.rcx)", "onoise(q1.rbx)", "onoise(q1.rbi)", "onoise(q1.re)", "onoise(q1.iavl)", "onoise(q1.ibci)", "onoise(q1.ibep)", "onoise(q1.ijbcx)", "onoise(q1.ijsc)", "onoise(q1.it)", "onoise(q1.ibei)"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the flicker noise of the base current on the peripheral junction (cfbe -2) and of re"
+analysis = "noise"
+case = "noise_flicker"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the flicker noise of the base current on the peripheral junction (cfbe -2) and of re, source by source"
+analysis = "noise"
+case = "noise_flicker"
+quantities = ["onoise(q1.1overfbe)", "onoise(q1.1overfre)"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise with rsu and the substrate transistor (QA card `npn_full_subcoupl`)"
+analysis = "noise"
+case = "noise_substrate"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of rsu, source by source (QA card `npn_full_subcoupl`)"
+analysis = "noise"
+case = "noise_substrate"
+quantities = ["onoise(q1.rsu)"]
+contract = "NOISE"
+
+[[cell]]
+condition = "a switching stage of the full card behind 100 ohm of emitter degeneration, driven from 0 V to 2 V by a 200 MHz sine: turn-on, saturation and storage time, with smooth edges so that ngspice's answer is step-converged at the cap of a tenth of the print step"
+analysis = "tran"
+case = "tran_switching"
+quantities = ["v(c)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the emitter-degenerated switching stage driven by the 200 MHz sine, with the vertical NQS network (QA card `npn_vert_nqs`)"
+analysis = "tran"
+case = "tran_vertical_nqs"
+quantities = ["v(c)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a stage behind 20 ohm of emitter degeneration swept through its active region by a 100 MHz sine, heated by its collector power through rth and cth (QA card `npn_full_sh`)"
+analysis = "tran"
+case = "tran_self_heating"
+quantities = ["v(c)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the switching stage started from ic = 0.7, 1.5, -1.5 with uic, away from its operating point, over the first 0.5 ns before the input pulse: the series resistances and rbi0 left out so that every held branch is between ports, the substrate on its own node behind 1 kohm so that the S-C hold closes no loop of potentials, and the deck's .ic gives ngspice the same start"
+analysis = "tran"
+case = "tran_initial_conditions"
+quantities = ["v(c)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the full card with the params no QA card sets to a value other than the default, among them latb, latl and the safe-operating-area limits"
+analysis = "op"
+case = "parameter_coverage"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area check of vbe_max, vbc_max and vce_max: ngspice's warnings against the records of the module, none for a transistor inside its limits"
+analysis = "op"
+case = "soa_warnings"
+quantities = ["limits(q1)", "limits(q2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betaac]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the currents"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ibei]", "@q1[ibci]", "@q1[is]", "@q1[it]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[roi]", "@q1[gmi]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the forward region, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_internal"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betadc]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the forward region, a million in parallel: the currents"
+analysis = "op"
+case = "reported_internal"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ib]", "@q1[ibei]", "@q1[ibci]", "@q1[ie]", "@q1[is]", "@q1[it]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the forward region, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_internal"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[roi]", "@q1[gmi]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the forward region, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_internal"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in saturation, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betadc]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in saturation, a million in parallel: the currents"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ib]", "@q1[ibei]", "@q1[ibci]", "@q1[ie]", "@q1[is]", "@q1[it]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in saturation, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[roi]", "@q1[gmi]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in saturation, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the reverse region, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betadc]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the reverse region, a million in parallel: the currents"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ib]", "@q1[ibei]", "@q1[ibci]", "@q1[ie]", "@q1[is]", "@q1[it]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the reverse region, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the reverse region, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card with self-heating, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_self_heating"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betaac]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card with self-heating, a million in parallel: the currents"
+analysis = "op"
+case = "reported_self_heating"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ibei]", "@q1[ibci]", "@q1[is]", "@q1[it]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card with self-heating, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_self_heating"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[roi]", "@q1[gmi]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card with self-heating, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_self_heating"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reported voltages between the terminals vbe, vbbp, vbc, vce, vsc"
+analysis = "op"
+reason = "hicum2ask.c reads them as CKTstate0 at the node numbers, a state vector indexed by a node, so they are differences of unrelated states: with 0.95 V over the base and the emitter ngspice prints @q1[vbe] 8.9e-6 (deviations.md HICUM-3); the library reports the voltages"
+
+[[cell]]
+condition = "the reported base and emitter currents ib, ie and the gain betadc with the peripheral diode, the recombination or the tunnelling"
+analysis = "op"
+reason = "hicum2ask.c leaves the peripheral branch out of the sum, and hicumL2.cpp 2283 stores the internal branch before its recombination and tunnelling currents are added: on the card of reported_forward ngspice prints @q1[ib] 97.0 A while its own source gives 179.7 A (deviations.md HICUM-4); ie lacks the same currents of the internal branch; the library reports the currents of the terminals, and the cells reported_internal, reported_saturated and reported_reverse hold it where those currents are zero"
+
+[[cell]]
+condition = "the reported transit frequency ft"
+analysis = "op"
+reason = "hicum2ask.c closes a parenthesis early: it adds ohms to farads and multiplies the whole sum by gmi (cmui + cmux), against the formula in the comment above it (deviations.md HICUM-5); the library reports the formula, whose terms the cells reported_* hold one by one"
+
+[[cell]]
+condition = "the reported gmi, roi and betaac at low injection (the reverse region of reported_reverse)"
+analysis = "op"
+reason = "hicumL2.cpp passes Q_0+e1*Q_0*Vbiei where the derivative of the hole charge Q_0_Vbiei is meant, in the branch that skips the Newton of the charge: @q1[gmi] 543303 S against 1795165 S by central differences of @q1[it] (deviations.md HICUM-6); the library reports the derivative of its transfer current"
+

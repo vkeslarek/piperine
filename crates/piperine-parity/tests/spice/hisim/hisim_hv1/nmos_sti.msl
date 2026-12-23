@@ -1,0 +1,16 @@
+//! Twin of `nmos_sti.cir`: nmos, the STI and its stress (coisti 1, every STI parameter moved, nsubpsti2 = 1 (it enters as 1 / (1 + nsubpsti2), hsmhvtemp.c 248), wl1 and wl1p moved (the smoothed gate length of wstil, hsmhvtemp.c 219-223), sa, sb, sd, nf = 2): subthreshold id-vgs at vds = 10 V; the binned coefficients of nsubpsti2, scsti1 set as on the binned card.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+
+module NmosSti() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 10.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { l: 5e-06, w: 5e-05, sa: 1e-06, sb: 2e-06, sd: 1e-06, nf: 2.0, coovlps: Some(0), coisti: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), saref: 1.1e-06, sbref: 1.1e-06, wl1: 2.5e-06, wl1p: 1.1, xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, nsti: 1.1e+17, wsti: 1e-05, wstil: 0.1, wstilp: 1.1, wstiw: 0.5, wstiwp: 1.1, scsti1: 0.1, scsti2: 0.1, vthsti: 0.1, vdsti: 0.01, muesti1: 1e-06, muesti2: 0.1, muesti3: 1.1, nsubpsti1: 2e-06, nsubpsti2: 1.0, nsubpsti3: 1.1, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, lscsti1: 0.05, lnsubpsti2: 5e-07, wscsti1: 0.5, wnsubpsti2: 5e-06, pscsti1: 2.5, pnsubpsti2: 2.5e-05 }(d, g, s, b);
+}

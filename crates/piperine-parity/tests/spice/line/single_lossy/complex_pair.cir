@@ -1,0 +1,9 @@
+* a raised cosine of 5 MHz from 0 V into a lossy line (R = 20 ohm/m, L = 300 nH/m, G = 0.1 mS/m, C = 100 pF/m, 20 m) whose propagation term has a complex pole pair (txlsetup.c 1012-1016, txlload.c 501-568), from 0 V so the pair starts at rest, a 50 ohm load
+V1 s 0 SIN(0.5 0.5 5Meg 0 0 -90)
+Rs s a 50
+Y1 a 0 b 0 ymod
+Rl b 0 50
+.model ymod txl R=20 L=3e-7 G=1e-4 C=1e-10 length=20
+.options interp
+.tran 0.1n 300n 0 10p
+.end

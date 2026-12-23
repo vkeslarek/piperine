@@ -1,0 +1,7 @@
+* the inverse mode of a p-channel transistor: the drain swept above the source at a gate of 2.5 V, the gate-drain junction reverse biased
+VD d 0 DC 0
+VG g 0 DC 2.5
+J1 d g 0 mj
+.model mj pjf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 rd=200 rs=50
+.dc vd 0 2 0.1
+.end

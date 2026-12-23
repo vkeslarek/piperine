@@ -1,0 +1,3050 @@
+// Derived from ngspice-47: src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c, src/spicelib/devices/txl/txlsetup.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The coupled lossy transmission lines of ngspice (`P`, `.model ... cpl`): `N` lines, each end referred to ground. The
+//! lines are taken to the voltage modes `Tv` of `L` and `C` (`Tv^T C Tv` and `Tv^-1 L Tv^-T` diagonal, from ngspice's
+//! Jacobi rotations of `cplsetup.c`). Where the modal `R` and `G` are diagonal too, each mode is a single lossy line
+//! with the setup of `txlsetup.c` (`std::spice::line::single_lossy`), and one line (`N = 1`) is
+//! `SingleLossyTransmissionLine` itself. A modal off-diagonal entry below 1e-6 of the largest entry is read as zero
+//! (`MODAL_COUPLING_TOLERANCE`); where the loss is not diagonal but no mode is lossy by `txlsetup.c`'s rule, the modes run
+//! as lossless lines and the off-diagonal loss is not read in a transient (deviation CPL-1). Where the loss couples the
+//! modes, the line is run as the same delays and Padé poles of the modes and three extra real poles for each, with every
+//! entry of its characteristic admittance and its two propagations a constant plus residues at those poles, fitted by
+//! least squares to the exact matrix functions `Z^-1 sqrt(ZY)`, `exp(-sqrt(ZY) l)` and `Z^-1 exp(-sqrt(ZY) l) Z` over the
+//! band of the poles, exactly at infinite frequency and to first order at equilibrium (deviation CPL-1). The setup checks
+//! the fit in four reference circuits (50 ohm, open, shorted and 5 pF far ends) and refuses a line it misses by more than
+//! the stated accuracy, 1e-2 V for a 1 V drive (deviation CPL-5), or does not show stable in one of them; without a shunt
+//! conductance the fitted line is not passive at low frequency (deviation CPL-9). ngspice's own setup fits one polynomial
+//! in `y = Scaling_F / s` through eight samples spaced `8 length` apart and one Padé form to each product of modal
+//! matrices; that is neither the line nor its series (deviation CPL-1).
+
+use std::spice::line::pade::{PairSection, PoleSection, PoleTerm, decays, first_section, pair_section, term_at_zero};
+use std::spice::line::single_lossy::{LineSetup, LossyLineApproximation, distortionless_poles, lossless_line, lossless_line_approximation, lossy_line_approximation, lossy_line_poles};
+
+/// The least series resistance per length ngspice takes for a line (`ReadCpL`) [Ω/m]: the diagonal of `R` is raised to
+/// it. ngspice raises every entry; an entry off the diagonal is a mutual resistance, which the floor would clip, so it is
+/// kept as written (deviation CPL-3).
+const LEAST_RESISTANCE: f64 = 1.0e-4;
+
+/// The least pivot of the inversion of the modal matrix (`epsilon` of `cplsetup.c`).
+const INVERSION_PIVOT: f64 = 1.0e-88;
+
+/// The largest off-diagonal entry the Jacobi rotations leave (`epsi2` of the `diag.c` part of `cplsetup.c`).
+const ROTATION_TOLERANCE: f64 = 1.0e-8;
+
+/// The most Jacobi rotations taken before the setup is refused: ngspice's loop has no bound and would not return.
+const ROTATION_LIMIT: u32 = 100000;
+
+/// The largest off-diagonal entry of the modal `R` or `G`, relative to the largest entry, that is read as zero: a hundred
+/// times the residue the Jacobi rotations leave. Under it the modes are independent single lossy lines.
+const MODAL_COUPLING_TOLERANCE: f64 = 1.0e-6;
+
+/// The frequencies the fit of a coupled loss samples, spaced logarithmically over the band (`band`). The error of a fit does
+/// not follow the count: measured on random lines, 41 to 81 samples are within a few percent of one another up to five lines,
+/// and eight lines, of 48 residues, need about sixty (fix round 5, finding 74).
+const SAMPLE_COUNT: usize = 61;
+
+/// The most residues of one entry: three at the Padé poles and three at the extra poles of each mode, for at most eight
+/// lines.
+const MOST_RESIDUES: usize = 48;
+
+/// The extra real poles of the wave fit, as multiples of the modulus of the mode's fastest Padé pole of the same function
+/// (fix round 3, finding 50): the fit kept where the line leaks.
+const WAVE_POLE_FACTORS: [f64; 3] = [0.5, 1.5, 4.0];
+
+/// The extra real poles of the equilibrium fit: the first a multiple of the modulus of the mode's fastest Padé pole, the two
+/// others of its slowest. They carry the fit below its slowest pole, where the line goes as `sqrt(s)` when `G = 0` (fix
+/// round 4b, finding 59, measured on the prototype).
+const EQUILIBRIUM_POLE_FACTORS: [f64; 3] = [1.5, 0.1, 0.01];
+
+/// The midpoints of the self-check: one between each two samples of the fit.
+const MIDPOINT_COUNT: usize = 60;
+
+/// The resistance of the near ends of the reference circuits, and of the far ends of the first [Ω].
+const REFERENCE_RESISTANCE: f64 = 50.0;
+
+/// The capacitance of each far end of the fourth reference circuit [F].
+const CAPACITIVE_LOAD: f64 = 5.0e-12;
+
+/// The stability check starts at this multiple of the modulus of the slowest pole of the fit, after the value at 0.
+const STABILITY_START: f64 = 1.0e-3;
+
+/// Its frequency step is at most this fraction of the frequency.
+const STABILITY_GROWTH: f64 = 0.5;
+
+/// And at most this many radians of the longest round trip of a mode, `2 max T_m`, times `1 + A`, `A` the least
+/// round-trip attenuation of a mode at high frequency [Np]: a resonance is as wide as the loss of its round trip.
+const STABILITY_TURN: f64 = 1.0;
+
+/// A step that turns the ratio of the determinants by this or more [rad], an eighth of a turn, is halved and taken again.
+const STABILITY_STEP_TURN: f64 = 0.7853981633974483;
+
+/// A step that turns it by less than this [rad] lets the fraction of the frequency double, up to `STABILITY_GROWTH`.
+const STABILITY_CALM: f64 = 0.1;
+
+/// The halvings in a row after which a step that still turns too far fails the check: a zero next to the imaginary axis
+/// turns the ratio by a half whatever the step.
+const STABILITY_HALVINGS: u32 = 12;
+
+/// The turn of the ratio over the whole check must stay under this [rad]: a quarter turn, where one unstable pole gives a half.
+const QUARTER_TURN: f64 = 1.5707963267948966;
+
+/// The check ends where the ratio of the determinants has been within this of 1 ..
+const STABILITY_SETTLED: f64 = 0.25;
+
+/// .. over this factor of frequency above the fastest pole, past which every term of the fit falls.
+const STABILITY_SPAN: f64 = 3.0;
+
+/// The most frequencies of the check of `N` lines, times `N * N`: 280 of them for eight lines, 1120 for four, 4480 for two. A
+/// check they do not end is a refusal that says so. Two sweeps this long and two fits of eight lines stay under the step
+/// limit of Appendix C.2 (fix round 5, finding 74), and a sweep this long of fewer lines takes fewer steps: 3.0M for two
+/// lines, 2.7M for four, 3.7M for eight (round 6, finding 79).
+const STABILITY_BUDGET: usize = 17920;
+
+/// The largest end-voltage error of the reference circuits the setup accepts [V], for a 1 V drive: the stated accuracy of
+/// a coupled loss, `ToleranceContract::COUPLED_LINE_FIT` (deviation CPL-5). Above it the setup is refused by name.
+const FIT_BOUND: f64 = 1.0e-2;
+
+/// The band of the fit starts this factor below the slowest pole of the modes and ends this factor above the fastest ..
+const BAND_MARGIN: f64 = 1.0e3;
+
+/// .. or where the least delay of a mode turns by this many radians, if that is higher. On a line short for its loss the
+/// delays of the modes part above the poles, and residues that cancel over a band ending below that do not cancel past it
+/// (fix round 5).
+const BAND_TURN: f64 = 100.0;
+
+/// The wave fit is tried first where the slowest loss rate of the line (the least eigenvalue of `L^-1 R` and `C^-1 G`) is at
+/// least this fraction of the modulus of its slowest Padé pole, the equilibrium fit elsewhere (fix round 5, finding 74): the
+/// functions of a line have no structure below its slowest loss rate, and the poles of the equilibrium fit serve that
+/// structure alone.
+const LOSS_ABOVE_POLES: f64 = 0.5;
+
+/// A mode whose loss rate is at most this fraction of the mean rate of the lossy modes lends the fit no poles of its own
+/// (`fit_poles`): measured from 0 to 0.3, those of the mean rate serve it better or as well up to this (fix round 5, finding
+/// 72).
+const LIGHT_MODE: f64 = 0.1;
+
+/// Two modes whose `L C` differ by less than this fraction travel together: their attenuation at infinite frequency is
+/// one block.
+const SPEED_TOLERANCE: f64 = 1.0e-9;
+
+/// A column of the fit whose part orthogonal to the columns before it is at most this fraction of it adds nothing they do
+/// not, and its residue is zero.
+const RANK_TOLERANCE: f64 = 1.0e-10;
+
+/// Two eigenvalues of `R G` closer than this (relative, or absolute under 1) take the derivative of the ratio in place of
+/// its divided difference.
+const EQUAL_EIGENVALUES: f64 = 1.0e-12;
+
+/// An eigenvalue of `R` (of a leaky line) at or below this fraction of the largest makes `R` singular; one of `R G` below
+/// minus this fraction of the largest makes `G` indefinite.
+const DEFINITE_TOLERANCE: f64 = 1.0e-12;
+
+/// Below this `sqrt(mu) l` the ratio `tanh(sqrt(mu) l / 2) / sqrt(mu)` and its derivative are read from their series.
+const SMALL_ATTENUATION: f64 = 1.0e-4;
+
+/// The least pivot of the inversion of a complex matrix: below it the matrix is singular.
+const SINGULAR_PIVOT: f64 = 1.0e-300;
+
+/// The most Denman-Beavers steps of the square root.
+const ROOT_STEPS: u32 = 100;
+
+/// The change of a Denman-Beavers step, relative to the iterate, under which the square root has converged. The steps converge
+/// quadratically, so the iterate of such a step is off by about the square of it; a tolerance near the rounding of a double
+/// is not reached by every line, the last changes hovering above it (fix round 5, finding 72).
+const ROOT_TOLERANCE: f64 = 1.0e-9;
+
+/// The norm under which the scaled matrix of the exponential is summed as a Taylor series.
+const SCALED_NORM: f64 = 1.0;
+
+/// `1 / k!` for `k = 0 .. 16`, the Taylor series of the exponential of a matrix of norm at most `SCALED_NORM`: the next
+/// term is under 3e-15 of the first.
+const INVERSE_FACTORIALS: [f64; 17] = [1.0, 1.0, 0.5, 0.16666666666666666, 0.041666666666666664, 0.008333333333333333, 0.001388888888888889, 0.0001984126984126984, 2.48015873015873e-5, 2.7557319223985893e-6, 2.755731922398589e-7, 2.505210838544172e-8, 2.08767569878681e-9, 1.6059043836821613e-10, 1.1470745597729725e-11, 7.647163731819816e-13, 4.779477332387385e-14];
+
+/// A complex number `real + j imaginary`.
+struct Complex {
+    /// The real part.
+    pub real: f64,
+    /// The imaginary part.
+    pub imaginary: f64,
+}
+
+impl Complex {
+    /// The number `real + j imaginary`.
+    pub fn new(real: f64, imaginary: f64) -> Complex {
+        Complex { real: real, imaginary: imaginary }
+    }
+
+    /// The real number `real`.
+    pub fn real_number(real: f64) -> Complex {
+        Complex { real: real, imaginary: 0.0 }
+    }
+
+    /// The sum.
+    pub fn plus(self, other: Complex) -> Complex {
+        Complex { real: self.real + other.real, imaginary: self.imaginary + other.imaginary }
+    }
+
+    /// The difference.
+    pub fn minus(self, other: Complex) -> Complex {
+        Complex { real: self.real - other.real, imaginary: self.imaginary - other.imaginary }
+    }
+
+    /// The product.
+    pub fn times(self, other: Complex) -> Complex {
+        Complex {
+            real: self.real * other.real - self.imaginary * other.imaginary,
+            imaginary: self.real * other.imaginary + self.imaginary * other.real,
+        }
+    }
+
+    /// The product with a real number.
+    pub fn scaled(self, factor: f64) -> Complex {
+        Complex { real: self.real * factor, imaginary: self.imaginary * factor }
+    }
+
+    /// The quotient.
+    pub fn over(self, other: Complex) -> Complex {
+        let modulus = other.real * other.real + other.imaginary * other.imaginary;
+        Complex {
+            real: (self.real * other.real + self.imaginary * other.imaginary) / modulus,
+            imaginary: (self.imaginary * other.real - self.real * other.imaginary) / modulus,
+        }
+    }
+
+    /// The modulus.
+    pub fn magnitude(self) -> f64 {
+        self.real.hypot(self.imaginary)
+    }
+
+    /// The argument, radians, in `(-pi, pi]`.
+    pub fn angle(self) -> f64 {
+        self.imaginary.atan2(self.real)
+    }
+
+    /// `e` to the power `j angle`.
+    pub fn unit(angle: f64) -> Complex {
+        Complex { real: angle.cos(), imaginary: angle.sin() }
+    }
+}
+
+/// The identity of the size of `matrix`.
+fn complex_identity_of<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let identity = [[Complex::real_number(0.0); N]; N];
+    for i in 0..N {
+        identity[i][i] = Complex::real_number(1.0);
+    }
+    identity
+}
+
+/// The complex matrix of the real matrix `matrix`.
+fn complex_of<const N: usize>(matrix: [[f64; N]; N]) -> [[Complex; N]; N] {
+    let result = [[Complex::real_number(0.0); N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = Complex::real_number(matrix[i][j]);
+        }
+    }
+    result
+}
+
+/// The product of two complex matrices. The arithmetic of this and the next functions is written out rather than called: a
+/// required evaluation counts every call and every iteration against its step limit (Appendix C.2), and the setup of a
+/// coupled loss is made of these.
+fn complex_product<const N: usize>(left: [[Complex; N]; N], right: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let product = [[Complex::real_number(0.0); N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            let real = 0.0;
+            let imaginary = 0.0;
+            for k in 0..N {
+                let a = left[i][k];
+                let b = right[k][j];
+                real = real + a.real * b.real - a.imaginary * b.imaginary;
+                imaginary = imaginary + a.real * b.imaginary + a.imaginary * b.real;
+            }
+            product[i][j] = Complex { real: real, imaginary: imaginary };
+        }
+    }
+    product
+}
+
+/// `left + factor right`, entry by entry.
+fn complex_combination<const N: usize>(left: [[Complex; N]; N], right: [[Complex; N]; N], factor: Complex) -> [[Complex; N]; N] {
+    let result = [[Complex::real_number(0.0); N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            let a = left[i][j];
+            let b = right[i][j];
+            result[i][j] = Complex {
+                real: a.real + b.real * factor.real - b.imaginary * factor.imaginary,
+                imaginary: a.imaginary + b.real * factor.imaginary + b.imaginary * factor.real,
+            };
+        }
+    }
+    result
+}
+
+/// Every entry multiplied by `factor`.
+fn complex_scaled<const N: usize>(matrix: [[Complex; N]; N], factor: Complex) -> [[Complex; N]; N] {
+    let result = [[Complex::real_number(0.0); N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            let a = matrix[i][j];
+            result[i][j] = Complex { real: a.real * factor.real - a.imaginary * factor.imaginary, imaginary: a.real * factor.imaginary + a.imaginary * factor.real };
+        }
+    }
+    result
+}
+
+/// The transpose.
+fn complex_transposed<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let result = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = matrix[j][i];
+        }
+    }
+    result
+}
+
+/// The largest sum of the moduli of a row.
+fn complex_norm<const N: usize>(matrix: [[Complex; N]; N]) -> f64 {
+    let largest = 0.0;
+    for i in 0..N {
+        let sum = 0.0;
+        for j in 0..N {
+            sum = sum + matrix[i][j].magnitude();
+        }
+        largest = largest.max(sum);
+    }
+    largest
+}
+
+/// The sum of the diagonal.
+fn complex_trace<const N: usize>(matrix: [[Complex; N]; N]) -> Complex {
+    let sum = Complex::real_number(0.0);
+    for i in 0..N {
+        sum = sum.plus(matrix[i][i]);
+    }
+    sum
+}
+
+/// A complex system of equations solved, and the determinant of its matrix.
+struct Elimination<const N: usize> {
+    /// The solution.
+    pub solution: [[Complex; N]; N],
+    /// The determinant.
+    pub determinant: Complex,
+}
+
+/// The system `complex_solved` solves, which names the refusal of a singular one.
+enum SolvedSystem {
+    /// `Y` or `Z`, inverted in the square root of `Z Y`.
+    SquareRoot,
+    /// A reference circuit of the self-check.
+    ReferenceCircuit,
+}
+
+impl SolvedSystem {
+    /// The refusal of a singular matrix.
+    pub fn message(self) -> str {
+        match self {
+            SolvedSystem::SquareRoot => "cpl: the square root of Z Y meets a singular matrix during setup of CPL",
+            SolvedSystem::ReferenceCircuit => "cpl: the reference circuit of the self-check is singular during setup of CPL",
+        }
+    }
+}
+
+/// The solution `X` of `matrix X = right` by Gauss-Jordan elimination with partial pivoting. A singular matrix is refused by
+/// name, the message of `system`.
+fn complex_solved<const N: usize>(matrix: [[Complex; N]; N], right: [[Complex; N]; N], system: SolvedSystem) -> Elimination<N> {
+    let reduced = matrix;
+    let solution = right;
+    let determinant = Complex::real_number(1.0);
+    for i in 0..N {
+        let pivot_row = i;
+        let largest = reduced[i][i].magnitude();
+        for j in i + 1..N {
+            let size = reduced[j][i].magnitude();
+            if size > largest {
+                pivot_row = j;
+                largest = size;
+            }
+        }
+        if largest < SINGULAR_PIVOT {
+            return panic(system.message());
+        }
+        if pivot_row != i {
+            let held = reduced[i];
+            reduced[i] = reduced[pivot_row];
+            reduced[pivot_row] = held;
+            let held_solution = solution[i];
+            solution[i] = solution[pivot_row];
+            solution[pivot_row] = held_solution;
+            determinant = determinant.scaled(-1.0);
+        }
+        let factor = Complex::real_number(1.0).over(reduced[i][i]);
+        determinant = determinant.times(reduced[i][i]);
+        for k in 0..N {
+            let a = reduced[i][k];
+            let b = solution[i][k];
+            reduced[i][k] = Complex { real: a.real * factor.real - a.imaginary * factor.imaginary, imaginary: a.real * factor.imaginary + a.imaginary * factor.real };
+            solution[i][k] = Complex { real: b.real * factor.real - b.imaginary * factor.imaginary, imaginary: b.real * factor.imaginary + b.imaginary * factor.real };
+        }
+        for j in 0..N {
+            if j != i {
+                let scale = reduced[j][i];
+                for k in 0..N {
+                    let a = reduced[i][k];
+                    let b = solution[i][k];
+                    let c = reduced[j][k];
+                    let d = solution[j][k];
+                    reduced[j][k] = Complex { real: c.real - scale.real * a.real + scale.imaginary * a.imaginary, imaginary: c.imaginary - scale.real * a.imaginary - scale.imaginary * a.real };
+                    solution[j][k] = Complex { real: d.real - scale.real * b.real + scale.imaginary * b.imaginary, imaginary: d.imaginary - scale.real * b.imaginary - scale.imaginary * b.real };
+                }
+            }
+        }
+    }
+    Elimination { solution: solution, determinant: determinant }
+}
+
+/// The square root of a matrix and the inverse of the root.
+struct SquareRoots<const N: usize> {
+    /// The root.
+    pub root: [[Complex; N]; N],
+    /// Its inverse.
+    pub inverse_root: [[Complex; N]; N],
+}
+
+/// The square root of `matrix` whose eigenvalues have a positive real part, by Denman and Beavers' iteration
+/// (`Y <- (Y + Z^-1) / 2`, `Z <- (Z + Y^-1) / 2` from `Y = A`, `Z = I`) on `A` divided by the mean of its eigenvalues, a
+/// spectrum about 1 wherever that of `matrix` is, along the negative real axis (a line at high frequency) or not; the root
+/// is multiplied back and its sign taken so its trace has a positive real part. `Z` goes to the inverse of the root. An
+/// iteration that does not settle is refused.
+fn complex_square_roots<const N: usize>(matrix: [[Complex; N]; N]) -> SquareRoots<N> {
+    let mean = complex_trace(matrix).scaled(1.0 / (N as f64));
+    let identity = complex_identity_of(matrix);
+    let y = complex_scaled(matrix, Complex::real_number(1.0).over(mean));
+    let z = identity;
+    let converged = false;
+    let steps = 0u32;
+    while !converged {
+        steps += 1;
+        if steps > ROOT_STEPS {
+            return panic("cpl: the square root of Z Y does not converge during setup of CPL");
+        }
+        let y_inverse = complex_solved(y, identity, SolvedSystem::SquareRoot).solution;
+        let z_inverse = complex_solved(z, identity, SolvedSystem::SquareRoot).solution;
+        let largest = 0.0;
+        let change = 0.0;
+        for i in 0..N {
+            for j in 0..N {
+                let a = y[i][j];
+                let b = z_inverse[i][j];
+                let c = z[i][j];
+                let d = y_inverse[i][j];
+                y[i][j] = Complex { real: 0.5 * (a.real + b.real), imaginary: 0.5 * (a.imaginary + b.imaginary) };
+                z[i][j] = Complex { real: 0.5 * (c.real + d.real), imaginary: 0.5 * (c.imaginary + d.imaginary) };
+                largest = largest.max(y[i][j].real.abs()).max(y[i][j].imaginary.abs());
+                change = change.max((y[i][j].real - a.real).abs()).max((y[i][j].imaginary - a.imaginary).abs());
+            }
+        }
+        converged = change <= ROOT_TOLERANCE * largest;
+    }
+    let mean_root = Complex::unit(0.5 * mean.angle()).scaled(mean.magnitude().sqrt());
+    let factor = if complex_trace(y).times(mean_root).real < 0.0 {
+        mean_root.scaled(-1.0)
+    } else {
+        mean_root
+    };
+    SquareRoots { root: complex_scaled(y, factor), inverse_root: complex_scaled(z, Complex::real_number(1.0).over(factor)) }
+}
+
+/// The exponential of `matrix` by scaling and squaring: halved until its norm is at most `SCALED_NORM`, summed as a
+/// Taylor series of `INVERSE_FACTORIALS`, and squared back. The series is a polynomial in the fourth power of the scaled
+/// matrix, its coefficients the cubics `complex_cubic`, so that it takes six products of matrices.
+fn complex_exponential<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let squarings = 0;
+    let norm = complex_norm(matrix);
+    let scale = 1.0;
+    while norm > SCALED_NORM {
+        norm = norm * 0.5;
+        scale = scale * 0.5;
+        squarings += 1;
+    }
+    let first = complex_scaled(matrix, Complex::real_number(scale));
+    let second = complex_product(first, first);
+    let third = complex_product(second, first);
+    let fourth = complex_product(second, second);
+    let result = complex_combination(complex_cubic(first, second, third, 12), fourth, Complex::real_number(INVERSE_FACTORIALS[16]));
+    result = complex_combination(complex_cubic(first, second, third, 8), complex_product(fourth, result), Complex::real_number(1.0));
+    result = complex_combination(complex_cubic(first, second, third, 4), complex_product(fourth, result), Complex::real_number(1.0));
+    result = complex_combination(complex_cubic(first, second, third, 0), complex_product(fourth, result), Complex::real_number(1.0));
+    while squarings > 0 {
+        result = complex_product(result, result);
+        squarings -= 1;
+    }
+    result
+}
+
+/// `I / k! + X / (k + 1)! + X^2 / (k + 2)! + X^3 / (k + 3)!` for `k = start`, from the powers of `X`.
+fn complex_cubic<const N: usize>(first: [[Complex; N]; N], second: [[Complex; N]; N], third: [[Complex; N]; N], start: usize) -> [[Complex; N]; N] {
+    let c = [INVERSE_FACTORIALS[start], INVERSE_FACTORIALS[start + 1], INVERSE_FACTORIALS[start + 2], INVERSE_FACTORIALS[start + 3]];
+    let cubic = first;
+    for i in 0..N {
+        for j in 0..N {
+            let a = first[i][j];
+            let b = second[i][j];
+            let d = third[i][j];
+            cubic[i][j] = Complex { real: c[1] * a.real + c[2] * b.real + c[3] * d.real, imaginary: c[1] * a.imaginary + c[2] * b.imaginary + c[3] * d.imaginary };
+        }
+        cubic[i][i] = Complex { real: cubic[i][i].real + c[0], imaginary: cubic[i][i].imaginary };
+    }
+    cubic
+}
+
+/// The diagonalization of a symmetric matrix by Jacobi rotations (`diag` and `rotate` of `cplsetup.c`): the rotated
+/// matrix (its upper triangle), the eigenvectors as columns and the eigenvalues.
+struct Diagonalization<const N: usize> {
+    /// The rotated matrix, scaled back to the eigenvalues on its diagonal (`ZY` after `diag`); the upper triangle is read.
+    pub rotated: [[f64; N]; N],
+    /// The eigenvectors as columns (`Sv`).
+    pub vectors: [[f64; N]; N],
+    /// The eigenvalues (`D`).
+    pub values: [f64; N],
+}
+
+/// The setup of `N` coupled lines: the voltage modes, per mode a single lossy line, and, where the loss couples the
+/// modes, the fitted terms that run the line instead.
+struct CoupledLineApproximation<const N: usize> {
+    /// The delay of each mode [s].
+    pub delays: [f64; N],
+    /// `Tv`: column `m` is the line voltages of a unit voltage of mode `m` (`v = Tv vm`), each column of unit length.
+    pub voltage_modes: [[f64; N]; N],
+    /// `Tv^-1`: row `m` gives mode `m`'s voltage from the line voltages; its transpose gives the line currents from the
+    /// mode currents (`i = Tv^-T im`), and `Tv^T` the mode currents from the line currents.
+    pub inverse_voltage_modes: [[f64; N]; N],
+    /// Each mode as a single lossy line: its per-length `Tv^-1 R Tv^-T`, `Tv^-1 L Tv^-T`, `Tv^T G Tv`, `Tv^T C Tv` on the
+    /// diagonal, set up by `txlsetup.c`; not read where the loss couples the modes, and there without its loss.
+    pub lines: [LossyLineApproximation; N],
+    /// The line at equilibrium, the chain matrix of its ends (deviation CPL-4).
+    pub equilibrium: EquilibriumChain<N>,
+    /// Whether the loss couples the modes and some mode is lossy by `txlsetup.c`'s rule: the fitted terms run the line.
+    pub coupled: bool,
+    /// The characteristic admittance `Yc(j, k)` of the modes, `[g][j][k]`: the residues at the poles of mode `g`'s Padé
+    /// admittance; the constant, the value at infinite frequency, is held by `g = 0`.
+    pub admittance: [[[PoleTerm; N]; N]; N],
+    /// The voltage propagation `P_m(j, k)` of the modes, `[m][j][k]`, at the poles of mode `m`'s Padé propagation, the
+    /// whole propagation being `sum_m e^(-s T_m) P_m`.
+    pub propagation: [[[PoleTerm; N]; N]; N],
+    /// The current propagation `H_m(j, k)`, `[m][j][k]`, as `propagation` is.
+    pub current_propagation: [[[PoleTerm; N]; N]; N],
+    /// The residues of `Yc(j, k)` at the extra poles of mode `g`'s admittance, `[g][j][k]`, no constant.
+    pub admittance_extra: [[[PoleTerm; N]; N]; N],
+    /// The residues of `P_m(j, k)` at the extra poles of mode `m`'s propagation, `[m][j][k]`, no constant.
+    pub propagation_extra: [[[PoleTerm; N]; N]; N],
+    /// The residues of `H_m(j, k)` at the extra poles of mode `m`'s propagation, `[m][j][k]`, no constant.
+    pub current_propagation_extra: [[[PoleTerm; N]; N]; N],
+}
+
+/// A line at equilibrium as the chain matrix of its ends, from `dv/dx = -R i`, `di/dx = -G v`: `v_far = F v_near -
+/// Zs i_near` and `i_far = Ws v_near - F^T i_near`, with `X = l^2 R G`, `F = sum X^k / (2k)!`, `Zs = l (sum X^k /
+/// (2k + 1)!) R` and `Ws = l G sum X^k / (2k + 1)!`, the currents into the line at each end. With `G = 0` it is the
+/// series resistance, `F = I`, `Zs = R l`, `Ws = 0`.
+struct EquilibriumChain<const N: usize> {
+    /// `F`, the far voltage per near voltage.
+    pub voltage: [[f64; N]; N],
+    /// `Zs`, the far voltage dropped per near current [Ω].
+    pub impedance: [[f64; N]; N],
+    /// `Ws`, the far current per near voltage [S].
+    pub admittance: [[f64; N]; N],
+}
+
+/// The most terms of the series of the chain matrix; a line that needs more is refused (deviation CPL-6).
+const CHAIN_TERMS: u32 = 500;
+
+/// A term of the series of the chain matrix below this fraction of its sum ends the series.
+const CHAIN_TOLERANCE: f64 = 1.0e-17;
+
+/// The largest row norm of `F = cosh(l sqrt(R G))` the chain matrix is stamped with. The stamp loses about the norm of `F`
+/// times the rounding of a double: measured on a pair of the twins, a circuit error of 8e-16 V up to `l^2 |R G|` = 99
+/// (`F` near 1e4), 3.4e-3 V at 990 (`F` near 1e13); at 1e7 the loss is near 1e-9 V. A line above it, whose equilibrium
+/// attenuates the voltage by `e^16`, is refused by name (deviation CPL-6, finding 67).
+const CHAIN_CONDITION: f64 = 1.0e7;
+
+/// The far ends of a reference circuit of the self-check; the near ends are `REFERENCE_RESISTANCE` (fix round 4b, finding
+/// 59).
+enum ReferenceLoad {
+    /// `REFERENCE_RESISTANCE` at every far end.
+    Matched,
+    /// The far ends open.
+    Open,
+    /// The far ends shorted to the reference.
+    Shorted,
+    /// `CAPACITIVE_LOAD` at every far end.
+    Capacitive,
+}
+
+impl ReferenceLoad {
+    /// The four loads, in the order the self-check takes them.
+    pub fn all() -> [ReferenceLoad; 4] {
+        [ReferenceLoad::Matched, ReferenceLoad::Open, ReferenceLoad::Shorted, ReferenceLoad::Capacitive]
+    }
+
+    /// The admittance of one far end at `s`; `None` for a short, which is a voltage.
+    pub fn admittance(self, s: Complex) -> Option<Complex> {
+        match self {
+            ReferenceLoad::Matched => Some(Complex::real_number(1.0 / REFERENCE_RESISTANCE)),
+            ReferenceLoad::Open => Some(Complex::real_number(0.0)),
+            ReferenceLoad::Shorted => None,
+            ReferenceLoad::Capacitive => Some(s.scaled(CAPACITIVE_LOAD)),
+        }
+    }
+
+    /// The refusal of a fit not shown stable in the circuit of this load.
+    pub fn unstable_message(self) -> str {
+        match self {
+            ReferenceLoad::Matched => "cpl: the fitted line is not shown stable in the reference circuit with 50 ohm far ends during setup of CPL",
+            ReferenceLoad::Open => "cpl: the fitted line is not shown stable in the reference circuit with open far ends during setup of CPL",
+            ReferenceLoad::Shorted => "cpl: the fitted line is not shown stable in the reference circuit with shorted far ends during setup of CPL",
+            ReferenceLoad::Capacitive => "cpl: the fitted line is not shown stable in the reference circuit with 5 pF far ends during setup of CPL",
+        }
+    }
+}
+
+/// Why a fit is not shown stable (`stability_doubt`).
+enum StabilityDoubt {
+    /// The check found a zero, or a turn it could not resolve, in the circuit of this load.
+    Circuit(ReferenceLoad),
+    /// The check did not end within its most frequencies, so it says nothing of the fit (round 6, finding 79).
+    Unfinished,
+}
+
+impl StabilityDoubt {
+    /// The refusal of a fit for this doubt.
+    pub fn message(self) -> str {
+        match self {
+            StabilityDoubt::Circuit(load) => load.unstable_message(),
+            StabilityDoubt::Unfinished => "cpl: the stability check of the fitted line ran out of frequencies before it ended, so the line may be stable or not, during setup of CPL",
+        }
+    }
+}
+
+/// The two choices of the extra poles of a fit.
+enum ExtraPoles {
+    /// `WAVE_POLE_FACTORS`.
+    Wave,
+    /// `EQUILIBRIUM_POLE_FACTORS`.
+    Equilibrium,
+}
+
+impl ExtraPoles {
+    /// Three real poles for a mode whose Padé poles are those of `term`, with no residue.
+    pub fn term(self, term: PoleTerm) -> PoleTerm {
+        let moduli = pole_moduli(term);
+        let fastest = moduli[0].max(moduli[1]).max(moduli[2]);
+        let slowest = moduli[0].min(moduli[1]).min(moduli[2]);
+        let poles = match self {
+            ExtraPoles::Wave => [-WAVE_POLE_FACTORS[0] * fastest, -WAVE_POLE_FACTORS[1] * fastest, -WAVE_POLE_FACTORS[2] * fastest],
+            ExtraPoles::Equilibrium => [-EQUILIBRIUM_POLE_FACTORS[0] * fastest, -EQUILIBRIUM_POLE_FACTORS[1] * slowest, -EQUILIBRIUM_POLE_FACTORS[2] * slowest],
+        };
+        PoleTerm { constant: 0.0, residues: [0.0, 0.0, 0.0], poles: poles, complex: false }
+    }
+}
+
+/// One function fitted, `[g][j][k]`: the terms at the Padé poles of group `g` (holding the constants) and at its extra poles.
+struct FittedFamily<const N: usize> {
+    /// The terms at the Padé poles.
+    pub main: [[[PoleTerm; N]; N]; N],
+    /// The terms at the extra poles.
+    pub extra: [[[PoleTerm; N]; N]; N],
+}
+
+/// The three functions fitted.
+struct FittedTerms<const N: usize> {
+    /// The characteristic admittance; group `g` at the poles of mode `g`'s admittance, undelayed.
+    pub admittance: FittedFamily<N>,
+    /// The voltage propagation; group `m` at the poles of mode `m`'s propagation, delayed by `T_m`.
+    pub propagation: FittedFamily<N>,
+    /// The current propagation, as `propagation` is.
+    pub current_propagation: FittedFamily<N>,
+}
+
+/// The fixed poles of a fit, per mode: its Padé admittance and propagation (`lossy_line_poles`) and the extra poles of
+/// each.
+struct FitPoles<const N: usize> {
+    /// The Padé admittance of each mode.
+    pub admittance: [PoleTerm; N],
+    /// The extra poles of each mode's admittance.
+    pub admittance_extra: [PoleTerm; N],
+    /// The Padé propagation of each mode.
+    pub propagation: [PoleTerm; N],
+    /// The extra poles of each mode's propagation.
+    pub propagation_extra: [PoleTerm; N],
+}
+
+/// The four reference circuits of the self-check at one frequency, reduced to their far ends (`reference_reduction`), in
+/// the coordinates of the lines (`line_terms`, `LineFunctions::of_lines`). The near ends drive the lines through
+/// `REFERENCE_RESISTANCE`, `k = 1 / REFERENCE_RESISTANCE`, a column per line driven; a far end draws `y v2`. With
+/// `A = (Yc + k)^-1`, `U = (k H - Yc P) A` and `W = I - U H`, the far voltages solve `(Yc + U Yc P + y W) v2 = k (H - U)` or,
+/// shorted, the far currents `W i2 = k (U - H)`; the near ones are `v1 = A (k + H i2 + Yc P v2)`, `i2 = -y v2`. The
+/// determinant of the whole circuit is that of `Yc + k` times that of the far matrix.
+struct ReferenceReduction<const N: usize> {
+    /// `H`.
+    pub current_propagation: [[Complex; N]; N],
+    /// The determinant of `Yc + k`.
+    pub near_determinant: Complex,
+    /// `A`.
+    pub near_inverse: [[Complex; N]; N],
+    /// `Yc P`.
+    pub crossing: [[Complex; N]; N],
+    /// `U`.
+    pub returned: [[Complex; N]; N],
+    /// `W`, the far matrix of shorted ends and what a far admittance adds.
+    pub wave: [[Complex; N]; N],
+    /// `Yc + U Yc P`, the far matrix of open ends.
+    pub open: [[Complex; N]; N],
+}
+
+/// The voltage modes and their inverse as complex matrices, what takes the exact modal functions to the lines.
+struct LineCoordinates<const N: usize> {
+    /// `Tv`.
+    pub modes: [[Complex; N]; N],
+    /// `Tv^-1`.
+    pub inverse: [[Complex; N]; N],
+    /// `Tv^-T`.
+    pub inverse_transposed: [[Complex; N]; N],
+}
+
+/// What the self-check found of a fit.
+struct CheckedFit<const N: usize> {
+    /// The fit.
+    pub terms: FittedTerms<N>,
+    /// Its largest end-voltage error in the reference circuits [V] (`reference_error`).
+    pub error: f64,
+    /// Why the fit is not shown stable, if it is not (`stability_doubt`), asked of a fit within `FIT_BOUND`.
+    pub unstable: Option<StabilityDoubt>,
+}
+
+/// The basis functions of one mode's poles at one frequency, as `basis_values` orders them.
+struct GroupBasis {
+    /// Of its Padé poles.
+    pub main: [Complex; 3],
+    /// Of its extra poles.
+    pub extra: [Complex; 3],
+}
+
+/// The modal per-length matrices of a line: `Tv^-1 R Tv^-T`, `Tv^T G Tv`, and the diagonals of `Tv^-1 L Tv^-T` and
+/// `Tv^T C Tv`.
+struct ModalLine<const N: usize> {
+    /// The modal resistance per length [Ω/m].
+    pub resistance: [[f64; N]; N],
+    /// The modal conductance per length [S/m].
+    pub conductance: [[f64; N]; N],
+    /// The modal inductance per length [H/m].
+    pub inductance: [f64; N],
+    /// The modal capacitance per length [F/m].
+    pub capacitance: [f64; N],
+    /// The length [m].
+    pub length: f64,
+    /// The delay of each mode [s].
+    pub delays: [f64; N],
+}
+
+/// The modal characteristic admittance `Z^-1 sqrt(ZY)`, voltage propagation `exp(-sqrt(ZY) l)` and current propagation
+/// `Z^-1 exp(-sqrt(ZY) l) Z` of a line at one frequency, exact or fitted.
+struct LineFunctions<const N: usize> {
+    /// The characteristic admittance.
+    pub admittance: [[Complex; N]; N],
+    /// The voltage propagation.
+    pub propagation: [[Complex; N]; N],
+    /// The current propagation.
+    pub current_propagation: [[Complex; N]; N],
+}
+
+/// What the equilibrium (`s = 0`) fixes of a line: the even admittance `Ye = Y g(ZY)` and the odd impedance
+/// `Zo = g(ZY) Z`, `g(x) = tanh(sqrt(x) l / 2) / sqrt(x)`, and their derivatives, which the fitted two-port keeps to first
+/// order (fix round 4b, finding 59): `Ye` and `Zo` are the line's admittance to a pair of ends driven alike and its
+/// impedance to a pair driven in opposition, entire functions of `s` for any `R` and `G`.
+struct EquilibriumTerms<const N: usize> {
+    /// `Ye(0) = G g(RG)`.
+    pub even_admittance: [[f64; N]; N],
+    /// `Ye'(0) = C g(RG) + G Dg(RG)[RC + LG]`.
+    pub even_admittance_slope: [[f64; N]; N],
+    /// `Zo(0) = g(RG) R`.
+    pub odd_impedance: [[f64; N]; N],
+    /// `Zo'(0) = g(RG) L + Dg(RG)[RC + LG] R`.
+    pub odd_impedance_slope: [[f64; N]; N],
+}
+
+/// The values and slopes at `s = 0` the propagations of a fit are held to (`equilibrium_targets`).
+struct EquilibriumTargets<const N: usize> {
+    /// `P(0)`.
+    pub propagation: [[f64; N]; N],
+    /// `P'(0)`.
+    pub propagation_slope: [[f64; N]; N],
+    /// `H(0)`.
+    pub current_propagation: [[f64; N]; N],
+    /// `H'(0)`.
+    pub current_propagation_slope: [[f64; N]; N],
+}
+
+/// The square root of a symmetric positive definite matrix and its inverse, by Jacobi rotations.
+struct SymmetricRoot<const N: usize> {
+    /// `M^1/2`.
+    pub half: [[f64; N]; N],
+    /// `M^-1/2`.
+    pub inverse_half: [[f64; N]; N],
+    /// Whether `M` is positive definite (each eigenvalue above `DEFINITE_TOLERANCE` of the largest); when not, the two
+    /// roots are not read.
+    pub definite: bool,
+}
+
+/// A line and its exact functions at the frequencies of the fit and, for the self-check, at the midpoints between them.
+struct SampledLine<const N: usize> {
+    /// The modal line.
+    pub line: ModalLine<N>,
+    /// The angular frequencies of the samples [rad/s].
+    pub frequencies: [f64; SAMPLE_COUNT],
+    /// The exact functions at each frequency.
+    pub samples: [LineFunctions<N>; SAMPLE_COUNT],
+    /// `e^(-j w T_m)` of each mode at each frequency, `[m][i]`.
+    pub delayed: [[Complex; SAMPLE_COUNT]; N],
+    /// The geometric midpoint of each two neighbouring frequencies [rad/s].
+    pub midpoints: [f64; MIDPOINT_COUNT],
+    /// The exact functions at each midpoint.
+    pub midpoint_samples: [LineFunctions<N>; MIDPOINT_COUNT],
+}
+
+/// Columns made orthonormal one after another, each less its projections on those before it (the modified Gram-Schmidt
+/// process). A column is a complex number per sample, its real and imaginary parts two equations of real unknowns, so the
+/// product of two is the real part of the Hermitian one.
+struct OrthonormalColumns {
+    /// The columns `q_j`; zero where the column added nothing.
+    pub units: [[Complex; SAMPLE_COUNT]; MOST_RESIDUES],
+    /// `[l][j]`: the projection of column `l` on `q_j`, `j < l`, and at `j = l` what was left of it, zero where nothing.
+    pub triangle: [[f64; MOST_RESIDUES]; MOST_RESIDUES],
+    /// The columns in use.
+    pub count: usize,
+}
+
+/// A column projected on orthonormal ones.
+struct Projection {
+    /// The projection on each.
+    pub coefficients: [f64; MOST_RESIDUES],
+    /// What is left.
+    pub remainder: [Complex; SAMPLE_COUNT],
+}
+
+/// A least-squares problem `min |A x - b|` under at most two exact constraints `C x = d`, factored once for the
+/// right-hand sides of every entry of a function: the constraints reduced by Gauss-Jordan with the largest free entry as
+/// pivot (the row operations kept to replay on `d`), their pivots eliminated from `A`, the columns left made orthonormal.
+struct ConstrainedLeastSquares {
+    /// The columns of `A`, as given.
+    pub columns: [[Complex; SAMPLE_COUNT]; MOST_RESIDUES],
+    /// The free columns of `A` with the pivots eliminated, orthonormal.
+    pub reduced: OrthonormalColumns,
+    /// The reduced constraints: each pivot column 1 in its row and 0 in the other.
+    pub constraints: [[f64; MOST_RESIDUES]; 2],
+    /// The row operations of the reduction, applied to `d`.
+    pub transform: [[f64; 2]; 2],
+    /// The constraints in use.
+    pub constraint_count: usize,
+    /// The unknowns in use.
+    pub unknown_count: usize,
+    /// The pivot column of each constraint.
+    pub pivots: [usize; 2],
+    /// The columns left free, in order.
+    pub free: [usize; MOST_RESIDUES],
+    /// The number of free columns.
+    pub free_count: usize,
+}
+
+/// The column of row `row`'s largest entry right of the diagonal and that entry's magnitude, compared as ngspice compares
+/// them, truncated to integers after scaling by 1e7 (`ordering`, `reordering` of `cplsetup.c`).
+fn row_largest<const N: usize>(matrix: [[f64; N]; N], row: usize) -> (usize, f64) {
+    let column = row + 1;
+    let largest = matrix[row][column].abs();
+    for j in row + 2..N {
+        if ((matrix[row][j].abs() * 1e7) as i64) > ((1e7 * largest) as i64) {
+            largest = matrix[row][j].abs();
+            column = j;
+        }
+    }
+    (column, largest)
+}
+
+/// The row at the head of ngspice's sorted list of row maxima: the largest value, the earliest inserted among equals
+/// (`sort` of `cplsetup.c` inserts after every entry not below the new one).
+fn list_head<const N: usize>(values: [f64; N], stamps: [u32; N]) -> usize {
+    let head = 0;
+    for i in 1..N - 1 {
+        if values[i] > values[head] || (values[i] == values[head] && stamps[i] < stamps[head]) {
+            head = i;
+        }
+    }
+    head
+}
+
+/// One Jacobi rotation of `rotate` of `cplsetup.c` on the pair `p < q`: the upper triangle of `matrix` and the columns
+/// `p`, `q` of `vectors`.
+fn rotation<const N: usize>(matrix: [[f64; N]; N], vectors: [[f64; N]; N], p: usize, q: usize) -> ([[f64; N]; N], [[f64; N]; N]) {
+    let turned = matrix;
+    let turned_vectors = vectors;
+    let off_diagonal = -turned[p][q];
+    let mu = 0.5 * (turned[p][p] - turned[q][q]);
+    let radius = (off_diagonal * off_diagonal + mu * mu).sqrt();
+    let cosine = ((radius + mu.abs()) / (2.0 * radius)).sqrt();
+    let sine = 1.0f64.copysign(mu) * off_diagonal / (2.0 * radius * cosine);
+    let held_row = [0.0; N];
+    for j in p + 1..N {
+        held_row[j] = turned[p][j];
+    }
+    for j in 0..p {
+        held_row[j] = turned[j][p];
+    }
+    for j in p + 1..N {
+        if j != q {
+            turned[p][j] = if j > q {
+                held_row[j] * cosine - turned[q][j] * sine
+            } else {
+                held_row[j] * cosine - turned[j][q] * sine
+            };
+        }
+    }
+    for j in q + 1..N {
+        if j != p {
+            turned[q][j] = held_row[j] * sine + turned[q][j] * cosine;
+        }
+    }
+    for j in 0..p {
+        if j != q {
+            turned[j][p] = held_row[j] * cosine - turned[j][q] * sine;
+        }
+    }
+    for j in 0..q {
+        if j != p {
+            turned[j][q] = held_row[j] * sine + turned[j][q] * cosine;
+        }
+    }
+    let diagonal = turned[p][p];
+    turned[p][p] = diagonal * cosine * cosine + turned[q][q] * sine * sine - 2.0 * turned[p][q] * sine * cosine;
+    turned[q][q] = diagonal * sine * sine + turned[q][q] * cosine * cosine + 2.0 * turned[p][q] * sine * cosine;
+    turned[p][q] = 0.0;
+    for j in 0..N {
+        let left = turned_vectors[j][p];
+        let right = turned_vectors[j][q];
+        turned_vectors[j][p] = left * cosine - right * sine;
+        turned_vectors[j][q] = left * sine + right * cosine;
+    }
+    (turned, turned_vectors)
+}
+
+/// The eigenvalues and eigenvectors of the symmetric `matrix` by ngspice's Jacobi method (`diag` of `cplsetup.c`): the
+/// upper triangle scaled by `2 / (min + max)` of its magnitudes, the rotations taken at the head of the sorted row maxima
+/// until it is at most 1e-8, only the two rotated rows' maxima refreshed after each rotation, as ngspice does.
+fn jacobi_diagonalization<const N: usize>(matrix: [[f64; N]; N]) -> Diagonalization<N> {
+    let scaled = matrix;
+    let smallest = scaled[0][0].abs();
+    let largest = scaled[0][0].abs();
+    for i in 0..N {
+        for j in i..N {
+            if scaled[i][j].abs() > largest {
+                largest = scaled[i][j].abs();
+            } else if scaled[i][j].abs() < smallest {
+                smallest = scaled[i][j].abs();
+            }
+        }
+    }
+    let scale = 2.0 / (smallest + largest);
+    for i in 0..N {
+        for j in i..N {
+            scaled[i][j] = scaled[i][j] * scale;
+        }
+    }
+    let accumulated = [[0.0; N]; N];
+    for i in 0..N {
+        accumulated[i][i] = 1.0;
+    }
+    let columns = [0; N];
+    let values = [0.0; N];
+    let stamps = [0u32; N];
+    let stamp = 0u32;
+    for i in 0..N - 1 {
+        let (column, value) = row_largest(scaled, i);
+        columns[i] = column;
+        values[i] = value;
+        stamps[i] = stamp;
+        stamp += 1;
+    }
+    let rotations = 0u32;
+    if N > 1 {
+        let head = list_head(values, stamps);
+        while values[head] > ROTATION_TOLERANCE {
+            rotations += 1;
+            if rotations > ROTATION_LIMIT {
+                return panic("cpl: the Jacobi rotations of the setup do not end");
+            }
+            let p = head;
+            let q = columns[head];
+            let (rotated, vectors) = rotation(scaled, accumulated, p, q);
+            scaled = rotated;
+            accumulated = vectors;
+            let (column_p, value_p) = row_largest(scaled, p);
+            columns[p] = column_p;
+            values[p] = value_p;
+            stamps[p] = stamp;
+            stamp += 1;
+            if q + 1 != N {
+                let (column_q, value_q) = row_largest(scaled, q);
+                columns[q] = column_q;
+                values[q] = value_q;
+                stamps[q] = stamp;
+                stamp += 1;
+            }
+            head = list_head(values, stamps);
+        }
+    }
+    let eigenvalues = [0.0; N];
+    for i in 0..N {
+        eigenvalues[i] = scaled[i][i] / scale;
+    }
+    Diagonalization { rotated: scaled, vectors: accumulated, values: eigenvalues }
+}
+
+/// The product of two `N` by `N` matrices.
+fn matrix_product<const N: usize>(left: [[f64; N]; N], right: [[f64; N]; N]) -> [[f64; N]; N] {
+    let product = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            let sum = 0.0;
+            for k in 0..N {
+                sum = sum + left[i][k] * right[k][j];
+            }
+            product[i][j] = sum;
+        }
+    }
+    product
+}
+
+/// The inverse of `matrix` by ngspice's Gauss-Jordan elimination with partial pivoting (`Gaussian_Elimination2` of
+/// `cplsetup.c` with type -1). A pivot below 1e-88 is ngspice's fatal setup error.
+fn matrix_inverse<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
+    let reduced = [[0.0; N]; N];
+    let inverse = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            reduced[i][j] = matrix[i][j];
+        }
+        inverse[i][i] = 1.0;
+    }
+    for i in 0..N {
+        let pivot_row = i;
+        let largest = reduced[i][i].abs();
+        for j in i + 1..N {
+            if reduced[j][i].abs() > largest {
+                pivot_row = j;
+                largest = reduced[j][i].abs();
+            }
+        }
+        if largest < INVERSION_PIVOT {
+            return panic("cpl: Gaussian elimination (misc) fails during setup of CPL");
+        }
+        if pivot_row != i {
+            for k in 0..N {
+                let held = reduced[i][k];
+                reduced[i][k] = reduced[pivot_row][k];
+                reduced[pivot_row][k] = held;
+                let held_inverse = inverse[i][k];
+                inverse[i][k] = inverse[pivot_row][k];
+                inverse[pivot_row][k] = held_inverse;
+            }
+        }
+        let factor = 1.0 / reduced[i][i];
+        reduced[i][i] = 1.0;
+        for j in i + 1..N {
+            reduced[i][j] = reduced[i][j] * factor;
+        }
+        for k in 0..N {
+            inverse[i][k] = inverse[i][k] * factor;
+        }
+        for j in 0..N {
+            if j != i {
+                let scale = reduced[j][i];
+                reduced[j][i] = 0.0;
+                for k in i + 1..N {
+                    reduced[j][k] = reduced[j][k] - scale * reduced[i][k];
+                }
+                for k in 0..N {
+                    inverse[j][k] = inverse[j][k] - scale * inverse[i][k];
+                }
+            }
+        }
+    }
+    inverse
+}
+
+/// The transpose of an `N` by `N` matrix.
+fn transposed<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
+    let result = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = matrix[j][i];
+        }
+    }
+    result
+}
+
+/// The voltage modes `Tv` of `L` and `C`: `C = U diag(λ) U^T` and `C^(1/2) L C^(1/2) = V diag(d) V^T` by Jacobi
+/// rotations, `Tv = C^(-1/2) V`, each column scaled to unit length, so that `Tv^T C Tv` and `Tv^-1 L Tv^-T` are diagonal
+/// and one line's `Tv` is 1. An eigenvalue of `C` or of `C^(1/2) L C^(1/2)` that is not positive is ngspice's fatal
+/// error.
+fn voltage_modes<const N: usize>(l: [[f64; N]; N], c: [[f64; N]; N]) -> [[f64; N]; N] {
+    let capacitance = jacobi_diagonalization(c);
+    for i in 0..N {
+        if capacitance.values[i] <= 0.0 {
+            return panic("cpl: (Error) The capacitance matrix of the multiconductor system is not positive definite.");
+        }
+    }
+    let root = [[0.0; N]; N];
+    let inverse_root = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            let sum = 0.0;
+            let inverse_sum = 0.0;
+            for k in 0..N {
+                let product = capacitance.vectors[i][k] * capacitance.vectors[j][k];
+                sum = sum + product * capacitance.values[k].sqrt();
+                inverse_sum = inverse_sum + product / capacitance.values[k].sqrt();
+            }
+            root[i][j] = sum;
+            inverse_root[i][j] = inverse_sum;
+        }
+    }
+    let inductance = jacobi_diagonalization(matrix_product(root, matrix_product(l, root)));
+    for i in 0..N {
+        if inductance.values[i] <= 0.0 {
+            return panic("cpl: A mode frequency is not positive.  Abort!");
+        }
+    }
+    let modes = matrix_product(inverse_root, inductance.vectors);
+    for m in 0..N {
+        let length = 0.0;
+        for i in 0..N {
+            length = length + modes[i][m] * modes[i][m];
+        }
+        let norm = length.sqrt();
+        for i in 0..N {
+            modes[i][m] = modes[i][m] / norm;
+        }
+    }
+    modes
+}
+
+/// Whether the off-diagonal entries of `matrix` are zero to `MODAL_COUPLING_TOLERANCE` of its largest entry.
+fn diagonal<const N: usize>(matrix: [[f64; N]; N]) -> bool {
+    let largest = 0.0;
+    for i in 0..N {
+        for j in 0..N {
+            largest = largest.max(matrix[i][j].abs());
+        }
+    }
+    let within = true;
+    for i in 0..N {
+        for j in 0..N {
+            if i != j && matrix[i][j].abs() > MODAL_COUPLING_TOLERANCE * largest {
+                within = false;
+            }
+        }
+    }
+    within
+}
+
+impl OrthonormalColumns {
+    /// No column yet.
+    pub fn none() -> OrthonormalColumns {
+        OrthonormalColumns { units: [[Complex::real_number(0.0); SAMPLE_COUNT]; MOST_RESIDUES], triangle: [[0.0; MOST_RESIDUES]; MOST_RESIDUES], count: 0 }
+    }
+
+    /// `column` projected on each column in turn, each projection taken of what the ones before left: a pass over the
+    /// samples takes one projection away and reads the next.
+    pub fn projection(self, column: [Complex; SAMPLE_COUNT]) -> Projection {
+        let remainder = column;
+        let coefficients = [0.0; MOST_RESIDUES];
+        let next = 0.0;
+        for i in 0..SAMPLE_COUNT {
+            next = next + self.units[0][i].real * remainder[i].real + self.units[0][i].imaginary * remainder[i].imaginary;
+        }
+        for j in 0..self.count {
+            let coefficient = next;
+            coefficients[j] = coefficient;
+            next = 0.0;
+            let unit = self.units[j];
+            let following = self.units[(j + 1).min(MOST_RESIDUES - 1)];
+            for i in 0..SAMPLE_COUNT {
+                let q = unit[i];
+                let f = following[i];
+                let real = remainder[i].real - coefficient * q.real;
+                let imaginary = remainder[i].imaginary - coefficient * q.imaginary;
+                remainder[i] = Complex { real: real, imaginary: imaginary };
+                next = next + f.real * real + f.imaginary * imaginary;
+            }
+        }
+        Projection { coefficients: coefficients, remainder: remainder }
+    }
+
+    /// These columns and `column`, less its projections and of unit length; a zero column where it adds at most
+    /// `RANK_TOLERANCE` of itself.
+    pub fn with_column(self, column: [Complex; SAMPLE_COUNT]) -> OrthonormalColumns {
+        let columns = self;
+        let projected = self.projection(column);
+        let given = 0.0;
+        let left = 0.0;
+        for i in 0..SAMPLE_COUNT {
+            let a = column[i];
+            let b = projected.remainder[i];
+            given = given + a.real * a.real + a.imaginary * a.imaginary;
+            left = left + b.real * b.real + b.imaginary * b.imaginary;
+        }
+        let length = left.sqrt();
+        let coefficients = projected.coefficients;
+        if length > RANK_TOLERANCE * given.sqrt() {
+            coefficients[self.count] = length;
+            let unit = projected.remainder;
+            for i in 0..SAMPLE_COUNT {
+                unit[i] = Complex { real: unit[i].real / length, imaginary: unit[i].imaginary / length };
+            }
+            columns.units[self.count] = unit;
+        }
+        columns.triangle[self.count] = coefficients;
+        columns.count = self.count + 1;
+        columns
+    }
+
+    /// The unknowns that take the columns nearest to `right`, by back substitution of its projections; zero for a column
+    /// that added nothing.
+    pub fn solution(self, right: [Complex; SAMPLE_COUNT]) -> [f64; MOST_RESIDUES] {
+        let left = self.projection(right).coefficients;
+        let unknowns = [0.0; MOST_RESIDUES];
+        let l = self.count;
+        while l > 0 {
+            l -= 1;
+            let column = self.triangle[l];
+            if column[l] > 0.0 {
+                let value = left[l] / column[l];
+                unknowns[l] = value;
+                for j in 0..l {
+                    left[j] = left[j] - column[j] * value;
+                }
+            }
+        }
+        unknowns
+    }
+}
+
+impl ConstrainedLeastSquares {
+    /// The factored problem of the first `unknown_count` of `columns` under the first `constraint_count` rows of
+    /// `constraints`.
+    pub fn factored(columns: [[Complex; SAMPLE_COUNT]; MOST_RESIDUES], constraints: [[f64; MOST_RESIDUES]; 2], constraint_count: usize, unknown_count: usize) -> ConstrainedLeastSquares {
+        let system = ConstrainedLeastSquares {
+            columns: columns,
+            reduced: OrthonormalColumns::none(),
+            constraints: constraints,
+            transform: [[1.0, 0.0], [0.0, 1.0]],
+            constraint_count: constraint_count,
+            unknown_count: unknown_count,
+            pivots: [0, 0],
+            free: [0; MOST_RESIDUES],
+            free_count: 0,
+        };
+        system.with_constraints_reduced().with_columns_reduced()
+    }
+
+    /// The constraints reduced by Gauss-Jordan elimination, each row's pivot the largest entry among the free columns.
+    fn with_constraints_reduced(self) -> ConstrainedLeastSquares {
+        let system = self;
+        let taken = [false; MOST_RESIDUES];
+        for row in 0..system.constraint_count {
+            let pivot = system.largest_free_entry(row, taken);
+            let factor = system.constraints[row][pivot];
+            if factor == 0.0 {
+                return panic("cpl: the equilibrium conditions of the fit are dependent during setup of CPL");
+            }
+            for k in 0..system.unknown_count {
+                system.constraints[row][k] = system.constraints[row][k] / factor;
+            }
+            for k in 0..2 {
+                system.transform[row][k] = system.transform[row][k] / factor;
+            }
+            for other in 0..system.constraint_count {
+                if other != row {
+                    let scale = system.constraints[other][pivot];
+                    for k in 0..system.unknown_count {
+                        system.constraints[other][k] = system.constraints[other][k] - scale * system.constraints[row][k];
+                    }
+                    for k in 0..2 {
+                        system.transform[other][k] = system.transform[other][k] - scale * system.transform[row][k];
+                    }
+                }
+            }
+            taken[pivot] = true;
+            system.pivots[row] = pivot;
+        }
+        for k in 0..system.unknown_count {
+            if !taken[k] {
+                system.free[system.free_count] = k;
+                system.free_count += 1;
+            }
+        }
+        system
+    }
+
+    /// The column of the largest entry of constraint `row` among the columns not `taken`.
+    fn largest_free_entry(self, row: usize, taken: [bool; MOST_RESIDUES]) -> usize {
+        let best = 0;
+        let largest = -1.0;
+        for k in 0..self.unknown_count {
+            if !taken[k] && self.constraints[row][k].abs() > largest {
+                largest = self.constraints[row][k].abs();
+                best = k;
+            }
+        }
+        best
+    }
+
+    /// The free columns of `A` with the pivots eliminated, `A_free - A_pivots C_free`, made orthonormal in order.
+    fn with_columns_reduced(self) -> ConstrainedLeastSquares {
+        let reduced = OrthonormalColumns::none();
+        for f in 0..self.free_count {
+            let column = self.free[f];
+            reduced = reduced.with_column(self.without_pivots(self.columns[column], [self.constraints[0][column], self.constraints[1][column]]));
+        }
+        let system = self;
+        system.reduced = reduced;
+        system
+    }
+
+    /// `column` less the pivot column of each constraint times its factor.
+    fn without_pivots(self, column: [Complex; SAMPLE_COUNT], factors: [f64; 2]) -> [Complex; SAMPLE_COUNT] {
+        let result = column;
+        for row in 0..self.constraint_count {
+            let pivot = self.columns[self.pivots[row]];
+            let factor = factors[row];
+            for i in 0..SAMPLE_COUNT {
+                result[i] = Complex { real: result[i].real - factor * pivot[i].real, imaginary: result[i].imaginary - factor * pivot[i].imaginary };
+            }
+        }
+        result
+    }
+
+    /// The least-squares solution for the right-hand side `right` under the constraint values `values`.
+    pub fn solve(self, right: [Complex; SAMPLE_COUNT], values: [f64; 2]) -> [f64; MOST_RESIDUES] {
+        let reduced_values = [0.0, 0.0];
+        for row in 0..self.constraint_count {
+            reduced_values[row] = self.transform[row][0] * values[0] + self.transform[row][1] * values[1];
+        }
+        let free_values = self.reduced.solution(self.without_pivots(right, reduced_values));
+        let solution = [0.0; MOST_RESIDUES];
+        for f in 0..self.free_count {
+            solution[self.free[f]] = free_values[f];
+        }
+        for row in 0..self.constraint_count {
+            let value = reduced_values[row];
+            for f in 0..self.free_count {
+                value = value - self.constraints[row][self.free[f]] * free_values[f];
+            }
+            solution[self.pivots[row]] = value;
+        }
+        solution
+    }
+}
+
+/// `matrix` with each diagonal entry that is negative by no more than `DEFINITE_TOLERANCE` of its largest entry set to
+/// zero: the rounding of the modal transform of a zero or semidefinite loss, which the per-mode setup would otherwise
+/// refuse as a negative loss (deviation CPL-6, fix round 4b). A diagonal entry more negative than that is kept, and refused.
+fn rounding_cleared<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
+    let largest = 0.0;
+    for i in 0..N {
+        for j in 0..N {
+            largest = largest.max(matrix[i][j].abs());
+        }
+    }
+    let cleared = matrix;
+    for i in 0..N {
+        if matrix[i][i] < 0.0 && matrix[i][i] >= -DEFINITE_TOLERANCE * largest {
+            cleared[i][i] = 0.0;
+        }
+    }
+    cleared
+}
+
+/// The loss matrix `refuse_indefinite` judges, which names its refusal.
+enum LossMatrix {
+    /// The resistance per length.
+    Resistance,
+    /// The conductance per length.
+    Conductance,
+}
+
+impl LossMatrix {
+    /// The refusal of a matrix that is not positive semidefinite.
+    pub fn message(self) -> str {
+        match self {
+            LossMatrix::Resistance => "cpl: the resistance matrix of the multiconductor system is not positive semidefinite during setup of CPL",
+            LossMatrix::Conductance => "cpl: the conductance matrix of the multiconductor system is not positive semidefinite during setup of CPL",
+        }
+    }
+}
+
+/// Refuses by name, the message of `matrix`, a loss matrix that is not positive semidefinite, an eigenvalue below `-DEFINITE_TOLERANCE`
+/// of the largest (deviation CPL-6): a line with a negative loss is active, has no decaying equilibrium, and its
+/// high-frequency network is not the passive one the stability check rests on (`stability_doubt`). Asked where the loss
+/// couples the modes; a loss the modes diagonalize runs as its modes, each a single lossy line, as `txl` runs it.
+fn refuse_indefinite<const N: usize>(loss: [[f64; N]; N], matrix: LossMatrix) {
+    let diagonalized = jacobi_diagonalization(loss);
+    let widest = 0.0;
+    for i in 0..N {
+        widest = widest.max(diagonalized.values[i].abs());
+    }
+    for i in 0..N {
+        if diagonalized.values[i] < -DEFINITE_TOLERANCE * widest {
+            return panic(matrix.message());
+        }
+    }
+}
+
+/// The approximation of `N` coupled lines: the diagonal of `R` raised to 1e-4 Ω/m (`ReadCpL`, the diagonal only:
+/// deviation CPL-3); the voltage modes `Tv` of `L` and `C`; the per-length matrices of the modes, `Tv^-1 R Tv^-T`,
+/// `Tv^-1 L Tv^-T`, `Tv^T G Tv`, `Tv^T C Tv`; each mode set up as a single lossy line of its diagonal entries by
+/// `txlsetup.c` (`lossy_line_approximation`), a `G` that couples the modes and is not positive semidefinite refused first
+/// (deviation CPL-6). Where the modal `R` or `G` is not diagonal and some mode is lossy by `txlsetup.c`'s rule, the fitted
+/// terms of `fitted_terms` run the line (deviation CPL-1), an `R` or a `G` not positive semidefinite refused; else the modes
+/// are the lines.
+/// From ngspice-47 `src/spicelib/devices/cpl/cplsetup.c` and `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
+fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N], g: [[f64; N]; N], c: [[f64; N]; N], length: f64) -> CoupledLineApproximation<N> {
+    let resistance = r;
+    for i in 0..N {
+        resistance[i][i] = r[i][i].max(LEAST_RESISTANCE);
+    }
+    let modes = voltage_modes(l, c);
+    let inverse_modes = matrix_inverse(modes);
+    let inverse_transposed = transposed(inverse_modes);
+    let modes_transposed = transposed(modes);
+    let modal_resistance = rounding_cleared(matrix_product(inverse_modes, matrix_product(resistance, inverse_transposed)));
+    let modal_inductance = matrix_product(inverse_modes, matrix_product(l, inverse_transposed));
+    let modal_conductance = rounding_cleared(matrix_product(modes_transposed, matrix_product(g, modes)));
+    let modal_capacitance = matrix_product(modes_transposed, matrix_product(c, modes));
+    if !diagonal(modal_conductance) {
+        refuse_indefinite(g, LossMatrix::Conductance);
+    }
+    let lines = [lossless_line_approximation(modal_inductance[0][0], modal_capacitance[0][0], length); N];
+    let lossy = false;
+    for m in 0..N {
+        lines[m] = lossless_line_approximation(modal_inductance[m][m], modal_capacitance[m][m], length);
+        lossy = lossy || !lossless_line(modal_resistance[m][m], modal_inductance[m][m], modal_conductance[m][m]);
+    }
+    let coupled = lossy && (!diagonal(modal_resistance) || !diagonal(modal_conductance));
+    let delays = [0.0; N];
+    for m in 0..N {
+        delays[m] = lines[m].delay;
+        if !coupled {
+            lines[m] = lossy_line_approximation(modal_resistance[m][m], modal_inductance[m][m], modal_conductance[m][m], modal_capacitance[m][m], length, LineSetup::Coupled);
+        }
+    }
+    let unused = PoleTerm { constant: 0.0, residues: [0.0, 0.0, 0.0], poles: [-1.0, -1.0, -1.0], complex: false };
+    let approximation = CoupledLineApproximation {
+        delays: delays,
+        voltage_modes: modes,
+        inverse_voltage_modes: inverse_modes,
+        lines: lines,
+        equilibrium: if coupled {
+            equilibrium_chain(resistance, g, length)
+        } else {
+            equilibrium_chain(r, [[0.0; N]; N], length)
+        },
+        coupled: coupled,
+        admittance: [[[unused; N]; N]; N],
+        propagation: [[[unused; N]; N]; N],
+        current_propagation: [[[unused; N]; N]; N],
+        admittance_extra: [[[unused; N]; N]; N],
+        propagation_extra: [[[unused; N]; N]; N],
+        current_propagation_extra: [[[unused; N]; N]; N],
+    };
+    if coupled {
+        refuse_indefinite(resistance, LossMatrix::Resistance);
+        refuse_indefinite(g, LossMatrix::Conductance);
+        let inductance = [0.0; N];
+        let capacitance = [0.0; N];
+        for m in 0..N {
+            inductance[m] = modal_inductance[m][m];
+            capacitance[m] = modal_capacitance[m][m];
+        }
+        let line = ModalLine { resistance: modal_resistance, conductance: modal_conductance, inductance: inductance, capacitance: capacitance, length: length, delays: delays };
+        fitted_terms(approximation, line)
+    } else {
+        approximation
+    }
+}
+
+/// `approximation` with its admittance, propagation and current propagation fitted to the exact functions of `line`.
+/// The poles are those of each mode's Padé forms (`fit_poles`) and three extra real poles per mode and function, chosen in
+/// two ways (`ExtraPoles`); the samples span the band of `band`. The admittance is free at `s = 0`; the propagations keep the
+/// line's even admittance and odd impedance to first order there (`equilibrium_targets`). The fit whose poles suit the line
+/// (`preferred_poles`) is checked first, its reference error over the four reference circuits at most `FIT_BOUND` and stable
+/// in each; the other is made and checked only when that one is refused. A line neither fits is refused by name: by
+/// `refused_fit` with the smaller error, or by the reason a fit within the bound is not shown stable (fix rounds 4b and 5,
+/// findings 59 and 74). The fitted line is not passive at low frequency when `G = 0` or `R` is singular (deviation CPL-9).
+fn fitted_terms<const N: usize>(approximation: CoupledLineApproximation<N>, line: ModalLine<N>) -> CoupledLineApproximation<N> {
+    // the equilibrium first: a line it refuses (deviation CPL-6) reaches no Padé form of a mode of negative conductance
+    let equilibrium = equilibrium_terms(line);
+    let sampled = sampled_line(line);
+    let preferred = preferred_poles(line);
+    let other = match preferred {
+        ExtraPoles::Wave => ExtraPoles::Equilibrium,
+        ExtraPoles::Equilibrium => ExtraPoles::Wave,
+    };
+    let first = checked_fit(approximation.voltage_modes, sampled, preferred, equilibrium);
+    let kept = if first.accepted() {
+        first
+    } else {
+        let second = checked_fit(approximation.voltage_modes, sampled, other, equilibrium);
+        if second.accepted() {
+            second
+        } else {
+            return refused_line(first, second);
+        }
+    };
+    let fitted = approximation;
+    fitted.admittance = kept.terms.admittance.main;
+    fitted.admittance_extra = kept.terms.admittance.extra;
+    fitted.propagation = kept.terms.propagation.main;
+    fitted.propagation_extra = kept.terms.propagation.extra;
+    fitted.current_propagation = kept.terms.current_propagation.main;
+    fitted.current_propagation_extra = kept.terms.current_propagation.extra;
+    fitted
+}
+
+/// The extra poles tried first: those of the wave fit where the slowest loss rate of `line` is at least `LOSS_ABOVE_POLES` of
+/// its slowest Padé pole, else those of the equilibrium fit.
+fn preferred_poles<const N: usize>(line: ModalLine<N>) -> ExtraPoles {
+    let (slowest, fastest) = pole_range(fit_poles(line, ExtraPoles::Wave));
+    let rates = [[0.0; N]; N];
+    let leaks = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            rates[i][j] = line.resistance[i][j] / (line.inductance[i] * line.inductance[j]).sqrt();
+            leaks[i][j] = line.conductance[i][j] / (line.capacitance[i] * line.capacitance[j]).sqrt();
+        }
+    }
+    if least_eigenvalue(rates).min(least_eigenvalue(leaks)) >= LOSS_ABOVE_POLES * slowest {
+        ExtraPoles::Wave
+    } else {
+        ExtraPoles::Equilibrium
+    }
+}
+
+/// The least eigenvalue of a symmetric matrix, zero of the zero matrix.
+fn least_eigenvalue<const N: usize>(matrix: [[f64; N]; N]) -> f64 {
+    if all_zero(matrix) {
+        return 0.0;
+    }
+    let values = jacobi_diagonalization(matrix).values;
+    let least = values[0];
+    for i in 1..N {
+        least = least.min(values[i]);
+    }
+    least
+}
+
+/// The fit of `sampled` with the extra poles `extra`, its reference error and, where that is within `FIT_BOUND`, the reason it
+/// is not shown stable, if any.
+fn checked_fit<const N: usize>(modes: [[f64; N]; N], sampled: SampledLine<N>, extra: ExtraPoles, equilibrium: EquilibriumTerms<N>) -> CheckedFit<N> {
+    let terms = fitted_terms_at(sampled, fit_poles(sampled.line, extra), equilibrium);
+    let physical = line_terms(modes, terms);
+    let error = reference_error(modes, sampled, physical);
+    let unstable = if error <= FIT_BOUND {
+        stability_doubt(physical, sampled.line)
+    } else {
+        None
+    };
+    CheckedFit { terms: terms, error: error, unstable: unstable }
+}
+
+impl<const N: usize> CheckedFit<N> {
+    /// Whether the fit runs the line.
+    pub fn accepted(self) -> bool {
+        self.error <= FIT_BOUND && match self.unstable {
+            Some(_) => false,
+            None => true,
+        }
+    }
+}
+
+/// The refusal of a line neither fit of which is accepted: the reason a fit within the bound is not shown stable, else the
+/// smaller of the two errors.
+fn refused_line<const N: usize>(first: CheckedFit<N>, second: CheckedFit<N>) -> CoupledLineApproximation<N> {
+    match first.unstable {
+        Some(doubt) => return panic(doubt.message()),
+        None => {}
+    }
+    match second.unstable {
+        Some(doubt) => return panic(doubt.message()),
+        None => {}
+    }
+    if first.error <= second.error || !(second.error == second.error) {
+        refused_fit(first.error)
+    } else {
+        refused_fit(second.error)
+    }
+}
+
+/// `line` with its exact functions at the frequencies of the fit (`band`) and at the midpoints between them.
+fn sampled_line<const N: usize>(line: ModalLine<N>) -> SampledLine<N> {
+    let frequencies = band(line);
+    let first = exact_functions(line, Complex::new(0.0, frequencies[0]));
+    let samples = [first; SAMPLE_COUNT];
+    for i in 1..SAMPLE_COUNT {
+        samples[i] = exact_functions(line, Complex::new(0.0, frequencies[i]));
+    }
+    let delayed = [[Complex::real_number(1.0); SAMPLE_COUNT]; N];
+    for m in 0..N {
+        for i in 0..SAMPLE_COUNT {
+            delayed[m][i] = Complex::unit(-frequencies[i] * line.delays[m]);
+        }
+    }
+    let midpoints = [0.0; MIDPOINT_COUNT];
+    let midpoint_samples = [first; MIDPOINT_COUNT];
+    for i in 0..MIDPOINT_COUNT {
+        midpoints[i] = (frequencies[i] * frequencies[i + 1]).sqrt();
+        midpoint_samples[i] = exact_functions(line, Complex::new(0.0, midpoints[i]));
+    }
+    SampledLine { line: line, frequencies: frequencies, samples: samples, delayed: delayed, midpoints: midpoints, midpoint_samples: midpoint_samples }
+}
+
+/// The refusal of a fit whose reference error `error` is above `FIT_BOUND` (or not a number), naming the band of the
+/// error: a message is the text of a literal (§1.2.9), so the band, not the digits, is what it can carry.
+fn refused_fit<const N: usize>(error: f64) -> CoupledLineApproximation<N> {
+    if error <= 2.0e-2 {
+        panic("cpl: the fitted line misses the exact line by 1e-2 to 2e-2 V in the reference circuits (50 ohm near ends, 50 ohm, open, shorted or 5 pF far ends, 1 V), above the stated accuracy 1e-2 V, during setup of CPL")
+    } else if error <= 5.0e-2 {
+        panic("cpl: the fitted line misses the exact line by 2e-2 to 5e-2 V in the reference circuits (50 ohm near ends, 50 ohm, open, shorted or 5 pF far ends, 1 V), above the stated accuracy 1e-2 V, during setup of CPL")
+    } else if error <= 1.0e-1 {
+        panic("cpl: the fitted line misses the exact line by 5e-2 to 1e-1 V in the reference circuits (50 ohm near ends, 50 ohm, open, shorted or 5 pF far ends, 1 V), above the stated accuracy 1e-2 V, during setup of CPL")
+    } else if error > 1.0e-1 {
+        panic("cpl: the fitted line misses the exact line by more than 1e-1 V in the reference circuits (50 ohm near ends, 50 ohm, open, shorted or 5 pF far ends, 1 V), above the stated accuracy 1e-2 V, during setup of CPL")
+    } else {
+        panic("cpl: the error of the fitted line in the reference circuits is not a number during setup of CPL")
+    }
+}
+
+/// The poles of the fit of `line`: each mode's Padé admittance and propagation, and their extra poles as `extra` chooses
+/// them. The poles only place the terms of the fit, the residues are fitted: a pole of the Padé form that is not in the left
+/// half plane (`txlsetup.c` finds one on a line of heavy leak) is taken at its mirror image there (`mirrored`, fix round 5,
+/// finding 69), and a mode of loss rate at most `LIGHT_MODE` of the mean rate of the modes lossy by `txlsetup.c`'s rule, or
+/// of no series loss, takes the poles of a distortionless mode at that mean rate (`distortionless_poles`, finding 72): the
+/// loss that couples the modes acts on it at their rate, not at its own, and with none its Padé form meets no pivot.
+fn fit_poles<const N: usize>(line: ModalLine<N>, extra: ExtraPoles) -> FitPoles<N> {
+    let rates = [0.0; N];
+    let lossy_rate = 0.0;
+    let lossy_modes = 0.0;
+    for m in 0..N {
+        rates[m] = 0.5 * (line.resistance[m][m] / line.inductance[m] + line.conductance[m][m] / line.capacitance[m]);
+        if !lossless_line(line.resistance[m][m], line.inductance[m], line.conductance[m][m]) {
+            lossy_rate = lossy_rate + rates[m];
+            lossy_modes = lossy_modes + 1.0;
+        }
+    }
+    let mean_rate = lossy_rate / lossy_modes;
+    let substitute = distortionless_poles(mean_rate);
+    let poles = FitPoles { admittance: [substitute; N], admittance_extra: [substitute; N], propagation: [substitute; N], propagation_extra: [substitute; N] };
+    for m in 0..N {
+        let (admittance_term, propagation_term) = if rates[m] > LIGHT_MODE * mean_rate && line.resistance[m][m] > 0.0 {
+            lossy_line_poles(line.resistance[m][m], line.inductance[m], line.conductance[m][m], line.capacitance[m], line.length)
+        } else {
+            (substitute, substitute)
+        };
+        poles.admittance[m] = mirrored(admittance_term);
+        poles.admittance_extra[m] = extra.term(admittance_term);
+        poles.propagation[m] = mirrored(propagation_term);
+        poles.propagation_extra[m] = extra.term(propagation_term);
+    }
+    poles
+}
+
+/// `term` with each pole of positive real part at its mirror image in the left half plane.
+fn mirrored(term: PoleTerm) -> PoleTerm {
+    let poles = if term.complex {
+        [-term.poles[0].abs(), -term.poles[1].abs(), term.poles[2]]
+    } else {
+        [-term.poles[0].abs(), -term.poles[1].abs(), -term.poles[2].abs()]
+    };
+    PoleTerm { constant: term.constant, residues: term.residues, poles: poles, complex: term.complex }
+}
+
+/// The three functions of `sampled` fitted at `poles`: the admittance first, free at `s = 0`, then the two propagations
+/// under the values and slopes that make the two-port the line's to first order there (`equilibrium_targets`). The exact
+/// admittance is symmetric and the exact current propagation the transpose of the voltage propagation, as `Z` and `Y` are
+/// symmetric: an entry of the admittance is solved for once, and an entry of the current propagation is the transposed one
+/// of the voltage propagation moved by what the two differ in at `s = 0`, on which the solution is linear.
+fn fitted_terms_at<const N: usize>(sampled: SampledLine<N>, poles: FitPoles<N>, equilibrium: EquilibriumTerms<N>) -> FittedTerms<N> {
+    let line = sampled.line;
+    let admittance = fitted_admittance(sampled, poles);
+    let targets = equilibrium_targets(admittance, equilibrium);
+    let attenuation = infinite_frequency_attenuation(line);
+    let system = propagation_system(sampled, poles);
+    let nothing = [Complex::real_number(0.0); SAMPLE_COUNT];
+    let by_value = system.solve(nothing, [1.0, 0.0]);
+    let by_slope = system.solve(nothing, [0.0, 1.0]);
+    let propagation = family_at(poles.propagation, poles.propagation_extra);
+    let current_propagation = propagation;
+    for j in 0..N {
+        for k in 0..N {
+            let constant = attenuation[j][k];
+            let right = nothing;
+            for i in 0..SAMPLE_COUNT {
+                let wanted = sampled.samples[i].propagation[j][k];
+                let delayed = sampled.delayed[j][i];
+                right[i] = Complex { real: wanted.real - constant * delayed.real, imaginary: wanted.imaginary - constant * delayed.imaginary };
+            }
+            let residues = system.solve(right, [targets.propagation[j][k] - constant, targets.propagation_slope[j][k] + line.delays[j] * constant]);
+            let value_difference = targets.current_propagation[k][j] - targets.propagation[j][k];
+            let slope_difference = targets.current_propagation_slope[k][j] - targets.propagation_slope[j][k];
+            let current_residues = residues;
+            for u in 0..6 * N {
+                current_residues[u] = residues[u] + value_difference * by_value[u] + slope_difference * by_slope[u];
+            }
+            for g in 0..N {
+                // the constant of the entry travels with the mode of its row, and in the transposed one of its column
+                let held = if g == j {
+                    constant
+                } else {
+                    0.0
+                };
+                propagation.main[g][j][k] = grouped_term(poles.propagation[g], held, residues, g);
+                propagation.extra[g][j][k] = grouped_term(poles.propagation_extra[g], 0.0, residues, N + g);
+                current_propagation.main[g][k][j] = grouped_term(poles.propagation[g], held, current_residues, g);
+                current_propagation.extra[g][k][j] = grouped_term(poles.propagation_extra[g], 0.0, current_residues, N + g);
+            }
+        }
+    }
+    FittedTerms { admittance: admittance, propagation: propagation, current_propagation: current_propagation }
+}
+
+/// A function with every constant and residue zero, at the poles `poles` and `extra` of each group.
+fn family_at<const N: usize>(poles: [PoleTerm; N], extra: [PoleTerm; N]) -> FittedFamily<N> {
+    let family = FittedFamily { main: [[[poles[0]; N]; N]; N], extra: [[[extra[0]; N]; N]; N] };
+    for g in 0..N {
+        family.main[g] = [[poles[g]; N]; N];
+        family.extra[g] = [[extra[g]; N]; N];
+    }
+    family
+}
+
+/// The characteristic admittance fitted: the constant `sqrt(C/L)` of each mode on the diagonal and the least-squares
+/// residues, the samples weighted by `admittance_weights`.
+fn fitted_admittance<const N: usize>(sampled: SampledLine<N>, poles: FitPoles<N>) -> FittedFamily<N> {
+    let line = sampled.line;
+    let weights = admittance_weights(sampled);
+    let scale = [Complex::real_number(1.0); SAMPLE_COUNT];
+    for i in 0..SAMPLE_COUNT {
+        scale[i] = Complex::real_number(weights[i]);
+    }
+    let system = ([[Complex::real_number(0.0); SAMPLE_COUNT]; MOST_RESIDUES], [[0.0; MOST_RESIDUES]; 2]);
+    for g in 0..N {
+        system = with_group_columns(system, sampled.frequencies, poles.admittance[g], scale, 0.0, g);
+        system = with_group_columns(system, sampled.frequencies, poles.admittance_extra[g], scale, 0.0, N + g);
+    }
+    let (columns, constraints) = system;
+    let factored = ConstrainedLeastSquares::factored(columns, constraints, 0, 6 * N);
+    let admittance = family_at(poles.admittance, poles.admittance_extra);
+    for j in 0..N {
+        for k in j..N {
+            let constant = if j == k {
+                (line.capacitance[j] / line.inductance[j]).sqrt()
+            } else {
+                0.0
+            };
+            let right = [Complex::real_number(0.0); SAMPLE_COUNT];
+            for i in 0..SAMPLE_COUNT {
+                let wanted = sampled.samples[i].admittance[j][k];
+                right[i] = Complex { real: weights[i] * (wanted.real - constant), imaginary: weights[i] * wanted.imaginary };
+            }
+            let residues = factored.solve(right, [0.0, 0.0]);
+            for g in 0..N {
+                let held = if g == 0 {
+                    constant
+                } else {
+                    0.0
+                };
+                let main = grouped_term(poles.admittance[g], held, residues, g);
+                let extra = grouped_term(poles.admittance_extra[g], 0.0, residues, N + g);
+                admittance.main[g][j][k] = main;
+                admittance.main[g][k][j] = main;
+                admittance.extra[g][j][k] = extra;
+                admittance.extra[g][k][j] = extra;
+            }
+        }
+    }
+    admittance
+}
+
+/// The factored least-squares problem of the propagations, under the value and the slope of their sum at `s = 0`.
+fn propagation_system<const N: usize>(sampled: SampledLine<N>, poles: FitPoles<N>) -> ConstrainedLeastSquares {
+    let system = ([[Complex::real_number(0.0); SAMPLE_COUNT]; MOST_RESIDUES], [[0.0; MOST_RESIDUES]; 2]);
+    for g in 0..N {
+        system = with_group_columns(system, sampled.frequencies, poles.propagation[g], sampled.delayed[g], sampled.line.delays[g], g);
+        system = with_group_columns(system, sampled.frequencies, poles.propagation_extra[g], sampled.delayed[g], sampled.line.delays[g], N + g);
+    }
+    let (columns, constraints) = system;
+    ConstrainedLeastSquares::factored(columns, constraints, 2, 6 * N)
+}
+
+/// The weights of the samples of the admittance: 1 where its largest entry is at most the largest wave admittance
+/// `sqrt(C/L)`, their ratio where it is above. Along the null space of a singular `R` a leaky line's admittance goes as
+/// `sqrt(G / (s L))`, and its low samples would otherwise outweigh the wave band (fix round 4b, finding 64).
+fn admittance_weights<const N: usize>(sampled: SampledLine<N>) -> [f64; SAMPLE_COUNT] {
+    let wave = 0.0;
+    for m in 0..N {
+        wave = wave.max((sampled.line.capacitance[m] / sampled.line.inductance[m]).sqrt());
+    }
+    let weights = [1.0; SAMPLE_COUNT];
+    for i in 0..SAMPLE_COUNT {
+        let largest = wave;
+        for j in 0..N {
+            for k in j..N {
+                largest = largest.max(sampled.samples[i].admittance[j][k].magnitude());
+            }
+        }
+        weights[i] = wave / largest;
+    }
+    weights
+}
+
+/// The modulus of a pole of a term: `|x1|`, and of the pair `|x2 + j x3|` or `|x2|`, `|x3|`.
+fn pole_moduli(term: PoleTerm) -> [f64; 3] {
+    if term.complex {
+        let pair = term.poles[1].hypot(term.poles[2]);
+        [term.poles[0].abs(), pair, pair]
+    } else {
+        [term.poles[0].abs(), term.poles[1].abs(), term.poles[2].abs()]
+    }
+}
+
+/// The moduli of the slowest and the fastest Padé pole of `poles`.
+fn pole_range<const N: usize>(poles: FitPoles<N>) -> (f64, f64) {
+    let slowest = pole_moduli(poles.admittance[0])[0];
+    let fastest = slowest;
+    for m in 0..N {
+        let admittance_moduli = pole_moduli(poles.admittance[m]);
+        let propagation_moduli = pole_moduli(poles.propagation[m]);
+        for i in 0..3 {
+            slowest = slowest.min(admittance_moduli[i]).min(propagation_moduli[i]);
+            fastest = fastest.max(admittance_moduli[i]).max(propagation_moduli[i]);
+        }
+    }
+    (slowest, fastest)
+}
+
+/// The angular frequencies of the fit [rad/s]: `SAMPLE_COUNT` spaced logarithmically from the slowest pole of every
+/// mode's Padé forms divided by `BAND_MARGIN` to the fastest times it, or to where the least delay turns by `BAND_TURN`.
+fn band<const N: usize>(line: ModalLine<N>) -> [f64; SAMPLE_COUNT] {
+    let (slowest, fastest) = pole_range(fit_poles(line, ExtraPoles::Wave));
+    let low = slowest / BAND_MARGIN;
+    let ratio = (fastest * BAND_MARGIN).max(BAND_TURN / least_delay(line.delays)) / low;
+    let frequencies = [0.0; SAMPLE_COUNT];
+    for i in 0..SAMPLE_COUNT {
+        frequencies[i] = low * ratio.powf((i as f64) / ((SAMPLE_COUNT - 1) as f64));
+    }
+    frequencies
+}
+
+/// The exact functions of `line` at the complex frequency `s`: `Z = R + s L`, `Y = G + s C`, `Gamma = sqrt(Z Y)`, the
+/// admittance `Z^-1 Gamma = Y Gamma^-1`, the propagation `exp(-Gamma l)` and the current propagation
+/// `Z^-1 exp(-Gamma l) Z`, its transpose as `Z` and `Y` are symmetric.
+fn exact_functions<const N: usize>(line: ModalLine<N>, s: Complex) -> LineFunctions<N> {
+    let series = complex_of(line.resistance);
+    let shunt = complex_of(line.conductance);
+    for i in 0..N {
+        series[i][i] = series[i][i].plus(s.scaled(line.inductance[i]));
+        shunt[i][i] = shunt[i][i].plus(s.scaled(line.capacitance[i]));
+    }
+    let roots = complex_square_roots(complex_product(series, shunt));
+    let propagation = complex_exponential(complex_scaled(roots.root, Complex::real_number(-line.length)));
+    LineFunctions {
+        admittance: complex_product(shunt, roots.inverse_root),
+        propagation: propagation,
+        current_propagation: complex_transposed(propagation),
+    }
+}
+
+impl<const N: usize> LineFunctions<N> {
+    /// These exact modal functions in the coordinates of the lines: `Tv^-T Yc Tv^-1`, `Tv P Tv^-1` and its transpose
+    /// `Tv^-T H Tv^T`.
+    pub fn of_lines(self, coordinates: LineCoordinates<N>) -> LineFunctions<N> {
+        let propagation = complex_product(coordinates.modes, complex_product(self.propagation, coordinates.inverse));
+        LineFunctions {
+            admittance: complex_product(coordinates.inverse_transposed, complex_product(self.admittance, coordinates.inverse)),
+            propagation: propagation,
+            current_propagation: complex_transposed(propagation),
+        }
+    }
+}
+
+/// `terms`, fitted in the coordinates of the modes, in the coordinates of the lines: `Tv^-T Yc Tv^-1`, `Tv P Tv^-1`,
+/// `Tv^-T H Tv^T`.
+fn line_terms<const N: usize>(modes: [[f64; N]; N], terms: FittedTerms<N>) -> FittedTerms<N> {
+    let inverse = matrix_inverse(modes);
+    FittedTerms {
+        admittance: family_between(transposed(inverse), terms.admittance, inverse),
+        propagation: family_between(modes, terms.propagation, inverse),
+        current_propagation: family_between(transposed(inverse), terms.current_propagation, transposed(modes)),
+    }
+}
+
+/// `left M_g(s) right` for every group of `family`.
+fn family_between<const N: usize>(left: [[f64; N]; N], family: FittedFamily<N>, right: [[f64; N]; N]) -> FittedFamily<N> {
+    let between = family;
+    for g in 0..N {
+        between.main[g] = group_between(left, family.main[g], right);
+        between.extra[g] = group_between(left, family.extra[g], right);
+    }
+    between
+}
+
+/// `left M(s) right` for the matrix `M` of terms that share their poles: the constants and the residues are multiplied
+/// together, first by `right`, then by `left`.
+fn group_between<const N: usize>(left: [[f64; N]; N], group: [[PoleTerm; N]; N], right: [[f64; N]; N]) -> [[PoleTerm; N]; N] {
+    let halfway = group;
+    for j in 0..N {
+        for k in 0..N {
+            let sum = [0.0, 0.0, 0.0, 0.0];
+            for i in 0..N {
+                let term = group[j][i];
+                let factor = right[i][k];
+                sum = [sum[0] + term.constant * factor, sum[1] + term.residues[0] * factor, sum[2] + term.residues[1] * factor, sum[3] + term.residues[2] * factor];
+            }
+            halfway[j][k] = PoleTerm { constant: sum[0], residues: [sum[1], sum[2], sum[3]], poles: group[j][k].poles, complex: group[j][k].complex };
+        }
+    }
+    let between = group;
+    for j in 0..N {
+        for k in 0..N {
+            let sum = [0.0, 0.0, 0.0, 0.0];
+            for i in 0..N {
+                let term = halfway[i][k];
+                let factor = left[j][i];
+                sum = [sum[0] + factor * term.constant, sum[1] + factor * term.residues[0], sum[2] + factor * term.residues[1], sum[3] + factor * term.residues[2]];
+            }
+            between[j][k] = PoleTerm { constant: sum[0], residues: [sum[1], sum[2], sum[3]], poles: group[j][k].poles, complex: group[j][k].complex };
+        }
+    }
+    between
+}
+
+/// The attenuation of the modes at infinite frequency, `exp(E0)`: `E0(a, b) = -l W1(a, b) / (sqrt(L_a C_a) +
+/// sqrt(L_b C_b))` with `W1 = L G + R C` (modal), between modes of one speed (to `SPEED_TOLERANCE`) and zero between
+/// others; for a mode alone it is `txlsetup.c`'s attenuation `exp(-a0)`.
+fn infinite_frequency_attenuation<const N: usize>(line: ModalLine<N>) -> [[f64; N]; N] {
+    let exponent = [[0.0; N]; N];
+    for a in 0..N {
+        for b in 0..N {
+            let speed_a = line.inductance[a] * line.capacitance[a];
+            let speed_b = line.inductance[b] * line.capacitance[b];
+            if (speed_a - speed_b).abs() <= SPEED_TOLERANCE * speed_a {
+                let coupling = line.inductance[a] * line.conductance[a][b] + line.resistance[a][b] * line.capacitance[b];
+                exponent[a][b] = -line.length * coupling / (speed_a.sqrt() + speed_b.sqrt());
+            }
+        }
+    }
+    let exponential = complex_exponential(complex_of(exponent));
+    let attenuation = [[0.0; N]; N];
+    for a in 0..N {
+        for b in 0..N {
+            attenuation[a][b] = exponential[a][b].real;
+        }
+    }
+    attenuation
+}
+
+/// `vectors diag(values) inverse`.
+fn spectral_product<const N: usize>(vectors: [[f64; N]; N], values: [f64; N], inverse: [[f64; N]; N]) -> [[f64; N]; N] {
+    let scaled = vectors;
+    for i in 0..N {
+        for j in 0..N {
+            scaled[i][j] = vectors[i][j] * values[j];
+        }
+    }
+    matrix_product(scaled, inverse)
+}
+
+/// Whether every entry of `matrix` is zero.
+fn all_zero<const N: usize>(matrix: [[f64; N]; N]) -> bool {
+    let zero = true;
+    for i in 0..N {
+        for j in 0..N {
+            if matrix[i][j] != 0.0 {
+                zero = false;
+            }
+        }
+    }
+    zero
+}
+
+/// `tanh(sqrt(mu) l / 2) / sqrt(mu)`, `l / 2` at `mu = 0`.
+fn tanh_ratio(mu: f64, length: f64) -> f64 {
+    let root = mu.max(0.0).sqrt();
+    if root * length < SMALL_ATTENUATION {
+        length / 2.0 - length * length * length * mu / 24.0
+    } else {
+        (root * length / 2.0).tanh() / root
+    }
+}
+
+/// The derivative of `tanh_ratio` in `mu`.
+fn tanh_ratio_derivative(mu: f64, length: f64) -> f64 {
+    let root = mu.max(0.0).sqrt();
+    if root * length < SMALL_ATTENUATION {
+        -length * length * length / 24.0 + length * length * length * length * length * mu / 120.0
+    } else {
+        let half_tanh = (root * length / 2.0).tanh();
+        (length / 2.0 * (1.0 - half_tanh * half_tanh) / root - half_tanh / (root * root)) / (2.0 * root)
+    }
+}
+
+/// The equilibrium terms of a line (see `EquilibriumTerms`). `RG` is diagonalized by a symmetric root: `R^1/2 G R^1/2 =
+/// U mu U^T` when `R` is positive definite, else `G^1/2 R G^1/2 = U mu U^T` when `G` is, with `V = R^1/2 U` or
+/// `G^-1/2 U` so that `RG = V mu V^-1`; then `g(RG) = V g(mu) V^-1` and its derivative along `E = RC + LG` is
+/// `V (g[1] o V^-1 E V) V^-1`, `g[1]` the divided differences of `g` (Daleckii and Krein). A line with no shunt
+/// conductance takes `shunt_free_equilibrium`, which reads no root, so a singular `R` (a shared return) runs; a leaky line
+/// over a singular `R` takes the root of `G` (fix round 4b, finding 64). A leaky line with neither `R` nor `G` positive
+/// definite, or whose `mu` is negative beyond `DEFINITE_TOLERANCE` of the largest, is refused by name (deviation CPL-6);
+/// a `mu` below zero by less is rounding and read as zero.
+fn equilibrium_terms<const N: usize>(line: ModalLine<N>) -> EquilibriumTerms<N> {
+    if all_zero(line.conductance) {
+        return shunt_free_equilibrium(line);
+    }
+    let resistance_root = symmetric_root(line.resistance);
+    let conductance_root = symmetric_root(line.conductance);
+    let by_resistance = resistance_root.definite;
+    if !by_resistance && !conductance_root.definite {
+        return panic("cpl: a leaky line needs a positive definite resistance or conductance matrix during setup of CPL");
+    }
+    let root = if by_resistance {
+        resistance_root
+    } else {
+        conductance_root
+    };
+    let product = if by_resistance {
+        matrix_product(root.half, matrix_product(line.conductance, root.half))
+    } else {
+        matrix_product(root.half, matrix_product(line.resistance, root.half))
+    };
+    let mu = [0.0; N];
+    let unit = [[0.0; N]; N];
+    for i in 0..N {
+        unit[i][i] = 1.0;
+    }
+    if !all_zero(product) {
+        let loss = jacobi_diagonalization(product);
+        unit = loss.vectors;
+        let widest = 0.0;
+        for i in 0..N {
+            widest = widest.max(loss.values[i].abs());
+        }
+        for i in 0..N {
+            if loss.values[i] < -DEFINITE_TOLERANCE * widest {
+                return panic("cpl: the loss of the leaky line is not positive semidefinite during setup of CPL");
+            }
+            mu[i] = loss.values[i].max(0.0);
+        }
+    }
+    let unit_transposed = transposed(unit);
+    let vectors = if by_resistance {
+        matrix_product(root.half, unit)
+    } else {
+        matrix_product(root.inverse_half, unit)
+    };
+    let inverse_vectors = if by_resistance {
+        matrix_product(unit_transposed, root.inverse_half)
+    } else {
+        matrix_product(unit_transposed, root.half)
+    };
+    let ratio = [0.0; N];
+    for i in 0..N {
+        ratio[i] = tanh_ratio(mu[i], line.length);
+    }
+    let ratio_matrix = spectral_product(vectors, ratio, inverse_vectors);
+    let coupling = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            coupling[i][j] = line.resistance[i][j] * line.capacitance[j] + line.inductance[i] * line.conductance[i][j];
+        }
+    }
+    let rotated = matrix_product(inverse_vectors, matrix_product(coupling, vectors));
+    for i in 0..N {
+        for j in 0..N {
+            let difference = mu[i] - mu[j];
+            let divided = if difference.abs() > EQUAL_EIGENVALUES * mu[i].abs().max(1.0) {
+                (ratio[i] - ratio[j]) / difference
+            } else {
+                tanh_ratio_derivative(mu[i], line.length)
+            };
+            rotated[i][j] = rotated[i][j] * divided;
+        }
+    }
+    let derivative = matrix_product(vectors, matrix_product(rotated, inverse_vectors));
+    let odd_impedance = matrix_product(ratio_matrix, line.resistance);
+    let odd_second = matrix_product(derivative, line.resistance);
+    let even_admittance = matrix_product(line.conductance, ratio_matrix);
+    let even_second = matrix_product(line.conductance, derivative);
+    let odd_impedance_slope = odd_second;
+    let even_admittance_slope = even_second;
+    for i in 0..N {
+        for j in 0..N {
+            odd_impedance_slope[i][j] = ratio_matrix[i][j] * line.inductance[j] + odd_second[i][j];
+            even_admittance_slope[i][j] = line.capacitance[i] * ratio_matrix[i][j] + even_second[i][j];
+        }
+    }
+    EquilibriumTerms {
+        even_admittance: even_admittance,
+        even_admittance_slope: even_admittance_slope,
+        odd_impedance: odd_impedance,
+        odd_impedance_slope: odd_impedance_slope,
+    }
+}
+
+/// The root of the symmetric `matrix` by Jacobi rotations, `definite` when every eigenvalue is above
+/// `DEFINITE_TOLERANCE` of the largest modulus; the roots are not read otherwise.
+fn symmetric_root<const N: usize>(matrix: [[f64; N]; N]) -> SymmetricRoot<N> {
+    let identity = [[0.0; N]; N];
+    for i in 0..N {
+        identity[i][i] = 1.0;
+    }
+    if all_zero(matrix) {
+        return SymmetricRoot { half: identity, inverse_half: identity, definite: false };
+    }
+    let diagonalized = jacobi_diagonalization(matrix);
+    let largest = 0.0;
+    for i in 0..N {
+        largest = largest.max(diagonalized.values[i].abs());
+    }
+    let roots = [1.0; N];
+    let inverse_roots = [1.0; N];
+    let definite = true;
+    for i in 0..N {
+        if diagonalized.values[i] > DEFINITE_TOLERANCE * largest {
+            roots[i] = diagonalized.values[i].sqrt();
+            inverse_roots[i] = 1.0 / roots[i];
+        } else {
+            definite = false;
+        }
+    }
+    let vectors_transposed = transposed(diagonalized.vectors);
+    SymmetricRoot {
+        half: spectral_product(diagonalized.vectors, roots, vectors_transposed),
+        inverse_half: spectral_product(diagonalized.vectors, inverse_roots, vectors_transposed),
+        definite: definite,
+    }
+}
+
+/// The equilibrium terms of a line with no shunt conductance, read without a root of `R`: `Ye(0) = 0`,
+/// `Ye'(0) = (l / 2) C`, `Zo(0) = (l / 2) R` and `Zo'(0) = (l / 2) L - (l^3 / 24) R C R`, the terms of
+/// `equilibrium_terms` with every `mu` zero (`g(0) = l / 2`, `g'(0) = -l^3 / 24`).
+fn shunt_free_equilibrium<const N: usize>(line: ModalLine<N>) -> EquilibriumTerms<N> {
+    let length = line.length;
+    let odd_impedance = [[0.0; N]; N];
+    let even_admittance_slope = [[0.0; N]; N];
+    let coupling = [[0.0; N]; N];
+    for i in 0..N {
+        even_admittance_slope[i][i] = length / 2.0 * line.capacitance[i];
+        for j in 0..N {
+            odd_impedance[i][j] = length / 2.0 * line.resistance[i][j];
+            coupling[i][j] = line.resistance[i][j] * line.capacitance[j];
+        }
+    }
+    let second = matrix_product(coupling, line.resistance);
+    let odd_impedance_slope = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            odd_impedance_slope[i][j] = -length * length * length / 24.0 * second[i][j];
+        }
+        odd_impedance_slope[i][i] = odd_impedance_slope[i][i] + length / 2.0 * line.inductance[i];
+    }
+    EquilibriumTerms {
+        even_admittance: [[0.0; N]; N],
+        even_admittance_slope: even_admittance_slope,
+        odd_impedance: odd_impedance,
+        odd_impedance_slope: odd_impedance_slope,
+    }
+}
+
+/// The values at `s` of the three basis functions of the poles of `term`, in the order of its residues: `1/(s - x1)`;
+/// for a pair `x2 +- j x3`, `2 (s - x2) / D` and `-2 x3 / D` with `D = (s - x2)^2 + x3^2` (the residue `c2 + j c3`, as
+/// `pair_section` reads it); for two real poles `1/(s - x2)`, `1/(s - x3)`.
+fn basis_values(term: PoleTerm, s: Complex) -> [Complex; 3] {
+    let one = Complex::real_number(1.0);
+    let first = one.over(s.minus(Complex::real_number(term.poles[0])));
+    if term.complex {
+        let shifted = s.minus(Complex::real_number(term.poles[1]));
+        let denominator = shifted.times(shifted).plus(Complex::real_number(term.poles[2] * term.poles[2]));
+        [first, shifted.scaled(2.0).over(denominator), Complex::real_number(-2.0 * term.poles[2]).over(denominator)]
+    } else {
+        [first, one.over(s.minus(Complex::real_number(term.poles[1]))), one.over(s.minus(Complex::real_number(term.poles[2])))]
+    }
+}
+
+/// The basis functions of `term` at `s = 0`.
+fn basis_at_zero(term: PoleTerm) -> [f64; 3] {
+    if term.complex {
+        let modulus = term.poles[1] * term.poles[1] + term.poles[2] * term.poles[2];
+        [-1.0 / term.poles[0], -2.0 * term.poles[1] / modulus, -2.0 * term.poles[2] / modulus]
+    } else {
+        [-1.0 / term.poles[0], -1.0 / term.poles[1], -1.0 / term.poles[2]]
+    }
+}
+
+/// The derivatives in `s` of the basis functions of `term` at `s = 0`.
+fn basis_slopes_at_zero(term: PoleTerm) -> [f64; 3] {
+    let first = -1.0 / (term.poles[0] * term.poles[0]);
+    if term.complex {
+        let modulus = term.poles[1] * term.poles[1] + term.poles[2] * term.poles[2];
+        [first, 2.0 / modulus - 4.0 * term.poles[1] * term.poles[1] / (modulus * modulus), -4.0 * term.poles[1] * term.poles[2] / (modulus * modulus)]
+    } else {
+        [first, -1.0 / (term.poles[1] * term.poles[1]), -1.0 / (term.poles[2] * term.poles[2])]
+    }
+}
+
+/// The derivative of `term` in `s` at `s = 0`.
+fn term_slope_at_zero(term: PoleTerm) -> f64 {
+    let basis = basis_slopes_at_zero(term);
+    term.residues[0] * basis[0] + term.residues[1] * basis[1] + term.residues[2] * basis[2]
+}
+
+/// The term of residues `residues[3 group .. 3 group + 3]` at the poles of `poles`, with the constant `constant`.
+fn grouped_term(poles: PoleTerm, constant: f64, residues: [f64; MOST_RESIDUES], group: usize) -> PoleTerm {
+    PoleTerm {
+        constant: constant,
+        residues: [residues[3 * group], residues[3 * group + 1], residues[3 * group + 2]],
+        poles: poles.poles,
+        complex: poles.complex,
+    }
+}
+
+/// Writes the columns `3 column_group .. 3 column_group + 3` of the fit and of its constraints for the basis `b` of `poles`:
+/// `b(j w)` times `factors`, a delay or a weight, at each frequency; `b(0)` and `b'(0) - T b(0)` for the delay `T` of the
+/// factors.
+fn with_group_columns(system: ([[Complex; SAMPLE_COUNT]; MOST_RESIDUES], [[f64; MOST_RESIDUES]; 2]), frequencies: [f64; SAMPLE_COUNT], poles: PoleTerm, factors: [Complex; SAMPLE_COUNT], delay_time: f64, column_group: usize) -> ([[Complex; SAMPLE_COUNT]; MOST_RESIDUES], [[f64; MOST_RESIDUES]; 2]) {
+    let (columns, constraints) = system;
+    let at_zero = basis_at_zero(poles);
+    let slopes = basis_slopes_at_zero(poles);
+    for b in 0..3 {
+        constraints[0][3 * column_group + b] = at_zero[b];
+        constraints[1][3 * column_group + b] = slopes[b] - delay_time * at_zero[b];
+    }
+    for i in 0..SAMPLE_COUNT {
+        let values = basis_values(poles, Complex::new(0.0, frequencies[i]));
+        let factor = factors[i];
+        for b in 0..3 {
+            columns[3 * column_group + b][i] = factor.times(values[b]);
+        }
+    }
+    (columns, constraints)
+}
+
+/// The value at `s = 0` of group `g`'s entry `(j, k)` of `family`, at both sets of poles.
+fn family_at_zero<const N: usize>(family: FittedFamily<N>, g: usize, j: usize, k: usize) -> f64 {
+    term_at_zero(family.main[g][j][k]) + term_at_zero(family.extra[g][j][k])
+}
+
+/// The derivative at `s = 0` of group `g`'s entry `(j, k)` of `family`, at both sets of poles.
+fn family_slope_at_zero<const N: usize>(family: FittedFamily<N>, g: usize, j: usize, k: usize) -> f64 {
+    term_slope_at_zero(family.main[g][j][k]) + term_slope_at_zero(family.extra[g][j][k])
+}
+
+/// The values and slopes at `s = 0` of `P = sum_m e^(-s T_m) P_m` and `H` that make the even admittance
+/// `Ye = (I + H)^-1 Yc (I - P)` and the odd impedance `Zo = (I + P)^-1 Yc^-1 (I - H)` of the fitted two-port the line's to
+/// first order (fix round 4b, finding 59), from the fitted `y0 = Yc(0)` and `y1 = Yc'(0)`: with `W = I - Zo0 Ye0`,
+/// `P0 = y0^-1 (y0 - 2 Ye0 + y0 Zo0 Ye0) W^-1`, `H0 = I - y0 (I + P0) Zo0`, `X = y1 (I + P0) Zo0 + y0 (I + P0) Zo1`,
+/// `P1 = y0^-1 (y1 (I - P0) - (I + H0) Ye1 + X Ye0) W^-1` and `H1 = -(X + y0 P1 Zo0)`: the orders 0 and 1 of
+/// `(I + H) Ye = Yc (I - P)` and `I - H = Yc (I + P) Zo`.
+fn equilibrium_targets<const N: usize>(admittance: FittedFamily<N>, equilibrium: EquilibriumTerms<N>) -> EquilibriumTargets<N> {
+    let admittance_zero = [[0.0; N]; N];
+    let admittance_slope = [[0.0; N]; N];
+    let identity = [[0.0; N]; N];
+    for j in 0..N {
+        identity[j][j] = 1.0;
+        for k in 0..N {
+            for g in 0..N {
+                admittance_zero[j][k] = admittance_zero[j][k] + family_at_zero(admittance, g, j, k);
+                admittance_slope[j][k] = admittance_slope[j][k] + family_slope_at_zero(admittance, g, j, k);
+            }
+        }
+    }
+    let even = equilibrium.even_admittance;
+    let odd = equilibrium.odd_impedance;
+    let admittance_inverse = matrix_inverse(admittance_zero);
+    let even_odd_inverse = matrix_inverse(matrix_sum(identity, matrix_product(odd, even), -1.0));
+    let inner = matrix_sum(matrix_sum(admittance_zero, even, -2.0), matrix_product(admittance_zero, matrix_product(odd, even)), 1.0);
+    let propagation_zero = matrix_product(admittance_inverse, matrix_product(inner, even_odd_inverse));
+    let passed = matrix_sum(identity, propagation_zero, 1.0);
+    let current_zero = matrix_sum(identity, matrix_product(admittance_zero, matrix_product(passed, odd)), -1.0);
+    let crossed = matrix_sum(matrix_product(admittance_slope, matrix_product(passed, odd)), matrix_product(admittance_zero, matrix_product(passed, equilibrium.odd_impedance_slope)), 1.0);
+    let first = matrix_product(admittance_slope, matrix_sum(identity, propagation_zero, -1.0));
+    let second = matrix_product(matrix_sum(identity, current_zero, 1.0), equilibrium.even_admittance_slope);
+    let slope_inner = matrix_sum(matrix_sum(first, second, -1.0), matrix_product(crossed, even), 1.0);
+    let propagation_slope_target = matrix_product(admittance_inverse, matrix_product(slope_inner, even_odd_inverse));
+    let current_slope = matrix_sum(matrix_sum([[0.0; N]; N], crossed, -1.0), matrix_product(admittance_zero, matrix_product(propagation_slope_target, odd)), -1.0);
+    EquilibriumTargets { propagation: propagation_zero, propagation_slope: propagation_slope_target, current_propagation: current_zero, current_propagation_slope: current_slope }
+}
+
+/// `left + factor right`.
+fn matrix_sum<const N: usize>(left: [[f64; N]; N], right: [[f64; N]; N], factor: f64) -> [[f64; N]; N] {
+    let sum = left;
+    for i in 0..N {
+        for j in 0..N {
+            sum[i][j] = left[i][j] + factor * right[i][j];
+        }
+    }
+    sum
+}
+
+/// The three fitted functions of `terms` at `s = j w`: the admittance `sum_g M_g(s)` and the propagations
+/// `sum_g e^(-s T_g) M_g(s)`, each `M_g` its terms at the Padé and at the extra poles of mode `g`. The entries of a group share
+/// the poles of its first, and the two propagations theirs.
+fn fitted_functions<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>, s: Complex) -> LineFunctions<N> {
+    let zero = [[Complex::real_number(0.0); N]; N];
+    let admittance = zero;
+    let propagation = zero;
+    let current_propagation = zero;
+    for g in 0..N {
+        let delayed = Complex::unit(-s.imaginary * line.delays[g]);
+        let here = GroupBasis::at(terms.admittance.main[g][0][0], terms.admittance.extra[g][0][0], s);
+        let there = GroupBasis::at(terms.propagation.main[g][0][0], terms.propagation.extra[g][0][0], s);
+        for j in 0..N {
+            for k in 0..N {
+                let y = here.value(terms.admittance.main[g][j][k], terms.admittance.extra[g][j][k]);
+                let p = there.value(terms.propagation.main[g][j][k], terms.propagation.extra[g][j][k]);
+                let h = there.value(terms.current_propagation.main[g][j][k], terms.current_propagation.extra[g][j][k]);
+                admittance[j][k] = Complex { real: admittance[j][k].real + y.real, imaginary: admittance[j][k].imaginary + y.imaginary };
+                propagation[j][k] = Complex { real: propagation[j][k].real + delayed.real * p.real - delayed.imaginary * p.imaginary, imaginary: propagation[j][k].imaginary + delayed.real * p.imaginary + delayed.imaginary * p.real };
+                current_propagation[j][k] = Complex { real: current_propagation[j][k].real + delayed.real * h.real - delayed.imaginary * h.imaginary, imaginary: current_propagation[j][k].imaginary + delayed.real * h.imaginary + delayed.imaginary * h.real };
+            }
+        }
+    }
+    LineFunctions { admittance: admittance, propagation: propagation, current_propagation: current_propagation }
+}
+
+impl GroupBasis {
+    /// The basis of the poles of `main` and `extra` at `s`.
+    pub fn at(main: PoleTerm, extra: PoleTerm, s: Complex) -> GroupBasis {
+        GroupBasis { main: basis_values(main, s), extra: basis_values(extra, s) }
+    }
+
+    /// The value of the entry of terms `main` and `extra`, which have these poles.
+    pub fn value(self, main: PoleTerm, extra: PoleTerm) -> Complex {
+        let a = self.main;
+        let b = self.extra;
+        let c = main.residues;
+        let e = extra.residues;
+        Complex {
+            real: main.constant + c[0] * a[0].real + c[1] * a[1].real + c[2] * a[2].real + e[0] * b[0].real + e[1] * b[1].real + e[2] * b[2].real,
+            imaginary: c[0] * a[0].imaginary + c[1] * a[1].imaginary + c[2] * a[2].imaginary + e[0] * b[0].imaginary + e[1] * b[1].imaginary + e[2] * b[2].imaginary,
+        }
+    }
+}
+
+/// The reference circuits of `functions`, in the coordinates of the lines, reduced to their far ends (see
+/// `ReferenceReduction`).
+fn reference_reduction<const N: usize>(functions: LineFunctions<N>) -> ReferenceReduction<N> {
+    let minus_one = Complex::real_number(-1.0);
+    let one = Complex::real_number(1.0);
+    let conductance = Complex::real_number(1.0 / REFERENCE_RESISTANCE);
+    let identity = complex_identity_of(functions.admittance);
+    let near = complex_solved(complex_combination(functions.admittance, identity, conductance), identity, SolvedSystem::ReferenceCircuit);
+    let crossing = complex_product(functions.admittance, functions.propagation);
+    let returned = complex_product(complex_combination(complex_scaled(functions.current_propagation, conductance), crossing, minus_one), near.solution);
+    ReferenceReduction {
+        current_propagation: functions.current_propagation,
+        near_determinant: near.determinant,
+        near_inverse: near.solution,
+        crossing: crossing,
+        returned: returned,
+        wave: complex_combination(identity, complex_product(returned, functions.current_propagation), minus_one),
+        open: complex_combination(functions.admittance, complex_product(returned, crossing), one),
+    }
+}
+
+impl<const N: usize> ReferenceReduction<N> {
+    /// The far matrix with the far ends of `load` at `s`.
+    fn far_matrix(self, load: ReferenceLoad, s: Complex) -> [[Complex; N]; N] {
+        match load.admittance(s) {
+            Some(admittance) => complex_combination(self.open, self.wave, admittance),
+            None => self.wave,
+        }
+    }
+
+    /// The determinants of the four circuits at `s`, in the order of `ReferenceLoad::all`.
+    pub fn determinants(self, s: Complex) -> [Complex; 4] {
+        let loads = ReferenceLoad::all();
+        let determinants = [self.near_determinant; 4];
+        for l in 0..4 {
+            determinants[l] = self.near_determinant.times(complex_determinant(self.far_matrix(loads[l], s)));
+        }
+        determinants
+    }
+
+    /// The near (`[l][0]`) and far (`[l][1]`) voltages of the circuit of each load `l` at `s`, a column per line driven
+    /// by 1 V.
+    pub fn voltages(self, s: Complex) -> [[[[Complex; N]; N]; 2]; 4] {
+        let loads = ReferenceLoad::all();
+        let zero = [[Complex::real_number(0.0); N]; N];
+        let conductance = Complex::real_number(1.0 / REFERENCE_RESISTANCE);
+        let direct = complex_scaled(self.near_inverse, conductance);
+        let driven = complex_scaled(complex_combination(self.current_propagation, self.returned, Complex::real_number(-1.0)), conductance);
+        let across = complex_product(self.near_inverse, self.crossing);
+        let back = complex_product(self.near_inverse, self.current_propagation);
+        let voltages = [[zero, zero], [zero, zero], [zero, zero], [zero, zero]];
+        for l in 0..4 {
+            let solved = complex_solved(self.far_matrix(loads[l], s), driven, SolvedSystem::ReferenceCircuit).solution;
+            let (far, carried) = match loads[l].admittance(s) {
+                Some(admittance) => (solved, complex_combination(across, back, admittance.scaled(-1.0))),
+                None => (zero, complex_scaled(back, Complex::real_number(-1.0))),
+            };
+            voltages[l][0] = complex_combination(direct, complex_product(carried, solved), Complex::real_number(1.0));
+            voltages[l][1] = far;
+        }
+        voltages
+    }
+}
+
+/// The largest difference between two sets of end voltages (`ReferenceReduction::voltages`); not a number where a
+/// difference is not.
+fn reference_difference<const N: usize>(wanted: [[[[Complex; N]; N]; 2]; 4], got: [[[[Complex; N]; N]; 2]; 4]) -> f64 {
+    let largest = 0.0;
+    for l in 0..4 {
+        for end in 0..2 {
+            for i in 0..N {
+                for drive in 0..N {
+                    largest = worst_of(largest, got[l][end][i][drive].minus(wanted[l][end][i][drive]).magnitude());
+                }
+            }
+        }
+    }
+    largest
+}
+
+/// The larger of the two, not a number once either is.
+fn worst_of(largest: f64, value: f64) -> f64 {
+    if value > largest || !(value == value) {
+        value
+    } else {
+        largest
+    }
+}
+
+/// The self-check of the fitted `terms`, in the coordinates of the lines (deviation CPL-5): the largest end-voltage error over
+/// the four reference circuits at the samples of the fit and the midpoints between them, against the exact functions there.
+fn reference_error<const N: usize>(modes: [[f64; N]; N], sampled: SampledLine<N>, terms: FittedTerms<N>) -> f64 {
+    let inverse = complex_of(matrix_inverse(modes));
+    let coordinates = LineCoordinates { modes: complex_of(modes), inverse: inverse, inverse_transposed: complex_transposed(inverse) };
+    let error = 0.0;
+    for i in 0..SAMPLE_COUNT + MIDPOINT_COUNT {
+        let (frequency, functions) = if i < SAMPLE_COUNT {
+            (sampled.frequencies[i], sampled.samples[i])
+        } else {
+            (sampled.midpoints[i - SAMPLE_COUNT], sampled.midpoint_samples[i - SAMPLE_COUNT])
+        };
+        let s = Complex::new(0.0, frequency);
+        let exact = reference_reduction(functions.of_lines(coordinates));
+        let fitted = reference_reduction(fitted_functions(terms, sampled.line, s));
+        error = worst_of(error, reference_difference(exact.voltages(s), fitted.voltages(s)));
+    }
+    error
+}
+
+/// The determinant of a complex matrix by Gaussian elimination with partial pivoting; zero when a column has no pivot.
+fn complex_determinant<const N: usize>(matrix: [[Complex; N]; N]) -> Complex {
+    let reduced = matrix;
+    let determinant = Complex::real_number(1.0);
+    for i in 0..N {
+        let pivot_row = i;
+        for r in i + 1..N {
+            if reduced[r][i].magnitude() > reduced[pivot_row][i].magnitude() {
+                pivot_row = r;
+            }
+        }
+        if reduced[pivot_row][i].magnitude() == 0.0 {
+            return Complex::real_number(0.0);
+        }
+        if pivot_row != i {
+            for k in 0..N {
+                let held = reduced[i][k];
+                reduced[i][k] = reduced[pivot_row][k];
+                reduced[pivot_row][k] = held;
+            }
+            determinant = determinant.scaled(-1.0);
+        }
+        determinant = determinant.times(reduced[i][i]);
+        for r in i + 1..N {
+            let factor = reduced[r][i].over(reduced[i][i]);
+            for k in i..N {
+                let a = reduced[i][k];
+                let b = reduced[r][k];
+                reduced[r][k] = Complex { real: b.real - factor.real * a.real + factor.imaginary * a.imaginary, imaginary: b.imaginary - factor.real * a.imaginary - factor.imaginary * a.real };
+            }
+        }
+    }
+    determinant
+}
+
+/// The line's high-frequency network at `s = j w`: the constants of the fitted terms and their delays, no residue.
+fn network_functions<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>, s: Complex) -> LineFunctions<N> {
+    let zero = [[Complex::real_number(0.0); N]; N];
+    let functions = LineFunctions { admittance: zero, propagation: zero, current_propagation: zero };
+    for g in 0..N {
+        let factor = Complex::unit(-s.imaginary * line.delays[g]);
+        for j in 0..N {
+            for k in 0..N {
+                let y = functions.admittance[j][k];
+                let p = functions.propagation[j][k];
+                let h = functions.current_propagation[j][k];
+                let p_constant = terms.propagation.main[g][j][k].constant;
+                let h_constant = terms.current_propagation.main[g][j][k].constant;
+                functions.admittance[j][k] = Complex { real: y.real + terms.admittance.main[g][j][k].constant, imaginary: y.imaginary };
+                functions.propagation[j][k] = Complex { real: p.real + factor.real * p_constant, imaginary: p.imaginary + factor.imaginary * p_constant };
+                functions.current_propagation[j][k] = Complex { real: h.real + factor.real * h_constant, imaginary: h.imaginary + factor.imaginary * h_constant };
+            }
+        }
+    }
+    functions
+}
+
+/// `r(j w) = det M / det M_inf` of the four reference circuits: the fitted `terms`, in the coordinates of the lines, over the
+/// line's high-frequency network.
+fn stability_ratios<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>, frequency: f64) -> [Complex; 4] {
+    let s = Complex::new(0.0, frequency);
+    let functions = fitted_functions(terms, line, s);
+    let network = network_functions(terms, line, s);
+    let reduction = reference_reduction(functions);
+    let network_reduction = reference_reduction(network);
+    let ratios = reduction.determinants(s);
+    let wave = network_reduction.determinants(s);
+    for l in 0..4 {
+        ratios[l] = ratios[l].over(wave[l]);
+    }
+    ratios
+}
+
+/// The moduli of the slowest and the fastest pole of the fitted terms. The stability of the fit rests on every pole of it in
+/// the left half plane (`stability_doubt`); one that is not is refused by name (fix round 5, finding 69).
+fn pole_span<const N: usize>(terms: FittedTerms<N>) -> (f64, f64) {
+    let slowest = terms.admittance.main[0][0][0].poles[0].abs();
+    let fastest = slowest;
+    for g in 0..N {
+        let families = [terms.admittance.main[g][0][0], terms.admittance.extra[g][0][0], terms.propagation.main[g][0][0], terms.propagation.extra[g][0][0]];
+        for f in 0..4 {
+            if !decays(families[f]) {
+                return panic("cpl: a pole of the fitted line is not in the left half plane during setup of CPL");
+            }
+            let moduli = pole_moduli(families[f]);
+            for i in 0..3 {
+                slowest = slowest.min(moduli[i]);
+                fastest = fastest.max(moduli[i]);
+            }
+        }
+    }
+    (slowest, fastest)
+}
+
+/// The first reference circuit `terms`, in the coordinates of the lines, are not shown stable in, `Unfinished` where the
+/// check does not end within `STABILITY_BUDGET`, or `None` (fix round 4b, finding 59, deviation CPL-9), by the argument
+/// principle. The natural frequencies of a circuit are the zeros of
+/// `det M(s)`, whose only poles are the fit's, all in the left half plane (`pole_span` refuses another). `M_inf` is the same
+/// circuit of the line's high-frequency network, the constants of the fit and its delays: with `R` and `G` positive
+/// semidefinite it is a bundle of distortionless lines whose attenuation `exp(E0)` is a contraction in the power waves of its
+/// real `Yc`, so with `REFERENCE_RESISTANCE` at the near ends `det M_inf` has no zero in the closed right half plane, whatever
+/// the passive far ends. So `r = det M / det M_inf` is analytic there and tends to 1, each fitted term falling as `1/s`, and its
+/// zeros there are the unstable poles. `r` is conjugate-symmetric: from 0 to infinity its argument turns by minus a half turn per
+/// zero, so there is none when `r(0) > 0` and the turn is under a quarter. The sweep starts at `STABILITY_START` times the
+/// slowest pole and ends where every `r` has been within `STABILITY_SETTLED` of 1 over `STABILITY_SPAN` of frequency above the
+/// fastest pole, so turns no more. A step is at most a fraction of the frequency, which doubles up to `STABILITY_GROWTH` while
+/// `r` is calm and halves when a step turns it by `STABILITY_STEP_TURN`, and at most `STABILITY_TURN` of the longest round trip,
+/// wider by the loss of the least lossy one.
+fn stability_doubt<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>) -> Option<StabilityDoubt> {
+    let (slowest, fastest) = pole_span(terms);
+    let resolved = STABILITY_TURN * resonance_width(line);
+    let loads = ReferenceLoad::all();
+    let previous = stability_ratios(terms, line, 0.0);
+    for l in 0..4 {
+        if !(previous[l].real > 0.0) {
+            return Some(StabilityDoubt::Circuit(loads[l]));
+        }
+    }
+    let turned = [0.0; 4];
+    let reached = 0.0;
+    let step = STABILITY_START * slowest;
+    let growth = STABILITY_GROWTH / (N as f64);
+    let settled_from = 0.0;
+    let points = 0usize;
+    let halvings = 0u32;
+    while settled_from == 0.0 || reached < STABILITY_SPAN * settled_from {
+        let current = stability_ratios(terms, line, reached + step);
+        let turns = [0.0; 4];
+        let sharpest = 0;
+        let sharpest_turn = 0.0;
+        let settled = true;
+        for l in 0..4 {
+            turns[l] = current[l].over(previous[l]).angle();
+            let worst = worst_of(sharpest_turn, turns[l].abs());
+            if !(worst == sharpest_turn) {
+                sharpest = l;
+            }
+            sharpest_turn = worst;
+            settled = settled && current[l].minus(Complex::real_number(1.0)).magnitude() < STABILITY_SETTLED;
+        }
+        points += 1;
+        if halvings > STABILITY_HALVINGS {
+            return Some(StabilityDoubt::Circuit(loads[sharpest]));
+        }
+        if points * N * N > STABILITY_BUDGET {
+            return Some(StabilityDoubt::Unfinished);
+        }
+        if sharpest_turn < STABILITY_STEP_TURN {
+            halvings = 0;
+            reached = reached + step;
+            previous = current;
+            for l in 0..4 {
+                turned[l] = turned[l] + turns[l];
+            }
+            settled_from = if !settled {
+                0.0
+            } else if settled_from == 0.0 {
+                reached.max(fastest)
+            } else {
+                settled_from
+            };
+            if sharpest_turn < STABILITY_CALM {
+                growth = STABILITY_GROWTH.min(2.0 * growth);
+            }
+            step = (growth * reached).min(resolved);
+        } else {
+            halvings += 1;
+            growth = 0.5 * growth;
+            step = 0.5 * step;
+        }
+    }
+    for l in 0..4 {
+        if !(turned[l].abs() < QUARTER_TURN) {
+            return Some(StabilityDoubt::Circuit(loads[l]));
+        }
+    }
+    None
+}
+
+/// The frequency over which the longest round trip of a mode turns by one radian [rad/s], times `1 + A` for the round-trip
+/// attenuation `A` of the least lossy mode at high frequency [Np].
+fn resonance_width<const N: usize>(line: ModalLine<N>) -> f64 {
+    let attenuation = infinite_frequency_attenuation(line);
+    let longest = 0.0;
+    let passing = 0.0;
+    for m in 0..N {
+        longest = longest.max(line.delays[m]);
+        passing = passing.max(attenuation[m][m]);
+    }
+    (1.0 - 2.0 * passing.ln()) / (2.0 * longest)
+}
+
+/// The largest sum of the moduli of a row of a real matrix.
+fn row_norm<const N: usize>(matrix: [[f64; N]; N]) -> f64 {
+    let largest = 0.0;
+    for i in 0..N {
+        let sum = 0.0;
+        for j in 0..N {
+            sum = sum + matrix[i][j].abs();
+        }
+        largest = largest.max(sum);
+    }
+    largest
+}
+
+/// The chain matrix of a line of series resistance `r` and shunt conductance `g` per length at equilibrium (see
+/// `EquilibriumChain`): the two series summed term by term until a term is below `CHAIN_TOLERANCE` of the sum; a line
+/// whose series do not end in `CHAIN_TERMS` terms, or whose `F` passes `CHAIN_CONDITION`, is refused by name (deviation
+/// CPL-6).
+fn equilibrium_chain<const N: usize>(r: [[f64; N]; N], g: [[f64; N]; N], length: f64) -> EquilibriumChain<N> {
+    let product = matrix_product(r, g);
+    let square = [[0.0; N]; N];
+    let identity = [[0.0; N]; N];
+    for i in 0..N {
+        identity[i][i] = 1.0;
+        for j in 0..N {
+            square[i][j] = length * length * product[i][j];
+        }
+    }
+    // even: X^k / (2k)!, odd: X^k / (2k + 1)!
+    let even = identity;
+    let odd = identity;
+    let even_term = identity;
+    let odd_term = identity;
+    let ended = all_zero(square);
+    let k = 0u32;
+    while !ended {
+        k += 1;
+        if k > CHAIN_TERMS {
+            return panic("cpl: the equilibrium of the leaky lines does not settle in its series during setup of CPL");
+        }
+        let next = matrix_product(even_term, square);
+        let odd_next = matrix_product(odd_term, square);
+        let even_scale = 1.0 / ((2 * k - 1) as f64 * (2 * k) as f64);
+        let odd_scale = 1.0 / ((2 * k) as f64 * (2 * k + 1) as f64);
+        for i in 0..N {
+            for j in 0..N {
+                even_term[i][j] = next[i][j] * even_scale;
+                odd_term[i][j] = odd_next[i][j] * odd_scale;
+                even[i][j] = even[i][j] + even_term[i][j];
+                odd[i][j] = odd[i][j] + odd_term[i][j];
+            }
+        }
+        ended = row_norm(even_term) <= CHAIN_TOLERANCE * row_norm(even) && row_norm(odd_term) <= CHAIN_TOLERANCE * row_norm(odd);
+    }
+    if !(row_norm(even) <= CHAIN_CONDITION) {
+        return panic("cpl: the equilibrium of the leaky lines attenuates beyond the accuracy of its chain matrix (cosh(length sqrt(R G)) above 1e7) during setup of CPL");
+    }
+    let impedance = matrix_product(odd, r);
+    let admittance = matrix_product(g, odd);
+    for i in 0..N {
+        for j in 0..N {
+            impedance[i][j] = length * impedance[i][j];
+            admittance[i][j] = length * admittance[i][j];
+        }
+    }
+    EquilibriumChain { voltage: even, impedance: impedance, admittance: admittance }
+}
+
+/// The least delay of the modes [s].
+fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
+    let least = delays[0];
+    for i in 1..N {
+        least = least.min(delays[i]);
+    }
+    least
+}
+
+/// The two filters of a `PoleTerm`: `laplace_nd` takes their coefficients from the module body, as it reads no value of a
+/// block.
+struct TermSections {
+    /// The filter at the first pole.
+    pub pole: PoleSection,
+    /// The filter at the second and third poles.
+    pub pair: PairSection,
+}
+
+/// The two filters of `term`.
+fn term_sections(term: PoleTerm) -> TermSections {
+    TermSections { pole: first_section(term), pair: pair_section(term) }
+}
+
+/// The filters of one mode run as a single lossy line, one entry for each term of its `LossyLineApproximation`.
+struct LineSections {
+    /// The filters of `admittance`.
+    pub admittance: TermSections,
+    /// The filters of `propagation`.
+    pub propagation: TermSections,
+    /// The filters of `coupled_admittance`.
+    pub coupled: TermSections,
+    /// The filters of `coupled_propagation`.
+    pub crossed: TermSections,
+}
+
+/// The filters of the mode `line`.
+fn line_sections(line: LossyLineApproximation) -> LineSections {
+    LineSections {
+        admittance: term_sections(line.admittance),
+        propagation: term_sections(line.propagation),
+        coupled: term_sections(line.coupled_admittance),
+        crossed: term_sections(line.coupled_propagation),
+    }
+}
+
+/// The filters of each of `lines`.
+fn modal_sections<const N: usize>(lines: [LossyLineApproximation; N]) -> [LineSections; N] {
+    let sections = [line_sections(lines[0]); N];
+    for m in 0..N {
+        sections[m] = line_sections(lines[m]);
+    }
+    sections
+}
+
+/// The filters at the poles the terms of one mode share, `[m][set]`: set 0 at the Padé poles, `terms`, and set 1 at the
+/// extra poles, `extra`. The poles of a mode are those of its entry `[m][0][0]`.
+fn shared_sections<const N: usize>(terms: [[[PoleTerm; N]; N]; N], extra: [[[PoleTerm; N]; N]; N]) -> [[TermSections; 2]; N] {
+    let sections = [[term_sections(terms[0][0][0]); 2]; N];
+    for m in 0..N {
+        sections[m][0] = term_sections(terms[m][0][0]);
+        sections[m][1] = term_sections(extra[m][0][0]);
+    }
+    sections
+}
+
+/// `N` coupled lossy lines, each end referred to ground (ngspice `P`, `cpl`). The line voltages and currents of each end
+/// are taken to modes, `vm = Tv^-1 v` and `im = Tv^T i`, and the line currents are `Tv^-T` times the mode currents.
+/// Where the modes are independent lines, each mode `m` draws, as `SingleLossyTransmissionLine` does,
+/// `im = Y_m(s) vm - e^(-s T_m) (H3_m(s) vm' + H2_m(s) im')`, with `vm'`, `im'` the far side's and `T_m` the mode's
+/// delay. Where the loss couples them, each end draws `im = Yc(s) (vm - sum_m e^(-s T_m) P_m(s) vm') - sum_m e^(-s T_m)
+/// H_m(s) im'` with the fitted matrices of `CoupledLineApproximation` (deviation CPL-1), a line beyond the stated
+/// accuracy refused at setup (deviation CPL-5). Before `T_m` the delayed
+/// voltages and currents are the operating point's (`cplload.c` holds the currents at zero: deviation CPL-8). In an equilibrium
+/// solve the lines are their chain matrix at `s = 0` with the whole matrix `R` (deviation CPL-4; `cplload.c`, `MODEDC`,
+/// takes the diagonal alone): with `G` and the floored `R` of the fitted terms where the loss couples the modes, the series
+/// resistance `v_far = v_near - R length i_near` of `R` as written where the modes are the lines (`G` dropped, as
+/// `cplload.c` and `txlload.c` drop it; `R` unfloored, as `txlload.c` reads `r`: deviation CPL-7). Each end carries ngspice's `0.1 gmin` stamp on both of its
+/// node rows. Where some mode is lossy, the step is capped at 0.9 of the least modal delay, the cap `cplload.c` sets
+/// once a step passes it (`txlload.c` caps a lossy line only, and so does this module: deviation CPL-7).
+/// From ngspice-47 `src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
+pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: [Electrical; N]) where N >= 1 && N <= 8 {
+    /// Resistance per length matrix [Ω/m] (ngspice: model `r`, the upper triangle by rows); the diagonal is raised to 1e-4.
+    r: [[f64; N]; N] where symmetric(r);
+    /// Inductance per length matrix [H/m] (ngspice: model `l`, the upper triangle by rows).
+    l: [[f64; N]; N] where symmetric(l);
+    /// Conductance per length matrix [S/m] (ngspice: model `g`, the upper triangle by rows).
+    g: [[f64; N]; N] where symmetric(g);
+    /// Capacitance per length matrix [F/m] (ngspice: model `c`, the upper triangle by rows).
+    c: [[f64; N]; N] where symmetric(c);
+    /// Length of the lines [m] (ngspice: model `length`, or the instance's `length`, which wins).
+    length: f64 where length > 0.0;
+    /// The near ends behind the sensing branches: the current from `near[m]` into `near_end[m]` is line `m`'s near current.
+    signal near_end: [Electrical; N];
+    /// The far ends behind the sensing branches.
+    signal far_end: [Electrical; N];
+    /// The modal voltages of each end, `[end][mode]`, end 0 the near one, kept for their delays.
+    signal kept_voltage: [[Tracked; N]; 2];
+    /// The modal currents of each end, `[end][mode]`, end 0 the near one, kept for their delays.
+    signal kept_current: [[Tracked; N]; 2];
+
+    // once per instance: the voltage modes, each mode set up by txlsetup.c, and the fitted terms of a coupled loss
+    let approximation = coupled_line_approximation(r, l, g, c, length);
+    let line_filters = modal_sections(approximation.lines);
+    let propagation_filters = shared_sections(approximation.propagation, approximation.propagation_extra);
+    let admittance_filters = shared_sections(approximation.admittance, approximation.admittance_extra);
+}
+
+/// Whether the matrix `m` is symmetric.
+fn symmetric<const N: usize>(m: [[f64; N]; N]) -> bool {
+    let equal = true;
+    for i in 0..N {
+        for j in 0..N {
+            if m[i][j] != m[j][i] {
+                equal = false;
+            }
+        }
+    }
+    equal
+}
+
+analog<N> for CoupledTransmissionLines<N> {
+    for m in 0..N {
+        let leak = 0.1 * gmin() * (v(near[m]) + v(far[m]));
+        i(near[m]) +> leak;
+        i(far[m]) +> leak;
+        v(near[m], near_end[m]) +> 0.0;
+        v(far[m], far_end[m]) +> 0.0;
+    }
+    let modes = approximation.voltage_modes;
+    let inverse_modes = approximation.inverse_voltage_modes;
+    // the modal voltages and currents of each end, [end][mode]: end 0 is the near end, end 1 the far end
+    let modal_voltage = [[0.0; N]; 2];
+    let modal_current = [[0.0; N]; 2];
+    for mode in 0..N {
+        for k in 0..N {
+            modal_voltage[0][mode] += inverse_modes[mode][k] * v(near[k]);
+            modal_voltage[1][mode] += inverse_modes[mode][k] * v(far[k]);
+            modal_current[0][mode] += modes[k][mode] * i(near[k], near_end[k]);
+            modal_current[1][mode] += modes[k][mode] * i(far[k], far_end[k]);
+        }
+    }
+    // contributed outside the branch below, so that each element is an explicit signal with no unknown (§6 rule 19)
+    for end in 0..2 {
+        for mode in 0..N {
+            potential(kept_voltage[end][mode]) +> modal_voltage[end][mode];
+            potential(kept_current[end][mode]) +> modal_current[end][mode];
+        }
+    }
+    // the modal current each end draws
+    let drawn = [[0.0; N]; 2];
+    if approximation.coupled {
+        for end in 0..2 {
+            let other = 1 - end;
+            // the other end's modal voltages and currents, each delayed by the delay of each mode: [mode][component]
+            let delayed_voltage = [[0.0; N]; N];
+            let delayed_current = [[0.0; N]; N];
+            for m in 0..N {
+                let delay_time = approximation.delays[m];
+                for k in 0..N {
+                    delayed_voltage[m][k] = delay(kept_voltage[other][k], delay_time, None);
+                    // the operating point's current before the delay (`cplload.c` holds it at zero: deviation CPL-8)
+                    delayed_current[m][k] = delay(kept_current[other][k], delay_time, None);
+                }
+            }
+            // sum_m P_m vm'(t - T_m) and sum_m H_m im'(t - T_m), at the Padé poles (set 0) and the extra poles (set 1) of
+            // each mode: the terms of one mode and set share their poles
+            let passed = [0.0; N];
+            let returned = [0.0; N];
+            for m in 0..N {
+                for set in 0..2 {
+                    let voltage_terms = if set == 0 {
+                        approximation.propagation[m]
+                    } else {
+                        approximation.propagation_extra[m]
+                    };
+                    let current_terms = if set == 0 {
+                        approximation.current_propagation[m]
+                    } else {
+                        approximation.current_propagation_extra[m]
+                    };
+                    for j in 0..N {
+                        let voltage_constant = 0.0;
+                        let voltage_pole = 0.0;
+                        let voltage_zero = 0.0;
+                        let voltage_first = 0.0;
+                        let current_constant = 0.0;
+                        let current_pole = 0.0;
+                        let current_zero = 0.0;
+                        let current_first = 0.0;
+                        for k in 0..N {
+                            let voltage_term = voltage_terms[j][k];
+                            let voltage_pair = pair_section(voltage_term);
+                            voltage_constant += voltage_term.constant * delayed_voltage[m][k];
+                            voltage_pole += first_section(voltage_term).gain * delayed_voltage[m][k];
+                            voltage_zero += voltage_pair.zero * delayed_voltage[m][k];
+                            voltage_first += voltage_pair.first * delayed_voltage[m][k];
+                            let current_term = current_terms[j][k];
+                            let current_pair = pair_section(current_term);
+                            current_constant += current_term.constant * delayed_current[m][k];
+                            current_pole += first_section(current_term).gain * delayed_current[m][k];
+                            current_zero += current_pair.zero * delayed_current[m][k];
+                            current_first += current_pair.first * delayed_current[m][k];
+                        }
+                        passed[j] += voltage_constant
+                            + laplace_nd::<1, 2>(voltage_pole) { num: [1.0], den: [1.0, propagation_filters[m][set].pole.time] }
+                            + laplace_nd::<1, 3>(voltage_zero) { num: [1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] }
+                            + laplace_nd::<2, 3>(voltage_first) { num: [0.0, 1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] };
+                        returned[j] += current_constant
+                            + laplace_nd::<1, 2>(current_pole) { num: [1.0], den: [1.0, propagation_filters[m][set].pole.time] }
+                            + laplace_nd::<1, 3>(current_zero) { num: [1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] }
+                            + laplace_nd::<2, 3>(current_first) { num: [0.0, 1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] };
+                    }
+                }
+            }
+            // Yc (vm - passed): the entries of a group and set share the poles of that mode's admittance
+            for j in 0..N {
+                let admitted = 0.0;
+                for group in 0..N {
+                    for set in 0..2 {
+                        let terms = if set == 0 {
+                            approximation.admittance[group]
+                        } else {
+                            approximation.admittance_extra[group]
+                        };
+                        let constant = 0.0;
+                        let pole_input = 0.0;
+                        let zero_input = 0.0;
+                        let first_input = 0.0;
+                        for k in 0..N {
+                            let term = terms[j][k];
+                            let term_pair = pair_section(term);
+                            let input = modal_voltage[end][k] - passed[k];
+                            constant += term.constant * input;
+                            pole_input += first_section(term).gain * input;
+                            zero_input += term_pair.zero * input;
+                            first_input += term_pair.first * input;
+                        }
+                        admitted += constant
+                            + laplace_nd::<1, 2>(pole_input) { num: [1.0], den: [1.0, admittance_filters[group][set].pole.time] }
+                            + laplace_nd::<1, 3>(zero_input) { num: [1.0], den: [1.0, admittance_filters[group][set].pair.damping, admittance_filters[group][set].pair.curvature] }
+                            + laplace_nd::<2, 3>(first_input) { num: [0.0, 1.0], den: [1.0, admittance_filters[group][set].pair.damping, admittance_filters[group][set].pair.curvature] };
+                    }
+                }
+                drawn[end][j] = admitted - returned[j];
+            }
+        }
+    } else {
+        for mode in 0..N {
+            let line = approximation.lines[mode];
+            let delay_time = line.delay;
+            let near_voltage = modal_voltage[0][mode];
+            let far_voltage = modal_voltage[1][mode];
+            let near_current = modal_current[0][mode];
+            let far_current = modal_current[1][mode];
+            let admittance = line.admittance;
+            let propagation = line.propagation;
+            let coupled = line.coupled_admittance;
+            let delayed_near = delay(kept_voltage[0][mode], delay_time, None);
+            let delayed_far = delay(kept_voltage[1][mode], delay_time, None);
+            // the operating point's currents before the delay (`cplload.c` holds them at zero: deviation CPL-8)
+            let held_near = delay(kept_current[0][mode], delay_time, None);
+            let held_far = delay(kept_current[1][mode], delay_time, None);
+            let admitted_near = admittance.constant * near_voltage
+                + laplace_nd::<1, 2>(near_voltage) { num: [line_filters[mode].admittance.pole.gain], den: [1.0, line_filters[mode].admittance.pole.time] }
+                + laplace_nd::<2, 3>(near_voltage) { num: [line_filters[mode].admittance.pair.zero, line_filters[mode].admittance.pair.first], den: [1.0, line_filters[mode].admittance.pair.damping, line_filters[mode].admittance.pair.curvature] };
+            let admitted_far = admittance.constant * far_voltage
+                + laplace_nd::<1, 2>(far_voltage) { num: [line_filters[mode].admittance.pole.gain], den: [1.0, line_filters[mode].admittance.pole.time] }
+                + laplace_nd::<2, 3>(far_voltage) { num: [line_filters[mode].admittance.pair.zero, line_filters[mode].admittance.pair.first], den: [1.0, line_filters[mode].admittance.pair.damping, line_filters[mode].admittance.pair.curvature] };
+            let arriving_near = coupled.constant * delayed_far
+                + laplace_nd::<1, 2>(delayed_far) { num: [line_filters[mode].coupled.pole.gain], den: [1.0, line_filters[mode].coupled.pole.time] }
+                + laplace_nd::<2, 3>(delayed_far) { num: [line_filters[mode].coupled.pair.zero, line_filters[mode].coupled.pair.first], den: [1.0, line_filters[mode].coupled.pair.damping, line_filters[mode].coupled.pair.curvature] }
+                + laplace_nd::<1, 2>(delayed_far) { num: [line_filters[mode].crossed.pole.gain], den: [1.0, line_filters[mode].crossed.pole.time] }
+                + laplace_nd::<2, 3>(delayed_far) { num: [line_filters[mode].crossed.pair.zero, line_filters[mode].crossed.pair.first], den: [1.0, line_filters[mode].crossed.pair.damping, line_filters[mode].crossed.pair.curvature] }
+                + propagation.constant * held_far
+                + laplace_nd::<1, 2>(held_far) { num: [line_filters[mode].propagation.pole.gain], den: [1.0, line_filters[mode].propagation.pole.time] }
+                + laplace_nd::<2, 3>(held_far) { num: [line_filters[mode].propagation.pair.zero, line_filters[mode].propagation.pair.first], den: [1.0, line_filters[mode].propagation.pair.damping, line_filters[mode].propagation.pair.curvature] };
+            let arriving_far = coupled.constant * delayed_near
+                + laplace_nd::<1, 2>(delayed_near) { num: [line_filters[mode].coupled.pole.gain], den: [1.0, line_filters[mode].coupled.pole.time] }
+                + laplace_nd::<2, 3>(delayed_near) { num: [line_filters[mode].coupled.pair.zero, line_filters[mode].coupled.pair.first], den: [1.0, line_filters[mode].coupled.pair.damping, line_filters[mode].coupled.pair.curvature] }
+                + laplace_nd::<1, 2>(delayed_near) { num: [line_filters[mode].crossed.pole.gain], den: [1.0, line_filters[mode].crossed.pole.time] }
+                + laplace_nd::<2, 3>(delayed_near) { num: [line_filters[mode].crossed.pair.zero, line_filters[mode].crossed.pair.first], den: [1.0, line_filters[mode].crossed.pair.damping, line_filters[mode].crossed.pair.curvature] }
+                + propagation.constant * held_near
+                + laplace_nd::<1, 2>(held_near) { num: [line_filters[mode].propagation.pole.gain], den: [1.0, line_filters[mode].propagation.pole.time] }
+                + laplace_nd::<2, 3>(held_near) { num: [line_filters[mode].propagation.pair.zero, line_filters[mode].propagation.pair.first], den: [1.0, line_filters[mode].propagation.pair.damping, line_filters[mode].propagation.pair.curvature] };
+            drawn[0][mode] = admitted_near - arriving_near;
+            drawn[1][mode] = admitted_far - arriving_far;
+        }
+    }
+    let near_drawn = [0.0; N];
+    let far_drawn = [0.0; N];
+    for mode in 0..N {
+        for j in 0..N {
+            near_drawn[j] += inverse_modes[mode][j] * drawn[0][mode];
+            far_drawn[j] += inverse_modes[mode][j] * drawn[1][mode];
+        }
+    }
+    if is_static() {
+        // the chain matrix (deviation CPL-4): v_far = F v_near - Zs i_near, F^T i_near = Ws v_near - i_far, the near
+        // currents set through the near ends' rows: i_near = -i_far + Ws v_near - (F^T - I) i_near
+        let chain = approximation.equilibrium;
+        for m in 0..N {
+            let far_voltage = 0.0;
+            let near_current = -i(far[m], far_end[m]) + i(near[m], near_end[m]);
+            for k in 0..N {
+                far_voltage += chain.voltage[m][k] * v(near[k]) - chain.impedance[m][k] * i(near[k], near_end[k]);
+                near_current += chain.admittance[m][k] * v(near[k]) - chain.voltage[k][m] * i(near[k], near_end[k]);
+            }
+            i(near_end[m]) +> near_current;
+            v(far_end[m]) +> far_voltage;
+        }
+    } else {
+        // as `txlload.c` caps a lossy line only (a lossless one, `tx->lsl`, is not capped), so that `N = 1` is
+        // `SingleLossyTransmissionLine`; `cplload.c` caps every line (step control only, no value: deviation CPL-7)
+        let lossy = approximation.coupled;
+        for m in 0..N {
+            lossy = lossy || !approximation.lines[m].lossless;
+        }
+        if lossy {
+            bound_step(0.9 * least_delay(approximation.delays));
+        }
+        for m in 0..N {
+            i(near_end[m]) +> near_drawn[m];
+            i(far_end[m]) +> far_drawn[m];
+        }
+    }
+}

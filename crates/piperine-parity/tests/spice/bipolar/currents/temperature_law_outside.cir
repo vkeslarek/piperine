@@ -1,0 +1,9 @@
+* tlev outside 0, 1 and 3: ngspice sets no saturation and no leakage current, so the transistor carries only its gmin currents
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 1.0
+R1 vcc c 1000.0
+R2 vb b 20000.0
+Q1 c b 0 0 qm
+.model qm NPN (is=2e-16 bf=150.0 ise=1e-14 isc=1e-14 tlev=2)
+.op
+.end

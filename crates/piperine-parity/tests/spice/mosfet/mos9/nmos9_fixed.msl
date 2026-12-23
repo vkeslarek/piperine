@@ -1,0 +1,14 @@
+//! Twin of `nmos9_fixed.cir`: the level-9 card of the e2e fixture nmos3_fixed: an n-channel transistor at a fixed gate bias of 2 V through a 100 kOhm load, vto and kp alone.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+
+module Nmos9Fixed() {
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 10.0 }(vdd, gnd);
+    let vg = Source { dc: 2.0 }(g, gnd);
+    let rd = Resistor { r: 1e5 }(vdd, d);
+    let m1 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(1.0), kp: Some(2e-05) }(d, g, gnd, gnd);
+}

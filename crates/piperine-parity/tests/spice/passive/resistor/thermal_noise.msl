@@ -1,0 +1,11 @@
+//! Twin of `thermal_noise.cir`: thermal noise of a resistor into an RC pole (noise_rc).
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+module ThermalNoise() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(0.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1000.0 };
+    let c1 = Capacitor(r#out, gnd) { c: 1.5915494309189535e-9 };
+}

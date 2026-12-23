@@ -1,0 +1,14 @@
+//! Twin of `multiplier_noise.cir`: the noise of an n-channel transistor of multiplier m=2 in saturation with nlev=0: the thermal noise of rd and rs, the channel noise and the flicker noise of the drain current per device (mos1noi.c divides the current by m and scales the density by m).
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module MultiplierNoise() {
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let v1 = Source { dc: 2.0, ac: 1.0 }(g, gnd);
+    let rd = NoisyResistor { r: 3100.0 }(vdd, d);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, m: Some(2.0), w: Some(5e-05), l: Some(1e-06), vto: Some(0.7), kp: Some(4e-05), gamma: Some(0.45), phi: Some(0.6), lambda: 0.03, tox: Some(2e-08), kf: 1e-25, af: 1.2, nlev: 0, rd: Some(50.0), rs: Some(20.0) }(d, g, gnd, gnd);
+}

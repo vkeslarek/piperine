@@ -1,0 +1,12 @@
+//! Twin of `reverse_pjf.cir`: a p-channel jfet in reverse at vds = 1 V, the gate swept: inverse cutoff, inverse saturation and the inverse linear region.
+mod devices;
+use devices::*;
+use std::spice::jfet::{Jfet, JfetPolarity};
+
+module ReversePjf() {
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 1.0 }(d, gnd);
+    let j1 = Jfet { polarity: JfetPolarity::Pjf, vt0: -2.0, beta: 1e-3, lambda: 0.02, b: 0.8 }(d, g, gnd);
+}

@@ -1,0 +1,12 @@
+//! Twin of `reported_level4_reverse.cir`: the quantities ngspice reports for a level-4 MESA MESFET in the inverse mode, m 2.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesfetPolarity};
+
+module ReportedLevel4Reverse() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: -0.8 }(d, gnd);
+    let vg = Source { dc: 0.1 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, l: 1e-06, w: 2e-05, m: Some(2.0), rd: 20.0, rs: 20.0, ggr: 0.0 }(d, g, gnd);
+}

@@ -1,0 +1,7 @@
+* flicker noise over the effective area of a geometric resistor with lf and wf
+V1 vin 0 DC 2 AC 1
+R1 vin out rg l=20u w=2u
+R2 out 0 1k noisy=0
+.model rg R rsh=100 narrow=0.1u short=0.2u kf=1e-21 af=2 lf=1.2 wf=0.8
+.noise v(out) V1 dec 20 1 100k
+.end

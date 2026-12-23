@@ -1,0 +1,7 @@
+* the output curve of an n-channel VDMOS: the drain swept through the triode region into saturation, the gate at 5 V
+V1 d 0 DC 0
+V2 g 0 DC 5
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=25 lambda=0.01 theta=0.05 mtriode=0.8 ksubthres=0.1 rd=0.01 rs=0.005 rg=1.77 rb=0.00375 rds=1e6)
+.dc v1 0 10 0.25
+.end

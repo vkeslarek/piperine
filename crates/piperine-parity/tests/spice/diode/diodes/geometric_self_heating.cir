@@ -1,0 +1,7 @@
+* a level-3 self-heating diode
+V1 vin 0 DC 2
+R1 vin out 10
+D1 out 0 tj dm w=10u l=10u thermal
+.model dm D level=3 is=1e-4 rs=1e-10 rth0=500
+.op
+.end

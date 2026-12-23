@@ -1,0 +1,410 @@
+# The parity matrix of VBIC (design 6.2): the library's Vbic and VbicSelfHeating against ngspice-47, the bipolar rows,
+# avalanche, self-heating in DC and transient, three temperatures and a tnom other than 27, and ngspice's tests/vbic decks.
+
+[[cell]]
+condition = "ngspice's tests/vbic/CEamp.cir: the common-emitter stage, the AC current of the load from 100 kHz to 10 GHz"
+analysis = "ac"
+case = "deck_ceamp_ac"
+quantities = ["i(vmeas)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/CEamp.cir: the poles and zeros from the current source I1 to the load, `.pz 1 0 4 0 cur pz` as the deck writes it; roots of a transistor at its bias, held as its small-signal response is"
+analysis = "pz"
+case = "deck_ceamp_pz"
+quantities = ["poles", "zeros"]
+input = "i1"
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.op`; td on the npn card only, as ngspice-47 solves no pnp with td (deviations.md VBIC-2)"
+analysis = "op"
+case = "deck_diffamp_op"
+quantities = ["v(e1_p)", "v(q1_e)", "v(q5_b)", "v(q9_b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.tran 0.25n 1u 0 0.025n` (the deck's cap of 10 ns moves ngspice's answer, and so does 0.1 ns, by 0.38 of the contract against 0.025 ns; the cap of 0.025 ns, a tenth of the print step and so the twin's cap too, moves it by 0.03 against 0.00625 ns); a tenth more on cjc moves it by 770 times the contract, on tf by 9, and td 0 by 170; td on the npn card only, as ngspice-47 solves no pnp with td (deviations.md VBIC-2); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
+analysis = "tran"
+case = "deck_diffamp_tran"
+quantities = ["v(e1_p)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.ac dec 25 100k 1G`; td on the npn card only, as ngspice-47 solves no pnp with td (deviations.md VBIC-2)"
+analysis = "ac"
+case = "deck_diffamp_ac"
+quantities = ["v(e1_p)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a pnp with excess phase (td above zero): the decks of ngspice's tests/vbic diffamp.cir and FG.cir and the smoke twins as ngspice writes them"
+analysis = "op"
+reason = "deviations.md VBIC-2: vbicload.c 1138-1144 stamp the excess-phase column of the transport current (collCIXf2, emitEIXf2) with Iciei_Vxf2 and no VBICtype while the right side carries it, so for a pnp the Jacobian has the wrong sign and Newton does not converge: ngspice-47's own diffamp.cir and FG.cir end with nan or do not end. The library contributes the current in the frame of the polarity; these cells run with td only on their npn cards"
+
+[[cell]]
+condition = "ngspice's tests/vbic/FG.cir: the Gummel plot of a pnp, the emitter swept, the collector and base currents; the card without td, as ngspice-47 solves no pnp with td (deviations.md VBIC-2)"
+analysis = "dc"
+case = "deck_fg"
+quantities = ["i(vc)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's tests/vbic/FO.cir: the output characteristic of an npn, the collector swept at a base of 0.8 V"
+analysis = "dc"
+case = "deck_fo_low"
+quantities = ["i(vc)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's tests/vbic/FO.cir: the output characteristic of an npn, the collector swept at a base of 1.0 V"
+analysis = "dc"
+case = "deck_fo_high"
+quantities = ["i(vc)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's tests/vbic/noise_scale_test.cir: the output density of a stage of two parallel transistors (m = 2) against the sum of the 13 per-source densities of q1 ngspice prints, and the output and input band totals, the resistors noiseless"
+analysis = "noise"
+case = "deck_noise_scale"
+quantities = ["onoise_sum(onoise_q1_rc onoise_q1_rci onoise_q1_rb onoise_q1_rbi onoise_q1_re onoise_q1_rbp onoise_q1_rs onoise_q1_ic onoise_q1_ib onoise_q1_ibep onoise_q1_iccp onoise_q1_1overfbe onoise_q1_1overfbep)", "onoise_total", "inoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/noise_scale_test.cir: ngspice's own output and input densities, onoise_spectrum and inoise_spectrum"
+analysis = "noise"
+reason = "deviations.md VBIC-1: vbicnoise.c 168-178 sums 11 of the 13 sources into the density, leaving out rs and iccp, which the card sets (rs=20, isp=1e-15); the library's density has all 13 and is held to their sum by the cell deck_noise_scale"
+
+[[cell]]
+condition = "ngspice's tests/vbic/temp.cir: the Gummel plot of an npn at 150 degrees Celsius"
+analysis = "dc"
+case = "deck_temp"
+quantities = ["i(vc)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the Gummel plot of an npn with the emission coefficients of every base current, the share wbe of the extrinsic base and the SGP base charge (qbm, nkf)"
+analysis = "dc"
+case = "gummel_npn_base_currents"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of a pnp with both Early voltages, the base held by a current"
+analysis = "dc"
+case = "output_pnp"
+quantities = ["i(v2)", "v(b)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an npn in reverse active: the emitter as collector, the reverse current ISRR and the reverse knee"
+analysis = "op"
+case = "reverse_active"
+quantities = ["v(b)", "v(e)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an npn in saturation: the parasitic substrate transistor on, its currents read at the substrate"
+analysis = "op"
+case = "saturation_parasitic"
+quantities = ["i(vs)", "i(vc)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an npn off: both junctions reverse biased, the instance flag off, which changes only the path of the operating point (spec 22.13 rule 12): the circuit has one operating point, so the answer is the one without it"
+analysis = "op"
+case = "cut_off"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "Kull's quasi-saturation of the epitaxial collector: the collector swept at a fixed base current, with the drift saturation vo, hrcf and the epitaxial charge"
+analysis = "dc"
+case = "quasi_saturation"
+quantities = ["i(v2)", "v(b)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "weak avalanche of the B-C junction: the collector swept to 12 V at a fixed base current, at 85 degrees Celsius for tavc"
+analysis = "dc"
+case = "avalanche"
+quantities = ["i(v2)", "v(b)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the B-E breakdown current: the base swept to -6 V against the emitter, at 60 degrees Celsius for its temperature coefficients"
+analysis = "dc"
+case = "breakdown"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ft against ic at a base of 0.7 V: the smoothed depletion charges, the reach-through of the B-C junction, the overlaps, the transit time with qtf, xtf, vtf, itf and the excess phase td"
+analysis = "ac"
+case = "ft_low"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ft against ic at a base of 0.82 V: the smoothed depletion charges, the reach-through of the B-C junction, the overlaps, the transit time with qtf, xtf, vtf, itf and the excess phase td"
+analysis = "ac"
+case = "ft_peak"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the B-C capacitance beyond the reach-through voltage with no smoothing (ajc not above zero, vrt given), read in AC at a reverse bias of 8 V"
+analysis = "ac"
+case = "reach_through_sharp"
+quantities = ["i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "an npn switch driven through 5 kOhm by a base pulse: the diffusion charges, the excess phase and the storage time, printed every 10 ps with ngspice's step capped at 1 ps, a tenth of the print step and so the twin's cap too, where ngspice's answer moves by 0.04 of the contract against a cap of 0.25 ps (by 1.0 between 5 ps and 2.5 ps, at the corner of the pulse on v(b)); a tenth more on tr moves it by 560 times the contract, on tf by 32, on td by 1.7, and td 0 by 16; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
+analysis = "tran"
+case = "storage_time"
+quantities = ["v(out)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the epitaxial charge qco in a transient: an npn switch driven into saturation, where the extrinsic charge Qbcx moves"
+analysis = "tran"
+reason = "deviations.md VBIC-4: vbicload.c 1095-1100 stamp the right side of Qbcx as the whole current cbcx of its state, with neither the term -gbcx Vbcx that every other charge has (1079, 1087) nor VBICtype, so each converged time point adds the conductance ag0 dQbcx/dVbcx between baseBI and collCX: on storage_time with qco = 1e-12, v(out) at 50 ns is 0.4888 V with tmax 0.1 ns and 0.5264 V with 0.01 ns (0.42058 V and 0.42065 V with qco = 0). ngspice's answer depends on the step and is no oracle; the transient cells run with qco 0, and qco is held in DC by quasi_saturation and in AC by ft_low and ft_peak, whose stamp (vbicacld.c 453-459) is right"
+
+[[cell]]
+condition = "the transient of an npn from the initial junction voltages icvbe and icvce (uic): ngspice's first step takes its junction voltages from the two (vbicload.c 238-249) and the deck has no .ic, so the two carry the start (removing either moves the answer by more than 300 times the contract, a tenth more on either by more than 60 times); the card has no extrinsic resistance and the default 0.1 Ohm of rci, rbi, rbp, cje and cjc of 10 pF, and the step is capped at 0.1 ns, where ngspice's answer moves by 0.05 of the contract against a cap of 0.05 ns"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(c)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the shot noise ic and ib: no other resistance, no parasitic transistor, at 1 kHz to 1 MHz; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
+analysis = "noise"
+case = "noise_shot"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the flicker noise 1overfbe of the B-E current, with kfn, afn and bfn; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
+analysis = "noise"
+case = "noise_flicker"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of rc, rb and re, and the noise rbp that ngspice places across re; rci and rbi given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
+analysis = "noise"
+case = "noise_extrinsic_resistances"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of rci and rbi, the base resistance modulated by qb; rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
+analysis = "noise"
+case = "noise_intrinsic_resistances"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate, the collector supply at -0.9 V, so the substrate junction is forward: the output density against the sum of the 13 per-source densities ngspice prints, and the band total, which ngspice integrates over all 13; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
+analysis = "noise"
+case = "noise_parasitic"
+quantities = ["onoise_sum(onoise_q1_rc onoise_q1_rci onoise_q1_rb onoise_q1_rbi onoise_q1_re onoise_q1_rbp onoise_q1_rs onoise_q1_ic onoise_q1_ib onoise_q1_ibep onoise_q1_iccp onoise_q1_1overfbe onoise_q1_1overfbep)", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of the parasitic transistor and rs: ngspice's own output density, onoise_spectrum"
+analysis = "noise"
+reason = "deviations.md VBIC-1: vbicnoise.c 168-178 sums 11 of the 13 sources into the density, leaving out rs (line 126) and iccp (line 142); the library's density has all 13 and is held to their sum by the cell noise_parasitic"
+
+[[cell]]
+condition = "the thermal noise of rs, read at the substrate: rs of 2 kOhm in series with a noiseless load of 10 kOhm from the substrate terminal to ground, the output v(s), where rs gives 4.55e-9 of the 4.76e-9 V/sqrt(Hz) of the 13 sources; ngspice leaves rs and iccp out of its output density (deviations.md VBIC-1), so the twin is held to the per-source density of rs, the sum of the 13 per-source densities and the band total"
+analysis = "noise"
+case = "noise_substrate_resistance"
+quantities = ["onoise(q1.rs)", "onoise_sum(onoise_q1_rc onoise_q1_rci onoise_q1_rb onoise_q1_rbi onoise_q1_re onoise_q1_rbp onoise_q1_rs onoise_q1_ic onoise_q1_ib onoise_q1_ibep onoise_q1_iccp onoise_q1_1overfbe onoise_q1_1overfbep)", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of rc, rb, re, rbp, rci and rbi of an instance at temp = 85 degrees Celsius with dtemp = 5: the device and its thermal noise at 90 degrees (vbictemp.c 39-41 store temp + dtemp in VBICtemp, which vbicnoise.c 97-101 read), the base resistance large enough that the noise temperature moves the density beyond the contract"
+analysis = "noise"
+case = "noise_instance_temperature"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "every temperature law of the model at -40 degrees Celsius, with the model's dtemp"
+analysis = "op"
+case = "temperature_cold"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "every temperature law of the model at the nominal 27 degrees Celsius, the model's dtemp alone moving it"
+analysis = "op"
+case = "temperature_nominal"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "every temperature law of the model at 125 degrees Celsius, with the model's dtemp"
+analysis = "op"
+case = "temperature_hot"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a model measured at tnom = 50 degrees Celsius, run at 27"
+analysis = "op"
+case = "temperature_tnom"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance at temp = 85 degrees Celsius with dtemp = 5, which ngspice adds to it"
+analysis = "op"
+case = "temperature_instance"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance at the run's temperature plus dtemp = 20"
+analysis = "op"
+case = "temperature_dtemp"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance of area 2 and multiplier 3: every current, charge and the critical voltage scaled"
+analysis = "op"
+case = "areas_and_multiplier"
+quantities = ["v(c)", "v(b)", "i(v1)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the safe-operating-area limits and the forward bounds of the operating region set on a biased npn: they only write records (vbicsoachk.c), so the cell holds that they are accepted and change nothing; seven of the nine params inert by effect (interface decisions), whose records the cell safe_operating_area and its test hold"
+analysis = "op"
+case = "soa_limits"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the safe-operating-area records: four instances held by sources at their terminals, qa over vbe_max, vbc_max, vce_max and vsub_max, qb an npn and qc a pnp with the substrate forward biased beyond vsubfwd, qb with vbc between vbcfwd and vbefwd (ngspice reads the B-C voltage against vbefwd, so qb is forward biased, not saturated), qd under every bound; the bounds move no current (vbicsoachk.c only prints), and the test the_vbic_writes_a_record_for_each_bound_ngspice_warns_of holds the records to the warnings ngspice-47 prints for this deck under .options warn=2"
+analysis = "op"
+case = "safe_operating_area"
+quantities = ["i(vca)", "i(vba)", "i(vcb)", "i(vbb)", "i(vcc)", "i(vbc)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "self-heating in DC: the output characteristic with rth = 300 K/W, the rise of the thermal node"
+analysis = "dc"
+case = "self_heating_dc"
+quantities = ["i(v2)", "v(dt)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), printed every 0.5 ns with ngspice's step capped at 0.05 ns, a tenth of the print step and so the twin's cap too, where ngspice's answer moves by 0.07 of the contract against a cap of 0.0125 ns (by 0.67 between 0.2 ns and 0.1 ns); a tenth more on rth moves v(dt) by 91 times the contract, on cth by 89; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
+analysis = "tran"
+case = "self_heating_tran"
+quantities = ["v(c)", "v(dt)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a five-terminal instance with selft = 0: no self-heating, the thermal node held by a resistor"
+analysis = "op"
+case = "self_heating_off"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "self-heating in AC below the thermal corner: an npn at a base of 0.8 V and a collector of 3 V, rth = 300 K/W, cth = 1e-9 J/K (corner near 530 kHz), at 1 Hz to 10 Hz, where the rise follows the bias"
+analysis = "ac"
+reason = "deviations.md VBIC-5: the thermal row of vbicacld.c 368-388 (as vbicload.c 1436-1466) stamps -Ith_V, the negative of the derivative of the heat flow whose value it uses with the other sign, so ngspice's small-signal rise has the wrong sign below the thermal corner: on the card of the bench self_heating_ac_thermal.msl as a deck (its model line is in the ledger row) the DC sweep gives d v(dt)/d vb = +32.33 K/V and |d ic/d vb| = 35.84 mS, the AC at 1 Hz -29.89 K/V and 32.98 mS. The library differentiates the heat flow it contributes; the test the_small_signal_rise_below_the_thermal_corner_is_the_slope_of_the_operating_point holds its AC at 1 Hz to the slope of its own operating point, which self_heating_dc holds to ngspice's; the twin is that test's"
+
+[[cell]]
+condition = "self-heating in AC above the thermal corner: the npn of self_heating_ac_thermal with cth = 1e-6 J/K (corner near 530 Hz), from 1 MHz to 1 GHz, where the thermal node no longer follows the signal and the small-signal answer is that of the heated operating point"
+analysis = "ac"
+case = "self_heating_ac"
+quantities = ["i(v2)", "i(v1)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise of a self-heated npn: the card of self_heating_ac (cth = 1e-6 J/K), its collector loaded by 1 kOhm, from 1 MHz to 100 MHz, far above the thermal corner"
+analysis = "noise"
+case = "noise_self_heating"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the smoke twin of Vbic as an npn: a biased stage with every part of the tests' card"
+analysis = "op"
+case = "smoke_npn"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke twin of Vbic as a pnp: a biased stage with every part of the tests' card; the card without td, as ngspice-47 solves no pnp with td (deviations.md VBIC-2)"
+analysis = "op"
+case = "smoke_pnp"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke twin of VbicSelfHeating as an npn: a biased stage with every part of the tests' card"
+analysis = "op"
+case = "smoke_self_heating_npn"
+quantities = ["v(c)", "v(b)", "v(dt)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke twin of VbicSelfHeating as a pnp: the mirror of smoke_self_heating_npn, the same card as a pnp and the supply negated, so each node voltage is the negative of the npn's and the rise the same"
+analysis = "op"
+reason = "deviations.md VBIC-3: the thermal row of vbicload.c 1425-1467 stamps the derivatives of Ith against the frame voltages (type times the node differences) into the node columns with no type, while its right side subtracts them times the frame voltages, so a converged pnp solves rth times (the power plus twice the sum of those derivatives times the frame voltages): ngspice-47 finds no operating point of the card of smoke_self_heating_pnp.msl as a deck (nan, with td or without), and on a minimal pnp stage with cth = 1e-9 a rise of 82.3 K where its npn mirror gives 1.833 K. The library computes rth times the power; the test a_self_heating_pnp_is_the_mirror_of_the_npn holds this twin to the negated node voltages and the same rise of smoke_self_heating_npn, which ngspice solves"
+[[cell]]
+condition = "the reverse Gummel plot at 85 degrees Celsius: the collector as emitter, the base swept with the emitter held at 1 V, so the reverse transport current reads nr and isrr and the base current the B-C coefficients nci, ncn with their temperature laws eaic, eanc and xii, xin"
+analysis = "dc"
+case = "reverse_gummel"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the parasitic transistor at 125 degrees Celsius: the base swept with the collector and the substrate held at 0 V, so the main B-C junction is forward and the parasitic B-E current (ibeip, ibenp) and transport current (isp, wsp, nfp) flow through rbp and rs, with their temperature laws eanc, xis, xin, xrbp, xrs; the main non-ideal B-C current ibcn is lowered to 1e-16 and rbp raised to 4 kOhm so the parasitic B-E current and its base resistance carry the base current"
+analysis = "dc"
+case = "parasitic_gummel"
+quantities = ["i(v1)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the substrate swept forward against the collector at 125 degrees Celsius, base and collector at 0 V: the parasitic B-C currents (ibcip, ncip, ibcnp, ncnp) through rs, with no parasitic transport (isp left out), and their temperature laws eais, eans, xii, xin, xrs"
+analysis = "dc"
+case = "substrate_forward"
+quantities = ["i(vs)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "Kull's quasi-saturation at 200 degrees Celsius: the collector swept at a fixed base current of 50 uA, the drift saturation vo with its temperature exponent xvo and the epitaxial resistance rci of 500 Ohm with xrci (removing xvo moves i(v2) by 129 times the contract, a tenth more on xvo by 9.9 times)"
+analysis = "dc"
+case = "quasi_saturation_hot"
+quantities = ["i(v2)", "v(b)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the epitaxial charge qco in AC: an npn in quasi-saturation (base at 0.8 V, collector at 0.5 V), its collector current from 1 MHz to 10 GHz"
+analysis = "ac"
+case = "quasi_saturation_ac"
+quantities = ["i(v2)", "i(v1)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the C-S depletion capacitance near forward bias: the substrate at 0.7 V against the collector, beyond fc ps, with the smoothing ajs, its current from 1 MHz to 1 GHz"
+analysis = "ac"
+case = "substrate_capacitance"
+quantities = ["i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the forward Gummel plot at 125 degrees Celsius, the collector at 1 V: the non-ideal B-E current iben raised to 5e-13 so it carries the base current at low bias, with its temperature laws eane and xin"
+analysis = "dc"
+case = "gummel_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"

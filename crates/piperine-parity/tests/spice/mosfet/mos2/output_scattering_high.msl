@@ -1,0 +1,14 @@
+//! Twin of `output_scattering_high.cir`: the output curve of an n-channel transistor at a gate of 4 V and a body of -1 V through the saturation voltage of the velocity-limited quartic (vmax, neff).
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+
+module OutputScatteringHigh() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: 4.0 }(g, gnd);
+    let v3 = Source { dc: -1.0 }(b, gnd);
+    let m1 = Mos2 { w: Some(20e-6), l: Some(4e-6), vto: Some(0.8), kp: Some(4e-5), gamma: Some(0.5), phi: Some(0.65), tox: 5e-8, nsub: Some(1e16), ucrit: 2e4, uexp: 0.1, delta: 0.3, xj: 3e-7, ld: 0.2e-6, vmax: 5e4, neff: 2.0 }(d, g, gnd, b);
+}
