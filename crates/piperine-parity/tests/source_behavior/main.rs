@@ -15,6 +15,7 @@ mod environment;
 mod flow_inputs;
 mod last_accepted;
 mod local_values;
+mod multiplicity;
 mod nested_derivative;
 mod limited_exponential;
 mod loop_exits;
