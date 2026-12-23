@@ -342,6 +342,7 @@ calculation
 calculus
 call
 callable
+callables
 callback
 called
 callee
@@ -998,6 +999,7 @@ engine
 engines
 ensure
 enter
+entered
 entries
 entry
 enumerate
@@ -1534,6 +1536,7 @@ interlock
 interlocks
 intermediate
 intern
+interned
 internal
 interpolated
 interpolates
@@ -2418,6 +2421,7 @@ recipe
 reciprocal
 recognise
 recommended
+recompute
 recomputed
 recomputes
 record
