@@ -129,6 +129,44 @@ impl BoundDispatchDesign {
         }
     }
 
+    /// Asserts each `(expression, value)` of `rows` in a param (`p0`, `p1`, ...), in an analog body (`b0`, ...) and in a digital body
+    /// (`g0`, ...) of one design, with `items` written before the modules and after them.
+    fn assert_rows_in_every_position(items: &str, rows: &[(&str, f64)]) {
+        let of_each = |line: &dyn Fn(usize, &str) -> String| rows.iter().enumerate().map(|(row, &(expression, _))| line(row, expression)).collect::<Vec<_>>();
+        let nodes = of_each(&|row, _| format!("    signal p{row}: Electrical;\n    signal b{row}: Electrical;\n")).concat();
+        let sources = of_each(&|row, expression| format!("    let s{row} = Vsource(p{row}, gnd) {{ dc: {expression} }};\n")).concat();
+        let contributions = of_each(&|row, expression| format!("    v(b{row}) +> {expression};\n")).concat();
+        let fields = of_each(&|row, expression| format!("g{row}: {expression}")).join(", ");
+        let modules = format!(
+            "pub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}\nanalog for Vsource {{ v(p, n) +> dc; }}\n\
+             module Top() {{\n{nodes}{sources}}}\nanalog for Top {{\n{contributions}}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", {fields}); }} }}\n"
+        );
+        for design in [format!("{items}\n{modules}"), format!("{modules}{items}\n")] {
+            let emitted = Self::emitted(&design);
+            let found = Self::printed(&design, &(0..rows.len()).flat_map(|row| [format!("p{row}"), format!("b{row}")]).collect::<Vec<_>>());
+            for (row, &(expression, wanted)) in rows.iter().enumerate() {
+                assert_eq!(emitted[row], (format!("g{row}"), wanted), "`{expression}` in a digital body");
+                for (position, value) in [("a param", found[2 * row]), ("an analog body", found[2 * row + 1])] {
+                    ToleranceContract::DC_VOLTAGE.assert(&Point::new(expression, position, Coordinate::OperatingPoint), wanted, value);
+                }
+            }
+        }
+    }
+
+    /// The operating point of each node of `names` of `design`, in that order.
+    fn printed(design: &str, names: &[String]) -> Vec<f64> {
+        let (_directory, project) = Self::project(design);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: names.to_vec(), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let node = |name: &String| table.rows.iter().find(|row| row[0] == TableCell::Text(format!("Top.{name}"))).map(|row| &row[1]);
+        names.iter().map(|name| match node(name) {
+            Some(TableCell::Real(value)) => *value,
+            other => panic!("a real `{name}`, found {other:?} in {table:?}"),
+        }).collect()
+    }
+
     /// Asserts that `analysis` of `design` is refused with `code` alone.
     fn assert_refused(design: &str, analysis: &str, code: &str) {
         let failure = Self::failure(design, analysis);
@@ -1613,4 +1651,232 @@ fn a_str_and_a_unit_struct_pattern_match_in_every_position() {
     for (expression, wanted) in [("pick(\"on\")", 2.0), ("pick(\"idle\")", 3.0), ("one(U)", 4.0)] {
         BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
     }
+}
+
+/// An arm that fails runs only where the run reaches it (T242, EVAL-03 AC 4): `1 / 0` under `s` false is never computed and the value
+/// is the 2 of the other arm; under `s` true the run fails with the panic of the zero divisor (§1 rule 11).
+#[test]
+fn a_division_by_zero_in_an_arm_fails_the_run_only_where_the_arm_is_taken() {
+    let design = r#"module Top() { signal s: Bit = CHOICE; }
+digital for Top { on at(1u) { let r = if s { 1u8 / 0u8 } else { 2u8 }; emit("r", g: r as f64); } }
+"#;
+    assert_eq!(BoundDispatchDesign::emitted(&design.replace("CHOICE", "false")), [("g".to_string(), 2.0)]);
+    BoundDispatchDesign::assert_run_fails_naming(&design.replace("CHOICE", "true"), "transient", "division by zero");
+}
+
+/// A chain of module-body `let`s that divide by a param of 0 fails the run where the arm that reads it is taken (T777, §1 rule 11).
+#[test]
+fn a_chain_of_body_lets_that_divide_by_zero_fails_the_run_that_reads_it() {
+    let design = r#"module Top() { signal a: Electrical; signal o: Electrical; d: u32 = 0; let n0 = d; let n1 = (n0 + n0) / d; let n2 = (n1 + n1) / d; }
+analog for Top { v(a) +> 1.0; if v(a) > 0.5 { i(o, gnd) +> (n2 as f64) * v(a); } i(o, gnd) +> v(o); }
+"#;
+    BoundDispatchDesign::assert_run_fails_naming(design, "op", "division by zero");
+}
+
+/// A closure chosen at run time and read through a second name, assigned again and called (T248, ELAB-02 AC 1). `pick(true, 7)`: `k` is
+/// 8, `g(7)` 15, then `g` is `x - 1`, so `g(8)` is 7, and `h(1)` is 9: 31. `pick(false, 2)`: `g` is `x * 2` throughout: 4 + 6 + 2.
+#[test]
+fn a_closure_chosen_and_assigned_again_runs_the_leaf_it_holds() {
+    let items = r#"fn pick(c: bool, a: u8) -> u8 {
+    let k = a + 1;
+    let g = if c { |x: u8| x + k } else { |x: u8| x * 2 };
+    let h = g;
+    let first = g(a);
+    if a > 3 { g = |x: u8| { if x > 100 { return 0; } x - 1 }; }
+    first + g(a + 1) + h(1)
+}"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("pick(true, 7) as f64", 31.0), ("pick(false, 2) as f64", 12.0)]);
+}
+
+/// Closures chosen at run time given to one generic function (T251, EVAL-03 AC 3), with `a` 7: `15 + 9 + 6` = 30 with the first of
+/// each pair, `14 + 2 + 10` = 26 with the second.
+#[test]
+fn a_function_specialised_over_chosen_closures_runs_the_one_it_is_given() {
+    let items = r#"fn apply<F: Fn(u8) -> u8>(f: F, x: u8) -> u8 { f(x) }
+fn pick(c: bool, a: u8) -> u8 {
+    let k = a + 1;
+    let g = if c { |x: u8| x + k } else { |x: u8| x * 2 };
+    let h = if c { |x: u8| x - 1 } else { |x: u8| x + 3 };
+    apply(g, a) + apply(g, 1) + apply(h, a)
+}"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("pick(true, 7) as f64", 30.0), ("pick(false, 7) as f64", 26.0)]);
+}
+
+/// A closure assigned under an `if`, in a `while` over the counter it captures by value (§1.4.7), wrapped in itself, or chosen by a
+/// `bool` (T252, ELAB-01 AC 2): `5 * 2` and `5 + 1`; `10 + 2`, the last counter, and 10 with no pass; `10 + 0 + .. + 6` = 31;
+/// `4 + 3` and `4 * 3`.
+#[test]
+fn a_closure_assigned_under_a_condition_or_in_a_loop_runs_as_the_last_assigned() {
+    let items = r#"fn f(c: u8, x: u8) -> u8 { let g = |y: u8| y + 1; if c > 1 { g = |y: u8| y * 2; } g(x) }
+fn w(n: u8) -> u8 { let g = |y: u8| y; let i = 0u8; while i < n { g = |y: u8| y + i; i += 1; } g(10) }
+fn wrap(n: u8) -> u8 { let g = |x: u8| x; let i = 0u8; while i < n { g = |x: u8| g(x) + i; i += 1; } g(10) }
+fn p(c: bool, x: u8) -> u8 { let g = if c { |y: u8| y + 3 } else { |y: u8| y * 3 }; g(x) }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("f(2, 5) as f64", 10.0),
+        ("f(0, 5) as f64", 6.0),
+        ("w(3) as f64", 12.0),
+        ("w(0) as f64", 10.0),
+        ("wrap(7) as f64", 31.0),
+        ("p(true, 4) as f64", 7.0),
+        ("p(false, 4) as f64", 12.0),
+    ]);
+}
+
+/// A group of a closure and a function item given to a function, held in a tuple and returned (T691, ELAB-02 AC 1), with `a` 7: the
+/// closures give `15 + 9 + 8` = 32, `double` gives `14 + 2 + 14` = 30.
+#[test]
+fn a_group_of_a_closure_and_a_function_item_runs_through_arguments_tuples_and_returns() {
+    let items = r#"fn double(x: u8) -> u8 { x * 2 }
+fn apply<F: Fn(u8) -> u8>(f: F, x: u8) -> u8 { f(x) }
+fn choose(c: bool) -> fn(u8) -> u8 { if c { |x: u8| x + 1 } else { double } }
+fn pick(c: bool, a: u8) -> u8 {
+    let k = a + 1;
+    let g = if c { |x: u8| x + k } else { double };
+    let t = (g, 1u8);
+    let h = t.0;
+    let r = choose(c);
+    apply(g, a) + h(1) + r(a)
+}"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("pick(true, 7) as f64", 32.0), ("pick(false, 7) as f64", 30.0)]);
+}
+
+/// A recursion that passes one closure down doubles 1 three times, 8, and one that wraps its closure at each level adds 1 to `f(0)`
+/// three times, 3 (T268, EVAL-03 AC 6).
+#[test]
+fn a_recursion_over_a_closure_gives_its_value_in_every_position() {
+    let items = r#"fn apply<F: Fn(u8) -> u8>(f: F, k: u8, x: u8) -> u8 { if k == 0 { x } else { apply(f, k - 1, f(x)) } }
+fn grow<F: Fn(u8) -> u8>(f: F, k: u8) -> u8 { if k == 0 { f(0) } else { grow(|x: u8| f(x) + 1, k - 1) } }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[("apply(|x: u8| x * 2, 3, 1) as f64", 8.0), ("grow(|x: u8| x, 3) as f64", 3.0)]);
+}
+
+/// Every pattern of Appendix B.3 takes the arm and binds the part §1.6 says (T271): literals, ranges, `|`, `@`, a name, a text, a unit
+/// struct, a struct with and without `..`, a tuple struct, and a sequence whose `..` leaves the two ends (1 + 4).
+#[test]
+fn every_pattern_binds_the_part_it_names_in_every_position() {
+    let items = r#"struct U;
+struct P { a: u8, b: u8 }
+struct W(u8, u8);
+fn number(n: u8) -> u8 { match n { 3 => 1u8, 4..=5 => 2, 6 | 7 => 3, y @ 8..=9 => y, z => z } }
+fn part(p: P) -> u8 { match p { P { a: 1, b } => b, P { .. } => 0 } }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("number(3) as f64", 1.0),
+        ("number(5) as f64", 2.0),
+        ("number(7) as f64", 3.0),
+        ("number(9) as f64", 9.0),
+        ("number(20) as f64", 20.0),
+        ("(match \"on\" { \"on\" => 1u8, _ => 0 }) as f64", 1.0),
+        ("(match U { U => 1u8 }) as f64", 1.0),
+        ("part(P { a: 1, b: 5 }) as f64", 5.0),
+        ("part(P { a: 2, b: 5 }) as f64", 0.0),
+        ("(match W(6, 2) { W(first, _) => first }) as f64", 6.0),
+        ("(match [1u8, 2, 3, 4] { [first, .., last] => first + last }) as f64", 5.0),
+    ]);
+}
+
+/// The function `map`, `and_then` and `then` take is any value of its type (§22.11, T281): a closure a `let` holds, 1 + 1; a function
+/// item, 8 / 2 and 7; a parameter, 3 * 2.
+#[test]
+fn a_function_value_that_is_no_literal_runs_in_map_and_then_and_then() {
+    let items = r#"fn twice(x: u8) -> u8 { x * 2 }
+fn halved(x: u8) -> u8? { if x > 1 { Some(x / 2) } else { None } }
+fn seven() -> u8 { 7 }
+fn mapped(f: fn(u8) -> u8) -> u8 { Some(3u8).map(f).unwrap_or(0) }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("({ let f = |x: u8| x + 1; Some(1u8).map(f).unwrap_or(0) }) as f64", 2.0),
+        ("Some(8u8).and_then(halved).unwrap_or(0) as f64", 4.0),
+        ("true.then(seven).unwrap_or(0) as f64", 7.0),
+        ("mapped(twice) as f64", 6.0),
+    ]);
+}
+
+/// A function pointer given to a function, held by a typed `let` and assigned to a deferred one (§1.2.10, T288): `2^2`, `2 + 1`, `2^2`;
+/// `chosen` calls `sq` on 2 above 1, and the identity below.
+#[test]
+fn a_function_pointer_calls_the_function_it_was_given() {
+    let items = r#"fn sq(y: f64) -> f64 { y * y }
+fn apply(f: fn(f64) -> f64, x: f64) -> f64 { f(x) }
+fn chosen(k: f64) -> f64 { let g: fn(f64) -> f64; if k > 1.0 { g = sq; } else { g = |x: f64| x; } g(2.0) }
+fn typed() -> f64 { let g: fn(f64) -> f64 = sq; g(2.0) }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("apply(sq, 2.0)", 4.0),
+        ("apply(|x: f64| x + 1.0, 2.0)", 3.0),
+        ("typed()", 4.0),
+        ("chosen(2.0)", 4.0),
+        ("chosen(0.5)", 2.0),
+    ]);
+}
+
+/// Functions of one name in two modules each run their own body (T893): `f` gives 1 and 2, the closure of `held` 1 + 1 and 1 + 2, 8 in
+/// all; `density` doubles for `one` and triples for `two`, 5 in all.
+#[test]
+fn functions_of_one_name_in_two_modules_run_their_own_bodies() {
+    let items = r#"fn apply<G: Fn(f64) -> f64>(g: G, x: f64) -> f64 { g(x) }
+mod a { pub fn f(x: f64) -> f64 { x } pub fn held(x: f64) -> f64 { super::apply(|y: f64| y + 1.0, x) } }
+mod b { pub fn f(x: f64) -> f64 { x * 2.0 } pub fn held(x: f64) -> f64 { super::apply(|y: f64| y + 2.0, x) } }
+mod diode { fn density(x: f64) -> f64 { x * 2.0 } pub fn one(x: f64) -> f64 { density(x) } }
+mod jfet { fn density(x: f64) -> f64 { x * 3.0 } pub fn two(x: f64) -> f64 { density(x) } }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("apply(a::f, 1.0) + apply(b::f, 1.0) + a::held(1.0) + b::held(1.0)", 8.0),
+        ("diode::one(1.0) + jfet::two(1.0)", 5.0),
+    ]);
+}
+
+/// A generic type in a generic type holds the values it was given (T895, §3.8.2, §3.8.3): `read` gives the first element through three
+/// types, `widen` the third of the `Inner<3>` that `Wider<2>` holds. `Tail<3>` holds four values: `a[N]` with the function's `N` 2 is the
+/// third, 3, and the last of the field's length, 4, is the fourth.
+#[test]
+fn a_generic_type_in_a_generic_type_holds_its_values_in_every_position() {
+    let items = r#"struct Inner<const N: usize> { pub a: [f64; N] }
+struct Outer<const N: usize> { pub inner: Inner<N> }
+enum Case<const N: usize> { Held(Outer<N>), Empty }
+struct Wider<const N: usize> { pub held: Inner<{ N + 1 }> }
+struct Tail<const N: usize> { pub a: [f64; N + 1] }
+fn make<const N: usize>(x: [f64; N]) -> Outer<N> { Outer { inner: Inner { a: x } } }
+fn read<const N: usize>(x: [f64; N]) -> f64 { let c = Case::Held(make(x)); match c { Case::Held(o) => o.inner.a[0], Case::Empty => 0.0 } }
+fn widen() -> f64 { let w: Wider<2> = Wider { held: Inner { a: [1.0, 2.0, 3.0] } }; w.held.a[2] }
+fn last<const N: usize>(t: Tail<{ N + 1 }>) -> f64 { let a: [f64; N + 2] = t.a; a[N] }
+fn opened<const N: usize>(t: Tail<{ N + 1 }>) -> f64 { match t { Tail { a } => { let b: [f64; N + 2] = a; b[N] } } }
+fn end_of<const K: usize>(x: [f64; K]) -> f64 { x[K - 1] }
+fn passed<const N: usize>(t: Tail<{ N + 1 }>) -> f64 { end_of(t.a) }
+fn made<const N: usize>(x: [f64; N + 2]) -> f64 { let t = Tail::<{ N + 1 }> { a: x }; t.a[N] }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("read([1.0, 2.0])", 1.0),
+        ("widen()", 3.0),
+        ("last::<2>(Tail::<3> { a: [1.0, 2.0, 3.0, 4.0] })", 3.0),
+        ("opened::<2>(Tail::<3> { a: [1.0, 2.0, 3.0, 4.0] })", 3.0),
+        ("passed::<2>(Tail::<3> { a: [1.0, 2.0, 3.0, 4.0] })", 4.0),
+        ("made::<2>([1.0, 2.0, 3.0, 4.0])", 3.0),
+    ]);
+}
+
+/// The arm of a `match` over an integer of any width is the one whose range holds the value (T258, §1.8.6), at each side of each
+/// boundary.
+#[test]
+fn a_match_over_an_integer_of_any_width_takes_the_arm_that_holds_the_value() {
+    let items = r#"fn byte(x: u8) -> u8 { match x { 0..=127 => 1, 128..=255 => 2 } }
+fn signed(x: i8) -> u8 { match x { ..=-1 => 1, 0 => 2, 1.. => 3 } }
+fn wide(x: UInt<100>) -> u8 { match x { 0..=5 => 1, 6.. => 2 } }
+fn wide_signed(x: Int<100>) -> u8 { match x { ..=-1 => 1, 0.. => 2 } }"#;
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("byte(127) as f64", 1.0),
+        ("byte(128) as f64", 2.0),
+        ("signed(-1) as f64", 1.0),
+        ("signed(0) as f64", 2.0),
+        ("signed(1) as f64", 3.0),
+        ("wide(5) as f64", 1.0),
+        ("wide(6) as f64", 2.0),
+        ("wide_signed(-1) as f64", 1.0),
+        ("wide_signed(0) as f64", 2.0),
+    ]);
+}
+
+/// A discriminant above a byte, and the one after it, are cast whole (T257, §1.3.7, §1.4.5): `B` is `2^40 + 1`. The comparison is
+/// written in the design, since a voltage of that size would not tell it from `2^40`.
+#[test]
+fn a_discriminant_above_a_byte_is_cast_whole_in_every_position() {
+    let items = "#[derive(Repr)] #[repr(u64)] enum Op { A = 1 << 40, B }";
+    BoundDispatchDesign::assert_rows_in_every_position(items, &[
+        ("if Op::B as u64 == 1099511627777 { 1.0 } else { 2.0 }", 1.0),
+        ("if Op::A as u64 == 1099511627776 { 1.0 } else { 2.0 }", 1.0),
+    ]);
 }
