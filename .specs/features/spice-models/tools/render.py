@@ -8,13 +8,30 @@ import json, os, re, sys
 inv = json.load(open(sys.argv[1]))
 out = sys.argv[2]
 
-# Model parameters ngspice's table marks output-only (`OP`) that its model setter sets all the same (`ltrampar.c` 25-32, the
-# tolerances of the slope test of `nosteplimit`): settable, so read as `in`.
-SETTABLE_OUTPUTS = {"ltra": {"rel", "abs"}}
-for device, names in SETTABLE_OUTPUTS.items():
-    for row in inv[device]["model"]:
+# Parameters ngspice's table marks output-only (`OP`) that its setter sets all the same: the tolerances of the slope test of
+# `nosteplimit` (`ltrampar.c` 25-32) and the `off` of the MESFETs (`mesparam.c` 40-41, `mesaparam.c` 44, `hfetparam.c` 43,
+# `hfet2param.c` 33-34; the instance parser does not check that flag). They are settable, so read as `in`.
+SETTABLE_OUTPUTS = {("ltra", "model"): {"rel", "abs"}, ("mes", "instance"): {"off"}, ("mesa", "instance"): {"off"},
+                    ("hfet1", "instance"): {"off"}, ("hfet2", "instance"): {"off"}}
+for (device, table), names in SETTABLE_OUTPUTS.items():
+    for row in inv[device][table]:
         if row["name"] in names:
             row["dir"] = "in"
+
+# Parameters whose table entry is marked redundant (`IOPUR`) though no other entry sets the same field: the multiplier of
+# the MESFET (`MES_M`, `mesparam.c` 28-30).
+OWN_PARAMETERS = {("mes", "instance"): {"m"}}
+# A default ngspice's setup writes in joules (`mesasetup.c` 126, `hfetsetup.c`) whose card value is in electronvolts.
+for device in ("mesa", "hfet1"):
+    for row in inv[device]["model"]:
+        if row["name"] == "phib":
+            assert row["default"].replace(" ", "") == "0.5*CHARGE"
+            row["electronvolts"] = "0.5"
+for (device, table), names in OWN_PARAMETERS.items():
+    for row in inv[device][table]:
+        if row["name"] in names:
+            row["redundant"] = False
+
 os.makedirs(out, exist_ok=True)
 
 KEYWORDS = set("as break const continue crate else enum extern false fn for if impl in let loop match mod pub return self Self struct super trait true use where while module nature signal on out flip after abstract async await become box do dyn final gen macro move mut override priv ref static try type typeof unsafe unsized virtual yield".split())
@@ -126,6 +143,7 @@ RENAMES = {("dio", "model", "m"): "mj", ("vdmos", "model", "m"): "mj", ("mesa", 
 # One quantity that ngspice names twice, once in the instance table and once in the model table, is one param (design.md section
 # 3.2 rule 3, and the names of interface-review.md sections 3.1 and 3.2): both rows map to the MSL name given here.
 SYNONYMS = {("res", "instance", "resistance"): "r", ("res", "instance", "tc"): "tc1", ("res", "model", "defw"): "w",
+            ("ind", "instance", "inductance"): "l", ("ind", "model", "ind"): "l",
             ("cap", "instance", "capacitance"): "c", ("cap", "model", "cap"): "c", ("cap", "model", "defw"): "w", ("cap", "model", "defl"): "l"}
 
 def msl_name(name, dev="", key=""):
@@ -142,6 +160,8 @@ def esc(text):
     return text.replace("|", "\\|").replace("\n", " ")
 
 def default_cell(row):
+    if "electronvolts" in row:
+        return f"`{row['electronvolts']}` (eV)"
     d = row.get("default", "")
     if not d:
         return "—"
@@ -153,6 +173,8 @@ def kind_cell(row):
     """How the extractor classifies the parameter's given-ness."""
     if row["type"] == "flag":
         return "flag"
+    if "electronvolts" in row:
+        return "default"
     d = row.get("default", "").replace(" ", "")
     reads = row.get("given_reads", 0)
     if d and LIT.match(d) and reads <= 1:
@@ -296,7 +318,8 @@ PORT_ANALYSIS = {"portnum", "z0", "pwr", "freq", "phase"}
 SOURCES = {"vsrc", "isrc"}
 # The devices whose `ic` vector is the param `ic` (ruling 2026-12-22): ngspice's table has no scalar `icv…` for them, so
 # the vector's own name is the param, `ic: [Option<f64>; 3]` (one value per entry; ngspice takes one to three), and the row is no exclusion.
-IC_VECTOR_PARAMS = {"bsim3v32", "bsim3v1", "bsim3v0", "hicum2"}
+IC_VECTOR_PARAMS = {"bsim3v32", "bsim3v1", "bsim3v0", "hicum2", "bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi",
+                    "hisim2", "hisimhv1", "hisimhv2"}
 # The `version` that is a param (ruling 2026-12-22): its releases share one table, so it is an enum param (design 3.1 rule
 # 2) and not the row `level-version`; the type column gives the enum the module declares.
 VERSION_PARAMS = {("bsim3v32", "version"): "Bsim3V32Version"}
@@ -313,6 +336,8 @@ def exclusion(dev, key, row):
     """The Id of the row of design section 3.9 that keeps the ngspice parameter out of the MSL module, or ''."""
     n, t = row["name"], row["type"]
     if n in ("level", "version") and dev in MOSFET_SELECTORS and (dev, n) not in VERSION_PARAMS:
+        return "level-version"
+    if dev == "vbic" and n in ("vers", "vref"):
         return "level-version"
     if (dev == "hicum2" and n == "type") or (dev == "vdmos" and n == "vdmos"):
         return "type-keyword"

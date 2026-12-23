@@ -23,10 +23,10 @@
 | hicum2 | `hicum2` | element Q; `.model … npn|pnp`, level 8 | `Hicum2 (+ Hicum2SelfHeating)` | 9 | 139 | 8889 |
 | JFET | `jfet` | element J; `.model … njf|pjf`, level 1 | `Jfet` | 8 | 23 | 3153 |
 | JFET2 | `jfet2` | element J; `.model … njf|pjf`, level 2 | `Jfet2` | 8 | 39 | 1765 |
-| MES | `mes` | element Z; `.model … nmf|pmf`, level 1 | `Mesfet` | 4 | 14 | 3246 |
-| MESA | `mesa` | element Z; `.model … nmf|pmf`, levels 2, 3, 4 | `Mesa` | 8 | 61 | 2918 |
-| HFET1 | `hfet1` | element Z; `.model … nhfet|phfet`, level 5 | `Hfet1` | 7 | 64 | 2650 |
-| HFET2 | `hfet2` | element Z; `.model … nhfet|phfet`, level 6 | `Hfet2` | 7 | 36 | 1797 |
+| MES | `mes` | element Z; `.model … nmf|pmf`, level 1 | `Mesfet` | 6 | 14 | 3246 |
+| MESA | `mesa` | element Z; `.model … nmf|pmf`, levels 2, 3, 4 | `Mesa` | 9 | 61 | 2918 |
+| HFET1 | `hfet1` | element Z; `.model … nhfet|phfet`, level 5 | `Hfet1` | 8 | 64 | 2650 |
+| HFET2 | `hfet2` | element Z; `.model … nhfet|phfet`, level 6 | `Hfet2` | 8 | 36 | 1797 |
 | Mos1 | `mos1` | element M; `.model … nmos|pmos`, level 1 | `Mos1` | 16 | 32 | 6780 |
 | Mos2 | `mos2` | element M; level 2 | `Mos2` | 16 | 39 | 8137 |
 | Mos3 | `mos3` | element M; level 3 | `Mos3` | 16 | 45 | 7564 |
@@ -58,4 +58,4 @@
 | NUMOS | `numos` | `.model … numos` | `—` | 7 | 0 | 2367 |
 | NDEV | `ndev` | `.model … ndev` | `—` | 0 | 2 | 637 |
 
-In scope: instance 757, model 10272, total 11029
+In scope: instance 762, model 10272, total 11034

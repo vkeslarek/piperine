@@ -150,10 +150,10 @@ ngspice-47 registers 57 devices (`src/spicelib/devices/dev.c`), one per director
 | hicum2 | `hicum2` | element Q; level 8 | `Hicum2`, `Hicum2SelfHeating` | 9 | 139 | 8889 |
 | JFET | `jfet` | element J; `.model … njf\|pjf`, level 1 | `Jfet` | 8 | 23 | 3153 |
 | JFET2 | `jfet2` | element J; level 2 | `Jfet2` | 8 | 39 | 1765 |
-| MES | `mes` | element Z; `.model … nmf\|pmf`, level 1 | `Mesfet` | 4 | 14 | 3246 |
-| MESA | `mesa` | element Z; levels 2, 3, 4 | `Mesa` | 8 | 61 | 2918 |
-| HFET1 | `hfet1` | element Z; `.model … nhfet\|phfet`, level 5 | `Hfet1` | 7 | 64 | 2650 |
-| HFET2 | `hfet2` | element Z; level 6 | `Hfet2` | 7 | 36 | 1797 |
+| MES | `mes` | element Z; `.model … nmf\|pmf`, level 1 | `Mesfet` | 6 | 14 | 3246 |
+| MESA | `mesa` | element Z; levels 2, 3, 4 | `Mesa` | 9 | 61 | 2918 |
+| HFET1 | `hfet1` | element Z; `.model … nhfet\|phfet`, level 5 | `Hfet1` | 8 | 64 | 2650 |
+| HFET2 | `hfet2` | element Z; level 6 | `Hfet2` | 8 | 36 | 1797 |
 | Mos1 | `mos1` | element M; `.model … nmos\|pmos`, level 1 | `Mos1` | 16 | 32 | 6780 |
 | Mos2 | `mos2` | element M; level 2 | `Mos2` | 16 | 39 | 8137 |
 | Mos3 | `mos3` | element M; level 3 | `Mos3` | 16 | 45 | 7564 |
@@ -181,7 +181,7 @@ ngspice-47 registers 57 devices (`src/spicelib/devices/dev.c`), one per director
 | NUMD, NUMD2, NBJT, NBJT2, NUMOS | `numd`, `numd2`, `nbjt`, `nbjt2`, `numos` | `.model … numd\|nbjt\|numos` | not provided (D6) | 29 | 1 | 9566 |
 | NDEV | `ndev` | `.model … ndev` | not provided (D6) | 0 | 2 | 637 |
 
-**Totals.** 58 device kinds in ngspice-47. In scope: 52, in 51 directories, with **757 instance parameters and 10,272 model parameters (11,029 settable parameters; the model parameters are the 10,270 of the input tables and `rel`, `abs` of `ltra`, which its table marks output-only and its setter sets)** and 376,000 lines of C behind them. Excluded by name: 6. Beside the device library, ngspice-47 ships 81 XSPICE code models in seven libraries (`models/excluded.md`), which D7 excludes.
+**Totals.** 58 device kinds in ngspice-47. In scope: 52, in 51 directories, with **762 instance parameters and 10,272 model parameters (11,034 settable parameters; the 762 instance parameters are the 757 of the input tables and five that ngspice's tables mark output-only or redundant and its setters set (`off` of `mes`, `mesa`, `hfet1`, `hfet2`, `m` of `mes`); the model parameters are the 10,270 of the input tables and `rel`, `abs` of `ltra`, which its table marks output-only and its setter sets)** and 376,000 lines of C behind them. Excluded by name: 6. Beside the device library, ngspice-47 ships 81 XSPICE code models in seven libraries (`models/excluded.md`), which D7 excludes.
 
 **What each analysis needs of a model.** In ngspice a device has one C function per analysis. In MSL one `analog` block serves every analysis (§11.1), so a model that is right at DC and has its charges and its noise sources written is right in AC, in pole-zero, in transfer function, in sensitivity and in a periodic analysis without further code. The table of `design.md` §5 gives, per model, which ngspice entry points exist; a model for which ngspice has no noise function gets no noise source here.
 

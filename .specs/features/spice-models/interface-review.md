@@ -14,7 +14,7 @@ This page shows how a user places every kind of ngspice device in MSL: the modul
 - a part of the Book that is a user manual of the library;
 - the models shipped with the language, in the standard library, under the name `spice`, so that it is plain they come from ngspice.
 
-**How complete this page is.** The complete parameter map of all 52 in-scope devices (11,029 parameters) is in `models/*.md`, generated from the ngspice-47 sources: name, type, default, meaning, and whether ngspice reads the parameter's "given" flag. The tables in this page are written by hand, with units, for the passive elements, the sources, the switches, the lines and the diode, and for the instance parameters and the main model parameters of the transistors. The remaining model parameters of the large transistor models keep their ngspice names under the rules of section 2. Their units, defaults and given-ness are written family by family in `interface/<family>.md` by the planner of that family's phase, who decides what the rules leave open; you are told what was decided and do not review those pages (your decision of 2026-11-27).
+**How complete this page is.** The complete parameter map of all 52 in-scope devices (11,034 parameters) is in `models/*.md`, generated from the ngspice-47 sources: name, type, default, meaning, and whether ngspice reads the parameter's "given" flag. The tables in this page are written by hand, with units, for the passive elements, the sources, the switches, the lines and the diode, and for the instance parameters and the main model parameters of the transistors. The remaining model parameters of the large transistor models keep their ngspice names under the rules of section 2. Their units, defaults and given-ness are written family by family in `interface/<family>.md` by the planner of that family's phase, who decides what the rules leave open; you are told what was decided and do not review those pages (your decision of 2026-11-27).
 
 ---
 
@@ -505,10 +505,10 @@ let j1 = J2N5457(d, g, s);
 | --- | --- | --- | --- | --- |
 | `Jfet` | `njf\|pjf`, level 1 | `d, g, s` | Shichman-Hodges with the Sydney University extensions | 8, 23 |
 | `Jfet2` | level 2 | `d, g, s` | Parker-Skellern | 8, 39 |
-| `Mesfet` | `nmf\|pmf`, level 1 | `d, g, s` | Statz | 4, 14 |
-| `Mesa` | levels 2, 3, 4 | `d, g, s` | the MESA models | 8, 61 |
-| `Hfet1` | `nhfet\|phfet`, level 5 | `d, g, s` | HFET | 7, 64 |
-| `Hfet2` | level 6 | `d, g, s` | HFET, simplified | 7, 36 |
+| `Mesfet` | `nmf\|pmf`, level 1 | `d, g, s` | Statz | 6, 14 |
+| `Mesa` | levels 2, 3, 4 | `d, g, s` | the MESA models | 9, 61 |
+| `Hfet1` | `nhfet\|phfet`, level 5 | `d, g, s` | HFET | 8, 64 |
+| `Hfet2` | level 6 | `d, g, s` | HFET, simplified | 8, 36 |
 
 Instance params of `Jfet`: `area` (1.0), `m`, `off`, `icvds`, `icvgs` (`Option<f64>`), `temp`, `dtemp`. Model params: `vto` (V, −2.0), `beta` (A/V², 1e-4), `lambda` (1/V, 0), `rd`, `rs` (Ω, 0), `cgs`, `cgd` (F, 0), `pb` (V, 1), `is` (A, 1e-14), `n` (1), `fc` (0.5), `b` (1, doping tail), `tnom`, `tcv`, `vtotc`, `bex`, `betatce`, `xti`, `eg`, `kf`, `af`, `nlev`, `gdsnoi`.
 

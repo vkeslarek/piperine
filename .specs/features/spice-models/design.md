@@ -101,7 +101,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 ### 3.2 Names
 
 1. A param's name is the name of the first entry of the ngspice table for that quantity, in lower case. Aliases (the entries ngspice marks redundant) are not names.
-2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); MESA's model `d` to `d_active` (it would take the name of the port `d` of rule 5, §8.2.11; a word, like `m_knee` and `ps_sat`, since a trailing `_` is only for a keyword; ruling 2026-12-22, PARA REVISÃO, pending user review); Mos6's model `ps` to `ps_sat`; VBIC's model `dtemp` to `dtemp_model` (ngspice's VBIC has an instance `dtemp`, the instance's temperature offset, and a model `dtemp`, the local temperature difference of the temperature mapping, `vbic.c` 25 and 182: two meanings, so rule 3 does not merge them and one needs another name); `on` and `off` of the switches to `initial`; the exclusive flag groups of `ltra` to `interpolation` (`lininterp`, `quadinterp`, `mixedinterp`) and `step_control` (`steplimit`, `nosteplimit`); the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
+2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); the run's `.options tnom` to `tnom` where the device has no model parameter of that name (`mesa`, `hfet1`, `hfet2`; §3.4 rule 6); MESA's model `d` to `d_active` (it would take the name of the port `d` of rule 5, §8.2.11; a word, like `m_knee` and `ps_sat`, since a trailing `_` is only for a keyword; ruling 2026-12-22, PARA REVISÃO, pending user review); Mos6's model `ps` to `ps_sat`; VBIC's model `dtemp` to `dtemp_model` (ngspice's VBIC has an instance `dtemp`, the instance's temperature offset, and a model `dtemp`, the local temperature difference of the temperature mapping, `vbic.c` 25 and 182: two meanings, so rule 3 does not merge them and one needs another name); `on` and `off` of the switches to `initial`; the exclusive flag groups of `ltra` to `interpolation` (`lininterp`, `quadinterp`, `mixedinterp`) and `step_control` (`steplimit`, `nosteplimit`); the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
 3. Where a name is in both the instance and the model table with one meaning (some 130 cases, most of them in BSIM4 and HiSIM_HV), the module has one param.
 4. Module names, port names, namespaces, enums, variants and functions are full words, or the device's established name written as a word.
 5. Ports: `p, n` for two-terminal elements; `a, k` for diodes; `c, b, e, s` for bipolar transistors; `d, g, s, b` for MOSFETs; `d, g, s` for JFETs and MESFETs; `cp, cn` for a controlling voltage; `sp, sn` for a current-sensing branch; `p1, n1, p2, n2` for a two-port line; `tj`, `dt`, `tcase` for thermal terminals, as their model names them.
@@ -128,7 +128,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 1. `default` becomes `name: f64 = <ngspice's constant>;`.
 2. `computed default` becomes `name: Option<f64>;` and a body `let` that computes the effective value, in the order ngspice computes it.
 3. `given-ness read` is read case by case: when the flag is read only to print a warning, the param takes rule 1; when it changes a result, rule 2.
-4. `unresolved` (354 of 11,027 at extraction; the map has 11,029 rows today: the default is assigned outside the `if (!given)` idiom) is resolved by reading the setup function.
+4. `unresolved` (354 of 11,027 at extraction; the map has 11,034 rows today: the default is assigned outside the `if (!given)` idiom) is resolved by reading the setup function.
 5. A parameter with no default in ngspice and no meaning when absent is required.
 6. A default that ngspice takes from a circuit option (`defw`, `defl`, `tnom`) is ngspice's built-in value of that option.
 7. A default that ngspice takes from the analysis card is refused as a default: the param is required or `Option` with "absent" given a meaning that does not depend on the analysis (interface-review §4.1).
@@ -172,10 +172,10 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | --- | --- | --- | --- |
 | `sens` | `sens_*` | every device | the host's gradients over every param (§21 rule 7) |
 | `refused-by-ngspice` | `xd`, `alpha`, `input_delta` | MOSFET levels 3 and 9 | none: `mos3.c` 150-154 and `mos9.c` 151-155 list them, but `mos3mpar.c` (202-203) and `mos9mpar.c` (194-195) have no case for them, so a card that sets one fails (`E_BADPARM`, `inpgmod.c` 148-150); a param that could never be bound is not declared (ruling 2026-12-22, pending user review) |
-| `level-version` | `level`, `version` | diode, BJT, JFET, MESFET, MOSFET | the module (§3.1) |
+| `level-version` | `level`, `version`, and `vers`, `vref` of VBIC | diode, BJT, JFET, MESFET, MOSFET | the module (§3.1) |
 | `type-keyword` | type keywords (`npn`, `pnp`, `nmos`, `pmos`, `njf`, `pjf`, `nmf`, `pmf`, `nhfet`, `phfet`, `vdmosn`, `vdmosp`, `nsoi`, `psoi`) | transistors | `polarity` |
 | `model-keyword` | model keywords that only name the device (`d`, `r`, `c`, `l`, `sw`, `csw`, `ltra`, `txl`, `cpl`, `urc`) | their devices | the module |
-| `ic-vector` | `ic` vectors of a device whose table also has scalar `ic…` params | transistors, lines | the scalar `ic…` params; where ngspice's table has only the vector (`bsim3v32`, `bsim3v1`, `bsim3v0`, `hicum2`), the vector is the param `ic: [Option<f64>; N] = [None, …]` under its own name, a card giving k values giving the first k, and no row of this list (rulings 2026-12-22, and 9 of the lane-d fix round) |
+| `ic-vector` | `ic` vectors of a device whose table also has scalar `ic…` params | transistors, lines | the scalar `ic…` params; where ngspice's table has only the vector (`bsim3v32`, `bsim3v1`, `bsim3v0`, `hicum2`, `bsim3soi_pd`, `bsim3soi_fd`, `bsim3soi_dd`, `bsimsoi`, `hisim2`, `hisimhv1`, `hisimhv2`), the vector is the param `ic: [Option<f64>; N] = [None, …]` under its own name, a card giving k values giving the first k, and no row of this list (rulings 2026-12-22, and 9 of the lane-d fix round) |
 | `waveform` | `pulse`, `sin`, `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom`, and `r`, `td` of a PWL | `vsrc`, `isrc` | the waveform modules |
 | `ac-vector` | `ac` vector | `vsrc`, `isrc` | `acmag`, `acphase` |
 | `distortion` | `distof1`, `distof2` | `vsrc`, `isrc` | refused: no `.disto` (§16.3); owner: none, by the language's design |
@@ -535,7 +535,7 @@ Phases 1 to 4 are one lane, in order: each uses the devices of the one before in
 
 | Decision | Reason |
 | --- | --- |
-| The map is generated and committed, with the tools | 11,029 rows cannot be kept true by hand, and a reviewer must be able to see where a row came from |
+| The map is generated and committed, with the tools | 11,034 rows cannot be kept true by hand, and a reviewer must be able to see where a row came from |
 | Selector parameters stay integers | the values are each model's documented vocabulary; two hundred enums of numbers would add names and remove nothing |
 | No card library in `std::spice` | a card is a claim about a part or a process; the library claims only ngspice's models. Cards of public parts live in the Book and the fixtures, each with its source |
 | `std::spice::constants`, not `std::constants` | parity to the last digit of a thermal voltage; a user's own model may use either |

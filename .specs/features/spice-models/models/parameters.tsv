@@ -53,7 +53,7 @@ cap	model	tnom	tnom	real
 cap	model	di	di	real	
 cap	model	thick	thick	real	
 cap	model	bv_max	bv_max	real	
-ind	instance	inductance	inductance	real	
+ind	instance	inductance	l	real	
 ind	instance	ic	ic	real	
 ind	instance	temp	temp	real	
 ind	instance	dtemp	dtemp	real	
@@ -62,7 +62,7 @@ ind	instance	tc1	tc1	real
 ind	instance	tc2	tc2	real	
 ind	instance	scale	scale	real	
 ind	instance	nt	nt	real	
-ind	model	ind	ind	real	
+ind	model	ind	l	real	
 ind	model	tc1	tc1	real	
 ind	model	tc2	tc2	real	
 ind	model	tnom	tnom	real	
@@ -533,8 +533,8 @@ vbic	model	tvbbe2	tvbbe2	real
 vbic	model	tnbbe	tnbbe	real	
 vbic	model	ebbe	ebbe	real	
 vbic	model	dtemp	dtemp_model	real	
-vbic	model	vers	vers	real	
-vbic	model	vref	vref	real	
+vbic	model	vers		real	level-version
+vbic	model	vref		real	level-version
 vbic	model	vbe_max	vbe_max	real	
 vbic	model	vbc_max	vbc_max	real	
 vbic	model	vce_max	vce_max	real	
@@ -768,7 +768,9 @@ jfet2	model	xc	xc	real
 jfet2	model	xi	xi	real	
 jfet2	model	z	z	real	
 jfet2	model	hfgam	hfgam	real	
+mes	instance	off	off	flag	
 mes	instance	area	area	real	
+mes	instance	m	m	real	
 mes	instance	ic		real vector	ic-vector
 mes	instance	icvds	icvds	real	
 mes	instance	icvgs	icvgs	real	
@@ -786,6 +788,7 @@ mes	model	is	is	real
 mes	model	fc	fc	real	
 mes	model	kf	kf	real	
 mes	model	af	af	real	
+mesa	instance	off	off	flag	
 mesa	instance	l	l	real	
 mesa	instance	w	w	real	
 mesa	instance	m	m	real	
@@ -855,6 +858,7 @@ mesa	model	gamma	gamma	real
 mesa	model	epsi	epsi	real	
 mesa	model	cas	cas	real	
 mesa	model	cbs	cbs	real	
+hfet1	instance	off	off	flag	
 hfet1	instance	l	l	real	
 hfet1	instance	w	w	real	
 hfet1	instance	m	m	real	
@@ -926,6 +930,7 @@ hfet1	model	gatemod	gatemod	integer
 hfet1	model	klambda	klambda	real	
 hfet1	model	kmu	kmu	real	
 hfet1	model	kvto	kvto	real	
+hfet2	instance	off	off	flag	
 hfet2	instance	l	l	real	
 hfet2	instance	w	w	real	
 hfet2	instance	m	m	real	
@@ -6692,7 +6697,7 @@ bsim3soi_fd	instance	ps	ps	real
 bsim3soi_fd	instance	nrd	nrd	real	
 bsim3soi_fd	instance	nrs	nrs	real	
 bsim3soi_fd	instance	off	off	flag	
-bsim3soi_fd	instance	ic		real vector	ic-vector
+bsim3soi_fd	instance	ic	ic	real vector	
 bsim3soi_fd	instance	bjtoff	bjtoff	integer	
 bsim3soi_fd	instance	debug	debug	integer	
 bsim3soi_fd	instance	rth0	rth0	real	
@@ -7097,7 +7102,7 @@ bsim3soi_dd	instance	ps	ps	real
 bsim3soi_dd	instance	nrd	nrd	real	
 bsim3soi_dd	instance	nrs	nrs	real	
 bsim3soi_dd	instance	off	off	flag	
-bsim3soi_dd	instance	ic		real vector	ic-vector
+bsim3soi_dd	instance	ic	ic	real vector	
 bsim3soi_dd	instance	bjtoff	bjtoff	integer	
 bsim3soi_dd	instance	debug	debug	integer	
 bsim3soi_dd	instance	rth0	rth0	real	
@@ -7502,7 +7507,7 @@ bsim3soi_pd	instance	ps	ps	real
 bsim3soi_pd	instance	nrd	nrd	real	
 bsim3soi_pd	instance	nrs	nrs	real	
 bsim3soi_pd	instance	off	off	flag	
-bsim3soi_pd	instance	ic		real vector	ic-vector
+bsim3soi_pd	instance	ic	ic	real vector	
 bsim3soi_pd	instance	bjtoff	bjtoff	integer	
 bsim3soi_pd	instance	debug	debug	integer	
 bsim3soi_pd	instance	rth0	rth0	real	
@@ -7998,7 +8003,7 @@ bsimsoi	instance	ps	ps	real
 bsimsoi	instance	nrd	nrd	real	
 bsimsoi	instance	nrs	nrs	real	
 bsimsoi	instance	off	off	flag	
-bsimsoi	instance	ic		real vector	ic-vector
+bsimsoi	instance	ic	ic	real vector	
 bsimsoi	instance	bjtoff	bjtoff	integer	
 bsimsoi	instance	debug	debug	integer	
 bsimsoi	instance	rth0	rth0	real	
@@ -9051,7 +9056,7 @@ hisim2	instance	nrs	nrs	real
 hisim2	instance	temp	temp	real	
 hisim2	instance	dtemp	dtemp	real	
 hisim2	instance	off	off	flag	
-hisim2	instance	ic		real vector	ic-vector
+hisim2	instance	ic	ic	real vector	
 hisim2	instance	corbnet	corbnet	integer	
 hisim2	instance	rbpb	rbpb	real	
 hisim2	instance	rbpd	rbpd	real	
@@ -9628,7 +9633,7 @@ hisimhv1	instance	nrd	nrd	real
 hisimhv1	instance	nrs	nrs	real	
 hisimhv1	instance	dtemp	dtemp	real	
 hisimhv1	instance	off	off	flag	
-hisimhv1	instance	ic		real vector	ic-vector
+hisimhv1	instance	ic	ic	real vector	
 hisimhv1	instance	corbnet	corbnet	integer	
 hisimhv1	instance	rbpb	rbpb	real	
 hisimhv1	instance	rbpd	rbpd	real	
@@ -10274,7 +10279,7 @@ hisimhv2	instance	nrd	nrd	real
 hisimhv2	instance	nrs	nrs	real	
 hisimhv2	instance	dtemp	dtemp	real	
 hisimhv2	instance	off	off	flag	
-hisimhv2	instance	ic		real vector	ic-vector
+hisimhv2	instance	ic	ic	real vector	
 hisimhv2	instance	corbnet	corbnet	integer	
 hisimhv2	instance	rbpb	rbpb	real	
 hisimhv2	instance	rbpd	rbpd	real	
