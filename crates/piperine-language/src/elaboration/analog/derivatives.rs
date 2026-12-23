@@ -92,6 +92,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// the first time the branch is read in the body; `None` after a diagnostic.
     pub(super) fn lower_derivative(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.digital.structure.histories.derivatives.get(&branch).copied() {
+            self.note_rate_read(scope, site);
             return Some(self.emit(Expression::Derivative(site), ValueType::F64, origin));
         }
         let state = self.lower_site_inputs(scope, |this, scope| this.carrier_potential(scope, call, branch, origin.clone()))?;
@@ -99,6 +100,14 @@ impl AnalogLowering<'_, '_, '_> {
         let site = self.state.digital.structure.derivatives.len() as u32;
         self.state.digital.structure.derivatives.push(Derivative { name: format!("d{site}"), state, abstol, origin: origin.clone() });
         self.state.digital.structure.histories.derivatives.insert(branch, site);
+        self.note_rate_read(scope, site);
         Some(self.emit(Expression::Derivative(site), ValueType::F64, origin))
+    }
+
+    /// Notes a read of the derivative site `site` in code outside the `analog` blocks.
+    fn note_rate_read(&mut self, scope: &ElaboratorScope, site: u32) {
+        if !scope.analog.in_analog_block {
+            self.state.digital.structure.histories.rates_read_outside.insert(site);
+        }
     }
 }

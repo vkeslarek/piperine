@@ -218,6 +218,7 @@ impl StructureLowering<'_, '_, '_> {
         // a reaction or a guard reads the flow of a branch from its unknown (`branch_flows.rs`)
         self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));
         self.digital().lower_digital(&mut scope, module);
+        self.analog().rest_idle_rates(&scope, analog.as_deref().unwrap_or_default());
         scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
         self.digital().judge_drive_overlaps(&name);

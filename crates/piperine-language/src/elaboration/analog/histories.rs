@@ -8,7 +8,7 @@
 //! so it is a value of the top of the block, never one of the arm or of the loop the call stands in. Of a node chosen at run time each
 //! arm reads the past of its own node (`node_choice.rs`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, IrReal, Terminal, ValueType};
 
@@ -26,6 +26,8 @@ pub(in crate::elaboration) type HistoryBranch = (Terminal, Terminal);
 pub(in crate::elaboration) struct CarrierHistories {
     /// The derivative site of each branch read by a `ddt` that is no whole addend.
     pub(in crate::elaboration) derivatives: BTreeMap<HistoryBranch, u32>,
+    /// The derivative sites code outside the `analog` blocks reads (`idle_rates.rs`).
+    pub(in crate::elaboration) rates_read_outside: BTreeSet<u32>,
     /// The last-accepted site of each branch read by a `last_accepted`.
     pub(in crate::elaboration) last_accepted: BTreeMap<HistoryBranch, u32>,
 }

@@ -15,6 +15,7 @@ pub(super) mod explicit_nodes;
 pub(super) mod expansion;
 pub(super) mod histories;
 pub(super) mod host_sources;
+mod idle_rates;
 mod inflow;
 pub(super) mod intrinsic_reach;
 mod last_accepted;
