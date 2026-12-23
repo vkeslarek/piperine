@@ -898,14 +898,27 @@ fn a_stop_or_a_max_step_of_zero_ticks_is_refused_and_one_that_rounds_to_a_tick_r
         Ok(_) => panic!("a max_step of zero ticks is accepted"),
     }
     // the longest step of the run is `max_step` on the grid: 0.6 fs is 1 tick and 1.6 fs is 2
-    for (max_step, ticks) in [(6e-16, 1.0), (1.6e-15, 2.0)] {
+    for (max_step, ticks) in [(6e-16, 1.0), (1.4e-15, 1.0), (1.6e-15, 2.0)] {
         let mut session = SessionOpening::open(&StopDesigns::analog(), &largest(max_step), &settings).unwrap_or_else(|failure| panic!("{failure}"));
         let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("max_step {max_step:e}: {failure}"));
         let times: Vec<f64> = table.rows.iter().map(|row| match row[0] { TableCell::Real(time) => time, ref other => panic!("a time, found {other:?}") }).collect();
         // the last step is left out: it ends at the stop when its end lies within two ticks of it (C.2.1)
+        // the first step too is on the grid
+        assert!(times.iter().all(|time| (time / 1e-15 - (time / 1e-15).round()).abs() < 1e-6), "max_step {max_step:e}: {times:?}");
         let longest = times[..times.len() - 1].windows(2).map(|pair| pair[1] - pair[0]).fold(0.0, f64::max);
         assert!((longest - ticks * 1e-15).abs() <= HALF_TICK, "max_step {max_step:e}: the longest step is {longest:e} in {times:?}");
     }
+}
+
+#[test]
+fn a_finish_on_the_tick_of_the_stop_keeps_the_last_print_row() {
+    // §15 T2: 3.3333333333 ns and 3.33333333333 ns are the same tick, so the last multiple of the print step, which
+    // lies a third of a tick past it, is the finishing point
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    let source = format!("module Ends() {{}}\ndigital for Ends {{ on at(3.33333333333e-9) {{ finish(); }} }}\n{}", StopDesigns::analog().replace("    let v1", "    let e = Ends();\n    let v1"));
+    let times = StopDesigns::times(&source, "Top.b", 3.3333333333e-9, Some(1.1111111111e-9), &settings).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(times.len(), 4, "{times:?}");
 }
 
 #[test]

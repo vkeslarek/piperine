@@ -417,6 +417,43 @@ fn sensitivity_with_respect_to_a_derived_param_is_refused() {
 /// edges, reading `now()` and its params) over 1 kOhm and 1 nF, written here from its parts.
 const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
 
+/// A sine of 1 V into an RC with 2 pi f R C = 1, so the steady state is `sin(2 pi f t - pi/4) / sqrt 2`.
+struct SineRc;
+
+impl SineRc {
+    fn source(frequency: f64) -> String {
+        let omega = 2.0 * std::f64::consts::PI * frequency;
+        let capacitance = 1.0 / (omega * 1e3);
+        format!("pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\npub module Capacitor(p: Electrical, n: Electrical) {{ c: f64 where c >= 0.0; }}\nanalog for Capacitor {{ i(p, n) +> ddt(c * v(p, n)); }}\nmodule Sine(p: Electrical) {{ }}\nanalog for Sine {{ v(p) +> ({omega:e} * now()).sin(); }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let r1 = Resistor {{ r: 1k }}(a, b);\n    let c1 = Capacitor {{ c: {capacitance:e} }}(b, gnd);\n}}\n")
+    }
+}
+
+#[test]
+fn pss_solves_a_period_that_is_no_whole_number_of_ticks_and_ends_at_it() {
+    // §16.3: the period is exact, not a tick. The orbit of the RC is the analytic one
+    for frequency in [300e3, 3e6, 7e6, 13.56e6, 30e6, 300e6, 1e9, 2.4e9] {
+        let period = 1.0 / frequency;
+        // one frequency shoots after a warm-up that is no whole number of ticks either
+        let tstab = if frequency == 13.56e6 { 10.0 * period } else { 0.0 };
+        let overrides = RequestOverrides {
+            analysis: Some("pss".into()),
+            top: Some("Top".into()),
+            period: Some(period),
+            tstab: Some(tstab),
+            print: vec!["b".into()],
+            ..RequestOverrides::default()
+        };
+        let table = AnalysisRun::run_text(&SineRc::source(frequency), overrides).unwrap_or_else(|failure| panic!("{frequency:e} Hz: {failure}"));
+        let times = TableReading::times(&table);
+        let last = *times.last().expect("rows");
+        assert!((last - tstab - period).abs() <= period * 1e-12, "{frequency:e} Hz: the period from {tstab:e} ends at {last:e}");
+        for (time, value) in times.iter().zip(table.rows.iter().map(|row| TableReading::real(&row[1]))) {
+            let expected = (2.0 * std::f64::consts::PI * frequency * time - std::f64::consts::FRAC_PI_4).sin() / 2f64.sqrt();
+            assert!((value - expected).abs() < 2e-3, "{frequency:e} Hz at {time:e}: {value} is not {expected}");
+        }
+    }
+}
+
 #[test]
 fn pss_gives_one_period_of_rows() {
     // HII-07 AC 1: `time` first, one column per printed signal, rows from t0 to t0 + T

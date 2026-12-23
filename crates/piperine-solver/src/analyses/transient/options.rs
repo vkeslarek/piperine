@@ -103,6 +103,10 @@ pub struct TransientAnalysisOptions {
     /// Which steps carry a re-entry state (a transient of devices). `Reentry::LastStep` is for a
     /// run that continues from its last step only: a re-entry from any other step fails.
     pub reentry: Reentry,
+
+    /// Whether the run ends at `stop_time` itself and not at the tick nearest it (§15 T2): a shot of a periodic steady
+    /// state, whose period is exact (§16.3). Off by default.
+    pub exact_stop: bool,
 }
 
 impl TransientAnalysisOptions {
@@ -142,6 +146,7 @@ impl TransientAnalysisOptions {
             ttol: 1e-12,
             keep: Keep::Every,
             reentry: Reentry::EveryStep,
+            exact_stop: false,
         }
     }
 

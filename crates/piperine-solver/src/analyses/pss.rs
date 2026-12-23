@@ -84,6 +84,8 @@ impl PssAnalysisOptions {
             options.min_time_step = floor;
         }
         options.record_operating_point_variables = self.record_operating_point_variables;
+        // the period is exact (§16.3): a shot ends at `T` and `2T` themselves
+        options.exact_stop = true;
         options
     }
 }
