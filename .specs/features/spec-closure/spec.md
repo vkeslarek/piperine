@@ -1045,7 +1045,7 @@ generated items to be what the tool does.
 2. IF two sites anywhere in the design write one stream with a field of the same name and different types THEN the system SHALL report `E0605`, and sites with disjoint field names SHALL be legal.
 3. WHEN a stream name is identifiers joined by `.` (`mylib.trace`) THEN the system SHALL accept it as one flat name, and IF it is anything else THEN the system SHALL report `E0607`.
 4. WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream.
-5. WHEN the simulator writes a record of its own (a `force` record, a run-time warning) THEN it SHALL write it on `sim`.
+*AC 5 (the record of a host `force` or `release` on `sim`, §19 rule 2 and §23.1.3) moved to the `host-iii` feature with H19, because `force` and `release` are that feature's calls (the orchestrator's ruling of 2026-12-23, PARA REVISAO by the user); a run-time warning on `sim` is DIAG-03 AC 3. AC 6 keeps its number.*
 6. WHEN a model writes `emit("log", ..)` THEN the system SHALL accept it; `log` SHALL NOT be reserved.
 
 **STRM-02. What a record carries (F4; CD-68).**

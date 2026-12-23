@@ -14109,22 +14109,22 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
-#### T383: The simulator's own records on `sim`
+#### T383: The simulator's own records on `sim` (withdrawn)
 
-**What**: A `force` record is written on `sim`; the run-time warning is T366's. Lands the text of Part VI §19 rules 2, 4 and 14 (the simulator's own records, `force`/`release`, go to `sim`; draft `amendment/part_vi_io.md`), held back from phase 0.
-**Where**: `crates/piperine-api/src/records/sim.rs`
+**What**: Withdrawn (the orchestrator's ruling of 2026-12-23, PARA REVISAO by the user). The run-time warning is T366's, the text of Part VI §19 rules 2, 4 and 14 has landed with sub-phase 9a and 9c, and what was left, the record of a host `force` or `release` on `sim`, needs calls that only `host-iii` makes (H19): STRM-01 AC 5 and its check moved there, and this task builds nothing.
+**Where**: nothing
 **Depends on**: T379, T366
 **Requirement**: STRM-01
-**Touches**: host (api)
-**Executor**: Sonnet
+**Touches**: none
+**Executor**: none
 
 **Done when**:
 
-- [ ] C270 (STRM-01 AC 5): `streams::strm01_ac5_simulator_writes_record_own_force_record_run` passes (`api-records`)
+- [x] withdrawn: no check; C270 left with STRM-01 AC 5
 
-**Tests**: integration: `crates/piperine-api/tests/records/streams.rs`
-**Gate**: Build; Run api-records
-**Commit**: `feat(api): the simulator's records on sim`
+**Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); withdrawn, it changes only the records under `.specs/`
+**Gate**: Build
+**Commit**: none: withdrawn (the withdrawal is the commit `docs(specs): move strm-01 ac 5 to host-iii`)
 
 ---
 
@@ -16614,9 +16614,6 @@ Proof: run lang-types-values | test streams::strm01_ac3_stream_name_identifiers_
 **C269** - WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream. (STRM-01, AC 4)
 Proof: run cli-commands | test run::strm01_ac4_stream_name_names_stream_also_name_signal ... ok
 
-**C270** - WHEN the simulator writes a record of its own (a `force` record, a run-time warning) THEN it SHALL write it on `sim`. (STRM-01, AC 5)
-Proof: run api-records | test streams::strm01_ac5_simulator_writes_record_own_force_record_run ... ok
-
 **C271** - WHEN a model writes `emit("log", ..)` THEN the system SHALL accept it; `log` SHALL NOT be reserved. (STRM-01, AC 6)
 Proof: run api-records | test streams::strm01_ac6_model_writes_emit_log_accept_log_not ... ok
 
@@ -17371,7 +17368,7 @@ Proof: run api-memory | test parser_grammar::a_second_parse_keeps_the_live_heap_
 | OWN-01 | 6 | C245–C249, C636 | T336, T337, T338, T810, T811, T821 | 8a, 8b |
 | OWN-02 | 10 | C250–C259 | T337, T339, T340, T341, T342, T369 | 8a, 9a |
 | CHK-01 | 7 | C260–C265, C635 | T344, T346, T347, T348, T349, T350, T352, T820 | 8b |
-| STRM-01 | 6 | C266–C271 | T379, T380, T381, T382, T383 | 9c |
+| STRM-01 | 6 (AC 5 moved to `host-iii`) | C266–C269, C271 | T379, T380, T381, T382, T383 | 9c |
 | STRM-02 | 1 | C272–C272 | T384, T385 | 9c |
 | DIAG-01 | 4 | C273–C276 | T370, T371, T372, T509 | 4e, 9b |
 | DIAG-02 | 5 | C277–C281 | T373, T374, T375, T376, T600 | 9b |
@@ -17412,7 +17409,7 @@ Proof: run api-memory | test parser_grammar::a_second_parse_keeps_the_live_heap_
 | COMPAT-02 | 2 | C375–C376 | T46, T252, T454 | 0d, 6b, 11b |
 | MEM-01 | 1 | C770–C770 | T771 | 6j |
 
-**Coverage:** 130 requirements, 472 criteria and 14 edge cases, 486 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6j (2026-12-23) added MEM-01, one criterion and C770. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 35 criteria and the checks C600 to C634; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
+**Coverage:** 130 requirements, 471 criteria and 14 edge cases, 486 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6j (2026-12-23) added MEM-01, one criterion and C770. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 35 criteria and the checks C600 to C634; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
 
 ---
 

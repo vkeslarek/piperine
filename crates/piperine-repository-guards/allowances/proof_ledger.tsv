@@ -18,7 +18,6 @@ spec-closure	C162	run lang-elab-digital names no test definitions::eval05_ac1_le
 spec-closure	C163	run lang-types-patterns names no test patterns::eval05_ac2_pattern_b_3_literal_string_literal_unit
 spec-closure	C166	run lang-elab-values names no test values::eval05_ac5_item_declared_inside_block_literal_has_suffix
 spec-closure	C167	run lang-elab-digital names no test results::eval05_ac6_result_limit_read_reaction_give_x_unlimited
-spec-closure	C270	run api-records names no test streams::strm01_ac5_simulator_writes_record_own_force_record_run
 spec-closure	C307	run lang-spec names no test codes::code01_ac1_not_raise_e0122_e0131_e0132_e0134_e0361
 spec-closure	C308	run lang-spec names no test new_codes::code01_ac2_raise_new_code_source_test_e0106_e0164
 spec-closure	C309	run lang-spec names no test codes::code01_ac3_raise_source_code_spec_lists_except_e0123
