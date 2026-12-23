@@ -702,8 +702,11 @@ three hold:
 ### 17.2 Steps
 
 1. The truncation error of every accepted step is within `trtol`, measured with the natures'
-   tolerances. `trtol` is a session option. A `ddt` every call of which stands in an arm that a condition on
-   `analysis(kind)` alone (§14.4.1) turns off for the whole of the running analysis has no error to measure: nothing reads it.
+   tolerances. `trtol` is a session option. A `ddt` every call of which stands in an arm that is off for the whole of
+   the running analysis has no error to measure: nothing reads it. An arm is off for the whole of an analysis when a condition that
+   reads only literals, params and what is constant during an analysis (§14.4.1, `analysis(kind)` among them) turns it off. The
+   history, the kernel, the gain and the response of a `convolve` in such an arm are not computed in that analysis either,
+   which nothing in it can tell (PARA REVISAO).
 2. **The solver lands exactly on every instant that can touch it.** A **scheduled time** is
    the time of an `at`, of a commit with `after`, or of a host action. A reaction *counts*
    at a scheduled time `t` when its event fires at `(t, 0)` on the discrete state settled

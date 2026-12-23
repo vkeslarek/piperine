@@ -689,7 +689,7 @@ impl IrBuilder {
     }
 
     /// The function `id` added before; `None` for an id this builder never handed out.
-    pub(crate) fn function_data(&self, id: FunctionId) -> Option<&FunctionData> {
+    pub fn function_data(&self, id: FunctionId) -> Option<&FunctionData> {
         self.functions.get(id.index())
     }
 
