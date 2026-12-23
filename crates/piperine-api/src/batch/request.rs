@@ -2,7 +2,10 @@
 
 use super::axis::SweepGrid;
 use super::design_cache::DesignCache;
-use super::{Batch, BatchOptions, BatchReport, BatchSink, MonteCarlo, Objective, PointResult, Sweep, SweptReport};
+use super::point::BatchPoint;
+use super::{
+    Batch, BatchOptions, BatchReport, BatchSink, MonteCarlo, MonteCarloReport, Objective, PointResult, Sweep, SweptReport,
+};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
@@ -102,9 +105,17 @@ struct SweptRun<'a> {
     options: &'a BatchOptions,
 }
 
+impl SweptReport {
+    /// Whether the point has a report and it passed: the verdict of a swept run fails when any point's does.
+    pub fn passed(&self) -> bool {
+        self.report.as_ref().is_ok_and(MonteCarloReport::passed)
+    }
+}
+
 impl SweptRun<'_> {
-    /// The reports of the grid's points, in order, each with the same seed. A point that changes a structural param runs on the
-    /// design of its value, built once for each distinct one.
+    /// The reports of the grid's points, in order, each with the same seed. A point that fails keeps its failure and the sweep
+    /// goes on; a cancelled batch ends. A point that changes a structural param runs on the design of its value, built once for
+    /// each distinct one.
     fn run(&self, sink: &mut dyn BatchSink) -> Result<Vec<SweptReport>, Failure> {
         let ir = self.design.ir();
         let grid = SweepGrid::of(self.sweep, ir, ir.top().path())?;
@@ -120,13 +131,26 @@ impl SweptRun<'_> {
             if self.options.cancel.as_ref().is_some_and(|cancel| cancel.is_cancelled()) {
                 return Err(Failure::Cancelled);
             }
-            let spec = self.spec.with_values(&point.values)?;
-            let design = designs.design(self.spec, &point)?;
-            let mut numbered = SweptSink { sink: &mut *sink, first: point.index * draws, values: &point.values };
-            let report = self.monte_carlo.run(&design, &spec, self.options, &mut numbered)?;
+            let report = match self.point(&mut designs, &point, sink) {
+                Err(Failure::Cancelled) => return Err(Failure::Cancelled),
+                report => report,
+            };
             reports.push(SweptReport { values: point.values, report });
         }
         Ok(reports)
+    }
+
+    /// The Monte Carlo run at `point`, its draws numbered after those of the points before it.
+    fn point(
+        &self,
+        designs: &mut DesignCache,
+        point: &BatchPoint,
+        sink: &mut dyn BatchSink,
+    ) -> Result<MonteCarloReport, Failure> {
+        let spec = self.spec.with_values(&point.values)?;
+        let design = designs.design(self.spec, point)?;
+        let mut numbered = SweptSink { sink, first: point.index * self.monte_carlo.draws, values: &point.values };
+        self.monte_carlo.run(&design, &spec, self.options, &mut numbered)
     }
 }
 

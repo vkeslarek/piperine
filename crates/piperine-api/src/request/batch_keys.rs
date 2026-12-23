@@ -1,12 +1,13 @@
 //! The batch keys of a run table (`sweeps`, `mc`, `vary`, `optimize`, `jobs`) and the batch flags (`--sweeps`, `--mc`, `--vary`,
-//! `--jobs`), typed into what a batch is asked with. A flag replaces its key. Every fault is a `P0010` at the key or naming the
+//! `--jobs`), typed into what a batch is asked with. A flag replaces its key, but `--mc` sets the entries it names
+//! and keeps the table's others. Every fault is a `P0010` at the key or naming the
 //! flag that has it, saying what that one accepts.
 
 use piperine_language::msl::Span;
 use toml::de::{DeTable, DeValue};
 
 use super::run_table::{Key, Value};
-use super::{Keys, RequestGiven, RequestSource};
+use super::{Keys, RequestGiven, RequestSource, RunSpec};
 use crate::batch::{Combine, Distribution, DrawScope, Method, MonteCarlo, Objective, Optimize, Spread, Sweep, SweepAxis, Vary};
 use crate::failure::Failure;
 use crate::host_value::HostValue;
@@ -20,6 +21,9 @@ const AXIS_SHAPES: &str =
 
 /// The keys of one entry of `vary`.
 const VARY_KEYS: [&str; 7] = ["param", "dist", "rel", "sigma", "lo", "hi", "per"];
+
+/// What the number of draws is.
+const DRAWS_WANTED: &str = "`mc` takes the number of draws, at least 1";
 
 /// The keys of the `mc` table.
 const DRAW_KEYS: [&str; 3] = ["draws", "seed", "constraints"];
@@ -213,11 +217,11 @@ impl<'a> BatchEntry<'a> {
         Ok(SweepAxis::Values { param: param.to_string(), values })
     }
 
-    /// The `--mc` flag as the table it stands for.
-    fn draws_flag(text: &str) -> Result<BatchDraws, Failure> {
+    /// The entries the `--mc` flag names.
+    fn draws_flag(text: &str) -> Result<(Option<u32>, Option<u64>), Failure> {
         let mut entry = BatchEntry::flag("`--mc`");
         entry.pairs(text.split(','), "it takes `draws=<n>,seed=<s>`")?;
-        entry.draws(&DRAW_FLAG_KEYS)
+        entry.named_draws(&DRAW_FLAG_KEYS)
     }
 
     /// The entry of `vary` one `--vary` writes.
@@ -366,15 +370,19 @@ impl<'a> BatchEntry<'a> {
         Ok(SweepAxis::Linear { param, from: bound("from")?, to: bound("to")?, step: bound("step")? })
     }
 
-    /// The `mc` table, whose keys are `accepted`.
-    fn draws(&self, accepted: &[&str]) -> Result<BatchDraws, Failure> {
+    /// The `draws` and the `seed` an `mc` table or flag names, its keys being of `accepted`.
+    fn named_draws(&self, accepted: &[&str]) -> Result<(Option<u32>, Option<u64>), Failure> {
         self.only(accepted)?;
-        let wants = "`mc` takes the number of draws, at least 1";
-        let draws = self.whole("draws", 1, i128::from(u32::MAX))?.ok_or_else(|| self.missing("draws", wants))?;
-        let draws = u32::try_from(draws).map_err(|_| self.missing("draws", wants))?;
-        let seed = self.whole("seed", 0, i128::from(u64::MAX))?.unwrap_or(0);
-        let seed = u64::try_from(seed).map_err(|_| self.missing("seed", "a whole number from 0"))?;
-        Ok(BatchDraws { draws, seed, constraints: self.strings("constraints")? })
+        let draws = self.whole("draws", 1, i128::from(u32::MAX))?.and_then(|draws| u32::try_from(draws).ok());
+        let seed = self.whole("seed", 0, i128::from(u64::MAX))?.and_then(|seed| u64::try_from(seed).ok());
+        Ok((draws, seed))
+    }
+
+    /// The `mc` table, which has its number of draws.
+    fn draws(&self) -> Result<BatchDraws, Failure> {
+        let (draws, seed) = self.named_draws(&DRAW_KEYS)?;
+        let draws = draws.ok_or_else(|| self.missing("draws", DRAWS_WANTED))?;
+        Ok(BatchDraws { draws, seed: seed.unwrap_or(0), constraints: self.strings("constraints")? })
     }
 
     /// One entry of `vary`.
@@ -470,7 +478,7 @@ impl BatchKeys {
             }
             "mc" => {
                 let entry = BatchKeys::table(source, "`mc`", at, value)?;
-                self.mc = Some(RequestGiven { value: entry.draws(&DRAW_KEYS)?, at: Some(at) });
+                self.mc = Some(RequestGiven { value: entry.draws()?, at: Some(at) });
             }
             "optimize" => {
                 let entry = BatchKeys::table(source, "`optimize`", at, value)?;
@@ -526,29 +534,40 @@ impl Keys {
         Ok(Some(Sweep { axes }))
     }
 
-    /// The Monte Carlo run these keys ask, each half from its flag where one is given, else from the table. `mc` and `vary` go
-    /// together: one without the other is refused.
+    /// The `mc` these keys ask: the table's, with each entry `--mc` names set over it.
+    fn asked_draws(&self) -> Result<Option<RequestGiven<BatchDraws>>, Failure> {
+        let table = self.batch.mc.clone();
+        let Some(text) = &self.mc else { return Ok(table) };
+        let (draws, seed) = BatchEntry::draws_flag(text)?;
+        if let Some(mut given) = table {
+            given.value.draws = draws.unwrap_or(given.value.draws);
+            given.value.seed = seed.unwrap_or(given.value.seed);
+            return Ok(Some(given));
+        }
+        let draws = draws.ok_or_else(|| BatchEntry::flag("`--mc`").missing("draws", DRAWS_WANTED))?;
+        Ok(Some(RequestGiven::flag(BatchDraws { draws, seed: seed.unwrap_or(0), constraints: Vec::new() })))
+    }
+
+    /// The Monte Carlo run these keys ask: `mc`, and `vary` from its flags where one is given, else from the table. `vary`
+    /// without `mc` is refused here. `mc` without `vary` gives a run that draws no param, which `RunSpec::with_whole_batch`
+    /// refuses once the flags that could complete it are merged.
     fn asked_monte_carlo(&self, name: &str, source: &Option<RequestSource>) -> Result<Option<MonteCarlo>, Failure> {
-        let mc = match &self.mc {
-            Some(text) => Some(RequestGiven::flag(BatchEntry::draws_flag(text)?)),
-            None => self.batch.mc.clone(),
-        };
+        let mc = self.asked_draws()?;
         let vary = if self.vary.is_empty() {
             self.batch.vary.clone()
         } else {
             Some(RequestGiven::flag(self.vary.iter().map(|text| BatchEntry::vary_flag(text)).collect::<Result<_, _>>()?))
         };
-        let alone = |at: Option<Span>, given: &str, needed: &str| {
-            let message = format!("run `{name}`: `{given}` needs `{needed}`: a Monte Carlo run has both");
-            RequestSource::fault_in(source.as_ref(), at, message, "half a Monte Carlo run")
-        };
         match (mc, vary) {
-            (Some(mc), Some(vary)) => {
+            (Some(mc), vary) => {
                 let BatchDraws { draws, seed, constraints } = mc.value;
-                Ok(Some(MonteCarlo { draws, seed, vary: vary.value, constraints }))
+                let vary = vary.map(|given| given.value).unwrap_or_default();
+                Ok(Some(MonteCarlo { draws, seed, vary, constraints }))
             }
-            (Some(mc), None) => Err(alone(mc.at, "mc", "vary")),
-            (None, Some(vary)) => Err(alone(vary.at, "vary", "mc")),
+            (None, Some(vary)) => {
+                let message = format!("run `{name}`: `vary` needs `mc`: a Monte Carlo run has both");
+                Err(RequestSource::fault_in(source.as_ref(), vary.at, message, "no `mc`"))
+            }
             (None, None) => Ok(None),
         }
     }
@@ -572,5 +591,17 @@ impl Keys {
             optimize: self.batch.optimize.as_ref().map(|given| given.value.clone()),
             jobs: self.asked_jobs()?,
         })
+    }
+}
+
+impl RunSpec {
+    /// This request, refused when its `mc` has no `vary`: said once every flag is merged, so that `--vary` can complete it.
+    pub(super) fn with_whole_batch(self) -> Result<RunSpec, Failure> {
+        if self.monte_carlo.as_ref().is_some_and(|monte_carlo| monte_carlo.vary.is_empty()) {
+            let at = self.keys.batch.mc.as_ref().and_then(|given| given.at);
+            let message = format!("run `{}`: `mc` needs `vary`: a Monte Carlo run has both", self.name);
+            return Err(self.fault(at, message, "no `vary`"));
+        }
+        Ok(self)
     }
 }

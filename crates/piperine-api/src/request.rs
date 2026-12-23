@@ -297,13 +297,13 @@ impl RunSpec {
     /// A request made from flags alone: a lone file's run, named `name`.
     pub fn from_flags(name: &str, overrides: &RequestOverrides) -> Result<RunSpec, Failure> {
         let keys = Keys::default().with(overrides);
-        keys.spec(name.to_string(), None)
+        keys.spec(name.to_string(), None)?.with_whole_batch()
     }
 
     /// This request with `overrides` applied (a flag over the key it shares), validated again.
     pub fn merged(&self, overrides: &RequestOverrides) -> Result<RunSpec, Failure> {
         let keys = self.keys.clone().with(overrides);
-        keys.spec(self.name.clone(), self.source.clone())
+        keys.spec(self.name.clone(), self.source.clone())?.with_whole_batch()
     }
 
     /// This request with `values` added to its params (a real as a number, any other as its text), validated again. A value

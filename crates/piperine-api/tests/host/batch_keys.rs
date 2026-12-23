@@ -40,7 +40,11 @@ optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area
     /// The message and the spanned text of the one `P0010` that the run `analysis = "op"` with `keys` gives.
     fn refused(keys: &str) -> (String, String) {
         let text = format!("{}[run.a]\nanalysis = \"op\"\n{keys}\n", BatchManifest::PACKAGE);
-        let mut faults = RunSpec::read(&text, Path::new("Piperine.toml")).expect_err(keys);
+        // a fault of the table is the manifest's; `mc` without `vary` is judged when the flags, none here, are merged
+        let mut faults = match RunSpec::read(&text, Path::new("Piperine.toml")) {
+            Ok(specs) => vec![specs[0].merged(&RequestOverrides::default()).expect_err(keys)],
+            Err(faults) => faults,
+        };
         assert_eq!(faults.len(), 1, "{keys}: {faults:?}");
         match faults.remove(0) {
             Failure::Request { diagnostic, text, .. } => {
@@ -183,6 +187,67 @@ fn smo02_the_flag_texts_are_read() {
     }
 }
 
+/// The one run `[run.a]` of a transient with `keys`, with `flags` merged over it.
+struct Completed;
+
+impl Completed {
+    fn request(keys: &str, flags: RequestOverrides) -> Result<RunSpec, Failure> {
+        let text = format!("{}[run.a]\nanalysis = \"transient\"\nstop = 1e-3\n{keys}\n", BatchManifest::PACKAGE);
+        let specs = RunSpec::read(&text, Path::new("Piperine.toml")).unwrap_or_else(|f| panic!("{keys}: {f:?}"));
+        specs[0].merged(&flags)
+    }
+}
+
+#[test]
+fn smo05_the_mc_flag_keeps_the_entries_it_does_not_name() {
+    const KEYS: &str =
+        "mc = { draws = 8, seed = 3, constraints = [\"m\"] }\nvary = [{ param = \"r\", dist = \"normal\", rel = 0.1 }]";
+    let drawn = |mc: &str| {
+        let flags = RequestOverrides { mc: Some(mc.into()), ..RequestOverrides::default() };
+        let run = Completed::request(KEYS, flags).unwrap_or_else(|f| panic!("{mc}: {f}")).monte_carlo.expect("a Monte Carlo run");
+        (run.draws, run.seed, run.constraints)
+    };
+    assert_eq!(drawn("draws=2"), (2, 3, vec!["m".to_string()]));
+    assert_eq!(drawn("seed=9"), (8, 9, vec!["m".to_string()]));
+}
+
+#[test]
+fn smo05_vary_from_a_flag_completes_the_mc_of_a_table() {
+    let flags = RequestOverrides { vary: vec!["r=normal,rel=0.1".into()], ..RequestOverrides::default() };
+    let spec = Completed::request("mc = { draws = 8 }", flags).unwrap_or_else(|f| panic!("{f}"));
+    let run = spec.monte_carlo.expect("a Monte Carlo run");
+    assert_eq!((run.draws, run.vary.len()), (8, 1));
+    let alone = Completed::request("mc = { draws = 8 }", RequestOverrides::default());
+    assert!(matches!(&alone, Err(Failure::Request { diagnostic, .. }) if diagnostic.message.contains("`vary`")), "{alone:?}");
+}
+
+#[test]
+fn smo04_a_swept_monte_carlo_goes_on_past_a_point_that_fails() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_divider.msl");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let flags = RequestOverrides {
+        analysis: Some("transient".into()),
+        stop: Some(2e-6),
+        // `r2.r` has `where r > 0.0`
+        sweeps: vec!["r2.r=-1,2e3".into()],
+        mc: Some("draws=3,seed=7".into()),
+        vary: vec!["r1.r=normal,rel=0.01".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &flags).unwrap_or_else(|f| panic!("{f}"));
+    let batch = Batch::of(&spec).unwrap_or_else(|f| panic!("{f}")).expect("a batch");
+    let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let mut seen = Numbered::default();
+    let report = batch.run(&design, &spec, &BatchOptions::default(), &mut seen).unwrap_or_else(|f| panic!("{f}"));
+    let BatchReport::SweptMonteCarlo(reports) = report else { panic!("a swept report, found {report:?}") };
+
+    assert_eq!(reports.len(), 2);
+    assert!(matches!(&reports[0].report, Err(Failure::Host { code: "E0802", .. })), "{:?}", reports[0].report);
+    assert!(!reports[0].passed());
+    assert_eq!(reports[1].report.as_ref().unwrap_or_else(|f| panic!("{f}")).draws.len(), 3);
+    assert_eq!(seen.points.iter().map(|(index, _)| *index).collect::<Vec<_>>(), [3, 4, 5]);
+}
+
 /// A batch sink that keeps each point's number and values.
 #[derive(Default)]
 struct Numbered {
@@ -223,10 +288,10 @@ fn smo04_edge_a_swept_monte_carlo_uses_the_same_deviates_at_every_point() {
             "{:?}",
             swept.values
         );
-        assert_eq!(swept.report.draws.len(), 3);
+        assert_eq!(swept.report.as_ref().unwrap_or_else(|f| panic!("{f}")).draws.len(), 3);
     }
     let drawn = |point: usize, draw: usize| -> u64 {
-        match &reports[point].report.draws[draw].values[..] {
+        match &reports[point].report.as_ref().unwrap_or_else(|f| panic!("{f}")).draws[draw].values[..] {
             [(path, value)] if path.ends_with("r1.r") => value.to_bits(),
             other => panic!("one drawn value of `r1.r`, found {other:?}"),
         }
