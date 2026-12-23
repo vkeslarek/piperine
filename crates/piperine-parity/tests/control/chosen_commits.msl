@@ -1,0 +1,6 @@
+//! References chosen at run time (C108): a text by `if`, a text returned, and a commit through a `let` of a chosen carrier.
+
+fn pickr(c: bool, a: Bit<u8>, b: Bit<u8>) -> Bit<u8> { if c { a } else { b } } fn w(c: bool) -> str { let s = if c { "hi" } else { "lo" }; s }
+module CommitBench() { signal clk: Bit = false; signal n: Bit<u8> = 0; signal a: Bit<u8> = 10; signal b: Bit<u8> = 20; signal k: Bit<u8> = 0; }
+digital for CommitBench { on clk.changed() { emit("r", n: n, a: a, b: b, k: k, t: if n > 1 { "x" } else { "yy" }, u: w(n == 2));
+ let q: Bit<u8> = pickr(n % 2 == 0, a, b); q <- n + 100; let r: Bit<u8> = if n > 1 { a } else { b }; k <- r + 1; n <- n + 1; clk <- !clk after 1n; } }

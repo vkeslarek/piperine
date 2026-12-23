@@ -4,6 +4,7 @@
 //! cites, never read back from the model.
 #![cfg(unix)]
 
+use piperine_api::{ApiRecordField, Record};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
 
 use piperine_parity::source::bytes;
@@ -584,10 +585,52 @@ fn a_for_takes_every_irrefutable_pattern() {
     assert!((walked - 83.0).abs() <= SOLVE * 83.0, "walk(0.5) is 83, the operating point has {walked}");
 }
 
+/// The records a run wrote, each field read as its text.
+struct Emitted;
+
+impl Emitted {
+    /// Each record of stream `stream` as its fields' texts, in the order of `names`.
+    fn rows(records: &[Record], stream: &str, names: &[&str]) -> Vec<Vec<String>> {
+        records
+            .iter()
+            .filter(|r| r.stream == stream)
+            .map(|r| names.iter().map(|name| r.fields.iter().find(|(field, _)| field == name).map(|(_, value)| Emitted::text(value)).unwrap_or_else(|| panic!("a field {name}"))).collect())
+            .collect()
+    }
+
+    /// The text of a field that is a text or an integer.
+    fn text(value: &ApiRecordField) -> String {
+        match value {
+            ApiRecordField::Text(text) => text.clone(),
+            ApiRecordField::Integer(number) => number.to_string(),
+            other => panic!("a text or an integer, not {other:?}"),
+        }
+    }
+}
+
 #[test]
-fn a_for_takes_every_irrefutable_pattern() {
-    // T272 (C164, §1.6.11): at x = 0.5 by hand, the tuple loop 1 + 12 = 13, the struct loop 13 more (26), the tuple structs
-    // 1 + 2 (29), the arrays 12 + 34 (75), the `@` binding 2 + 1 + 2 (80), the range 0 + 1 + 2 (83)
-    let [walked] = RUN.operating_point("for_patterns.msl", "Bench", &["o"])[..] else { panic!("one output") };
-    assert!((walked - 83.0).abs() <= SOLVE * 83.0, "walk(0.5) is 83, the operating point has {walked}");
+fn a_probe_chosen_at_run_time_is_read_and_differentiated() {
+    // T690 (C108): at `v(c)` = 2 the choice is `a`: 3 + 10 * 3 = 33, `ddx(a^2 + 5 b, a)` = 6, `v(a, c)` = 1 and the `ddx`
+    // of the branch `v(a, b)` to the node `a` is 0. At 0.5 V it is `b`: 7 + 10 * 3 = 37, 5, `v(b, c)` = 6.5
+    let seen = RUN.operating_point("chosen_probes.msl", "ProbeBench", &["o1", "d1", "e1", "o2", "d2", "e2"]);
+    for ((name, wanted), actual) in ["o1", "d1", "e1", "o2", "d2", "e2"].into_iter().zip([33.0, 6.0, 1.0, 37.0, 5.0, 6.5]).zip(seen) {
+        assert!((actual - wanted).abs() <= SOLVE * wanted, "{name} is {wanted}, the operating point has {actual}");
+    }
+}
+
+#[test]
+fn a_commit_through_a_let_of_a_chosen_carrier_writes_the_carrier_it_chose() {
+    // T690 (C108, commit target): each instant `q` is `a` when `n` is even and `b` when it is odd and takes `n + 100`; `k`
+    // takes one more than `a` when `n` > 1, else than `b`, as they were before the instant. `t` and `u` are chosen texts
+    let records = RUN.records_of("chosen_commits.msl", "CommitBench");
+    let wanted = [["0", "10", "20", "0", "yy", "lo"], ["1", "100", "20", "21", "yy", "lo"], ["2", "100", "101", "21", "x", "hi"], ["3", "102", "101", "101", "x", "lo"], ["4", "102", "103", "103", "x", "lo"]];
+    assert_eq!(Emitted::rows(&records, "r", &["n", "a", "b", "k", "t", "u"]), wanted.map(|row| row.map(str::to_string).to_vec()));
+}
+
+#[test]
+fn the_choice_of_a_reference_is_fixed_at_its_let() {
+    // T690 (C108): `t` chooses `a`, then is assigned; the commit still writes `a`, which the next instant reads as 20
+    let records = RUN.records_of("chosen_read_after.msl", "ReadAfterBench");
+    let last: Vec<_> = records.iter().filter(|r| r.stream == "v").next_back().into_iter().cloned().collect();
+    assert_eq!(Emitted::rows(&last, "v", &["a", "b"]), [["20", "4"].map(str::to_string).to_vec()]);
 }
