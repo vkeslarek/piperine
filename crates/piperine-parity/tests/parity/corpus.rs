@@ -351,3 +351,9 @@ fn every_mos2_fixture_has_a_twin_within_the_contract() {
     // PROOF-02 AC 1 (U1)
     FixtureTwin::compare_family("mos2");
 }
+
+#[test]
+fn every_mos3_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("mos3");
+}
