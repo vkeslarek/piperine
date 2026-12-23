@@ -342,6 +342,8 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D15 | `NoGradientReason` gains `Foreign` (**a user of the API sees it**) | the metadata lists every param, and none of the five approved reasons is true of a param of a foreign instance |
 | D16 | `gradients` joins the keys that belong to an analysis: `op`, `dc` and `transient` read it, the seven others refuse it with `P0010` as they refuse any foreign key; `exclude_gradients` is taken by all | the rule exists already in `request/rules.rs`; T24 needs no refusal of its own |
 | D17 | `GradientSearch` holds `limits: Vec<WhereBox>`, not `bounded: Vec<bool>` | it is what the simplex search holds, and it clips |
+| D18 | the fixtures are a package of their own, `tests/e2e/gradients/` (`Piperine.toml`, one run per design), not files of `tests/e2e/integrated/` | the tests of `integrated` pin its six runs and its files exactly, and run them all in one batch |
+| D19 | no fixture sets the key `gradients` in its run table: a test gives it as an override | the same design is run with and without it, and an override cannot take a key away |
 
 ## The run
 

@@ -1,0 +1,49 @@
+//! `gradient_sample`: a charging RC sampled into real carriers, at a fixed time and at the crossing of a threshold.
+//!
+//! ```text
+//! fixed(ts)      = dc (1 - exp(-ts / (R C)))
+//! d fixed / dR   = -dc ts / (R^2 C) exp(-ts / (R C))   = -3.678794412e-4 V/ohm     at ts = 1 ms
+//! crossed        = vth
+//! d crossed / dR = 0,   d crossed / dvth = 1
+//! ```
+//!
+//! at `R = 1k`, `C = 1u`, `dc = 1 V`, `vth = 0.4 V`. In the second pair what the sample gains with `R` and what it loses because the
+//! instant moves cancel. The records `fixed` and `crossed` hold the carriers, read 0.5 ms after each sample.
+
+use crate::{Capacitor, Detector, Resistor, Vdc};
+
+/// Holds `v(a)` as it is when `take` rises, and gives it as the record `held` 0.5 ms later.
+pub module Sampler(a: Electrical, in take: Bit) {
+    signal held: Bit<f64> = 0.0;
+    signal taken: Bit = false;
+}
+
+digital for Sampler {
+    on take.rise() {
+        held <- v(a);
+        taken <- true after 500u;
+    }
+    on taken.rise() {
+        emit("held", value: held);
+    }
+}
+
+/// The RC and its two samplers, `fixed` at 1 ms and `crossed` at the threshold.
+pub module GradientSample() {
+    signal rail: Electrical;
+    signal cap: Electrical = 0.0;
+    signal timed: Bit = false;
+    signal over: Bit;
+    pub let source = Vdc(rail) { dc: 1.0 };
+    pub let series = Resistor(rail, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+    pub let comparator = Detector(cap, over) { vth: 0.4 };
+    pub let fixed = Sampler(cap, timed);
+    pub let crossed = Sampler(cap, over);
+}
+
+digital for GradientSample {
+    on at(1m) {
+        timed <- true;
+    }
+}

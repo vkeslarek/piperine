@@ -1,0 +1,87 @@
+[package]
+name = "gradients"
+version = "0.1.0"
+description = "The designs of the gradient tests: small circuits whose derivatives are known"
+
+# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives. A test adds the key `gradients`. The largest
+# step is the stop over 200 or finer, the step ToleranceContract::GRADIENT is stated for.
+
+[run.divider]
+top = "GradientDivider"
+analysis = "op"
+print = ["GradientDivider.mid"]
+streams = ["ratio"]
+
+[run.derived]
+top = "GradientDerived"
+analysis = "op"
+print = ["GradientDerived.mid"]
+
+[run.edge]
+top = "GradientEdge"
+analysis = "transient"
+stop = 1e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientEdge.rail"]
+streams = ["edge", "stamp"]
+
+[run.rc]
+top = "GradientRc"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-5
+print_step = 1e-4
+print = ["GradientRc.cap"]
+streams = ["edge", "end"]
+
+[run.sample]
+top = "GradientSample"
+analysis = "transient"
+stop = 2e-3
+max_step = 1e-5
+print_step = 1e-4
+print = ["GradientSample.cap"]
+streams = ["held"]
+
+[run.timer]
+top = "GradientTimer"
+analysis = "transient"
+stop = 1e-3
+max_step = 5e-6
+print = ["GradientTimer.count"]
+streams = ["timer", "later"]
+
+# No print_step: a row per accepted point, whose derivative is the time of the point before it.
+[run.last_accepted]
+top = "GradientLastAccepted"
+analysis = "transient"
+stop = 1e-3
+max_step = 5e-6
+print = ["GradientLastAccepted.follower"]
+
+[run.parabola]
+top = "GradientParabola"
+analysis = "transient"
+stop = 1e-4
+max_step = 5e-7
+print = ["GradientParabola.wave"]
+streams = ["edge"]
+
+[run.swap]
+top = "GradientSwap"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-5
+print_step = 1e-4
+print = ["GradientSwap.cap"]
+streams = ["end"]
+
+[run.buck]
+top = "GradientBuck"
+analysis = "transient"
+stop = 51e-6
+max_step = 1e-8
+print_step = 1e-6
+print = ["GradientBuck.output"]
+streams = ["output"]

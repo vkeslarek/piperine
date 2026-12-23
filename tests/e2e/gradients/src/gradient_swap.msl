@@ -1,0 +1,48 @@
+//! `gradient_swap`: two events that write one level, a crossing at `t1 = vth / k` that sets it to 1 V and a timer at `late` that
+//! sets it to 0.5 V, and an RC that integrates it. With `t1 < late < T` and `tau = R C`:
+//!
+//! ```text
+//! x(T)         = exp(-(T - late)/tau) - exp(-(T - t1)/tau) + 0.5 (1 - exp(-(T - late)/tau))
+//! dx/dvth      = -exp(-(T - t1)/tau) / (tau k)         = -2.0189651800e-1
+//! dx/d(late)  =  0.5 exp(-(T - late)/tau) / tau      =  1.3626589652e+2 V/s
+//! ```
+//!
+//! at `k = 1 kV/s`, `vth = 0.4 V`, `late = 0.7 ms`, `tau = 1 ms`, `T = 2 ms`. With `late = 0.4 ms` both events are at one instant, and a
+//! change of either param swaps them: `E0808`. The record `end` holds `x(T)`.
+
+use crate::{Capacitor, Detector, Ramp, Resistor};
+
+/// An ideal source of the level a carrier holds.
+pub module LevelSource(p: Electrical, in level: Bit<f64>) {}
+
+analog for LevelSource {
+    v(p) +> level;
+}
+
+/// The two events, the level they write and the RC.
+pub module GradientSwap() {
+    /// The time of the timer, in seconds.
+    late: f64 = 700u where late > 0.0;
+    signal rail: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical;
+    signal over: Bit;
+    signal level: Bit<f64> = 0.0;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let comparator = Detector(rail, over) { vth: 0.4 };
+    pub let driver = LevelSource(drive, level);
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientSwap {
+    on over.rise() {
+        level <- 1.0;
+    }
+    on at(late) {
+        level <- 0.5;
+    }
+    on at(2m) {
+        emit("end", x: v(cap));
+    }
+}

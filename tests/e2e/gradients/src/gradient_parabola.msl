@@ -1,0 +1,50 @@
+//! `gradient_parabola`: a crossing of `e(t) = eps - a (t - t0)^2`, with `eps = peak - vth`, whose first time is
+//!
+//! ```text
+//! t*        = t0 - sqrt(eps / a)                 = 40 us
+//! dt*/dvth  =  1 / (2 sqrt(eps a))               =  5e-4 s/V
+//! dt*/dpeak = -1 / (2 sqrt(eps a))               = -5e-4 s/V
+//! dt*/da    =  sqrt(eps) / (2 a^(3/2))           =  5e-14 s^3/V
+//! dt*/dt0   =  1
+//! ```
+//!
+//! at `peak = 1 V`, `vth = 0.99 V`, `a = 1e8 V/s^2`, `t0 = 50 us`. The same design has no derivative at other params:
+//!
+//! - `E0807` when `sqrt(eps / a) <= ttol`: `vth = 0.9999` and `ttol = 2u` (1 us against 2 us); with `ttol = 0.5u` it is a number.
+//! - `E0808` when the peak is within `1e-6 |vth|` of the threshold and does not reach it: `vth = 1.0000005`; with `vth = 1.00001` the
+//!   run has no event and no diagnostic.
+
+/// The parabola as a voltage.
+pub module Parabola(p: Electrical) {
+    /// Its highest value, in volts.
+    peak: f64 = 1.0;
+    /// Its curvature, in volts per square second.
+    a: f64 = 1e8 where a > 0.0;
+    /// The time of its peak, in seconds.
+    t0: f64 = 50u;
+}
+
+analog for Parabola {
+    v(p) +> peak - a * (now() - t0) * (now() - t0);
+}
+
+/// The parabola and the record of its first crossing.
+pub module GradientParabola() {
+    /// Threshold, in volts.
+    vth: f64 = 0.99;
+    /// Time tolerance of the crossing, in seconds.
+    ttol: f64 = 1p where ttol > 0.0;
+    signal wave: Electrical;
+    signal over: Tracked;
+    pub let source = Parabola(wave);
+}
+
+analog for GradientParabola {
+    potential(over) +> v(wave) - vth;
+}
+
+digital for GradientParabola {
+    on cross(over, ttol: ttol) {
+        emit("edge", t: now());
+    }
+}

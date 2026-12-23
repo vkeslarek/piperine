@@ -210,6 +210,16 @@ impl ToleranceContract {
         rationale: "SMO-14: a derivative-free search is held to 1 % of its closed-form optimum",
     };
 
+    /// Agreement bound of a gradient with its closed form, or with a finite difference whose own error is bounded first (GRD-13).
+    pub const GRADIENT: Self = Self {
+        reltol: 1e-4,
+        abstol: 0.0,
+        class: ContractClass::Point,
+        rationale: "GRD-13: the tangent of the computed run differs from the closed form by the integration error, 7.5e-6 of the value at a \
+                    step of T/200 on the reference circuit and under 1e-4 at T/50, and the tests run at T/200 or finer; no test compares \
+                    a zero, so there is no absolute part",
+    };
+
     /// Agreement bound of a function of the library with its C original in ngspice, compared on the same arguments.
     pub const FUNCTION_GRID: Self = Self {
         reltol: 1e-12,

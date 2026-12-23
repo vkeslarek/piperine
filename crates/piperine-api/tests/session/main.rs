@@ -17,6 +17,7 @@ mod event_arguments;
 mod explicit_nodes;
 mod fusion;
 mod generic_mcu;
+mod gradients;
 mod guarded_limits;
 mod let_chains;
 mod limit_chains;

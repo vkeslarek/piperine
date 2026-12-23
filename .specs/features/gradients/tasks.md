@@ -295,16 +295,16 @@ T40 -> T41
 **What**: Add `ToleranceContract::GRADIENT` (relative 1e-4, absolute 0) with design's rationale; the fixtures `gradient_{divider,derived,edge,rc,sample,timer,last_accepted,parabola,swap,buck}.msl`, each a model of design's oracle table with its closed form in the header; every new test module of the coverage matrix as a file with its `//!` header and its `mod` line.
 
 **Where**: `crates/piperine-parity/src/contract.rs`
-**Also touches**: `tests/e2e/integrated/src/gradient_*.msl`, the `main.rs` of the test targets in the coverage matrix, the new empty modules
+**Also touches**: `tests/e2e/gradients/src/gradient_*.msl`, the `main.rs` of the test targets in the coverage matrix, the new empty modules
 **Depends on**: T6
 **Requirement**: GRD-13
 **Lane**: contract
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
-- [ ] no existing constant moves
-- [ ] each fixture header states its closed form and the numbers of `reference/saltation.py` where they apply
-- [ ] the event fixtures set `max_step` to the stop time over 200 or finer in their run tables
+- [x] no existing constant moves
+- [x] each fixture header states its closed form and the numbers of `reference/saltation.py` where they apply
+- [x] the event fixtures set `max_step` to the stop time over 200 or finer in their run tables
 
 **Tests**: the existing suites, unmoved of its own: a fixture is tested by the lanes
 **Gate**: none: no cargo in phase 1; compiled in T35

@@ -1,0 +1,57 @@
+//! `gradient_buck`: an open-loop buck, a 1 MHz pulse of width `duty / f` through a driver into an LC filter and a load. The record
+//! `output` holds `v(out)` at 50 us, inside the settling of the filter, so that it depends on every param: `l`, `c`, the load `r`, the
+//! supply and `duty`, which moves an edge in every period.
+//!
+//! No closed form: the oracle is the finite difference of design.md on whole runs, whose own error the test bounds first.
+
+use crate::{Capacitor, Resistor, Vdc};
+
+/// An ideal inductor.
+pub module Inductor(p: Electrical, n: Electrical) {
+    signal phi: Flux;
+    /// Inductance, in henries.
+    l: f64 = 10u where l > 0.0;
+}
+
+analog for Inductor {
+    flux(phi) +> l * i(p, n);
+    v(p, n) +> ddt(phi);
+}
+
+/// High for `duty` of each period; the first period starts one period after time 0, from a filter at rest.
+pub module Pulse(out gate: Bit = false) {
+    /// Frequency, in hertz.
+    f: f64 = 1M where f > 0.0;
+    /// The share of a period the gate is high.
+    duty: f64 = 0.3 where duty > 0.0 && duty < 1.0;
+    signal turn: Bit = false;
+}
+
+digital for Pulse {
+    on at(1.0 / f) || turn.rise() {
+        gate <- true;
+        gate <- false after duty / f;
+        turn <- false after 0.5 / f;
+        turn <- true after 1.0 / f;
+    }
+}
+
+/// The converter.
+pub module GradientBuck() {
+    signal gate: Bit;
+    signal rail: Electrical;
+    signal switch: Electrical;
+    signal output: Electrical;
+    pub let supply = Vdc(rail) { dc: 5.0 };
+    pub let pulse = Pulse(gate) { f: 1M, duty: 0.3 };
+    pub let driver = D2A(gate, switch, rail) { rout: 100m, tr: 20n };
+    pub let filter = Inductor(switch, output) { l: 10u };
+    pub let storage = Capacitor(output, gnd) { c: 10u };
+    pub let load = Resistor(output, gnd) { r: 2.0 };
+}
+
+digital for GradientBuck {
+    on at(50u) {
+        emit("output", value: v(output));
+    }
+}

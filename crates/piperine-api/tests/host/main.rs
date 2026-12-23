@@ -3,6 +3,7 @@
 mod actions_at;
 mod batch_contract;
 mod batch_engine;
+mod batch_gradient_search;
 mod batch_keys;
 mod batch_monte_carlo;
 mod batch_optimize;

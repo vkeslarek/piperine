@@ -13,6 +13,7 @@ mod crossing_rules;
 mod digital_settle_subscriber;
 mod environment;
 mod failure_rules;
+mod gradients;
 mod helper_devices;
 mod host_crossing;
 mod jump_retake;
