@@ -271,3 +271,7 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
 - Re-pinned: `elab_digital::digital::an_event_function_that_emits_or_loops_without_end_is_refused_by_name` (its `while false { }`,
   `if let` and pattern `let` elaborate now, asserted in `event_functions.rs`; a `loop` the run ends is `E0416`), and
   `elab_analog::analog::a_device_site_after_an_exit_held_by_a_flag_is_refused_by_name`, renamed `.._is_enabled_where_no_exit_was_taken`.
+- Node counts in 32 bits (point 3 of the join, 2026-12-23), refused-after: an array of nodes whose last node has no number in 32 bits is
+  `E0104` where it is declared; its count wrapped to 0 for 2^32 nodes and the array was left with no node, silently. A nested array of
+  carriers whose count is past 64 bits is `E0104` as well; the product overflowed. PARA REVISAO (Appendix C.2.1, new row): the nodes of
+  one module's body are at most 2^32 - 1.

@@ -34,9 +34,22 @@ pub(in crate::elaboration) struct ArrayShape {
 }
 
 impl ArrayShape {
-    /// The number of elements: the product of the lengths.
+    /// The number of elements: the product of the lengths, which `shape_over` holds within 64 bits.
     pub(in crate::elaboration) fn count(&self) -> u64 {
-        self.dims.iter().product()
+        self.checked_count().unwrap_or(u64::MAX)
+    }
+
+    /// The number of elements, `None` past 64 bits. One length of zero leaves none, whatever the others are.
+    fn checked_count(&self) -> Option<u64> {
+        if self.dims.contains(&0) {
+            return Some(0);
+        }
+        self.dims.iter().try_fold(1u64, |count, length| count.checked_mul(*length))
+    }
+
+    /// The lengths as written, outermost first: `[2][4]`.
+    fn text(&self) -> String {
+        self.dims.iter().map(|length| format!("[{length}]")).collect()
     }
 
     /// The text of element `flat`: `[1][0]` for element 2 of a `[2][2]` array.
@@ -133,7 +146,25 @@ impl DigitalLowering<'_, '_, '_> {
             dims.push(count);
             at = element;
         }
-        Ok(ArrayShape { dims })
+        let shape = ArrayShape { dims };
+        if shape.checked_count().is_none() {
+            return Err(LengthFault::PastLimit(format!("an array of the shape {} holds more elements than 64 bits count", shape.text())));
+        }
+        Ok(shape)
+    }
+
+    /// The slots the array `decl` of nodes, of shape `shape`, takes in a body that has `before` nodes ahead of it. `E0104` when the
+    /// last of them has no number: a body numbers its nodes in 32 bits (Appendix C.2.1).
+    pub(in crate::elaboration) fn node_slots(&mut self, decl: DeclarationId, shape: &ArrayShape, before: u32) -> Option<u32> {
+        let count = shape.count();
+        if let Some(slots) = u32::try_from(count).ok().filter(|slots| before.checked_add(*slots).is_some()) {
+            return Some(slots);
+        }
+        let data = self.state.design.declaration_data(decl);
+        let (file, span) = (data.file, data.span);
+        let message = format!("an array of {count} nodes after {before} others is past the limit of 2^32 - 1 ({}) nodes in one body (Appendix C.2.1)", u32::MAX);
+        self.report(file, crate::msl::Diagnostic::new("E0104", message, span, "too many nodes"));
+        None
     }
 
     /// `E0313` when the array `argument` handed to the array port `port` of a placement is not of the port's shape,
@@ -147,8 +178,7 @@ impl DigitalLowering<'_, '_, '_> {
         if found_shape == wanted_shape {
             return true;
         }
-        let name = |shape: &ArrayShape| shape.dims.iter().map(|length| format!("[{length}]")).collect::<String>();
-        let message = format!("an array of {} is connected to a port of {}: the lengths or the shape differ (§8.1.10)", name(&found_shape), name(&wanted_shape));
+        let message = format!("an array of {} is connected to a port of {}: the lengths or the shape differ (§8.1.10)", found_shape.text(), wanted_shape.text());
         let node = self.state.design.expression_node(argument);
         let file = self.state.design.declaration_data(node.owner).file;
         self.report(file, crate::msl::Diagnostic::new("E0313", message, node.span, "another array shape"));
@@ -244,6 +274,7 @@ impl DigitalLowering<'_, '_, '_> {
         let shape = self.declared_shape(&array, frame, decl, "nodes")?;
         let name = format!("{prefix}{}", data.name.as_ref().map_or("", |n| n.text.as_str()));
         let first = self.state.digital.structure.nodes.len() as u32;
+        let count = self.node_slots(decl, &shape, first)?;
         let init = match &data.kind {
             crate::pom::DeclarationKind::Signal(s) => s.initial_value,
             _ => None,
@@ -260,7 +291,7 @@ impl DigitalLowering<'_, '_, '_> {
         if shape.count() == 0 {
             self.record_empty_array(frame, decl);
         } else {
-            self.elaboration.state.digital.structure.node_arrays.push(NodeArray { name, first, count: shape.count() as u32, origin: self.state.locator.declaration(decl) });
+            self.elaboration.state.digital.structure.node_arrays.push(NodeArray { name, first, count, origin: self.state.locator.declaration(decl) });
         }
         Some((shape, piperine_ir::Terminal::Node(first)))
     }

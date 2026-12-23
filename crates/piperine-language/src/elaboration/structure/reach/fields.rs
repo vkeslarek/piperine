@@ -374,13 +374,15 @@ impl StructureLowering<'_, '_, '_> {
         let Some(nature) = self.analog().nature(nature) else { return false };
         let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let first = self.state.digital.structure.nodes.len() as u32;
-        for flat in 0..shape.count() {
-            let element = format!("{}{name}{}", self.state.structure.frames[frame].prefix, shape.subscripts(flat));
+        // the slots of the body that reaches it, and those of the child it is reached in
+        let Some(count) = self.digital().node_slots(decl, &shape, first).filter(|_| self.digital().node_slots(decl, &shape, offset).is_some()) else { return false };
+        for flat in 0..count {
+            let element = format!("{}{name}{}", self.state.structure.frames[frame].prefix, shape.subscripts(u64::from(flat)));
             let origin = self.state.locator.declaration(decl);
             let spec = BodyNode { name: element.clone(), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
             let plan = NodePlan { name: element, role: NodeRole::Reached, nature, initial_value: None, origin };
             self.state.digital.structure.nodes.push((spec, plan));
-            self.state.digital.structure.reaches.push(Reach { child, item: ReachedItem::Node { node: first + flat as u32, child_node: offset + flat as u32 } });
+            self.state.digital.structure.reaches.push(Reach { child, item: ReachedItem::Node { node: first + flat, child_node: offset + flat } });
         }
         self.state.structure.frames[frame].nodes.insert(decl, Terminal::Node(first));
         self.state.structure.frames[frame].node_shapes.insert(decl, shape);
@@ -404,7 +406,10 @@ impl StructureLowering<'_, '_, '_> {
                 return Some(offset);
             }
             offset += match self.state.constants.typed_node_array(earlier) {
-                Some(array) => self.digital().shape_in(&array, frame)?.count() as u32,
+                Some(array) => {
+                    let shape = self.digital().shape_in(&array, frame)?;
+                    self.digital().node_slots(earlier, &shape, offset)?
+                }
                 None => 1,
             };
         }
@@ -438,7 +443,8 @@ impl StructureLowering<'_, '_, '_> {
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.types.carrier(child).is_none() => total += 1,
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.types.node_array(child).is_some() => {
                     let array = self.state.constants.typed_node_array(child)?;
-                    total += self.digital().shape_in(&array, frame)?.count() as u32;
+                    let shape = self.digital().shape_in(&array, frame)?;
+                    total += self.digital().node_slots(child, &shape, total)?;
                 }
                 _ => {}
             }
