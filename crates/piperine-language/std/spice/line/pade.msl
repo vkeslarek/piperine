@@ -38,6 +38,11 @@ pub struct PoleTerm {
     pub complex: bool,
 }
 
+/// Whether every pole of `term` is in the left half plane, so that its filters decay.
+pub fn decays(term: PoleTerm) -> bool {
+    term.poles[0] < 0.0 && term.poles[1] < 0.0 && (term.complex || term.poles[2] < 0.0)
+}
+
 /// The coefficients of a first-order filter `c / (s - x)` normalized to a unit constant of its denominator,
 /// `(-c/x) / (1 - s/x)`, as `laplace_nd::<1, 2>` takes them: `num: [gain]`, `den: [1.0, time]`.
 pub struct PoleSection {

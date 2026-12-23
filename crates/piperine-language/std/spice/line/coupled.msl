@@ -18,7 +18,7 @@
 //! in `y = Scaling_F / s` through eight samples spaced `8 length` apart and one Padé form to each product of modal
 //! matrices; that is neither the line nor its series (deviation CPL-1).
 
-use std::spice::line::pade::{PoleTerm, first_section, pair_section, term_at_zero};
+use std::spice::line::pade::{PoleTerm, decays, first_section, pair_section, term_at_zero};
 use std::spice::line::single_lossy::{LineSetup, LossyLineApproximation, distortionless_poles, lossless_line, lossless_line_approximation, lossy_line_approximation, lossy_line_poles};
 
 /// The least series resistance per length ngspice takes for a line (`ReadCpL`) [Ω/m]: the diagonal of `R` is raised to
@@ -1583,7 +1583,9 @@ fn refused_fit<const N: usize>(error: f64) -> CoupledLineApproximation<N> {
 }
 
 /// The poles of the fit of `line`: each mode's Padé admittance and propagation, and their extra poles as `extra` chooses
-/// them. A mode of loss rate at most `LIGHT_MODE` of the mean rate of the modes lossy by `txlsetup.c`'s rule, or
+/// them. The poles only place the terms of the fit, the residues are fitted: a pole of the Padé form that is not in the left
+/// half plane (`txlsetup.c` finds one on a line of heavy leak) is taken at its mirror image there (`mirrored`, fix round 5,
+/// finding 69), and a mode of loss rate at most `LIGHT_MODE` of the mean rate of the modes lossy by `txlsetup.c`'s rule, or
 /// of no series loss, takes the poles of a distortionless mode at that mean rate (`distortionless_poles`, finding 72): the
 /// loss that couples the modes acts on it at their rate, not at its own, and with none its Padé form meets no pivot.
 fn fit_poles<const N: usize>(line: ModalLine<N>, extra: ExtraPoles) -> FitPoles<N> {
@@ -1606,12 +1608,22 @@ fn fit_poles<const N: usize>(line: ModalLine<N>, extra: ExtraPoles) -> FitPoles<
         } else {
             (substitute, substitute)
         };
-        poles.admittance[m] = admittance_term;
+        poles.admittance[m] = mirrored(admittance_term);
         poles.admittance_extra[m] = extra.term(admittance_term);
-        poles.propagation[m] = propagation_term;
+        poles.propagation[m] = mirrored(propagation_term);
         poles.propagation_extra[m] = extra.term(propagation_term);
     }
     poles
+}
+
+/// `term` with each pole of positive real part at its mirror image in the left half plane.
+fn mirrored(term: PoleTerm) -> PoleTerm {
+    let poles = if term.complex {
+        [-term.poles[0].abs(), -term.poles[1].abs(), term.poles[2]]
+    } else {
+        [-term.poles[0].abs(), -term.poles[1].abs(), -term.poles[2].abs()]
+    };
+    PoleTerm { constant: term.constant, residues: term.residues, poles: poles, complex: term.complex }
 }
 
 /// The three functions of `sampled` fitted at `poles`: the admittance first, free at `s = 0`, then the two propagations
@@ -2469,13 +2481,16 @@ fn stability_ratios<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>, f
 }
 
 /// The moduli of the slowest and the fastest pole of the fitted terms. The stability of the fit rests on every pole of it in
-/// the left half plane (`unstable_load`).
+/// the left half plane (`unstable_load`); one that is not is refused by name (fix round 5, finding 69).
 fn pole_span<const N: usize>(terms: FittedTerms<N>) -> (f64, f64) {
     let slowest = terms.admittance.main[0][0][0].poles[0].abs();
     let fastest = slowest;
     for g in 0..N {
         let families = [terms.admittance.main[g][0][0], terms.admittance.extra[g][0][0], terms.propagation.main[g][0][0], terms.propagation.extra[g][0][0]];
         for f in 0..4 {
+            if !decays(families[f]) {
+                return panic("cpl: a pole of the fitted line is not in the left half plane during setup of CPL");
+            }
             let moduli = pole_moduli(families[f]);
             for i in 0..3 {
                 slowest = slowest.min(moduli[i]);
@@ -2488,7 +2503,7 @@ fn pole_span<const N: usize>(terms: FittedTerms<N>) -> (f64, f64) {
 
 /// The first reference circuit `terms`, in the coordinates of the lines, are not shown stable in, or `None` (fix round 4b,
 /// finding 59, deviation CPL-9), by the argument principle. The natural frequencies of a circuit are the zeros of
-/// `det M(s)`, whose only poles are the fit's, all in the left half plane. `M_inf` is the same
+/// `det M(s)`, whose only poles are the fit's, all in the left half plane (`pole_span` refuses another). `M_inf` is the same
 /// circuit of the line's high-frequency network, the constants of the fit and its delays: with `R` and `G` positive
 /// semidefinite it is a bundle of distortionless lines whose attenuation `exp(E0)` is a contraction in the power waves of its
 /// real `Yc`, so with `REFERENCE_RESISTANCE` at the near ends `det M_inf` has no zero in the closed right half plane, whatever

@@ -623,6 +623,15 @@ fn a_leak_one_mode_does_not_see_runs() {
 }
 
 #[test]
+fn a_coupled_loss_whose_pade_poles_grow_runs_at_their_mirror_images() {
+    // finding 69: the Padé propagation of the first mode has a pole at +2.385e8 1/s, which the fit takes at its mirror image
+    // (kept where it was, the end voltages reach 5.8e36 V in 400 ns; mirrored, they decay, `tools/cpl/stability.py --run`)
+    LineRefusal::runs(
+        "let p1 = CoupledTransmissionLines::<2> { r: [[10.083, 2.414], [2.414, 3.098]], l: [[4.83e-7, 1.409e-7], [1.409e-7, 3.915e-7]], g: [[93.86e-3, -24.8e-3], [-24.8e-3, 208.5e-3]], c: [[50.71e-12, -14.58e-12], [-14.58e-12, 62.95e-12]], length: 0.7947 }([a1, a2], [b1, b2]);",
+    );
+}
+
+#[test]
 fn a_lossless_mode_among_coupled_lossy_ones_runs() {
     // finding 72: the odd mode of the first two lines carries no series loss, so it has no Padé form of its own
     let l = "[[3e-7, 6e-8, 3e-8], [6e-8, 3e-7, 3e-8], [3e-8, 3e-8, 2.8e-7]]";
@@ -679,7 +688,7 @@ fn eight_lines_with_a_coupled_loss_are_set_up_within_the_step_limit() {
 }
 
 /// The stability check of the fitted line (`unstable_load` of coupled.msl) on a fit moved away from the one the setup
-/// keeps: a copy of coupled.msl with a function that changes the fit of the `cpl_mixed_ac` line and ask the check. No line of
+/// keeps: a copy of coupled.msl with two functions that change the fit of the `cpl_mixed_ac` line and ask the check. No line of
 /// the measured domain fails it by itself.
 struct MovedFit;
 
@@ -736,6 +745,20 @@ pub fn checked_with_admittance_moved(amount: f64) -> f64 {
     }
     probe_outcome(moved, line)
 }
+
+/// The stability check of the pair with the fastest extra pole of the first mode's propagation moved to `scale` times
+/// itself.
+pub fn checked_with_a_pole_moved(scale: f64) -> f64 {
+    let line = probe_line();
+    let moved = probe_fit(line);
+    for j in 0..2 {
+        for k in 0..2 {
+            let term = moved.propagation.extra[0][j][k];
+            moved.propagation.extra[0][j][k] = PoleTerm { constant: 0.0, residues: term.residues, poles: [scale * term.poles[0], term.poles[1], term.poles[2]], complex: false };
+        }
+    }
+    probe_outcome(moved, line)
+}
 ";
 
     /// The outcome of the check with the admittance moved down by `share` of its least eigenvalue.
@@ -766,6 +789,15 @@ fn the_stability_check_refuses_a_fit_with_an_unstable_pole() {
     assert!(stable.is_ok(), "refused with:\n{}", stable.unwrap_err());
     let refused = MovedFit::with_admittance_moved(1.1).expect_err("a fit with an unstable pole is refused");
     assert!(refused.contains("cpl: the fitted line is not shown stable in the reference circuit with 50 ohm far ends"), "{refused}");
+}
+
+#[test]
+fn the_stability_check_refuses_a_term_with_a_pole_in_the_right_half_plane() {
+    // finding 69: the count of unstable natural frequencies rests on every pole of the fit being in the left half plane
+    let kept = MovedFit::checked("checked_with_a_pole_moved", 1.0);
+    assert!(kept.is_ok(), "refused with:\n{}", kept.unwrap_err());
+    let refused = MovedFit::checked("checked_with_a_pole_moved", -1.0).expect_err("a growing term is refused");
+    assert!(refused.contains("cpl: a pole of the fitted line is not in the left half plane during setup of CPL"), "{refused}");
 }
 
 #[test]
