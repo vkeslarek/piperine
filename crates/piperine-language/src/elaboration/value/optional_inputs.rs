@@ -4,7 +4,7 @@
 //! frame. Whatever value the checker let stand is lowered as any expression, a function of params included: no form is
 //! refused here, and a value later than the position admits never reaches elaboration.
 
-use piperine_ir::ExpressionId as LoweredExpr;
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -187,6 +187,37 @@ impl ValueLowering<'_, '_, '_> {
         let parts = self.state.builder.aggregate_at(id).parts.clone();
         let origin = self.expression_origin(arg);
         Some(Some(parts.first().map(|payload| self.constant_expression(*payload, piperine_ir::ValueType::F64, origin))))
+    }
+
+    /// `arg`, a value given to the `Option` input of an intrinsic whose left out value is 0 (the phase of `ac_stim`): `Some(None)`
+    /// for one that is `None` in this instance, its payload for one that is given, and for one the run decides the payload or 0.
+    /// `None` after a diagnostic.
+    pub(in crate::elaboration) fn payload_or_zero(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<Option<LoweredExpr>> {
+        match self.optional_presence(scope, Some(arg), OptionalInputRead::Expression)? {
+            OptionalInput::Left => Some(None),
+            OptionalInput::Given(value) => Some(Some(value)),
+            OptionalInput::Unsettled(_) => self.payload_at_run(scope, arg).map(Some),
+            OptionalInput::Refused(_, fault) => {
+                self.const_fault(&fault, "whether this optional input is given");
+                None
+            }
+        }
+    }
+
+    /// The payload of the `Option` `arg`, or 0 when it is `None`, chosen in the run. `None` after a diagnostic.
+    fn payload_at_run(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
+        let origin = self.expression_origin(arg);
+        let option = self.lower_expression(scope, arg)?;
+        let (variant, payload) = (self.present_variant()?, self.option_payload(&self.type_of(option))?);
+        let mut statements = Vec::new();
+        let local = self.hold(scope, &mut statements, "optional", option);
+        let whole = self.read(scope, local, &origin);
+        let present = self.emit(Expression::IsVariant { expression: whole, variant }, ValueType::Bool, origin.clone());
+        let whole = self.read(scope, local, &origin);
+        let given = self.emit(Expression::VariantField { expression: whole, variant, field: 0 }, payload.clone(), origin.clone());
+        let left_out = self.zero(&payload, origin.clone())?;
+        let chosen = self.emit(Expression::If { condition: present, then: given, otherwise: left_out }, payload.clone(), origin.clone());
+        Some(self.emit(Expression::Block { statements, value: Some(chosen) }, payload, origin))
     }
 
     /// `arg`, a value given to the `Option` input of an intrinsic, lowered as the value written: the checker lifted it into the

@@ -233,10 +233,6 @@ impl AnalogLowering<'_, '_, '_> {
                 let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;
                 Some(self.emit(Expression::Environment(ValueEnvironment::Analysis(kind)), ty, origin))
             }
-            LanguageItem::AcStim if args.get(1).is_some_and(|phase| !self.state.types.implicit_some(*phase)) => {
-                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ac_stim` with a phase written as an `Option`".to_string()]);
-                None
-            }
             LanguageItem::AcStim => self.lower_stimulus(scope, expr, args, ty, origin),
             LanguageItem::Ddx => self.lower_ddx(scope, expr, args, origin),
             LanguageItem::Simparam => self.lower_simparam(scope, args, ty, origin),
@@ -334,9 +330,9 @@ impl AnalogLowering<'_, '_, '_> {
         let name = if site == 0 { "ac".to_string() } else { format!("ac{site}") };
         scope.analog.stimuli.push(AnalogSite { name, origin: origin.clone(), enabled: None });
         let magnitude = self.values().lower_expression(scope, *magnitude)?;
-        // the phase is the payload of the `Option` input it was given as
+        // the phase is the payload of the `Option` input it was given as; left out or `None`, it is 0 (§14.3.1)
         let phase = match rest {
-            [phase, ..] => Some(self.values().lower_payload(scope, *phase)?),
+            [phase, ..] => self.values().payload_or_zero(scope, *phase)?,
             [] => None,
         };
         let stimulus = self.emit(Expression::Stimulus { site, magnitude, phase }, ty, origin);
