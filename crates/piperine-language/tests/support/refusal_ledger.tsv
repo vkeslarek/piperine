@@ -166,7 +166,6 @@ Value	ValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	6
 Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318 (T302)	6
 Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
-Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, deleted	6
 Value	ZipOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Pattern	ArrayPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Pattern	AsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6

@@ -339,8 +339,6 @@ pub enum ValueForm {
     WhereThatIsNotBool,
     /// `while` loop
     WhileLoop,
-    /// `{}` with a width that is not an integer literal
-    WithWidthThatIsNotIntegerLiteral,
     /// a `zip` of an iterator that was filtered
     ZipOfIteratorThatWasFiltered,
 }
@@ -514,7 +512,6 @@ impl ValueForm {
         ValueForm::VariantOutsideItsEnum,
         ValueForm::WhereThatIsNotBool,
         ValueForm::WhileLoop,
-        ValueForm::WithWidthThatIsNotIntegerLiteral,
         ValueForm::ZipOfIteratorThatWasFiltered,
     ];
 
@@ -686,7 +683,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::VariantOutsideItsEnum), text: "a variant outside its enum", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WhereThatIsNotBool), text: "a `where` that is not a `bool`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WhileLoop), text: "`while` loop", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::WithWidthThatIsNotIntegerLiteral), text: "`{}` with a width that is not an integer literal", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ZipOfIteratorThatWasFiltered), text: "a `zip` of an iterator that was filtered", owner: RefusalOwner::Unswept },
     ];
 

@@ -148,7 +148,7 @@ impl AnalogLowering<'_, '_, '_> {
         let of = if frame == 0 { String::new() } else { format!(" of `{}`", held.prefix.trim_end_matches('.')) };
         let text = self.state.builder.text(&format!("the `count` of `InstanceMultiplicity`{of} is not finite and positive (§8.5.6)"));
         let message = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
-        let refused = self.values().emit_panic(message, &ValueType::Unit, origin.clone());
+        let refused = self.values().emit_panic(message, None, &ValueType::Unit, origin.clone());
         let accepted = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let judged = self.emit(Expression::If { condition: counts, then: accepted, otherwise: refused }, ValueType::Unit, origin);
         out.push(self.statement(Statement::Expression(judged)));

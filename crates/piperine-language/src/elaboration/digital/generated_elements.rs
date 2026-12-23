@@ -113,6 +113,6 @@ impl DigitalLowering<'_, '_, '_> {
     fn fault_of(&mut self, text: &str, ty: &ValueType, origin: &IrOrigin) -> LoweredExpr {
         let text = self.state.builder.text(text);
         let message = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
-        self.values().emit_panic(message, ty, origin.clone())
+        self.values().emit_panic(message, None, ty, origin.clone())
     }
 }
