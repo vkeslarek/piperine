@@ -1,6 +1,7 @@
 //! The types of the supported subset, as data.
 
 use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, DeclarationKind, Design, NumberFamily, PrimitiveType, Reflect};
+use super::GivenExpression;
 
 /// A type of the subset. There is no inference variable but the capture of a function type ([`Capture`]): what is outside
 /// the subset is refused by the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
@@ -301,15 +302,10 @@ impl Nominal {
         format!("<{}>", names.join(", "))
     }
 
-    /// The use with the const terms its arguments are or hold replaced by the numbers `read` gives for them
-    /// ([`CheckedType::reading_terms`]).
-    pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> Nominal {
-        let arguments = self.arguments.iter().map(|argument| match argument {
-            GenericValue::Type(held) => GenericValue::Type(held.reading_terms(read)),
-            GenericValue::Const(term) => GenericValue::Const(read(term).map_or(*term, ConstTerm::Value)),
-            other => other.clone(),
-        });
-        Nominal { declaration: self.declaration, arguments: arguments.collect() }
+    /// The use with the const terms its arguments are or hold replaced by what `replace` gives for them
+    /// ([`CheckedType::replacing_terms`]).
+    pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> Nominal {
+        Nominal { declaration: self.declaration, arguments: self.arguments.iter().map(|argument| argument.replacing_terms(replace)).collect() }
     }
 
     /// The type `decl` names with no generic argument.
@@ -458,19 +454,19 @@ impl CheckedType {
     /// The type with each const term it holds, the length of an array or a const argument of a struct or an enum at any
     /// depth, replaced by the number `read` gives for it; one `read` gives nothing for stays as it is.
     pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> CheckedType {
-        let within = |ty: &CheckedType| Box::new(ty.reading_terms(read));
+        self.replacing_terms(&|term| read(term).map(ConstTerm::Value))
+    }
+
+    /// The type with each const term it holds, at the places [`CheckedType::reading_terms`] names, replaced by the term
+    /// `replace` gives for it; one `replace` gives nothing for stays as it is.
+    pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> CheckedType {
+        let within = |ty: &CheckedType| Box::new(ty.replacing_terms(replace));
         match self {
-            CheckedType::Array(element, length) => {
-                let count = match length {
-                    Length::Generic(term) => read(term).and_then(|count| u64::try_from(count).ok()),
-                    Length::Fixed(_) => None,
-                };
-                CheckedType::Array(within(element), count.map_or_else(|| length.clone(), Length::Fixed))
-            }
-            CheckedType::Struct(nominal) => CheckedType::Struct(nominal.reading_terms(read)),
-            CheckedType::Enum(nominal) => CheckedType::Enum(nominal.reading_terms(read)),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| item.reading_terms(read)).collect()),
-            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| param.reading_terms(read)).collect(), within(ret), capture.clone()),
+            CheckedType::Array(element, length) => CheckedType::Array(within(element), length.replacing_terms(replace)),
+            CheckedType::Struct(nominal) => CheckedType::Struct(nominal.replacing_terms(replace)),
+            CheckedType::Enum(nominal) => CheckedType::Enum(nominal.replacing_terms(replace)),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| item.replacing_terms(replace)).collect()),
+            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| param.replacing_terms(replace)).collect(), within(ret), capture.clone()),
             other => other.clone(),
         }
     }
@@ -488,7 +484,7 @@ impl CheckedType {
             CheckedType::Array(element, length) => element.has_param() || matches!(length, Length::Generic(_)),
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().any(|argument| match argument {
                 GenericValue::Type(ty) => ty.has_param(),
-                GenericValue::Const(ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Expression(_)) => true,
+                GenericValue::Const(ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_)) => true,
                 _ => false,
             }),
             _ => false,
@@ -585,6 +581,16 @@ impl Length {
         }
     }
 
+    /// The length with the term it is replaced by what `replace` gives for it; a number no length is leaves it as it is.
+    pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> Length {
+        let Length::Generic(term) = self else { return self.clone() };
+        match replace(term) {
+            Some(ConstTerm::Value(count)) => u64::try_from(count).map_or_else(|_| self.clone(), Length::Fixed),
+            Some(replaced) => Length::Generic(replaced),
+            None => self.clone(),
+        }
+    }
+
     /// The length as a number, `None` for a generic one.
     pub fn fixed(&self) -> Option<u64> {
         match self {
@@ -601,6 +607,7 @@ impl Length {
             Length::Generic(ConstTerm::Bool(b)) => b.to_string(),
             Length::Generic(ConstTerm::Param(param)) => design.declaration_data(*param).name.as_ref().map_or_else(|| "N".to_string(), |n| n.text.clone()),
             Length::Generic(ConstTerm::Expression(expr)) => format!("{{{}}}", design.expression(*expr).text()),
+            Length::Generic(ConstTerm::Given(given)) => format!("{{{}}}", given.name(design)),
             Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
             Length::Generic(ConstTerm::Inferred(_)) => "_".to_string(),
         }
@@ -630,6 +637,16 @@ pub enum GenericValue {
 }
 
 impl GenericValue {
+    /// The argument with the const terms it is or holds replaced by what `replace` gives for them
+    /// ([`CheckedType::replacing_terms`]).
+    pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> GenericValue {
+        match self {
+            GenericValue::Type(held) => GenericValue::Type(held.replacing_terms(replace)),
+            GenericValue::Const(term) => GenericValue::Const(replace(term).unwrap_or_else(|| term.clone())),
+            GenericValue::Function(_) | GenericValue::Closure(_) => self.clone(),
+        }
+    }
+
     /// The argument as a model author writes it, for messages.
     pub fn name(&self, design: &Design) -> String {
         self.spell(design, TypeSpelling::Message)
@@ -648,7 +665,7 @@ impl GenericValue {
 
 /// A const generic argument as the checker knows it: folded where it can be, else a name or an
 /// expression the elaborator folds per instantiation (§3.8.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConstTerm {
     /// An integer value.
     Value(i128),
@@ -658,6 +675,9 @@ pub enum ConstTerm {
     Param(DeclarationId),
     /// An expression over const parameters, folded when the item is instantiated.
     Expression(BodyExpressionId),
+    /// An expression over the const parameters of another generic item, with what the use of that item gives them: the length
+    /// `N + 1` of a field of `Tail<N>` read from a `Tail<M>`. Folded as an expression is, over its arguments' values.
+    Given(Box<GivenExpression>),
     /// `T::WIDTH` of a type parameter bound by `Repr` (§2): the number of levels of whatever `T` is
     /// instantiated with.
     Width(DeclarationId),
@@ -668,6 +688,18 @@ pub enum ConstTerm {
 }
 
 impl ConstTerm {
+    /// The expressions the term folds: its own, and those of the arguments it is given.
+    pub fn expressions(&self) -> Vec<BodyExpressionId> {
+        match self {
+            ConstTerm::Expression(expression) => vec![*expression],
+            ConstTerm::Given(given) => std::iter::once(given.expression()).chain(given.arguments().flat_map(|argument| match argument {
+                GenericValue::Const(term) => term.expressions(),
+                _ => Vec::new(),
+            })).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether some value is both `self` and `other`: a term built from const parameters stands for any value, a value for
     /// itself alone.
     pub fn overlaps(&self, other: &ConstTerm) -> bool {
@@ -702,7 +734,7 @@ impl CheckedType {
     /// expression has the length it is written with, which an instantiation can fold, not the callee's expression, which it cannot
     /// (`Obligation::SameLength` compares the two there).
     pub fn has_a_length_the_expected_expression_hides(&self, expected: &CheckedType) -> bool {
-        matches!((self, expected), (CheckedType::Array(_, found), CheckedType::Array(_, wanted @ Length::Generic(ConstTerm::Expression(_)))) if found != wanted && !matches!(found, Length::Generic(ConstTerm::Expression(_) | ConstTerm::Width(_))))
+        matches!((self, expected), (CheckedType::Array(_, found), CheckedType::Array(_, wanted @ Length::Generic(ConstTerm::Expression(_) | ConstTerm::Given(_)))) if found != wanted && !matches!(found, Length::Generic(ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Width(_))))
     }
 
     /// Whether this is a carrier, a node, or an array of them: what an array of carriers is made of.

@@ -132,6 +132,13 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                 }
             }
+            given @ ConstTerm::Given(_) => {
+                let folded = self.number_of(&given, &self.enclosing_values());
+                if folded.is_none() {
+                    self.report(file, Diagnostic::new("E0104", "a const argument does not fold: it underflows, overflows or divides by zero for these arguments".to_string(), span, "panics"));
+                }
+                folded.map(ConcreteValue::Const)
+            }
             // a float literal's width is settled by the check, so one left open is a term no instance gives
             ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => {
                 self.refuse(file, span, StructureForm::ConstArgumentThatIsStillParameter);
@@ -162,6 +169,15 @@ impl FunctionLowering<'_, '_, '_> {
             }
         }
         bindings
+    }
+
+    /// The integer each parameter of the substitution stands for: a const argument, and the level count of a type argument.
+    fn substituted_values(&self) -> BTreeMap<DeclarationId, u128> {
+        self.state.constants.substitution().entries().filter_map(|(parameter, value)| match value {
+            GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
+            GenericValue::Type(ty) => self.level_count(ty).map(|levels| (parameter, u128::from(levels))),
+            _ => None,
+        }).collect()
     }
 
     /// The integer const arguments of `instance` by parameter, and the level count of each type argument: what an array
@@ -211,7 +227,8 @@ impl FunctionLowering<'_, '_, '_> {
     /// [`FunctionLowering::discharge`] with the substitution of `instance` set.
     fn discharge_under_substitution(&mut self, instance: &FunctionInstance, bindings: &Bindings) -> Option<()> {
         let name = instance.name(self);
-        let values = self.instance_values(instance);
+        // the substitution knows the parameters of the `impl` or the trait around the function as well as its own
+        let values: BTreeMap<DeclarationId, u128> = self.instance_values(instance).into_iter().chain(self.substituted_values()).collect();
         let mut holds = true;
         for obligation in self.state.types.obligations(instance.item).to_vec() {
             match obligation {
@@ -231,7 +248,14 @@ impl FunctionLowering<'_, '_, '_> {
                 },
                 Obligation::SameLength { file, span, expected, found, under } => {
                     let wanted_values = self.values_under(&under, &values);
-                    let (wanted, given) = (self.fold_length(instance, &expected, &wanted_values), self.fold_length(instance, &found, &values));
+                    // a length given its arguments reads them in the definition, whatever the callee's params stand for
+                    let wanted_values = if matches!(expected, Length::Generic(ConstTerm::Given(_))) { &values } else { &wanted_values };
+                    if [&expected, &found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, &values)) {
+                        self.report(file, Diagnostic::new("E0104", format!("an array length in `{name}` does not fold: it underflows, overflows or divides by zero for these arguments"), span, "panics"));
+                        holds = false;
+                        continue;
+                    }
+                    let (wanted, given) = (self.fold_length(instance, &expected, wanted_values), self.fold_length(instance, &found, &values));
                     if let (Some(wanted), Some(given)) = (wanted, given)
                         && wanted != given
                     {
@@ -259,6 +283,7 @@ impl FunctionLowering<'_, '_, '_> {
                 ConstTerm::Value(value) => u128::try_from(*value).ok(),
                 ConstTerm::Param(own) => values.get(own).copied(),
                 ConstTerm::Expression(expr) => self.state.types.fold_with(*expr, values.clone()),
+                ConstTerm::Given(_) => self.number_of(term, values).and_then(|value| u128::try_from(value).ok()),
                 _ => None,
             };
             if let Some(value) = value {
@@ -266,6 +291,29 @@ impl FunctionLowering<'_, '_, '_> {
             }
         }
         merged
+    }
+
+    /// The integer the const term `term` is when the parameters of the instance have `values`, a type parameter its level count.
+    /// An expression read from another generic item folds over the arguments it is given, each read over `values`.
+    fn number_of(&self, term: &ConstTerm, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
+        match term {
+            ConstTerm::Value(number) => Some(*number),
+            ConstTerm::Param(parameter) | ConstTerm::Width(parameter) => values.get(parameter).and_then(|number| i128::try_from(*number).ok()),
+            ConstTerm::Expression(expression) => self.state.types.fold_with(*expression, values.clone()).and_then(|number| i128::try_from(number).ok()),
+            ConstTerm::Given(given) => {
+                let levels = |ty: &CheckedType| self.level_count(&self.state.constants.substitution().apply(ty));
+                let arguments = given.values(&|argument| self.number_of(argument, values), &levels);
+                self.state.types.fold_with(given.expression(), arguments).and_then(|number| i128::try_from(number).ok())
+            }
+            ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
+        }
+    }
+
+    /// Whether `length` was read from another generic item and has no value for what it is given: no other length can equal it.
+    /// One given a param of a module has its value in the body lowered for that param, not here.
+    fn is_length_given_what_does_not_fold(&self, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> bool {
+        let Length::Generic(term @ ConstTerm::Given(given)) = length else { return false };
+        self.number_of(term, values).is_none() && !given.reads_module_param(self.state.design)
     }
 
     /// The number of elements `length` stands for when the const parameters have `values`, `None` when it does not fold.
@@ -284,7 +332,8 @@ impl FunctionLowering<'_, '_, '_> {
                     _ => None,
                 }
             }
-            Length::Generic(_) => None,
+            Length::Generic(given @ ConstTerm::Given(_)) => self.number_of(given, values),
+            Length::Generic(ConstTerm::Bool(_) | ConstTerm::Inferred(_)) => None,
         }
     }
 

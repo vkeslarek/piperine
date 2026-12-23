@@ -187,11 +187,29 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `ty` with the const terms it holds, an array length or an argument of a generic type, folded over the const arguments
     /// of the substitution; `T::WIDTH` is the level count of the type `T` is given (§2).
     pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
-        ty.reading_terms(&|term| match term {
+        ty.reading_terms(&|term| self.number_of(term))
+    }
+
+    /// The integer the const term `term` is in the instance being lowered, `None` for a parameter nothing gives and for an
+    /// expression that does not fold. One read from another generic item folds over the arguments it is given.
+    pub(super) fn number_of(&self, term: &ConstTerm) -> Option<i128> {
+        match term {
+            ConstTerm::Value(number) => Some(*number),
+            ConstTerm::Param(parameter) => match self.substitution.get(*parameter) {
+                Some(GenericValue::Const(ConstTerm::Value(number))) => Some(*number),
+                _ => None,
+            },
             ConstTerm::Expression(expression) => self.integer(*expression).and_then(|count| i128::try_from(count).ok()),
+            ConstTerm::Given(given) => {
+                let levels = |ty: &CheckedType| {
+                    let ty = self.substitution.apply(ty);
+                    self.types.repr_levels(&ty).or_else(|| ty.levels())
+                };
+                self.types.fold_with(given.expression(), given.values(&|argument| self.number_of(argument), &levels)).and_then(|count| i128::try_from(count).ok())
+            }
             ConstTerm::Width(parameter) => self.parameter_width(*parameter).map(i128::from),
-            _ => None,
-        })
+            ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
+        }
     }
 
     /// The type the checker gave `expr` under the substitution of the instance being lowered.

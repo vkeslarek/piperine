@@ -797,8 +797,8 @@ impl StructureLowering<'_, '_, '_> {
         for call in &data.instances {
             let Some(instantiation) = self.state.types.instantiation(*call) else { continue };
             for argument in &instantiation.arguments {
-                if let crate::types::GenericValue::Const(crate::types::ConstTerm::Expression(expr)) = argument {
-                    found.extend(self.params_a_fold_reads(*expr));
+                if let crate::types::GenericValue::Const(term) = argument {
+                    found.extend(term.expressions().into_iter().flat_map(|expr| self.params_a_fold_reads(expr)));
                 }
             }
         }

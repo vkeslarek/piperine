@@ -1671,7 +1671,7 @@ T895 -> T896
 
 #### T895: A generic type in a generic type has its own entry
 
-**What**: Fault F7 of the SPICE models: a generic struct with a field of a generic struct had a field with no type in the arena, when only a generic function reached it. An instance registered while a body is lowered brings the instances its fields hold, at any depth, each numbered before any entry is built. One rule reads the const terms of a type (`CheckedType::reading_terms`), so a const argument (`Inner<{ N + 1 }>`) is folded wherever the length of an array is.
+**What**: Fault F7 of the SPICE models: a generic struct with a field of a generic struct had a field with no type in the arena, when only a generic function reached it. An instance registered while a body is lowered brings the instances its fields hold, at any depth, each numbered before any entry is built. One rule reads the const terms of a type (`CheckedType::reading_terms`), so a const argument (`Inner<{ N + 1 }>`) is folded wherever the length of an array is. A field whose length is an expression over the struct's params, read in a generic item, carries what the struct is given (`ConstTerm::Given`), so each instance folds it over the right values and a wrong length is `E0180`.
 **Where**: `crates/piperine-language/src/elaboration/`, `crates/piperine-language/src/types/`
 **Depends on**: T894
 **Requirement**: EVAL-04
@@ -1682,6 +1682,8 @@ T895 -> T896
 **Done when**:
 
 - [ ] `aggregates::a_generic_struct_in_a_generic_type_has_the_entry_of_its_instance` passes (`lang-elab-values`)
+- [ ] `aggregates::a_field_read_in_a_generic_function_has_the_length_its_struct_was_given` passes (`lang-elab-values`)
+- [ ] `aggregates::a_field_read_in_a_generic_function_as_another_length_is_e0180_naming_the_instance` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/aggregates.rs`
 **Gate**: Build; Run lang-elab-values; Run lang-elab-structure; Run lang-types-generics

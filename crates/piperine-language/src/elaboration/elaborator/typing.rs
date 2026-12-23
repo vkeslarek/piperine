@@ -45,13 +45,23 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// `ty` with each `T::WIDTH` it holds replaced by the level count of the type `substitution` gives `T`.
     pub(in crate::elaboration) fn with_widths_of(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
-        ty.reading_terms(&|term| match term {
+        ty.reading_terms(&|term| self.width_read_by(substitution, term))
+    }
+
+    /// The integer the const term `term` is where it is, or reads, the level count of a type `substitution` gives.
+    fn width_read_by(&self, substitution: &Substitution, term: &ConstTerm) -> Option<i128> {
+        match term {
+            ConstTerm::Value(number) => Some(*number),
             ConstTerm::Width(parameter) => match substitution.get(*parameter) {
                 Some(GenericValue::Type(given)) => self.level_count(given).map(i128::from),
                 _ => None,
             },
+            ConstTerm::Given(given) => {
+                let values = given.values(&|argument| self.width_read_by(substitution, argument), &|ty| self.level_count(&substitution.apply(ty)));
+                self.state.types.fold_with(given.expression(), values).and_then(|count| i128::try_from(count).ok())
+            }
             _ => None,
-        })
+        }
     }
 
     /// The number of levels of the `Repr` of `ty` (§2): the width of its hand-written `impl`, else the count its layout
