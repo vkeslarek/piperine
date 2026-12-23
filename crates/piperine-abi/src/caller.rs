@@ -269,9 +269,9 @@ struct CallBuffers {
     message: RawFailureMessage,
 }
 
-// SAFETY: ABI §12 "Calls on different instances may run on different threads": the instance is only called while
-// `calls` is held, or through the `&mut` of the one handle on it, so no two calls on it overlap whichever share or
-// thread makes them.
+// SAFETY: ABI §12.5: an instance is not bound to the thread that created it, so successive calls on it, `destroy`
+// included, may come from different threads. ABI §12.1: the instance is only called while `calls` is held, or through the
+// `&mut` of the one handle on it, so no two calls on it overlap whichever share or thread makes them.
 unsafe impl Send for Inner {}
 // SAFETY: as for `Send`; `calls` serializes every call through a shared reference.
 unsafe impl Sync for Inner {}

@@ -87,6 +87,29 @@ thread of that call.
 
 **12.4** A shape, a library and a device type are immutable and MAY be read from any thread.
 
+**12.5 Successive calls.** An instance is not bound to the thread that created it. Two successive calls on one
+instance, `destroy` included, MAY come from two threads; the caller makes the end of the first happen before the
+start of the second. A device MUST NOT keep for an instance anything that only one thread can use, such as a
+thread-local value or a lock held from one call to the next.
+*(PARA REVISÃO, pending user review)*
+
+**12.6 Calls on no instance.** `piperine_abi_1` MAY be called, and `create` MAY be called for one device type,
+from several threads at the same time. What `data` of a device type points to is reached by those calls at the
+same time, so it is held to 12.2 and 12.4 as the device type is.
+*(PARA REVISÃO, pending user review)*
+
+**12.7 What a library may keep.** Mutable global state (12.2) is state of the library that one call leaves and
+another call can find in its result. A library MAY keep the following, when access to it from several threads is
+synchronized: a value built once and never changed; a cache whose entries depend on their key alone; and a count that no
+result depends on beyond the text of a failure message. Code linked into a library, such as a firmware, is part of the library: its
+static variables are shared by every instance, those of circuits that run at the same time included. State that
+belongs to one instance is kept by the instance.
+*(PARA REVISÃO, pending user review)*
+
+**12.8 Threads of a device.** A device MAY start a thread for an instance. That thread makes no call to the
+solver (12.3), and `destroy` MUST leave none that still reads the instance.
+*(PARA REVISÃO, pending user review)*
+
 ## 13. Error reporting
 
 | Where | What is reported |
