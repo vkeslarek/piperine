@@ -1,6 +1,6 @@
 //! The standard library, embedded in the binary as a source tree: the files the builder lowers
 //! after every project file unless `DesignBuilder::std_source` replaces them, each read only when a
-//! file already read names its namespace (§3.6.2).
+//! file already read names its namespace, or, for a namespace marked `#[on_demand]`, one of its items (§3.6.2).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -10,6 +10,7 @@ use super::source::{ModLayout, SourceProvider};
 use crate::msl::ast;
 use crate::msl::lexer::Token;
 use crate::msl::parser::{ParseResult, SourceParser};
+use crate::msl::words::AttributeWord;
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
@@ -96,6 +97,8 @@ pub(crate) struct StandardLibraryReach {
     reached: BTreeSet<PathBuf>,
     /// The files of `std` reached and read, parsed, by canonical path, until the lowering takes them.
     parsed: BTreeMap<PathBuf, ParseResult>,
+    /// The namespaces of `std` marked `#[on_demand]`: the re-export of the prelude is no use of their name.
+    on_demand: BTreeSet<String>,
 }
 
 /// An external `mod` item of a file of `std`: the name it declares and the two files it may load.
@@ -104,6 +107,10 @@ struct WaitingNamespace {
     name: String,
     /// The files `mod name;` may load (§3.6.2).
     candidates: [PathBuf; 2],
+    /// Whether the namespace is marked `#[on_demand]`.
+    on_demand: bool,
+    /// The names of the public items of an `#[on_demand]` namespace, each of which demands it as its own name does.
+    items: Vec<String>,
 }
 
 impl StandardLibraryReach {
@@ -136,7 +143,7 @@ impl StandardLibraryReach {
 
     /// Read every waiting `mod` item whose name a file read writes, until none is left whose name is written.
     fn advance(&mut self, provider: &dyn SourceProvider) {
-        while let Some(at) = self.waiting.iter().position(|namespace| self.names.contains(&namespace.name)) {
+        while let Some(at) = self.waiting.iter().position(|namespace| std::iter::once(&namespace.name).chain(&namespace.items).any(|name| self.names.contains(name))) {
             let namespace = self.waiting.swap_remove(at);
             self.reached.extend(namespace.candidates.iter().map(|candidate| provider.canonical(candidate)));
             let found: Vec<(&PathBuf, Vec<u8>)> =
@@ -155,6 +162,23 @@ impl StandardLibraryReach {
         let parsed = SourceParser::parse_bytes(bytes);
         self.visit(&parsed.file, &String::from_utf8_lossy(bytes), Some((path, is_root)));
         self.parsed.insert(provider.canonical(path), parsed);
+        for waiting in self.waiting.iter_mut().filter(|waiting| waiting.on_demand && waiting.items.is_empty()) {
+            let sources = waiting.candidates.iter().filter_map(|candidate| provider.read(candidate));
+            waiting.items = sources.flat_map(|bytes| Self::public_names(&SourceParser::parse_bytes(&bytes).file)).collect();
+        }
+    }
+
+    /// The names of the public items `file` declares at its top level.
+    fn public_names(file: &ast::File) -> Vec<String> {
+        let named = file.items.iter().filter(|item| item.public).filter_map(|item| match &item.kind {
+            ast::ItemKind::Fn(declared) => Some(&declared.name),
+            ast::ItemKind::Struct(declared) => Some(&declared.name),
+            ast::ItemKind::Enum(declared) => Some(&declared.name),
+            ast::ItemKind::Trait(declared) => Some(&declared.name),
+            ast::ItemKind::Const(declared) => Some(&declared.name),
+            _ => None,
+        });
+        named.map(|name| name.name.clone()).collect()
     }
 
     /// Take the names `file` writes; with `layout` (its path and whether it is a root), it is a file of `std` and its
@@ -175,6 +199,13 @@ impl StandardLibraryReach {
     /// external one waits for its name.
     fn declare(&mut self, items: &[ast::Item], layout: Option<(&Path, bool)>, inline: &mut Vec<String>, declared: &mut Vec<Span>) {
         for item in items {
+            if let (ast::ItemKind::Use(used), Some(_)) = (&item.kind, layout)
+                && item.public
+                && matches!(used.kind, ast::UseKind::Glob)
+                && used.path.last().is_some_and(|last| self.on_demand.contains(&last.name))
+            {
+                declared.extend(used.path.iter().map(|segment| segment.span.0));
+            }
             let ast::ItemKind::Mod(namespace) = &item.kind else { continue };
             declared.push(namespace.name.span.0);
             match (&namespace.items, layout) {
@@ -185,7 +216,11 @@ impl StandardLibraryReach {
                 }
                 (None, Some((path, is_root))) => {
                     let candidates = ModLayout::new(path, is_root, inline).candidates(&namespace.name.name);
-                    self.waiting.push(WaitingNamespace { name: namespace.name.name.clone(), candidates });
+                    let on_demand = item.meta.attributes.iter().any(|attribute| matches!(attribute.path.segments.as_slice(), [only] if only.identifier.name == AttributeWord::ON_DEMAND));
+                    if on_demand {
+                        self.on_demand.insert(namespace.name.name.clone());
+                    }
+                    self.waiting.push(WaitingNamespace { name: namespace.name.name.clone(), candidates, on_demand, items: Vec::new() });
                 }
                 (None, None) => {}
             }
