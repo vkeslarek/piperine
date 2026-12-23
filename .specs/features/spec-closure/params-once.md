@@ -28,10 +28,13 @@ over a carrier is not.
 **What is worth its storage.** The largest constant sub-expression is taken, so `v(p) * (r.sqrt() / l)` prepares
 `r.sqrt() / l`. It is taken when computing it, following its `let`s, runs a call, a loop, a math function, a `match`,
 or more than one operator. A literal, a param, a field or one operator stays: it costs what the read that would
-replace it costs. That is a comparison of two counts, not a number to tune.
+replace it costs. An element or a field of a stored value is read at its own bytes, the rest left alone. That is a comparison of two counts, not a number to tune.
 
 **What can be stored.** Reals, integers, `bool`, and arrays, tuples and structs of them. A constant of another type
 (an enum, a `str`, a function value, `()`) stays in the function; the storable values computed from it are prepared.
+A closure is left as it is written, for a function value outlives the read of the pin: the `let`s it captures stay
+beside it, each the read of its value. A struct that can be stored is printed with its pin form (`Clone`, `Copy`,
+`PartialEq`, `Carried` and its lift to the block's number) in every design that has an `analog` block.
 
 ## 2. Where the split is made
 
@@ -46,6 +49,7 @@ stand in one statement list (`let mut s = 0.0; for .. { s += .. }`).
 ## 3. Where the values live, who recomputes and when
 
 One private discrete pin per body instance, `prepared:values`, written by one function of the shape of the same name.
+The pin is a run of bytes, the values one after another, then the byte of the faults (§4).
 Its reads are params and `GLOBAL` pins alone, so the function is in the **parameter cone** (ABI §9.3), which has the
 exact rule wanted, and already serves `check:<p>`, `ddt<k>.abstol` and `delay<k>.max`:
 
@@ -64,14 +68,20 @@ computed under: what brings the new kind to the analog side brings the new value
 analysis starts (`DigitalSolverAdapter::start`), and `Protocol::operating_point` settles the definitions, the cone among
 them, before the first solve (`settle_before_first_solve`). It holds for the operating point an analysis starts from as
 well (§11.1): the one of a transient is `Transient`, of an `ac` is `Ac`; `sp`, `tf` and `pz` take their operating point as
-`Dc` and keep that copy for the sweep. A point of a `dc` sweep that continues from the one before keeps its kind and
+`Dc` and keep that copy for the sweep. (The branch `ha-fixes` makes that kind `Ac`, through `DcSolver::under` and
+`linked_as`: the same start and the same settle, so the values follow. The check for whoever merges the two is
+`params_once::a_prepared_value_sees_the_kind_of_analysis_the_function_sees_in_every_solve`, which holds on both sides:
+a device that prepares a value under `analysis(Analysis::Ac)` against one that reads the kind in the function, under
+`op`, `ac`, `noise`, `tran`, a `dc` sweep point, `tf`, `pz` and `sp`.) A point of a `dc` sweep that continues from the one before keeps its kind and
 commits what the host changed (`continue_point`). `is_operating_point()` is `is_static()` and not a sweep: `is_static()`
 does change inside a run, so it is not constant and stays in the function with what reads it.
 
 The values are per instance: two instances of one body have other params. The function runs twice at a start (ABI
 Annex D: the check on the copy, then the instant), never per iteration.
 
-Every other function of the body that uses a prepared value declares one more read, the pin, and no partial by it.
+Every other analog function of the body declares one more read, the pin, after those its dependencies give, and no
+partial by it. It keeps the reads it depends on, so the shape says what it depends on as before, and binds those its
+code uses. The functions of the parameter cone itself compute what they need.
 
 ## 4. Faults
 

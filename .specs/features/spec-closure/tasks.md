@@ -11655,7 +11655,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `prepared::*` passes: a `let` of a call, a sub-expression of a mixed one, a mutable local with its loop, one operator left in place, `temperature()` and `analysis()` constant, `now()` and a probe not (`plan-shape`)
+- [ ] `prepared::*` passes (`a_let_of_a_call_is_computed_once_and_leaves_the_block`, `the_largest_constant_part_of_a_mixed_expression_is_stored`, `a_local_a_loop_writes_is_prepared_with_the_loop`, `a_local_read_between_two_writes_is_two_values`, `one_operation_stays_in_the_block`, `the_temperature_and_the_analysis_stand_while_the_params_do_and_the_time_does_not`, `a_local_written_under_a_potential_is_no_constant`, `a_field_read_twice_is_one_value_and_a_struct_passed_whole_is_stored_whole`, `a_function_value_stays_in_the_block_with_what_it_captures`, `a_statement_that_faults_keeps_its_place_and_marks_what_reads_it`): a `let` of a call, a sub-expression of a mixed one, a mutable local with its loop, one operator left in place, `temperature()` and `analysis()` constant, `now()` and a probe not (`plan-shape`)
 
 **Tests**: integration: `crates/piperine-plan/tests/shape/prepared.rs`
 **Gate**: Build; Run plan-shape
@@ -11695,8 +11695,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `prepared::*` passes: the block holds no setup, a chain adds no line to it (`transpile-print`)
-- [ ] `params_once::*` pass: the value, the fault that is reached and the one that is not (`parity-execution`)
+- [ ] `prepared::a_param_only_chain_adds_no_line_to_the_generic_function` and `prepared::a_step_that_can_fault_is_an_attempt_and_its_fault_is_raised_where_it_stood_and_where_it_is_read` pass (`transpile-print`)
+- [ ] the pin and the function of the plan: `prepared::a_function_of_the_params_writes_the_values_to_a_private_pin_the_terms_read`, `prepared::a_function_that_may_find_a_fault_reads_what_the_values_are_computed_from` and `prepared::a_body_with_nothing_to_store_has_no_function_and_no_pin` pass (`plan-shape`)
+- [ ] the runtime: the unit tests `a_fault_goes_from_the_step_to_what_reads_it_with_its_message` and `a_value_is_read_from_its_bytes_and_a_fault_raised_where_its_slot_is_read` pass
+- [ ] the goldens of the diode hold the pin and its function: `the_five_core_bodies_print_as_the_golden_files` passes
 
 **Tests**: integration: `crates/piperine-transpile/tests/print/prepared.rs`
 **Gate**: Build; Run transpile-print
@@ -11716,7 +11718,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `params_once::*` pass (`parity-execution`)
+- [ ] C910 and C911 pass (`parity-execution`); `a_prepared_value_sees_the_kind_of_analysis_the_function_sees_in_every_solve` is also the check of the merge with `ha-fixes`, which shows `sp`, `tf` and `pz` the kind `Ac`
+- [ ] `params_once::a_structural_param_gives_each_design_its_own_values` and `params_once::a_setup_of_a_loop_read_in_a_filter_is_its_value` pass (`parity-execution`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_execution/params_once.rs`
 **Gate**: Build; Run parity-execution
@@ -18137,6 +18140,15 @@ Proof: run lang-types-analog | test natures::a_signal_of_a_value_type_is_e0187_n
 
 **C770** - WHEN a text is parsed again and the earlier results are dropped THEN the live heap SHALL be what it was before the parse. (MEM-01, AC 1)
 Proof: run api-memory | test parser_grammar::a_second_parse_keeps_the_live_heap_constant ... ok
+
+**C910** - WHEN a param, a sweep point, the temperature or the kind of the analysis changes THEN the values params alone give SHALL be computed again, and no iteration nor step computes them. (EVAL-01, params-once)
+Proof: run parity-execution | test params_once::a_param_set_between_analyses_and_at_a_sweep_point_computes_the_values_again ... ok
+Proof: run parity-execution | test params_once::the_temperature_computes_the_values_again ... ok
+Proof: run parity-execution | test params_once::a_prepared_value_sees_the_kind_of_analysis_the_function_sees_in_every_solve ... ok
+Proof: run parity-execution | test params_once::neither_an_iteration_nor_a_step_computes_the_values ... ok
+
+**C911** - IF computing a value of params alone faults THEN the system SHALL raise the fault where the value is read, with its message, and nowhere else. (EVAL-01, params-once)
+Proof: run parity-execution | test params_once::a_fault_of_the_params_is_raised_where_the_value_is_read_and_nowhere_else ... ok
 
 ---
 
