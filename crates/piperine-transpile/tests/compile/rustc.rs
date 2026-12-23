@@ -111,7 +111,7 @@ fn the_compiler_is_run_directly_and_cargo_never() {
     CompilerScript::script(
         &wrapper,
         &format!(
-            "REAL=$(command -v rustc)\nPATH=\"{}:$PATH\"\necho \"$@\" >> {}\nexec \"$REAL\" \"$@\"",
+            "REAL=$(command -v rustc)\nPATH=\"{}:$PATH\"\necho \"$@\" stack=$RUST_MIN_STACK >> {}\nexec \"$REAL\" \"$@\"",
             dir.path().display(),
             log.display()
         ),
@@ -128,11 +128,12 @@ fn the_compiler_is_run_directly_and_cargo_never() {
     assert_eq!(rustc.invocations(), 1, "one build; `-vV` is not one");
 
     let calls = std::fs::read_to_string(&log).unwrap();
-    assert!(calls.lines().any(|l| l.trim() == "-vV"), "the version is asked: {calls}");
+    assert!(calls.lines().any(|l| l.starts_with("-vV ")), "the version is asked: {calls}");
     let build = calls.lines().find(|l| l.contains("--crate-type rlib")).expect("the build call");
     for flag in ["--edition 2024", "opt-level=2", "debuginfo=1", "--cap-lints warn"] {
         assert!(build.contains(flag), "RS-Q4 flag {flag}: {build}");
     }
+    assert!(build.ends_with("stack=268435456"), "the threads of a build have a stack a large device does not overflow: {build}");
     assert!(!cargo_log.exists(), "cargo was called: {:?}", std::fs::read_to_string(&cargo_log));
 
     // a failing build is CompileFailed with the compiler's stderr and the source's path
