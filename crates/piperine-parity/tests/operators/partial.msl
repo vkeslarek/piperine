@@ -484,3 +484,23 @@ module AssignedInLoopAndFieldBench() {
     let r = AssignedInLoopAndField(a, o, p);
 }
 analog for AssignedInLoopAndFieldBench { v(a, gnd) +> 0.7; }
+
+/// `ddx` through a closure whose loop assigns a local of its body, at `v(a) = 0.4`: `4 a` summed by a `for` has the
+/// slope 4, `3 a^2` by a `while` has the slope 2.4, and `2 a^2` after a `loop` that counts an integer has the slope 1.6.
+module ForClosure(a: Electrical, o: Electrical) {}
+analog for ForClosure { v(o, gnd) +> ddx((|x: f64| -> f64 { let s = 0.0; for i in 0..4 { s = s + x; } s })(v(a)), v(a)); }
+
+module WhileClosure(a: Electrical, o: Electrical) {}
+analog for WhileClosure { v(o, gnd) +> ddx((|x: f64| -> f64 { let s = 0.0; let k = 0.0; while k < 3.0 { s += x * x; k += 1.0; } s })(v(a)), v(a)); }
+
+module CountingClosure(a: Electrical, o: Electrical) {}
+analog for CountingClosure { v(o, gnd) +> ddx((|x: f64| -> f64 { let k = 0; loop { k = k + 1; if k > 1 { break; } } k as f64 * x * x })(v(a)), v(a)); }
+
+module ForClosureBench() { signal a: Electrical; signal o: Electrical; let d = ForClosure(a, o); }
+analog for ForClosureBench { v(a, gnd) +> 0.4; }
+
+module WhileClosureBench() { signal a: Electrical; signal o: Electrical; let d = WhileClosure(a, o); }
+analog for WhileClosureBench { v(a, gnd) +> 0.4; }
+
+module CountingClosureBench() { signal a: Electrical; signal o: Electrical; let d = CountingClosure(a, o); }
+analog for CountingClosureBench { v(a, gnd) +> 0.4; }
