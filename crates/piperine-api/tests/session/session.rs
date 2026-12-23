@@ -15,7 +15,7 @@ use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamV
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
-use piperine_parity::sinks::Ignore;
+use piperine_parity::sinks::{Ignore, Kept};
 
 /// Writing an executable and exec'ing it races with another thread's `fork` holding the write
 /// descriptor (ETXTBSY); the tests that build take turns.
@@ -910,6 +910,31 @@ fn e0502_says_whether_an_at_or_a_commit_scheduled_the_time() {
             assert!(failure.contains(part), "{statement}: `{failure}` does not name {part}");
         }
     }
+}
+
+#[test]
+fn a_looser_ttol_locates_a_crossing_later() {
+    // Appendix C.2.1: `ttol` is the session's crossing time tolerance. The source steps to 1 V at the first tick and
+    // the RC charges with tau = R C = 1 us, so v(b) = 1 - exp(-t / tau) crosses 0.321 V at
+    // t = -tau ln(1 - 0.321) = 1e-6 x 0.387134 = 3.87134e-7 s (the step at 1e-15 s does not show at this scale). By
+    // default (1e-12 s) the crossing is located there, within the integration's error; with `ttol` 1e-8 s the search
+    // stops once the bracket is under 10 ns, past the crossing by more than 1 ns and by no more than 10 ns
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    let source = format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ c: f64 = 1.0; }}\nanalog for Capacitor {{ i(p, n) +> ddt(c * v(p, n)); }}\nmodule Step(p: Electrical, n: Electrical, in go: Bit) {{}}\nanalog for Step {{ v(p, n) +> if go {{ 1.0 }} else {{ 0.0 }}; }}\nmodule Raise(out q: Bit = false) {{}}\ndigital for Raise {{ on at(1e-15) {{ q <- true; }} }}\nmodule Watch(a: Electrical) {{}}\ndigital for Watch {{ on cross(v(a) - 0.321) {{ emit(\"hit\", k: 1); }} }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    signal go: Bit;\n    let k = Raise(go);\n    let v1 = Step(a, gnd, go);\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n    let w = Watch(b);\n}}\n");
+    let found = |ttol: Option<f64>| {
+        let overrides = RequestOverrides { stop: Some(1e-6), ttol, ..SessionOpening::flags("transient", Some("Top")) };
+        let mut session = SessionOpening::open(&source, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
+        let kept = Rc::new(RefCell::new(Kept::default()));
+        session.run(kept.clone()).unwrap_or_else(|failure| panic!("{failure}"));
+        let records = kept.borrow();
+        assert_eq!(records.0.len(), 1, "{:?}", records.0);
+        records.0[0].time
+    };
+    let analytic = -1e-6 * (1.0_f64 - 0.321).ln();
+    let (default, loose) = (found(None), found(Some(1e-8)));
+    assert!((default - analytic).abs() < 1e-10, "by default the crossing is at {default:e}, analytically {analytic:e}");
+    assert!(loose - analytic > 1e-9 && loose - analytic <= 1e-8, "with ttol 1e-8 it is at {loose:e}, analytically {analytic:e}");
 }
 
 #[test]
