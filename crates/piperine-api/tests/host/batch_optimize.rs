@@ -210,9 +210,19 @@ fn smo11_ac5_the_report_gives_best_margins_candidates_and_stop() {
 
 #[test]
 fn smo11_ac5_a_param_the_best_leaves_on_its_bound_is_named() {
-    // from `r = 1e5` the search ends where `c` is at its lowest and only `r` and `c` moved together would do better
+    // with no constraint on the area the bandwidth margin rises with `r` up to its bound
+    let (report, _) = Sizing::rc().report(&Sizing::asked(&["r"], &["bw_margin"], &[]));
+    assert_eq!(report.best, [("SizeRc.r".to_string(), 1e5)]);
+    assert_eq!(report.at_bounds, ["SizeRc.r"]);
+}
+
+#[test]
+fn smo12_the_search_follows_a_constraint_from_a_corner_of_the_box() {
+    // from `r = 1e5` a simplex comes together at `r = 2e4` and the lowest `c`, with a margin of -0.9975: the way up from there
+    // trades `r` for `c` along the edge of `area_margin`, to 0.2566
     let (report, _) = Sizing::of("batch_size_rc.msl", &[("SizeRc.r", 1e5)]).report(&Sizing::bandwidth());
-    assert_eq!((report.at_bounds.as_slice(), report.best[1].1), (["SizeRc.c".to_string()].as_slice(), 1e-12), "{report:?}");
+    assert!(report.margins[0].1 > 0.25 && report.margins[1].1 >= 0.0, "{report:?}");
+    assert!(report.at_bounds.is_empty(), "{report:?}");
 }
 
 #[test]

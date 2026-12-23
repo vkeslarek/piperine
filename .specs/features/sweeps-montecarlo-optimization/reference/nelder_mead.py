@@ -9,8 +9,10 @@ Coordinates are normalized: (x - lo) / (hi - lo) for a param with both bounds, x
 A coordinate outside the limits of its param is clipped before the candidate is ranked: [0, 1] with both bounds, the one bound
 in the same unit with one.
 
-A simplex can collapse where no optimum is, so its convergence is not believed: a restart from the best vertex, then a poll of
-the best along each coordinate, must both find nothing better. `max_iterations` bounds the whole search: the iterations of
+A simplex can collapse where no optimum is, so its convergence is not believed: a poll of the best, then a simplex opened again
+from it, must both find nothing better. The poll steps along the coordinates and along an orthogonal basis turned to a new
+direction each time (the idea of mesh adaptive direct search), so a way up between two coordinates, as along the edge of a
+constraint, is found with enough of them. `max_iterations` bounds the whole search: the iterations of
 every simplex and each candidate of a poll.
 """
 import math
@@ -21,7 +23,29 @@ REFLECT, EXPAND, CONTRACT, SHRINK = 1.0, 2.0, 0.5, 0.5
 STEP = 0.05
 SPREAD = 1e-6
 POLL_SIZES, POLL_START, POLL_FALL = 5, 0.25, 0.25
+FIRST_DIRECTION = 2  # the point 1 of the sequence is on an axis in two coordinates
 BOX, FREE = (0.0, 1.0), (None, None)
+
+
+def prime(k):
+    """The prime numbered `k` from 0."""
+    found = []
+    number = 2
+    while len(found) <= k:
+        if all(number % p for p in found):
+            found.append(number)
+        number += 1
+    return found[k]
+
+
+def halton(index, base):
+    """The radical inverse of `index` in `base`: its digits mirrored behind the point."""
+    share, value = 1.0, 0.0
+    while index > 0:
+        share /= base
+        value += share * (index % base)
+        index //= base
+    return value
 
 
 class Search:
@@ -29,6 +53,7 @@ class Search:
         self.rank, self.limits, self.left = rank, limits, max_iterations
         self.count = 0
         self.start = start
+        self.direction = FIRST_DIRECTION
 
     def clip(self, point):
         raised = [t if lo is None else max(lo, t) for t, (lo, _) in zip(point, self.limits)]
@@ -39,17 +64,17 @@ class Search:
         self.count += 1
         return (self.rank(point), point)
 
-    def simplex(self, origin):
+    def simplex(self, origin, steps):
         vertices = [self.judge(origin)]
         for k, (_, hi) in enumerate(self.limits):
             moved = list(origin)
-            moved[k] = moved[k] + STEP if hi is None or moved[k] + STEP <= hi else moved[k] - STEP
+            moved[k] = moved[k] + steps[k] if hi is None or moved[k] + steps[k] <= hi else moved[k] - steps[k]
             vertices.append(self.judge(moved))
         return vertices
 
-    def pass_(self, origin):
-        """One search from `origin`: the best vertex and why it stopped."""
-        vertices = self.simplex(origin)
+    def pass_(self, origin, steps):
+        """One simplex from `origin`: the best vertex and why it stopped."""
+        vertices = self.simplex(origin, steps)
         n = len(origin)
         while True:
             vertices.sort(key=lambda v: v[0], reverse=True)
@@ -77,43 +102,64 @@ class Search:
                 else:
                     vertices = [vertices[0]] + [self.judge([b + SHRINK * (t - b) for b, t in zip(best, v[1])]) for v in vertices[1:]]
 
+    def steps(self, size):
+        """`size` in each coordinate: a share of the box, or of the first step where there is no box."""
+        return [size if lo is not None and hi is not None else size * STEP for lo, hi in self.limits]
+
+    def turned(self):
+        """The next orthogonal basis: the reflection I - 2 v v^T of the axes, v the unit vector of the next Halton point."""
+        n = len(self.limits)
+        v = [2.0 * halton(self.direction, prime(k)) - 1.0 for k in range(n)]
+        self.direction += 1
+        squared = 0.0
+        for x in v:
+            squared += x * x
+        return [[(1.0 if j == k else 0.0) - 2.0 * v[j] * v[k] / squared for k in range(n)] for j in range(n)]
+
+    def ring(self, best, steps, basis):
+        """`best` moved a step up, then down, along each direction of `basis`, clipped; a point met before is left out."""
+        ring = []
+        for direction in basis:
+            for sign in (1.0, -1.0):
+                point = self.clip([t + sign * step * d for t, step, d in zip(best, steps, direction)])
+                if point != best and point not in ring:
+                    ring.append(point)
+        return ring
+
     def poll(self, best):
-        """The best of the first ring around `best` that has a better candidate, and whether every ring was judged. A ring is
-        `best` moved by one size up, then down, along each coordinate; the sizes fall from a quarter of the box, or of the first
-        step for a coordinate without one."""
+        """The best candidate of the first ring around `best` that has a better one, with the size it was found at, and whether
+        every ring was judged. Each size, from the largest, has a ring along the axes and one along a turned basis."""
+        n = len(self.limits)
+        axes = [[1.0 if j == k else 0.0 for k in range(n)] for j in range(n)]
         size = POLL_START
         for _ in range(POLL_SIZES):
-            ring = []
-            for k, (lo, hi) in enumerate(self.limits):
-                step = size * (1.0 if lo is not None and hi is not None else STEP)
-                for moved in (best[1][k] + step, best[1][k] - step):
-                    point = self.clip(best[1][:k] + [moved] + best[1][k + 1:])
-                    if point != best[1]:
-                        ring.append(point)
-            allowed = ring[:self.left]
-            self.left -= len(allowed)
-            found = max((self.judge(p) for p in allowed), key=lambda v: v[0], default=best)
-            if found[0] > best[0]:
-                return found, True
-            if len(allowed) < len(ring):
-                return None, False
+            for basis in (lambda: axes, self.turned)[: 1 if n == 1 else 2]:
+                ring = self.ring(best[1], self.steps(size), basis())
+                allowed = ring[:self.left]
+                self.left -= len(allowed)
+                found = max((self.judge(p) for p in allowed), key=lambda v: v[0], default=best)
+                if found[0] > best[0]:
+                    return found, size, True
+                if len(allowed) < len(ring):
+                    return None, size, False
             size *= POLL_FALL
-        return None, True
+        return None, size, True
 
     def run(self):
-        """Searches, and starts again from what a restart or a poll finds, until neither finds anything better."""
-        best, why = self.pass_(self.start)
+        """Searches, and goes on from what a poll or a new simplex around the best finds, until neither finds anything better."""
+        first = [STEP] * len(self.limits)
+        best, why = self.pass_(self.start, first)
         while why == "converged":
-            again, why_again = self.pass_(best[1])
-            if again[0] > best[0]:
-                best, why = again, why_again
+            better, size, whole = self.poll(best)
+            if better is not None:
+                best, why = self.pass_(better[1], self.steps(size))
                 continue
-            if why_again != "converged":
-                return best, why_again
-            better, whole = self.poll(best)
-            if better is None:
-                return best, "converged" if whole else "max_iterations"
-            best, why = self.pass_(better[1])
+            if not whole:
+                return best, "max_iterations"
+            again, why = self.pass_(best[1], first)
+            if not again[0] > best[0]:
+                return best, why
+            best = again
         return best, why
 
     def at_bounds(self, point):
@@ -121,12 +167,18 @@ class Search:
         return [k for k, t in enumerate(point) if t in self.limits[k]]
 
 
-def size_rc(r0=2e3, c0=2e-10):
+LO, HI = [100.0, 1e-12], [1e5, 1e-8]
+BEST_MARGIN = 2e4 * 2.0 * math.pi * 1e4 * 1e-9 - 1.0
+
+
+def real(point):
+    """The `r` and `c` of a candidate of `size_rc`."""
+    return [l + t * (h - l) for t, l, h in zip(point, LO, HI)]
+
+
+def searched_rc(r0, c0):
     """T32: maximize bw_margin = 2e4 * 2 pi r c - 1 with area_margin = 1 - (r / 2e4 + c / 2e-9) >= 0.
     r in [100, 1e5], c in [1e-12, 1e-8]; optimum r = 1e4, c = 1e-9 (the product r c under a linear budget)."""
-    lo, hi = [100.0, 1e-12], [1e5, 1e-8]
-    real = lambda p: [l + t * (h - l) for t, l, h in zip(p, lo, hi)]
-
     def rank(point):
         r, c = real(point)
         area = 1.0 - (r / 2e4 + c / 2e-9)
@@ -134,12 +186,26 @@ def size_rc(r0=2e3, c0=2e-10):
             return (1, area)
         return (2, 2e4 * 2.0 * math.pi * r * c - 1.0)
 
-    start = [(r0 - lo[0]) / (hi[0] - lo[0]), (c0 - lo[1]) / (hi[1] - lo[1])]
-    search = Search(rank, start, [BOX, BOX], 400)
-    (key, point), why = search.run()
+    search = Search(rank, [(r0 - LO[0]) / (HI[0] - LO[0]), (c0 - LO[1]) / (HI[1] - LO[1])], [BOX, BOX], 400)
+    return (search, *search.run())
+
+
+def size_rc(r0, c0):
+    """The search from one start."""
+    search, (key, point), why = searched_rc(r0, c0)
     r, c = real(point)
     print(f"size_rc from r = {r0!r}, c = {c0!r}: r = {r!r} (1e4, off {abs(r - 1e4) / 1e4:.2e}), c = {c!r} (1e-9, off {abs(c - 1e-9) / 1e-9:.2e})")
-    print(f"  bw_margin {key[1]!r} (closed form {2e4 * 2 * math.pi * 1e4 * 1e-9 - 1!r}), {search.count} candidates, {why}, on a bound: {[('r', 'c')[k] for k in search.at_bounds(point)]}")
+    on_bound = [("r", "c")[k] for k in search.at_bounds(point)]
+    print(f"  bw_margin {key[1]!r} (closed form {BEST_MARGIN!r}), {search.count} candidates, {why}, on a bound: {on_bound}")
+
+
+def size_rc_grid():
+    """The search from 5 by 5 starts, each param log-spaced over its box."""
+    ends = [searched_rc(10.0 ** (2 + 3 * i / 4), 10.0 ** (j - 12)) for i in range(5) for j in range(5)]
+    reached = sum(key[0] == 2 and abs(key[1] - BEST_MARGIN) <= 0.01 * BEST_MARGIN for _, (key, _), _ in ends)
+    false_ends = sum(why == "converged" and key[1] < 0.99 * BEST_MARGIN for _, (key, _), why in ends)
+    counts = sorted(search.count for search, _, _ in ends)
+    print(f"size_rc from 25 starts: {reached} within 1 % of the best margin, {false_ends} converged elsewhere, candidates mean {sum(counts) / 25:.0f}, median {counts[12]}, most {counts[-1]}")
 
 
 def centre():
@@ -175,7 +241,8 @@ def bowls():
 
 
 if __name__ == "__main__":
-    size_rc()
-    size_rc(1e5)
+    size_rc(2e3, 2e-10)
+    size_rc(1e5, 2e-10)
+    size_rc_grid()
     centre()
     bowls()

@@ -5,7 +5,8 @@
 //! - `point`, `design_cache`, `runner`: one point run, one design for each structure, the threads and the order of delivery.
 //! - `axis`, `sweep`: the values of an axis, the grid and its one table.
 //! - `generator`, `vary`, `monte_carlo`: the reproducible draw of a param, what a `vary` entry names, the draws of a run.
-//! - `bounds`, `search`, `optimize`: the box a `where` gives, the search for the best candidate and its report.
+//! - `bounds`, `directions`, `search`, `optimize`: the box a `where` gives, the directions a search polls, the search for the best
+//!   candidate and its report.
 //! - `request`: the batch a request asks.
 //!
 //! Data path: `RunSpec` → `Batch` → `BatchReport`, each point a `Session` of its own; a point's failure is its own
@@ -21,6 +22,7 @@ use crate::table::Table;
 mod axis;
 mod bounds;
 mod design_cache;
+mod directions;
 mod generator;
 mod monte_carlo;
 mod optimize;
@@ -278,8 +280,8 @@ pub struct OptimizeReport {
 /// Why an optimization ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptimizeStop {
-    /// The candidates came together, and neither a new start from the best nor a poll along each param found anything better. A
-    /// local optimum ends a search too.
+    /// The candidates came together, and neither a poll around the best nor a new start from it found anything better. A local
+    /// optimum ends a search too.
     Converged,
     /// `Optimize::max_iterations` was reached.
     MaxIterations,

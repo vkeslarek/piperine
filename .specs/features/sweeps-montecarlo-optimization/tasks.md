@@ -919,7 +919,7 @@ T58 -> T59
 
 **Done when**:
 
-- [ ] Reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start plus one vertex per coordinate moved by 0.05, inward when that leaves `[0, 1]` of a bounded coordinate; candidates are clipped before they are judged; it stops when every vertex is within 1e-6 of the best in every coordinate or at `max_iterations`; a converged search restarts from its best vertex then polls along each coordinate (design, "The poll"), and ends when neither finds a better rank
+- [ ] Reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start plus one vertex per coordinate moved by 0.05, inward when that leaves `[0, 1]` of a bounded coordinate; candidates are clipped before they are judged; it stops when every vertex is within 1e-6 of the best in every coordinate or at `max_iterations`; a simplex that came together is followed by a poll (design, "The poll") and a new simplex from its best vertex, and the search ends when neither finds a better rank
 - [ ] The first simplex and a shrink are handed to `judge` as one list
 - [ ] Unit tests in the file: ranks order as `(0, 0.0) < (1, -5.0) < (1, -0.1) < (2, -3.0) < (2, 0.5)`; on the bowl `(2, -((x - 0.3)^2 + (y - 0.6)^2))` from `(0.9, 0.1)`, both bounded, the end is `Converged` with both coordinates within 1e-5 of (0.3, 0.6); on the same bowl with class 1 for `x + y > 0.5` (score `0.5 - x - y`) the end is within 1e-4 of (0.1, 0.4); with `max_iterations = 3` the end is `MaxIterations`
 - [ ] The constrained optimum (0.1, 0.4) is the projection of (0.3, 0.6) on `x + y = 0.5`; run `reference/nelder_mead.py`'s search on it first and report if it does not reach 1e-4
@@ -1251,7 +1251,7 @@ T58 -> T59
 
 - [ ] C50 (SMO-14, Optimization AC 12): `batches::smo14_ac12_size_rc_reaches_its_closed_form_optimum` passes (`parity-host`)
 - [ ] C51 (SMO-15, Yield optimization AC 1): `batches::smo15_ac1_centring_raises_the_yield_to_its_closed_form` passes (`parity-host`)
-- [ ] C50: `Optimize { vary: [r, c], objectives: [bw_margin], constraints: [area_margin], .. }` from the fixture's defaults; `best` agrees with (1e4, 1e-9) under `ToleranceContract::OPTIMUM` (`reference/nelder_mead.py` ends 4e-5 away after 286 candidates)
+- [ ] C50: `Optimize { vary: [r, c], objectives: [bw_margin], constraints: [area_margin], .. }` from the fixture's defaults; `best` agrees with (1e4, 1e-9) under `ToleranceContract::OPTIMUM` (`reference/nelder_mead.py` ends 4e-5 away after 306 candidates)
 - [ ] C51: `Optimize { vary: [vth], objective: Yield, .. }` with `MonteCarlo { draws: 400, seed: 11, vary: [cmp.offset normal sigma 0.01] }`; yield at the best candidate >= yield at `vth = 0.49`, and within `STATISTICAL_STANDARD_ERRORS * sqrt(p * (1 - p) / 400)` of `p = 0.8663855974622838` (`reference/nelder_mead.py` gives 0.8575 at `vth = 0.5023`, from 0.6875)
 - [ ] If U3 is answered (b), `OPTIMUM` is replaced by the class the user names
 

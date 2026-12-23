@@ -5,9 +5,9 @@
 //! it asks of a design, and it knows nothing of params or runs: a coordinate is a number, and one with both bounds goes from 0 to
 //! 1.
 //!
-//! A simplex can come together where no optimum is, so that alone is not believed: a new simplex from the best vertex, then a poll
-//! of the best along each coordinate, must both find nothing better. What is left can still be no optimum: where the only way up
-//! moves two coordinates at once along a constraint, neither sees it.
+//! A simplex can come together where no optimum is, as on the edge of a constraint, so that alone is not believed: a poll of the
+//! best, then a new simplex from it, must both find nothing better. The poll steps along the coordinates and along bases turned a
+//! new way each time ([`PollDirections`]), so it can follow an edge. What is left may still be a local optimum.
 //!
 //! `reference/nelder_mead.py` of the feature `sweeps-montecarlo-optimization` is the same search step by step, and the numbers
 //! the tests pin are what it prints.
@@ -16,6 +16,7 @@ use std::cmp::Ordering;
 
 use crate::batch::OptimizeStop;
 use crate::batch::bounds::WhereBox;
+use crate::batch::directions::PollDirections;
 use crate::failure::Failure;
 
 /// How good a candidate is: compared by class, then by score, and larger is better. Any feasible candidate is above any
@@ -98,32 +99,36 @@ impl SimplexSearch {
     const FIRST_STEP: f64 = 0.05;
     /// The search has converged when every vertex is this near the best in every coordinate.
     const SPREAD: f64 = 1e-6;
-    /// How many sizes a poll steps by.
+    /// How many sizes a poll steps by. Each size asks at most 4 candidates for each coordinate, up and down along the axes and
+    /// along one turned basis, so a poll that finds nothing costs at most 20 for each.
     const POLL_SIZES: usize = 5;
     /// The first size of a poll, as a share of the box, or of the first step in a coordinate with no box.
     const POLL_START: f64 = 0.25;
     /// Each size of a poll over the one before.
     const POLL_FALL: f64 = 0.25;
 
-    /// Searches from `start`, and again from what a new simplex or a poll around the best finds, until neither finds anything
+    /// Searches from `start`, and goes on from what a poll or a new simplex around the best finds, until neither finds anything
     /// better. `judge` ranks each list of candidates, its coordinates already held inside their bounds.
     pub(crate) fn run(&self, start: &[f64], judge: &mut Judge<'_>) -> Result<SearchEnd, Failure> {
-        let mut simplex = Simplex { limits: &self.limits, iterations_left: self.max_iterations, judge, vertices: Vec::new() };
-        let mut found = simplex.descend(start)?;
+        let directions = PollDirections::new(self.limits.len());
+        let mut simplex = Simplex { limits: &self.limits, iterations_left: self.max_iterations, judge, vertices: Vec::new(), directions };
+        let first_steps = vec![SimplexSearch::FIRST_STEP; self.limits.len()];
+        let mut found = simplex.descend(start, &first_steps)?;
         while found.stopped == OptimizeStop::Converged {
-            let again = simplex.descend(&found.best)?;
-            if again.rank.beats(&found.rank) {
-                found = again;
-                continue;
+            match simplex.poll(&found)? {
+                Poll::Better { point, size } => {
+                    let steps = simplex.steps(size);
+                    found = simplex.descend(&point, &steps)?;
+                    continue;
+                }
+                Poll::CutShort => return Ok(SearchEnd { stopped: OptimizeStop::MaxIterations, ..found }),
+                Poll::Nothing => {}
             }
-            if again.stopped == OptimizeStop::MaxIterations {
+            let again = simplex.descend(&found.best, &first_steps)?;
+            if !again.rank.beats(&found.rank) {
                 return Ok(SearchEnd { stopped: again.stopped, ..found });
             }
-            match simplex.poll(&found)? {
-                Poll::Better(point) => found = simplex.descend(&point)?,
-                Poll::Nothing => return Ok(found),
-                Poll::CutShort => return Ok(SearchEnd { stopped: OptimizeStop::MaxIterations, ..found }),
-            }
+            found = again;
         }
         Ok(found)
     }
@@ -131,8 +136,13 @@ impl SimplexSearch {
 
 /// What a poll around the best candidate found.
 enum Poll {
-    /// A better candidate, at these coordinates.
-    Better(Vec<f64>),
+    /// A better candidate.
+    Better {
+        /// Its coordinates.
+        point: Vec<f64>,
+        /// The size of the step that found it.
+        size: f64,
+    },
     /// Nothing better, every candidate judged.
     Nothing,
     /// Nothing better before the iterations ran out.
@@ -165,12 +175,14 @@ struct Simplex<'s, 'j> {
     judge: &'s mut Judge<'j>,
     /// The vertices, the best first at the start of each iteration.
     vertices: Vec<Vertex>,
+    /// The directions of the polls, new ones for each.
+    directions: PollDirections,
 }
 
 impl Simplex<'_, '_> {
-    /// One search from `origin`, until its vertices come together or no iteration is left.
-    fn descend(&mut self, origin: &[f64]) -> Result<SearchEnd, Failure> {
-        self.open(origin)?;
+    /// One simplex from `origin`, opened by `steps`, until its vertices come together or no iteration is left.
+    fn descend(&mut self, origin: &[f64], steps: &[f64]) -> Result<SearchEnd, Failure> {
+        self.open(origin, steps)?;
         loop {
             self.vertices.sort_by(Vertex::best_first);
             if self.has_converged() {
@@ -184,13 +196,14 @@ impl Simplex<'_, '_> {
         }
     }
 
-    /// The first simplex: `origin`, and one vertex a step away in each coordinate, inward where the step would leave the bounds.
-    fn open(&mut self, origin: &[f64]) -> Result<(), Failure> {
+    /// The first simplex: `origin`, and one vertex a step of `steps` away in each coordinate, inward where the step would leave the
+    /// bounds.
+    fn open(&mut self, origin: &[f64], steps: &[f64]) -> Result<(), Failure> {
         let mut points = vec![origin.to_vec()];
-        for (k, limits) in self.limits.iter().enumerate() {
+        for (k, (limits, step)) in self.limits.iter().zip(steps).enumerate() {
             let mut moved = origin.to_vec();
-            let outward = moved[k] + SimplexSearch::FIRST_STEP;
-            moved[k] = if limits.hi.is_none_or(|hi| outward <= hi) { outward } else { moved[k] - SimplexSearch::FIRST_STEP };
+            let outward = moved[k] + step;
+            moved[k] = if limits.hi.is_none_or(|hi| outward <= hi) { outward } else { moved[k] - step };
             points.push(moved);
         }
         self.vertices = self.judged(points)?;
@@ -258,39 +271,58 @@ impl Simplex<'_, '_> {
     }
 
     /// Judges rings of candidates around `found`, from the widest in, and stops at the first ring with a better one: its best, the
-    /// first of equals. A ring is one list, and each of its candidates takes an iteration.
+    /// first of equals. Each size has a ring along the axes and one along a turned basis. A ring is one list, and each of its
+    /// candidates takes an iteration.
     fn poll(&mut self, found: &SearchEnd) -> Result<Poll, Failure> {
         let mut size = SimplexSearch::POLL_START;
         for _ in 0..SimplexSearch::POLL_SIZES {
-            let mut ring = self.ring(&found.best, size);
-            let whole = ring.len();
-            ring.truncate(self.iterations_left as usize);
-            let is_whole = ring.len() == whole;
-            self.iterations_left -= ring.len() as u32;
-            let mut ranked = self.judged(ring)?;
-            ranked.sort_by(Vertex::best_first);
-            if let Some(better) = ranked.into_iter().next().filter(|vertex| vertex.rank.beats(&found.rank)) {
-                return Ok(Poll::Better(better.point));
+            let axes = self.directions.axes();
+            match self.poll_along(found, size, &axes)? {
+                Poll::Nothing => {}
+                ended => return Ok(ended),
             }
-            if !is_whole {
-                return Ok(Poll::CutShort);
+            if let Some(turned) = self.directions.turned() {
+                match self.poll_along(found, size, &turned)? {
+                    Poll::Nothing => {}
+                    ended => return Ok(ended),
+                }
             }
             size *= SimplexSearch::POLL_FALL;
         }
         Ok(Poll::Nothing)
     }
 
-    /// `best` moved by `size` up, then down, along each coordinate in turn, and held inside the bounds; a move the bounds undo is
-    /// left out.
-    fn ring(&self, best: &[f64], size: f64) -> Vec<Vec<f64>> {
-        let mut ring = Vec::new();
-        for (k, limits) in self.limits.iter().enumerate() {
-            let step = if limits.lo.is_some() && limits.hi.is_some() { size } else { size * SimplexSearch::FIRST_STEP };
-            for moved in [best[k] + step, best[k] - step] {
-                let at = limits.clip(moved);
-                if at != best[k] {
-                    let mut point = best.to_vec();
-                    point[k] = at;
+    /// One ring of a poll, of the size `size` along `basis`.
+    fn poll_along(&mut self, found: &SearchEnd, size: f64, basis: &[Vec<f64>]) -> Result<Poll, Failure> {
+        let mut ring = self.ring(&found.best, &self.steps(size), basis);
+        let whole = ring.len();
+        ring.truncate(self.iterations_left as usize);
+        let is_whole = ring.len() == whole;
+        self.iterations_left -= ring.len() as u32;
+        let mut ranked = self.judged(ring)?;
+        ranked.sort_by(Vertex::best_first);
+        Ok(match ranked.into_iter().next().filter(|vertex| vertex.rank.beats(&found.rank)) {
+            Some(better) => Poll::Better { point: better.point, size },
+            None if is_whole => Poll::Nothing,
+            None => Poll::CutShort,
+        })
+    }
+
+    /// `size` in each coordinate: a share of the box, or of the first step where there is no box.
+    fn steps(&self, size: f64) -> Vec<f64> {
+        let step = |limits: &WhereBox| if limits.lo.is_some() && limits.hi.is_some() { size } else { size * SimplexSearch::FIRST_STEP };
+        self.limits.iter().map(step).collect()
+    }
+
+    /// `best` moved by `steps` up, then down, along each direction of `basis` in turn, and held inside the bounds; a point met before
+    /// is left out.
+    fn ring(&self, best: &[f64], steps: &[f64], basis: &[Vec<f64>]) -> Vec<Vec<f64>> {
+        let mut ring: Vec<Vec<f64>> = Vec::new();
+        for direction in basis {
+            for sign in [1.0, -1.0] {
+                let mut point: Vec<f64> = best.iter().zip(steps).zip(direction).map(|((t, step), d)| t + sign * step * d).collect();
+                self.hold(&mut point);
+                if point != best && !ring.contains(&point) {
                     ring.push(point);
                 }
             }
@@ -298,12 +330,17 @@ impl Simplex<'_, '_> {
         ring
     }
 
+    /// Holds `point` inside the bounds.
+    fn hold(&self, point: &mut [f64]) {
+        for (coordinate, limits) in point.iter_mut().zip(self.limits) {
+            *coordinate = limits.clip(*coordinate);
+        }
+    }
+
     /// `points`, held inside their bounds and ranked as one list.
     fn judged(&mut self, mut points: Vec<Vec<f64>>) -> Result<Vec<Vertex>, Failure> {
         for point in &mut points {
-            for (coordinate, limits) in point.iter_mut().zip(self.limits) {
-                *coordinate = limits.clip(*coordinate);
-            }
+            self.hold(point);
         }
         let ranks = (self.judge)(&points)?;
         if ranks.len() != points.len() {
@@ -395,8 +432,8 @@ mod tests {
         let (end, lists) = Bowl::searched(Bowl::open, 400);
         assert_eq!(end.stopped, OptimizeStop::Converged);
         assert!(Bowl::ends_near(&end, [0.3, 0.6], 1e-5), "{end:?}");
-        // the candidates `reference/nelder_mead.py` takes on the same bowl: 229 of its simplexes, and 20 of the last poll
-        assert_eq!(Bowl::candidates(&lists), 249);
+        // the candidates `reference/nelder_mead.py` takes on the same bowl: its simplexes and a poll of 40
+        assert_eq!(Bowl::candidates(&lists), 309);
     }
 
     #[test]
@@ -405,7 +442,7 @@ mod tests {
         let (end, lists) = Bowl::searched(Bowl::constrained, 400);
         assert_eq!((end.stopped, end.rank.class), (OptimizeStop::Converged, CandidateRank::FEASIBLE));
         assert!(Bowl::ends_near(&end, [0.1, 0.4], 1e-4), "{end:?}");
-        assert_eq!(Bowl::candidates(&lists), 357);
+        assert_eq!(Bowl::candidates(&lists), 460);
     }
 
     #[test]
@@ -454,20 +491,33 @@ mod tests {
         });
         let end = end.unwrap_or_else(|f| panic!("{f}"));
         // `reference/nelder_mead.py`, "two tops"
-        assert_eq!((end.best.as_slice(), end.stopped, candidates), ([0.35].as_slice(), OptimizeStop::Converged, 148));
+        assert_eq!((end.best.as_slice(), end.stopped, candidates), ([0.35].as_slice(), OptimizeStop::Converged, 118));
+    }
+
+    #[test]
+    fn smo12_a_poll_follows_the_edge_of_a_constraint() {
+        // the largest `x * y` under `x + y <= 1`, from the corner (1, 0): along each coordinate alone nothing is better there, and
+        // the way up lies between them
+        let wedge = |point: &[f64]| {
+            let (x, y) = (point[0], point[1]);
+            if x + y <= 1.0 { CandidateRank::feasible(x * y) } else { CandidateRank { class: CandidateRank::INFEASIBLE, score: 1.0 - x - y } }
+        };
+        let search = SimplexSearch { limits: vec![Bowl::BOX; 2], max_iterations: 400 };
+        let end = search.run(&[1.0, 0.0], &mut |points| Ok(points.iter().map(|point| wedge(point)).collect())).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!((end.stopped, end.rank.class), (OptimizeStop::Converged, CandidateRank::FEASIBLE));
+        assert!(Bowl::ends_near(&end, [0.5, 0.5], 1e-4), "{end:?}");
     }
 
     #[test]
     fn smo11_a_poll_the_iterations_cut_short_is_no_convergence() {
-        // every rank is equal: the simplex comes together at the start and the poll finds nothing
+        // every rank is equal: a simplex comes together after 16 iterations and 67 candidates, a poll takes 40 and finds nothing
         let run = |max_iterations| Bowl::searched(|_| CandidateRank::feasible(0.0), max_iterations);
         let (whole, lists) = run(400);
-        assert_eq!(whole.stopped, OptimizeStop::Converged);
-        // the poll is the last five lists: up and down in each of two coordinates, at five sizes
-        assert_eq!(lists[lists.len() - 5..].iter().map(Vec::len).collect::<Vec<_>>(), [4; 5]);
-        let needed = (1..400).find(|bound| run(*bound).0.stopped == OptimizeStop::Converged).unwrap_or(400);
-        let (cut, shorter) = run(needed - 1);
-        assert_eq!((cut.stopped, Bowl::candidates(&shorter)), (OptimizeStop::MaxIterations, Bowl::candidates(&lists) - 1));
+        assert_eq!((whole.stopped, Bowl::candidates(&lists)), (OptimizeStop::Converged, 67 + 40 + 67));
+        for (bound, candidates) in [(17, 67 + 1), (16 + 39, 67 + 39)] {
+            let (cut, lists) = run(bound);
+            assert_eq!((cut.stopped, Bowl::candidates(&lists)), (OptimizeStop::MaxIterations, candidates), "{bound} iterations");
+        }
     }
 
     #[test]
