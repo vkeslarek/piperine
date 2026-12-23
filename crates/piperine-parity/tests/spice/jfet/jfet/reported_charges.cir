@@ -1,0 +1,8 @@
+* the gate charges and the charge currents ngspice reports for a level-1 JFET while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract
+VD d 0 DC 1.5
+VG g 0 PULSE(-3 0.5 0.02 3 1 10 20)
+J1 d g 0 ncard area=2.5 m=3
+.model ncard njf (vt0=-2 beta=2e-4 b=0.9 cgs=2 cgd=1 pb=0.6 lambda=0.02 is=1e-14)
+.options interp reltol=1e-6
+.tran 0.02 3 1 0.01
+.end

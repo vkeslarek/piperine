@@ -80,9 +80,67 @@ quantities = ["v(g)", "v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the reported quantities (vgs, vgd, ig, id, is, igd, gm, gds, ggs, ggd, qgs, qgd, cqgs, cqgd, p, vtrap, vpave) against ngspice's @j1[...]"
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in saturation, area 2.5 and m 3: the voltages and the trapped drain feedback"
 analysis = "op"
-reason = "the walker and the host read no operating-point variable yet: need SC3 of .specs/features/spice-models/tasks.md"
+case = "reported_saturation"
+quantities = ["@j1[vgs]", "@j1[vgd]", "@j1[vtrap]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in saturation, area 2.5 and m 3: the currents, the conductances and the power, with the averaged power"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p=analog.p]", "@j1[vpave]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in the linear region, area 2.5 and m 3: the voltages and the trapped drain feedback"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@j1[vgs]", "@j1[vgd]", "@j1[vtrap]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in the linear region, area 2.5 and m 3: the currents, the conductances and the power, with the averaged power"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p=analog.p]", "@j1[vpave]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel Parker-Skellern JFET (level 2) in the inverse mode, its gate-drain junction conducting, area 2.5 and m 3: the voltages and the trapped drain feedback"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@j1[vgs]", "@j1[vgd]", "@j1[vtrap]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel Parker-Skellern JFET (level 2) in the inverse mode, its gate-drain junction conducting, area 2.5 and m 3: the currents, the conductances and the power, with the averaged power"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p=analog.p]", "@j1[vpave]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) whose gate-source junction conducts, area 2.5 and m 3: the voltages and the trapped drain feedback"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@j1[vgs]", "@j1[vgd]", "@j1[vtrap]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) whose gate-source junction conducts, area 2.5 and m 3: the currents, the conductances and the power, with the averaged power"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p=analog.p]", "@j1[vpave]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a Parker-Skellern JFET (level 2) while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_charges"
+quantities = ["@j1[qgs]", "@j1[qgd]", "@j1[cqgs]", "@j1[cqgd]"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "the transfer curve of an n-channel transistor at a drain of 10 V, the gate swept through pinch-off, the subthreshold region (vst, mvst) and saturation"

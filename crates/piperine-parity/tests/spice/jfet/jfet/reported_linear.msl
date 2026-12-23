@@ -1,0 +1,12 @@
+//! Twin of `reported_linear.cir`: the quantities ngspice reports for an n-channel level-1 JFET in the linear region, area 2.5 and m 3.
+mod devices;
+use devices::*;
+use std::spice::jfet::{Jfet, JfetPolarity};
+
+module ReportedLinear() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.4 }(d, gnd);
+    let vg = Source { dc: -0.5 }(g, gnd);
+    let j1 = Jfet { polarity: JfetPolarity::Njf, area: 2.5, m: Some(3.0), vt0: -2.0, beta: 0.0002, b: 0.9, cgs: 1e-11, cgd: 5e-12, pb: 0.6, rd: 20.0, rs: 10.0, lambda: 0.02, is: 1e-14 }(d, g, gnd);
+}
