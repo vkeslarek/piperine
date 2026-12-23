@@ -20,5 +20,6 @@ M1 d g s gb m1_b m1_t NS l=1e-06 w=1e-05
 + kf=1e-25
 + af=1.2
 + nlev=0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .noise v(d) vg dec 10 10 100meg
 .end

@@ -22,5 +22,6 @@ M1 d g s gb b m1_t NS l=1e-06 w=1e-05 as=2e-11 ad=2e-11 ab=1e-11
 + cgbso=0.01
 + cgbdo=0.01
 + cgbbo=0.01
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 10 1k 10G
 .end

@@ -19,5 +19,6 @@ M1 d g s gb b m1_t NS l=1e-06 w=1e-05
 + js=1e-10
 + js1=1e-09
 .options temp=75
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vb 0 0.9 0.02
 .end

@@ -301,7 +301,7 @@ class Soi3Bench:
         # at its default of 100 iterations ngspice falls back to its pseudo-transient operating point, which stops with the body of
         # the p-channel device at 2.74 V where Newton's own iterations give 3 V
         c.options.append('.options itl1=5000')
-        c.analysis = '.tran 0.005n 2.5n 0 0.5p'
+        c.analysis = '.tran 0.004n 2.5n 0 0.4p'
         c.cell('tran', ['v(nout)', 'v(nin)'], 'TRAN_VOLTAGE', 'the output and input voltages')
         c = self.new('ring_oscillator', 'a three-stage SOI CMOS ring oscillator of the nsoi and psoi cards, bodies floating, 1 pF on each node, started by a 10 ns pulse through 3 kOhm into its first node: the first oscillations')
         c.source('vdd', 'dd', '0', 3.0)

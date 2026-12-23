@@ -20,5 +20,6 @@ M1 d g s gb b m1_t NS l=5e-06 w=1e-06
 + deltal=2e-08
 + deltaw=5e-08
 + sigma=1e-09
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 0 2 0.05
 .end

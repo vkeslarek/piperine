@@ -28,5 +28,6 @@ M1 d g s gb m1_b m1_t NS l=1e-06 w=1e-05 as=2e-11 ad=2e-11 ab=1e-11
 + fmin=0.5
 + csf=0.6
 + nplus=5e+19
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 10 1k 10G
 .end
