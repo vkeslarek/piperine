@@ -1,4 +1,4 @@
-"""Projects: opening a package or a lone file and checking it.
+"""Projects: opening a package or a lone file, checking it and compiling its design.
 
 The native class is the private mirror of ``Project``; this module is its Python facade. A
 single check failure is raised as its mapped :class:`piperine.Failure`; several are raised as a
@@ -12,6 +12,7 @@ from os import PathLike
 from pathlib import Path
 
 from . import _piperine
+from .built import Built
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,36 @@ class Checked:
     crates: int
     runs: int
     typed: bool
+
+
+class CompiledDesign:
+    """A design elaborated, compiled and loaded once, which opens as many sessions as it is asked."""
+
+    def __init__(self, native: _piperine._CompiledDesign) -> None:
+        self._native = native
+
+    @property
+    def top(self) -> str:
+        """The top module's name."""
+        return self._native.top
+
+    @property
+    def built(self) -> Built:
+        """How the design was built and the generated source."""
+        return Built._from_native(self._native.built)
+
+    def session(self, **overrides: object):
+        """Open a session on this design: the request it was built from, with the keyword overrides over it.
+
+        Nothing is elaborated or compiled, so the keywords cannot change ``bench``, ``top``, ``print`` or a
+        structural param: that is another design, refused with ``P0010``.
+        """
+        from .session import Session
+
+        return Session._from_native(self._native.session(overrides))
+
+    def __repr__(self) -> str:
+        return f"CompiledDesign(top={self.top!r})"
 
 
 class Project:
@@ -54,6 +85,10 @@ class Project:
         """Check every stage before the design is built; raise one failure or an ``ExceptionGroup``."""
         checked = self._native.check()
         return Checked(checked.package, checked.crates, checked.runs, checked.typed)
+
+    def compile(self, run: str | None = None, **overrides: object) -> CompiledDesign:
+        """Build the design of ``run`` (or the sole package run) once, with the keyword overrides over the request."""
+        return CompiledDesign(self._native.compile(run, overrides))
 
     def session(self, run: str | None = None, **overrides: object):
         """Select ``run`` (or the sole package run) and open it with the keyword overrides."""

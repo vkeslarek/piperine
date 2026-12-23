@@ -6,6 +6,7 @@
 //! - `failure`: the typed failure mapping and the Python exception factory.
 //! - `project`: opening a package or a lone file and checking it.
 //! - `request`: the Python keyword overrides to the Rust request.
+//! - `design`: a design built once that opens sessions, and the token that cancels a run.
 //! - `session`: opening a selected run over the host's settings.
 //! - `record`: the collector and the Python mirror of one delivered record.
 //! - `table`: the typed result table as columns of cells.
@@ -31,6 +32,10 @@ mod project;
 /// The request keyword adapter.
 #[cfg(feature = "python")]
 mod request;
+
+/// The native compiled design and the cancel token.
+#[cfg(feature = "python")]
+mod design;
 
 /// The native session mirror.
 #[cfg(feature = "python")]
@@ -75,6 +80,8 @@ mod binding {
         module.add("__version__", env!("CARGO_PKG_VERSION"))?;
         crate::project::NativeProject::register(module)?;
         crate::project::NativeChecked::register(module)?;
+        crate::design::NativeCompiledDesign::register(module)?;
+        crate::design::NativeCancelToken::register(module)?;
         crate::session::NativeSession::register(module)?;
         crate::record::NativeRecord::register(module)?;
         crate::metadata::NativeMetadata::register(module)?;

@@ -84,15 +84,30 @@ class IoError(Failure):
         return cls(message, report=f"error: {message}\n", stage="io")
 
 
+class CancelledError(Failure):
+    """The run was cancelled through its ``CancelToken``."""
+
+
+class StructureError(Failure):
+    """The design of some points of a batch did not build; the code and the diagnostics are the cause's."""
+
+
+class InfeasibleError(Failure):
+    """An optimization ended with no candidate that meets every constraint."""
+
+
 __all__ = [
     "BackendError",
+    "CancelledError",
     "Diagnostic",
     "DiagnosticsError",
     "Failure",
     "HostError",
+    "InfeasibleError",
     "IoError",
     "NoRunError",
     "PackageError",
     "RequestError",
     "SolverError",
+    "StructureError",
 ]

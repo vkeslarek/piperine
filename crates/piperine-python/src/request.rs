@@ -5,10 +5,11 @@
 
 use std::path::PathBuf;
 
-use piperine_api::{Failure, RequestOverrides};
+use piperine_api::{CancelToken, Failure, Project, RequestOverrides, RunSpec};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyInt};
 
+use crate::design::NativeCancelToken;
 use crate::failure::FailureMap;
 
 /// One value of the numeric `params` map: a real the Rust request holds, or an integer no `f64`
@@ -32,17 +33,19 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 37] = [
+const KEYS: [&str; 38] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
-    "table_file", "record_file",
+    "table_file", "record_file", "cancel",
 ];
 
 /// The request a Python keyword mapping describes.
 pub(crate) struct KeywordOverrides {
     /// The overrides the keywords name.
     pub(crate) overrides: RequestOverrides,
+    /// The token `cancel` names: a host option, which no run key and no flag gives.
+    pub(crate) cancel: Option<CancelToken>,
 }
 
 impl KeywordOverrides {
@@ -51,15 +54,42 @@ impl KeywordOverrides {
     pub(crate) fn read(py: Python<'_>, keywords: &Bound<'_, PyDict>) -> PyResult<KeywordOverrides> {
         let mut request = RequestOverrides::default();
         let mut state = KeywordState::default();
+        let mut cancel = None;
         for (key, value) in keywords.iter() {
             let key: String = key.extract().map_err(|_| KeywordOverrides::unknown(py, "<key>"))?;
+            if key == "cancel" {
+                cancel = Some(KeywordOverrides::token(py, &value)?);
+                continue;
+            }
             KeywordOverrides::assign(py, &mut request, &mut state, &key, &value)?;
         }
         if !state.exact.is_empty() {
             state.exact.append(&mut request.param_texts);
             request.param_texts = state.exact;
         }
-        Ok(KeywordOverrides { overrides: request })
+        Ok(KeywordOverrides { overrides: request, cancel })
+    }
+
+    /// The request of the run `run` of `project` these keywords make; a refusal is the facade's `RequestError`.
+    pub(crate) fn requested(self, py: Python<'_>, project: &Project, run: Option<&str>) -> PyResult<RunSpec> {
+        let mut spec = project.request(run, &self.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        spec.options.cancel = self.cancel;
+        Ok(spec)
+    }
+
+    /// `spec` with these keywords over it; it keeps its own token when they name none.
+    pub(crate) fn merged(self, py: Python<'_>, spec: &RunSpec) -> PyResult<RunSpec> {
+        let mut merged = spec.merged(&self.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        merged.options.cancel = self.cancel.or_else(|| spec.options.cancel.clone());
+        Ok(merged)
+    }
+
+    /// The token of a `piperine.CancelToken`.
+    fn token(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<CancelToken> {
+        let native = value.getattr("_native").map_err(|_| KeywordOverrides::wrong(py, "cancel", "a piperine.CancelToken"))?;
+        let held = native.downcast::<NativeCancelToken>().map_err(|_| KeywordOverrides::wrong(py, "cancel", "a piperine.CancelToken"))?;
+        let token = held.borrow().token.clone();
+        Ok(token)
     }
 
     /// Stores the keyword `key` into `request` (or `state`), refusing an unknown key or a wrong shape.

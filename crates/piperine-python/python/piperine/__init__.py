@@ -5,20 +5,24 @@ The native extension is :mod:`piperine._piperine`; this package is the typed fac
 
 from . import _piperine
 from .built import Built
+from .cancel import CancelToken
 from .errors import (
     BackendError,
+    CancelledError,
     Diagnostic,
     DiagnosticsError,
     Failure,
     HostError,
+    InfeasibleError,
     IoError,
     NoRunError,
     PackageError,
     RequestError,
     SolverError,
+    StructureError,
 )
 from .metadata import AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo
-from .project import Checked, Project
+from .project import Checked, CompiledDesign, Project
 from .record import Record
 from .session import AnalogCounts, NoiseReport, Session, StepCounts, TransientStatistics
 from .source import NodeSource
@@ -32,12 +36,16 @@ __all__ = [
     "AnalogCounts",
     "BackendError",
     "Built",
+    "CancelToken",
+    "CancelledError",
     "Checked",
+    "CompiledDesign",
     "Diagnostic",
     "DiagnosticsError",
     "ExactFloat",
     "Failure",
     "HostError",
+    "InfeasibleError",
     "IoError",
     "Metadata",
     "NoRunError",
@@ -55,6 +63,7 @@ __all__ = [
     "Some",
     "SolverError",
     "StreamInfo",
+    "StructureError",
     "Table",
     "Verdict",
     "__version__",

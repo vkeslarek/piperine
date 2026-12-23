@@ -49,6 +49,11 @@ FACADE_CLASSES = (
     "BackendError",
     "SolverError",
     "IoError",
+    "CancelledError",
+    "StructureError",
+    "InfeasibleError",
+    "CompiledDesign",
+    "CancelToken",
     "TransientStatistics",
 )
 
@@ -66,6 +71,8 @@ NATIVE_CLASSES = {
     "_AliasInfo": "AliasInfo",
     "_NodeSource": "NodeSource",
     "_NoiseReport": "NoiseReport",
+    "_CompiledDesign": "CompiledDesign",
+    "_CancelToken": "CancelToken",
 }
 
 FACADE_TO_NATIVE = {facade: native_name for native_name, facade in NATIVE_CLASSES.items()}
@@ -87,6 +94,7 @@ FACADE_ONLY = {
     ("Record", "field"),  # a field by name over the native record's fields
     ("Session", "__enter__"),  # the context manager closes through `_Session.close`
     ("Session", "__exit__"),
+    ("CancelToken", "__init__"),  # `CancelToken::new`: the constructor builds the native token
     ("Session", "__init__"),  # `Session::open`: the constructor opens through `_Project.session`
 }
 
@@ -120,6 +128,8 @@ SIGNATURE_ADAPTATIONS = {
     "Project::at": ({"dir"}, {"path"}, "Python opens a package directory or a lone `.msl` file by `path`"),
     "Project::request": ({"name"}, ("run", "overrides"), "Python names the run `run` and takes the overrides as keywords"),
     "Session::open": ({"project", "spec", "settings"}, ("path", "run", "overrides"), "the constructor opens through the project, the selected run and the environment's settings"),
+    "CompiledDesign::build": ({"project", "spec", "settings"}, ("run", "overrides"), "the project builds the design of the selected run with the environment's settings"),
+    "CompiledDesign::session": ({"spec"}, {"overrides"}, "the request is the one of the build with the keywords over it"),
     "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
     "Session::run": ({"sink"}, set(), "the session keeps its records; `Session.records` reads them (no callback sink)"),
@@ -131,7 +141,7 @@ SIGNATURE_ADAPTATIONS = {
 SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     **{
         f"Failure::{variant}": (f"{variant}Error", "each failure variant is one typed exception class")
-        for variant in ("Package", "Diagnostics", "Request", "NoRun", "Host", "Backend", "Solver", "Io")
+        for variant in ("Package", "Diagnostics", "Request", "NoRun", "Host", "Backend", "Solver", "Io", "Cancelled", "Structure", "Infeasible")
     },
     **{
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")

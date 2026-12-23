@@ -117,6 +117,8 @@ class RequestKeys:
     COMMAND_LINE_ONLY = {"csv", "records", "plot", "all_checks"}
     #: A field the Python host spells differently.
     SPELLING = {"with_respect_to": "wrt"}
+    #: The keywords that are no field of `RequestOverrides`: the alias of `resolution`, and the token, a field of `RequestOptions`.
+    HOST_ONLY = {"time_resolution", "cancel"}
 
     @staticmethod
     def rust_fields() -> set[str]:
@@ -137,7 +139,7 @@ def test_every_rust_request_key_is_a_python_keyword_or_a_reviewed_exception() ->
     """PYH-16.3: a new field of `RequestOverrides` fails here until Python binds it or the exception is reviewed."""
     expected = {RequestKeys.SPELLING.get(field, field) for field in RequestKeys.rust_fields() - RequestKeys.COMMAND_LINE_ONLY}
     keys = RequestKeys.python_keys()
-    assert keys - {"time_resolution"} == expected, (keys ^ expected)
+    assert keys - RequestKeys.HOST_ONLY == expected, (keys ^ expected)
     for key in RequestKeys.COMMAND_LINE_ONLY:
         with pytest.raises(piperine.RequestError) as raised:
             piperine.Project.open(REPOSITORY / "examples" / "rc").session("op", **{key: "x"})

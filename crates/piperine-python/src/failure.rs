@@ -206,6 +206,14 @@ mod binding {
             }
         }
 
+        /// The Python exception of a failure mapped on another thread.
+        pub(crate) fn mapped(py: Python<'_>, mapped: &MappedFailure) -> PyErr {
+            match FailureMap::create(py, mapped) {
+                Ok(exception) => PyErr::from_value(exception.into_bound(py)),
+                Err(error) => error,
+            }
+        }
+
         /// The Python `RequestError` for a keyword the Python host refused.
         pub(crate) fn keyword(py: Python<'_>, failure: &Failure) -> PyErr {
             match FailureMap::create(py, &MappedFailure::of_keyword(failure)) {

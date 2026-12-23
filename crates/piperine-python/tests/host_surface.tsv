@@ -22,6 +22,22 @@ Project::file	Project.open	bound	the Python constructor opens a lone file
 Project::name	Project.name	bound	a property
 Project::request	Project.session	bound	selects the run and opens a session
 Project::runs	Project.runs	bound	a property listing the run names
+CompiledDesign	CompiledDesign	bound	the design built once
+CompiledDesign::build	Project.compile	bound	the project builds the design of the selected run
+CompiledDesign::build_announced	-	exception	the progress announcement is the command line's
+CompiledDesign::built	CompiledDesign.built	bound	the Built of the design
+CompiledDesign::compile_timing	-	exception	the stages of a compile are the benches'; `CompiledDesign.built` says how the design was built
+CompiledDesign::session	CompiledDesign.session	bound	a session on the design
+CompiledDesign::shares_state_between_sessions	-	exception	the batch engine reads it to choose its threads; a Python caller names a thread count
+CompiledDesign::top	CompiledDesign.top	bound	a property
+CompiledDesign::variant	-	exception	the batch engine asks the design of another structure; Python compiles the project again
+CancelToken	CancelToken	bound	the token given as `cancel=`
+CancelToken::cancel	CancelToken.cancel	bound	asks the run to stop
+CancelToken::is_cancelled	CancelToken.cancelled	bound	a property
+CancelToken::new	CancelToken.__init__	bound	the constructor
+HostValue	-	exception	a value a host gives is a plain Python value
+HostValue::cell	-	exception	a value a host gives is a plain Python value
+HostValue::shown	-	exception	a value a host gives is a plain Python value
 RecordField	-	exception	record fields arrive as typed Python values, not mirror classes
 Verdict	Verdict	bound	the judged verdict
 Verdict	Verdict.checks	bound	a field of the judged verdict
@@ -72,6 +88,9 @@ CsvTable::write_row	-	exception	the CSV layout of a table file is the library's 
 Derive	-	exception	the derived-param writer is internal to a host set
 Failure	Failure	bound	the base exception
 Failure	IoError.for_path	bound	the CSV presentation builds an IoError for a failed write
+Failure	CancelledError	bound	the failure of a run whose token was cancelled (`RequestOptions::cancel` is the keyword `cancel`)
+Failure	StructureError	bound	the failure of a batch point whose design did not build
+Failure	InfeasibleError	bound	the failure of an optimization with no feasible candidate
 Failure::from_fault	-	exception	solver faults are constructed in the host and arrive as mapped exceptions
 Failure::logic_pattern	-	exception	pattern faults are constructed in the host and arrive as mapped exceptions
 Failure::report	Failure.report	bound	the uncoloured report as an attribute
@@ -186,7 +205,8 @@ Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
 Record::is_passing_check	-	exception	verdict judging is internal to Verdict
-RunSink	-	exception	the sink is internal; Python sees the delivered record order
+RunSink	-	exception	Python sinks are the callables of `python-host`; a session keeps its records and `Session.records` reads them
+Unobserved	-	exception	a Python run always keeps its records
 RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
 RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
 RequestAnalysis::name	-	exception	the analysis name is a request keyword

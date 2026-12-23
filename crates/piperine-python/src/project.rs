@@ -91,6 +91,14 @@ impl NativeProject {
         crate::session::NativeSession::open(py, self.project.clone(), run, keywords)
     }
 
+    /// The design of the run `run` (the named or sole package run, or a lone file's request) built once; `keywords` are the
+    /// request overrides.
+    #[pyo3(signature = (run=None, keywords=None))]
+    fn compile(&self, py: Python<'_>, run: Option<String>, keywords: Option<&Bound<'_, PyDict>>) -> PyResult<crate::design::NativeCompiledDesign> {
+        let empty = PyDict::new(py);
+        crate::design::NativeCompiledDesign::build(py, &self.project, run, keywords.unwrap_or(&empty))
+    }
+
     /// Every stage before the design is built; a single failure is raised as its mapped exception, several
     /// as a Python `ExceptionGroup` preserving their order and individual codes.
     fn check(&self, py: Python<'_>) -> PyResult<NativeChecked> {

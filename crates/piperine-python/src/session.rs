@@ -4,8 +4,8 @@
 //! The Rust session lives on its own worker thread: every call sends one owned command and waits
 //! with the GIL released, so other Python threads run while a native build or simulation works.
 //! One operation is in flight per session; a second call sees the busy state before a command is
-//! sent. No Python callback enters a solver iteration, and a native call cannot be interrupted
-//! before it returns: cancellation remains with `host-iii`.
+//! sent. No Python callback enters a solver iteration; a run given a `cancel` token ends between two
+//! solves when another thread cancels it.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -15,14 +15,15 @@ use std::thread::{self, JoinHandle};
 
 use piperine_api::noise::NoiseReport;
 use piperine_api::{
-    Project, Verdict, Failure, Metadata, NodeSource, ParamValue, Record, RunSpec, Session,
-    SessionBuilt, Settings, Table, TransientStatistics,
+    CompiledDesign, Project, Verdict, Failure, Metadata, NodeSource, ParamValue, Record, RunSpec, Session,
+    Settings, Table, TransientStatistics,
 };
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt};
 
 use crate::analyses::NativeNoiseReport;
+use crate::design::NativeCompiledDesign;
 use crate::failure::{FailureMap, MappedFailure};
 use crate::metadata::NativeMetadata;
 use crate::record::{NativeRecord, NativeRecords, RecordCollector};
@@ -41,6 +42,13 @@ enum Command {
         spec: RunSpec,
         /// The runtime settings.
         settings: Settings,
+    },
+    /// Open the request on a design already built.
+    OpenDesign {
+        /// The design the session is bound to.
+        design: CompiledDesign,
+        /// The validated request.
+        spec: RunSpec,
     },
     /// Run the selected analysis once.
     Run,
@@ -212,7 +220,8 @@ impl SessionThread {
     /// The answer to one command.
     fn handle(&mut self, command: Command) -> Answer {
         match command {
-            Command::Open { project, spec, settings } => Answer::Opened(self.open(&project, &spec, &settings)),
+            Command::Open { project, spec, settings } => Answer::Opened(self.keep(Session::open(&project, &spec, &settings))),
+            Command::OpenDesign { design, spec } => Answer::Opened(self.keep(design.session(&spec))),
             Command::Run => self.run(),
             Command::Metadata => Answer::Metadata(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.metadata()))),
             Command::Statistics => Answer::Statistics(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.statistics().map(StatisticsSnapshot::of)))),
@@ -236,13 +245,10 @@ impl SessionThread {
         }
     }
 
-    /// Opens the session on the worker and keeps its names and build provenance.
-    fn open(&mut self, project: &Project, spec: &RunSpec, settings: &Settings) -> Result<OpenedSession, MappedFailure> {
-        let session = Session::open(project, spec, settings).map_err(|failure| MappedFailure::of(&failure))?;
-        let (built_kind, built_source) = match session.built() {
-            SessionBuilt::Compiled { source } => ("compiled".to_string(), Some(source)),
-            SessionBuilt::Cached { source } => ("cached".to_string(), Some(source)),
-        };
+    /// Keeps the session opened on the worker, and gives its names and build provenance.
+    fn keep(&mut self, opened: Result<Session, Failure>) -> Result<OpenedSession, MappedFailure> {
+        let session = opened.map_err(|failure| MappedFailure::of(&failure))?;
+        let (built_kind, built_source) = NativeCompiledDesign::provenance(session.built());
         let opened = OpenedSession { top: session.top().to_string(), built_kind, built_source };
         self.session = Some(session);
         Ok(opened)
@@ -313,12 +319,21 @@ impl NativeSession {
 
     /// Opens the run `run` (or the sole or named package run) with `keywords` over the request.
     pub(crate) fn open(py: Python<'_>, project: Arc<Project>, run: Option<String>, keywords: &Bound<'_, PyDict>) -> PyResult<NativeSession> {
-        let keyword = KeywordOverrides::read(py, keywords)?;
-        let spec = project.request(run.as_deref(), &keyword.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        let spec = KeywordOverrides::read(py, keywords)?.requested(py, &project, run.as_deref())?;
         let settings = Settings::from_environment().map_err(|error| FailureMap::raised(py, &Failure::Backend(error.to_string())))?;
+        NativeSession::opened(py, Command::Open { project, spec, settings })
+    }
+
+    /// Opens a session of `spec` on the design `design`, built already.
+    pub(crate) fn on_design(py: Python<'_>, design: CompiledDesign, spec: RunSpec) -> PyResult<NativeSession> {
+        NativeSession::opened(py, Command::OpenDesign { design, spec })
+    }
+
+    /// The session the command `opening` opens on a worker of its own.
+    fn opened(py: Python<'_>, opening: Command) -> PyResult<NativeSession> {
         let (commands, receiver) = mpsc::channel();
         let join = SessionThread::start(receiver).map_err(|error| FailureMap::state(py, &format!("could not start the session worker: {error}")))?;
-        let answer = NativeSession::wait(py, commands.clone(), Command::Open { project, spec, settings })?;
+        let answer = NativeSession::wait(py, commands.clone(), opening)?;
         match answer {
             Answer::Opened(Ok(opened)) => Ok(NativeSession {
                 state: Mutex::new(SessionState { commands: Some(commands), join: Some(join), records: Vec::new(), verdict: None }),
@@ -351,10 +366,7 @@ impl NativeSession {
 
     /// The Python exception of a mapped failure.
     fn mapped(py: Python<'_>, mapped: MappedFailure) -> PyErr {
-        match FailureMap::create(py, &mapped) {
-            Ok(exception) => PyErr::from_value(exception.into_bound(py)),
-            Err(error) => error,
-        }
+        FailureMap::mapped(py, &mapped)
     }
 
     /// The state, or the busy refusal of a second call in flight.
