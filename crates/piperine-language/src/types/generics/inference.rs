@@ -10,7 +10,7 @@ use crate::pom::{BodyArgument, BodyFieldInitializer, DeclarationId, DeclarationK
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterKind};
-use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Nominal, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
 use crate::types::value::waiting::WaitingForm;
 use crate::types::value::tables::LiftAlternatives;
@@ -549,6 +549,19 @@ impl GenericsSolver<'_, '_> {
             !declared.is_some_and(|declared| self.mentions_open_parameter(&declared, &inference))
         }).cloned().collect();
         (inference.found().clone(), checkable)
+    }
+
+    /// The type the alias `alias`, written at `path` as the head of an `impl`, names (§8.6.11): its module with the generic
+    /// arguments the alias fixes over those `path` writes, `Fifo<u8>` for `alias F8 = Fifo::<u8>`. `None` for an alias with
+    /// no module (`E0380`, `E0381`) and after a diagnostic.
+    pub(in crate::types) fn alias_module_type(&mut self, alias: DeclarationId, path: crate::pom::PathId, file: FileId, span: Span) -> Option<CheckedType> {
+        let module = self.state.design.alias_module(alias)?;
+        let signature = self.generic_signature(module);
+        let mut inference = Inference::new(&signature);
+        self.alias_arguments(&mut inference, &signature, (path, alias), file, span)?;
+        let substitution = self.complete_arguments(&mut inference, &signature, module, module, file, span)?;
+        let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
+        Some(CheckedType::Module(Nominal { declaration: module, arguments }))
     }
 
     /// Learns from the arguments: each argument whose type does not depend on its context first, in

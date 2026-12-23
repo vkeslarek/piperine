@@ -4,7 +4,7 @@
 
 use super::body::{BodyExpressionKind, BodyFieldInitializer};
 use super::declaration::DeclarationKind;
-use super::ids::{BodyExpressionId, DeclarationId};
+use super::ids::{PathId, BodyExpressionId, DeclarationId};
 use super::resolution::{PomResolution, StructClass};
 use super::Design;
 
@@ -69,6 +69,14 @@ impl Design {
             }
         }
     }
+    /// The alias the path `path` names, `None` for a path that names none.
+    pub fn alias_at(&self, path: PathId) -> Option<DeclarationId> {
+        match self.path_node(path).segments.last()?.resolution {
+            PomResolution::Declaration(d) if matches!(self.declaration_data(d).kind, DeclarationKind::Alias(_)) => Some(d),
+            _ => None,
+        }
+    }
+
     /// The alias the expression's head names as written: a path (`Big`, `lib::Big`), a template written on one (`Big { r: 2k }`), or
     /// a call whose callee is one of these (`Big(a) { .. }`); `None` for a head that names no alias.
     pub fn alias_named_by(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
@@ -77,10 +85,7 @@ impl Design {
             BodyExpressionKind::Call { callee, .. } => return self.alias_named_by(*callee),
             _ => return None,
         };
-        match self.path_node(path).segments.last()?.resolution {
-            PomResolution::Declaration(d) if matches!(self.declaration_data(d).kind, DeclarationKind::Alias(_)) => Some(d),
-            _ => None,
-        }
+        self.alias_at(path)
     }
 
     /// The fields a placement or a template binds when its head is `alias` (§8.6.5, §8.6.6): the bindings of the alias's chain,

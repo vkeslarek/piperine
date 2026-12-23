@@ -88,6 +88,9 @@ impl ExpressionTyping<'_, '_> {
             return self.lower_type(self_type);
         }
         match &node.kind {
+            // an alias stands in a type position only as the head of an `impl` (§8.6.11): the type it names, with the generic
+            // arguments it fixes
+            BodyTypeKind::Path(path) if let Some(alias) = self.state.design.alias_at(*path) => self.generics().alias_module_type(alias, *path, file, node.span),
             BodyTypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 resolution if let Some(primitive) = self.state.design.language_items().primitive(resolution) => self.lower_primitive_type(primitive, *path, file, node.span),
                 // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`

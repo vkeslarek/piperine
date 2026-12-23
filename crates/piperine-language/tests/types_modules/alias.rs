@@ -152,3 +152,18 @@ fn call05_ac5_target_alias_intrinsic_module_function_type_nature() {
     let design = AliasNames::design("nature Heat;\nfn helper() -> f64 { 1.0 }\nalias D = ddt {};\nalias C = cross;\nalias F = helper;\nalias T = f64;\nalias N = Heat;\n");
     assert_eq!(AliasNames::at(&design, "E0380"), ["ddt", "cross", "helper", "f64", "Heat"]);
 }
+
+#[test]
+fn an_impl_on_an_alias_is_one_for_the_type_with_the_arguments_it_fixes() {
+    // §8.6.11: `impl Tagged for F8` is `impl Tagged for Fifo<u8>`, so two aliases of one generic module give two `impl`s
+    // that do not overlap, each bound is met by its own arguments alone, and one written for the type itself overlaps
+    let items = "pub trait Tagged {}\nmodule Fifo<T>() { depth: u32 = 1; }\nalias F8 = Fifo::<u8>;\nalias F16 = Fifo::<u16>;\nimpl Tagged for F8 {}\nimpl Tagged for F16 {}\nmodule Bank<C: Tagged + Fn()>() { cell: C; let first = cell(); }\n";
+    let met = AliasNames::checked(&format!("{items}module Top() {{ let a = Bank {{ cell: F8 {{}} }}(); let b = Bank {{ cell: F16 {{}} }}(); }}"));
+    assert_eq!(met, [], "each alias meets the bound with its own arguments");
+    for unmet in ["Bank { cell: Fifo::<u32> {} }()", "Bank { cell: Fifo::<bool> {} }()"] {
+        let found = AliasNames::checked(&format!("{items}module Top() {{ let a = {unmet}; }}"));
+        assert!(found.iter().map(|(code, _)| code.as_str()).eq(["E0187"]), "{unmet}: {found:?}");
+    }
+    let twice = AliasNames::checked(&format!("{items}impl Tagged for Fifo<u8> {{}}\nmodule Top() {{}}"));
+    assert!(twice.iter().map(|(code, _)| code.as_str()).eq(["E0187"]), "`Fifo<u8>` has the `impl` of `F8`: {twice:?}");
+}
