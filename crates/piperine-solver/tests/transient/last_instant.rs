@@ -16,8 +16,8 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design::{self, MixedParts, SettleTime};
 use piperine_solver::prelude::{
-    AcAnalysisResult, AcSweepAnalysisOptions, AnalogError, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, InstantAnalysis, InstantResult,
-    InstantWrite, LiveOptions, LiveReason, LiveTransient, NetId, NodeIdentifier, NoiseAnalysisOptions, ParamValue, Policy, Result, Sink, StepObserver, StepView,
+    AcAnalysisResult, AcSweepAnalysisOptions, ActAt, AnalogError, AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, HostHands, HostPlace, HostWait, InstantAnalysis, InstantResult,
+    InstantWrite, LiveAction, LiveOptions, LiveReason, LiveTransient, NetId, NodeIdentifier, NoiseAnalysisOptions, ParamValue, Policy, Result, Sink, StepObserver, StepView,
     Tolerances, TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::SideObservation;
@@ -138,6 +138,69 @@ fn the_state_is_restored_byte_for_byte() {
     run.analyze(&sweep, &HandLog::default()).expect("a sweep");
     assert!(run.bytes() == before, "so does a sweep, whose last value was 2 V");
     assert_eq!(run.live.circuit().given("dac").expect("the converter")[0].1, ParamValue::Real(1.0));
+}
+
+#[test]
+fn a_run_analyzed_at_every_step_is_the_one_never_paused() {
+    // AC 54: a cancel flag that is up pauses after each accepted step and asks for no time point, so a run paused by it
+    // has the steps of one that never was. Every analysis at each of those pauses, against the transient of the solver
+    // that no host pauses, bit for bit, and against a live run gone through in one call, observation by observation
+    let whole = InstantBench::clocked_circuit().transient(InstantBench::options(STOP), AnalysisContext::default()).expect("a transient").solve().expect("the run ends");
+    let mut straight = InstantBench::clocked(STOP);
+    let straight_log = HandLog::default();
+    assert_eq!(straight.advance_into(None, &straight_log), LiveReason::End);
+    let straight = straight.live.finish().expect("the result");
+    InstantBench::assert_same_bits(&straight, &whole);
+
+    let flag = Arc::new(AtomicBool::new(true));
+    let mut run = InstantBench::with(InstantBench::clocked_circuit(), InstantBench::options(STOP).with_cancel(Arc::clone(&flag)), AnalysisContext::default());
+    let log = HandLog::default();
+    let mut pauses = 0;
+    while run.advance_into(None, &log) == LiveReason::Cancelled {
+        pauses += 1;
+        flag.store(false, Ordering::Relaxed);
+        run.analyze_all(&InstantBench::analyses());
+        flag.store(true, Ordering::Relaxed);
+        // the flag of the run cancels its analyses too, and that leaves nothing either
+        let cancelled = run.analyze(&InstantAnalysis::OperatingPoint, &HandLog::default());
+        assert!(matches!(cancelled, Err(AnalogError::Cancelled { .. })));
+    }
+    assert!(pauses > 20, "{pauses} pauses");
+    assert!(*log.points.borrow() == *straight_log.points.borrow(), "the observer sees the same steps");
+    assert!(*log.observations.borrow() == *straight_log.observations.borrow(), "the sink hears the same");
+    InstantBench::assert_same_bits(&run.live.finish().expect("the result"), &whole);
+}
+
+#[test]
+fn a_force_stays_in_effect_in_an_analysis() {
+    // the clock is high at the pause, and the host forces `code` low; the node `c` is held at 0.25 V, where neither the
+    // converter nor the capacitor would leave it. Both hold in every analysis and after it, until the host lets go
+    let bench = |analyses: &[InstantAnalysis]| {
+        let mut circuit = InstantBench::clocked_circuit();
+        circuit.forceable("c").expect("a node of the circuit");
+        let mut run = InstantBench::over(circuit, STOP, AnalysisContext::default());
+        let code = run.place("code");
+        let force = LiveAction::Force { place: code, bytes: LOW.to_vec() };
+        run.live.act(&force, ActAt::Time(2.5e-4)).expect("the net is forced");
+        run.live.act(&LiveAction::ForceNode { node: "c".into(), value: 0.25 }, ActAt::Time(2.5e-4)).expect("the node is held");
+        assert_eq!(run.advance(Some(PAUSE)), LiveReason::Stop);
+        let before = run.bytes();
+        for analysis in analyses {
+            let log = HandLog::default();
+            run.analyze(analysis, &log).expect("the analysis runs");
+            for point in log.points.borrow().iter() {
+                assert_eq!(point.net("code"), LOW);
+                assert!((point.unknown(run.node("c")) - 0.25).abs() < 1.0e-6, "held at {} V", point.unknown(run.node("c")));
+                assert!(point.unknown(run.node("o")).abs() < 1.0e-6, "the converter reads the forced net");
+            }
+            assert!(run.bytes() == before);
+        }
+        run.live.act(&LiveAction::Release { place: code }, ActAt::Time(5.5e-4)).expect("the net is let go");
+        run.live.act(&LiveAction::ReleaseNode { node: "c".into() }, ActAt::Time(5.5e-4)).expect("the node is let go");
+        run.advance(None);
+        run.live.finish().expect("the result")
+    };
+    InstantBench::assert_same_bits(&bench(&InstantBench::analyses()), &bench(&[]));
 }
 
 #[test]
@@ -536,11 +599,21 @@ struct InstantBench {
 }
 
 impl InstantBench {
+    /// The options of a run to `stop`.
+    fn options(stop: f64) -> TransientAnalysisOptions {
+        TransientAnalysisOptions::new(stop, stop.min(PAUSE) / 50.0)
+    }
+
     /// A run of `circuit` to `stop` that has not begun.
     fn over(circuit: CircuitInstance, stop: f64, context: AnalysisContext) -> InstantBench {
+        InstantBench::with(circuit, InstantBench::options(stop), context)
+    }
+
+    /// A run of `circuit` with `options` that has not begun.
+    fn with(circuit: CircuitInstance, options: TransientAnalysisOptions, context: AnalysisContext) -> InstantBench {
         let mut nets: Vec<(u32, String)> = circuit.bound().digital.plan().nets.iter().enumerate().map(|(id, net)| (id as u32, net.name.clone())).collect();
         nets.sort_unstable();
-        let options = LiveOptions { options: TransientAnalysisOptions::new(stop, stop.min(PAUSE) / 50.0), context, policy: Policy::default() };
+        let options = LiveOptions { options, context, policy: Policy::default() };
         InstantBench { live: LiveTransient::new(circuit, options).expect("a live transient"), names: nets.into_iter().map(|(_, name)| name).collect() }
     }
 

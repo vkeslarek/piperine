@@ -11,15 +11,19 @@
 //! One file per responsibility: `options` (what a run asks for), `system` (the stage's nonlinear
 //! system and the UIC clamps), `scheduled_sets` (the host's timed writes), `step_control` (the
 //! step, its error test and the next step's size), `attempt` (the analog side the protocol calls),
-//! `live` (a run that lives between two calls of its host);
+//! `host_crossing` (the crossings a host waits for), `live` (a run that lives between two calls of its host),
+//! `solver_parts` (what the solver keeps between two of them), `record_waits` (the records a host waits for);
 //! this file holds the solver, its setup and `solve`'s stages.
 
 mod attempt;
+mod host_crossing;
 mod live;
 mod options;
+mod record_waits;
 mod scheduled_sets;
 mod step_control;
 mod stop;
+mod solver_parts;
 mod system;
 
 pub(crate) use attempt::{DeviceMark, DeviceRun};
@@ -116,6 +120,8 @@ pub struct TransientSolver<'a> {
     /// Whether the assembly's terms were last evaluated at the last accepted solution: not so at the start of a run
     /// re-entered from a captured step, whose terms hold the last evaluation of an earlier run.
     terms_evaluated: bool,
+    /// Whether a host pauses the run (`LiveTransient`): a cancel then never interrupts a solve.
+    pauses: bool,
     /// The host's sink and waiters, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
 }
@@ -192,6 +198,7 @@ impl<'a> TransientSolver<'a> {
             net_writes: Vec::new(),
             reentry_state: None,
             terms_evaluated: false,
+            pauses: false,
             host: Default::default(),
         })
     }
@@ -507,6 +514,14 @@ impl TransientSolver<'_> {
     /// step loop. The digital engine leaves the circuit for the run and comes
     /// back after it, whatever the outcome.
     pub fn solve(&mut self) -> Result<TransientAnalysisResult> {
+        let prepared = self.prepare()?;
+        let end = self.run_protocol(prepared);
+        self.finish_solve(end)
+    }
+
+    /// What comes before the first solve of a run: its refusals, its times on the tick grid, the host's scheduled writes
+    /// in their nets' layouts and the two sides, with the digital engine taken out of the circuit.
+    fn prepare(&mut self) -> Result<PreparedRun> {
         self.refuse_chain()?;
         // the steps first: the default largest step is known by the stop as given
         self.round_steps()?;
@@ -515,8 +530,12 @@ impl TransientSolver<'_> {
         let commits = self.scheduled_commits()?;
         self.check_reentry_binding(&resume)?;
         let (side, run, settled, start) = self.sides(resume)?;
-        let end = self.run_protocol(side, TransientRun { run, settled }, &start, &commits);
-        self.finish_solve(end)
+        Ok(PreparedRun { side, analog: TransientRun { run, settled }, start, commits })
+    }
+
+    /// How the protocol of `run` maps time and bounds its loops.
+    fn protocol_options(&self, run: &DeviceRun) -> ProtocolOptions {
+        ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) }
     }
 
     /// The stop of the run on its tick grid: after [`TransientSolver::solve`], the stop the run ended at.
@@ -560,16 +579,8 @@ impl TransientSolver<'_> {
     /// smallest step follows a largest step under it (a resolution finer than 1 fs).
     fn round_steps(&mut self) -> Result<()> {
         let resolution = self.system.circuit.abi.digital.plan().resolution;
-        let spt = resolution.seconds_per_tick;
         let given = self.options.max_time_step;
-        let written = given.to_bits() != (self.options.stop_time / 100.0).to_bits();
-        if written && (given.is_nan() || resolution.tick_of(given).is_ok_and(|ticks| ticks.0 < 1)) {
-            return Err(AnalogError::simple(
-                SolverDomain::Transient,
-                format!("the largest step, {given:e} s, is zero ticks of {spt:e} s"),
-            ));
-        }
-        let largest = TransientAnalysisOptions::grid_time(given, spt).max(spt);
+        let largest = StopTick::largest_step(given, self.options.writes_max_time_step(), resolution)?;
         if self.options.time_step.to_bits() == given.to_bits() {
             self.options.time_step = largest;
         }
@@ -670,15 +681,16 @@ impl TransientSolver<'_> {
         Ok((side, run, settled, RunStart { resume, rewrites }))
     }
 
-    /// Runs the protocol from `start` to the stop time, the scheduled `commits` committed after the
+    /// Runs the protocol of `prepared` from its start to the stop time, the scheduled writes committed after the
     /// start; the digital engine comes back to the circuit whatever the outcome.
-    fn run_protocol(&mut self, side: DigitalSolverAdapter, analog: TransientRun, start: &RunStart, commits: &HostCommits) -> RunEnd {
+    fn run_protocol(&mut self, prepared: PreparedRun) -> RunEnd {
+        let PreparedRun { side, analog, start, commits } = prepared;
         // the protocol runs to the stop's tick; the analog side ends the step to it at the stop itself (§15)
         let (begin, stop) = (self.options.start_time, analog.run.time_loop.stop_instant);
         let hooks = self.host.clone();
         let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;
-        let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) };
+        let options = self.protocol_options(&run);
         let cancel = self.cancel_flag();
         let protocol = Protocol::new(side, TransientSide { tran: self, run, settled }, options);
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
@@ -725,6 +737,18 @@ impl TransientSolver<'_> {
         result.set_statistics(statistics);
         Ok(result)
     }
+}
+
+/// A run before its first solve.
+struct PreparedRun {
+    /// The discrete side.
+    side: DigitalSolverAdapter,
+    /// The analog side's state.
+    analog: TransientRun,
+    /// Where the run starts.
+    start: RunStart,
+    /// The host's scheduled writes that come after the start.
+    commits: HostCommits,
 }
 
 /// The analog side's state a run hands the protocol: its run and the discrete side's settled state.

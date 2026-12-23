@@ -61,7 +61,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 
 | Gate | When | Commands |
 | ---- | ---- | -------- |
-| lane | T1 to T33 | none: no cargo. `check_commit.py --message` before each commit |
+| lane | T1 to T33, T39 | none: no cargo. `check_commit.py --message` before each commit |
 | phase | T34, T35 | the Build line, then the `Run` lines the task names |
 | proofs | T36, T37 | `check_proofs.py host-iii`; the bench alone on the machine |
 | full | T38, once | the Build line with the `--no-run` lines of `examples/buck/README.md`; `cargo test --workspace`; the buck stage of that README; `Run py`; `validate_verification.py host-iii` |
@@ -93,6 +93,7 @@ T9 -> T10
 T11 -> T12
 T12 -> T13
 T14 -> T15
+T15 -> T39
 T16 -> T17
 T18 -> T19
 T19 -> T20
@@ -104,7 +105,7 @@ T30 -> T31
 | digital | T5 to T8 | `crates/piperine-digital-solver/`, `analyses/adapters/digital.rs`, `crates/piperine-solver/tests/host/host_watch.rs` |
 | protocol | T9, T10 | `crates/piperine-solver/src/protocol/`, `crates/piperine-solver/tests/protocol/` |
 | transient | T11 to T13 | `analyses/transient.rs`, `analyses/transient/`, `analyses/solver.rs`, `analyses/adapters/{transient,hooks}.rs`, `crates/piperine-solver/tests/transient/{live,host_crossing}.rs` |
-| node | T14, T15 | `crates/piperine-solver/src/circuit/`, `crates/piperine-analog-solver/src/device/{force,assembly,small_signal}.rs`, `crates/piperine-solver/tests/transient/node_force.rs` |
+| node | T14, T15, T39 | `crates/piperine-solver/src/circuit/`, `crates/piperine-analog-solver/src/device/{force,assembly,small_signal}.rs`, `crates/piperine-solver/tests/transient/node_force.rs` |
 | last-instant | T16, T17 | `analyses/{last_instant,dc,ac,noise}.rs`, `analyses/adapters/equilibrium.rs`, `crates/piperine-analog-solver/src/device/analysis_mark.rs`, `crates/piperine-solver/tests/transient/last_instant.rs` |
 | actions | T18 to T20 | `crates/piperine-api/src/session/{host,source,host_write,paths,top_ports,force,waits}.rs`, `crates/piperine-api/tests/host/{actions_at,force,waits}.rs` |
 | session | T21 | `crates/piperine-api/src/{session,fusion}.rs`, `session/{live,transient,run}.rs`, `crates/piperine-api/tests/host/sequencing.rs` |
@@ -1012,6 +1013,30 @@ T38
 **Gate**: full
 
 **Commit**: `docs(specs): close host-iii`
+
+---
+
+#### T39: A circuit bound again keeps what the host said
+
+**What**: A defect older than this feature, found by the node lane. A `set` of a structural param, or one a device answers with `RESHAPE`, binds the circuit again, and the new binding lost the run's temperature and every net `write_net` wrote, in silence. The temperature lives in the recipe; the written nets, a held node's among them, are taken over by name; a written net the new structure does not have, or has with another layout, refuses the `set` by name and nothing changes. A param written through a shared net, or by `write_net`, lives in the recipe as any other.
+
+**Where**: `crates/piperine-solver/src/circuit/instance.rs`
+**Also touches**: `crates/piperine-solver/src/circuit/{bind,builder}.rs`, `crates/piperine-device-fixtures/src/solver_devices/host_set.rs`, `crates/piperine-solver/tests/host/host_set.rs`
+**Depends on**: T15
+**Requirement**: HIII-02
+**Lane**: node
+**Executor**: Opus implements, another Opus verifies
+
+**Done when**:
+- [ ] the run's temperature stays, given by the first analysis or by `set_temperature`
+- [ ] a written net stays when its id changes
+- [ ] a written net that is gone refuses the `set`, naming it, and nothing changes
+- [ ] a held node stays held
+
+**Tests**: solver host `host_set::{a_structural_set_keeps_the_run_temperature, a_structural_set_keeps_a_written_net, a_structural_set_that_removes_a_written_net_is_refused, a_structural_set_keeps_a_held_node, a_structural_set_keeps_a_shared_param}`
+**Gate**: lane
+
+**Commit**: `fix(solver): a circuit bound again keeps what the host wrote`
 
 ---
 

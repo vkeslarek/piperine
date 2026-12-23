@@ -116,6 +116,7 @@ analyses
 analysis
 analytic
 analyze
+analyzed
 anchor
 anchored
 anchors
@@ -1224,7 +1225,9 @@ forbid
 forbidden
 forbids
 force
+forceable
 forced
+forces
 foreign
 forget
 forgets

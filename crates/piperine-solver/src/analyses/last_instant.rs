@@ -102,10 +102,13 @@ impl LiveTransient {
     /// the operating-point variables and the flows as they stand there: nothing of them is left once the call returns.
     /// Around the points of `Ac` and `Noise`, which solve none, they are those of [`view`](LiveTransient::view).
     ///
-    /// Refused, with nothing changed: a run that has not begun; one paused inside an instant, or with a commit of the
+    /// A net the host forces and a node it holds stay so in the analysis.
+    ///
+    /// Refused, with nothing changed: a run that has not begun, and one that failed; one paused inside an instant, or with a commit of the
     /// host's still due at it; an operating point or a sweep of a circuit with an `IRREVERSIBLE` reaction, which cannot
     /// be undone; a sweep that writes a structural param, or needs an instance in another shape.
     pub fn analyze(&mut self, analysis: &InstantAnalysis, hands: HostHands<'_>) -> Result<InstantResult> {
+        self.refuse_failed()?;
         self.refuse_analysis(analysis)?;
         let at = self.at();
         let solution = self.last_solution()?;
@@ -131,7 +134,7 @@ impl LiveTransient {
             return Err(LiveTransient::refused_analysis("the run has not begun".to_string()));
         };
         let engine = parts.digital.engine_mut();
-        if engine.is_instant_open() {
+        if parts.protocol.is_inside_an_instant() || engine.is_instant_open() {
             return Err(LiveTransient::refused_analysis("the instant is not over, the run is paused inside it or a commit is still due at it".to_string()));
         }
         match engine.irreversible_instance().filter(|_| analysis.runs_an_instant()) {
@@ -152,9 +155,12 @@ impl LiveTransient {
     fn run_at_instant(&mut self, analysis: &InstantAnalysis, at: LiveInstant, solution: &[f64], hands: HostHands<'_>) -> Result<InstantResult> {
         let HostHands { sink, observer } = hands;
         let (sink, observer) = (RefCell::new(sink), RefCell::new(observer));
+        // the flag that pauses the run cancels the analysis
+        let cancel = self.options.cancel.clone().or_else(|| self.context.cancel.clone());
+        let context = AnalysisContext { cancel, ..self.context.clone() };
         let mut run = InstantRun {
             circuit: &mut self.circuit,
-            context: &self.context,
+            context: &context,
             policy: &self.policy,
             point: InstantPoint { time: at.time, tick: at.tick, solution, linkage: analysis.linkage() },
             sink: &sink,
@@ -309,7 +315,7 @@ impl RunAside {
 
     /// Lends the run's engine to its circuit, or takes it back: the two change places.
     fn exchange_engines(&mut self, run: &mut LiveTransient) {
-        std::mem::swap(self.parts.digital.engine_mut(), &mut run.circuit.abi.digital);
+        self.parts.digital.swap_engine(&mut run.circuit.abi);
     }
 
     /// Puts the state of `run` back.

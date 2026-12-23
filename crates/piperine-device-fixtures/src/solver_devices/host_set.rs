@@ -3,11 +3,11 @@
 use std::sync::OnceLock;
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
-use piperine_abi::layout::{BIT, HIGH, LOW};
+use piperine_abi::layout::{BIT, F64, HIGH, LOW};
 use piperine_abi::lens::FunctionFrameLens;
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, WritePosition};
+use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReadPosition, WritePosition};
 use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write,
 };
@@ -107,6 +107,54 @@ impl DeviceImplementation for Collapsible {
     }
 }
 
+// ---------------------------------------------------------------------------
+// GatedInverter: a structural param that says whether a discrete port exists
+// ---------------------------------------------------------------------------
+
+/// The `gated` a `GatedInverter` has by default: the port `enable` exists.
+const GATED: [u8; 8] = 1.0_f64.to_le_bytes();
+
+/// Its structural param `gated` says whether it has the discrete port `enable`: with it, `closed` is the inverse of
+/// `enable`; without it, `gated <= 0`, it has neither pin and the nets bound after them take earlier ids.
+///
+/// gated pins: gated=0 (PARAM F64 STRUCTURAL, default 1); set=1 (PRIVATE BIT); enable=2 (PORT BIT); closed=3 (PRIVATE BIT)
+///   fn 0 "setup": reads [gated] writes [set]; fn 1 "gate": reads [enable] writes [closed]
+/// plain pins: gated=0; set=1; fn 0 "setup"
+pub struct GatedInverter;
+
+/// The shape of `GatedInverter` with the port `enable`.
+static GATED_SHAPE: OnceLock<SharedShape> = OnceLock::new();
+/// The shape of `GatedInverter` without the port `enable`.
+static PLAIN_SHAPE: OnceLock<SharedShape> = OnceLock::new();
+static GATED_INVERTER: OnceLock<RawDeviceType> = OnceLock::new();
+
+impl DeviceImplementation for GatedInverter {
+    fn default_shape() -> &'static SharedShape {
+        ShapeParts::shape_of(&GATED_SHAPE, || HostSetShapes::gated_inverter_shape(true))
+    }
+
+    fn create(values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        let gated = values.real(DiscretePinIndex::at(0)).unwrap_or(1.0) > 0.0;
+        let shape = if gated { Self::default_shape() } else { ShapeParts::shape_of(&PLAIN_SHAPE, || HostSetShapes::gated_inverter_shape(false)) };
+        Ok((GatedInverter, shape.clone()))
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        if function.position() == 0 {
+            return frame.write(WritePosition::at(0), &HIGH);
+        }
+        let enable = frame.read::<u8>(ReadPosition::at(0))?;
+        frame.write(WritePosition::at(0), &u8::from(enable == 0))
+    }
+}
+
+impl GatedInverter {
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<GatedInverter>(&GATED_INVERTER, "GatedInverter")
+    }
+}
+
 impl CheckedResistor {
     /// The module of the device, built once.
     pub fn module() -> &'static RawDeviceType {
@@ -151,6 +199,27 @@ impl HostSetShapes {
         code.partial(write, read_n);
         builder.function(code);
         builder.freeze().expect("the checked resistor freezes")
+    }
+
+    /// The shape of `GatedInverter`, with the port `enable` or without it (`gated`).
+    pub fn gated_inverter_shape(gated: bool) -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let param = DiscretePinSpecification::new("gated", &F64, Linkage::parameter()).flag(DiscretePinFlag::Structural).initial_value(&GATED);
+        let param = builder.discrete_pin(param);
+        let set = builder.discrete_pin(DiscretePinSpecification::new("set", &BIT, Linkage::private()));
+        let mut setup = FunctionSpecification::new("setup").origin(ORIGIN);
+        setup.read::<f64>(Read::discrete_pin_value(param));
+        setup.write::<u8>(Write::discrete_pin_value(set));
+        builder.function(setup);
+        if gated {
+            let enable = builder.discrete_pin(DiscretePinSpecification::new("enable", &BIT, Linkage::port(0)));
+            let closed = builder.discrete_pin(DiscretePinSpecification::new("closed", &BIT, Linkage::private()));
+            let mut gate = FunctionSpecification::new("gate").origin(ORIGIN);
+            gate.read::<u8>(Read::discrete_pin_value(enable));
+            gate.write::<u8>(Write::discrete_pin_value(closed));
+            builder.function(gate);
+        }
+        builder.freeze().expect("the gated inverter freezes")
     }
 
     /// The shape of the collapsible fixture, built once and shared by every instance.

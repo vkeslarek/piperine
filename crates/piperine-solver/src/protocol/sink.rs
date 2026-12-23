@@ -78,6 +78,12 @@ impl<'s> SinkDelivery<'s> {
         self.sink = Some(sink);
     }
 
+    /// The buffers, with the host's destination given back.
+    pub(super) fn without_sink(self) -> SinkDelivery<'static> {
+        let SinkDelivery { sink: _, reads_traces, pending, traces, scratch, drained, stream, later, per_instant_seconds } = self;
+        SinkDelivery { sink: None, reads_traces, pending, traces, scratch, drained, stream, later, per_instant_seconds }
+    }
+
     /// Sets how the look-ahead of the next step delivers: per instant (`Some`, the seconds of one tick) or at the
     /// acceptance (`None`).
     pub(super) fn stream_instants(&mut self, seconds_per_tick: Option<f64>) {
