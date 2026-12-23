@@ -7,7 +7,7 @@ use super::process::PiperineProcess;
 
 #[test]
 fn info_prints_params_ports_and_streams() {
-    // Book claims held here: cli~c796cd27
+    // Book claims held here: cli~97cdb2ba
     // HII-11 AC 1: in `examples/rc`, the top, then the tables: `r` and `c`
     // of the low-pass are among the params; nothing was compiled
     let cache = tempfile::tempdir().expect("tmp");

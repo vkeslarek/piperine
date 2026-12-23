@@ -7712,7 +7712,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>piperine build</code></td><td>Compiles the top of every run ahead of time.</td></tr>
 <tr><td><code>piperine fmt</code></td><td>Formats the sources, keeping every comment.</td></tr>
 <tr><td><code>piperine clean</code></td><td>Removes what the tool wrote.</td></tr>
-<tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports and record streams.</td></tr>
+<tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports, record streams, aliases and operating-point variables.</td></tr>
 <tr><td><code>piperine py init</code></td><td>Prepares the project for Python programs and tests.</td></tr>
 </tbody></table></div>
 
@@ -7821,16 +7821,16 @@ module Step() {
 <pre data-lang="toml">[run.step]
 bench      = "benches/step.msl"   # the root crate is this file; without it, the library
 top        = "Step"               # needed only when the choice is not unique
-analysis   = "transient"          # op | dc | ac | transient | tf | pz | sens | pss
+analysis   = "transient"          # op | dc | ac | noise | transient | tf | pz | sens | pss | sp
 stop       = 10e-6                # transient
 max_step   = 10e-9                # transient, optional
 print_step = 1e-6                 # transient, optional
 sweep      = "v1.dc"              # dc: the path of a param
-from       = -1.0                 # dc, ac; transient: the first time kept
-to         = 0.8                  # dc, ac
+from       = -1.0                 # dc, ac, noise, sp; transient: the first time kept
+to         = 0.8                  # dc, ac, noise, sp
 step       = 0.05                 # dc
-per_decade = 10                   # ac, or:
-points     = 41                   # ac, linear
+per_decade = 10                   # ac, noise, sp, or:
+points     = 41                   # ac, noise, sp: linear
 print      = ["vout", "i(v1)"]    # what the table shows
 streams    = ["trip", "checks"]   # keep only these record streams
 params     = { "r1.r" = 2000.0 }  # set before the analysis
@@ -7848,11 +7848,15 @@ maxrounds  = 20                   #   and the bounds the solver gives up at
 maxmicro   = 1000
 max_steps  = 2000000
 nodeset    = { "vout" = 0.5 }     # op, dc: the first guess of the operating point
-input      = "v1"                 # tf, pz: the source that excites
-output     = "vout"               # tf, pz: the node that is measured
+input      = "v1"                 # tf, pz, noise: the source that excites
+output     = "vout"               # tf, pz, noise: the node that is measured
 wrt        = ["r1.r"]             # sens: the params to differentiate by
 period     = 4e-6                 # pss
-tstab      = 8e-6                 # pss: the transient before the orbit</pre>
+tstab      = 8e-6                 # pss: the transient before the orbit
+fourier    = 250e3                # transient, pss: the fundamental of the Fourier tables
+harmonics  = 5                    #   and how many harmonics they list
+ports      = ["near", "far"]      # sp: the nodes of the ports, in order
+z0         = 50.0                 # sp: the reference impedance, one or one per port</pre>
 
 <p>That listing shows the keys side by side; it is not a run you could execute, because each analysis reads only its own numbers and a key outside its analysis is an error. Numbers are TOML numbers: write <code>10e-6</code>, not <code>10u</code>.</p>
 
@@ -7861,16 +7865,16 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tbody>
 <tr><td><code>bench</code></td><td><code>--bench</code></td><td>all</td><td>The bench file, relative to the project.</td></tr>
 <tr><td><code>top</code></td><td><code>--top</code></td><td>all</td><td>The top module, by name.</td></tr>
-<tr><td><code>analysis</code></td><td><code>--analysis</code></td><td>all</td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>tf</code>, <code>pz</code>, <code>sens</code> or <code>pss</code>. Required.</td></tr>
+<tr><td><code>analysis</code></td><td><code>--analysis</code></td><td>all</td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>tf</code>, <code>pz</code>, <code>sens</code>, <code>pss</code> or <code>sp</code>. Required.</td></tr>
 <tr><td><code>stop</code></td><td><code>--stop</code></td><td><code>transient</code></td><td>The end time, in seconds. Required, greater than 0.</td></tr>
 <tr><td><code>max_step</code></td><td><code>--max-step</code></td><td><code>transient</code></td><td>The largest time step the solver may take.</td></tr>
 <tr><td><code>print_step</code></td><td><code>--print-step</code></td><td><code>transient</code></td><td>One table row per multiple of it, instead of one per solver step.</td></tr>
 <tr><td><code>from</code></td><td><code>--from</code></td><td><code>transient</code></td><td>The first time the result keeps, 0 by default. The solver still runs from 0; steps before it are computed and not kept.</td></tr>
 <tr><td><code>sweep</code></td><td><code>--sweep</code></td><td><code>dc</code></td><td>The param to step, by path.</td></tr>
-<tr><td><code>from</code>, <code>to</code></td><td><code>--from</code>, <code>--to</code></td><td><code>dc</code>, <code>ac</code>, <code>noise</code></td><td>The ends of the sweep: param values, or frequencies in hertz.</td></tr>
+<tr><td><code>from</code>, <code>to</code></td><td><code>--from</code>, <code>--to</code></td><td><code>dc</code>, <code>ac</code>, <code>noise</code>, <code>sp</code></td><td>The ends of the sweep: param values, or frequencies in hertz.</td></tr>
 <tr><td><code>step</code></td><td><code>--step</code></td><td><code>dc</code></td><td>The increment: points are <code>from + k · step</code> while not past <code>to</code>.</td></tr>
-<tr><td><code>per_decade</code></td><td><code>--per-decade</code></td><td><code>ac</code>, <code>noise</code></td><td>A logarithmic grid with this many points per decade.</td></tr>
-<tr><td><code>points</code></td><td><code>--points</code></td><td><code>ac</code>, <code>noise</code></td><td>A linear grid with this many points in all. Exactly one of the two.</td></tr>
+<tr><td><code>per_decade</code></td><td><code>--per-decade</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>A logarithmic grid with this many points per decade.</td></tr>
+<tr><td><code>points</code></td><td><code>--points</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>A linear grid with this many points in all. Exactly one of the two.</td></tr>
 <tr><td><code>print</code></td><td><code>--print</code>, repeatable</td><td>all</td><td>The signals of the table, in order.</td></tr>
 <tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td></tr>
 <tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td></tr>
@@ -7893,6 +7897,10 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tr><td><code>wrt</code></td><td><code>--wrt</code>, repeatable</td><td><code>sens</code></td><td>A param to differentiate by, by path.</td></tr>
 <tr><td><code>period</code></td><td><code>--period</code></td><td><code>pss</code></td><td>The period of the drive, in seconds. Required.</td></tr>
 <tr><td><code>tstab</code></td><td><code>--tstab</code></td><td><code>pss</code></td><td>The length of the transient that comes before the orbit, 0 by default.</td></tr>
+<tr><td><code>fourier</code></td><td><code>--fourier</code></td><td><code>transient</code>, <code>pss</code></td><td>The fundamental, in hertz, of a Fourier table of every printed signal.</td></tr>
+<tr><td><code>harmonics</code></td><td><code>--harmonics</code></td><td><code>transient</code>, <code>pss</code></td><td>How many harmonics a Fourier table lists, from 1 to 99; 9 by default. It needs <code>fourier</code>.</td></tr>
+<tr><td><code>ports</code></td><td><code>--ports a,b</code></td><td><code>sp</code></td><td>The nodes of the ports, in order: port 1, port 2 and so on. Required.</td></tr>
+<tr><td><code>z0</code></td><td><code>--z0 50,75</code></td><td><code>sp</code></td><td>The reference impedance of the ports, in ohms, 50 by default: one number for all, or one for each.</td></tr>
 <tr><td><code>sweeps</code></td><td><code>--sweeps</code>, repeatable</td><td>all</td><td>The axes of a sweep over params; the flags replace the key.</td></tr>
 <tr><td><code>mc</code></td><td><code>--mc draws=n,seed=s</code></td><td>all</td><td>The draws, seed and constraints of a Monte Carlo run; the flag sets only the entries it names.</td></tr>
 <tr><td><code>vary</code></td><td><code>--vary</code>, repeatable</td><td>all</td><td>The params a Monte Carlo run draws, and their distributions; the flags replace the key.</td></tr>
@@ -7954,6 +7962,7 @@ time         Step.vin    Step.vout
 <tr><td><code>pz</code></td><td>one per pole and zero</td><td><code>kind</code>, <code>real</code>, <code>imag</code></td></tr>
 <tr><td><code>sens</code></td><td>one per <code>wrt</code> param</td><td><code>param</code>, then <code>d(&lt;path&gt;)</code> per signal</td></tr>
 <tr><td><code>pss</code></td><td>one per <code>print_step</code> across one period of the orbit</td><td><code>time</code>, then one per signal</td></tr>
+<tr><td><code>sp</code></td><td>one per frequency</td><td><code>freq</code>, then <code>mag(S11)</code>, <code>phase(S11)</code>, <code>mag(S12)</code> and so on through the matrix, the phase in degrees</td></tr>
 </tbody></table></div>
 
 <p>With <code>print_step</code>, an analog value is interpolated linearly between the two solver steps around the row's time, and a digital value is the one it held at that time. Use it whenever a run takes many steps: the solver still computes all of its steps, but the table, the plot and the memory of the run hold only the rows of the grid.</p>
@@ -7961,6 +7970,23 @@ time         Step.vin    Step.vout
 <p>A long run with many unknowns would hold a great deal if it kept every step, so it does not: a run writes each row of its table as the solver reaches it and keeps none of the steps, which makes the memory of a run the size of its table, however long the run is. <code>from</code> trims the start of that table: the solver integrates from 0 as always, and the table starts at <code>from</code>. Records are not affected; every one prints. With <code>print_step</code> too, the first row is the first multiple of <code>print_step</code> at or after <code>from</code>, interpolated between the solver steps around it. The buck converter at the end of this chapter prints its whole start on a grid, with no <code>from</code> at all.</p>
 
 <p><strong>What you can print.</strong> A node gives its voltage, a digital signal its value, and <code>i(&lt;instance&gt;)</code> the current through an instance such as a source. Each is named by its path, written in full or relative to the top: <code>vout</code> and <code>Step.vout</code> are the same signal. A column is always headed by the full path. With no <code>print</code>, the table shows the top module's own signals and ports, in the order they are declared.</p>
+
+<p>The instance does not have to be a source. Any part that joins two nodes can be asked for its current, so there is no need to put a zero-volt source in series only to measure it. Here is the resistor of the step response, beside the voltage it is charging:</p>
+
+<pre data-lang="sh">piperine run step --print vout --print 'i(r1)'</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --print vout --print i(r1)" data-cli-project="rc">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vout    i(Step.r1)
+0.000000e0   0.000000e0   1.000000e-3
+1.000000e-6  6.320928e-1  3.679072e-4
+2.000000e-6  8.646682e-1  1.353318e-4
+3.000000e-6  9.502193e-1  4.978070e-5
+4.000000e-6  9.816886e-1  1.831140e-5
+5.000000e-6  9.932653e-1  6.734700e-6</pre>
+
+<p>Read the two columns against each other. At time 0 the capacitor is empty, all of the 1&nbsp;V stands across the 1&nbsp;kΩ resistor, and 1&nbsp;mA flows. As <code>vout</code> rises there is less left across the resistor, and the current dies away with it. A positive current goes from the first node of the branch to the second, here from <code>vin</code> to <code>vout</code>. In a capacitor it is the charging current, the part the model writes with <code>ddt</code>. The analyses that take <code>i(…)</code> of any part are <code>op</code>, <code>dc</code>, <code>transient</code>, <code>pss</code>, <code>ac</code>, where it has a magnitude and a phase, and <code>sens</code>.</p>
 
 <p><strong>How values are written.</strong> A real has six decimals and an exponent, <code>7.500000e0</code>; a <code>bool</code> is <code>true</code> or <code>false</code>; an integer is decimal; a four-state <code>Logic</code> is its characters, <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, highest level first, as in <code>10xz</code>; an absent <code>Option</code> is <code>None</code>; a text field is in double quotes. The same input gives the same characters every time: nothing on this output depends on the clock, on your directories or on what was cached.</p>
 
@@ -8162,11 +8188,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <h3>The solver's options</h3>
 
-<p>Tolerances, the temperature and the bounds the solver gives up at are keys of a run too, each with its flag (table above). They carry the names ngspice gives its <code>.options</code>, in lowercase. A run that sets none behaves as it always has. <code>nodeset</code> seeds the first guess of an operating point; the iteration converges on the same point whatever the guess when the circuit has one, so a seed matters for a circuit that has several. Save this as <code>lowpass.msl</code>, a divider with a capacitor, anywhere:</p>
+<p>Tolerances, the temperature and the bounds the solver gives up at are keys of a run too, each with its flag (table above). They carry the names ngspice gives its <code>.options</code>, in lowercase. A run that sets none behaves as it always has. <code>nodeset</code> seeds the first guess of an operating point; the iteration converges on the same point whatever the guess when the circuit has one, so a seed matters for a circuit that has several. Save this as <code>lowpass.msl</code>, a divider with a capacitor, anywhere. Its resistor also works out the power it burns, in a <code>let</code> that nothing in the design reads yet:</p>
 
 <!-- cli-file: lowpass.msl -->
 <pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
-analog for Resistor { i(p, n) +> v(p, n) / r; }
+analog for Resistor {
+    let power = v(p, n) * v(p, n) / r;
+    i(p, n) +> v(p, n) / r;
+}
 
 pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }
 analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
@@ -8192,9 +8221,9 @@ Lowpass.vout  7.500000e0</pre>
 
 <p>A <code>nodeset</code> seeds the operating point of every analysis, <code>ac</code> and <code>transient</code> included, which take their own inside the solver: where the circuit has more than one equilibrium, the run reaches the one the seed picks. A transient that needs more attempts than <code>max_steps</code> fails naming the budget; raise it and the same run succeeds.</p>
 
-<h3>Four more analyses</h3>
+<h3>Five more analyses</h3>
 
-<p>Beyond <code>op</code>, <code>dc</code>, <code>ac</code> and <code>transient</code>, a run can ask for the small-signal transfer function, the poles and zeros, the sensitivity of a node to params, and the periodic steady state. Each reads its own keys, and the table has its own shape (the table of shapes above).</p>
+<p>Beyond <code>op</code>, <code>dc</code>, <code>ac</code> and <code>transient</code>, a run can ask for the small-signal transfer function, the poles and zeros, the sensitivity of a node to params, the periodic steady state, and the scattering parameters. Each reads its own keys, and the table has its own shape (the table of shapes above).</p>
 
 <p><strong><code>tf</code></strong> excites a source and measures a node: the gain, the input resistance seen by the source and the output resistance seen at the node. The source is named by its instance, <code>v1</code> or in full, <code>Lowpass.v1</code>; the run drives the instance's potential branch, else its switch branch (a potential contribution under a condition), as a voltage source, else its one flow contribution by a unit current across that contribution's two nodes, the gain then in volts per ampere, and refuses with <code>E0801</code> an instance with neither branch and no flow contribution or several.</p>
 
@@ -8273,9 +8302,69 @@ time         Steady.vout
 
 <p>The first and last rows are equal: the circuit is back where the period began. The source's edges are a picosecond wide, so <code>max_step</code> is what keeps the solver from stepping over them.</p>
 
+<p><strong>What is the wave made of?</strong> A wave that repeats is a mean value plus sines at the frequency of the drive and at its multiples, the <em>harmonics</em>. <code>fourier</code> takes the wave apart for you. Give it the frequency of the first harmonic, the <em>fundamental</em>: the period here is 4&nbsp;µs, so 250&nbsp;kHz. <code>harmonics</code> says how many to list; left out, it is 9.</p>
+
+<pre data-lang="sh">piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier 250e3 --harmonics 5 --print vout</pre>
+
+<pre data-lang="text" data-cli-output="piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier 250e3 --harmonics 5 --print vout">run pulse: pss, top Steady
+
+time         Steady.vout
+8.000000e-6  1.192517e-1
+9.000000e-6  6.759907e-1
+1.000000e-5  8.808037e-1
+1.100000e-5  3.241597e-1
+1.200000e-5  1.192517e-1
+
+fourier Steady.vout
+harmonic  freq        mag          phase        norm_mag     norm_phase
+0         0.000000e0  5.000979e-1  0.000000e0   0.000000e0   0.000000e0
+1         2.500000e5  3.419099e-1  -5.753957e1  1.000000e0   0.000000e0
+2         5.000000e5  5.938205e-5  1.579017e1   1.736775e-4  7.332974e1
+3         7.500000e5  4.408145e-2  -7.808274e1  1.289271e-1  -2.054317e1
+4         1.000000e6  3.078993e-5  5.310068e0   9.005274e-5  6.284964e1
+5         1.250000e6  1.611275e-2  -8.284961e1  4.712570e-2  -2.531004e1
+thd  1.372700e1
+hd2  1.736775e-2
+hd3  1.289271e1</pre>
+
+<p>The table of the run is the one you know. The Fourier table comes after it, one for each printed signal. Row 0 is the mean: the drive is high half of the time, so the mean is 0.5&nbsp;V. Row 1 is the fundamental. For the others look at <code>norm_mag</code>, the size against the fundamental: the third harmonic is about 0.129 of it and the fifth about 0.047, already small, because the RC holds back the fast ones. The even rows are nothing. The second half of this wave mirrors the first, and such a wave has no even harmonics; what is left there is the error of the time steps, and the phase of a row that small has no meaning. Phases are in degrees.</p>
+
+<p><strong>Distortion is read here too.</strong> There is no analysis to ask it from; it is the last three lines. <code>hd2</code> and <code>hd3</code> are the second and the third harmonic in percent of the fundamental, and <code>thd</code> is all the listed harmonics above the first taken together. Feed an amplifier a clean sine, and these three numbers say how much of its output it added by itself. A <code>transient</code> takes the same two keys and uses the last period of its run, so give the circuit the time to settle before the end.</p>
+
+<p><strong><code>sp</code></strong> describes a circuit by what it does to waves. At high frequencies nobody touches a node with a probe. You send a wave down a cable into one port of the circuit, and you measure what comes back and what comes out of the other port. Those are the <em>scattering parameters</em>: S11 is the share that returns from port 1, and S21 is the share that went into port 1 and came out of port 2. Save a circuit with two ends as <code>twoport.msl</code>:</p>
+
+<!-- cli-file: twoport.msl -->
+<pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+
+module TwoPort() {
+    signal near: Electrical;
+    signal far: Electrical;
+    let r1 = Resistor(near, far) { r: 100.0 };
+    let c1 = Capacitor(far, gnd) { c: 1n };
+}</pre>
+
+<p>There is no source in it, because the analysis brings its own. <code>ports</code> names the nodes where the cables go, in order, and each is measured against ground:</p>
+
+<pre data-lang="sh">piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1</pre>
+
+<pre data-lang="text" data-cli-output="piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1">run twoport: sp, top TwoPort
+
+freq        mag(S11)     phase(S11)    mag(S12)     phase(S12)   mag(S21)     phase(S21)   mag(S22)     phase(S22)
+1.000000e5  4.999229e-1  -4.498243e-1  4.998613e-1  -1.349750e0  4.998613e-1  -1.349750e0  5.004160e-1  -4.047754e0
+1.000000e6  4.926408e-1  -4.331126e0   4.866733e-1  -1.325818e1  4.866733e-1  -1.325818e1  5.380032e-1  -3.848982e1
+1.000000e7  3.637447e-1  -9.484629e0   1.953415e-1  -6.700299e1  1.953415e-1  -6.700299e1  9.410234e-1  -1.450222e2</pre>
+
+<p>Look at <code>mag(S21)</code> first, down the rows: it is the filter. At 100&nbsp;kHz the capacitor hardly counts, and half of the wave gets through the 100&nbsp;Ω; at 10&nbsp;MHz only 0.195 of it does. Then look at <code>mag(S22)</code>, the wave sent into the far end. It climbs to 0.941: at 10&nbsp;MHz the capacitor is almost a short, and it throws nearly everything back. S12 equals S21, as in every circuit made only of resistors, capacitors and inductors: such a circuit passes a wave equally well in both directions.</p>
+
+<p>What returns depends on the cable, so the numbers mean something only together with its impedance, <code>z0</code>. It is 50&nbsp;Ω unless you say otherwise: <code>--z0 75</code> for every port, <code>--z0 50,75</code> for one each. The same impedance joins each port to ground while the operating point is found, so a port of an amplifier that must keep its bias needs a capacitor in series, as it does on the bench.</p>
+
 <h3>Describing a design: <code>piperine info</code></h3>
 
-<p><strong><code>piperine info [&lt;run&gt;]</code></strong> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, <code>where</code> condition, origin and whether they are structural; the ports; the record streams; and the aliases with the instances placed through each. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
+<p><strong><code>piperine info [&lt;run&gt;]</code></strong> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, <code>where</code> condition, origin and whether they are structural; the ports; the record streams; the aliases with the instances placed through each; and the operating-point variables. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
 
 <pre data-lang="sh">piperine info lowpass.msl</pre>
 
@@ -8295,9 +8384,26 @@ streams
 stream  fields
 
 aliases
-alias  target  bindings  instances</pre>
+alias  target  bindings  instances
+
+opvars
+path              type
+Lowpass.r1.power  f64
+Lowpass.r2.power  f64</pre>
 
 <p>The top of <code>lowpass.msl</code> has no ports, writes no records and places nothing through an alias, so those three tables are empty. The <code>origin</code> column says where each value came from: <code>default</code> is the module's default, <code>placement</code> is the block of the placement, <code>alias &lt;path&gt;</code> is the block of an alias, and <code>host</code> is a <code>set</code> made since the design was built.</p>
+
+<p>The last table is the one to look at when a model has more to tell than its voltages. <code>opvars</code> lists the <strong>operating-point variables</strong>: every <code>let</code> with a name at the top level of an <code>analog</code> block. The model computes it on the way to its currents, and a run prints it by its path, like any signal. Here is the <code>power</code> of the two resistors:</p>
+
+<pre data-lang="sh">piperine run lowpass.msl --analysis op --print r1.power --print r2.power</pre>
+
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis op --print r1.power --print r2.power">run lowpass: op, top Lowpass
+
+signal            value
+Lowpass.r1.power  6.250000e-3
+Lowpass.r2.power  1.875000e-2</pre>
+
+<p>The 2.5&nbsp;V across <code>r1</code> cost it 6.25&nbsp;mW, and the 7.5&nbsp;V across <code>r2</code> cost it 18.75&nbsp;mW. You wired nothing and emitted nothing; you gave a value a name. A transistor model can name its transconductance and its threshold in this way, and they are the first things a designer asks of an operating point.</p>
 
 <p>What <code>info</code> prints, a program reads from a session as <strong>metadata</strong>, without running it:</p>
 
@@ -8324,7 +8430,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }</pre>
 </div>
 
-<p>The metadata has the four tables of <code>info</code> as four lists, <code>params</code>, <code>ports</code>, <code>streams</code> and <code>aliases</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
+<p>The metadata has the five tables of <code>info</code> as five lists, <code>params</code>, <code>ports</code>, <code>streams</code>, <code>aliases</code> and <code>operating_point_variables</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
 
 <pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
 Lowpass.r1.r: f64, where (r > 0.0)
@@ -12040,14 +12146,15 @@ flowchart LR
 <tr><td>Operating point</td><td><code>op</code></td><td>The equilibrium: every <code>ddt</code> is zero, digital settled.</td><td>none</td><td></td></tr>
 <tr><td>DC sweep</td><td><code>dc</code></td><td>An operating point at each value of one param.</td><td><code>sweep</code>, <code>from</code>, <code>to</code>, <code>step</code></td><td><code>plot</code></td></tr>
 <tr><td>AC</td><td><code>ac</code></td><td>The small-signal response over frequency, linearized at the operating point.</td><td><code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>plot</code></td></tr>
-<tr><td>Transient</td><td><code>transient</code></td><td>The response over time, with an adaptive step.</td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>plot</code></td></tr>
+<tr><td>Transient</td><td><code>transient</code></td><td>The response over time, with an adaptive step.</td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td></tr>
 <tr><td>Transfer function</td><td><code>tf</code></td><td>DC gain, input resistance and output resistance.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
 <tr><td>Pole-zero</td><td><code>pz</code></td><td>The poles and zeros of a transfer function.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
 <tr><td>Sensitivity</td><td><code>sens</code></td><td>How the printed signals move with each named param, at the operating point.</td><td><code>wrt</code></td><td></td></tr>
-<tr><td>Periodic steady state</td><td><code>pss</code></td><td>The state that repeats itself after one period, by shooting.</td><td><code>period</code></td><td><code>tstab</code>, <code>max_step</code>, <code>print_step</code>, <code>plot</code></td></tr>
+<tr><td>Periodic steady state</td><td><code>pss</code></td><td>The state that repeats itself after one period, by shooting.</td><td><code>period</code></td><td><code>tstab</code>, <code>max_step</code>, <code>print_step</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td></tr>
+<tr><td>Scattering parameters</td><td><code>sp</code></td><td>The S matrix of a circuit seen from its ports, over frequency.</td><td><code>ports</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>z0</code></td></tr>
 </tbody></table></div>
 
-<p>The solver has two more analyses that a run table does not name yet: S-parameters (the scattering matrix of an N-port), and sensitivity to many params at once by one adjoint solve. They are built and tested inside the solver, and a run cannot ask for them yet.</p>
+<p>The solver has one more analysis that a run table does not name yet: sensitivity to many params at once by one adjoint solve. It is built and tested inside the solver, and a run cannot ask for it yet.</p>
 
 <h3>Running each analysis</h3>
 
@@ -12181,7 +12288,9 @@ freq        onoise        inoise
 onoise_total  5.699734e-8
 inoise_total  4.069336e-7</pre>
 
-<p><strong>Periodic steady state.</strong> <code>period</code> is the period of the drive. The solver first runs a transient of length <code>tstab</code>, then repeats one period until the state at its end equals the state at its start; the table is one period of that orbit. It needs a circuit with a periodic source, and chapter 15 runs one.</p>
+<p><strong>Periodic steady state.</strong> <code>period</code> is the period of the drive. The solver first runs a transient of length <code>tstab</code>, then repeats one period until the state at its end equals the state at its start; the table is one period of that orbit. It needs a circuit with a periodic source, and chapter 15 runs one. With <code>fourier</code>, here or on a transient, every printed signal also gets the table of its harmonics and its distortion.</p>
+
+<p><strong>Scattering parameters.</strong> <code>ports</code> names the nodes where waves enter and leave, and the grid is the one of AC. The circuit is linearized at its operating point, with each port joined to ground through its reference impedance <code>z0</code>, and excited one port at a time. Chapter 15 runs one and reads its table.</p>
 
 <h3>Finding the operating point</h3>
 
@@ -12309,6 +12418,10 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code></td><td>an instance: a voltage source or a current source</td><td>The source that excites.</td></tr>
 <tr><td><code>output</code></td><td><code>tf</code>, <code>pz</code></td><td>the path of a node</td><td>The node that is measured.</td></tr>
 <tr><td><code>wrt</code></td><td><code>sens</code></td><td>one or more param paths</td><td>The params to differentiate by.</td></tr>
+<tr><td><code>fourier</code></td><td><code>transient</code>, <code>pss</code></td><td>&gt; 0, and one period fits in the run</td><td>The fundamental of the Fourier tables, in hertz.</td></tr>
+<tr><td><code>harmonics</code></td><td><code>transient</code>, <code>pss</code></td><td>1 to 99</td><td>The harmonics each Fourier table lists, 9 by default. It needs <code>fourier</code>.</td></tr>
+<tr><td><code>ports</code></td><td><code>sp</code></td><td>one or more node paths</td><td>The ports, in order, each against ground.</td></tr>
+<tr><td><code>z0</code></td><td><code>sp</code></td><td>&gt; 0; one for all ports, or one for each</td><td>The reference impedance, in ohms, 50 by default.</td></tr>
 <tr><td><code>sweeps</code></td><td>all</td><td>an array of axes, each a <code>param</code> and its points</td><td>The params a sweep steps over.</td></tr>
 <tr><td><code>mc</code></td><td>all</td><td><code>draws</code> ≥ 1; <code>seed</code> 0 by default</td><td>A Monte Carlo run; it needs <code>vary</code>.</td></tr>
 <tr><td><code>vary</code></td><td>all</td><td><code>dist</code> is <code>normal</code> or <code>uniform</code></td><td>The params drawn; it needs <code>mc</code>.</td></tr>
