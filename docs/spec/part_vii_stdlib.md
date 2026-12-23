@@ -110,6 +110,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `init` | module, result `Event` | §22.1.6 | `changed` |
 | `every` | module, result `Event` | §22.1.7 | `at` |
 | `since` | module, result `f64` | §22.1.8 | `changed`, `now` |
+| `SFix`, `UFix` | value types | §22.1.9 | `Int`, `UInt`, `Add`, `Mul`, `From` |
 | `State` | nature | §22.2.1 | `Potential`, `Flow` |
 | `Value`, `Rate` | quantity struct | §22.2.1 | — |
 | `pos`, `rate` | `fn` | §22.2.1 | `potential`, `flow` |
@@ -684,6 +685,28 @@ digital<T> for since<T> {
 | `since(s)` | `0 − t`: `inf` before the first change, `0` after one at `(0, ·)` | `now() − t` | `now() − t` | as the equilibrium solve |
 
 In an analysis run at a transient's last instant `now()` is that instant (§16.2), in every column.
+
+#### 22.1.9 `SFix` and `UFix`
+
+Fixed-point numbers are a library of `std::values`, written in MSL. No intrinsic, no literal and no `as` rule is involved: the value is an integer, the scale is the const argument, and the operators are the `impl`s of the traits of §22.7.
+
+```rust
+/// A signed fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: Int<N>,
+}
+
+/// An unsigned fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct UFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: UInt<N>,
+}
+```
+
+1. `SFix` holds an `Int<N>` and `UFix` a `UInt<N>`; each derives `Repr`, the comparisons, `Hash`, `Debug` and `Default`, so it is a value type a carrier, a signal and a port take. Comparisons compare the integers, so only two values of equal `N` and `F` compare.
 
 ---
 

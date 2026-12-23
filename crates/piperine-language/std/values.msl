@@ -1,5 +1,5 @@
 //! Values and `Bit` (§22.1): `cast`, `same`, the engine-implemented pattern
-//! functions, the edges of `Bit`, `init`, `every` and `since`.
+//! functions, the edges of `Bit`, `init`, `every`, `since`, and the fixed-point types `SFix` and `UFix`.
 
 /// The same levels under another type of the same width, or `None` when `B` rejects them.
 pub fn cast<A: Repr, B: Repr>(a: A) -> Option<B> where A::WIDTH == B::WIDTH {
@@ -70,4 +70,18 @@ digital<T> for since<T> {
     on s.changed() {
         t <- now();
     }
+}
+
+/// A signed fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: Int<N>,
+}
+
+/// An unsigned fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct UFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: UInt<N>,
 }
