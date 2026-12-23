@@ -156,8 +156,9 @@ fn hd3_and_hd2_are_nan_when_their_rows_do_not_exist() {
     assert!(two.hd3.is_nan(), "{two:?}");
     Expected::exact("hd2", 30.0, two.hd2);
     let one = Synthesized::transform(&signal, 1);
-    assert!(one.hd2.is_nan() && one.hd3.is_nan(), "{one:?}");
-    assert_eq!(one.thd, 0.0);
+    // Part VIII §23: with `harmonics = 1` no harmonic above the fundamental was measured, so `thd` has no value either:
+    // the 0 of an empty sum would read as a clean signal, and this one has 30 % of second harmonic
+    assert!(one.thd.is_nan() && one.hd2.is_nan() && one.hd3.is_nan(), "{one:?}");
 }
 
 #[test]

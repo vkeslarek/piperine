@@ -12,7 +12,8 @@ pub struct FourierTable {
     pub signal: String,
     /// Row 0 (the mean), then one row per harmonic from the fundamental up.
     pub harmonics: Vec<Harmonic>,
-    /// Total harmonic distortion in percent of the fundamental; `NaN` without a fundamental.
+    /// Total harmonic distortion in percent of the fundamental; `NaN` without a fundamental, and when the table has no
+    /// harmonic above it.
     pub thd: f64,
     /// The second harmonic in percent of the fundamental; `NaN` when it has no value.
     pub hd2: f64,
@@ -161,7 +162,8 @@ impl Fourier {
                 row.normalized_phase = Fourier::wrapped(row.phase - reference);
             }
         }
-        let thd = if absent { f64::NAN } else { 100.0 * rows.iter().skip(2).map(|row| row.normalized_magnitude * row.normalized_magnitude).sum::<f64>().sqrt() };
+        // with no row above the fundamental nothing was measured: `NaN`, as `hd2` is, not the 0 of an empty sum
+        let thd = if absent || rows.len() < 3 { f64::NAN } else { 100.0 * rows.iter().skip(2).map(|row| row.normalized_magnitude * row.normalized_magnitude).sum::<f64>().sqrt() };
         let percent = |index: usize| rows.get(index).map_or(f64::NAN, |row| 100.0 * row.normalized_magnitude);
         let (hd2, hd3) = (percent(2), percent(3));
         FourierTable { signal: signal.to_string(), harmonics: rows, thd, hd2, hd3 }
