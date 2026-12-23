@@ -243,7 +243,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return self.walk_plain_value(scope, walk, arm, id, wanted);
             }
             if let Some(site) = self.state.analog.marked_sites.remove(&id) {
-                self.hoist(scope, walk, arm, id, site);
+                self.hoist(scope, walk, arm, id, (site, wanted));
                 return wanted.then(|| self.copied(scope, walk, arm, id));
             }
             let kind = self.state.builder.expression_kind(id).cloned()?;
@@ -446,11 +446,12 @@ impl AnalogLowering<'_, '_, '_> {
 
     // ---- the sites ----------------------------------------------------------------------------
 
-    /// Moves the inputs of `site`, marked at `id`, ahead of the statement, and leaves at `id` what the call gives.
-    fn hoist(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, site: MarkedSite) {
+    /// Moves the inputs of `site`, marked at `id`, ahead of the statement, and leaves at `id` what the call gives, read by a copy too
+    /// where it is `wanted`.
+    fn hoist(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (site, wanted): (MarkedSite, bool)) {
         let Some(kind) = self.state.builder.expression_kind(id).cloned() else { return };
         match kind {
-            Expression::Limit { .. } | Expression::Stimulus { .. } => self.hoist_node(scope, walk, arm, id, (site, kind)),
+            Expression::Limit { .. } | Expression::Stimulus { .. } => self.hoist_node(scope, walk, arm, id, (site, kind, wanted)),
             Expression::Block { statements, value } => {
                 let inputs: Vec<LoweredExpr> = statements.iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(Statement::operands).collect();
                 let mut kept = Vec::new();
@@ -539,12 +540,12 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// Hoists the `limit` or the `ac_stim` whose node is marked at `id`. Read at the top of the block it stays where it is;
-    /// below it the node is bound to a local that the call reads.
-    fn hoist_node(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (site, kind): (MarkedSite, Expression)) {
+    /// Hoists the `limit` or the `ac_stim` whose node is marked at `id`. Read once at the top of the block it stays where it is;
+    /// below it, or where its value is `wanted` ahead of the statement too (the condition of an `if`), the node is bound to a local.
+    fn hoist_node(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &mut ShadowArm, id: LoweredExpr, (site, kind, wanted): (MarkedSite, Expression, bool)) {
         let mut kept = Vec::new();
         let operands: Vec<LoweredExpr> = kind.operands().into_iter().map(|operand| self.moved(scope, walk, arm, operand, &mut kept)).collect();
-        if !arm.nested && kept.is_empty() {
+        if !(arm.nested || wanted) && kept.is_empty() {
             return;
         }
         let (name, limited) = match site {

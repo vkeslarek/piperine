@@ -95,8 +95,8 @@ fn a_body_let_pattern_takes_each_name_out_of_one_value() {
                   analog for M { i(a, gnd) +> v(a) * p * q + s * left + r; }\nmodule Top() { signal a: Electrical; let m = M(a); }";
     let ir = SourceElaboration::ir(source, "Top");
     let text = ir.print_structural();
-    assert_eq!(text.matches(" = parts(g)").count(), 1, "the whole is computed once: {text}");
-    assert_eq!(text.matches(" = pair(").count(), 1, "{text}");
+    // once in the `analog` block and once in what lists the variables at an accepted solution
+    assert_eq!((text.matches(" = parts(g)").count(), text.matches(" = ((pair(").count()), (2, 2), "each whole is computed once: {text}");
     let load = ir.instance_at("Top.m.inner").expect("the instance").params().iter().map(|value| value.to_string()).collect::<Vec<_>>();
     assert_eq!(load, ["11.0"], "q + left = 6 + 5");
     let (_, observables) = ObservableLines::split(&text);
@@ -111,5 +111,5 @@ fn a_body_let_pattern_in_generation_gives_each_iteration_its_part() {
                   module M(a: Electrical) { g: f64 = 2.0; for k in 0..3 { let (p, q) = parts(g + k as f64); let s = p * q; } }\n\
                   analog for M { i(a, gnd) +> v(a) * s[2]; }\nmodule Top() { signal a: Electrical; let m = M(a); }";
     let text = SourceElaboration::ir(source, "Top").print_structural();
-    assert!(text.contains("(parts((g + (2i32 as f64))).0 * parts((g + (2i32 as f64))).1)"), "{text}");
+    assert!(text.contains("((parts((g + (2i32 as f64))).0 : f64) * (parts((g + (2i32 as f64))).1 : f64))"), "{text}");
 }
