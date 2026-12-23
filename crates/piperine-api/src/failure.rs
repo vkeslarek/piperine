@@ -80,6 +80,15 @@ impl Failure {
         Failure::Host { code: "E0702", message }
     }
 
+    /// The same failure, naming the record field `field` whose bytes could not be read (ABI §1.7). Only a backend fault
+    /// carries a message of its own to name it in.
+    pub(crate) fn in_field(self, field: &str) -> Failure {
+        match self {
+            Failure::Backend(why) => Failure::Backend(format!("the record field `{field}`: {why}")),
+            other => other,
+        }
+    }
+
     /// The stage that failed, as a user reads it.
     pub fn stage(&self) -> &'static str {
         match self {

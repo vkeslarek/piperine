@@ -129,23 +129,21 @@ fn a_contributing_analog_loop_without_a_constant_trip_count_is_e0416() {
 }
 
 #[test]
-fn a_recursion_reached_from_analog_is_unrolled() {
-    // §3 rule 12 (CV-07 AC 2): the depth is decided by constants, so the recursion is expanded where
-    // it is called; the IR holds no function that calls itself (its own check passes).
+fn a_recursion_reached_from_analog_is_residual() {
+    // §3 rule 12: a recursion that makes no structure is a residual recursive function in `analog` as anywhere else, whether
+    // constants decide its depth or not.
     let items = "fn tri(n: u8, x: f64) -> f64 { if n == 0 { 0.0 } else { x + tri(n - 1, x) } }";
     let ir = SourceElaboration::ir(&ElaborationForms::analog_calling(items, "tri(3, v(a))"), "Top");
-    let text = ir.print_structural();
-    assert!(ir.functions().all(|f| f.name() != "tri"), "{text}");
-    // `tri(3)` expands `tri(3)`, `tri(2)`, `tri(1)` and `tri(0)`, whose `n == 0` folds to the base case.
-    assert_eq!(text.matches("let tri.n").count(), 4, "{text}");
-    assert!(text.contains("(1u8 - 1u8); let tri.x = tri.x; 0.0 }"), "the last level is the base case:\n{text}");
+    let text = IrReading::function_text(&ir, "tri");
+    assert_eq!(text.matches("tri(").count(), 2, "its signature and the call of itself:\n{text}");
+    assert!(!ir.print_structural().contains("let tri.n"), "nothing is expanded:\n{}", ir.print_structural());
 
     // Through a function that is not itself recursive.
     let items = "fn tri(n: u8, x: f64) -> f64 { if n == 0 { 0.0 } else { x + tri(n - 1, x) } }\nfn twice(x: f64) -> f64 { tri(2, x) + tri(2, x) }";
     let ir = SourceElaboration::ir(&ElaborationForms::analog_calling(items, "twice(v(a))"), "Top");
-    assert!(ir.functions().all(|f| f.name() != "tri" && f.name() != "twice"), "{}", ir.print_structural());
+    assert!(["tri", "twice"].iter().all(|name| ir.functions().any(|f| f.name() == *name)), "{}", ir.print_structural());
 
-    // A recursion no analog block reaches stays a recursion of the IR (D12).
+    // A recursion no analog block reaches is the same recursion of the IR.
     let items = "fn tri(n: u8, x: f64) -> f64 { if n == 0 { 0.0 } else { x + tri(n - 1, x) } }";
     let src = format!("{items}\nmodule Top(in clk: Bit, out q: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ q <- tri(3, 1.0) as u8; }} }}");
     let ir = SourceElaboration::ir(&src, "Top");
@@ -153,19 +151,16 @@ fn a_recursion_reached_from_analog_is_unrolled() {
 }
 
 #[test]
-fn an_unfoldable_recursion_from_analog_is_e0126() {
-    // §3 rule 12 (CV-07 AC 3): the depth reads a probe, so the decision does not fold; the error names
-    // the function.
+fn an_unfoldable_recursion_from_analog_is_residual() {
+    // §3 rule 12: a depth read from a probe, and a recursion with no decision at all, make no structure: each elaborates to a
+    // recursive function, and the run bounds its depth (`E0105` past 1 024 calls).
     let items = "fn tri(n: u8, x: f64) -> f64 { if n == 0 { 0.0 } else { x + tri(n - 1, x) } }";
-    let refused = SourceElaboration::run(&ElaborationForms::analog_calling(items, "tri(v(a) as u8, v(a))"), "Top").expect_err("a depth from a probe");
-    assert_eq!(SourceElaboration::codes(&refused), ["E0126"]);
-    assert!(refused[0].diagnostic.message.contains("`tri`"), "{:?}", refused[0].diagnostic.message);
+    let ir = SourceElaboration::ir(&ElaborationForms::analog_calling(items, "tri(v(a) as u8, v(a))"), "Top");
+    assert!(ir.functions().any(|f| f.name() == "tri"), "{}", ir.print_structural());
 
-    // A recursion with no decision at all runs past 1 024 calls.
     let items = "fn forever(x: f64) -> f64 { forever(x) }";
-    let refused = SourceElaboration::run(&ElaborationForms::analog_calling(items, "forever(v(a))"), "Top").expect_err("no end");
-    assert_eq!(SourceElaboration::codes(&refused), ["E0126"]);
-    assert!(refused[0].diagnostic.message.contains("`forever`"), "{:?}", refused[0].diagnostic.message);
+    let ir = SourceElaboration::ir(&ElaborationForms::analog_calling(items, "forever(v(a))"), "Top");
+    assert!(ir.functions().any(|f| f.name() == "forever"), "{}", ir.print_structural());
 }
 
 #[test]

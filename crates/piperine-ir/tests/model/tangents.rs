@@ -812,12 +812,9 @@ fn a_recursive_function_has_its_closed_form_derivative() {
     let argument = s.variable();
     let call = s.call(f, vec![argument], ValueType::F64);
     let tangent = Bench::tangent(&mut b, call);
-    // the check still holds §3 rule 12 against a recursion that `analog` reaches, the tangent function's included: it is
-    // the one finding, so the rest of the design is well-formed
+    // a recursion `analog` reaches, the tangent function's included, is a residual recursive function (§3 rule 12)
     let ir = Bench::design(b, tangent, vec![], vec![]);
-    let findings = ir.check();
-    assert_eq!(findings.len(), 1, "{findings:?}");
-    assert!(format!("{findings:?}").contains("function f$tangent calls itself"), "{findings:?}");
+    assert_eq!(ir.check(), vec![]);
     let machine = Machine::new(&ir, Bench::at(x));
     let closed = 3.0 * x * x / 8.0;
     assert_eq!(machine.value(tangent), Value::Real(closed), "d f(x) / dx = 3x²/8");

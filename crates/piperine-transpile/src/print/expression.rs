@@ -356,6 +356,7 @@ impl<'a> ExpressionPrinter<'a> {
         match ty {
             ValueType::UnsignedInteger(n) => format!("runtime::UnsignedInteger::<{n}>::new(0)"),
             ValueType::Integer(n) => format!("runtime::Integer::<{n}>::new(0)"),
+            ValueType::Text => "runtime::UnsignedInteger::<32>::new(0)".to_string(),
             _ => "0".to_string(),
         }
     }
@@ -683,6 +684,8 @@ impl<'a> ExpressionPrinter<'a> {
             ValueType::F64 => Ok(if self.plain { "f64" } else { "R" }.to_string()),
             ValueType::Bool => Ok("bool".to_string()),
             ValueType::Unit => Ok("()".to_string()),
+            // a `str` chosen at run time is the index of its text in the design's table
+            ValueType::Text => Ok("runtime::UnsignedInteger<32>".to_string()),
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n == 0 => Err(TranspileError::Unsupported {
                 form: format!("the type {}, whose width is outside 1..=4294967295", Self::type_name(ty)),
                 path: path.to_string(),
@@ -717,6 +720,7 @@ impl<'a> ExpressionPrinter<'a> {
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if (1..=64).contains(n) => {
                 Ok(format!("runtime::{}::<{n}>", if matches!(ty, ValueType::UnsignedInteger(_)) { "UnsignedInteger" } else { "Integer" }))
             }
+            ValueType::Text => Ok("runtime::UnsignedInteger::<32>".to_string()),
             other => Err(self.unsupported(e, &format!("the type {}, whose width is outside 1..=64", Self::type_name(other)))),
         }
     }
@@ -822,7 +826,7 @@ impl<'a> ExpressionPrinter<'a> {
                     MathFn::Sqrt => "sqrt",
                     MathFn::Abs => "abs",
                 };
-                atom(format!("{}.{name}()", self.piece(*arg)?.at(Precedence::Atom)))
+                atom(format!("{}.{name}()", self.receiver_text(*arg)?))
             }
             Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Value),
             Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Slope),
@@ -1041,11 +1045,16 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(format!("{}.{name}({})", self.receiver_text(receiver)?, printed.join(", ")), Precedence::Atom))
     }
 
-    /// The receiver of a method as an atom. A real literal in plain code is written with its width, `0.5f64`: rustc cannot pick the
-    /// float type of a method called on a bare literal (`E0689`), and the width is the one the check settled.
+    /// The receiver of a method or of `exp`, `ln`, `sqrt` and `abs` as an atom. A real literal in plain code, negated or not, is
+    /// written with its width, `0.5f64`: rustc cannot pick the float type of a method called on a bare literal (`E0689`), and
+    /// the width is the one the check settled, whether the source wrote it as a suffix or not.
     fn receiver_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
         let piece = self.piece(receiver)?;
-        if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
+        let literal = match self.ir.expression(receiver) {
+            Expression::Unary { operator: UnaryOp::Neg, expression } => self.ir.expression(*expression),
+            written => written,
+        };
+        if self.plain && matches!(literal, Expression::Real(r) if r.get().is_finite()) {
             let text = format!("{}f64", piece.at(Precedence::Low));
             let precedence = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
             return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));

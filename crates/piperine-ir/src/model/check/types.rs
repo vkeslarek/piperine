@@ -79,7 +79,7 @@ impl TypeCheck<'_> {
             let mut names: BTreeSet<&str> = BTreeSet::new();
             for f in &stream.fields {
                 let at = format!("{item} stream {}", stream.name);
-                if !self.pin_can_hold(&f.value_type) {
+                if !self.record_can_hold(&f.value_type) {
                     self.findings.report(at.clone(), body.origin.clone(), format!("a stream field holds `bool`, `f64` or an integer type, found {} for {}", f.value_type, f.name));
                 }
                 if !names.insert(f.name.as_str()) {
@@ -127,6 +127,12 @@ impl TypeCheck<'_> {
     /// Whether a pin can hold a value of `value_type`: a scalar, or a tuple, an array, a struct, an enum's
     /// payload whose parts a pin can hold (§2: every part has a `Repr`).
     fn pin_can_hold(&self, value_type: &ValueType) -> bool {
+        !self.reader.ir.holds_text(value_type) && self.record_can_hold(value_type)
+    }
+
+    /// Whether a record field can hold a value of `value_type`: what a pin can hold, and a `str` chosen at run time,
+    /// alone or in a part (§22.9.1, ABI §1.7).
+    fn record_can_hold(&self, value_type: &ValueType) -> bool {
         let mut stack = vec![value_type];
         let mut seen = BTreeSet::new();
         while let Some(t) = stack.pop() {
@@ -144,7 +150,7 @@ impl TypeCheck<'_> {
                     }
                 }
                 // `()` is a value of width 0 (§2): a pin holds it, in no byte
-                ValueType::Unit => {}
+                ValueType::Unit | ValueType::Text => {}
                 scalar if Typing::scalar(scalar) => {}
                 _ => return false,
             }

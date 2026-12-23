@@ -39,8 +39,26 @@ position, `file:line:column`, and MAY be empty.
 | `Field` | `name: Str` @0, `leaf: u32` @16, `offset: u32` @20, `count: u32` @24 | 32 |
 
 `leaf` is one of `BOOL` 1, `U8` 2, `U16` 3, `U32` 4, `U64` 5, `I8` 6, `I16` 7, `I32` 8, `I64` 9, `F32`
-10, `F64` 11, all little-endian. A **real** is a field of leaf `F64`. A **boolean at byte 0** is a field
+10, `F64` 11 and `TEXT` 12, all little-endian. A `TEXT` leaf has the size and alignment of a `U32`. A **real** is a field of leaf `F64`. A **boolean at byte 0** is a field
 of leaf `BOOL` and offset 0. The crate ships the layouts `BIT`, `BYTE`, `F64` and `NONE`.
+
+**1.7 Record layouts.** A **record layout** is the `Layout` of a pin flagged `RECORD_STREAM` or of a
+trace. Its fields are the leaves of the record, each named by its path in the value (`st.Data.n`,
+`bits[3]`, `t.0`), the names a host prints a column with. Two leaves have no number to give.
+
+- **The text leaf.** A field of leaf `TEXT` holds an unsigned index, `U32`, into the texts the producer
+  kept for that field. The solvers and the owner deliver the index unchanged and read none of it. The
+  texts are not in the shape (a shape depends on structure only, 3.2): a host reads them from the
+  metadata the producer gave it, outside this contract. A record whose text is fixed has no `TEXT` leaf
+  and no field: the stream and field names carry it. The index is below the number of texts the
+  producer kept; a value past it is a defect of the producer, and the host names the field. A field of
+  leaf `TEXT` MUST have `count` 1.
+- **An enum that holds a text.** Such an enum has no `Repr`. The record carries the **tag** of the
+  variant, a field of the least unsigned leaf that holds the number of variants, at the field's own
+  path, then one field per leaf of each variant, at the path `<field>.<Variant>.<leaf>`, each at an
+  offset of its own. The leaves of the variant the tag names hold the payload; the leaves of the other
+  variants are zero and are **absent**. A variant with no payload has the tag alone. An enum of one
+  variant has no tag.
 
 ## 2. Library and device type
 

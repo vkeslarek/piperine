@@ -1,6 +1,7 @@
 //! The state of value lowering (§1.5, §3): [`ExpressionTables`], what a run learns of the IR expressions it adds, and
 //! [`ValueScope`], what the value code being lowered names. Both go to `elab/value/` with the methods that read them.
 
+use crate::elaboration::analog::node_choice::ChosenOperand;
 use std::collections::BTreeMap;
 
 use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, ValueType};
@@ -151,6 +152,8 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) pending: Vec<LoweredStmt>,
     /// The inlined `Option` functions being lowered that leave early, innermost last (`returns.rs`).
     pub(super) inline_exits: Vec<InlineExit>,
+    /// The probe the run-time choice being lowered gives the value of (`node_choice.rs`); `None` elsewhere.
+    pub(in crate::elaboration) chosen_operand: Option<ChosenOperand>,
     /// The body `let`s the function being lowered binds once (`bound_lets.rs`); inactive outside an `analog` block.
     pub(in crate::elaboration) named: NamedValues,
     /// While the operating-point variables of a body are lowered (`observables.rs`), each body `let` already lowered for one
@@ -196,6 +199,7 @@ impl ValueScope {
             decisions: 0,
             pending: Vec::new(),
             inline_exits: Vec::new(),
+            chosen_operand: None,
             named: NamedValues::default(),
             shared_lets: None,
             payload: None,

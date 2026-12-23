@@ -2,6 +2,7 @@
 //! reads and sites are lowered here; the contribution to a branch is `contribute.rs`.
 
 use super::AnalogLowering;
+use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
 use piperine_ir::{ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -81,15 +82,18 @@ impl AnalogLowering<'_, '_, '_> {
             Some(slots) => slots.iter().flatten().copied().collect(),
             None => args.iter().map(|arg| arg.value).collect(),
         };
-        let mut terminals = Vec::new();
-        for operand in operands {
-            terminals.push(self.lower_terminal(scope, operand)?);
-        }
-        let (plus, minus) = match terminals[..] {
+        let operands = operands.into_iter().map(NodeOperand::Written).collect();
+        self.lower_node_probe(scope, NodeProbe { probe: expr, operands, purpose: ProbePurpose::Read { flow }, ty, origin })
+    }
+
+    /// The probe of the branch `terminals` name, its value: a potential, or with `flow` the flow.
+    pub(super) fn probe_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, terminals: &[Terminal], flow: bool, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let (plus, minus) = match *terminals {
             [plus] => (plus, Terminal::Ground),
             [plus, minus] => (plus, minus),
             _ => {
-                self.refuse(scope.values.file, node.span, AnalogForm::ProbeOfMoreThanTwoNodes);
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse(scope.values.file, span, AnalogForm::ProbeOfMoreThanTwoNodes);
                 return None;
             }
         };

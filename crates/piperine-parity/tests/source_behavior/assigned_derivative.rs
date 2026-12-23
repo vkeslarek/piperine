@@ -30,3 +30,15 @@ fn a_break_and_a_continue_decided_in_the_run_give_the_value_and_the_ddx_of_the_i
         }
     }
 }
+
+#[test]
+fn a_ddx_through_a_chosen_closure_takes_the_tangent_of_what_it_captured() {
+    // `k = v(a)^2`: at 0.7 V the call of `y * k` with 2 is `2 v^2` = 0.98, its derivative `4 v` = 2.8; at 0.3 V the call of
+    // `y + k` is `2 + v^2` = 2.09, its derivative `2 v` = 0.6
+    for (top, wanted) in [("High", [0.98, 2.8]), ("Low", [2.09, 0.6])] {
+        let seen = RUN.operating_point("chosen_closure_derivative.msl", top, &["o1", "o2"]);
+        for ((name, expected), actual) in ["value", "ddx"].into_iter().zip(wanted).zip(seen) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), expected, actual);
+        }
+    }
+}

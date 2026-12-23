@@ -14,7 +14,7 @@ use super::printed::Printed;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodySpec, Branch, BranchKind, CarrierRole, Child, TypeConstant, Dependencies, Drive, FunctionId, BuildFunctionSpec, InstanceId,
     InstanceSpec, Ir, IrBuilder, Local, ValueMethod, IrNetId, BuildNetSpec, NodeRef, NodeSpec, Operator, IrOrigin, QuantityRole, IrReal,
-    Statement, DependencyTarget, Terminal, UnaryOp, ValueType, PresencePart,
+    Statement, DependencyTarget, Terminal, UnaryOp, ValueType, PresencePart, EmitField, Stream, StreamField,
 };
 
 /// Designs for the tests: a set of functions or bodies under an empty top body.
@@ -1003,3 +1003,64 @@ fn same_and_cast_type_print_and_check() {
     assert_eq!(broken.len(), 2, "{broken:#?}");
 }
 
+
+/// `Verdict`: a monitor whose record carries a `str` chosen at run time.
+///
+/// ```text
+/// module Verdict(in m: Bit<u8>, in done: Bit) {}                                // 1
+/// digital for Verdict {
+///     on done.rise() {                                                          // 3
+///         emit("s", v: if m > 3 { "pass" } else { "fail" });                    // 4
+///     }
+/// }
+/// ```
+struct Verdict;
+
+impl Verdict {
+    const F: &'static str = "verdict.msl";
+
+    fn ir() -> Ir {
+        let mut b = IrBuilder::new();
+        let body = b.body(Buck::spec("Verdict", Verdict::F, 1));
+        b.carrier(body, Buck::carrier("m", ValueAliases::unsigned(8), CarrierRole::In, None, Verdict::F, 1, 16)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("done", ValueType::Bool, CarrierRole::In, None, Verdict::F, 1, 32)).expect("a body this builder handed out");
+        let stream = b
+            .stream(body, Stream { name: "s".into(), fields: vec![StreamField { name: "v".into(), value_type: ValueType::Text }] })
+            .expect("a body this builder handed out");
+        let rise = Buck::rise(&mut b, body, 1, Verdict::F, 3, 8);
+        let pass = b.text("pass");
+        let fail = b.text("fail");
+        assert_eq!((pass, fail, b.text("pass")), (1, 2, 1), "each text once, after the empty one");
+        let mut x = DigitalExpressionBuilder::new(&mut b, Verdict::F, 4, 18);
+        let m = x.carrier(0, ValueAliases::unsigned(8));
+        let three = x.integer(3, ValueAliases::unsigned(8));
+        let over = x.bin(BinaryOp::GreaterThan, m, three, ValueType::Bool);
+        let then = x.integer(i128::from(pass), ValueType::Text);
+        let otherwise = x.integer(i128::from(fail), ValueType::Text);
+        let chosen = x.if_(over, then, otherwise, ValueType::Text);
+        let emit = x.builder.statement(Statement::Emit { stream, fields: vec![EmitField::Value { field: 0, value: chosen }] });
+        Buck::reaction(&mut b, body, vec![rise], vec![emit], vec![], Verdict::F, 3);
+        let at = b.next_instance_id();
+        let nets = [ValueAliases::unsigned(8), ValueType::Bool]
+            .iter()
+            .enumerate()
+            .map(|(c, value_type)| b.net(BuildNetSpec { path: format!("Top.c{c}"), value_type: value_type.clone(), declared_by: at, initial_value: None, origin: Design::origin("top.msl", 1, 1) }))
+            .collect();
+        let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![], origin: Design::origin("top.msl", 1, 1) });
+        b.bind_nets(top, nets).expect("the two carriers on two nets");
+        b.finish(top)
+    }
+}
+
+#[test]
+fn a_text_field_carries_its_leaf_index() {
+    // ELAB-08 AC 2: the field is `str`, its value the index of the text the condition picks
+    let ir = Verdict::ir();
+    assert_eq!(ir.check(), vec![]);
+    assert_eq!(ir.texts(), ["", "pass", "fail"]);
+    assert_eq!((ir.text(0), ir.text(2), ir.text(3)), (Some(""), Some("fail"), None));
+    assert!(ir.holds_text(&ValueType::Tuple(vec![ValueType::Bool, ValueType::Text])));
+    assert!(!ir.holds_text(&ValueType::Bool));
+    let printed = ir.to_string();
+    assert!(printed.contains("text 1 = \"pass\"\n"), "{printed}");
+}

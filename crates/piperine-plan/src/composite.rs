@@ -190,6 +190,7 @@ impl LeafWalk<'_> {
                 }
             }
             ValueType::Enum(id) => self.enumeration(*id, name)?,
+            ValueType::Text => self.scalar(leaf::TEXT, 4, name),
             ValueType::Unit => {}
             ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => return None,
         }
@@ -224,12 +225,15 @@ impl LeafWalk<'_> {
         self.scalar(leaf, width, name);
     }
 
-    /// An enum: the tag, then the widest payload, the variants' fields overlapping.
+    /// An enum: the tag, then the widest payload, the variants' fields overlapping; an enum that holds a text is laid out
+    /// by ABI §1.7, its tag named by the field itself and each variant's fields at offsets of their own.
     fn enumeration(&mut self, id: piperine_ir::IrTypeId, name: &str) -> Option<()> {
         let ir = self.ir;
         let ModelTypeKind::Enum { tag_levels, variants } = &ir.type_data(id).kind else { return None };
         let tag_width = TagWidth::of(*tag_levels);
-        let tag = (tag_width > 0).then(|| (TagWidth::leaf(tag_width), tag_width, LeafName::join(name, "tag")));
+        let disjoint = ir.holds_text(&ValueType::Enum(id));
+        let tag_name = if disjoint { name.to_string() } else { LeafName::join(name, "tag") };
+        let tag = (tag_width > 0).then(|| (TagWidth::leaf(tag_width), tag_width, tag_name));
         let unit_only = variants.iter().all(|v| v.fields.is_empty());
         let payloads: Vec<Vec<(String, &ValueType)>> = variants
             .iter()
@@ -238,6 +242,15 @@ impl LeafWalk<'_> {
                 variant.fields.iter().filter(|_| !unit_only).map(|(field, field_ty)| (LeafName::join(&variant_name, field), field_ty)).collect()
             })
             .collect();
+        if disjoint {
+            if let Some((tag_leaf, tag_width, tag_name)) = tag {
+                self.scalar(tag_leaf, tag_width, &tag_name);
+            }
+            for (field_name, field_ty) in payloads.iter().flatten() {
+                self.place(field_ty, field_name)?;
+            }
+            return Some(());
+        }
         self.tagged(tag, &payloads)
     }
 

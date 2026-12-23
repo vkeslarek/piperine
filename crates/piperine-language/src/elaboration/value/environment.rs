@@ -14,7 +14,8 @@ use piperine_ir::ExpressionId as LoweredExpr;
 use std::collections::BTreeMap;
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, DeclarationId, DesignDiagnostic};
+use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, DesignDiagnostic};
+use crate::types::CheckedType;
 
 /// What the `let`s held at one point: the values the assignments left, the `let`s no assignment let be named, the replays of
 /// loops, and the results of the `limit`s the `let`s bound.
@@ -40,5 +41,19 @@ impl ValueLowering<'_, '_, '_> {
         scope.analog.limit_results.remove(&binding);
         scope.values.let_sources.insert(binding, source);
         scope.values.let_environment.insert(binding, std::rc::Rc::new(scope.current_environment()));
+    }
+
+    /// Whether `binding` is a `let` of a block in a module body whose value is a function held by a variant: such a value
+    /// builds nothing until it is called (§3 rule 6), so the name stands for its source and is read where it is called.
+    pub(super) fn holds_function_in_a_module_body(&self, binding: DeclarationId) -> bool {
+        let mut held = self.typed_local(binding);
+        let mut wrapped = false;
+        while let Some(payload) = held.as_ref().and_then(|ty| ty.optional_payload(self.state.design)).cloned() {
+            held = Some(payload);
+            wrapped = true;
+        }
+        let parent = self.state.design.declaration_data(binding).parent;
+        let in_a_module_body = parent.is_some_and(|owner| matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Let(_) | DeclarationKind::Module(_)));
+        wrapped && matches!(held, Some(CheckedType::Fn(..))) && in_a_module_body && !self.state.types.is_assigned(binding)
     }
 }

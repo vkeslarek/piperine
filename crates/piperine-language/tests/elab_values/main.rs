@@ -16,5 +16,6 @@ mod number_widths;
 mod operators;
 mod options;
 mod params;
+mod recursion;
 mod refusals;
 mod values;

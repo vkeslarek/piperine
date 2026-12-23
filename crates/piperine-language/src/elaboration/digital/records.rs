@@ -1,12 +1,14 @@
 //! Records (part VI §19): `emit("stream", f: e, …)` in a reaction is one
 //! `Statement::Emit` naming the body's stream and its fields in source order. A string literal field
 //! is text kept on the site, never sent (ABI §4.2); every other field is a value field of the
-//! stream, typed by its first site. A `str` is text known at elaboration (§1.2.9): a literal, a
+//! stream, typed by its first site, among them a `str` chosen at run time, which travels as the index of its text
+//! (ABI §1.7). A `str` known at elaboration (§1.2.9) is a literal, a
 //! `const` of that type, a `let` bound to a text or a `str` param of an inlined call; `==` and `!=`
 //! between texts are known at elaboration too. A function that reaches `emit` (`log`, `require`)
 //! or takes a `str` is no IR function, IR functions being pure values: it is inlined at its call,
 //! its `str` params bound to the texts the call gives and its other params to locals of the
-//! reaction holding the arguments. A `str` that is no text after inlining is `P0001`.
+//! reaction holding the arguments. A `str` param of an inlined call, a `str` `let` or an operand of a text comparison
+//! that is no text after inlining is `P0001`.
 
 use super::DigitalLowering;
 use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
@@ -257,7 +259,11 @@ impl DigitalLowering<'_, '_, '_> {
             }
         };
         if matches!(self.typed(value), Some(CheckedType::Str)) {
-            return self.required_text(scope, value).map(|text| EmitField::Text { name: field_name, text });
+            // a text known here stays on the site; one chosen at run time is a value field holding its leaf (§22.9.1 rule 3)
+            match self.text_reading(scope, value) {
+                Ok(text) => return Some(EmitField::Text { name: field_name, text }),
+                Err(missing) => self.run_time_text(missing)?,
+            }
         }
         // a value given to an `Option` parameter of `finish` or `check` writes the value: a field left out is the `None`
         let value = self.values().lower_payload(scope, value)?;
@@ -301,6 +307,19 @@ impl DigitalLowering<'_, '_, '_> {
             Err(MissingText::NoText) => {
                 let span = self.state.design.expression_node(expr).span;
                 self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
+                None
+            }
+        }
+    }
+
+    /// Whether a `str` with no text here is one the run chooses, which is lowered as the value that selects its text
+    /// (§22.9.1 rule 3): `Some` when it is, `None` after the diagnostic of any other reason.
+    fn run_time_text(&mut self, missing: MissingText) -> Option<()> {
+        match missing {
+            MissingText::NoText => Some(()),
+            MissingText::Reported => None,
+            MissingText::Faulted(fault) => {
+                self.const_fault(&fault, "a `str`");
                 None
             }
         }
@@ -609,12 +628,15 @@ impl DigitalLowering<'_, '_, '_> {
         ok.then_some(fields)
     }
 
-    /// The written field `value` of an inlined call, bound where the call stands: a `str` to its text, known at
-    /// elaboration (§1.2.9), and any other value to a local named
+    /// The written field `value` of an inlined call, bound where the call stands: a `str` known at elaboration to its text
+    /// (§1.2.9), and any other value, a `str` chosen at run time among them, to a local named
     /// `name`. `None` after a diagnostic.
     fn bind_record_field(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: BodyExpressionId) -> Option<BoundValue> {
         if matches!(self.typed(value), Some(CheckedType::Str)) {
-            return self.inlined_text(scope, value).map(BoundValue::Text);
+            match self.text_reading(scope, value) {
+                Ok(text) => return Some(BoundValue::Text(text)),
+                Err(missing) => self.run_time_text(missing)?,
+            }
         }
         let lowered = self.values().lower_expression(scope, value)?;
         Some(BoundValue::Local(self.store_local(scope, out, name, lowered)))

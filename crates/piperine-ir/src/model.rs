@@ -74,6 +74,9 @@ pub struct Ir {
     /// The constants of integer types wider than 64 bits, named by constant and expression handles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) wides: Vec<WideData>,
+    /// The texts a value of type `str` indexes (`ValueType::Text`): each once, the empty text first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) texts: Vec<String>,
     /// The memo of where each carrier is met by others (`Body::is_reached`, `Body::is_bound_by_child`): derived, so
     /// outside equality and serialization.
     #[serde(skip)]

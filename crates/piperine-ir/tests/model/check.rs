@@ -540,20 +540,17 @@ fn a_cyclic_expression_is_named_without_hanging() {
 
 #[test]
 fn a_recursive_call_or_an_unbound_local_is_named() {
-    // `fn f(x) = f(x)`, called from the addend: `f` is function 0 and calls itself.
+    // `fn f(x) = f(x)`, called from the addend: `f` is function 0 and calls itself, which makes no structure, so it is no
+    // finding (§3 rule 12).
     let ir = Shape::ir(0, |b| {
         let f = Shape::caller(b, "f", FunctionId(0));
         let mut e = Shape::expression_builder(b);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         (vec![], e.call(f, vec![v]))
     });
-    let broken = ir.check();
-    let hits = Entries::with(&broken, "calls itself");
-    assert_eq!(hits.len(), 1, "{broken:?}");
-    assert_eq!(hits[0].item, "function f");
-    assert_eq!(hits[0].origin, IrOrigin { file: "shape.msl".into(), line: 9, column: 1 });
+    assert_eq!(ir.check(), vec![]);
 
-    // `g` calls `h`, `h` calls `g`: both are named.
+    // `g` calls `h`, `h` calls `g`: a residual recursion too.
     let ir = Shape::ir(0, |b| {
         let g = Shape::caller(b, "g", FunctionId(1));
         Shape::caller(b, "h", FunctionId(0));
@@ -561,9 +558,7 @@ fn a_recursive_call_or_an_unbound_local_is_named() {
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         (vec![], e.call(g, vec![v]))
     });
-    let broken = ir.check();
-    let items: Vec<&str> = Entries::with(&broken, "calls itself").iter().map(|b| b.item.as_str()).collect();
-    assert_eq!(items, ["function g", "function h"], "{broken:?}");
+    assert_eq!(ir.check(), vec![]);
 
     // A statement reads local 0, whose `let` comes after it.
     let ir = Shape::ir(1, |b| {

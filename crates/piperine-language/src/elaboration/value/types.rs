@@ -235,7 +235,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The IR type of a field: the type a value of it has.
     fn field_type(&self, ty: &CheckedType) -> ValueType {
-        self.value_type(ty).unwrap_or(ValueType::Unit)
+        match ty {
+            CheckedType::Str => ValueType::Text,
+            other => self.value_type(other).unwrap_or(ValueType::Unit),
+        }
     }
 
     /// The tag and the variants of the enum `decl`.

@@ -165,7 +165,7 @@ impl<'t> TraitReach<'t> {
     /// contains itself ends the walk.
     fn implements_visiting(&self, value_type: &ValueType, which: CheckTrait, visiting: &mut Vec<usize>) -> bool {
         match value_type {
-            ValueType::Bool | ValueType::Unit | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => true,
+            ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => true,
             // A float has no `Eq`, `Ord` or `Hash`: NaN is not equal to itself (H.8 resolution).
             ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 => !matches!(which, CheckTrait::Eq | CheckTrait::Ord | CheckTrait::Hash),
             ValueType::Fn(..) => matches!(which, CheckTrait::Clone | CheckTrait::Copy | CheckTrait::Debug),

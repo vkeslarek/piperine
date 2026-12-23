@@ -1,0 +1,22 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A project function named like a library function is its own function (§3, NAME-07): `vt()` is the project's 3 and
+// `std::analog::vt(300.0)` the thermal voltage, k 300 / q, in a param value, an analog body and a reaction.
+fn vt() -> f64 { 3.0 }
+fn both() -> f64 { vt() + std::analog::vt(300.0) }
+module P(p: Electrical) { level: f64 = both(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { }
+analog for B { v(p, gnd) +> both(); }
+module BenchP() { signal a: Electrical; let load = Resistor { r: 1k }(a, gnd); let s = P(a); }
+module BenchB() { signal a: Electrical; let load = Resistor { r: 1k }(a, gnd); let s = B(a); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { }
+digital for Drive { on clk.rise() { lv <- both(); } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv: Bit<f64>; let d = Drive(clk, lv);
+}

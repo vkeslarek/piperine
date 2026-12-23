@@ -16,6 +16,7 @@ use crate::resolved::DriveLayout;
 /// The layout of a discrete value of a given IR type, and its bytes.
 pub struct CarrierLayout;
 
+static TEXT_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::TEXT)];
 static U16_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U16)];
 static U32_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U32)];
 static U64_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U64)];
@@ -24,6 +25,8 @@ static I16_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I16)];
 static I32_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I32)];
 static I64_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I64)];
 
+/// `{ v: TEXT @0 }`, size 4, align 4: the index of a `str` chosen at run time (ABI §1.7).
+static TEXT: ShapeLayout<'static> = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&TEXT_FIELDS) };
 /// `{ v: U16 @0 }`, size 2, align 2.
 static U16: ShapeLayout<'static> = ShapeLayout { size: 2, align: 2, fields: List::from_slice(&U16_FIELDS) };
 /// `{ v: U32 @0 }`, size 4, align 4.
@@ -62,6 +65,7 @@ impl CarrierLayout {
             ValueType::Bool => Some(&BIT),
             ValueType::F64 => Some(&F64),
             ValueType::F16 => Some(&U16),
+            ValueType::Text => Some(&TEXT),
             ValueType::F32 | ValueType::F128 => NumberLayout::static_layout(ty),
             // an integer wider than 64 bits is a `U64` array: its layout depends on its width
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if n > 64 => None,
@@ -103,6 +107,7 @@ impl CarrierLayout {
         let field = layout.fields.get(0)?;
         let value: Vec<u8> = match (ty, value) {
             (ValueType::Bool, TypeConstant::Bool(b)) => vec![u8::from(b)],
+            (ValueType::Text, TypeConstant::Integer(index)) => u32::try_from(index).ok()?.to_le_bytes().to_vec(),
             (ValueType::F64, TypeConstant::Real(r)) => r.get().to_le_bytes().to_vec(),
             (ValueType::F32 | ValueType::F16 | ValueType::F128, TypeConstant::FloatBits(bits)) => NumberLayout::float_bytes(ty, bits)?,
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Integer(v)) => {

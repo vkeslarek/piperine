@@ -46,7 +46,8 @@ impl ValueTypes<'_> {
                 Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
-            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.of(part)),
+            // a `str` held by a composite value is the leaf that selects its text (§22.9.1 rule 3)
+            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| matches!(part, CheckedType::Str).then_some(ValueType::Text))),
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
             CheckedType::Record(_) => None,
@@ -142,9 +143,18 @@ impl ValueLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
+        // Under a probe of a node chosen at run time, the choice gives the probe: an arm that names a node is the probe of it
+        // (`node_choice.rs`).
+        let chosen = scope.values.chosen_operand.as_ref().and_then(|chosen| chosen.value_type_of(expr));
+        if chosen.is_some() && !matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) {
+            return self.analog().lower_chosen_node(scope, expr);
+        }
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
         let ty = match self.typed(expr) {
+            _ if chosen.is_some() => chosen,
             Some(CheckedType::Never) => Some(ValueType::Unit),
+            // a `str` value is the index of its text in the design's table
+            Some(CheckedType::Str) => Some(ValueType::Text),
             other => other.and_then(|t| self.value_type(&t)),
         };
         let Some(ty) = ty else {
@@ -152,10 +162,19 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         // a value of a closure group lowered as an enum over its leaves has that enum's type (`leaf_values.rs`)
-        let ty = self.leaf_type_of_expression(scope, expr).unwrap_or(ty);
+        let ty = self.grouped_type(scope, expr).unwrap_or(ty);
+        // a function item of such a group is the variant of its leaf
+        if matches!(node.kind, BodyExpressionKind::Path(_)) && self.is_leaf_site(scope, expr) {
+            return self.lower_leaf(scope, expr, origin);
+        }
         // An event read as a `bool` is `fired(k)` (§13 rules 2 and 9, `event_reads.rs`).
         if self.state.types.event_read(expr) {
             return self.digital().lower_event_read(scope, expr);
+        }
+        // a text known here is its place in the table; one chosen at run time is lowered form by form below
+        if ty == ValueType::Text && let Some(text) = self.digital().text_of(scope, expr) {
+            let index = self.state.builder.text(&text);
+            return Some(self.emit(Expression::Integer(i128::from(index)), ty, origin));
         }
         if let Some(folded) = self.lower_folded_expression(scope, expr, &ty, &origin) {
             return folded;
@@ -571,7 +590,7 @@ impl ValueLowering<'_, '_, '_> {
             // its argument there (§14.7.4): the site itself stands only in the `analog` block.
             None if scope.reads_lets_as_values() && scope.analog.differentiated && !scope.analog.at_solution && scope.analog.limit_results.contains_key(&decl) => self.analog().bound_limit_result(scope, decl),
             None if scope.reads_lets_as_values() && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
-            None if (scope.reads_lets_as_values() || scope.values.inline_lets) && scope.values.let_sources.contains_key(&decl) => {
+            None if (scope.reads_lets_as_values() || scope.values.inline_lets || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => {
                 let source = scope.values.let_sources[&decl];
                 let entered = scope.enter_environment_of(decl);
                 let lowered = self.lower_expression(scope, source);
@@ -655,7 +674,9 @@ impl ValueLowering<'_, '_, '_> {
             }
             self.state.constants.set_substitution(outer);
             let lowered = self.lower_arguments(scope, expr)?;
-            let (id, ret) = self.functions().request_instance(instance.item, instance.arguments)?;
+            // an argument chosen at run time specialises the function for its leaves too (P3.3, third class)
+            let leaves = self.leaf_arguments(scope, expr, instance.item);
+            let (id, ret) = self.functions().request_specialisation(instance.item, instance.arguments, leaves)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         // an associated function of a generic `impl` runs for the arguments the checker read from the call (`Logic::from(b)`)
@@ -675,8 +696,9 @@ impl ValueLowering<'_, '_, '_> {
                 let slots = self.call_slots(expr);
                 self.digital().inline_emitting_value(scope, (expr, &slots), function, origin)
             }
-            // A recursion reached from an `analog` block is expanded where it is called (§3 rule 12, `unroll.rs`).
-            (_, Some(Callee::Function(function))) if scope.analog.in_analog_block && self.analog().reaches_recursion(function) => self.analog().lower_expanded_call(scope, expr, function, origin),
+            // A recursion that makes structure, reached from an `analog` block, is expanded where it is called; any other is a
+            // residual recursive function (§3 rule 12, `unroll.rs`).
+            (_, Some(Callee::Function(function))) if scope.analog.in_analog_block && self.analog().reaches_recursion(function) && self.analog().makes_structure(function) => self.analog().lower_expanded_call(scope, expr, function, origin),
             (_, Some(Callee::Function(function))) => {
                 let lowered = self.lower_arguments(scope, expr)?;
                 let (id, ret) = self.functions().request(function)?;
@@ -909,6 +931,10 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: crate::pom::PatternId, init: BodyExpressionId, file: FileId, span: Span) -> bool {
         match self.state.design.pattern_node(pat).kind.clone() {
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) => self.digital().lower_text_let(scope, binding, init),
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.holds_function_in_a_module_body(binding) => {
+                self.bind_source(scope, binding, init);
+                true
+            }
             // An iterator or a range holds no value: the name stands for the chain it was bound to (`iterators.rs`).
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) => {
                 self.bind_source(scope, binding, init);

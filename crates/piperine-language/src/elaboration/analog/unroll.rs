@@ -9,11 +9,12 @@
 //!   instance, hoisted by the existing rule and numbered in unrolled order (D16). A trip count that
 //!   does not fold is `E0416`, the one code of §11 rule 12, whatever the loop holds. A loop that holds
 //!   none of them stays a loop in the IR.
-//! * A call from an `analog` block of a function that reaches a call cycle is expanded where it
-//!   stands, its parameters bound to the constants its arguments fold to, so each decision the
-//!   recursion hangs on folds and only the arm it selects is lowered. A decision that does not fold,
-//!   or a depth past 1 024, is `E0126` naming the function: the IR never holds a recursion reached
-//!   from `analog`.
+//! * A recursion that makes no structure is a residual recursive function in `analog` as anywhere else: the IR holds a
+//!   function that calls itself, and a run bounds its depth.
+//! * A call from an `analog` block of a function that reaches a recursion that makes structure (a site of `core_sites.rs`, an
+//!   `ac_stim` or a `bound_step` in one of its functions) is expanded where it stands, its parameters bound to the constants
+//!   its arguments fold to, so each decision the recursion hangs on folds and only the arm it selects is lowered. A decision
+//!   that does not fold, or a depth past 1 024, is `E0126` naming the function.
 
 use super::AnalogLowering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -479,8 +480,28 @@ impl AnalogLowering<'_, '_, '_> {
         cyclic
     }
 
+    /// Whether the call of `function` makes structure: it, or a function it calls however deep, has a site of its own in an
+    /// `analog` block (§3 rule 12), which every level of a recursion would need again.
+    pub(in crate::elaboration) fn makes_structure(&self, function: DeclarationId) -> bool {
+        let mut seen = BTreeSet::from([function]);
+        let mut open = vec![function];
+        while let Some(next) = open.pop() {
+            let DeclarationKind::Fn(f) = &self.state.design.declaration_data(next).kind else { continue };
+            let Some(body) = &f.body else { continue };
+            let sites = self.body_expressions(body).into_iter().any(|expr| {
+                let item = self.state.types.core_item(expr);
+                CoreSite::of(item).is_some() || matches!(item, Some(LanguageItem::AcStim | LanguageItem::BoundStep))
+            });
+            if sites {
+                return true;
+            }
+            open.extend(self.callees(next).into_iter().filter(|callee| seen.insert(*callee)));
+        }
+        false
+    }
+
     /// Whether `function` is on a call cycle or calls a function that is: the functions an `analog`
-    /// block must expand rather than call (§3 rule 12).
+    /// block must expand rather than call when they make structure (§3 rule 12).
     pub(in crate::elaboration) fn reaches_recursion(&mut self, function: DeclarationId) -> bool {
         if let Some(known) = self.state.analog.cycles.reaching.get(&function) {
             return *known;

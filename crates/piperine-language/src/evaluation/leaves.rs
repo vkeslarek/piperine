@@ -186,7 +186,18 @@ impl LeafSets {
     /// The leaf sets of `design` checked as `types`: the least fixed point of the flow of leaves through bindings, assignments,
     /// calls and results.
     pub fn of(design: &Design, types: &Types<'_>) -> LeafSets {
-        let mut flow = LeafFlow { design, types, judge: ElaborationTypes::new(types), sets: LeafSets::default() };
+        LeafSets::flowed(design, types, false)
+    }
+
+    /// [`LeafSets::of`] that also follows every function value, a `fn` pointer included: what the closure groups are
+    /// formed from, since a function returns a chosen function value as a pointer.
+    pub(super) fn of_functions(design: &Design, types: &Types<'_>) -> LeafSets {
+        LeafSets::flowed(design, types, true)
+    }
+
+    /// The fixed point of the flow, `pointers` saying whether `fn` pointers are followed.
+    fn flowed(design: &Design, types: &Types<'_>, pointers: bool) -> LeafSets {
+        let mut flow = LeafFlow { design, types, judge: ElaborationTypes::new(types), pointers, sets: LeafSets::default() };
         while flow.pass() {}
         flow.sets
     }
@@ -248,6 +259,8 @@ struct LeafFlow<'a, 'd> {
     types: &'a Types<'d>,
     /// Which types are elaboration values.
     judge: ElaborationTypes<'a, 'd>,
+    /// Whether `fn` pointers are followed beside the elaboration values.
+    pointers: bool,
     /// The sets found so far.
     sets: LeafSets,
 }
@@ -270,7 +283,7 @@ impl LeafFlow<'_, '_> {
 
     /// Whether `expression` has an elaboration-value type.
     fn is_elaboration(&self, expression: BodyExpressionId) -> bool {
-        self.types.value_type(expression).is_some_and(|ty| self.judge.holds(ty))
+        self.types.value_type(expression).is_some_and(|ty| self.judge.holds(ty) || (self.pointers && matches!(ty, CheckedType::Fn(..))))
     }
 
     /// The leaves found for `expression` so far: none for one not reached yet.

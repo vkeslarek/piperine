@@ -21,6 +21,12 @@ pub(in crate::types) struct BindingValues {
     /// The values assigned to each binding after it is bound (`g = later;`), in source order, each with whether the assignment is
     /// plain: a compound one (`g += x`) reads the value but yields none.
     assigned: BTreeMap<DeclarationId, Vec<(BodyExpressionId, bool)>>,
+    /// The conditions that reach an assignment of each binding and not its declaration: which value the binding holds is
+    /// decided by them, so its stage joins theirs.
+    reaching: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
+    /// The values assigned to a field or an element of each binding (`s.f = later;`, `a[0] = later;`), in source order, each
+    /// with the steps from the value to the part it was assigned to.
+    assigned_parts: BTreeMap<DeclarationId, Vec<(BodyExpressionId, Vec<PartStep>)>>,
     /// The values every placement and template of the design binds to each param of a module (an alias's bindings among them):
     /// what a param holds is one of these, or its default where a placement leaves it out.
     given: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
@@ -34,7 +40,7 @@ impl BindingValues {
     /// The bindings of every binding form of `design`: each `let` item and `let` statement, `if let`, `while let`, `match`
     /// arm, and `for` pattern, a block's or a generation's, which binds an element of what it iterates.
     pub(in crate::types) fn new(design: &Design) -> Self {
-        let mut bindings = BindingValues { values: BTreeMap::new(), parts: BTreeMap::new(), assigned: BTreeMap::new(), given: BTreeMap::new(), left_out: BTreeSet::new(), placed: BTreeSet::new() };
+        let mut bindings = BindingValues { values: BTreeMap::new(), parts: BTreeMap::new(), assigned: BTreeMap::new(), assigned_parts: BTreeMap::new(), reaching: BTreeMap::new(), given: BTreeMap::new(), left_out: BTreeSet::new(), placed: BTreeSet::new() };
         for index in 0..design.declaration_count() {
             match &design.declaration_data(DeclarationId(index as u32)).kind {
                 DeclarationKind::Let(item) => bindings.bind(design, item.pattern, item.value, Some(Vec::new())),
@@ -57,7 +63,56 @@ impl BindingValues {
                 _ => {}
             }
         }
+        bindings.reach(design);
         bindings
+    }
+
+    /// Records, for each assigned binding, the condition of every `if`, `while`, `match` and `for` around one of its
+    /// assignments that does not also hold its declaration.
+    fn reach(&mut self, design: &Design) {
+        if self.assigned.is_empty() {
+            return;
+        }
+        let decisions: Vec<(BodyExpressionId, Vec<BodyExpressionId>)> = (0..design.expression_count() as u32)
+            .map(BodyExpressionId)
+            .filter_map(|expression| {
+                let conditions = match &design.expression_node(expression).kind {
+                    BodyExpressionKind::If { condition, .. } | BodyExpressionKind::While { condition, .. } => vec![*condition],
+                    BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
+                    BodyExpressionKind::For { iter, .. } => vec![*iter],
+                    _ => return None,
+                };
+                Some((expression, conditions))
+            })
+            .collect();
+        for (binding, assigned) in &self.assigned {
+            let declared = design.declaration_data(*binding).span;
+            let mut found = Vec::new();
+            for (value, _) in assigned {
+                let at = design.expression_node(*value);
+                for (decision, conditions) in &decisions {
+                    let around = design.expression_node(*decision);
+                    let holds = |start: usize, end: usize| around.span.start <= start && end <= around.span.end;
+                    if around.owner != at.owner || !holds(at.span.start, at.span.end) || holds(declared.start, declared.end) {
+                        continue;
+                    }
+                    // an assignment written inside a condition is not decided by it
+                    let decided = conditions.iter().copied().filter(|condition| {
+                        let span = design.expression_node(*condition).span;
+                        !(span.start <= at.span.start && at.span.end <= span.end) && !found.contains(condition)
+                    });
+                    found.extend(decided.collect::<Vec<_>>());
+                }
+            }
+            if !found.is_empty() {
+                self.reaching.insert(*binding, found);
+            }
+        }
+    }
+
+    /// The conditions that decide which of its values `binding` holds.
+    pub(in crate::types) fn reaching(&self, binding: DeclarationId) -> &[BodyExpressionId] {
+        self.reaching.get(&binding).map_or(&[], Vec::as_slice)
     }
 
     /// Record what the placement or template literal `expr` gives the params of the module it places, an alias's bindings among
@@ -111,13 +166,40 @@ impl BindingValues {
         self.assigned.get(&binding).map_or(&[], Vec::as_slice)
     }
 
-    /// Records `right` as a value assigned to the local `left` names, when `left` names one as a whole (through parentheses).
+    /// The values assigned to a field or an element of `binding`, each with the steps to the part, in source order.
+    pub(in crate::types) fn parts_assigned_to(&self, binding: DeclarationId) -> &[(BodyExpressionId, Vec<PartStep>)] {
+        self.assigned_parts.get(&binding).map_or(&[], Vec::as_slice)
+    }
+
+    /// Records `right` as a value assigned to the local `left` names, as a whole or at the field or element `left` writes
+    /// (through parentheses).
     fn assign(&mut self, design: &Design, left: BodyExpressionId, right: BodyExpressionId, plain: bool) {
-        let target = design.same_value(left);
-        let BodyExpressionKind::Path(path) = &design.expression_node(target).kind else { return };
-        let Some(PomResolution::Declaration(binding)) = design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return };
-        if matches!(design.declaration_data(binding).kind, DeclarationKind::Binding(_)) {
+        let mut target = design.same_value(left);
+        let mut steps = Vec::new();
+        let path = loop {
+            match &design.expression_node(target).kind {
+                BodyExpressionKind::Path(path) => break *path,
+                BodyExpressionKind::Field { expression, name, .. } => {
+                    steps.push(PartStep::Field(name.text.clone()));
+                    target = design.same_value(*expression);
+                }
+                BodyExpressionKind::Index { expression, .. } => {
+                    steps.push(PartStep::Element);
+                    target = design.same_value(*expression);
+                }
+                _ => return,
+            }
+        };
+        let Some(PomResolution::Declaration(binding)) = design.path_node(path).segments.last().map(|segment| segment.resolution) else { return };
+        if !matches!(design.declaration_data(binding).kind, DeclarationKind::Binding(_)) {
+            return;
+        }
+        if steps.is_empty() {
             self.assigned.entry(binding).or_default().push((right, plain));
+        } else if plain {
+            // the steps were read from the part to the value; a path is written from the value
+            steps.reverse();
+            self.assigned_parts.entry(binding).or_default().push((right, steps));
         }
     }
 

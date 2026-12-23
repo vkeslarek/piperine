@@ -35,6 +35,9 @@ pub enum ValueType {
     F16,
     /// `f128` (`Float<128>`): IEEE 754 binary128, correctly rounded.
     F128,
+    /// A `str` chosen at run time: the index of a text in the design's text table (`Ir::text`), held as a `u32`.
+    /// Index 0 is the empty text, the default.
+    Text,
 }
 
 /// How the fields of a struct or a variant are written in the source.

@@ -44,8 +44,9 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
     /// The state of module bodies and the placed tree (§8): bodies, plans, key params, frames, generated items, reads
     /// through children.
     pub(in crate::elaboration) structure: StructureTables,
-    /// The names more than one free function of the project has (`a::f` and `b::f`), found when first asked.
-    pub(in crate::elaboration) shared_function_names: std::cell::OnceCell<std::collections::BTreeSet<String>>,
+    /// How many free functions outside the standard library have each name, root crate and dependencies alike (`a::f` and
+    /// `b::f` give two), found when first asked.
+    pub(in crate::elaboration) free_function_names: std::cell::OnceCell<std::collections::BTreeMap<String, usize>>,
 }
 
 impl<'d, 't> ElaborationState<'d, 't> {
@@ -66,7 +67,7 @@ impl<'d, 't> ElaborationState<'d, 't> {
             analog: AnalogSites::default(),
             digital: DigitalTables::default(),
             structure: StructureTables::new(demands),
-            shared_function_names: std::cell::OnceCell::new(),
+            free_function_names: std::cell::OnceCell::new(),
         }
     }
 }

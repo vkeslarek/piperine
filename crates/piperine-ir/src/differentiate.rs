@@ -46,7 +46,7 @@ use statements::TangentFrame;
 
 use crate::build::IrBuilder;
 use crate::ids::{BodyId, ExpressionId, StatementId};
-use crate::model::{BinaryOp, Expression, IrOrigin, Local, MathFn, Terminal, UnaryOp, ValueMethod, ValueType};
+use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, Local, MathFn, Statement, Terminal, UnaryOp, ValueMethod, ValueType};
 use crate::real::IrReal;
 
 /// What an expression is differentiated against.
@@ -101,6 +101,8 @@ pub struct Differentiation<'b> {
     /// The expression whose derivative stands for the derivative of a `limit` node: the argument of the `limit` written
     /// where no local is readable (a `limit` is transparent to the derivative). A node not listed uses its own argument.
     limit_arguments: BTreeMap<ExpressionId, ExpressionId>,
+    /// Where a tangent had to be written that cannot be: that of a value that may hold a value of its own type.
+    unwritable: Option<IrOrigin>,
 }
 
 impl<'b> Differentiation<'b> {
@@ -108,7 +110,7 @@ impl<'b> Differentiation<'b> {
     /// holds it (`with_locals` gives them when it does not yet).
     pub fn new(builder: &'b mut IrBuilder, body: BodyId, variable: Variable) -> Self {
         let block_locals = builder.body_locals(body);
-        Differentiation { builder, variable, frame: None, block_locals: block_locals.clone(), body_locals: block_locals.len(), limit_arguments: BTreeMap::new() }
+        Differentiation { builder, variable, frame: None, block_locals: block_locals.clone(), body_locals: block_locals.len(), limit_arguments: BTreeMap::new(), unwritable: None }
     }
 
     /// This differentiation, over the locals `locals` of the `analog` block, which the builder does not hold yet.
@@ -154,7 +156,7 @@ impl<'b> Differentiation<'b> {
         if let (Ok(_), Some(frame)) = (&result, frame) {
             self.block_locals = frame.locals;
         }
-        result
+        self.written(result)
     }
 
     /// Whether a value of `value_type` has a tangent: it holds an `f64` part, in a field, an element or the payload of an `Option`
@@ -180,7 +182,15 @@ impl<'b> Differentiation<'b> {
         if let (Ok(_), Some(frame)) = (&result, frame) {
             self.block_locals = frame.locals;
         }
-        result
+        self.written(result)
+    }
+
+    /// `result`, unless a tangent it needed could not be written: [`Differentiation::RECURSIVE_CAPTURE`].
+    pub(crate) fn written<T>(&mut self, result: Result<T, NotDifferentiable>) -> Result<T, NotDifferentiable> {
+        match self.unwritable.take() {
+            Some(origin) => Err(NotDifferentiable { form: Self::RECURSIVE_CAPTURE, origin }),
+            None => result,
+        }
     }
 
     /// The tangent of `expression` against the variable: `Zero` for a value that does not move with it or carries no
@@ -211,6 +221,7 @@ impl<'b> Differentiation<'b> {
             Expression::Break(_) | Expression::Continue | Expression::Return(_) if self.frame.is_some() => Ok(Tangent::Zero),
             Expression::If { condition, then, otherwise } => self.choice(condition, then, otherwise, &value_type, &origin),
             Expression::Call { function, arguments } => self.call(function, &arguments, &origin),
+            Expression::Dispatch { value, arms } => self.dispatched(value, arms, &value_type, &origin),
             Expression::CallValue { callee, arguments } => self.value_call(callee, &arguments, &value_type, &origin),
             // a named function captures nothing: its tangent, a function of its own type, gives 0 (`shape`)
             Expression::FunctionRef(_) => Ok(Tangent::Zero),
@@ -221,6 +232,62 @@ impl<'b> Differentiation<'b> {
             other => self.scalar_form(expression, other, &origin),
         }
     }
+
+    /// The tangent of a call of an elaboration value chosen at run time: the same choice over the tangents of the arms,
+    /// as for an `if` (§14.2.3). An arm binds, beside what its leaf captured, the tangent of each capture that moves, read
+    /// from the tangent of the value chosen among.
+    fn dispatched(&mut self, value: ExpressionId, arms: Vec<DispatchArm>, value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        let held = self.tangent(value)?;
+        let mut tangents = Vec::with_capacity(arms.len());
+        let mut lets = Vec::with_capacity(arms.len());
+        for (variant, arm) in arms.iter().enumerate() {
+            lets.push(self.capture_tangents(held, variant as u32, &arm.environment, origin)?);
+            tangents.push(self.tangent(arm.body)?);
+        }
+        if tangents.iter().all(|tangent| *tangent == Tangent::Zero) {
+            return Ok(Tangent::Zero);
+        }
+        let mut moved = Vec::with_capacity(arms.len());
+        for ((arm, tangent), statements) in arms.into_iter().zip(tangents).zip(lets) {
+            let body = self.written_tangent(tangent, arm.body, origin);
+            moved.push(DispatchArm { body: self.under(statements, body, origin), environment: arm.environment });
+        }
+        Ok(Tangent::Of(self.add_expression(Expression::Dispatch { value, arms: moved }, value_type.clone(), origin)))
+    }
+
+    /// The `let`s of the tangents of the locals `environment` that the arm of variant `variant` binds, each the field of
+    /// `held`, the tangent of the value chosen among; none for a value that does not move.
+    pub(crate) fn capture_tangents(&mut self, held: Tangent, variant: u32, environment: &[u32], origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
+        let Tangent::Of(held) = held else { return Ok(Vec::new()) };
+        let mut lets = Vec::new();
+        for (field, local) in environment.iter().enumerate() {
+            let Some((name, value_type)) = self.frame.as_ref().and_then(|frame| frame.locals.get(*local as usize)).map(|local| (local.name.clone(), local.value_type.clone())) else {
+                return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
+            };
+            if !self.carries(&value_type) {
+                continue;
+            }
+            let slot = self.fresh_local(format!("d{name}"), value_type.clone(), false, origin)?;
+            let read = self.add_expression(Expression::VariantField { expression: held, variant, field: field as u32 }, value_type, origin);
+            lets.push(self.builder.statement(Statement::Let { local: slot, initial_value: read }));
+            if let Some(frame) = self.frame.as_mut() {
+                frame.tangent_of.insert(*local, slot);
+            }
+        }
+        Ok(lets)
+    }
+
+    /// `body` after `statements`: a block of them, or `body` alone when there are none.
+    pub(crate) fn under(&mut self, statements: Vec<StatementId>, body: ExpressionId, origin: &IrOrigin) -> ExpressionId {
+        if statements.is_empty() {
+            return body;
+        }
+        let value_type = self.type_of(body);
+        self.add_expression(Expression::Block { statements, value: Some(body) }, value_type, origin)
+    }
+
+    /// The form named when a closure chosen at run time captured a value of its own group that moves with the variable.
+    pub const RECURSIVE_CAPTURE: &'static str = "a closure chosen at run time that captures a value of its own group with a tangent";
 
     /// The spelling of a call through a function value the frame does not know (a `fn` pointer), whose argument moves.
     pub const FN_POINTER_CALL: &'static str = "a call through a `fn` pointer with a tangent";
@@ -590,7 +657,6 @@ impl<'b> Differentiation<'b> {
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
             Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
-            Expression::Dispatch { .. } => "a call of an elaboration value chosen at run time",
             _ => "this form",
         }
     }

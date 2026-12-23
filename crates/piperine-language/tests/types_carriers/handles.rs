@@ -344,24 +344,25 @@ fn a_node_chosen_at_elaboration_is_typed_as_the_node() {
 
 #[test]
 fn a_node_chosen_at_a_node_argument_is_e0133_alone() {
-    // §1.4.7: an `if` written straight at a node argument (a probe read, a contribution target of either access, inside
-    // parentheses, as the second node, a placement's or an `Fn` bound's connection) is `E0133` and nothing else
+    // §1.4.7: an `if` written straight where it makes structure (a contribution target of either access, a placement's or an
+    // `Fn` bound's connection) is `E0133` and nothing else; a probe read makes none, inside parentheses, as the second node
+    // and through `potential` too, and is the probe of either arm
     let modules = "module R(a: Electrical, b: Electrical) { }\nanalog for R { i(a, b) +> v(a, b); }\n\
                    module H<C: Fn(Electrical, Electrical)>(a: Electrical) { cell: C; signal b: Electrical; let c = cell(a, if v(a) > 0.0 { a } else { b }); }\n";
     let choose = "if v(p) > 0.0 { x } else { p }";
     for (body, analog) in [
-        ("", format!("i(p, gnd) +> v({choose});")),
         ("", format!("v({choose}) +> 1.0;")),
         ("", format!("i({choose}) +> 1.0;")),
-        ("", format!("i(p, gnd) +> v(({choose}));")),
-        ("", format!("i(p, gnd) +> v(x, {choose});")),
-        ("", format!("i(p, gnd) +> potential({choose});")),
         ("let r = R(x, if v(x) > 0.0 { x } else { p });", String::new()),
         ("let h = H::<_>(x) { cell: R { } };", String::new()),
     ] {
         let src = format!("{modules}module Top() {{ signal x: Electrical; signal p: Electrical; k: f64 = 1.0; {body} }}\nanalog for Top {{ {analog} }}");
         let found = CheckedSource::standard_findings(&src);
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"], "{body}{analog}: {found:?}");
+    }
+    for read in [format!("v({choose})"), format!("v(({choose}))"), format!("v(x, {choose})"), format!("potential({choose})")] {
+        let src = format!("module Top() {{ signal x: Electrical; signal p: Electrical; }}\nanalog for Top {{ i(p, gnd) +> {read}; }}");
+        assert_eq!(CheckedSource::standard_findings(&src), Vec::<(String, String)>::new(), "{read}");
     }
 }
 

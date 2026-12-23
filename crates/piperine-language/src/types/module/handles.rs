@@ -217,6 +217,11 @@ impl ModuleTyping<'_, '_> {
                 _ => continue,
             };
             let Some(read) = read else { continue };
+            // a probe makes no structure: of a node chosen at run time it is the probe of whichever arm is taken (§1.4.7)
+            if self.is_probe_choice(expr) {
+                self.state.result.probe_choices.insert(expr);
+                continue;
+            }
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             let message = format!(
                 "{form} whose result is a node chooses it by {read}: a node is hardware, chosen at elaboration or named (§1.4.7)"
@@ -224,6 +229,37 @@ impl ModuleTyping<'_, '_> {
             self.coded(file, "E0133", span, message, "a node chosen at run time");
             self.state.modules.chosen_nodes.insert(expr);
         }
+    }
+
+    /// Whether the choice `expr`, an `if` with an `else` or a `match`, stands as a node of a probe, itself or as an arm of
+    /// another such choice.
+    fn is_probe_choice(&self, expr: BodyExpressionId) -> bool {
+        let chooses = matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::If { else_: Some(_), .. } | BodyExpressionKind::Match { .. });
+        chooses && self.stands_in_a_probe(expr)
+    }
+
+    /// Whether the value of `expr` is read by a probe and nothing else: it is its argument, through parentheses, blocks and
+    /// the arms of choices.
+    fn stands_in_a_probe(&self, expr: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        if design.enclosing_statement(expr).is_some_and(|statement| !matches!(design.statement_node(statement).kind, BodyStatementKind::Expression { semi: false, .. })) {
+            return false;
+        }
+        let Some(parent) = design.parent_expression(expr) else { return false };
+        match &design.expression_node(parent).kind {
+            BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } => self.stands_in_a_probe(parent),
+            BodyExpressionKind::Call { callee, .. } if *callee != expr && !self.is_contributed_to(parent) => match &design.expression_node(*callee).kind {
+                BodyExpressionKind::Path(path) => design.path_node(*path).segments.last().is_some_and(|segment| design.probe_role(segment.resolution).is_some()),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether `call` is the target of a contribution, where a probe names the branch contributed to: structure, not a read.
+    fn is_contributed_to(&self, call: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        design.enclosing_statement(call).is_some_and(|statement| matches!(&design.statement_node(statement).kind, BodyStatementKind::Contribution { left, .. } if *left == call))
     }
 
     /// What `expr` reads whose value depends on the run: a probe, a port or a signal (`runtime_read`), a core primitive of the
