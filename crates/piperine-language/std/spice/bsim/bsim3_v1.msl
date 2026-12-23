@@ -1382,6 +1382,22 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal source: Electrical;
     /// The deficit charge of the non-quasi-static model when `nqsmod` is not zero (ngspice: the `charge` node, `qNode`).
     signal charge: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the charge-deficit node, kept for its rate.
+    signal stored_deficit_charge: Charge;
+    /// The quasi-static charge of the channel, kept for its rate.
+    signal stored_channel_charge: Charge;
+    /// The charge of the bulk, kept for its rate.
+    signal stored_bulk_charge: Charge;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
 }
 
 analog for Bsim3V1 {
@@ -1760,9 +1776,12 @@ analog for Bsim3V1 {
     } else {
         initial_bulk
     };
-    let vgs = limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, polarity_sign * vth0_effective), seed_gate);
-    let vds = limit(polarity_sign * v(drain, source), |new, old| limvds(new, old), seed_drain);
-    let vbs = limit(polarity_sign * v(b, source), |new, old| pnjlim(new, old, VT0, critical), seed_bulk);
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    let vgs = limit(unlimited_gate_source, |new, old| fetlim(new, old, polarity_sign * vth0_effective), seed_gate);
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
+    let vds = limit(unlimited_drain_source, |new, old| limvds(new, old), seed_drain);
+    potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
+    let vbs = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, critical), seed_bulk);
     let vbd = vbs - vds;
     let vgd = vgs - vds;
     let vgb = vgs - vbs;
@@ -2136,20 +2155,25 @@ analog for Bsim3V1 {
     // it sits in the `else` of the body's hold (§11 rule 2: one kind of contribution per branch in a solve).
     let isub_converged = isub + polarity_sign * ddx(isub, v(b, source)) * (channel_vbs - vbseff);
     i(drain, b) +> multiplier * polarity_sign * (if normal { 0.0 } else { isub_converged });
-    let drain_flow = multiplier * polarity_sign * (mode * ids + ddt(drain_charge));
+    potential(stored_drain_charge) +> drain_charge;
+    let drain_flow = multiplier * polarity_sign * (mode * ids + ddt(stored_drain_charge));
 
     // The charge node: its deficit charge relaxes to `qcheq` through `gtau`, and `gtau` times it leaves the gate for the
     // drain and the source in the shares `dxpart` and `sxpart`. The source's share is part of `gate_flow` below, so that
     // it sits in the `else` of the gate's hold (§11 rule 2).
     let qdef = polarity_sign * v(charge);
+    potential(stored_deficit_charge) +> qdef;
+    potential(stored_channel_charge) +> qcheq;
     if nqs {
-        i(charge) +> multiplier * polarity_sign * (ddt(qdef) - ddt(qcheq) + gtau * qdef);
+        i(charge) +> multiplier * polarity_sign * (ddt(stored_deficit_charge) - ddt(stored_channel_charge) + gtau * qdef);
         i(drain, g) +> multiplier * polarity_sign * dxpart * gtau * qdef;
     } else {
         v(charge) +> 0.0;
     }
-    let bulk_flow = multiplier * polarity_sign * (cbs + gmin() * vbs + ddt(bulk_charge) - (if normal { isub_converged } else { 0.0 }));
-    let gate_flow = multiplier * polarity_sign * (ddt(gate_charge) - (if nqs { sxpart * gtau * qdef } else { 0.0 }));
+    potential(stored_bulk_charge) +> bulk_charge;
+    let bulk_flow = multiplier * polarity_sign * (cbs + gmin() * vbs + ddt(stored_bulk_charge) - (if normal { isub_converged } else { 0.0 }));
+    potential(stored_gate_charge) +> gate_charge;
+    let gate_flow = multiplier * polarity_sign * (ddt(stored_gate_charge) - (if nqs { sxpart * gtau * qdef } else { 0.0 }));
 
     // The reported quantities (`b3v1ask.c`): the conductances of the channel in its normal orientation, times the
     // multiplier, the threshold `von`, the saturation voltage, the drain current `cd` times the multiplier and the

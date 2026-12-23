@@ -1857,6 +1857,32 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal drain_relaxation_node: Electrical;
     /// The source flow of the channel relaxed by `taunet`, as `drain_relaxation_node`.
     signal source_relaxation_node: Electrical;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The bulk-drain voltage of an n-channel device before its limit.
+    signal unlimited_bulk_drain: Tracked;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the bulk, kept for its rate.
+    signal stored_bulk_charge: Charge;
+    /// The charge of the inner source, kept for its rate.
+    signal stored_source_charge: Charge;
+    /// The charge of the charge-deficit node, kept for its rate.
+    signal stored_deficit_charge: Charge;
+    /// The quasi-static charge of the channel, kept for its rate.
+    signal stored_channel_charge: Charge;
+    /// The intrinsic charge of the drain, kept for its rate.
+    signal stored_intrinsic_drain_charge: Charge;
+    /// The intrinsic charge of the source, kept for its rate.
+    signal stored_intrinsic_source_charge: Charge;
 }
 
 analog for Bsim3 {
@@ -1906,8 +1932,9 @@ analog for Bsim3 {
     // `vds`. Here each is its own `limit` instance chosen by the sign of the limited `vds`, around the zero-bias threshold
     // (the path only; the converged answer is the unlimited model, spec 18 rule 5)
     let fet_threshold = polarity_sign * threshold_instance;
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
     let vds = limit(
-        polarity_sign * v(drain, source),
+        unlimited_drain_source,
         |new, old| if old >= 0.0 {
             limvds(new, old)
         } else {
@@ -1916,15 +1943,19 @@ analog for Bsim3 {
         seed_drain_source,
     );
     let forward = vds >= 0.0;
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * v(g, drain);
     let gate_frame = if forward {
-        limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, fet_threshold), seed_gate_source)
+        limit(unlimited_gate_source, |new, old| fetlim(new, old, fet_threshold), seed_gate_source)
     } else {
-        limit(polarity_sign * v(g, drain), |new, old| fetlim(new, old, fet_threshold), seed_gate_source - seed_drain_source)
+        limit(unlimited_gate_drain, |new, old| fetlim(new, old, fet_threshold), seed_gate_source - seed_drain_source)
     };
+    potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
+    potential(unlimited_bulk_drain) +> polarity_sign * v(b, drain);
     let bulk_frame = if forward {
-        limit(polarity_sign * v(b, source), |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk_source)
+        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk_source)
     } else {
-        limit(polarity_sign * v(b, drain), |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk_source - seed_drain_source)
+        limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk_source - seed_drain_source)
     };
     let vgs = if forward {
         gate_frame
@@ -2593,9 +2624,12 @@ analog for Bsim3 {
     let qd = multiplier * (drain_charge - bulk_drain_charge);
     let qb = multiplier * (bulk_charge + bulk_drain_charge + bulk_source_charge);
     let source_node_charge = multiplier * (source_charge - bulk_source_charge);
-    let cqg = ddt(qg);
-    let cqd = ddt(qd);
-    let cqb = ddt(qb);
+    charge(stored_gate_charge) +> qg;
+    let cqg = ddt(stored_gate_charge);
+    charge(stored_drain_charge) +> qd;
+    let cqd = ddt(stored_drain_charge);
+    charge(stored_bulk_charge) +> qb;
+    let cqb = ddt(stored_bulk_charge);
     let cgg = multiplier * polarity_sign * if forward {
         ddx(gate_intrinsic, v(g, source))
     } else {
@@ -2751,22 +2785,27 @@ analog for Bsim3 {
     i(g) +> polarity_sign * cqg;
     i(drain) +> polarity_sign * cqd;
     i(b) +> polarity_sign * cqb;
-    i(source) +> polarity_sign * ddt(source_node_charge);
+    charge(stored_source_charge) +> source_node_charge;
+    i(source) +> polarity_sign * ddt(stored_source_charge);
+    charge(stored_deficit_charge) +> NQS_SCALING * charge_deficit;
+    charge(stored_channel_charge) +> channel_charge;
     if charge_deficit_mode {
-        i(charge_deficit_node) +> multiplier * polarity_sign * (ddt(NQS_SCALING * charge_deficit) + relaxation_conductance * charge_deficit - ddt(channel_charge));
+        i(charge_deficit_node) +> multiplier * polarity_sign * (ddt(stored_deficit_charge) + relaxation_conductance * charge_deficit - ddt(stored_channel_charge));
         i(g) +> -multiplier * polarity_sign * relaxation_conductance * charge_deficit;
         i(drain) +> multiplier * polarity_sign * drain_partition * relaxation_conductance * charge_deficit;
         i(source) +> multiplier * polarity_sign * source_partition * relaxation_conductance * charge_deficit;
     } else {
         v(charge_deficit_node) +> 0.0;
     }
+    charge(stored_intrinsic_drain_charge) +> drain_intrinsic_node;
+    charge(stored_intrinsic_source_charge) +> source_intrinsic_node;
     // b3acld.c 50-100 and 330-420: the relaxed flows of `acnqsmod` 1 in a small-signal sweep, added as the difference to
     // the quasi-static ones above, so that the operating point is unchanged
     if small_signal_nqs {
-        let drain_flow = channel_current + ddt(drain_intrinsic_node);
-        let source_flow = -channel_current + ddt(source_intrinsic_node);
-        i(drain_relaxation_node) +> v(drain_relaxation_node) - drain_flow + relaxation_time * ddt(v(drain_relaxation_node));
-        i(source_relaxation_node) +> v(source_relaxation_node) - source_flow + relaxation_time * ddt(v(source_relaxation_node));
+        let drain_flow = channel_current + ddt(stored_intrinsic_drain_charge);
+        let source_flow = -channel_current + ddt(stored_intrinsic_source_charge);
+        i(drain_relaxation_node) +> v(drain_relaxation_node) - drain_flow + relaxation_time * ddt(drain_relaxation_node);
+        i(source_relaxation_node) +> v(source_relaxation_node) - source_flow + relaxation_time * ddt(source_relaxation_node);
         let drain_correction = v(drain_relaxation_node) - drain_flow;
         let source_correction = v(source_relaxation_node) - source_flow;
         i(drain) +> multiplier * polarity_sign * drain_correction;

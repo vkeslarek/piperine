@@ -1748,6 +1748,52 @@ pub module Bsim4V6(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal drain_lag: Electrical;
     /// The lagged source current of the AC NQS of `acnqsmod` 1, in amperes over one ohm (no ngspice node).
     signal source_lag: Electrical;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The body-source voltage of an n-channel device before its limit.
+    signal unlimited_body_source: Tracked;
+    /// The voltage of the gate terminal over the inner source, in an n-channel device, before its limit.
+    signal unlimited_gate_terminal: Tracked;
+    /// The midgate-source voltage of an n-channel device before its limit.
+    signal unlimited_midgate_source: Tracked;
+    /// The voltage of the drain terminal over the inner source, in an n-channel device, before its limit.
+    signal unlimited_drain_terminal: Tracked;
+    /// The voltage of the source terminal over the inner source, in an n-channel device, before its limit.
+    signal unlimited_source_terminal: Tracked;
+    /// The voltage of the bulk node of the drain junction over the inner source, in an n-channel device, before its limit.
+    signal unlimited_drain_body: Tracked;
+    /// The voltage of the bulk node of the source junction over the inner source, in an n-channel device, before its limit.
+    signal unlimited_source_body: Tracked;
+    /// The intrinsic charge of the drain, kept for its rate.
+    signal stored_intrinsic_drain: Charge;
+    /// The intrinsic charge of the source, kept for its rate.
+    signal stored_intrinsic_source: Charge;
+    /// The intrinsic charge of the bulk, kept for its rate.
+    signal stored_intrinsic_bulk: Charge;
+    /// The overlap charge of the gate, kept for its rate.
+    signal stored_gate_overlap: Charge;
+    /// The overlap charge of the bulk, kept for its rate.
+    signal stored_bulk_overlap: Charge;
+    /// The overlap charge of the drain, kept for its rate.
+    signal stored_drain_overlap: Charge;
+    /// The charge of the mid gate, kept for its rate.
+    signal stored_midgate_charge: Charge;
+    /// The charge of the gate, kept for its rate.
+    signal stored_gate_charge: Charge;
+    /// The charge of the bulk, kept for its rate.
+    signal stored_bulk_charge: Charge;
+    /// The charge of the inner drain, kept for its rate.
+    signal stored_drain_charge: Charge;
+    /// The charge of the source junction, kept for its rate.
+    signal stored_source_junction_charge: Charge;
+    /// The charge of the drain junction, kept for its rate.
+    signal stored_drain_junction_charge: Charge;
+    /// The charge of the charge-deficit node, kept for its rate.
+    signal stored_deficit_charge: Charge;
+    /// The quasi-static charge of the channel, kept for its rate.
+    signal stored_channel_charge: Charge;
 
     // The mobility and the saturation velocity at the run's temperature (`b4temp.c`) and what they are computed from, read
     // by the `analog` block and by the check of `on settle()`: a block sees the `let`s of the module, not those of another.
@@ -2517,27 +2563,36 @@ analog for Bsim4V6 {
     let seed_vbs = if off || initial_ic_zero { 0.0 } else { polarity_sign * icvbs.unwrap_or(0.0) };
     let seed_vdes = if off { 0.0 } else if seed_vds > 0.0 { seed_vds + 0.01 } else if seed_vds < 0.0 { seed_vds - 0.01 } else { 0.0 };
     let seed_vses = if off { 0.0 } else if seed_vds > 0.0 { -0.01 } else if seed_vds < 0.0 { 0.01 } else { 0.0 };
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
     let vds = limit(
-        polarity_sign * v(drain, source),
+        unlimited_drain_source,
         |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) },
         seed_vds,
     );
-    let vgs = limit(polarity_sign * v(gate, source), |new, old| fetlim(new, old, von), seed_vgs);
-    let vbs = limit(polarity_sign * v(body, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs);
-    let vges = if gate_model != 0 { limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
-    let vgms = if gate_model == 3 { limit(polarity_sign * v(midgate, source), |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
+    potential(unlimited_gate_source) +> polarity_sign * v(gate, source);
+    let vgs = limit(unlimited_gate_source, |new, old| fetlim(new, old, von), seed_vgs);
+    potential(unlimited_body_source) +> polarity_sign * v(body, source);
+    let vbs = limit(unlimited_body_source, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs);
+    potential(unlimited_gate_terminal) +> polarity_sign * v(g, source);
+    let vges = if gate_model != 0 { limit(unlimited_gate_terminal, |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
+    potential(unlimited_midgate_source) +> polarity_sign * v(midgate, source);
+    let vgms = if gate_model == 3 { limit(unlimited_midgate_source, |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
+    potential(unlimited_drain_terminal) +> polarity_sign * v(d, source);
     let vdes = if resistance_model != 0 {
-        limit(polarity_sign * v(d, source), |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) }, seed_vdes)
+        limit(unlimited_drain_terminal, |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) }, seed_vdes)
     } else {
         polarity_sign * v(d, source)
     };
+    potential(unlimited_source_terminal) +> polarity_sign * v(s, source);
     let vses = if resistance_model != 0 {
-        limit(polarity_sign * v(s, source), |new, old| if old <= 0.0 { -limvds(-new, -old) } else { limvds(new, old) }, seed_vses)
+        limit(unlimited_source_terminal, |new, old| if old <= 0.0 { -limvds(-new, -old) } else { limvds(new, old) }, seed_vses)
     } else {
         polarity_sign * v(s, source)
     };
-    let vdbs = if body_model != 0 { limit(polarity_sign * v(dbody, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs) } else { vbs };
-    let vsbs = if body_model != 0 { limit(polarity_sign * v(sbody, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs) } else { vbs };
+    potential(unlimited_drain_body) +> polarity_sign * v(dbody, source);
+    let vdbs = if body_model != 0 { limit(unlimited_drain_body, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs) } else { vbs };
+    potential(unlimited_source_body) +> polarity_sign * v(sbody, source);
+    let vsbs = if body_model != 0 { limit(unlimited_source_body, |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs) } else { vbs };
     let vbd = vbs - vds;
     let vgd = vgs - vds;
     let vgb = vgs - vbs;
@@ -3233,35 +3288,49 @@ analog for Bsim4V6 {
 
     // ---- the contributions of the charges
     let charge_sign = charge_multiplier * polarity_sign;
+    potential(stored_intrinsic_drain) +> intrinsic_drain;
+    potential(stored_intrinsic_source) +> intrinsic_source;
+    potential(stored_intrinsic_bulk) +> intrinsic.bulk;
+    potential(stored_gate_overlap) +> if gate_model == 3 { 0.0 } else { qgdo + qgso + qgbo };
+    potential(stored_bulk_overlap) +> -qgbo;
+    potential(stored_drain_overlap) +> -qgdo;
+    potential(stored_midgate_charge) +> midgate_node_charge;
+    potential(stored_gate_charge) +> gate_node_charge;
+    potential(stored_bulk_charge) +> bulk_node_charge;
+    potential(stored_drain_charge) +> drain_node_charge;
     if ac_nqs_active {
         // the AC NQS of acnqsmod 1 (b4acld.c 82-130): the channel current and the drain and source intrinsic charge currents
         // lag by one pole of time constant `taunet = cox_wl / gcrg`; the bulk charge does not, the gate takes the rest
         let taunet = cox_wl / gate_channel_conductance;
         let drain_lagged = v(drain_lag, gnd);
         let source_lagged = v(source_lag, gnd);
-        let drain_input = channel_current + charge_sign * ddt(intrinsic_drain);
-        let source_input = -channel_current + charge_sign * ddt(intrinsic_source);
-        i(drain_lag, gnd) +> drain_lagged + taunet * ddt(drain_lagged) - drain_input;
-        i(source_lag, gnd) +> source_lagged + taunet * ddt(source_lagged) - source_input;
+        let drain_input = channel_current + charge_sign * ddt(stored_intrinsic_drain);
+        let source_input = -channel_current + charge_sign * ddt(stored_intrinsic_source);
+        i(drain_lag, gnd) +> drain_lagged + taunet * ddt(drain_lag) - drain_input;
+        i(source_lag, gnd) +> source_lagged + taunet * ddt(source_lag) - source_input;
         i(drain, gate) +> drain_lagged;
         i(source, gate) +> source_lagged;
-        i(body, gate) +> charge_sign * ddt(intrinsic.bulk);
-        i(gate, source) +> charge_sign * ddt(if gate_model == 3 { 0.0 } else { qgdo + qgso + qgbo });
-        i(body, source) +> charge_sign * ddt(-qgbo);
-        i(drain, source) +> charge_sign * ddt(-qgdo);
-        i(midgate, source) +> charge_sign * ddt(midgate_node_charge);
+        i(body, gate) +> charge_sign * ddt(stored_intrinsic_bulk);
+        i(gate, source) +> charge_sign * ddt(stored_gate_overlap);
+        i(body, source) +> charge_sign * ddt(stored_bulk_overlap);
+        i(drain, source) +> charge_sign * ddt(stored_drain_overlap);
+        i(midgate, source) +> charge_sign * ddt(stored_midgate_charge);
     } else {
         v(drain_lag, gnd) +> 0.0;
         v(source_lag, gnd) +> 0.0;
-        i(gate, source) +> charge_sign * ddt(gate_node_charge);
-        i(midgate, source) +> charge_sign * ddt(midgate_node_charge);
-        i(body, source) +> charge_sign * ddt(bulk_node_charge);
-        i(drain, source) +> charge_sign * ddt(drain_node_charge);
+        i(gate, source) +> charge_sign * ddt(stored_gate_charge);
+        i(midgate, source) +> charge_sign * ddt(stored_midgate_charge);
+        i(body, source) +> charge_sign * ddt(stored_bulk_charge);
+        i(drain, source) +> charge_sign * ddt(stored_drain_charge);
     }
-    i(sbody, source) +> charge_sign * ddt(qbs);
-    i(dbody, drain) +> charge_sign * ddt(qbd);
+    potential(stored_source_junction_charge) +> qbs;
+    i(sbody, source) +> charge_sign * ddt(stored_source_junction_charge);
+    potential(stored_drain_junction_charge) +> qbd;
+    i(dbody, drain) +> charge_sign * ddt(stored_drain_junction_charge);
+    potential(stored_deficit_charge) +> charge_scaling * qdef;
+    potential(stored_channel_charge) +> qcheq;
     if nqs {
-        i(charge, gnd) +> multiplier * polarity_sign * (ddt(charge_scaling * qdef) + relaxation_conductance * qdef - ddt(qcheq));
+        i(charge, gnd) +> multiplier * polarity_sign * (ddt(stored_deficit_charge) + relaxation_conductance * qdef - ddt(stored_channel_charge));
         i(drain, gate) +> charge_sign * drain_partition * relaxation_conductance * qdef;
         i(source, gate) +> charge_sign * (1.0 - drain_partition) * relaxation_conductance * qdef;
     } else {
