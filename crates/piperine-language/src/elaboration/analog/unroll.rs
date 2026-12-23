@@ -358,7 +358,8 @@ impl AnalogLowering<'_, '_, '_> {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
-        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), locals: scope.values.locals.len(), exits: Vec::new(), flags: Vec::new() });
+        let in_operands = std::rc::Rc::new(crate::pom::BodyWalk::new(self.state.design).exits_in_operands(body));
+        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), locals: scope.values.locals.len(), exits: Vec::new(), in_operands, flags: Vec::new() });
         let outer_exit = scope.values.unrolled_exit.take();
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
         for value in first..end {

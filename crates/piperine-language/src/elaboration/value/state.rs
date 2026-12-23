@@ -49,6 +49,8 @@ pub(in crate::elaboration) struct UnrolledLoop {
     /// The `break`s and `continue`s of the iteration being lowered met under a condition that did not fold, in the order they were
     /// lowered.
     pub(in crate::elaboration) exits: Vec<RuntimeExit>,
+    /// The exits of the loop that stand in an operand (`BodyWalk::exits_in_operands`): what reads the operand would run after them.
+    pub(in crate::elaboration) in_operands: std::rc::Rc<Vec<crate::pom::BodyExpressionId>>,
     /// The `let`s of the flags the exits of the iteration being lowered set, placed before its statements.
     pub(in crate::elaboration) flags: Vec<piperine_ir::StatementId>,
 }

@@ -109,6 +109,10 @@ impl ValueLowering<'_, '_, '_> {
         if let BodyExpressionKind::Let { pattern: pat, expression: expr } = self.state.design.expression_node(cond).kind.clone() {
             return self.lower_while_let(scope, pat, expr, body, origin);
         }
+        // an exit in the condition leaves the loop around this one, which the printed Rust cannot name
+        if let Some(exit) = crate::pom::BodyWalk::new(self.state.design).exits_in(cond).first() {
+            return self.refuse_exit_in_operand(scope, *exit);
+        }
         let cond = self.lower_expression(scope, cond)?;
         let body = self.lower_loop_body(scope, body)?;
         Some(self.emit(Expression::While { condition: cond, body }, ValueType::Unit, origin))
@@ -182,11 +186,12 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `break` or `break value`: leaves the innermost loop.
-    pub(super) fn lower_break(&mut self, scope: &mut ElaboratorScope, value: Option<BodyExpressionId>, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_break(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, value: Option<BodyExpressionId>, origin: IrOrigin) -> Option<LoweredExpr> {
         if self.innermost_loop_is_unrolled(scope) {
-            return self.lower_unrolled_exit(scope, UnrolledExit::Break, span, origin);
+            return self.lower_unrolled_exit(scope, UnrolledExit::Break, expr, origin);
         }
         if scope.values.loops.is_empty() {
+            let span = self.state.design.expression_node(expr).span;
             self.refuse(scope.values.file, span, ValueForm::BreakOutsideLoop);
             return None;
         }
@@ -198,9 +203,9 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `continue`: starts the innermost loop's next iteration.
-    pub(super) fn lower_continue(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_continue(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         if self.innermost_loop_is_unrolled(scope) {
-            return self.lower_unrolled_exit(scope, UnrolledExit::Continue, span, origin);
+            return self.lower_unrolled_exit(scope, UnrolledExit::Continue, expr, origin);
         }
         Some(self.emit_exit(Expression::Continue, origin))
     }
@@ -213,8 +218,12 @@ impl ValueLowering<'_, '_, '_> {
     /// An exit of an unrolled loop (`unroll.rs`). Under conditions that folded, the iteration ends here and a `break` ends the
     /// unrolling. Under one decided in the run it is recorded with the condition under which it taken: the code after it is lowered
     /// in the arm where it did not (`enter_after_exits`), for a `break` in every later iteration too.
-    fn lower_unrolled_exit(&mut self, scope: &mut ElaboratorScope, exit: UnrolledExit, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_unrolled_exit(&mut self, scope: &mut ElaboratorScope, exit: UnrolledExit, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let unrolled = scope.values.unrolled_loops.last()?.clone();
+        if unrolled.in_operands.contains(&expr) {
+            return self.refuse_exit_in_operand(scope, expr);
+        }
+        let span = self.state.design.expression_node(expr).span;
         // a `break` after a `continue` decided in the run is decided in the run too: the iterations that continued go on
         let continued = exit == UnrolledExit::Break && unrolled.exits.iter().any(|earlier| earlier.exit == UnrolledExit::Continue);
         if scope.values.decisions == unrolled.decisions && !continued {
@@ -269,6 +278,14 @@ impl ValueLowering<'_, '_, '_> {
         let lowered = self.emit(Expression::Block { statements: vec![assignment], value: None }, ValueType::Unit, origin.clone());
         let taken = self.emit(Expression::Local(local), ValueType::Bool, origin);
         Some((taken, lowered))
+    }
+
+    /// The refusal of the `break` or `continue` `expr` that stands in an operand, `None`.
+    fn refuse_exit_in_operand(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        let node = self.state.design.expression_node(expr);
+        let what = if matches!(node.kind, BodyExpressionKind::Continue) { "a `continue` in an expression" } else { "a `break` in an expression" };
+        self.refuse_with(scope.values.file, node.span, ValueForm::UsedAsValue, [what.to_string()]);
+        None
     }
 
     /// The refusal of `form` for `what`, `None`.

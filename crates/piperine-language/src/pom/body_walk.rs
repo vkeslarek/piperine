@@ -140,6 +140,65 @@ impl<'design> BodyWalk<'design> {
         }
     }
 
+    /// The `break`s and `continue`s of the loop whose body is `body` that stand in an operand: a condition, a bound, an argument,
+    /// the right side of an assignment, the value of a `let`. The others are statements of the body, or of the arms and blocks its
+    /// statements are.
+    pub(crate) fn exits_in_operands(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+        let mut out = Vec::new();
+        self.exits_below_block(body, false, &mut out);
+        out
+    }
+
+    /// The `break`s and `continue`s in `expression` that leave the loop around it.
+    pub(crate) fn exits_in(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
+        let mut out = Vec::new();
+        self.exits_below(expression, true, &mut out);
+        out
+    }
+
+    /// `exits_below` of every statement of `block`.
+    fn exits_below_block(&self, block: &BlockNode, operand: bool, out: &mut Vec<BodyExpressionId>) {
+        for statement in &block.statements {
+            let is_expression = matches!(self.design.statement_node(*statement).kind, BodyStatementKind::Expression { .. });
+            for own in self.statement_own_expressions(*statement) {
+                self.exits_below(own, operand || !is_expression, out);
+            }
+            if let BodyStatementKind::Let { else_: Some(otherwise), .. } = &self.design.statement_node(*statement).kind {
+                self.exits_below_block(otherwise, operand, out);
+            }
+        }
+    }
+
+    /// Pushes the exits at and below `id` that leave the loop around it and stand in an operand; all of them when `id` is an
+    /// `operand` itself.
+    fn exits_below(&self, id: BodyExpressionId, operand: bool, out: &mut Vec<BodyExpressionId>) {
+        crate::stack::Stack::deep(|| match &self.design.expression_node(id).kind {
+            BodyExpressionKind::Break(_) | BodyExpressionKind::Continue => out.extend(operand.then_some(id)),
+            BodyExpressionKind::Parenthesized(inner) => self.exits_below(*inner, operand, out),
+            BodyExpressionKind::Block(block) => self.exits_below_block(block, operand, out),
+            BodyExpressionKind::If { condition, then, else_ } => {
+                self.exits_below(*condition, true, out);
+                self.exits_below_block(then, operand, out);
+                if let Some(otherwise) = else_ {
+                    self.exits_below(*otherwise, operand, out);
+                }
+            }
+            BodyExpressionKind::Match { scrutinee, arms } => {
+                self.exits_below(*scrutinee, true, out);
+                for arm in arms {
+                    if let Some(guard) = arm.guard {
+                        self.exits_below(guard, true, out);
+                    }
+                    self.exits_below(arm.body, operand, out);
+                }
+            }
+            // the exits of the body of a loop are its own, those of its head leave the loop around it
+            BodyExpressionKind::While { condition: head, .. } | BodyExpressionKind::For { iter: head, .. } => self.exits_below(*head, true, out),
+            BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } => {}
+            kind => self.expression_children(kind).into_iter().for_each(|child| self.exits_below(child, true, out)),
+        })
+    }
+
     /// Push every statement of `block`, each followed by those nested in it.
     fn walk_block(&self, block: &BlockNode, out: &mut Vec<BodyStatementId>) {
         for s in &block.statements {

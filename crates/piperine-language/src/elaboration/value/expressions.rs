@@ -230,8 +230,8 @@ impl ValueLowering<'_, '_, '_> {
                 self.hold_loop_assignments(scope, expr, lowered.is_some());
                 lowered
             }
-            BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
-            BodyExpressionKind::Continue => self.lower_continue(scope, node.span, origin),
+            BodyExpressionKind::Break(value) => self.lower_break(scope, expr, *value, origin),
+            BodyExpressionKind::Continue => self.lower_continue(scope, expr, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
             // `?` the checker resolved to the `impl` function of `Try` for a model's own type is the call of it
             BodyExpressionKind::Try(inner) if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_try_impl(scope, expr, function, *inner, node.span, origin),

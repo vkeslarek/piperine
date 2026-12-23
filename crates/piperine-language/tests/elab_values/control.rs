@@ -108,6 +108,30 @@ fn an_analog_loop_that_contributes_or_places_is_unrolled() {
 }
 
 #[test]
+fn an_exit_in_an_operand_of_an_unrolled_loop_is_refused_by_name() {
+    // §1.8.10: such an exit leaves the unrolled loop before what reads the operand runs, which the unrolling does not give yet
+    let exits = [
+        ("let j = 0; while { if v(o) > 1.0 { break; } j < 2 } { j = j + 1; }", "a `break`"),
+        ("for j in 0..{ if v(o) > 1.0 { continue; } 2 } { w = w + 1.0; }", "a `continue`"),
+        ("w = w + { if v(o) > 1.0 { break; } 1.0 };", "a `break`"),
+        ("let t = if v(o) > 1.0 { break; } else { 2.0 };", "a `break`"),
+    ];
+    for (statement, exit) in exits {
+        let src = format!("module Top() {{ signal o: Electrical; }}\nanalog for Top {{ let w = 0.0; for k in 0..3 {{ {statement} i(o) +> 1.0; }} }}");
+        let refused = SourceElaboration::run(&src, "Top").expect_err(statement);
+        assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{statement}");
+        assert_eq!(refused[0].diagnostic.message, format!("{exit} in an expression used as a value is not supported yet"), "{statement}");
+    }
+
+    // in a loop that is not unrolled an operand may leave it, but for the condition of a `while`
+    let left = |body: &str| format!("fn left(y: f64) -> f64 {{ let w = y; for k in 0..3 {{ {body} }} w }}");
+    let held = ElaborationForms::reaching(&left("let t = if w > 1.0 { break; } else { 2.0 }; w = w + t;"), &["left(1.0)"]);
+    SourceElaboration::ir(&held, "Top");
+    let refused = SourceElaboration::run(&ElaborationForms::reaching(&left("while { if w > 1.0 { break; } w < 0.5 } { w = w + 0.1; }"), &["left(1.0)"]), "Top").expect_err("a `break` in the condition of a `while`");
+    assert_eq!(refused[0].diagnostic.message, "a `break` in an expression used as a value is not supported yet");
+}
+
+#[test]
 fn a_contributing_analog_loop_without_a_constant_trip_count_is_e0416() {
     // §11 rule 12 (CV-02 AC 3): a trip count that reads a probe, and a `while`, are not constants.
     let src = "module Top() { signal o: Electrical; }\nanalog for Top { for k in 0..(v(o) as u8) { i(o) +> 1.0; } }";
