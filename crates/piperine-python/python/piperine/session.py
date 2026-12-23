@@ -12,8 +12,10 @@ two solves when another thread cancels it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from os import PathLike
+from types import MappingProxyType
 
 from . import _piperine
 from .built import Built
@@ -82,6 +84,15 @@ class NoiseReport:
         )
 
 
+@dataclass(frozen=True)
+class Outcome:
+    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient."""
+
+    noise: NoiseReport | None
+    fourier: Mapping[str, object]
+    statistics: TransientStatistics | None
+
+
 class Session:
     """An open Rust session, selected from a project or a lone file."""
 
@@ -116,19 +127,12 @@ class Session:
         return [Record._from_native(record) for record in self._native.records]
 
     @property
-    def statistics(self) -> TransientStatistics | None:
-        """How the steps of this session's transient were spent; ``None`` before it ran and for any other analysis."""
-        counts = self._native.statistics
-        if counts is None:
-            return None
-        steps, analog = counts
-        return TransientStatistics(StepCounts(**steps), AnalogCounts(**analog))
-
-    @property
-    def noise_report(self) -> NoiseReport | None:
-        """The report of the noise run this session took; ``None`` before it or for another analysis."""
-        report = self._native.noise_report
-        return NoiseReport._from_native(report) if report is not None else None
+    def outcome(self) -> Outcome:
+        """What the run gives beside its table; before it, and for an analysis that has no such report, a section is empty."""
+        report, counts = self._native.outcome
+        noise = NoiseReport._from_native(report) if report is not None else None
+        statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
+        return Outcome(noise, MappingProxyType({}), statistics)
 
     def metadata(self) -> Metadata:
         """What the design declares: params, the top's ports and every record stream."""

@@ -24,7 +24,7 @@ from .errors import (
 from .metadata import AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, CompiledDesign, Project
 from .record import Record
-from .session import AnalogCounts, NoiseReport, Session, StepCounts, TransientStatistics
+from .session import AnalogCounts, NoiseReport, Outcome, Session, StepCounts, TransientStatistics
 from .source import NodeSource
 from .table import Table
 from .values import ABSENT, ExactFloat, Some
@@ -51,6 +51,7 @@ __all__ = [
     "NoRunError",
     "NodeSource",
     "NoiseReport",
+    "Outcome",
     "PackageError",
     "ParamInfo",
     "PortInfo",
