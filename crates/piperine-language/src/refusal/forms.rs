@@ -119,8 +119,12 @@ pub enum ValueForm {
     ExpectWithMessageThatIsNotString,
     /// expression statement
     ExpressionStatement,
+    /// a cast to an integer width written as a const expression, in a const
+    CastToWidthWrittenAsExpression,
     /// an expression the type checker gave no value type
     ExpressionTypeCheckerGaveNoValueType,
+    /// `sum` at run time of a type whose `+` is a written `impl Add`
+    SumThroughWrittenAdd,
     /// `extern` function
     ExternFunction,
     /// `extern` module
@@ -484,7 +488,9 @@ impl ValueForm {
         ValueForm::EventPassedAsSelf,
         ValueForm::ExpectWithMessageThatIsNotString,
         ValueForm::ExpressionStatement,
+        ValueForm::CastToWidthWrittenAsExpression,
         ValueForm::ExpressionTypeCheckerGaveNoValueType,
+        ValueForm::SumThroughWrittenAdd,
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
         ValueForm::FieldAccess,
@@ -696,6 +702,8 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::EventPassedAsSelf), text: "an `Event` passed as `self` to a method of an `impl` for `Event`", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpectWithMessageThatIsNotString), text: "`expect` with a message that is not a string literal", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionStatement), text: "expression statement", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::CastToWidthWrittenAsExpression), text: "a cast to an integer width written as a const expression", owner: RefusalOwner::Gap("L115") },
+        RefusalRow { form: RefusedForm::Value(ValueForm::SumThroughWrittenAdd), text: "`sum` at run time of a type whose `+` is a written `impl`", owner: RefusalOwner::Gap("L114") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionTypeCheckerGaveNoValueType), text: "an expression the type checker gave no value type", owner: RefusalOwner::Gap("L86") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern` module", owner: RefusalOwner::Unswept },

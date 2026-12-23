@@ -406,8 +406,9 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// value. A `for` over anything but a range of integers is refused by name.
     fn exec_for(&mut self, expr: BodyExpressionId, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let iter = self.peel(iter);
-        let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.design.expression_node(iter).kind else {
-            // an array, a named range or an iterator chain: its elements in order (`composite.rs`)
+        let wide = self.range_element(iter).and_then(|element| element.integer_shape()).is_some_and(|(width, _)| width > 64);
+        let (false, &BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive }) = (wide, &self.design.expression_node(iter).kind) else {
+            // an array, a named range, an iterator chain or a range of integers past 64 bits: its elements in order (`composite.rs`)
             let sequence = self.fold(iter, bindings)?;
             let elements = self.elements_of(iter, sequence)?;
             let (mut trips, mark) = (0, self.arena_mark());

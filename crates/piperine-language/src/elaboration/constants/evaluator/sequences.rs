@@ -4,14 +4,15 @@ use piperine_ir::{TypeConstant, IrReal};
 use super::control::{ControlArgument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{StructureForm, ValueForm};
-use crate::pom::{BinaryOperator, BodyExpressionId, LanguageItem};
+use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, LanguageItem};
+use std::cmp::Ordering;
 use piperine_numbers::dynamic::DynamicInteger;
 use crate::types::{CalleeMethod, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The elements of the iterator, array or range `value` is, in order. A range without both
     /// bounds, or over floats, is not an iterator (H.6 rule 3).
-    pub(super) fn elements_of(&self, expr: BodyExpressionId, value: TypeConstant) -> Result<Vec<TypeConstant>, ConstFault> {
+    pub(super) fn elements_of(&mut self, expr: BodyExpressionId, value: TypeConstant) -> Result<Vec<TypeConstant>, ConstFault> {
         let (kind, parts) = self.parts_of(expr, value, "an iteration over a value")?;
         match kind {
             CompositeKind::Array => Ok(parts),
@@ -23,10 +24,47 @@ impl ConstEval<'_, '_> {
                     }
                     Ok((first..end).map(|v| TypeConstant::Integer(v)).collect())
                 }
-                _ => Err(ConstFault::mistyped(expr, "a range whose bounds are not integers")),
+                (first, last) => self.wide_elements(expr, (first, last), inclusive),
             },
             _ => Err(ConstFault::mistyped(expr, "an iteration over a value that is not an array, a range or an iterator")),
         }
+    }
+
+    /// The integers of a range whose bounds are wider than 64 bits, in order, at most 2^24 of them as of any range.
+    fn wide_elements(&mut self, expr: BodyExpressionId, (first, last): (TypeConstant, TypeConstant), inclusive: bool) -> Result<Vec<TypeConstant>, ConstFault> {
+        let ty = self.range_element(expr).ok_or_else(|| ConstFault::internal(expr, "a range the checker gave no element type"))?;
+        let (Some(first), Some(last), Some((width, signed))) = (self.integer_of(&ty, first), self.integer_of(&ty, last), ty.integer_shape()) else {
+            return Err(ConstFault::mistyped(expr, "a range whose bounds are not integers"));
+        };
+        let one = DynamicInteger::from_i128(width, signed, 1);
+        let (mut next, mut values) = (first, Vec::new());
+        loop {
+            let order = next.compare(&last);
+            if order == Ordering::Greater || (order == Ordering::Equal && !inclusive) {
+                return Ok(values);
+            }
+            if values.len() == 1 << 24 {
+                return Err(ConstFault::Panic { expression: expr, what: "an iteration over more than 2^24 values (§1 rule 11)".to_string() });
+            }
+            values.push(self.integer_constant(&next));
+            if order == Ordering::Equal {
+                return Ok(values);
+            }
+            next = next.wrapping_add(&one);
+        }
+    }
+
+    /// The type of the bounds of the range `expr` is, or of the receiver of the row `expr` calls.
+    pub(super) fn range_element(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let element = |of: BodyExpressionId| match self.typed(of) {
+            Some(CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. }) => Some(*element),
+            _ => None,
+        };
+        element(expr).or_else(|| match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::MethodCall { receiver, .. } => element(*receiver),
+            BodyExpressionKind::Call { arguments, .. } => element(arguments.first()?.value),
+            _ => None,
+        })
     }
 
     /// A row of Appendix H.5 to H.7 over an array, a range or an iterator: `Some` result, `None`
@@ -142,7 +180,7 @@ impl ConstEval<'_, '_> {
             CalleeMethod::IteratorCount => count(self.elements_of(expr, receiver)?.len()),
             CalleeMethod::IteratorZip => {
                 let other = self.fold(args[0], bindings)?;
-                let (first, second) = (self.elements_of(expr, receiver)?, self.elements_of(expr, other)?);
+                let (first, second) = (self.elements_of(expr, receiver)?, self.elements_of(args[0], other)?);
                 let pairs = first.into_iter().zip(second).map(|(a, b)| self.make(CompositeKind::Tuple, vec![a, b])).collect();
                 Ok(self.make(CompositeKind::Array, pairs))
             }

@@ -1,0 +1,13 @@
+// The two forms refused by name until a run writes them (GAPS L114, L115): a `sum` through a written `impl Add` in an
+// analog body, and a cast to an integer width written as a const expression in a param value.
+struct G { v: f64 }
+impl Add for G { fn add(self, o: G) -> G { G { v: self.v + o.v } } }
+impl Zero for G { const ZERO: G = G { v: 0.5 }; }
+fn structs(x: f64) -> f64 { [G { v: x }, G { v: 2.0 }].iter().sum().v }
+module Sum(p: Electrical) {}
+analog for Sum { v(p, gnd) +> structs(v(p, gnd) * 0.0); }
+module BenchSum() { signal a: Electrical; let s = Sum(a); }
+fn widened<const N: usize>(x: u8) -> f64 { (x as UInt<{N + 1}>) as f64 }
+module Cast(p: Electrical) { level: f64 = widened::<8>(3u8); }
+analog for Cast { v(p, gnd) +> level; }
+module BenchCast() { signal a: Electrical; let c = Cast(a); }

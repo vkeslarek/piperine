@@ -26,6 +26,7 @@ use piperine_numbers::quad::Float128;
 use super::floats::Ieee754;
 use piperine_numbers::dynamic::DynamicInteger;
 use super::{ConstEval, ConstFault};
+use crate::refusal::forms::ValueForm;
 use super::operator_plan::OperatorImplementation;
 use crate::msl::lexer::NumberLiteral;
 use crate::pom::{BinaryOperator, BodyExpressionId, LiteralKind, SyntaxUnaryOperator};
@@ -712,7 +713,8 @@ impl ConstEval<'_, '_> {
                 (Some(width), TypeConstant::Bool(b)) => width.wrap(i128::from(b)),
                 (None, _) | (Some(_), TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => return Err(ConstFault::without_row(expr, "this cast")),
             },
-            (None, _) => return Err(ConstFault::without_row(expr, "this cast")),
+            // `x as UInt<{N + 1}>`: the check gives the cast no value type, and the run refuses it too (GAPS L115)
+            (None, _) => return Err(ConstFault::refused(expr, ValueForm::CastToWidthWrittenAsExpression)),
         };
         Ok(converted)
     }

@@ -1190,3 +1190,30 @@ fn a_template_value_takes_a_const_expression_argument() {
     // §8.4.3 (T264): `R::<{N + 1}>` held in a `let` places `R::<3>`: 1 mA into 1 ohm over 3
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", "v(a)", Coordinate::OperatingPoint), 1.0e-3 / 3.0, FixesReadings::source_op("template_value.msl", "Bench"));
 }
+
+#[test]
+fn a_const_takes_the_forms_a_run_takes() {
+    // §1.5 (T264): `sum` over `f32`, `f16` and `f128`, a function value returned from a loop, a `match` or a `break`, called
+    // where it is returned or bound first, and `T::WIDTH` in a closure another `fn` calls
+    FixesReadings::assert_rows(&["const_forms.msl"], &[335.75, 666.0, 16.0, 666.0]);
+}
+
+#[test]
+fn a_const_computes_over_wide_ranges_and_written_sums() {
+    // §1.5, H.7 rule 9 (T264): ranges and `for` over integers wider than 64 bits (5 + 60 + 600 + 1000), and `sum` through a
+    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), values a run refuses by name
+    for (node, value) in [("a1", 1665.0), ("a2", 3.5)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_only_forms.msl", "BenchP", node));
+    }
+}
+
+#[test]
+fn a_form_no_run_writes_is_refused_by_name() {
+    // GAPS L114 and L115 (T753): a `sum` through a written `impl Add` at run time and a cast to a const-expression width are
+    // `P0001` naming the form, never an internal error
+    for (top, form) in [("BenchSum", "`sum` at run time of a type whose `+` is a written `impl`"), ("BenchCast", "a cast to an integer width written as a const expression")] {
+        let refused = FixesModels::project("refused_forms.msl").compile(top).err().unwrap_or_else(|| panic!("{top} is refused"));
+        let named = refused.diagnostics.iter().any(|found| found.diagnostic.code.to_string() == "P0001" && found.diagnostic.message.contains(form));
+        assert!(named, "{top}: {refused}");
+    }
+}

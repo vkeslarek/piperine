@@ -53,6 +53,8 @@ Value	DriveOfChildCarrierThatIsNot	reach	implemented; no such item E0161, not pu
 Value	EmptyStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	EnumWhoseTagHasMoreThan64Levels	types	unimplemented; L110	6
+Value	CastToWidthWrittenAsExpression	types	unimplemented; L115 (T753)	6
+Value	SumThroughWrittenAdd	iterators	unimplemented; L114 (T753)	6
 Value	EventPassedAsSelf	elaboration values	implemented (T279)	6
 Value	ExpectWithMessageThatIsNotString	types	implemented or the code of the type rule	6
 Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
