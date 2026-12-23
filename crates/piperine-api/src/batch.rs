@@ -231,6 +231,8 @@ pub struct PointResult {
     /// The records of the streams the request keeps, in the order the run gave them. They live as long as the table does: a
     /// batch drops them once its sink returns, and no report holds them.
     pub records: Vec<Record>,
+    /// The yield of a candidate of a yield optimization, whose table is that of its draws; `None` for a point that is one run.
+    pub yield_share: Option<f64>,
 }
 
 /// What a host lends a batch to observe it: each point as it is done, in the order of the points.

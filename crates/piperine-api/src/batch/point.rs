@@ -73,7 +73,7 @@ impl BatchPoint {
         let mut session = self.session(design, spec, cancel)?;
         let mut kept = PointRecords::default();
         let table = session.run(&mut kept).map_err(BatchPoint::of_the_run)?;
-        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records })
+        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records, yield_share: None })
     }
 
     /// The session of this point, its values written and its run not begun.

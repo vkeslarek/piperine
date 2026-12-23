@@ -489,6 +489,12 @@ impl NativePointResult {
     fn records(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeRecord>>> {
         NativeRecords::of(py, &self.point.records)
     }
+
+    /// The yield of a candidate of a yield optimization, `None` for any other point.
+    #[getter]
+    fn yield_share(&self) -> Option<f64> {
+        self.point.yield_share
+    }
 }
 
 /// The native mirror of one draw of a Monte Carlo run.

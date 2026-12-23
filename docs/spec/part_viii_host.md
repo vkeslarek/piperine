@@ -232,6 +232,8 @@ The language already states an optimization problem; the host solves it.
 5. The host reads a param's `where` as its bounds. A candidate that fails a `where` is never
    simulated (§23.1.6).
 6. Varying a structural param re-elaborates (§8.1.2); it has no gradient (§23.3.6).
+7. A candidate of a yield has its yield, the share of its draws that pass (§23.1.5), and is
+   feasible when one of them does.
 
 > **Resolution.** Rules 3–4 state how a host counts records: each `require` is counted as a
 > pass or a fail, and a `fatal` ends the run.

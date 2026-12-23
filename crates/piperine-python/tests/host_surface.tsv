@@ -376,6 +376,7 @@ PointResult	PointResult.table	bound	a field of the result
 PointResult	PointResult.outcome	bound	what the run gives beside its table, as `Session.outcome`
 PointResult	PointResult.verdict	bound	the verdict of the point's run
 PointResult	PointResult.records	bound	the records of the point's run, in order
+PointResult	PointResult.yield_share	bound	the yield of a candidate of a yield optimization
 MonteCarloReport	MonteCarloReport	bound	the report of a Monte Carlo run
 MonteCarloReport	MonteCarloReport.draws	bound	a field of the report
 MonteCarloReport	MonteCarloReport.yield_share	bound	a field of the report

@@ -450,12 +450,16 @@ impl BatchPrinter {
         self.say(BatchLines::failed_point(index, values, &failure.to_string()));
     }
 
-    /// The line of a candidate. A candidate is feasible by the rule a draw passes by.
+    /// The line of a candidate. A candidate is feasible by the rule a draw passes by, and one of a yield optimization when a draw
+    /// of its own passes: its line shows its yield in place of margins.
     fn candidate(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
         if self.judge {
             return;
         }
         let (margins, state) = match result {
+            Ok(PointResult { yield_share: Some(share), .. }) => {
+                (vec![("yield".to_string(), *share)], if *share > 0.0 { CandidateState::Feasible } else { CandidateState::Infeasible })
+            }
             Ok(point) => {
                 let targets = point.verdict.targets();
                 let requires =

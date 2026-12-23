@@ -385,7 +385,8 @@ impl<'a> Candidates<'a> {
         let spec = point.request_on(&design, self.call.spec)?;
         let outcome = monte_carlo.opened(&design, &spec, self.call.options)?;
         let report = monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)?;
-        Ok((report.yield_share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new() }))
+        let share = report.yield_share;
+        Ok((share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new(), yield_share: Some(share) }))
     }
 
     /// Hands the next candidate to the sink, counts it when it ran and gives its point back.

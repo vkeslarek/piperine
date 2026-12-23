@@ -53,6 +53,25 @@ sweeps = [{ param = "r1.r", values = [-1.0, -2.0] }]
 mc = { draws = 4, seed = 7 }
 vary = [{ param = "r2.r", dist = "normal", rel = 0.01 }]
 
+[run.centre]
+bench = "benches/centre.msl"
+top = "Centre"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 40, seed = 11 }
+vary = [{ param = "cmp.offset", dist = "normal", sigma = 0.01 }]
+optimize = { vary = ["vth"], objective = "yield", max_iterations = 1 }
+
+[run.off_centre]
+bench = "benches/centre.msl"
+top = "Centre"
+analysis = "transient"
+stop = 2e-6
+params = { vth = 0.9 }
+mc = { draws = 4, seed = 11 }
+vary = [{ param = "cmp.offset", dist = "normal", sigma = 0.01 }]
+optimize = { vary = ["vth"], objective = "yield", max_iterations = 1 }
+
 [run.size_rc]
 bench = "benches/size_rc.msl"
 top = "SizeRc"

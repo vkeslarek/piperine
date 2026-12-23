@@ -85,18 +85,22 @@ uniform = Distribution.uniform
 
 @dataclass(frozen=True)
 class PointResult:
-    """What one point of a batch gives: its run's table, what it gave beside it, its verdict and its records in order."""
+    """What one point of a batch gives: its run's table, what it gave beside it, its verdict and its records in order.
+
+    ``yield_share`` is the yield of a candidate of a yield optimization, whose table is that of its draws, and ``None`` for
+    any other point."""
 
     table: Table
     outcome: Outcome
     verdict: Verdict
     records: tuple[Record, ...]
+    yield_share: float | None
 
     @classmethod
     def _from_native(cls, native: _piperine._PointResult) -> PointResult:
         """Wrap the native mirror of one point."""
         records = tuple(Record._from_native(record) for record in native.records)
-        return cls(Table(native.table), Outcome._from_native(native.outcome), Verdict._from_native(native.verdict), records)
+        return cls(Table(native.table), Outcome._from_native(native.outcome), Verdict._from_native(native.verdict), records, native.yield_share)
 
 
 class _PointCallback:

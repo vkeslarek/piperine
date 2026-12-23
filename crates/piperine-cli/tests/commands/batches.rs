@@ -1,5 +1,5 @@
 //! `piperine run` and `piperine test` of a batch: what each prints and the exit code, on the project
-//! `tests/projects/batches` (a swept RC low-pass, a Monte Carlo divider and the sizing of an RC).
+//! `tests/projects/batches` (a swept RC low-pass, a Monte Carlo divider, the sizing of an RC and the centring of a threshold).
 
 use std::process::Output;
 
@@ -133,5 +133,22 @@ fn a_batch_that_simulated_nothing_does_not_pass() {
         assert_eq!(out.status.code(), Some(1), "{text}\n{}", PiperineProcess::text(&out.stderr));
         assert_eq!(text.lines().next(), Some(format!("FAIL {run} (nothing was simulated)").as_str()), "{text}");
         assert!(text.contains("E0802"), "each value is reported:\n{text}");
+    }
+}
+
+#[test]
+fn a_candidate_of_a_yield_shows_its_yield_and_whether_a_draw_passes() {
+    // `centre` starts 10 mV off with a 10 mV offset, within the 15 mV window for some draws; `off_centre` starts 400 mV off,
+    // 40 deviations away, where no draw passes
+    let candidates = |run: &str| -> Vec<String> {
+        let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", run]));
+        out.lines().filter(|line| line.starts_with("candidate ")).map(str::to_string).collect()
+    };
+    let near = candidates("centre");
+    assert!(near[0].starts_with("candidate 0: ") && near[0].contains(" | yield = ") && near[0].ends_with(" | feasible"), "{near:?}");
+    let far = candidates("off_centre");
+    assert!(far[0].contains(" | yield = 0.000000e0 | infeasible"), "{far:?}");
+    for line in near.iter().chain(&far) {
+        assert_eq!(line.contains("yield = 0.000000e0"), line.ends_with(" | infeasible"), "{line}");
     }
 }
