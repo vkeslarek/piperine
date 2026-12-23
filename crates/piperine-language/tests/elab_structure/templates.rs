@@ -747,7 +747,7 @@ fn call05_ac1_x_p_v_written_x_module_alias() {
 #[test]
 fn call05_ac3_generic_arguments_written_alias_module_no_generic() {
     // CALL-05 AC 3: generic arguments on a module or an alias with no generic list, or that do not match its list, are `E0187`
-    let generic = "module Sized<const N: usize>(a: Electrical) { g: f64 = 1.0; }\nanalog for Sized { i(a, gnd) +> v(a, gnd) * g; }\n";
+    let generic = "module Sized<const N: usize>(a: Electrical) { g: f64 = 1.0; }\nanalog<N> for Sized<N> { i(a, gnd) +> v(a, gnd) * g; }\n";
     for placement in ["let a = Two::<u8>(x);", "let a = Wide::<u8>(x);", "let t = Two::<u8> { cs: 2.0 }; let a = t(x);", "let a = Sized::<1, 2>(x);"] {
         let source = format!("{TWO}{generic}module Top() {{ signal x: Electrical; {placement} }}");
         let design = piperine_language::pom::Design::builder().source("top.msl", source.as_str()).build();

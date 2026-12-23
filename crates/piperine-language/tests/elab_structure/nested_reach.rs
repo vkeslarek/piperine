@@ -246,8 +246,8 @@ fn a_refusal_of_another_cause_hides_no_refusal_of_a_read() {
     // generation never made (`E0342`), and an item that the module a template gives lacks (`E0161`), three and four levels down
     let models = format!("{MODELS}module GenCell(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let c0 = Cell(a); }}\n");
     for (placement, reads) in [
-        ("let g = GenCell(a); let r = Block { cell: Cell { } }(a);", "v(g.s[2]) + v(r.bank.c0.none)"),
-        ("let g = GenCell(a); let r = Wing { cell: Cell { } }(a);", "v(g.s[2]) + v(r.block.bank.c0.none)"),
+        ("let g = GenCell(a); let r = GBlock::<_>(a) { cell: Cell { } };", "v(g.s[2]) + v(r.bank.c0.none)"),
+        ("let g = GenCell(a); let r = GWing::<_>(a) { cell: Cell { } };", "v(g.s[2]) + v(r.block.bank.c0.none)"),
     ] {
         let found = SourceElaboration::run(&format!("{models}{}", ReachingTop::top(placement, &format!("potential(o) +> {reads};"))), "Top").expect_err("both reads are refused");
         assert_eq!(SourceElaboration::codes(&found), ["E0342", "E0161"], "{reads}: {found:?}");

@@ -459,8 +459,8 @@ fn call07_ac3_operator_body_places_ddt_idt_operand_history() {
 #[test]
 fn an_operand_read_by_a_selector_is_judged_per_placement() {
     // AS-02 AC 2, §11 rule 3, §8.3.9: the selector of `Gate` reads its operand, so each placement judges it: a probe selects a potential
-    // contribution, `E0414`; a param of the placer fixes the kind, one variant of `Top` for each value
-    assert_eq!(OperandSource::codes(&OperandSource::design("let g = Gate(a, v(b));", "")), ["E0414"]);
+    // contribution, `E0414` at each of the two contributions it selects; a param of the placer fixes the kind, one variant of `Top` for each value
+    assert_eq!(OperandSource::codes(&OperandSource::design("let g = Gate(a, v(b));", "")), ["E0414", "E0414"]);
     let design = SourceElaboration::design(&OperandSource::design("let g = Gate(a, k);", ""));
     for (value, kind) in [(3.0, piperine_ir::BranchKind::Potential), (0.0, piperine_ir::BranchKind::Flow)] {
         let bound = piperine_language::elaboration::StructuralOverrides::new(&[("Top.k".to_string(), value)]);

@@ -33,7 +33,11 @@ impl ChosenArm {
 
     /// The codes of `source`, which must be refused.
     fn codes(source: &str) -> Vec<String> {
-        SourceElaboration::codes(&SourceElaboration::run(source, "Top").expect_err("a refused source"))
+        let design = SourceElaboration::design(source);
+        match design.diagnostics() {
+            [] => SourceElaboration::codes(&SourceElaboration::run(source, "Top").expect_err("a refused source")),
+            refused => SourceElaboration::codes(refused),
+        }
     }
 }
 
