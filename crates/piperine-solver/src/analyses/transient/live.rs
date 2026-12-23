@@ -516,14 +516,37 @@ impl LiveTransient {
             return Ok(refused);
         }
         match (action, work, time) {
-            (LiveAction::Set { path, param, value }, _, None) => self.circuit.set(path, param, value.clone())?,
+            (LiveAction::Set { path, param, value }, _, None) => {
+                self.circuit.set(path, param, value.clone())?;
+                // a structural param binds the circuit again, with an engine that was offered nothing yet
+                for given in &self.given {
+                    let work = given.work(&self.circuit.abi)?;
+                    LiveTransient::offer(&mut self.circuit.abi, &work, given.time.unwrap_or(self.options.start_time))?;
+                }
+            }
             (LiveAction::Write { net, value }, _, None) => self.circuit.write_net(net, value.clone())?,
             (LiveAction::ForceNode { node, .. } | LiveAction::ReleaseNode { node }, HostWork::Commit { net, bytes }, None) => {
                 self.circuit.abi.write_checked(node, DigitalNetId(net.0), bytes)?;
             }
-            (_, _, time) => self.given.push(GivenAction::new(action.clone(), time, &self.circuit.abi)?),
+            (_, work, time) => {
+                let given = GivenAction::new(action.clone(), time, &self.circuit.abi)?;
+                LiveTransient::offer(&mut self.circuit.abi, &work, time.unwrap_or(self.options.start_time))?;
+                self.given.push(given);
+            }
         }
         Ok(SetOutcome::Committed)
+    }
+
+    /// Offers a force or a release for `time` to the engine of `bound` before the run: it refuses by name what it cannot
+    /// force, and a release of what is not forced by then. The start empties the engine, so the run gives it again.
+    fn offer(bound: &mut BindBound, work: &HostWork, time: f64) -> Result<()> {
+        let at = bound.digital.plan().resolution.tick_of(time).map_err(DigitalSolverAdapter::digital_error)?;
+        let offered = match work {
+            HostWork::Commit { .. } => Ok(()),
+            HostWork::Force { place, bytes } => bound.digital.host_force(DigitalNetId(place.net.0), place.element, bytes, at),
+            HostWork::Release { place } => bound.digital.host_release(DigitalNetId(place.net.0), place.element, at),
+        };
+        offered.map_err(DigitalSolverAdapter::digital_error)
     }
 
     /// What refuses `work` before the run; `None` when it may be done. A write for a time inside the run (`inside`) cannot

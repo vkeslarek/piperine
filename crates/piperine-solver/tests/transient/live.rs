@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    ActAt, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, Policy, SetOutcome, Solver,
+    ActAt, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy, SetOutcome, Solver,
     TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, StepObserver, StepView, Tick};
@@ -112,6 +113,31 @@ impl Live {
         live
     }
 
+    /// A DAC of 1 V whose code is the net `drive`, a second one driven by a clock on `code`, a node `held` over 1 kOhm from a
+    /// source of 1 V, and a resistor `x` of a structural shape.
+    fn spoken_to() -> CircuitInstance {
+        let net = |name: &str| BindPort::Net(name.to_string());
+        let mut b = CircuitBuilder::new("spoken to before the run");
+        let (gnd, driven, forced, top, held) = (b.ground(), b.node("driven"), b.node("forced"), b.node("top"), b.node("held"));
+        b.device(mixed_design::BitDigitalToAnalog::module(), "d1", &[], &[net("drive"), BindPort::Node(driven.clone())]);
+        b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(HALF))], &[net("code")]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), "d2", &[], &[net("code"), BindPort::Node(forced.clone())]);
+        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &driven, &gnd);
+        CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &forced, &gnd);
+        CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
+        CircuitBuilding::add_resistor(&mut b, "r3", 1.0e3, &top, &held);
+        b.device(circuit::OptionalResistor::module(), "x", &[], &[BindPort::Node(top), BindPort::Node(gnd)]);
+        let mut circuit = b.build().expect("build");
+        circuit.forceable("held").expect("a node of the circuit");
+        circuit
+    }
+
+    /// The voltage of the node `name` where `live` is.
+    fn voltage(live: &LiveTransient, name: &str) -> f64 {
+        let unknown = live.circuit().node(name).and_then(|node| node.index()).expect("an unknown");
+        live.view().unknown(unknown).expect("a voltage")
+    }
+
     /// Asserts that `current` is the one of the low pass at `time`, `1 mA * exp(-(time - 100 us) / 1 ms)`, in the class of
     /// the transient tests of this crate: 1 nA and one thousandth.
     fn assert_charging_current(time: f64, current: Option<f64>) {
@@ -174,6 +200,53 @@ fn a_run_paused_at_every_step_keeps_its_discrete_state() {
     }
     assert_eq!(Live::run_to(&mut live, None, &stops).reason, LiveReason::End);
     assert_eq!(*stops.borrow(), *whole.borrow());
+}
+
+#[test]
+fn nothing_said_before_a_run_is_lost() {
+    // a drive, a force of a net a clock drives and a held node, then a write that binds the circuit again
+    let mut live = Live::of(Live::spoken_to(), Live::options());
+    let code = HostPlace { net: NetId(live.circuit().bound().names.nets["net:code"].0), element: None };
+    let said = [
+        LiveAction::Write { net: "drive".to_string(), value: ParamValue::Bool(true) },
+        LiveAction::Force { place: code, bytes: vec![1] },
+        LiveAction::ForceNode { node: "held".to_string(), value: 0.25 },
+        LiveAction::Set { path: "x".to_string(), param: "w".to_string(), value: ParamValue::Real(2.0e-3) },
+    ];
+    for action in &said {
+        assert_eq!(live.act(action, ActAt::Now).expect("taken"), SetOutcome::Committed);
+    }
+    live.act(&LiveAction::Release { place: code }, ActAt::Time(3.5e-4)).expect("the net is forced by then");
+    live.act(&LiveAction::ReleaseNode { node: "held".to_string() }, ActAt::Time(3.5e-4)).expect("a held node is let go");
+    // the solver of the crate meets a voltage a source sets to its `vntol`
+    let read = |live: &LiveTransient, name: &str, volts: f64| {
+        let voltage = Live::voltage(live, name);
+        assert!((voltage - volts).abs() <= 1.0e-6, "{name}: {voltage:e} V, not {volts}");
+    };
+    for stop in [0.5e-4, 1.5e-4] {
+        live.advance(&Until { waits: Vec::new(), stop: Some(stop) }, NoHands::lend()).expect("the run goes on");
+        read(&live, "driven", 1.0);
+        read(&live, "forced", 1.0);
+        read(&live, "held", 0.25);
+    }
+    // the clock is low between 400 us and 500 us
+    live.advance(&Until { waits: Vec::new(), stop: Some(4.5e-4) }, NoHands::lend()).expect("the run goes on");
+    read(&live, "driven", 1.0);
+    read(&live, "forced", 0.0);
+    read(&live, "held", 1.0);
+}
+
+#[test]
+fn a_force_refused_before_a_run_changes_nothing() {
+    let mut live = Live::of(Live::spoken_to(), Live::options());
+    let names = &live.circuit().bound().names;
+    let half = HostPlace { net: NetId(names.params[&("clk".to_string(), "half".to_string())].0), element: None };
+    let code = HostPlace { net: NetId(names.nets["net:code"].0), element: None };
+    live.act(&LiveAction::Force { place: half, bytes: vec![0; 8] }, ActAt::Now).expect_err("a param is not forced");
+    live.act(&LiveAction::Release { place: code }, ActAt::Now).expect_err("the net is not forced");
+    live.act(&LiveAction::ForceNode { node: "top".to_string(), value: 0.0 }, ActAt::Now).expect_err("the node is not forceable");
+    let stop = live.advance(&Until::default(), NoHands::lend()).expect("the run begins");
+    assert_eq!(stop.reason, LiveReason::End);
 }
 
 #[test]
