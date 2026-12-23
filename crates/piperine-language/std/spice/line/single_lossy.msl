@@ -67,6 +67,16 @@ impl LineSetup {
         }
     }
 
+    /// The refusal of a line that is lossy by its `G` alone: with `R = 0` the root `sqrt((G/C) / (R/L))` of its admittance at
+    /// `s = 0` is not finite and the Padé form of `txlsetup.c` does not exist (ngspice computes NaN and stops in the transient;
+    /// deviation TXL-2).
+    pub fn no_resistance_message(self) -> str {
+        match self {
+            LineSetup::Single => "txl: a line lossy by its conductance alone (R = 0) has no Pade form of its admittance during setup of TXL",
+            LineSetup::Coupled => "cpl: a mode lossy by its conductance alone (R = 0) has no Pade form of its admittance during setup of CPL",
+        }
+    }
+
     /// The refusal of a line whose Padé form has a pole that is not in the left half plane: the form is the model, and its
     /// response grows without bound whatever drives it (ngspice runs it and diverges; deviation TXL-4).
     pub fn growing_message(self) -> str {
@@ -196,12 +206,15 @@ fn admittance_series(a: f64, b: f64) -> [f64; 6] {
 }
 
 /// The admittance's Padé form, its poles and residues (`y_pade` of `txlsetup.c`), the residues not yet scaled by `sqrt(C/L)`;
-/// a negative `R` or `G`, whose root at `s = 0` is not real, and a distortionless
+/// a negative `R` or `G`, whose root at `s = 0` is not real, an `R` of zero, where it is not finite, and a distortionless
 /// line, whose series divides by zero in `mac`, are refused by name (deviations CPL-6, TXL-2).
 fn admittance_term(r: f64, l: f64, g: f64, c: f64, setup: LineSetup) -> PoleTerm {
     let rate = r / l;
     let leak = g / c;
-    if !(leak / rate >= 0.0) {
+    if rate == 0.0 && leak >= 0.0 {
+        return panic(setup.no_resistance_message());
+    }
+    if !(rate > 0.0 && leak >= 0.0) {
         return panic(setup.negative_loss_message());
     }
     if leak == rate {

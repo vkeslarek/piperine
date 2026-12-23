@@ -607,6 +607,8 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
             "cpl: a lossy mode with a negative R or G",
         ),
         ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2e-6, g: -2e-3, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "txl: a lossy line with a negative R or G"),
+        // finding 73: lossy by `g` alone, ngspice stops at the initial timepoint
+        ("let y1 = SingleLossyTransmissionLine { r: 0.0, l: 2e-6, g: 0.02, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "txl: a line lossy by its conductance alone (R = 0)"),
         // finding 75: the Padé form is the model and has poles at +3.02e9 and +2.54e8 1/s, where ngspice runs to 6.3e69 V
         ("let y1 = SingleLossyTransmissionLine { r: 1.6667, l: 2.5e-7, g: 0.46667, c: 1e-10, length: 0.3 }(a1, b1);".to_string(), "txl: the Pade form of the line has a pole in the right half plane"),
         (
