@@ -204,6 +204,18 @@ pub module Mesfet(d: Electrical, g: Electrical, s: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance `rs`.
     signal source: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The charge of the gate-source branch, moved from its last accepted value and kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The charge of the gate-drain branch, moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
 
     let polarity_sign = match polarity {
         MesfetPolarity::Nmf => 1.0,
@@ -226,12 +238,12 @@ pub module Mesfet(d: Electrical, g: Electrical, s: Electrical) {
 
     // the gate voltages, limited as a junction and then against the pinch-off voltage
     let vgs = limit(
-        polarity_sign * v(g, source),
+        unlimited_gate_source,
         |new, old| fetlim(pnjlim(new, old, VT0, critical), old, vt0),
         seed,
     );
     let vgd = limit(
-        polarity_sign * v(g, drain),
+        unlimited_gate_drain,
         |new, old| fetlim(pnjlim(new, old, VT0, critical), old, vt0),
         seed,
     );
@@ -248,17 +260,25 @@ pub module Mesfet(d: Electrical, g: Electrical, s: Electrical) {
     let gate_drain_zero = cgd * area;
     let capacitance_voltage = 1.0 / alpha;
     let total_charge = gate_charge(vgs, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero);
-    let qgs = match (last_accepted(qgs), last_accepted(vgs), last_accepted(vgd)) {
-        (Some(previous), Some(vgs_previous), Some(vgd_previous)) => previous + 0.5 * (total_charge - gate_charge(vgs_previous, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) + gate_charge(vgs, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) - gate_charge(vgs_previous, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero)),
-        _ => total_charge,
-    };
-    let qgd = match (last_accepted(qgd), last_accepted(vgs), last_accepted(vgd)) {
-        (Some(previous), Some(vgs_previous), Some(vgd_previous)) => previous + 0.5 * (total_charge - gate_charge(vgs, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) + gate_charge(vgs_previous, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) - gate_charge(vgs_previous, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero)),
-        _ => total_charge,
-    };
+    let qgs = charge(gate_source_charge);
+    let qgd = charge(gate_drain_charge);
 }
 
 analog for Mesfet {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * v(g, drain);
+    potential(gate_source_history) +> vgs;
+    potential(gate_drain_history) +> vgd;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_drain_history)) {
+        (Some(previous), Some(vgs_previous), Some(vgd_previous)) => previous + 0.5 * (total_charge - gate_charge(vgs_previous, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) + gate_charge(vgs, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) - gate_charge(vgs_previous, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero)),
+        _ => total_charge,
+    };
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_source_history), last_accepted(gate_drain_history)) {
+        (Some(previous), Some(vgs_previous), Some(vgd_previous)) => previous + 0.5 * (total_charge - gate_charge(vgs, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) + gate_charge(vgs_previous, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) - gate_charge(vgs_previous, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero)),
+        _ => total_charge,
+    };
+
     // the internal nodes: each resistance that is not zero has its node, the others are short (messetup.c)
     if rd != 0.0 {
         i(d, drain) +> multiplier * drain_conductance * v(d, drain) + white_noise(thermal_density(kelvin, multiplier * drain_conductance), "rd");
@@ -279,15 +299,15 @@ analog for Mesfet {
     let small_signal = !analysis(Analysis::Transient);
     let cqgs = multiplier
         * if small_signal {
-            gate_source_capacitance * ddt(vgs)
+            gate_source_capacitance * ddt(gate_source_history)
         } else {
-            ddt(qgs)
+            ddt(gate_source_charge)
         };
     let cqgd = multiplier
         * if small_signal {
-            gate_drain_capacitance * ddt(vgd)
+            gate_drain_capacitance * ddt(gate_drain_history)
         } else {
-            ddt(qgd)
+            ddt(gate_drain_charge)
         };
 
     // the conductances mesload.c stores: the transconductance and the output conductance at a fixed drain-source

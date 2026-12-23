@@ -141,6 +141,18 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance `rs`.
     signal source: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The charge of the gate-source branch, moved from its last accepted value and kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The charge of the gate-drain branch, moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
 
     let polarity_sign = match polarity {
         HfetPolarity::Nhfet => 1.0,
@@ -225,12 +237,12 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
         -1.0
     };
     let vgs = limit(
-        polarity_sign * v(g, source),
+        unlimited_gate_source,
         |new, old| fetlim(pnjlim(new, old, VT0, critical), old, threshold_at_temperature),
         seed,
     );
     let vgd = limit(
-        polarity_sign * (v(g, source) - v(drain, source)),
+        unlimited_gate_drain,
         |new, old| fetlim(pnjlim(new, old, VT0, critical), old, threshold_at_temperature),
         seed,
     );
@@ -330,25 +342,30 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     } else {
         forward_gate_drain_capacitance
     };
+}
 
+analog for Hfet2 {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * (v(g, source) - v(drain, source));
     // the charges: each moves by the capacitance at the present point times the step of the limited gate voltage from the
     // last accepted point (`hfet2load.c`, the charge storage block); the operating point, and the first step's start, is the
     // capacitance times the voltage
-    let gate_source_charge = match (last_accepted(gate_source_charge), last_accepted(vgs)) {
+    potential(gate_source_history) +> vgs;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history)) {
         (Some(previous_charge), Some(previous_voltage)) => {
             previous_charge + gate_source_capacitance_value * (vgs - previous_voltage)
         }
         _ => gate_source_capacitance_value * vgs,
     };
-    let gate_drain_charge = match (last_accepted(gate_drain_charge), last_accepted(vgd)) {
+    potential(gate_drain_history) +> vgd;
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history)) {
         (Some(previous_charge), Some(previous_voltage)) => {
             previous_charge + gate_drain_capacitance_value * (vgd - previous_voltage)
         }
         _ => gate_drain_capacitance_value * vgd,
     };
-}
 
-analog for Hfet2 {
     // the internal nodes: each resistance that is not zero has its node, the other is short
     if drain_conductance != 0.0 {
         i(d, drain) +> multiplier * drain_conductance * v(d, drain);
@@ -366,13 +383,13 @@ analog for Hfet2 {
     let small_signal = !analysis(Analysis::Transient);
     let cqgs = multiplier
         * if small_signal {
-            gate_source_capacitance_value * ddt(vgs)
+            gate_source_capacitance_value * ddt(gate_source_history)
         } else {
             ddt(gate_source_charge)
         };
     let cqgd = multiplier
         * if small_signal {
-            gate_drain_capacitance_value * ddt(vgd)
+            gate_drain_capacitance_value * ddt(gate_drain_history)
         } else {
             ddt(gate_drain_charge)
         };
@@ -403,8 +420,8 @@ analog for Hfet2 {
     let gds = multiplier * polarity_sign * ddx(drain_current, v(drain, source));
     let ggs = multiplier * polarity_sign * ddx(gate_source_current, v(g, source));
     let ggd = -multiplier * polarity_sign * ddx(gate_drain_current, v(drain, source));
-    let qgs = multiplier * gate_source_charge;
-    let qgd = multiplier * gate_drain_charge;
+    let qgs = multiplier * charge(gate_source_charge);
+    let qgd = multiplier * charge(gate_drain_charge);
     let cs = -(cd + cg);
     // ngspice's `p`, the dissipated power: last, because its name is the param's (it shadows the param, as `mos1.msl` does)
     let p = cd * v(d) + cg * v(g) - (cd + cg) * v(s);
