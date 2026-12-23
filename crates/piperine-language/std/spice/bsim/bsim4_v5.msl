@@ -1592,6 +1592,124 @@ pub module Bsim4V5(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal drain_lag: Electrical;
     /// The lagged source current of the AC NQS of `acnqsmod` 1, in amperes over one ohm (no ngspice node).
     signal source_lag: Electrical;
+
+    // The mobility and the saturation velocity at the run's temperature (`b4temp.c`) and what they are computed from, read
+    // by the `analog` block and by the check of `on settle()`: a block sees the `let`s of the module, not those of another.
+    let polarity_sign = match polarity {
+        MosfetPolarity::Nmos => 1.0,
+        MosfetPolarity::Pmos => -1.0,
+    };
+    let is_nmos = polarity_sign > 0.0;
+    // tempmod 0 to 2, any other value 0 (b4v5set.c 97-99)
+    let temperature_model = if tempmod >= 0 && tempmod <= 2 { tempmod } else { 0 };
+    let well_proximity_model = if wpemod == 0.0 || wpemod == 1.0 { wpemod } else { 0.0 };
+    let card_sd = sd.unwrap_or(2.0 * dmcg);
+    let card_lint_dlc = dlc.unwrap_or(lint);
+    let card_dwc = dwc.unwrap_or(wint);
+    let kelvin = device_kelvin(None, 0.0);
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let ratio = kelvin / nominal;
+    let delta_temperature = kelvin - nominal;
+    let dimensions = bsim4_dimensions(Bsim4Geometry {
+        l,
+        w,
+        nf,
+        xl,
+        xw,
+        lint,
+        ll,
+        lw,
+        lwl,
+        lln,
+        lwn,
+        wint,
+        wl,
+        ww,
+        wwl,
+        wln,
+        wwn,
+        dlc: card_lint_dlc,
+        llc: llc.unwrap_or(ll),
+        lwc: lwc.unwrap_or(lw),
+        lwlc: lwlc.unwrap_or(lwl),
+        dwc: card_dwc,
+        wlc: wlc.unwrap_or(wl),
+        wwc: wwc.unwrap_or(ww),
+        wwlc: wwlc.unwrap_or(wwl),
+        dwj: dwj.unwrap_or(card_dwc),
+        binunit,
+    });
+    let leff = dimensions.leff;
+    let drawn_length = l;
+    let drawn_finger_width = w / nf;
+    let size_vsat = binned(vsat, lvsat, wvsat, pvsat, dimensions);
+    let size_at = binned(at, lat, wat, pat, dimensions);
+    let size_up = binned(up, lup, wup, pup, dimensions);
+    let size_lp = binned(lp, llp, wlp, plp, dimensions);
+    let size_u0 = binned(u0.unwrap_or(if is_nmos { 0.067 } else { 0.025 }), lu0, wu0, pu0, dimensions);
+    let size_ute = binned(ute, lute, wute, pute, dimensions);
+    let size_ku0we = binned(ku0we, lku0we, wku0we, pku0we, dimensions);
+    let ratio_less_one = ratio - 1.0;
+    let size_vsattemp = if temperature_model == 0 { size_vsat - size_at * ratio_less_one } else { size_vsat * (1.0 - size_at * delta_temperature) };
+    let size_u0_card = if size_u0 > 1.0 { size_u0 / 1.0e4 } else { size_u0 };
+    let size_u0temp = size_u0_card * (1.0 - size_up * (-leff / size_lp).exp()) * ratio.powf(size_ute);
+    let width_for_stress = drawn_finger_width + xw + wlod.max(0.0);
+    let length_for_stress = drawn_length + xl;
+    let length_power_ku0 = length_for_stress.powf(llodku0);
+    let width_power_ku0 = width_for_stress.powf(wlodku0);
+    let size_ku0 = 1.0 + lku0 / length_power_ku0 + wku0 / width_power_ku0 + pku0 / (length_power_ku0 * width_power_ku0);
+    let ku0temp = size_ku0 * (1.0 + tku0 * ratio_less_one) + STRESS_DELTA;
+    let inverse_od_reference = 1.0 / (saref + 0.5 * drawn_length) + 1.0 / (sbref + 0.5 * drawn_length);
+    let rho_reference = ku0 / ku0temp * inverse_od_reference;
+    let stress_applies = sa > 0.0 && sb > 0.0 && (nf == 1.0 || (nf > 1.0 && card_sd > 0.0));
+    let kvsat_clamped = kvsat.max(-1.0).min(1.0);
+    let inverse_od = if stress_applies {
+        inverse_stress_distance(sa, card_sd, drawn_length, nf) + inverse_stress_distance(sb, card_sd, drawn_length, nf)
+    } else {
+        inverse_od_reference
+    };
+    let rho = ku0 / ku0temp * inverse_od;
+    let stress_vsattemp = if stress_applies {
+        size_vsattemp * (1.0 + kvsat_clamped * rho) / (1.0 + kvsat_clamped * rho_reference)
+    } else {
+        size_vsattemp
+    };
+    let wpe_from_sc = sca.is_none() && scb.is_none() && scc.is_none();
+    let card_sc = sc.unwrap_or(0.0);
+    let sc_far = card_sc + drawn_finger_width;
+    let sca_t = if wpe_from_sc {
+        if sc.is_some() && card_sc > 0.0 { scref * scref / (card_sc * sc_far) } else { 0.0 }
+    } else {
+        sca.unwrap_or(0.0)
+    };
+    let scb_t = if wpe_from_sc {
+        if sc.is_some() && card_sc > 0.0 {
+            ((0.1 * card_sc + 0.01 * scref) * (-10.0 * card_sc / scref).exp() - (0.1 * sc_far + 0.01 * scref) * (-10.0 * sc_far / scref).exp()) / drawn_finger_width
+        } else {
+            0.0
+        }
+    } else {
+        scb.unwrap_or(0.0)
+    };
+    let scc_t = if wpe_from_sc {
+        if sc.is_some() && card_sc > 0.0 {
+            ((0.05 * card_sc + 0.0025 * scref) * (-20.0 * card_sc / scref).exp() - (0.05 * sc_far + 0.0025 * scref) * (-20.0 * sc_far / scref).exp())
+                / drawn_finger_width
+        } else {
+            0.0
+        }
+    } else {
+        scc.unwrap_or(0.0)
+    };
+    let sceff = if well_proximity_model != 0.0 { sca_t + web * scb_t + wec * scc_t } else { 0.0 };
+
+    // the mobility at the instance: the stress factor (b4temp.c 1679-1681), the well-proximity factor (1750-1755) and
+    // mulu0. ngspice-47 sets u0temp from the size value times mulu0 at 1763, dropping the two factors it has just applied;
+    // the library keeps them (deviations.md, BSIM4-1)
+    let stress_mobility = if stress_applies { (1.0 + rho) / (1.0 + rho_reference) } else { 1.0 };
+    let proximity_mobility = if well_proximity_model != 0.0 { (1.0 + size_ku0we * sceff).max(0.0) } else { 1.0 };
+    let u0temp = size_u0temp * stress_mobility * proximity_mobility * mulu0;
+    let vsattemp = stress_vsattemp;
 }
 
 analog for Bsim4V5 {
@@ -1651,11 +1769,6 @@ analog for Bsim4V5 {
     let tnjtsswd: Option<f64> = None;
     let tnjtsswgd: Option<f64> = None;
     // ---- the setup of b4set.c: the selectors, with ngspice's replacement of a value it does not accept
-    let polarity_sign = match polarity {
-        MosfetPolarity::Nmos => 1.0,
-        MosfetPolarity::Pmos => -1.0,
-    };
-    let is_nmos = polarity_sign > 0.0;
     // mobmod 0 to 2, any other value 0 (b4v5set.c)
     let mobility_model = if mobmod >= 0 && mobmod <= 2 { mobmod } else { 0 };
     // rgeomod is the instance's: a value other than 0 and 1 takes the model's, 0 by default (b4v5set.c, the
@@ -1677,9 +1790,6 @@ analog for Bsim4V5 {
     let material_compatibility = 0;
     let gate_channel_model = if igcmod >= 0 && igcmod <= 2 { igcmod } else { 0 };
     let gate_body_model = if igbmod == 0 || igbmod == 1 { igbmod } else { 0 };
-    // tempmod 0 to 2, any other value 0 (b4v5set.c 97-99)
-    let temperature_model = if tempmod >= 0 && tempmod <= 2 { tempmod } else { 0 };
-    let well_proximity_model = if wpemod == 0.0 || wpemod == 1.0 { wpemod } else { 0.0 };
     let multiplier = m.or(multiplicity()).unwrap_or(1.0);
     // every current and every charge of the device is scaled by m (there is no mult_i, mult_q before 4.8)
     let current_multiplier = multiplier;
@@ -1709,19 +1819,12 @@ analog for Bsim4V5 {
     let split_aig = aigsd.is_none() && (aigs.is_some() || aigd.is_some());
     let split_big = bigsd.is_none() && (bigs.is_some() || bigd.is_some());
     let split_cig = cigsd.is_none() && (cigs.is_some() || cigd.is_some());
-    let card_sd = sd.unwrap_or(2.0 * dmcg);
     let card_dmci = dmci.unwrap_or(dmcg);
-    let card_lint_dlc = dlc.unwrap_or(lint);
-    let card_dwc = dwc.unwrap_or(wint);
     let card_noia = noia.unwrap_or(if is_nmos { 6.25e41 } else { 6.188e40 });
     let card_noib = noib.unwrap_or(if is_nmos { 3.125e26 } else { 1.5e25 });
 
     // ---- the temperature update of b4temp.c: the card
     // the run temperature: no equation of ngspice-47's BSIM4 reads dtemp (b4temp.c 96)
-    let kelvin = device_kelvin(None, 0.0);
-    let nominal = tnom + CELSIUS_TO_KELVIN;
-    let ratio = kelvin / nominal;
-    let delta_temperature = kelvin - nominal;
     let card_pbs = pbs.max(0.1);
     let card_pbsws = pbsws.max(0.1);
     let card_pbswgs = pbswgs.unwrap_or(pbsws).max(0.1);
@@ -1802,42 +1905,10 @@ analog for Bsim4V5 {
     let card_bvs = if bvs <= 0.0 { 10.0 } else { bvs };
 
     // ---- the instance: its sizes and the binned parameters
-    let dimensions = bsim4_dimensions(Bsim4Geometry {
-        l,
-        w,
-        nf,
-        xl,
-        xw,
-        lint,
-        ll,
-        lw,
-        lwl,
-        lln,
-        lwn,
-        wint,
-        wl,
-        ww,
-        wwl,
-        wln,
-        wwn,
-        dlc: card_lint_dlc,
-        llc: llc.unwrap_or(ll),
-        lwc: lwc.unwrap_or(lw),
-        lwlc: lwlc.unwrap_or(lwl),
-        dwc: card_dwc,
-        wlc: wlc.unwrap_or(wl),
-        wwc: wwc.unwrap_or(ww),
-        wwlc: wwlc.unwrap_or(wwl),
-        dwj: dwj.unwrap_or(card_dwc),
-        binunit,
-    });
-    let leff = dimensions.leff;
     let weff = dimensions.weff;
     let leff_cv = dimensions.leff_cv;
     let weff_cv = dimensions.weff_cv;
     let weff_cj = dimensions.weff_cj;
-    let drawn_length = l;
-    let drawn_finger_width = w / nf;
 
     // the size-dependent parameters (pParam of b4temp.c 534-1180): each its value plus its length, width and area terms
     let size_cdsc = binned(cdsc, lcdsc, wcdsc, pcdsc, dimensions);
@@ -1846,8 +1917,6 @@ analog for Bsim4V5 {
     let size_cit = binned(cit, lcit, wcit, pcit, dimensions);
     let size_nfactor = binned(nfactor, lnfactor, wnfactor, pnfactor, dimensions);
     let size_xj = binned(xj, lxj, wxj, pxj, dimensions);
-    let size_vsat = binned(vsat, lvsat, wvsat, pvsat, dimensions);
-    let size_at = binned(at, lat, wat, pat, dimensions);
     let size_a0 = binned(a0, la0, wa0, pa0, dimensions);
     let size_ags = binned(ags, lags, wags, pags, dimensions);
     let size_a1 = binned(a1, la1, wa1, pa1, dimensions);
@@ -1894,11 +1963,7 @@ analog for Bsim4V5 {
     let size_uc1 = binned(card_uc1, luc1, wuc1, puc1, dimensions);
     let size_ud = binned(ud, lud, wud, pud, dimensions);
     let size_ud1 = binned(ud1, lud1, wud1, pud1, dimensions);
-    let size_up = binned(up, lup, wup, pup, dimensions);
-    let size_lp = binned(lp, llp, wlp, plp, dimensions);
     let size_eu = binned(eu.unwrap_or(if is_nmos { 1.67 } else { 1.0 }), leu, weu, peu, dimensions);
-    let size_u0 = binned(u0.unwrap_or(if is_nmos { 0.067 } else { 0.025 }), lu0, wu0, pu0, dimensions);
-    let size_ute = binned(ute, lute, wute, pute, dimensions);
     let size_ucs = binned(ucs.unwrap_or(if is_nmos { 1.67 } else { 1.0 }), 0.0, 0.0, 0.0, dimensions);
     let size_ucste = binned(ucste, 0.0, 0.0, 0.0, dimensions);
     let size_voff = binned(voff, lvoff, wvoff, pvoff, dimensions);
@@ -1986,11 +2051,9 @@ analog for Bsim4V5 {
     let size_voffcv = binned(voffcv, lvoffcv, wvoffcv, pvoffcv, dimensions);
     let size_kvth0we = binned(kvth0we, lkvth0we, wkvth0we, pkvth0we, dimensions);
     let size_k2we = binned(k2we, lk2we, wk2we, pk2we, dimensions);
-    let size_ku0we = binned(ku0we, lku0we, wku0we, pku0we, dimensions);
 
     // ---- the temperature dependence of the size-dependent parameters (b4temp.c 1181-1300)
     let abulk_cv_factor = 1.0 + (size_clc / leff_cv).powf(size_cle);
-    let ratio_less_one = ratio - 1.0;
     let weff_power = (weff_cj * 1.0e6).powf(size_wr) * nf;
     let ucs_at_temperature = size_ucs * ratio.powf(size_ucste);
     let (ua_t, ub_t, uc_t, ud_t) = if temperature_model == 0 {
@@ -2005,7 +2068,6 @@ analog for Bsim4V5 {
             size_ud * (1.0 + size_ud1 * delta_temperature),
         )
     };
-    let size_vsattemp = if temperature_model == 0 { size_vsat - size_at * ratio_less_one } else { size_vsat * (1.0 - size_at * delta_temperature) };
     let resistance_factor = if temperature_model == 0 { size_prt * ratio_less_one } else { 1.0 + size_prt * delta_temperature };
     // tempmod 0 adds the factor to the resistances; the other tempmods multiply them by it
     let (rdw_t, rdwmin_t, rsw_t, rswmin_t, rdsw_t, rdswmin_t) = if temperature_model == 0 {
@@ -2019,8 +2081,6 @@ analog for Bsim4V5 {
     let size_rdwmin = (if resistance_model != 0 { rdwmin_t.max(0.0) } else { 0.0 }) / weff_power;
     let rs0 = (if resistance_model != 0 { rsw_t.max(0.0) } else { 0.0 }) / weff_power;
     let size_rswmin = (if resistance_model != 0 { rswmin_t.max(0.0) } else { 0.0 }) / weff_power;
-    let size_u0_card = if size_u0 > 1.0 { size_u0 / 1.0e4 } else { size_u0 };
-    let size_u0temp = size_u0_card * (1.0 - size_up * (-leff / size_lp).exp()) * ratio.powf(size_ute);
     let size_eu_t = size_eu.max(0.0);
     let size_ucs_t = ucs_at_temperature.max(0.0);
     let vfbsdoff_t = size_vfbsdoff * (1.0 + size_tvfbsdoff * delta_temperature);
@@ -2121,18 +2181,10 @@ analog for Bsim4V5 {
         - k1_t * sqrt_phi;
 
     // the stress parameters at the reference distances (b4temp.c 1576-1601)
-    let width_for_stress = drawn_finger_width + xw + wlod.max(0.0);
-    let length_for_stress = drawn_length + xl;
-    let length_power_ku0 = length_for_stress.powf(llodku0);
-    let width_power_ku0 = width_for_stress.powf(wlodku0);
-    let size_ku0 = 1.0 + lku0 / length_power_ku0 + wku0 / width_power_ku0 + pku0 / (length_power_ku0 * width_power_ku0);
     let length_power_kvth0 = length_for_stress.powf(llodvth);
     let width_power_kvth0 = width_for_stress.powf(wlodvth);
     let kvth0_sum = 1.0 + lkvth0 / length_power_kvth0 + wkvth0 / width_power_kvth0 + pkvth0 / (length_power_kvth0 * width_power_kvth0);
     let size_kvth0 = (kvth0_sum * kvth0_sum + STRESS_DELTA).sqrt();
-    let ku0temp = size_ku0 * (1.0 + tku0 * ratio_less_one) + STRESS_DELTA;
-    let inverse_od_reference = 1.0 / (saref + 0.5 * drawn_length) + 1.0 / (sbref + 0.5 * drawn_length);
-    let rho_reference = ku0 / ku0temp * inverse_od_reference;
 
     // the threshold of the gate overdrive of mobmod 3 (b4temp.c 1605-1647)
     let mobility_theta0 = short_channel_factor(size_dvt1 * leff / (factor1 * sqrt_xdep0));
@@ -2149,63 +2201,15 @@ analog for Bsim4V5 {
     let vgsteff_vth = swing0 * (2.0).ln() / (mstar + offset_exponential * coxe / cdep0 * n0);
 
     // the stress of the instance at its own distances (b4temp.c 1657-1702)
-    let stress_applies = sa > 0.0 && sb > 0.0 && (nf == 1.0 || (nf > 1.0 && card_sd > 0.0));
-    let kvsat_clamped = kvsat.max(-1.0).min(1.0);
-    let inverse_od = if stress_applies {
-        inverse_stress_distance(sa, card_sd, drawn_length, nf) + inverse_stress_distance(sb, card_sd, drawn_length, nf)
-    } else {
-        inverse_od_reference
-    };
-    let rho = ku0 / ku0temp * inverse_od;
     let od_offset = if stress_applies { inverse_od - inverse_od_reference } else { 0.0 };
-    let stress_vsattemp = if stress_applies {
-        size_vsattemp * (1.0 + kvsat_clamped * rho) / (1.0 + kvsat_clamped * rho_reference)
-    } else {
-        size_vsattemp
-    };
     let stress_vth0 = vth0_t + kvth0 / size_kvth0 * od_offset;
     let stress_eta0 = eta0_t + steta0 / size_kvth0.powf(lodeta0) * od_offset;
     let stress_k2 = k2_t + stk2 / size_kvth0.powf(lodk2) * od_offset;
 
     // the well proximity (b4temp.c 1705-1757)
-    let wpe_from_sc = sca.is_none() && scb.is_none() && scc.is_none();
-    let card_sc = sc.unwrap_or(0.0);
-    let sc_far = card_sc + drawn_finger_width;
-    let sca_t = if wpe_from_sc {
-        if sc.is_some() && card_sc > 0.0 { scref * scref / (card_sc * sc_far) } else { 0.0 }
-    } else {
-        sca.unwrap_or(0.0)
-    };
-    let scb_t = if wpe_from_sc {
-        if sc.is_some() && card_sc > 0.0 {
-            ((0.1 * card_sc + 0.01 * scref) * (-10.0 * card_sc / scref).exp() - (0.1 * sc_far + 0.01 * scref) * (-10.0 * sc_far / scref).exp()) / drawn_finger_width
-        } else {
-            0.0
-        }
-    } else {
-        scb.unwrap_or(0.0)
-    };
-    let scc_t = if wpe_from_sc {
-        if sc.is_some() && card_sc > 0.0 {
-            ((0.05 * card_sc + 0.0025 * scref) * (-20.0 * card_sc / scref).exp() - (0.05 * sc_far + 0.0025 * scref) * (-20.0 * sc_far / scref).exp())
-                / drawn_finger_width
-        } else {
-            0.0
-        }
-    } else {
-        scc.unwrap_or(0.0)
-    };
-    let sceff = if well_proximity_model != 0.0 { sca_t + web * scb_t + wec * scc_t } else { 0.0 };
     let instance_vth0 = stress_vth0 + size_kvth0we * sceff + delvto;
     let instance_k2 = stress_k2 + size_k2we * sceff;
     let instance_vfb = vfb_t + polarity_sign * delvto;
-    // the mobility at the instance: the stress factor (b4temp.c 1679-1681), the well-proximity factor (1750-1755) and
-    // mulu0. ngspice-47 sets u0temp from the size value times mulu0 at 1763, dropping the two factors it has just applied;
-    // the library keeps them (deviations.md, BSIM4-1)
-    let stress_mobility = if stress_applies { (1.0 + rho) / (1.0 + rho_reference) } else { 1.0 };
-    let proximity_mobility = if well_proximity_model != 0.0 { (1.0 + size_ku0we * sceff).max(0.0) } else { 1.0 };
-    let u0temp = size_u0temp * stress_mobility * proximity_mobility * mulu0;
-    let vsattemp = stress_vsattemp;
     let eta0 = stress_eta0;
 
     // the threshold terms of the instance (b4temp.c 1766-1797)
@@ -2963,7 +2967,6 @@ analog for Bsim4V5 {
         v(body, dbody) +> 0.0;
         v(body, sbody) +> 0.0;
     }
-
 
     // ---- the intrinsic charges (b4ld.c 3010-3915), in the mode's terminals, of all fingers; none when xpart < 0
     let cox_wl = coxe * weff_cv * leff_cv * nf;
