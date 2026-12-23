@@ -213,5 +213,6 @@ M1 d g s b hm l=1e-07 w=1e-05 sca=0.425 scb=2.56e-09 scc=3.2e-18
 + nsubpwpe=2e+16
 + npextwpe=3e+16
 .options temp=150.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 1 1e6 1e9
 .end

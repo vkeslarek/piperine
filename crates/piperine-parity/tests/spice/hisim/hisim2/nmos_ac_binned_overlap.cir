@@ -219,5 +219,6 @@ M1 d g s b hm l=1e-07 w=1e-05
 + pvfbover=-0.04
 + pnover=9e+18
 + ppgd1=0.002
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 5 1e3 1e10
 .end

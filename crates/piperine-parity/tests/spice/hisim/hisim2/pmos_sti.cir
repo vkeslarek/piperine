@@ -215,5 +215,6 @@ M1 d g s b hm l=1e-07 w=1e-05 sa=2e-07 sb=3e-07 sd=1e-06 nf=2.0
 + nsubcsti1=0.0001
 + nsubcsti2=1.0
 + nsubcsti3=2.0
+.options reltol=1e-5 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 0.3 -1.0 -0.02
 .end

@@ -207,5 +207,6 @@ M1 d g s b hm l=1e-07 w=1e-05 nrd=1.0 nrs=0.1
 + muephw2=0
 + muepwp2=1
 + sc3vbs=-2.5
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 1 1e6 1e9
 .end

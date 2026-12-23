@@ -210,5 +210,6 @@ M1 d g s b hm l=1e-07 w=1e-05
 + ninvd=0.1
 + ninvdl=0.1
 + ninvdlp=1.1
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg -0.3 1.8 0.05
 .end

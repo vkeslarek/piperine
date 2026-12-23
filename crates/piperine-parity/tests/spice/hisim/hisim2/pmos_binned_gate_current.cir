@@ -236,5 +236,6 @@ M1 d g s b hm l=1e-07 w=1e-05
 + pglksd2=1826000.0
 + pglkb1=1.1e-16
 + pglkb2=200000.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 1.5 -1.8 -0.05
 .end

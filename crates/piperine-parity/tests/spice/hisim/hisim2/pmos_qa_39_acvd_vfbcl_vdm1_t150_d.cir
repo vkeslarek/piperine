@@ -215,5 +215,6 @@ M1 d g s b hm l=5e-07 w=1e-05
 + vfbcl=0.8
 + vfbclp=1.2
 .options temp=150.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 1 1e6 1e9
 .end

@@ -214,5 +214,6 @@ M1 d g s b hm l=1e-07 w=1e-05
 + sc3vbs=-2.5
 + xti=2.2
 .options temp=-55.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 -1.8 -0.05
 .end

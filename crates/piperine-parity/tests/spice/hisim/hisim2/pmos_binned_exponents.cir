@@ -274,5 +274,6 @@ M1 d g s b hm l=1e-07 w=1e-05
 + pwfc=1.2e-14
 + lbinn=1.1
 + wbinn=0.9
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 -1.8 -0.05
 .end

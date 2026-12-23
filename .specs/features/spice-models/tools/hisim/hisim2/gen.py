@@ -11,6 +11,9 @@ import os, sys, shutil
 # ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
 # at the corners of a pulse: every transient deck solves each step to these
 TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9'
+# an operating point, a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to 0.99 of the
+# bound from the solution, and with its own iteration limits it would step the sources where Newton ends
+POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from params import read
 from card import card
@@ -89,6 +92,7 @@ class Case:
                  temp=None, l=L0, w=W0, ac=None, ic=None, off=False, base_card=True, polarities=('nmos', 'pmos'), signed=True,
                  resistor=100.0, pulse=(1e-9, 1e-10, 1e-10, 1e-9, 1.0), high=1.8, gate_resistor=1000.0, drain_resistor=1000.0):
         self.turned = False
+        self.point_options = POINT_OPTIONS
         self.name, self.condition, self.kind = name, condition, kind
         self.bias = dict(vd=0.0, vg=0.0, vs=0.0, vb=0.0) | (bias or {})
         self.analysis, self.cells, self.temp, self.l, self.w, self.ac = analysis, cells, temp, l, w, ac
@@ -318,7 +322,7 @@ for tag, desc, ov, vg in NOISE_CASES:
 # its printed noithrml and crl_f (info = 5) with Gd = Gs = 1e-2 S: nmos 0.37 (corsrd 1), 0.36 reverse; pmos 0.23, 0.22, 0.19 reverse.
 INDUCED_GATE = {'cothrml': 1, 'coign': 1, 'rd': 1e-3, 'rs': 1e-3, 'rsh': 0.0}
 for corsrd in (1, 2):
-    add(f'noise_induced_gate_corsrd{corsrd}', f'the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 300 Ohm from 1 V, cothrml 1, coign 1, corsrd {corsrd} with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)',
+    add(f'noise_induced_gate_corsrd{corsrd}', f'the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd {corsrd} with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)',
         kind='noise_gated', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=INDUCED_GATE | {'corsrd': corsrd}, cells=NOISE)
 add('noise_induced_gate_reverse', 'reverse mode: the output noise at the drain behind 100 Ohm from -1 V, the gate fed through 1 kOhm from 0 V (1 V above the mode\'s source, the drain), cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (rho^2 0.36 in ngspice-47)',
     kind='noise_gated', bias=dict(vg=0.0, vd=-1.0), analysis=NOISE_GRID, overrides=INDUCED_GATE | {'corsrd': 1}, cells=NOISE)
@@ -495,7 +499,8 @@ add('binned_substrate', 'the binned sub1, sub2, svbs, svds, svgs, ibpc1, ibpc2 w
 add('binned_gate_current', 'the binned gleak1-3, gleak6, glkb1-2, glksd1-2 with the gate currents of gate_current_room: vgs from -1.5 V to 1.8 V at vds = 0.05 V, gate, drain and bulk currents', bias=dict(vd=0.05), analysis=dc('vg', -1.5, 1.8, 0.05),
     overrides=binned_overrides(L0, W0, BIN_GATE, GATE), cells=DC_I('i(vg)', 'i(vd)', 'i(vb)'))
 add('binned_gidl', 'the binned gidl1, gidl2 with GIDL on (cogidl 1, gidl1-7 of gidl_idvd): vds to 1.8 V at vgs = 0 V, drain and bulk currents', analysis=VD_SWEEP, overrides=binned_overrides(L0, W0, BIN_GIDL, GIDL), cells=DC_I('i(vd)', 'i(vb)'))
-add('binned_sti', 'the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=dc('vg', -0.3, 1.0, 0.02),
+# from -0.29 V: at -0.14 V a loop inside the model ends one step sooner or later with the last digit of the bias
+add('binned_sti', 'the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=dc('vg', -0.29, 1.01, 0.02),
     overrides=binned_overrides(L0, W0, BIN_STI, STI | {'scsti1': 0.3, 'scsti2': 0.3}, share=0.15), instance={'sa': 2e-7, 'sb': 3e-7, 'sd': 1e-6, 'nf': 2.0}, cells=DC_I('i(vd)'))
 add('binned_junctions', 'the binned js0, js0sw, nj, cisbk, vdiffj with the junctions of body_diode_junction_params, cisbk = 1e-9 A with cvbk = 0.05 (the reverse term cisbk (exp(-vbd cvbk / (nj vt)) - 1) of hsm2eval.c 6695-6713 is 0 at the card value of cvbk) and the junction areas: vbs from -1.5 V to 1.1 V at vds = 0.05 V (the binned nj moves the knee of vdiffj near 0.9 V), bulk and drain currents', bias=dict(vd=0.05), analysis=dc('vb', -1.5, 1.1, 0.05), overrides=binned_overrides(L0, W0, BIN_JUNCTION, JUNCTION_FORWARD | perturb('cisb', 'cvb', 'divx', cisbk=1e-9, cvbk=0.05)),
     instance=JUNCTION_AREAS, cells=DC_I('i(vb)', 'i(vd)'))
@@ -648,6 +653,8 @@ def write_case(case, pol, name=None):
     if case.temp is not None:
         cir.append(f'.options temp={number(case.temp)}')
     kind, *rest = case.analysis if case.analysis else ('op',)
+    if kind != 'tran':
+        cir.append(case.point_options)
     if kind == 'op':
         cir.append('.op')
     elif kind == 'dc':
@@ -690,7 +697,7 @@ def write_circuits():
     for nm, a, o in (('1', 'input', 'a'), ('2', 'a', 'z')):
         c, m = pair(nm, a, o); cir += c; msl += m
     load('2e-14', ('a', 'z'))
-    cir += cards + [TRANSIENT_OPTIONS.replace('1e-15', '1e-12'), '.tran 2e-12 8e-10 0 2e-13', '.end']
+    cir += cards + [TRANSIENT_OPTIONS.replace('1e-15', '1e-12'), '.tran 1e-12 8e-10 0 1e-13', '.end']
     text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{VoltageSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('a', 'input', 'supply', 'z')] + [f'    {l}' for l in msl] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
     rows.append((name, cond, 'tran', ['v(a)', 'v(z)'], 'TRAN_VOLTAGE'))
@@ -752,6 +759,11 @@ DEVIATIONS = [
     ('the induced gate noise with corsrd 1, rd = 1e-3 and rs = 0 (nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1)', 'noise',
      'recorded deviation of ngspice-47 (HSM-1 of .specs/features/spice-models/deviations.md): with rs = 0 the internal Gs is 0, so hsm2noi.c lines 185-196 set the channel noise conductance G to 0 though Gd > 0, and ngspice books no channel noise under id while lines 237-249 keep in ign the cross part 2 w ci sigma sid Im(conj(Xds) Xgs) of the unreduced sid = 4 k T noithrml; the C density is that of the spectral matrix 4 k T [[0, ci noithrml], [ci noithrml, noithrml]], which is indefinite, so no set of sources gives it and the library drops the cross part. Measured in ngspice-47 on this circuit: onoise.m1.id is 0 and onoise.m1.ign prints nan (its density is negative, -7.1e-20 V^2/Hz at 100 GHz against a total output density of 9.15e-19 V^2/Hz); the cross part, fitted to ngspice\'s ign over gate resistors of 300 Ohm to 10 kOhm and both outputs, is -1.0e-19 V^2/Hz at 100 GHz, so the library\'s output density lies above ngspice\'s by 0.05 % at 1 GHz, 3.5 % at 10 GHz and 10.9 % at 100 GHz (5.3 % on onoise)'),
 ]
+
+
+# with the pocket and stress terms of these the solution of ngspice goes round below these tolerances (measured)
+for case_name, reltol, vntol in (('sti', '1e-5', '1e-9'), ('binned_sti', '1e-4', '1e-7')):
+    next(c for c in CASES if c.name == case_name).point_options = f'.options reltol={reltol} abstol=1e-15 vntol={vntol} itl1=5000 itl2=500'
 
 
 def main():
