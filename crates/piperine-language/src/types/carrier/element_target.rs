@@ -155,6 +155,8 @@ impl CarrierTyping<'_, '_> {
                     steps.extend(place.elements.iter().rev().map(|index| ElementTargetStep::Index(*index)));
                     break;
                 }
+                // a port or a signal of an instance (`inst.name`) is the root of the place, whose elements the steps name
+                BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => break,
                 BodyExpressionKind::Field { expression: expr, .. } => {
                     steps.push(ElementTargetStep::Field);
                     at = *expr;

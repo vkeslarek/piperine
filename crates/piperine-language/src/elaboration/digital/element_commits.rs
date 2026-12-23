@@ -11,7 +11,7 @@ use super::elements::{ArrayBase, ElementRef};
 use piperine_ir::{CommitTarget, ExpressionId as LoweredExpr, Projection, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, BodyExpressionKind};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationKind, PomResolution};
 
 /// A place a commit or a definition writes, lowered.
 #[derive(Clone)]
@@ -165,6 +165,8 @@ impl DigitalLowering<'_, '_, '_> {
                     steps.extend(place.elements.iter().rev().map(|index| ElementCommitStep::Index(*index)));
                     break;
                 }
+                // a port or a signal of an instance (`inst.name`) is the root of the place, whose elements the steps name
+                BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.state.design.declaration_data(item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => break,
                 BodyExpressionKind::Field { expression: expr, name, .. } => {
                     steps.push(ElementCommitStep::Field { inner: expr, name: name.text });
                     at = self.peel_parentheses(expr);
