@@ -184,6 +184,7 @@ impl AnalogLowering<'_, '_, '_> {
                     let (source, environment) = self.held_callable(scope, arg);
                     ExpansionArgument::Callable { param: *param, source, environment }
                 }
+                (Some(CheckedType::Array(..)), Some(arg)) if self.state.types.handle(*param) => ExpansionArgument::Handle { param: *param, target: self.digital().array_reference(scope, arg)? },
                 (_, Some(arg)) if self.state.types.handle(*param) => {
                     let target = self.functions().handle_argument_target(scope, arg);
                     match self.structure().bound_bundle(scope, target) {

@@ -154,12 +154,6 @@ impl ExpressionTyping<'_, '_> {
         }
         for (param, ty) in parts.params {
             match ty {
-                // QC3: §3 rule 7 makes a nature parameter a handle and says nothing of an array of them
-                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => {
-                    let (file, span) = (self.state.design.declaration_data(param).file, self.state.design.declaration_data(param).span);
-                    self.refuse(file, span, ValueForm::ArrayOfCarriersAsFunctionParameter);
-                    self.state.values.poison(param);
-                }
                 Some(ty) => {
                     self.modules().note_handle(param, &ty);
                     let ty = self.read_in_the_body(ty);

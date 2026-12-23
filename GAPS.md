@@ -300,7 +300,6 @@ Each has a provisional rule or a note so work is not blocked; the spec sentence 
 G1 to G5 are the buck's (`examples/buck/GAPS.md`; G6, unknown integers per value, closed with S6 by `explicit-unknowns`). The spec's own open list is Appendix G
 (`G.1` to `G.68`, about 30 open) and is not repeated here.
 
-- **QC3 — an array of carriers as a function parameter.** §3 rule 7 makes a nature or bundle parameter a handle and is silent on an array of them; it is `P0001` "an array of carriers as a function parameter" and the spec sentence is owed (owner `user`).
 - **G4 — `f64 as u10` outside the range.** §1 rule 1 says "truncates or extends, as in Rust".
   Provisional: saturate, NaN → 0 (probe: `5000.7 as u10` is 1023).
 - **G5 — shift by N or more bits.** No rule. Provisional: the mathematical result truncated to N
