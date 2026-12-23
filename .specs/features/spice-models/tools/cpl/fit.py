@@ -2,7 +2,7 @@
 """The setup of `CoupledTransmissionLines` (std/spice/line/coupled.msl) when the modal R or G is not diagonal, written with
 the operations the MSL port uses: Jacobi rotations for the symmetric matrices, Denman-Beavers for the complex matrix square
 root, scaling and squaring for the matrix exponential, Gauss-Jordan for the inverses, and, for the residues, constrained
-least squares by elimination of the constraints and Householder QR. numpy is only the array container here; the oracle in
+least squares by elimination of the constraints and modified Gram-Schmidt. numpy is only the array container here; the oracle in
 `exact.py` is independent. Three differences from the MSL remain, all stated: the determinants are numpy's; `eigh` stands
 in for ngspice's Jacobi rotations (the MSL stops them at an off-diagonal entry of 1e-8 of the diagonal, so for N >= 3 the MSL's voltage modes and equilibrium terms are exact to about 1e-8 relative where `eigh` is
 exact to rounding), and `np.roots` of the Padé denominator stands in for `txlsetup.c`'s cubic (the poles agree to 1e-11
@@ -15,37 +15,44 @@ with every entry of Yc, P_m, H_m a constant plus residues at fixed poles:
     infinite frequency, sqrt(Cm/Lm) on the diagonal and 0 off it.
   - P_m(j, k), H_m(j, k): the poles of mode m's TXL propagation fit and three extra real ones; constant: row m of exp(E0),
     E0 the first-order attenuation (the TXL attenuation exp(-a0) for a mode alone).
-The residues are fitted by least squares to the exact Yc = Z^-1 sqrt(ZY), P = exp(-sqrt(ZY) l), H = Z^-1 P Z sampled on
-a logarithmic band (fix round 4b, finding 59): Yc free; P and H under their value and slope at s = 0, chosen so that the
+The residues are fitted by least squares to the exact Yc = Z^-1 sqrt(ZY), P = exp(-sqrt(ZY) l), H = Z^-1 P Z = P^T sampled
+on a logarithmic band (fix round 4b, finding 59): Yc free; P and H under their value and slope at s = 0, chosen so that the
 even admittance Ye = (I + H)^-1 Yc (I - P) and the odd impedance Zo = (I + P)^-1 Yc^-1 (I - H) of the fitted two-port
 equal the line's, Ye = Y g(ZY) and Zo = g(ZY) Z with g(x) = tanh(sqrt(x) l/2)/sqrt(x), to first order in s. The extra
-poles are chosen in two ways, in the wave band (WAVE_POLE_FACTORS) or toward the equilibrium (EQUILIBRIUM_POLE_FACTORS),
-and the fit of the smaller reference error is kept; a fit is not passive at low frequency when G = 0 (`stability.py`). The kept fit
-is checked in four reference circuits (50 ohm near ends; 50 ohm, open, shorted and 5 pF far ends) for its accuracy and
-for its stability (`Stability`).
+poles are chosen in two ways, in the wave band (WAVE_POLE_FACTORS) or toward the equilibrium (EQUILIBRIUM_POLE_FACTORS);
+the one that suits the line's slowest loss rate is tried first and the other where that one is refused (fix round 5). A fit is
+not passive at low frequency when G = 0 (`stability.py`). A fit is checked in four reference circuits (50 ohm near ends;
+50 ohm, open, shorted and 5 pF far ends) for its accuracy and for its stability (`Stability`).
 """
 import math
 import numpy as np
 
 LEAST_RESISTANCE = 1.0e-4
-SAMPLE_COUNT = 81
+SAMPLE_COUNT = 61
 BAND_BELOW = 1.0e3      # the band starts this factor below the slowest pole
-BAND_ABOVE = 1.0e3      # and ends this factor above the fastest
+BAND_ABOVE = 1.0e3      # and ends this factor above the fastest,
+BAND_TURN = 100.0       # or where the least delay turns by this many radians, if that is higher
 CLUSTER_TOLERANCE = 1.0e-9
 WAVE_POLE_FACTORS = (0.5, 1.5, 4.0)    # coupled.msl: the extra real poles of the wave fit, times a mode's fastest pole
 EQUILIBRIUM_POLE_FACTORS = (1.5, 0.1, 0.01)   # coupled.msl: of the equilibrium fit: the first times the fastest, two times the slowest
 CAPACITIVE_LOAD = 5.0e-12              # coupled.msl: the capacitive far ends of the fourth reference circuit [F]
-STABILITY_TOP = 10.0                   # coupled.msl: the stability check runs to this multiple per line of the fastest pole
-STABILITY_START = 1.0e-3               # coupled.msl: and from this multiple of the slowest
-STABILITY_GROWTH = 0.5                 # coupled.msl: its step is at most this fraction of the frequency over the lines
-STABILITY_TURN = 0.5                   # coupled.msl: and at most this many radians of the longest round trip
-STABILITY_STEP_TURN = 0.7853981633974483   # coupled.msl: a larger turn of the ratio in one step proves nothing [rad]
-STABILITY_SETTLED = 0.25               # coupled.msl: the ratio must be within this of 1 over the last third of the sweep
+LIGHT_MODE = 0.1                       # coupled.msl: a mode at most this lossy, of the mean, lends no poles of its own
+LOSS_ABOVE_POLES = 0.5                 # coupled.msl: the wave fit first where the slowest loss rate is this much of the slowest pole
+DISTORTIONLESS_POLE_FACTORS = (0.6, 1.0, 1.6)   # single_lossy.msl: the poles of a mode with no Padé form, times a loss rate
+STABILITY_START = 1.0e-3               # coupled.msl: the stability check starts at this multiple of the slowest pole
+STABILITY_GROWTH = 0.5                 # coupled.msl: its step is at most this fraction of the frequency
+STABILITY_TURN = 1.0                   # coupled.msl: and this many radians of the longest round trip, wider by its loss
+STABILITY_STEP_TURN = 0.7853981633974483   # coupled.msl: a step that turns the ratio by more is halved [rad]
+STABILITY_CALM = 0.1                   # coupled.msl: one that turns it by less lets the fraction double [rad]
+STABILITY_HALVINGS = 12                # coupled.msl: the halvings in a row that fail the check
+STABILITY_SETTLED = 0.25               # coupled.msl: the check ends with the ratio within this of 1 ..
+STABILITY_SPAN = 3.0                   # coupled.msl: .. over this factor of frequency above the fastest pole
+STABILITY_POINTS = 280                 # coupled.msl: the most frequencies of the check
 REFERENCE_RESISTANCE = 50.0            # coupled.msl: the terminations of the reference circuit of the self-check
 FIT_BOUND = 1.0e-2                     # coupled.msl: the largest end-voltage error of the reference circuits accepted [V]
 SINGULAR_PIVOT = 1.0e-300   # coupled.msl: below it a complex matrix is singular
 ROOT_STEPS = 100            # coupled.msl: the most Denman-Beavers steps
-ROOT_TOLERANCE = 1.0e-14    # coupled.msl: the relative change that ends them
+ROOT_TOLERANCE = 1.0e-9     # coupled.msl: the relative change that ends them
 DEFINITE_TOLERANCE = 1.0e-12 # coupled.msl: R singular below it (a leaky line), G indefinite below minus it
 SMALL_ATTENUATION = 1.0e-4  # coupled.msl: below this sqrt(mu) l the ratio is read from its series
 
@@ -73,44 +80,39 @@ class Complex:
         return max(np.abs(a).sum(axis=1))
 
     @staticmethod
-    def square_root(a):
-        """Principal square root by the coupled form of Denman-Beavers (Y <- (Y + Z^-1)/2, Z <- (Z + Y^-1)/2), after
-        rotating the spectrum to the right half plane by the angle of the trace; as `complex_square_root` of coupled.msl,
-        a relative change under ROOT_TOLERANCE ends it and an iteration that has not settled after ROOT_STEPS fails."""
+    def square_roots(a):
+        """The principal square root and its inverse by the coupled form of Denman-Beavers (Y <- (Y + Z^-1)/2, Z <- (Z + Y^-1)/2)
+        on `a` divided by the mean of its eigenvalues; as `complex_square_roots` of coupled.msl, a relative change under
+        ROOT_TOLERANCE ends it and an iteration that has not settled after ROOT_STEPS fails."""
         n = len(a)
-        angle = np.angle(np.trace(a))
-        rotation = np.exp(-1j * angle)
-        y = a * rotation
+        mean = np.trace(a) / n
+        y = a / mean
         z = np.eye(n, dtype=complex)
-        converged = False
+        size = lambda m: max(np.abs(m.real).max(), np.abs(m.imag).max())
         for _ in range(ROOT_STEPS):
-            yi = Complex.inverse(y)
-            zi = Complex.inverse(z)
-            y_next = 0.5 * (y + zi)
-            z_next = 0.5 * (z + yi)
-            converged = Complex.norm(y_next - y) <= ROOT_TOLERANCE * Complex.norm(y_next)
+            y_next, z_next = 0.5 * (y + Complex.inverse(z)), 0.5 * (z + Complex.inverse(y))
+            converged = size(y_next - y) <= ROOT_TOLERANCE * size(y_next)
             y, z = y_next, z_next
             if converged:
                 break
-        if not converged:
+        else:
             raise ValueError("cpl: the square root of Z Y does not converge during setup of CPL")
-        root = y * np.exp(0.5j * angle)
-        if np.trace(root).real < 0.0:
-            root = -root
-        return root
+        factor = np.exp(0.5j * np.angle(mean)) * math.sqrt(abs(mean))
+        if (np.trace(y) * factor).real < 0.0:
+            factor = -factor
+        return y * factor, z / factor
 
     @staticmethod
     def exponential(a):
-        n = len(a)
+        """Halved to a norm of at most 1, the Taylor series to the sixteenth power, squared back."""
         squarings = 0
         norm = Complex.norm(a)
-        while norm > 0.5:
+        while norm > 1.0:
             norm *= 0.5
             squarings += 1
         x = a / (2.0 ** squarings)
-        result = np.eye(n, dtype=complex)
-        term = np.eye(n, dtype=complex)
-        for k in range(1, 18):
+        result = term = np.eye(len(a), dtype=complex)
+        for k in range(1, 17):
             term = term @ x / k
             result = result + term
         for _ in range(squarings):
@@ -164,10 +166,9 @@ class Modal:
         """Yc, P, H of the line at complex frequency s (modal coordinates)."""
         z = self.r + s * self.inductance
         y = self.g + s * self.capacitance
-        gamma = Complex.square_root(z @ y)
-        zi = Complex.inverse(z)
+        gamma, inverse_gamma = Complex.square_roots(z @ y)
         propagation = Complex.exponential(-gamma * self.length)
-        return zi @ gamma, propagation, zi @ propagation @ z
+        return y @ inverse_gamma, propagation, propagation.T
 
 
 class ScalarLine:
@@ -181,12 +182,41 @@ class ScalarLine:
         if max(rate, leak) > 0 and abs(leak - rate) <= 1e-6 * max(rate, leak):
             # single_lossy.msl `lossy_line_poles`: a distortionless mode has no Padé form and lends real poles at
             # DISTORTIONLESS_POLE_FACTORS times its loss rate
-            mean = 0.5 * (rate + leak)
-            self.admittance_poles = self.propagation_poles = np.array([-0.6 * mean, -1.0 * mean, -1.6 * mean], complex)
+            self.admittance_poles = self.propagation_poles = self.substitute_poles(0.5 * (rate + leak))
             return
         self.admittance_poles = self.poles(self.pade(self.admittance_series(r, l, g, c), math.sqrt(g / r)))
         self.propagation_poles = self.poles(self.pade(self.propagation_series(r, l, g, c, length),
                                                       math.exp(-length * math.sqrt(r * g))))
+
+    @staticmethod
+    def substitute_poles(rate):
+        """single_lossy.msl `distortionless_poles`."""
+        return np.array([-factor * rate for factor in DISTORTIONLESS_POLE_FACTORS], complex)
+
+    @staticmethod
+    def of_modes(modal):
+        """The Padé poles of every mode as `fit_poles` of coupled.msl takes them: a mode of loss rate at most LIGHT_MODE of the
+        mean rate of the modes lossy by txlsetup.c's rule, or of no series loss, at the substitute poles of that mean (fix
+        round 5, finding 72)."""
+        r, l, g, c = (np.diag(x) for x in (modal.r, modal.inductance, modal.g, modal.capacitance))
+        lossless = (r / l < 5.0e5) & (g < 1.0e-2)
+        rates = 0.5 * (r / l + g / c)
+        mean = np.mean(rates[~lossless])
+        scalars = []
+        for k in range(modal.n):
+            if not (rates[k] > LIGHT_MODE * mean and r[k] > 0.0):
+                scalar = object.__new__(ScalarLine)
+                scalar.admittance_poles = scalar.propagation_poles = ScalarLine.substitute_poles(mean)
+            else:
+                scalar = ScalarLine(r[k], l[k], g[k], c[k], modal.length)
+            scalar.admittance_poles, scalar.propagation_poles = (ScalarLine.mirrored(p) for p in (scalar.admittance_poles, scalar.propagation_poles))
+            scalars.append(scalar)
+        return scalars
+
+    @staticmethod
+    def mirrored(poles):
+        """coupled.msl `mirrored`: a pole of positive real part at its mirror image in the left half plane (finding 69)."""
+        return np.array([complex(-abs(x.real), x.imag) for x in poles])
 
     def series_sqrt(self, a):
         s = [math.sqrt(a[0])] + [0.0] * (self.ORDER - 1)
@@ -273,17 +303,17 @@ class Basis:
 
 
 class LeastSquares:
-    """min |A x - b| subject to C x = d (at most two constraints), factored once for many right-hand sides, as
-    `ConstrainedLeastSquares` of coupled.msl does: the constraints reduced by Gauss-Jordan with the largest free entry
-    as pivot (the row operations kept to replay on d), their pivots eliminated from A, the rest by Householder QR on
-    columns scaled to a largest entry of 1; a column whose reflected diagonal is below RANK_TOLERANCE is left at zero."""
+    """min |A x - b| subject to C x = d (at most two constraints), A and b complex and x real, factored once for many
+    right-hand sides, as `ConstrainedLeastSquares` of coupled.msl does: the constraints reduced by Gauss-Jordan with the
+    largest free entry as pivot (the row operations kept to replay on d), their pivots eliminated from A, the columns left made
+    orthonormal by modified Gram-Schmidt; a column that adds at most RANK_TOLERANCE of itself is left at zero."""
 
     RANK_TOLERANCE = 1e-10
 
     def __init__(self, a, c):
-        a = np.array(a, float); c = np.array(c, float)
+        a = np.vstack([np.real(a), np.imag(a)]); c = np.array(c, float)
         self.equations = a
-        m, n = a.shape
+        n = a.shape[1]
         p = len(c)
         transform = np.eye(p)
         free = list(range(n)); pivots = []
@@ -297,40 +327,29 @@ class LeastSquares:
                     c[other] -= f * c[row]; transform[other] -= f * transform[row]
             free.remove(col); pivots.append(col)
         self.constraints, self.transform, self.free, self.pivots = c, transform, free, pivots
-        reduced = np.zeros((m, len(free)))
-        for i, k in enumerate(free):
-            reduced[:, i] = a[:, k] - sum(a[:, col] * c[row, k] for row, col in enumerate(pivots))
-        largest = [np.abs(reduced[:, i]).max() for i in range(len(free))]
-        self.scales = np.array([x if x > 0.0 else 1.0 for x in largest])   # coupled.msl: a zero column is not scaled
-        reduced = reduced / self.scales
-        self.vectors = []
-        self.kept = []
-        for j in range(len(free)):
-            x = reduced[j:, j].copy()
-            norm = np.linalg.norm(x)
-            if norm <= self.RANK_TOLERANCE:
-                self.vectors.append(None); self.kept.append(False); continue
-            alpha = -norm if x[0] >= 0 else norm
-            v = x; v[0] -= alpha
-            vn = v @ v
-            reduced[j:, j:] -= np.outer(v, 2 * (v @ reduced[j:, j:]) / vn)
-            self.vectors.append((v, vn)); self.kept.append(abs(reduced[j, j]) > self.RANK_TOLERANCE)
-        self.reduced = reduced
+        self.units, self.triangle = np.zeros((a.shape[0], len(free))), np.zeros((len(free), len(free)))
+        for f, k in enumerate(free):
+            column = a[:, k] - sum(a[:, col] * c[row, k] for row, col in enumerate(pivots))
+            coefficients, left = self.projection(column, f)
+            length = np.linalg.norm(left)
+            self.triangle[:f, f] = coefficients
+            if length > self.RANK_TOLERANCE * np.linalg.norm(column):
+                self.triangle[f, f] = length; self.units[:, f] = left / length
+
+    def projection(self, column, count):
+        coefficients = np.zeros(count); left = np.array(column, float)
+        for j in range(count):
+            coefficients[j] = self.units[:, j] @ left
+            left -= coefficients[j] * self.units[:, j]
+        return coefficients, left
 
     def solve(self, b, d):
-        b = np.array(b, float); d = self.transform @ np.array(d, float)
-        rhs = b - sum(self.equations[:, col] * d[row] for row, col in enumerate(self.pivots))
-        for j, entry in enumerate(self.vectors):
-            if entry is not None:
-                v, vn = entry
-                rhs[j:] -= v * 2 * (v @ rhs[j:]) / vn
-        count = len(self.free)
-        y = np.zeros(count)
-        for i in range(count - 1, -1, -1):
-            if self.kept[i]:
-                y[i] = (rhs[i] - self.reduced[i, i + 1:count] @ y[i + 1:]) / self.reduced[i, i]
-        y = y / self.scales
-        x = np.zeros(self.equations.shape[1])
+        b = np.concatenate([np.real(b), np.imag(b)]); d = self.transform @ np.array(d, float)
+        left, _ = self.projection(b - sum(self.equations[:, col] * d[row] for row, col in enumerate(self.pivots)), len(self.free))
+        x = np.zeros(self.equations.shape[1]); y = np.zeros(len(self.free))
+        for i in range(len(self.free) - 1, -1, -1):
+            if self.triangle[i, i] > 0.0:
+                y[i] = (left[i] - self.triangle[i, i + 1:] @ y[i + 1:]) / self.triangle[i, i]
         for i, k in enumerate(self.free):
             x[k] = y[i]
         for row, col in enumerate(self.pivots):
@@ -365,7 +384,7 @@ class CoupledFit:
         self.low = low
         self.refuse_indefinite(np.array(g, float), "conductance")
         self.refuse_indefinite(m.physical_resistance, "resistance")
-        self.scalars = [ScalarLine(m.r[k, k], m.inductance[k, k], m.g[k, k], m.capacitance[k, k], length) for k in range(n)]
+        self.scalars = ScalarLine.of_modes(m)
         # three more real poles per mode in both families
         admittance_poles = [sc.admittance_poles for sc in self.scalars] + [self.extra_poles(sc.admittance_poles) for sc in self.scalars]
         propagation_poles = [np.concatenate([sc.propagation_poles, self.extra_poles(sc.propagation_poles)]) for sc in self.scalars]
@@ -397,7 +416,7 @@ class CoupledFit:
     def band(self):
         poles = np.concatenate([sc.admittance_poles for sc in self.scalars] + [sc.propagation_poles for sc in self.scalars])
         low = min(abs(p) for p in poles) / BAND_BELOW
-        high = max(abs(p) for p in poles) * BAND_ABOVE
+        high = max(max(abs(p) for p in poles) * BAND_ABOVE, BAND_TURN / min(self.modal.delays))
         return [low * (high / low) ** (k / (SAMPLE_COUNT - 1)) for k in range(SAMPLE_COUNT)]
 
     def limits(self):
@@ -465,13 +484,12 @@ class CoupledFit:
                 if abs(m.speeds[a] - m.speeds[b]) <= CLUSTER_TOLERANCE * m.speeds[a]:
                     e0[a, b] = -le * w1[a, b] / (math.sqrt(m.speeds[a]) + math.sqrt(m.speeds[b]))
         attenuation = Complex.exponential(e0).real
-        li = np.linalg.inv(m.inductance)
         self.propagation_infinity = []
         self.current_infinity = []
         for k in range(n):
             row = np.zeros((n, n)); row[k] = attenuation[k]
             self.propagation_infinity.append(row)
-            self.current_infinity.append(li @ row @ m.inductance)
+            self.current_infinity.append(row.T)     # the exact H is P^T; within a block of one speed the split is free
 
     def fit_admittance(self):
         """Yc: least squares on the samples, no constraint (its value at s = 0 is free). A sample whose Yc exceeds the value
@@ -483,16 +501,14 @@ class CoupledFit:
         weights = [min(1.0, wave / np.abs(sample[0]).max()) for sample in self.samples]
         rows = []
         for w, weight in zip(self.frequencies, weights):
-            values = weight * np.array(basis.values(1j * w))
-            rows += [values.real, values.imag]
+            rows.append(weight * np.array(basis.values(1j * w)))
         system = LeastSquares(rows, np.zeros((0, basis.size())))
         for j in range(n):
             for k in range(n):
                 constant = self.admittance_infinity[j, k]
                 rhs = []
                 for sample, weight in zip(self.samples, weights):
-                    target = weight * (sample[0][j, k] - constant)
-                    rhs += [target.real, target.imag]
+                    rhs.append(weight * (sample[0][j, k] - constant))
                 self.admittance[j][k] = Term(constant, basis, system.solve(rhs, []))
         self.equilibrium_targets()
 
@@ -525,8 +541,7 @@ class CoupledFit:
             for mode in range(n):
                 delay = np.exp(-s * m.delays[mode])
                 row += [delay * v for v in self.propagation_bases[mode].values(s)]
-            row = np.array(row)
-            rows += [row.real, row.imag]
+            rows.append(np.array(row))
         c = [np.concatenate([np.array(b.values(0.0)).real for b in self.propagation_bases])]
         # sum_m (M_m'(0) - T_m M_m(0)) = slope
         c.append(np.concatenate([np.array(b.derivatives_at_zero()) - m.delays[mode] * np.array(b.values(0.0)).real
@@ -538,8 +553,7 @@ class CoupledFit:
                 for w, sample in zip(self.frequencies, self.samples):
                     s = 1j * w
                     constant = sum(np.exp(-s * m.delays[mode]) * infinity[mode][j, k] for mode in range(n))
-                    target = sample[index][j, k] - constant
-                    rhs += [target.real, target.imag]
+                    rhs.append(sample[index][j, k] - constant)
                 d = [zero[j, k] - sum(infinity[mode][j, k] for mode in range(n))]
                 d.append(slope[j, k] + sum(m.delays[mode] * infinity[mode][j, k] for mode in range(n)))
                 residues = system.solve(rhs, d)
@@ -613,14 +627,14 @@ class ReferenceReduction:
 class ReferenceCircuit:
     """The self-check: the largest end-voltage difference between the fit and the exact line over the four reference circuits
     (50 ohm near ends, each line driven in turn by 1 V behind its own; the far ends 50 ohm, open, shorted or 5 pF), at the
-    samples of the fit and the geometric midpoints between them (coupled.msl `reference_errors`)."""
+    samples of the fit and the geometric midpoints between them (coupled.msl `reference_error`)."""
 
     LOADS = ("matched", "open", "short", "capacitive")
 
     def __init__(self, fit, frequencies=None):
         self.fit = fit
         samples = fit.frequencies
-        self.frequencies = frequencies or [x for a, b in zip(samples, samples[1:]) for x in (a, math.sqrt(a * b))] + samples[-1:]
+        self.frequencies = frequencies or list(samples) + [math.sqrt(a * b) for a, b in zip(samples, samples[1:])]
 
     def differences(self, w):
         """The largest difference at the angular frequency w, load by load."""
@@ -647,9 +661,10 @@ class Stability:
     its zeros are the circuit's unstable poles; their number is minus the winding of r(jw) over the whole axis. r is
     conjugate-symmetric, so the turn of its argument from 0 to infinity is minus pi times that number: there is none
     exactly when r(0) > 0 and the turn is zero, which a sampled turn under a quarter decides since it can only be a
-    multiple of a half. The sweep ends at STABILITY_TOP times the fastest pole per line; past it every |1/(jw - x)| falls, so r, within
-    STABILITY_SETTLED of 1 over the last third of the sweep, turns no more. A single step that turns by more than
-    STABILITY_STEP_TURN proves nothing and fails the check: a zero next to the axis turns r by a half whatever the step."""
+    multiple of a half. The sweep ends where every r has been within STABILITY_SETTLED of 1 over STABILITY_SPAN of frequency
+    above the fastest pole, past which every |1/(jw - x)| falls. A step is at most a fraction of the frequency, doubled while r
+    is calm and halved when it turns by STABILITY_STEP_TURN, and STABILITY_TURN of the longest round trip of a mode, wider by
+    the loss of the least lossy: a resonance is as wide as the loss of its round trip."""
 
     def __init__(self, fit):
         self.fit = fit
@@ -669,47 +684,76 @@ class Stability:
         return np.array([fitted.determinant(load, s) / wave.determinant(load, s) for load in ReferenceCircuit.LOADS])
 
     def unstable_load(self):
-        """The first reference circuit whose check fails, or None."""
-        f = self.fit; m = f.modal
-        moduli = [abs(complex(a, b)) for t in [f.admittance[0][0]] + [f.propagation[g][0][0] for g in range(m.n)]
-                  for _, a, b in t.basis.terms]
-        top = STABILITY_TOP * m.n * max(moduli); round_trip = 2 * sum(m.delays)
+        """The first reference circuit whose check fails, or None; a pole of the fit not in the left half plane, on which the
+        argument rests, is refused by name (finding 69)."""
+        f = self.fit; m = f.modal; loads = ReferenceCircuit.LOADS
+        terms = [t for basis in [f.admittance_basis] + f.propagation_bases for t in basis.terms]
+        if not all(a < 0.0 for _, a, _ in terms):
+            raise ValueError("cpl: a pole of the fitted line is not in the left half plane during setup of CPL")
+        moduli = [abs(complex(a, b)) for _, a, b in terms]
+        passing = max(f.propagation_infinity[k][k, k] for k in range(m.n))
+        resolved = STABILITY_TURN * (1.0 - 2.0 * math.log(passing)) / (2.0 * max(m.delays))
         at_zero = previous = self.ratios(0.0)
-        turned = np.zeros(4); largest_step = np.zeros(4); unsettled = np.zeros(4)
-        w = STABILITY_START * min(moduli); points = 1
-        while True:
-            current = self.ratios(w); points += 1
-            step = np.angle(current / previous)
-            turned += step; largest_step = np.maximum(largest_step, np.abs(step)); previous = current
-            if w >= top / 3:
-                unsettled = np.maximum(unsettled, np.abs(current - 1))
-            if w >= top:
-                break
-            w = min(top, w + min(STABILITY_GROWTH / m.n * w, STABILITY_TURN / round_trip))
-        self.details = dict(points=points, at_zero=at_zero.real, turned=turned, largest_step=largest_step, unsettled=unsettled)
-        for i, load in enumerate(ReferenceCircuit.LOADS):
-            if not (at_zero[i].real > 0 and abs(turned[i]) < math.pi / 2 and largest_step[i] < STABILITY_STEP_TURN
-                    and unsettled[i] < STABILITY_SETTLED):
-                return load
+        turned = np.zeros(4); largest_step = np.zeros(4)
+        self.details = dict(points=1, at_zero=at_zero.real, turned=turned, largest_step=largest_step, reached=0.0)
+        for l in range(4):
+            if not at_zero[l].real > 0.0:
+                return loads[l]
+        reached, step, growth = 0.0, STABILITY_START * min(moduli), STABILITY_GROWTH / m.n
+        settled_from, points, halvings = 0.0, 0, 0
+        while settled_from == 0.0 or reached < STABILITY_SPAN * settled_from:
+            current = self.ratios(reached + step); points += 1
+            turns = np.angle(current / previous)
+            sharpest = int(np.argmax(np.abs(turns)))        # the first that is not a number, if one is not
+            if points > STABILITY_POINTS or halvings > STABILITY_HALVINGS:
+                return loads[sharpest]
+            if not abs(turns[sharpest]) < STABILITY_STEP_TURN:
+                halvings += 1; growth *= 0.5; step *= 0.5
+                continue
+            halvings = 0; reached += step; previous = current
+            turned += turns; largest_step[:] = np.maximum(largest_step, np.abs(turns))
+            self.details.update(points=points + 1, reached=reached)
+            if not (np.abs(current - 1.0) < STABILITY_SETTLED).all():
+                settled_from = 0.0
+            elif settled_from == 0.0:
+                settled_from = max(reached, max(moduli))
+            if abs(turns[sharpest]) < STABILITY_CALM:
+                growth = min(STABILITY_GROWTH, 2.0 * growth)
+            step = min(growth * reached, resolved)
+        for l in range(4):
+            if not abs(turned[l]) < math.pi / 2:
+                return loads[l]
         return None
 
 
 class FittedLine:
-    """What coupled.msl keeps: of the fit with the extra poles at the wave band and the one with them toward the
-    equilibrium, the one of the smaller reference error, refused by name when even that error is above FIT_BOUND, or when
-    the kept fit is not shown stable in a reference circuit."""
+    """What coupled.msl keeps: the fit whose extra poles suit the line if its reference error is within FIT_BOUND and it is
+    shown stable in the four reference circuits, else the other under the same two conditions, else a refusal by name."""
 
     def __init__(self, r, l, g, c, length):
-        wave = CoupledFit(r, l, g, c, length, low=False)
-        equilibrium = CoupledFit(r, l, g, c, length, low=True)
-        errors = [ReferenceCircuit(wave).error(), ReferenceCircuit(equilibrium).error()]
-        # coupled.msl: the wave fit is kept on a tie and wherever the other's error is not a number
-        wave_kept = errors[0] <= errors[1] or not errors[1] == errors[1]
-        self.fit, self.reference_error = (wave, errors[0]) if wave_kept else (equilibrium, errors[1])
-        if not self.reference_error <= FIT_BOUND:
-            raise ValueError(f"cpl: the fitted line misses the exact line by {self.reference_error:.3e} V in the reference "
-                             f"circuits, above the stated accuracy {FIT_BOUND:.0e} V, during setup of CPL")
-        self.stability = Stability(self.fit)
-        load = self.stability.unstable_load()
-        if load is not None:
-            raise ValueError(f"cpl: the fitted line is not shown stable in the reference circuit with a {load} far end during setup of CPL")
+        modal = Modal(r, l, g, c, length)
+        first = self.equilibrium_first(modal)
+        checked = []
+        for low in (first, not first):
+            fit = CoupledFit(r, l, g, c, length, low=low)
+            error = ReferenceCircuit(fit).error()
+            stability = Stability(fit)
+            load = stability.unstable_load() if error <= FIT_BOUND else None
+            checked.append((error, load))
+            if error <= FIT_BOUND and load is None:
+                self.fit, self.reference_error, self.stability = fit, error, stability
+                return
+        for _, load in checked:
+            if load is not None:
+                raise ValueError(f"cpl: the fitted line is not shown stable in the reference circuit with a {load} far end during setup of CPL")
+        error = np.nanmin([error for error, _ in checked])
+        raise ValueError(f"cpl: the fitted line misses the exact line by {error:.3e} V in the reference "
+                         f"circuits, above the stated accuracy {FIT_BOUND:.0e} V, during setup of CPL")
+
+    @staticmethod
+    def equilibrium_first(modal):
+        """coupled.msl `preferred_poles`: the slowest loss rate against the slowest Padé pole."""
+        poles = np.concatenate([p for scalar in ScalarLine.of_modes(modal) for p in (scalar.admittance_poles, scalar.propagation_poles)])
+        l, c = np.sqrt(np.diag(modal.inductance)), np.sqrt(np.diag(modal.capacitance))
+        rate = min(np.linalg.eigvalsh(modal.r / np.outer(l, l)).min(), np.linalg.eigvalsh(modal.g / np.outer(c, c)).min())
+        return not rate >= LOSS_ABOVE_POLES * min(abs(poles))

@@ -123,7 +123,7 @@ if __name__ == "__main__":
             check = setup.Stability(kept); failed = check.unstable_load(); details = check.details
             print(f"{name}: {'NOT SHOWN STABLE: ' + failed if failed else 'stable'}; {details['points']} points, r(0) "
                   f"{' '.join(f'{x:.1e}' for x in details['at_zero'])}, turns {np.round(details['turned'] / (2 * np.pi), 4)}, "
-                  f"largest step {details['largest_step'].max():.2f} rad, settled within {details['unsettled'].max():.2f}", flush=True)
+                  f"largest step {details['largest_step'].max():.2f} rad", flush=True)
             Passivity(kept).report()
             if duration:
                 TimeRun(kept, duration, program).report()

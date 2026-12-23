@@ -549,7 +549,7 @@ fn the_floor_of_a_coupled_loss_keeps_a_negative_mutual_resistance() {
 struct LineRefusal;
 
 impl LineRefusal {
-    /// The text of the refusal of `Top` placing `placement` (a `let` of a line between `a1`, `a2`, `b1`, `b2`).
+    /// The text of the refusal of `Top` placing `placement` (a `let` of a line between `a1`, `a2`, `a3` and `b1`, `b2`, `b3`).
     fn of(placement: &str) -> String {
         Self::outcome(placement).expect_err("the line is refused")
     }
@@ -559,7 +559,7 @@ impl LineRefusal {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let path = scratch.path().join("refusal.msl");
         let text = format!(
-            "use std::spice::line::{{CoupledTransmissionLines, SingleLossyTransmissionLine}};\nmodule Top() {{ signal a1: Electrical; signal a2: Electrical; signal b1: Electrical; signal b2: Electrical; {placement} }}\n"
+            "use std::spice::line::{{CoupledTransmissionLines, SingleLossyTransmissionLine}};\nmodule Top() {{ signal a1: Electrical; signal a2: Electrical; signal a3: Electrical; signal b1: Electrical; signal b2: Electrical; signal b3: Electrical; {placement} }}\n"
         );
         std::fs::write(&path, text).expect("the design is written");
         ParityProject::new(&path).elaborate("Top").map(|_| ()).map_err(|refusal| refusal.to_string())
@@ -568,6 +568,12 @@ impl LineRefusal {
     /// A coupled pair of the asymmetric `L` and `C` of the twins with `r`, `g` and `length`.
     fn pair(r: &str, g: &str, length: &str) -> String {
         format!("let p1 = CoupledTransmissionLines::<2> {{ r: {r}, l: [[3e-7, 6e-8], [6e-8, 2.5e-7]], g: {g}, c: [[1e-10, -1e-11], [-1e-11, 1.2e-10]], length: {length} }}([a1, a2], [b1, b2]);")
+    }
+
+    /// Holds that the line of `placement` elaborates.
+    fn runs(placement: &str) {
+        let outcome = Self::outcome(placement);
+        assert!(outcome.is_ok(), "{placement}\nrefused with:\n{}", outcome.unwrap_err());
     }
 }
 
@@ -608,57 +614,120 @@ fn a_leak_one_mode_does_not_see_runs() {
     // the first mode draws nothing through this G: the modal transform rounds its conductance to -2.1e-17 of the largest
     // entry, which is a zero, not a negative loss (CPL-6, `rounding_cleared`)
     let g = "[[0.000909090909091, 0.000995859195464], [0.000995859195464, 0.0010909090909091168]]";
-    let outcome = LineRefusal::outcome(&LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", g, "0.3"));
+    LineRefusal::runs(&LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", g, "0.3"));
+}
+
+/// A bundle of eight coupled lines: finding 74, the most the module admits.
+struct EightLines;
+
+impl EightLines {
+    /// The matrix whose entry `(i, j)` is `entry(i, j)`, in MSL.
+    fn matrix(entry: impl Fn(usize, usize) -> f64) -> String {
+        let row = |i: usize| (0..8).map(|j| format!("{:e}", entry(i, j))).collect::<Vec<_>>().join(", ");
+        format!("[{}]", (0..8).map(|i| format!("[{}]", row(i))).collect::<Vec<_>>().join(", "))
+    }
+
+    /// The bundle, 0.3 m long, its resistances `scale` times 5 to 12 ohm/m on the diagonal and 1 ohm/m between lines.
+    fn design(scale: f64) -> String {
+        let r = Self::matrix(|i, j| scale * if i == j { 5.0 + i as f64 } else { 1.0 });
+        let l = Self::matrix(|i, j| if i == j { 3e-7 } else { 6e-8 / i.abs_diff(j) as f64 });
+        let c = Self::matrix(|i, j| match i.abs_diff(j) {
+            0 => 1.2e-10,
+            1 => -1e-11,
+            _ => -1e-12,
+        });
+        let g = Self::matrix(|_, _| 0.0);
+        let ends = |side: &str| (1..=8).map(|line| format!("{side}{line}")).collect::<Vec<_>>();
+        let signals: String = ends("a").iter().chain(&ends("b")).map(|node| format!("signal {node}: Electrical; ")).collect();
+        let (near, far) = (ends("a").join(", "), ends("b").join(", "));
+        format!("use std::spice::line::CoupledTransmissionLines;\nmodule Top() {{ {signals}let p1 = CoupledTransmissionLines::<8> {{ r: {r}, l: {l}, g: {g}, c: {c}, length: 0.3 }}([{near}], [{far}]); }}\n")
+    }
+}
+
+#[test]
+fn eight_lines_with_a_coupled_loss_are_set_up_within_the_step_limit() {
+    // finding 74: the setup of a coupled loss of eight lines, ten times the resistance of a cable, ends within Appendix C.2
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let path = scratch.path().join("eight.msl");
+    std::fs::write(&path, EightLines::design(10.0)).expect("the design is written");
+    let outcome = ParityProject::new(&path).elaborate("Top").map(|_| ()).map_err(|refusal| refusal.to_string());
     assert!(outcome.is_ok(), "refused with:\n{}", outcome.unwrap_err());
 }
 
-/// The stability check of the fitted line (`refuse_unstable` of coupled.msl) on a fit moved away from the one the setup
-/// keeps: a copy of coupled.msl with a function that moves the admittance of the `cpl_mixed_ac` line at `s = 0` down, through
-/// the residue of its slowest pole, and asks the check. No line of the measured domain fails it by itself.
+/// The stability check of the fitted line (`unstable_load` of coupled.msl) on a fit moved away from the one the setup
+/// keeps: a copy of coupled.msl with a function that changes the fit of the `cpl_mixed_ac` line and ask the check. No line of
+/// the measured domain fails it by itself.
 struct MovedFit;
 
 impl MovedFit {
     /// The least eigenvalue of the fitted admittance at `s = 0` of the line, siemens (`tools/cpl/stability.py`): moved
     /// down by more, the fit has a natural frequency with a positive real part in every reference circuit.
-    const LEAST_ADMITTANCE: f64 = 1.0973960311418475e-4;
+    const LEAST_ADMITTANCE: f64 = 1.0893665726231666e-4;
 
-    /// The function appended to the copy: 1 when the check passes.
+    /// The functions appended to the copy: each is 1 when the check passes.
     const PROBE: &'static str = "
-/// The stability check of the asymmetric pair with its equilibrium admittance moved down by `amount`.
-pub fn checked_with_admittance_moved(amount: f64) -> f64 {
-    let modes = voltage_modes([[3e-7, 6e-8], [6e-8, 2.5e-7]], [[1e-10, -1e-11], [-1e-11, 1.2e-10]]);
+/// The modes of the asymmetric pair.
+fn probe_modes() -> [[f64; 2]; 2] {
+    voltage_modes([[3e-7, 6e-8], [6e-8, 2.5e-7]], [[1e-10, -1e-11], [-1e-11, 1.2e-10]])
+}
+
+/// The asymmetric pair in the coordinates of its modes.
+fn probe_line() -> ModalLine<2> {
+    let modes = probe_modes();
     let inverse = matrix_inverse(modes);
     let resistance = matrix_product(inverse, matrix_product([[5.0, 1.0], [1.0, 8.0]], transposed(inverse)));
     let inductance = matrix_product(inverse, matrix_product([[3e-7, 6e-8], [6e-8, 2.5e-7]], transposed(inverse)));
     let capacitance = matrix_product(transposed(modes), matrix_product([[1e-10, -1e-11], [-1e-11, 1.2e-10]], modes));
-    let line = ModalLine {
+    ModalLine {
         resistance: resistance,
         conductance: [[0.0, 0.0], [0.0, 0.0]],
         inductance: [inductance[0][0], inductance[1][1]],
         capacitance: [capacitance[0][0], capacitance[1][1]],
         length: 0.3,
         delays: [(inductance[0][0] * capacitance[0][0]).sqrt() * 0.3, (inductance[1][1] * capacitance[1][1]).sqrt() * 0.3],
-    };
-    let moved = fitted_terms_at(sampled_line(line), fit_poles(line, ExtraPoles::Equilibrium), equilibrium_terms(line));
+    }
+}
+
+/// The fit of the pair the setup keeps.
+fn probe_fit(line: ModalLine<2>) -> FittedTerms<2> {
+    fitted_terms_at(sampled_line(line), fit_poles(line, ExtraPoles::Equilibrium), equilibrium_terms(line))
+}
+
+/// 1 when `terms` is shown stable, refused as the setup refuses it otherwise.
+fn probe_outcome(terms: FittedTerms<2>, line: ModalLine<2>) -> f64 {
+    match unstable_load(line_terms(probe_modes(), terms), line) {
+        Some(load) => return panic(load.unstable_message()),
+        None => {}
+    }
+    1.0
+}
+
+/// The stability check of the pair with its equilibrium admittance moved down by `amount`.
+pub fn checked_with_admittance_moved(amount: f64) -> f64 {
+    let line = probe_line();
+    let moved = probe_fit(line);
     for j in 0..2 {
         let slow = moved.admittance.extra[0][j][j];
         moved.admittance.extra[0][j][j] = PoleTerm { constant: 0.0, residues: [slow.residues[0], slow.residues[1], slow.residues[2] + amount * slow.poles[2]], poles: slow.poles, complex: false };
     }
-    refuse_unstable(modes, moved, line);
-    1.0
+    probe_outcome(moved, line)
 }
 ";
 
     /// The outcome of the check with the admittance moved down by `share` of its least eigenvalue.
-    fn checked(share: f64) -> Result<(), String> {
+    fn with_admittance_moved(share: f64) -> Result<(), String> {
+        Self::checked("checked_with_admittance_moved", share * Self::LEAST_ADMITTANCE)
+    }
+
+    /// The elaboration of a design that asks `function` of the copy with `argument`: nothing, or the text of its refusal.
+    fn checked(function: &str, argument: f64) -> Result<(), String> {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-language/std/spice/line/coupled.msl");
         let text = std::fs::read_to_string(source).expect("coupled.msl");
         std::fs::write(scratch.path().join("coupled.msl"), format!("{text}{}", Self::PROBE)).expect("the copy is written");
         let path = scratch.path().join("moved.msl");
         let design = format!(
-            "mod coupled;\nuse coupled::checked_with_admittance_moved;\npub module Held(p: Electrical, n: Electrical) {{ value: f64 where value == 1.0; }}\nanalog for Held {{ i(p, n) +> v(p, n) * value; }}\nmodule Top() {{ signal a: Electrical; let held = Held {{ value: checked_with_admittance_moved({:e}) }}(a, gnd); }}\n",
-            share * Self::LEAST_ADMITTANCE
+            "mod coupled;\nuse coupled::{function};\npub module Held(p: Electrical, n: Electrical) {{ value: f64 where value == 1.0; }}\nanalog for Held {{ i(p, n) +> v(p, n) * value; }}\nmodule Top() {{ signal a: Electrical; let held = Held {{ value: {function}({argument:e}) }}(a, gnd); }}\n"
         );
         std::fs::write(&path, design).expect("the design is written");
         ParityProject::new(&path).elaborate("Top").map(|_| ()).map_err(|refusal| refusal.to_string())
@@ -669,9 +738,9 @@ pub fn checked_with_admittance_moved(amount: f64) -> f64 {
 fn the_stability_check_refuses_a_fit_with_an_unstable_pole() {
     // CPL-9: on the prototype the reference circuits of the fit moved by 0.9 decay for 2 ms and those moved by 1.1 grow
     // (`tools/cpl/stability.py --run 2e-3 asymmetric:0.9 asymmetric:1.1`); the check tells the two apart
-    let stable = MovedFit::checked(0.9);
+    let stable = MovedFit::with_admittance_moved(0.9);
     assert!(stable.is_ok(), "refused with:\n{}", stable.unwrap_err());
-    let refused = MovedFit::checked(1.1).expect_err("a fit with an unstable pole is refused");
+    let refused = MovedFit::with_admittance_moved(1.1).expect_err("a fit with an unstable pole is refused");
     assert!(refused.contains("cpl: the fitted line is not shown stable in the reference circuit with 50 ohm far ends"), "{refused}");
 }
 
@@ -691,7 +760,7 @@ fn the_contract_of_a_coupled_loss_is_the_bound_the_setup_refuses_above() {
 
 #[test]
 fn a_coupled_loss_beyond_the_stated_accuracy_is_refused() {
-    // `cpl_lossy_ac` at 3 m misses by 2.020e-2 V in the reference circuits (measure.py lossy_3m), at the edge of two bands:
+    // `cpl_lossy_ac` at 3 m misses by 2.023e-2 V in the reference circuits (measure.py lossy_3m), at the edge of two bands:
     // refused by name, the band either of the two it borders, which one a rounding may move (finding 66)
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_refused.msl");
     let refused = ParityProject::new(&path).elaborate("CplRefused").expect_err("a coupled loss beyond the stated accuracy is refused");

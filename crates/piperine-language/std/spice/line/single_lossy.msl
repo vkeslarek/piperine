@@ -187,8 +187,8 @@ fn admittance_series(a: f64, b: f64) -> [f64; 6] {
 }
 
 /// The admittance's Padé form, its poles and residues (`y_pade` of `txlsetup.c`), the residues not yet scaled by `sqrt(C/L)`;
-/// a negative `R` or `G`, whose root at `s = 0` is not real, and a distortionless line, whose series divides by zero in
-/// `mac`, are refused by name (deviations CPL-6, TXL-2).
+/// a negative `R` or `G`, whose root at `s = 0` is not real, and a distortionless
+/// line, whose series divides by zero in `mac`, are refused by name (deviations CPL-6, TXL-2).
 fn admittance_term(r: f64, l: f64, g: f64, c: f64, setup: LineSetup) -> PoleTerm {
     let rate = r / l;
     let leak = g / c;
@@ -367,21 +367,47 @@ fn distortionless_approximation(r: f64, l: f64, g: f64, c: f64, length: f64) -> 
     }
 }
 
+/// The poles a mode with no Padé form lends the fit of a coupled loss, `DISTORTIONLESS_POLE_FACTORS` times the loss rate
+/// `rate` [1/s], with no residue.
+pub fn distortionless_poles(rate: f64) -> PoleTerm {
+    PoleTerm {
+        constant: 1.0,
+        residues: [0.0, 0.0, 0.0],
+        poles: [-DISTORTIONLESS_POLE_FACTORS[0] * rate, -DISTORTIONLESS_POLE_FACTORS[1] * rate, -DISTORTIONLESS_POLE_FACTORS[2] * rate],
+        complex: false,
+    }
+}
+
+/// Whether ngspice takes a line of these values per length as lossless (`ReadTxL`): `R / L` below `LOSSLESS_RATE` and `G` below
+/// `LOSSLESS_CONDUCTANCE`, `L` raised to 1e-12 H/m.
+pub fn lossless_line(r: f64, l: f64, g: f64) -> bool {
+    r / l.max(LEAST_INDUCTANCE) < LOSSLESS_RATE && g < LOSSLESS_CONDUCTANCE
+}
+
+/// The lossless line of `L` and `C`: `Y = sqrt(C/L)`, `H2 = 1` and the delay, no pole.
+pub fn lossless_line_approximation(l: f64, c: f64, length: f64) -> LossyLineApproximation {
+    let inductance = l.max(LEAST_INDUCTANCE);
+    let root = (c / inductance).sqrt();
+    LossyLineApproximation {
+        lossless: true,
+        delay: (c * inductance).sqrt() * length,
+        admittance: no_poles(root),
+        propagation: no_poles(1.0),
+        coupled_admittance: no_poles(root),
+        coupled_propagation: no_poles(0.0),
+    }
+}
+
 /// The admittance's and the propagation's Padé terms of a line as `txlsetup.c` finds them, for any loss (the lossless rule
 /// not applied), `L` raised to 1e-12 H/m, the residues not yet scaled: `CoupledTransmissionLines` takes their poles as the
 /// fixed poles of the terms it fits where the loss couples its modes (std::spice::line::coupled). A distortionless line
-/// has no Padé form; it gives real poles at `DISTORTIONLESS_POLE_FACTORS` times its loss rate.
+/// has no Padé form; it gives the poles of `distortionless_poles`. A pole of a heavily lossy line may lie in the right half
+/// plane.
 pub fn lossy_line_poles(r: f64, l: f64, g: f64, c: f64, length: f64) -> (PoleTerm, PoleTerm) {
     let inductance = l.max(LEAST_INDUCTANCE);
     if distortionless(r / inductance, g / c) {
         // no Padé form: the line's functions are constants, and the fit takes real poles about its loss rate
-        let rate = 0.5 * (r / inductance + g / c);
-        let poles = PoleTerm {
-            constant: 1.0,
-            residues: [0.0, 0.0, 0.0],
-            poles: [-DISTORTIONLESS_POLE_FACTORS[0] * rate, -DISTORTIONLESS_POLE_FACTORS[1] * rate, -DISTORTIONLESS_POLE_FACTORS[2] * rate],
-            complex: false,
-        };
+        let poles = distortionless_poles(0.5 * (r / inductance + g / c));
         return (poles, poles);
     }
     (admittance_term(r, inductance, g, c, LineSetup::Coupled), propagation_term(r, inductance, g, c, length, LineSetup::Coupled))
@@ -395,15 +421,8 @@ pub fn lossy_line_poles(r: f64, l: f64, g: f64, c: f64, length: f64) -> (PoleTer
 pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64, setup: LineSetup) -> LossyLineApproximation {
     let inductance = l.max(LEAST_INDUCTANCE);
     let root = (c / inductance).sqrt();
-    if r / inductance < LOSSLESS_RATE && g < LOSSLESS_CONDUCTANCE {
-        LossyLineApproximation {
-            lossless: true,
-            delay: (c * inductance).sqrt() * length,
-            admittance: no_poles(root),
-            propagation: no_poles(1.0),
-            coupled_admittance: no_poles(root),
-            coupled_propagation: no_poles(0.0),
-        }
+    if lossless_line(r, l, g) {
+        lossless_line_approximation(l, c, length)
     } else if setup.solves_distortionless() && distortionless(r / inductance, g / c) {
         distortionless_approximation(r, inductance, g, c, length)
     } else {

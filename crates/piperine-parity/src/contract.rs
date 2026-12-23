@@ -220,9 +220,9 @@ impl ToleranceContract {
         rationale: "the stated accuracy of the fitted terms of a coupled loss (std::spice::line::coupled, deviation CPL-5): \
                     the setup computes the largest end-voltage error of its fit against the exact line in four reference \
                     circuits (50 ohm near ends, the far ends 50 ohm, open, shorted or 5 pF, each line driven in turn by 1 V, \
-                    at the 81 samples of the fit and the midpoints between them) and refuses a line above 1e-2 V; measured \
+                    at the 61 samples of the fit and the midpoints between them) and refuses a line above 1e-2 V; measured \
                     on the prototype of .specs/features/spice-models/tools/cpl (measure.py), the accepted lines reach \
-                    9.64e-3 V (R = 50, 10, 80 ohm/m, 1 m) and the refused begin at 2.02e-2 V (the same line, 3 m); decided by the \
+                    9.65e-3 V (R = 50, 10, 80 ohm/m, 1 m) and the refused begin at 2.02e-2 V (the same line, 3 m); decided by the \
                     orchestrator, PARA REVISÃO by the user",
     };
 
@@ -233,7 +233,7 @@ impl ToleranceContract {
         abstol: 2e-4,
         class: ContractClass::Point,
         rationale: "the measured end-voltage error of the fitted terms on the asymmetric line (R = 5, 1, 8 ohm/m, 0.3 m, \
-                    50 ohm ends, 1 V) over the 31 frequencies of the golden, 1.69e-4 V (fix round 4b), rounded up; zeroed \
+                    50 ohm ends, 1 V) over the 31 frequencies of the golden, 1.68e-4 V (fix round 5), rounded up; zeroed \
                     residues give 6.59e-3 V, so the bound holds the fit, not only its constants, delays and equilibrium \
                     (deviation CPL-1); decided by the orchestrator, PARA REVISÃO by the user",
     };
@@ -245,7 +245,7 @@ impl ToleranceContract {
         abstol: 2e-3,
         class: ContractClass::Point,
         rationale: "the measured end-voltage error of the fitted terms on the asymmetric_lossy line (R = 50, 10, 80 ohm/m, \
-                    0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 1.61e-3 V (fix round 4b), rounded up; \
+                    0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 1.61e-3 V (fix round 5), rounded up; \
                     zeroed residues give 5.83e-2 V (deviation CPL-1); decided by the orchestrator, PARA REVISÃO by the user",
     };
 
@@ -256,7 +256,7 @@ impl ToleranceContract {
         abstol: 5e-8,
         class: ContractClass::Point,
         rationale: "the measured end-voltage error of the fitted terms on the asymmetric_leaky line (the asymmetric line with \
-                    G = 2, -0.5, 1 mS/m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 4.61e-8 V (measure.py), \
+                    G = 2, -0.5, 1 mS/m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 4.68e-8 V (measure.py), \
                     rounded up; zeroed residues give 1.08e-3 V (deviation CPL-1); decided by the orchestrator, PARA \
                     REVISÃO by the user",
     };
@@ -269,7 +269,7 @@ impl ToleranceContract {
         class: ContractClass::Point,
         rationale: "the end voltages of the fitted terms on the light_loss line (R = 0.5, 0.1, 0.8 ohm/m, 0.3 m, 50 ohm ends, \
                     a 1 V pulse) against the exact line by Fourier synthesis, at the 35 instants of 0.1 to 20 ns that lie \
-                    more than 0.3 ns from every arrival of an edge: the fit misses by 1.92e-5 V there (tools/cpl, golden.py \
+                    more than 0.3 ns from every arrival of an edge: the fit misses by 1.50e-5 V there (tools/cpl, golden.py \
                     transient), zeroed residues by 6.68e-4 V; the bound sits between them, the room above the fit's error \
                     for the step error of the solver off the edges (deviation CPL-1); decided by the orchestrator, PARA \
                     REVISÃO by the user",
@@ -279,10 +279,10 @@ impl ToleranceContract {
     /// line: its own measured error, rounded up.
     pub const COUPLED_LINE_SHARED_RETURN: Self = Self {
         reltol: 0.0,
-        abstol: 8e-4,
+        abstol: 6.5e-4,
         class: ContractClass::Point,
         rationale: "the measured end-voltage error of the fitted terms on the asymmetric pair over a shared return (R = 5, 5, \
-                    5 ohm/m, singular, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 7.00e-4 V \
+                    5 ohm/m, singular, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 5.59e-4 V \
                     (measure.py shared_return), rounded up; zeroed residues give 6.35e-3 V (deviations CPL-1, CPL-6); \
                     decided by the orchestrator, PARA REVISÃO by the user",
     };
@@ -295,7 +295,7 @@ impl ToleranceContract {
         class: ContractClass::Point,
         rationale: "the measured end-voltage error of the fitted terms on the asymmetric pair over a shared return with a leak \
                     (R = 5, 5, 5 ohm/m, singular, G = 1 mS/m on each line, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies \
-                    of the golden, 2.26e-4 V (measure.py leaky_shared_return), rounded up; zeroed residues give 5.78e-3 V \
+                    of the golden, 2.27e-4 V (measure.py leaky_shared_return), rounded up; zeroed residues give 5.78e-3 V \
                     (deviations CPL-1, CPL-6); decided by the orchestrator, PARA REVISÃO by the user",
     };
 
@@ -306,8 +306,8 @@ impl ToleranceContract {
         abstol: 5e-7,
         class: ContractClass::Point,
         rationale: "the measured end-voltage error of the fitted terms on a pair with one distortionless mode (substitute \
-                    poles, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 4.25e-7 V (measure.py \
-                    distortionless_mode), rounded up; zeroed residues give 1.45e-3 V (deviations CPL-1, CPL-6); decided by \
+                    poles, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 4.31e-7 V (measure.py \
+                    distortionless_mode), rounded up; zeroed residues give 1.46e-3 V (deviations CPL-1, CPL-6); decided by \
                     the orchestrator, PARA REVISÃO by the user",
     };
 

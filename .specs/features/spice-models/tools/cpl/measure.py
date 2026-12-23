@@ -15,6 +15,19 @@ PAIR_L = [[3e-7, 6e-8], [6e-8, 2.5e-7]]
 PAIR_C = [[1e-10, -1e-11], [-1e-11, 1.2e-10]]
 HOMOGENEOUS_L = [[3e-7, 6e-8], [6e-8, 3e-7]]
 NO_G = [[0.0, 0.0], [0.0, 0.0]]
+TWINS_L = [[3e-7, 6e-8, 3e-8], [6e-8, 3e-7, 3e-8], [3e-8, 3e-8, 2.8e-7]]
+TWINS_C = [[1e-10, -1e-11, -5e-12], [-1e-11, 1e-10, -5e-12], [-5e-12, -5e-12, 1.1e-10]]
+
+
+def bundle(n, scale):
+    """`n` lines, 0.3 m, `scale` times 5, 6, .. ohm/m on the diagonal of R and 1 ohm/m between lines."""
+    lines = range(n)
+    return ([[scale * (5.0 + i if i == j else 1.0) for j in lines] for i in lines],
+            [[3e-7 if i == j else 6e-8 / abs(i - j) for j in lines] for i in lines],
+            [[0.0] * n for _ in lines],
+            [[1.2e-10 if i == j else -1e-11 if abs(i - j) == 1 else -1e-12 for j in lines] for i in lines], 0.3)
+
+
 CASES = {
     "asymmetric": ([[5.0, 1.0], [1.0, 8.0]], PAIR_L, NO_G, PAIR_C, 0.3),
     "asymmetric_leaky": ([[5.0, 1.0], [1.0, 8.0]], PAIR_L, [[2e-3, -5e-4], [-5e-4, 1e-3]], PAIR_C, 0.3),
@@ -36,6 +49,19 @@ CASES = {
     "lossy_1m": ([[50.0, 10.0], [10.0, 80.0]], PAIR_L, NO_G, PAIR_C, 1.0),
     "lossy_3m": ([[50.0, 10.0], [10.0, 80.0]], PAIR_L, NO_G, PAIR_C, 3.0),
     "unequal_heavy": ([[50.0, 0.0], [0.0, 800.0]], PAIR_L, NO_G, PAIR_C, 0.3),
+    # fix round 5. Finding 72: the odd mode of the first two lines has no series loss; the same with ten times the loss;
+    # and a shared return whose square root of Z Y stops settling above 1e-14 at the lowest samples
+    "light_mode": ([[5.0, 5.0, 5.0], [5.0, 5.0, 5.0], [5.0, 5.0, 13.0]], TWINS_L, [[0.0] * 3] * 3, TWINS_C, 0.3),
+    "light_mode_heavy": ([[50.0, 50.0, 50.0], [50.0, 50.0, 50.0], [50.0, 50.0, 130.0]], TWINS_L, [[0.0] * 3] * 3, TWINS_C, 0.3),
+    "low_samples": ([[1.139] * 3] * 3, [[2.363e-7, 5.936e-8, 8.191e-9], [5.936e-8, 1.663e-7, 2.749e-8], [8.191e-9, 2.749e-8, 2.684e-7]],
+                    [[0.0] * 3] * 3, [[1.107e-10, -3.806e-11, -3.713e-12], [-3.806e-11, 1.563e-10, -3.156e-11],
+                                      [-3.713e-12, -3.156e-11, 1.013e-10]], 0.4206),
+    # finding 69: the Padé propagation of the first mode has a pole at +2.385e8 1/s
+    "heavy_leak": ([[10.083, 2.414], [2.414, 3.098]], [[4.83e-7, 1.409e-7], [1.409e-7, 3.915e-7]],
+                   [[93.86e-3, -24.8e-3], [-24.8e-3, 208.5e-3]], [[50.71e-12, -14.58e-12], [-14.58e-12, 62.95e-12]], 0.7947),
+    # finding 74: eight lines, and the same with ten times the resistance
+    "eight_lines": bundle(8, 1.0),
+    "eight_lines_heavy": bundle(8, 10.0),
 }
 FREQUENCIES = [10 ** (2 + k * 0.25) for k in range(int((math.log10(3e9) - 2) / 0.25) + 1)] + [3e9]
 
