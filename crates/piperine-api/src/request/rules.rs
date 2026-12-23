@@ -134,9 +134,10 @@ impl Rules<'_> {
     /// tick (Appendix C.2.1).
     fn floor_under_ceiling(&self) -> Result<(), Failure> {
         let keys = self.keys;
+        self.positive("max_step", &keys.max_step)?;
         let tick = keys.resolution.as_ref().map_or(TransientAnalysisOptions::SMALLEST_STEP, |given| given.value);
         if let Some(step) = &keys.max_step
-            && (step.value.is_nan() || TickResolution { seconds_per_tick: tick }.tick_of(step.value).is_ok_and(|ticks| ticks.0 < 1))
+            && (TickResolution { seconds_per_tick: tick }).tick_of(step.value).is_ok_and(|ticks| ticks.0 < 1)
         {
             let message = format!("run `{}`: `max_step` is {:e} s, zero ticks of {tick:e} s", self.name, step.value);
             return Err(self.fault(step.at, message, "zero ticks"));
