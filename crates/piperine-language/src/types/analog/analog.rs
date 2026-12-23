@@ -6,7 +6,7 @@ use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, MisplacedPlacement, PlacementClass, StageContract};
+use crate::types::stage::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, MisplacedPlacement, PlacementClass, ResolvedCalls, StageContract};
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -239,7 +239,8 @@ impl AnalogTyping<'_, '_> {
             self.carriers().scheduled_time(args);
         }
         if item == LanguageItem::Delay {
-            DelayArguments::note(&mut self.state.positions, design, &bound);
+            let state = &mut self.state;
+            DelayArguments::note(&mut state.positions, design, state.analog.bindings(), (&state.result.expressions, ResolvedCalls { callees: &state.result.callees, methods: &state.result.methods }), &bound);
         }
         ContinuousInputs::note(&mut self.state.positions, design, context, module, &bound);
         Some(result)

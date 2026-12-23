@@ -163,10 +163,21 @@ impl FunctionFlow {
             BodyExpressionKind::If { then, else_, .. } if Self::tail(design, then) == Some(part) || *else_ == Some(part) => FunctionFlow::Kept(None),
             BodyExpressionKind::Match { arms, .. } if arms.iter().any(|arm| arm.body == part) => FunctionFlow::Kept(None),
             BodyExpressionKind::Call { callee, .. } if *callee == part => FunctionFlow::Called,
+            // a variant constructor builds a value that holds each argument at the variant's field, as a tuple does: it is no call
+            // of a function with a body, so it reads nothing of what it holds
+            BodyExpressionKind::Call { callee, arguments, .. } if Self::constructs_variant(design, *callee) && arguments.iter().any(|argument| argument.value == part) => {
+                Self::kept_at(arguments.iter().position(|argument| argument.value == part).map(|index| PartStep::Field(index.to_string())))
+            }
             BodyExpressionKind::MethodCall { receiver, .. } if *receiver == part => FunctionFlow::Given,
             BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } if arguments.iter().any(|argument| argument.value == part) => FunctionFlow::Given,
             _ => FunctionFlow::Dropped,
         }
+    }
+
+    /// Whether `callee` names a variant of an enum: a call of it constructs a value.
+    fn constructs_variant(design: &Design, callee: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return false };
+        matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(crate::pom::PomResolution::Declaration(declaration)) if matches!(design.declaration_data(declaration).kind, crate::pom::DeclarationKind::Variant(_)))
     }
 
     /// Kept under `step`, or dropped when the part sits at no step.
@@ -175,7 +186,7 @@ impl FunctionFlow {
     }
 
     /// The value of `block`: the expression of its last statement when no semicolon follows it.
-    fn tail(design: &Design, block: &BlockNode) -> Option<BodyExpressionId> {
+    pub(in crate::types) fn tail(design: &Design, block: &BlockNode) -> Option<BodyExpressionId> {
         match &design.statement_node(*block.statements.last()?).kind {
             BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
             _ => None,
@@ -193,6 +204,23 @@ impl FunctionFlow {
     /// the closures it writes. The same rule as a function body's.
     pub(in crate::types) fn yields_of_closure(design: &Design, body: BodyExpressionId) -> Vec<BodyExpressionId> {
         std::iter::once(body).chain(Self::returns_in(design, vec![body])).collect()
+    }
+
+    /// The value of each `break` of the `loop` whose body is `body`: the ones written in it, outside the closures it writes and the
+    /// loops inside it (a `break` there ends that loop). A `loop` yields the join of these, as a block yields its tail.
+    pub(in crate::types) fn breaks_of_loop(design: &Design, body: &BlockNode) -> Vec<BodyExpressionId> {
+        let walk = crate::pom::BodyWalk::new(design);
+        let mut pending = walk.block_expressions(body);
+        let mut breaks = Vec::new();
+        while let Some(expr) = pending.pop() {
+            match &design.expression_node(expr).kind {
+                BodyExpressionKind::Closure { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } => continue,
+                BodyExpressionKind::Break(Some(value)) => breaks.push(*value),
+                _ => {}
+            }
+            pending.extend(walk.expression_children(&design.expression_node(expr).kind));
+        }
+        breaks
     }
 
     /// The value of each `return` written in `roots` and their parts, outside the closures they write.

@@ -1,4 +1,6 @@
 //! The aggregates of a const expression: tuples, arrays, structs and enum variants made and read by field and index (§3.2).
+//! A part is carried into the aggregate, not read: during a presence probe an unknown part is read only where a pattern, a
+//! comparison or another form reads it (`presence.rs`).
 
 use piperine_ir::TypeConstant;
 use crate::elaboration::value::compound::EnumLayout;
@@ -10,13 +12,13 @@ use crate::types::{Nominal, CheckedType};
 impl ConstEval<'_, '_> {
     /// `(a, b, ..)`: its operands evaluated in the order written.
     pub(super) fn tuple_value(&mut self, items: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let parts = items.iter().map(|item| self.fold(*item, bindings)).collect::<Result<Vec<_>, _>>()?;
+        let parts = items.iter().map(|item| self.carried(*item, bindings)).collect::<Result<Vec<_>, _>>()?;
         Ok(self.make(CompositeKind::Tuple, parts))
     }
 
     /// `[a, b, ..]`.
     pub(super) fn array_value(&mut self, items: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let parts = items.iter().map(|item| self.fold(*item, bindings)).collect::<Result<Vec<_>, _>>()?;
+        let parts = items.iter().map(|item| self.carried(*item, bindings)).collect::<Result<Vec<_>, _>>()?;
         Ok(self.make(CompositeKind::Array, parts))
     }
 
@@ -29,7 +31,7 @@ impl ConstEval<'_, '_> {
                 _ => return Err(ConstFault::refused(expr, ConstantForm::ArrayLengthThatIsNotNonNegative)),
             },
         };
-        let value = self.fold(element, bindings)?;
+        let value = self.carried(element, bindings)?;
         Ok(self.make(CompositeKind::Array, vec![value; count]))
     }
 
@@ -53,7 +55,7 @@ impl ConstEval<'_, '_> {
             let Some(at) = at else {
                 return Err(ConstFault::refused(expr, ConstantForm::FieldStructDoesNotHave));
             };
-            parts[at] = Some(self.fold(init.value, bindings)?);
+            parts[at] = Some(self.carried(init.value, bindings)?);
         }
         let Some(parts) = parts.into_iter().collect::<Option<Vec<_>>>() else {
             return Err(ConstFault::refused(expr, ConstantForm::StructExpressionThatLeavesFieldOut));
@@ -63,7 +65,7 @@ impl ConstEval<'_, '_> {
 
     /// `Name(a, b)` of a tuple struct or a variant with positional fields.
     pub(super) fn constructor_value(&mut self, expr: BodyExpressionId, owner: DeclarationId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let parts = args.iter().map(|arg| self.fold(*arg, bindings)).collect::<Result<Vec<_>, _>>()?;
+        let parts = args.iter().map(|arg| self.carried(*arg, bindings)).collect::<Result<Vec<_>, _>>()?;
         self.owned(expr, owner, parts)
     }
 

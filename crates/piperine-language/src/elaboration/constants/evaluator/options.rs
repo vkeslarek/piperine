@@ -12,7 +12,8 @@ impl ConstEval<'_, '_> {
         match &self.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.make(CompositeKind::Option, Vec::new()))),
             BodyExpressionKind::Call { callee, arguments: args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
-                let inner = self.fold(args[0].value, bindings);
+                // the payload: a probe does not need it (`presence.rs`)
+                let inner = self.payload_of(|this| this.carried(args[0].value, bindings));
                 Some(inner.map(|inner| self.make(CompositeKind::Option, vec![inner])))
             }
             _ => None,
@@ -65,7 +66,7 @@ impl ConstEval<'_, '_> {
             }
             (CalleeMethod::Map, Some(value)) => {
                 let function = self.closure_argument(expr, args[0])?;
-                let mapped = self.call_with(expr, &function, vec![value], bindings)?;
+                let mapped = self.payload_of(|this| this.call_with(expr, &function, vec![value], bindings))?;
                 Ok(self.make(CompositeKind::Option, vec![mapped]))
             }
             (CalleeMethod::AndThen, Some(value)) => {

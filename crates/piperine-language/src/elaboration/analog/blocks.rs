@@ -39,7 +39,9 @@ impl AnalogLowering<'_, '_, '_> {
             scope.analog.top_level_initializers = self.top_level_initializers(&behavior.body);
             scope.analog.in_analog_code = true;
             scope.analog.in_analog_block = true;
+            let outer = std::mem::replace(&mut scope.values.position, crate::types::PositionRow::numbered(23));
             let (mut lowered, value) = self.values().lower_statements(scope, &behavior.body).unwrap_or_default();
+            scope.values.position = outer;
             scope.analog.in_analog_block = false;
             scope.analog.in_analog_code = false;
             // At the top of the block a trailing expression without `;` is a statement like any other.

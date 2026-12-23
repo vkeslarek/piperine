@@ -2,13 +2,17 @@
 //! Appendix B.2.1 marked †, and no other read makes one. The checker reads each expression recorded at such a row (the sites
 //! of the judge and the template at the head of a placement), follows the names it reads through the `let`s that hold a value,
 //! and keeps the params it meets. A param that alone selects the kind of a branch (§11 rule 3) is the one reader that is not a
-//! position of this table, and elaboration marks it (`elaboration/structure/structural.rs`).
+//! position of this table, and elaboration marks it (`elaboration/structure/structural.rs`). Whether an optional input of a
+//! core module is given (row 15 †) is read by the evaluator: the params its tag depends on (`evaluation/presence.rs`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
 
 use super::inference::StageTable;
+use super::structural_sites::OptionalInputs;
+use crate::elaboration::ConstFault;
+use crate::evaluation::InputTags;
 
 /// The params the † rows of T1 make structural.
 pub(in crate::types) struct StructuralParams<'a, 'd> {
@@ -19,6 +23,9 @@ pub(in crate::types) struct StructuralParams<'a, 'd> {
 }
 
 impl<'a, 'd> StructuralParams<'a, 'd> {
+    /// How many callers up a value input is followed to the argument that settles its tag.
+    const CALLER_CHAIN: usize = 16;
+
     /// A reader over `table`.
     pub(in crate::types) fn new(design: &'d Design, table: &'a StageTable) -> Self {
         StructuralParams { design, table }
@@ -37,7 +44,10 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             if let Some(declaration) = self.read_declaration(kind) {
                 self.take(declaration, &mut found, &mut pending);
             }
-            pending.extend(BodyWalk::new(self.design).expression_children(kind));
+            // the block of a template literal (`M { g: gain }`) is row 8, which carries no †: a param it reads is not structural
+            if !matches!(kind, BodyExpressionKind::Struct { class: crate::pom::StructClass::Template(_), .. }) {
+                pending.extend(BodyWalk::new(self.design).expression_children(kind));
+            }
         }
         found
     }
@@ -58,5 +68,51 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
         } else if let Some(value) = self.table.value_root(declaration) {
             pending.push(value);
         }
+    }
+
+    /// The params that decide whether each of `inputs`, an optional input of a core module, is given (row 15 †, §8.1.2): the
+    /// params its variant tag reads as values on some path, evaluated over `types` with every param unknown and every branch
+    /// past an unknown explored, each value input it reads standing for the tag its callers' arguments give. An input whose
+    /// probe meets a form the evaluator does not apply is decided by every param it reads.
+    pub(in crate::types) fn deciding_presence(&self, types: &crate::types::Types<'d>, inputs: &OptionalInputs) -> BTreeSet<DeclarationId> {
+        let mut found = BTreeSet::new();
+        if inputs.expressions.is_empty() {
+            return found;
+        }
+        let mut engine = crate::elaboration::ConstEval::new(self.design, types);
+        for input in &inputs.expressions {
+            let tags = self.input_tags(&mut engine, *input, &inputs.arguments, 0);
+            let deciding = crate::evaluation::Presence::over(&mut engine).deciding(*input, &tags);
+            found.extend(deciding.params);
+            if deciding.refused {
+                found.extend(self.of_every(&[*input]));
+            }
+        }
+        found
+    }
+
+    /// The tag each value input `expression` reads has, as its callers' arguments give it: one tag when every caller gives the
+    /// same (one left out gives `None`), else the fault that leaves it unknown. `depth` bounds a chain of callers.
+    fn input_tags(&self, engine: &mut crate::elaboration::ConstEval<'d, '_>, expression: BodyExpressionId, arguments: &BTreeMap<DeclarationId, Vec<Option<BodyExpressionId>>>, depth: usize) -> InputTags {
+        let mut tags = InputTags::new();
+        if depth > Self::CALLER_CHAIN {
+            return tags;
+        }
+        for input in self.design.inputs_read_in(expression) {
+            let mut given: Vec<Result<bool, ConstFault>> = Vec::new();
+            for argument in arguments.get(&input).into_iter().flatten() {
+                given.push(match argument {
+                    None => Ok(false),
+                    Some(argument) => {
+                        let callers = self.input_tags(engine, *argument, arguments, depth + 1);
+                        crate::evaluation::Presence::over(engine).settled(*argument, &crate::elaboration::Bindings::new(), &callers).tag
+                    }
+                });
+            }
+            let Some(first) = given.first().cloned() else { continue };
+            let agreed = if given.iter().all(|tag| *tag == first) { first } else { Err(ConstFault::Dynamic { expression, what: "a value input its callers give different tags".to_string() }) };
+            tags.insert(input, agreed);
+        }
+        tags
     }
 }

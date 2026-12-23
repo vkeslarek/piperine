@@ -11,6 +11,7 @@
 mod structure;
 mod digital;
 mod analog;
+mod families;
 mod functions;
 mod value;
 
@@ -27,8 +28,9 @@ mod elaborator;
 
 
 
-pub use constants::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree, FaultExit};
+pub use constants::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree, FaultExit, ProbedTag};
 pub use {value::files::{FileFault, IncludedFiles}, value::tables::{HexText, TableFault, TableText}};
 pub use elaborator::{Elaborator, RunStatistics};
+pub use families::{FamilyLowering, FamilyRow, FamilyTable, PositionFamily};
 pub use analog::host_sources::HostSourceParam;
 pub use {structure::override_text::LiteralText, structure::structural::StructuralOverrides};

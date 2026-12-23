@@ -545,7 +545,9 @@ digital for SpiMaster {
 
 ## 13. Events
 
-An **event** is a value of type `Event`: something that fires at instants. `on` takes an `Event`.
+An **event** is a value of type `Event`: something that fires at instants. `on` takes an `Event`. `Event` is an intrinsic struct of
+`std::core` (P1.3) with no `Repr`, so a value of it is an elaboration value (P2.1): its leaves are the sources that make it,
+`cross`, `at`, `s.changed()` and `settle()` (P2.2).
 
 | Primitive | Fires when |
 | --- | --- |
@@ -564,15 +566,20 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
 - **§13 rule 7** Every other event is a function returning `Event` (§3), or a module with an `Event`
   result when it keeps state: `clk.rise()`, `s.beat(clk)`, `init()`, `every(t0, period)`,
   `above(e)`, `absdelta(e, d)`.
-- **§13 rule 8** `Event` has no `Repr`. It is never carried, committed or stored. An `Event` value
-  appears only in event positions and, as a `bool`, under §13 rule 2.
+- **§13 rule 8** `Event` has no `Repr`. It is an elaboration value (P2.1): it may be bound by a `let`, assigned, passed,
+  returned, stored in an aggregate, matched, chosen by an `if` or a `match` and named as a type in a signature, as any value
+  may (P2.7), and the host cannot `set` one (P2.10). It is never **carried or committed**: a carrier of type `Event`, a
+  commit of an `Event` where the type is not `bool`, and an `Event` as the payload of a carried value are `E0441` (`E0112`
+  for any other elaboration value). Where an `Event` is chosen at run time, the selector (P2.2) is the run-time datum; the
+  head of an `on` that makes structure needs one leaf (T1 row 4, P2.4; `E0133`).
 - **§13 rule 9** Inside a guard, and in the body of a reaction, a subexpression of type `Event` reads as a `bool` (rule 2), by the
   second rank of the lookup: `on d.changed() && en && !en.changed()`. Elsewhere `!` on an `Event` and `bool && Event` are
   `E0180` (rule 1).
-- **§13 rule 10** `cross` and `at` are core modules with an `Event` result (§14.9). They are placed in
-  event positions only, under §8.3.4. `settle()` is a core function with an `Event` result (§22.8.1); the bare name `settle` is that function,
-  `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a core
-  method.
+- **§13 rule 10** `cross` and `at` are intrinsic modules of `std::core` with an `Event` result (§14.9). They are placed where
+  a module is placed (T1; §8.3.4): in a module body, in a `let`, in an expression and in an `analog` block, never in a
+  reaction body or a `fn` (`E0350`). `E0443` is retired. `settle()` is a core function with an `Event` result (§22.8.1); the
+  bare name `settle` is that function, `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a
+  core method of the trait `Changes<V>` (P1.5).
 - **§13 rule 11** The argument of `at` has stage at most `discrete` (Appendix B.2.1, row 14): no probe, no `now()`, no
   `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`, no `is_operating_point()`, no result of `last_accepted`. The stage is judged where the
   excess is written or reached through a function, a `let` or a value input: after value inputs are substituted, the instance
@@ -695,9 +702,9 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180`, naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`) (§13 rule 1); the check stays until it is removed (phase 4g) | elaboration |
-| `E0441` | an `Event` value outside an event position, a guard or a reaction body; an `Event` committed where a type other than `bool` is expected, or carried (§13 rule 8) | elaboration |
+| `E0441` | an `Event` read as a `bool` outside a guard or a reaction body; an `Event` committed where the type is not `bool`, or carried (§13 rule 8) | elaboration |
 | `E0442` | the argument of `at` is later than `discrete`, written there or reached through a function, a `let` or a value input (§13 rule 11) | elaboration |
-| `E0443` | `cross` or `at` placed outside an event position in an `analog` block, in a definition or as an argument (§13 rule 10); in a `fn`, a closure or a reaction body it is `E0350` (Appendix B.2.1, rows 22 and 24). *(PARA REVISÃO, pending user review)* | elaboration |
+| `E0443` | *retired*: a `cross` or an `at` is legal in `analog` (§13 rule 10); in a reaction body or a `fn` it is `E0350` (Appendix B.2.1, rows 22 and 24) | n/a |
 | `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param`: a carrier, a probe or an `analysis`-stage read (§13 rule 21) | elaboration |
 | §12.1 | a `bool` as the head of `on` (`E0430`) | elaboration |
 | §5.3 | `changed()` or `prev()` on a node (`E0230`) | elaboration |
@@ -862,11 +869,13 @@ user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifte
   §15 step 1 on the left value, also in `on settle()`.
 - **§14 rule 8** State of a core module advances only on accepted steps (§17.2.4) and is restored by
   a rejected one (§17.2.3). It is kept by an analysis run at a transient's last instant (§16.4).
-- **§14 rule 9** A core module's state advances whatever control flow surrounds its placement
-  (§8.3.14). Its value inputs are evaluated at every accepted solution for that purpose.
+- **§14 rule 9** A core module's state advances whatever run-time control flow surrounds its placement (§8.3.14), and an `if`
+  or `match` whose condition has stage `const` elaborates only the arm taken (P3.7): the instance of the other arm does not
+  exist and has no state. A condition of a later stage keeps every arm, so every instance in it advances. Its value inputs
+  are evaluated at every accepted solution for that purpose.
 
-> **Resolution.** §14 rule 3 and §14 rule 4 bound what "follows rules 1–5" and "everywhere" mean.
-> §14 rule 9 makes §8.3.14 concrete for modules the simulator implements.
+> **Resolution.** §14 rule 3 and §14 rule 4 bound what "follows rules 1–5" and "everywhere" mean. §14 rule 9 makes §8.3.14
+> concrete for modules the simulator implements, by the conditional class of P3.3.
 
 **Errors (all of §14)**
 
@@ -874,7 +883,7 @@ user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifte
 | --- | --- | --- |
 | `E0450` | an expression of stage `linearized` in a reaction body, written there or reached through a function or a `let` (Appendix B.2.1, row 22; §14.2.1); `emit` is `E0601`. A `linearized` read in a definition is `E0336` (Appendix B.2.1, row 12). *(PARA REVISÃO: the reaction is the one position kept, SM-23, user-approved 2026-12-22)* | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
-| `E0452` | `delay` without `max` whose `td` is later than `analysis`, or a `max` later than `analysis` (§14.6.2; Appendix B.2.1, row 15) | elaboration |
+| `E0452` | `delay` without `max` whose `td` is later than `analysis`, a `max` later than `analysis`, or a `max` whose presence is not settled before the run (§14.6.2, §8.1.2; Appendix B.2.1, row 15) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, Appendix B.2.1, row 17); a transient of a circuit with a chain of derivatives (`E0512`) | run, or elaboration for a known value |
@@ -882,7 +891,7 @@ user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifte
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 19; P2.6) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
-| §8.1 | an environment function in a const context (`E0323`) | elaboration |
+| §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body, an event source included (`E0350`) | elaboration |
 

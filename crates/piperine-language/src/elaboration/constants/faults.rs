@@ -53,12 +53,14 @@ pub enum ConstFault {
         what: String,
     },
     /// A `const` read, at `expr`, while its own initializer is being folded: it depends on itself
-    /// (§3.9.2, `E0188`).
+    /// (§3.9.5, `E0188`, the message naming the chain).
     Cyclic {
         /// The cyclic constant read.
         expression: BodyExpressionId,
         /// The constant already being folded.
         constant: DeclarationId,
+        /// The constants from the first demand of `constant` back to it.
+        chain: crate::evaluation::DemandChain,
     },
     /// The file an `include_str!` at `expr` names has no text (§20 errors: `E0612`, `E0613`).
     File {

@@ -86,6 +86,8 @@ impl ExpressionTyping<'_, '_> {
                 DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_call(expr, decl, args),
                 DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_call(expr, decl, args),
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) if self.hidden_function(decl).is_some() => self.hidden_function_call(expr, *callee, decl, args),
+                // a `const`, a `let` item or a param that holds a function value is called as any value is, by its type
+                DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) => self.value_call(expr, *callee, args),
                 _ => {
                     self.refuse(file, node.span, ValueForm::CallOfThisDeclaration);
                     None

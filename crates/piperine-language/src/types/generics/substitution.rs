@@ -12,7 +12,7 @@ use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
-use crate::types::value::lengths::IntegerFolder;
+use crate::types::value::lengths::{EvaluatedInteger, IntegerFolder};
 use crate::types::value::literal_variables::{LiteralVariables, WidthChoice};
 use crate::pom::Design;
 use crate::types::stage::POSITIONS;
@@ -559,6 +559,12 @@ impl GenericsSolver<'_, '_> {
         // `{ count }` over a param of the module: the elaborator folds it per body variant, which makes the param structural
         if self.reads_module_param(expr) {
             return Some(ConstTerm::Expression(self.canonical_length(expr)));
+        }
+        // what the folder cannot read off the expression is typed and evaluated in demand order (P3.2)
+        match self.expressions().evaluated_integer(file, expr) {
+            EvaluatedInteger::Value(value) => return i128::try_from(value).ok().map(ConstTerm::Value),
+            EvaluatedInteger::Reported => return None,
+            EvaluatedInteger::NotOne => {}
         }
         let what = self.expressions().expression_name(expr);
         if let Some(code) = code {

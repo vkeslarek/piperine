@@ -40,6 +40,7 @@ impl ElaboratorScope {
     /// reaction): the names of `scope` (params, frame), with no local of its own.
     pub(in crate::elaboration) fn sub_scope(scope: &ElaboratorScope) -> ElaboratorScope {
         let mut sub = ElaboratorScope::new(scope.values.file);
+        sub.values.position = scope.values.position;
         sub.values.params = scope.values.params.clone();
         sub.values.keys = scope.values.keys.clone();
         sub.values.frame = scope.values.frame;

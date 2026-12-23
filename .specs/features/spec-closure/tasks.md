@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**634 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T736, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**640 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T736, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -146,12 +146,12 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5b | One position, one code | T213–T223, T579, T581, T583, T589, T590, T592, T601, T610 | 19 |
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T656 | 29 |
-| 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641 | 12 |
-| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620 | 22 |
+| 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641, T658, T661 | 14 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680 | 23 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
-| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599 | 19 |
-| 6g | `analog` and the body | T290–T296, T580, T593, T606 | 10 |
+| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660 | 12 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559 | 11 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T736 | 7 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
@@ -1276,8 +1276,9 @@ T243 -> T246
 
 **Done when**:
 
-- [ ] `structural_params::a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural` passes (`lang-types-modules`)
-- [ ] `structural_params::a_template_block_held_in_a_let_marks_as_at_the_head` passes: a param read in the block of a template placed through a `let` and the same block at the head give the same `is_structural_param` answer, not structural (`lang-types-modules`)
+- [x] `structural_params::a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural` passes (`lang-types-modules`)
+- [x] `structural_params::a_template_block_held_in_a_let_marks_as_at_the_head` passes: a param read in the block of a template placed through a `let` and the same block at the head give the same `is_structural_param` answer, not structural (`lang-types-modules`)
+- [x] `structural_params::the_checker_and_the_key_params_agree_on_what_is_structural` passes (the v6a-check verification, finding 2): the keys of a body are the params the checker marks structural, one reader (a `for 0..trips` that contributes, a node choice, the default of a later param); a param that only its own default reads is no structure (§8.1.2); the `choice_params` union is gone ; round 2 (R2-3) and round 3 (R3-2, the rule of §8.1.2 and the † note of row 15, `compat/phase-6.md`): a condition that chooses between placements, and the params that decide whether the `max` of a `delay` is given, are structural by the checker (`StructuralSites`), a param that only feeds the value of a `Some` is not, and round 4 (R4-2) reads the params by the evaluator's tag over unknown params, `mk(k, w)` and `pm.map(|x| x * w)` keeping `w` non-structural, each claim on its own source so each reaches its assertion, and the test fails when `KeyParams` stops reading the checker (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/structural_params.rs`
 **Gate**: Build; Run lang-types-modules
@@ -1290,7 +1291,7 @@ T243 -> T246
 Leaf sets, selectors and environments; an elaboration value lowered as an IR enum over its leaves; `Option` an ordinary IR enum; specialisation.
 
 ```
-starts: T247, T588
+starts: T247, T588, T658, T661
 T242 -> T247
 T247 -> T248
 T248 -> T249
@@ -1305,16 +1306,18 @@ T250 -> T577
 T577 -> T611
 T250 -> T640
 T250 -> T641
+T230 -> T658
+T230 -> T661
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: evaluator | T247, T251, T252 | T249 |
 | piperine-ir | T248, T249, T250, T588 | T247 |
-| front end: checker | T582, T640, T641 | T250 |
-| front end: elaboration | T577, T611 | T250 |
+| front end: checker | T582, T640, T641, T661 | T250 |
+| front end: elaboration | T577, T611, T658 | T250 |
 
-**Merge point 6b**: after T252, T611, T582, T640 and T641, every lane of 6b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6b**: after T252, T611, T582, T640, T641, T658 and T661, every lane of 6b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6c: Const contexts through the evaluator
 
@@ -1340,6 +1343,7 @@ T258 -> T264
 T259 -> T264
 T260 -> T264
 T255 -> T264
+T255 -> T680
 T264 -> T265
 T263 -> T265
 T253 -> T505
@@ -1362,7 +1366,7 @@ T253 -> T607
 | --- | --- | --- |
 | front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578, T620, T607 | — |
 | front end: syntax | T254 | T253 |
-| std | T255 | T254 |
+| std | T255, T680 | T254 |
 | front end: checker | T257, T594, T596 | T253 |
 | piperine-parity | T263 | T262 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
@@ -1425,7 +1429,7 @@ T277 -> T278
 Binding, passing and returning closures, texts, events, references and templates; references read as values; the text leaf of a record; params of an elaboration-value type; function pointers. Amendment A4: a closure param called in `analog`, its environment at a host `set`, a read through a parameter (T476 to T478).
 
 ```
-starts: T279, T284, T585, T587, T591
+starts: T279, T284, T585, T587, T591, T657
 T252 -> T279
 T279 -> T280
 T279 -> T281
@@ -1443,26 +1447,27 @@ T282 -> T478
 T476 -> T478
 T585 -> T586
 T279 -> T599
+T230 -> T657
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: evaluator | T279, T281, T288 | — |
 | front end: elaboration | T280, T287, T476, T599 | T279 |
-| front end: checker | T282, T283, T289, T478 | T279, T476 |
+| front end: checker | T282, T283, T289, T478, T657 | T279, T476 |
 | piperine-api | T477 | T476 |
 | piperine-ir | T284 | — |
 | piperine-abi | T285 | T284 |
 | piperine-transpile | T286, T585, T586, T587, T591 | T285 |
 
-**Merge point 6f**: after T289 and T478, every lane of 6f is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6f**: after T289, T478 and T657, every lane of 6f is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6g: `analog` and the body
 
 Selectors, core-module inputs and `ddx` through the evaluator; the three language-side `ddx` files and the five inliners deleted; generation; the `Option` pair lowering deleted.
 
 ```
-starts: T290, T294, T295
+starts: T290, T294, T295, T659, T660
 T269 -> T290
 T290 -> T291
 T291 -> T292
@@ -1479,13 +1484,15 @@ T290 -> T593
 T593 -> T296
 T290 -> T606
 T292 -> T580
+T230 -> T659
+T230 -> T660
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T291, T292, T293, T294, T295, T593, T606, T296, T580 | — |
+| front end: elaboration | T290, T291, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660 | — |
 
-**Merge point 6g**: after T296, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6g**: after T296, T659 and T660, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6h: The `Value` and `Analog` families; one evaluator
 
@@ -8579,7 +8586,7 @@ A function with no `self` and a constant of a trait reached through a type param
 #### T225: `ddx`, `ac_stim`, `bound_step` only in `analog`
 
 **What**: Written in a body `let`, a value input, a definition, a reaction or a `fn` they are `E0450`; in a statement of `analog` they are legal (exception 12).
-**Where**: `crates/piperine-language/src/types/stage/linearized.rs`
+**Where**: `crates/piperine-language/src/types/stage/rows/continuous_rows.rs`
 **Depends on**: T221
 **Requirement**: STAGE-06
 **Touches**: front end
@@ -8792,7 +8799,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] compat/phase-6.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] compat/phase-6.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the compatibility ledger's guard: `crates/piperine-language/tests/spec_structure/compatibility.rs`
 **Gate**: Build; Run lang-spec
@@ -8811,9 +8818,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -8832,9 +8839,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -8853,9 +8860,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -8874,9 +8881,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -8895,9 +8902,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -8907,7 +8914,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T237: Phase 6's sections of `appendix_b_grammar.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/appendix_b_grammar.md` the sections phase 6 implements: (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) the `const fn` of `fn_decl` (B.3.2), B.3.3 item 6 and the `const fn` row of B.3.6 (P3.5); B.2.3 is T206's. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/appendix_b_grammar.md` the sections phase 6 implements: (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) the `const fn` of `fn_decl` (B.3.2) and B.3.3 item 6 (P3.5); the `const fn` row of B.3.6 lands with T254, the code accepting `const fn` until then; B.2.3 is T206's. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
 **Where**: `docs/spec/appendix_b_grammar.md`
 **Depends on**: T231
 **Requirement**: TEXT-01
@@ -8916,9 +8923,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -8937,9 +8944,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -8958,9 +8965,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -8979,7 +8986,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `control::q1c_gives_31_for_g_of_10_at_n_7` passes on today's tree (`lang-elab-values`), recorded
+- [x] `control::q1c_gives_31_for_g_of_10_at_n_7` passes on today's tree (`lang-elab-values`), recorded
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values
@@ -8998,7 +9005,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C149 (EVAL-02 AC 1): `evaluation::eval02_ac1_give_expression_residual_ir_expression_known_value` passes (`lang-elab-values`)
+- [x] C149 (EVAL-02 AC 1): `evaluation::eval02_ac1_give_expression_residual_ir_expression_known_value` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9017,7 +9024,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C155 (EVAL-03 AC 4): `evaluation::eval03_ac4_expression_no_required_position_lower_written_not` passes (`lang-elab-values`)
+- [x] C155 (EVAL-03 AC 4): `evaluation::eval03_ac4_expression_no_required_position_lower_written_not` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9036,7 +9043,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C152 (EVAL-03 AC 1): `evaluation::eval03_ac1_position_admits_only_const_const_row_t1` passes (`lang-elab-values`)
+- [x] C152 (EVAL-03 AC 1): `evaluation::eval03_ac1_position_admits_only_const_const_row_t1` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9055,8 +9062,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C150 (EVAL-02 AC 2): `generics::eval02_ac2_checker_needs_array_length_const_argument_call` passes (`lang-types-generics`)
-- [ ] C151 (EVAL-02 AC 3): `evaluation::eval02_ac3_required_evaluation_reaches_itself_const_usize_b` passes (`lang-elab-values`)
+- [x] C150 (EVAL-02 AC 2): `generics::eval02_ac2_checker_needs_array_length_const_argument_call` passes (`lang-types-generics`)
+- [x] C151 (EVAL-02 AC 3): `evaluation::eval02_ac3_required_evaluation_reaches_itself_const_usize_b` passes (`lang-elab-values`)
 
 **Tests**: unit: `types_generics/generics.rs`, `elab_values/evaluation.rs`
 **Gate**: Build; Run lang-types-generics; Run lang-elab-values
@@ -9075,9 +9082,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C171 (EVAL-07 AC 1): `evaluation::eval07_ac1_required_evaluation_passes_step_limit_appendix_c` passes (`lang-elab-values`)
-- [ ] C172 (EVAL-07 AC 2): `instances::eval07_ac2_nesting_instances_passes_instance_depth_limit_c` passes (`lang-elab-structure`)
-- [ ] C383 (edge case 7): `evaluation::edge7_recursion_s_type_const_arguments_grow_level` passes (`lang-elab-values`)
+- [x] C171 (EVAL-07 AC 1): `evaluation::eval07_ac1_required_evaluation_passes_step_limit_appendix_c` passes (`lang-elab-values`)
+- [x] C172 (EVAL-07 AC 2): `instances::eval07_ac2_nesting_instances_passes_instance_depth_limit_c` passes (`lang-elab-structure`)
+- [x] C383 (edge case 7): `evaluation::edge7_recursion_s_type_const_arguments_grow_level` passes (`lang-elab-values`)
 
 **Tests**: unit: `elab_values/evaluation.rs`, `elab_structure/instances.rs`
 **Gate**: Build; Run lang-elab-values; Run lang-elab-structure
@@ -9097,7 +9104,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `evaluation::the_family_table_names_every_position_family` passes (`lang-elab-values`)
+- [x] `evaluation::the_family_table_names_every_position_family` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9117,7 +9124,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::an_intrinsic_function_value_called_out_of_place_has_its_position_code` and `positions::a_closure_in_a_reported_statement_is_judged` pass (`lang-types-analog`)
+- [x] `positions::an_intrinsic_function_value_called_out_of_place_has_its_position_code` and `positions::a_closure_in_a_reported_statement_is_judged` pass (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9137,7 +9144,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::value_input_positions::a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip` writes the second file's value at offsets inside the first file's, asserts that they nest, and passes with two `E0450` (`lang-types-analog`)
+- [x] `positions::value_input_positions::a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip` writes the second file's value at offsets inside the first file's, asserts that they nest, and passes with two `E0450` (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9157,7 +9164,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] T225's **Where** names `crates/piperine-language/src/types/stage/rows/continuous_rows.rs` and no file that does not exist, and `python3 ~/.claude/skills/tlc-spec-driven/scripts/validate_tasks.py` reports 0 errors and 0 warnings
+- [x] T225's **Where** names `crates/piperine-language/src/types/stage/rows/continuous_rows.rs` and no file that does not exist, and `python3 ~/.claude/skills/tlc-spec-driven/scripts/validate_tasks.py` reports 0 errors and 0 warnings
 
 **Tests**: review: no code layer (Test Coverage Matrix row "Amendment drafts, reviews, records under `.specs/`"); the Verifier judges the field against the tree
 **Gate**: the task validator
@@ -9177,7 +9184,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_module_where_over_a_value_input_is_e0304_at_the_argument` passes: a probe given to an input that the `where` of the module reads is `E0304` at the argument, with the exact code and span, and a param stands there (`lang-types-analog`)
+- [x] `positions::a_module_where_over_a_value_input_is_e0304_at_the_argument` passes: a probe given to an input that the `where` of the module reads is `E0304` at the argument, with the exact code and span, and a param stands there (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9197,7 +9204,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_signal_initial_value_through_a_value_input_is_judged_by_its_row` passes: a param given to a value input that a signal's initial value reads is clean, a probe is `E0210` at the argument (`lang-types-analog`)
+- [x] `positions::a_signal_initial_value_through_a_value_input_is_judged_by_its_row` passes: a param given to a value input that a signal's initial value reads is clean, a probe is `E0210` at the argument (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9217,11 +9224,23 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_none_max_passed_on_through_a_param_a_const_a_let_an_if_or_a_fn_is_judged` passes: each of the five forms gives no `P0001`; the `td` that reaches a probe with such a `max` of `None` is `E0452` at the argument, and a `Some` one is clean; none is ever left as a conditional position that no caller can settle (`lang-types-analog`)
-- [ ] `positions::a_block_max_that_is_some_is_typed` passes (the merge-5 verification, later item 3): `delay(x, t, { m })` with `m` a `Some` and `delay(x, t, { Some(1u) })` give no elaboration `P0001` ("an expression the type checker gave no value type"); the `max` is typed as `Option<f64>`, the design elaborates and the `td` is free (`lang-types-analog`)
+- [x] `positions::a_none_max_passed_on_through_a_param_a_const_a_let_an_if_or_a_fn_is_judged` passes: each of the five forms gives no `P0001`; the `td` that reaches a probe with such a `max` of `None` is `E0452` at the argument, and a `Some` one is clean; none is ever left as a conditional position that no caller can settle (`lang-types-analog`)
+- [x] `positions::a_block_max_that_is_some_is_typed` passes (the merge-5 verification, later item 3): `delay(x, t, { m })` with `m` a `Some` and `delay(x, t, { Some(1u) })` give no elaboration `P0001` ("an expression the type checker gave no value type"); the `max` is typed as `Option<f64>`, the design elaborates and the `td` is free (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_a_placement_binds_is_the_value_of_that_instance` passes (the v6a-check verification, finding 3, a and b): a hoisted placement `(Lag { pm: None })(..)` and `{ pm: Some(2u) }` lower the value they bind (`delay0(.., 1e-9)` and `.., 2e-6`), not the default; a `td` that reads a probe beside `pm: None` is `E0452` at the argument, in a hoisted placement and in one placed in a module body; the same fix (a parenthesized template read through in `hoist.rs`) closes L1, a hoisted placement that ignored its param block, pinned with a `lag` of `5n` (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_that_every_placement_gives_is_not_the_default` passes (finding 3, c): a default of `None` that every placement binds to `Some(..)` leaves a probe `td` free, and one placement that leaves it out or binds `None` makes it `E0452` (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_through_a_function_a_method_an_if_or_a_match_is_read_by_its_value` passes (finding 3, d and e): `id(Some(1u))`, `Some(1u).or(None)`, `None::<f64>.or(Some(1u))`, a `match` and an `if let` over a `Some` leave a probe `td` free; `id(None)` and a non-constant `if` or `match` over a param are `E0452`; `if k { Some(1u) } else { None }` and `match n { .. }` over params elaborate to the value the param holds, with no `P0001` (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_the_check_cannot_settle_is_decided_per_instance` passes (the v6a-check round 2, R2-1 and R2-2): the check refuses a `td` later than `analysis` only where the `max` is `None` in every reading; `if k { Some(1u) } else { None }`, a `match`, `pick(true)` and a param `pm` that every instance holds as `Some` are clean and lower their value; a host binding `Top.pm = None`, `Top.k = false` or `Top.n = 2`, and one instance of a `Cell` with `k: false` among `k: true`, are `E0452` at the `td` from elaboration, never `P0004` (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_a_caller_gives_a_value_input_is_decided_by_the_callers_params` passes (the v6a-check round 3, R3-1): `Lag(v(a), v(a) * 1n, if k { Some(1u) } else { None })` with `k = true` is clean and lowers its `max`, with `k = false` (written, or bound by the host) is `E0452`, never `P0001`; the same through a value input of a module between and a `let` of the caller (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_whose_presence_the_run_decides_is_e0452_at_the_td` passes (the v6a-check round 3, R3-2): a `max` an `if` over `temperature()` decides, written at the `delay` or given through a value input, is `E0452` at the `td`, its message saying that whether the `max` is given is not settled before the run; a `max` whose value alone reads `temperature()` is clean and lowered (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_held_in_a_let_of_the_analog_block_is_decided_by_its_value` passes (the v6a-check round 4, R4-1): `let lm = if k { Some(1u) } else { None };` in an `analog` block, given as the `max`, with `k = true` is clean and lowered, with `k = false` (written, or bound by the host) is `E0452` (`lang-types-analog`)
+- [x] `structural_params::a_max_that_compares_an_option_whole_is_decided_by_the_param_it_compares` passes (the v6a-check round 5, R5-1): `if pm == None { None } else { Some(1u) }` marks `pm` structural and is `E0452` with `pm = None`, clean with `pm = Some(1u)`; `pm == Some(1u)`, `pm > None` and `pm != None` mark `pm` structural and are clean with `pm = Some(1u)` (`lang-types-modules`)
+- [x] `positions::input_positions::a_param_that_decides_a_max_on_some_path_is_structural` passes (the v6a-check round 6, R6-1): with `if k { Some(1u) } else if j { Some(2u) } else { None }` and `if k || j { Some(2u) } else { None }`, `k` and `j` are structural and `w` is not; the host binding `Top.k = false` lowers the `max` `2e-6` with `j = true` and is `E0452` with `j = false`; `either(k, w)` over `b || w > 0.0` marks `w` structural; one module down, `j2` of `Lag` is structural, `Top.k = false` lowers `2e-6`, and `(Lag { j2: false })` is `E0452` (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_held_in_a_destructuring_let_is_read_and_a_local_the_probe_does_not_follow_is_refused_by_name` passes (the v6a-check round 6, R6-2): `let (a1, b1) = (k, 1);` and `if a1 { Some(1u) } else { None }` as the `max` is clean and given with `k = true`, left out over the constant `td` with `k = false`; a local whose values differ by the flow is only `P0001`, the L111 one among them, never `E0452` (`lang-types-analog`)
+- [x] `positions::input_positions::a_match_that_decides_a_max_reads_every_arm_test_and_guard` passes (the v6a-check round 7, R7-1): `match (k, j) { (true, _) => .., (_, true) => .., _ => None }`, `match pm { Some(x) if x > w => .., _ => None }` and `match n { 1 => .., 2 if j => .., _ => None }` mark `j`, `w` and `j` structural; `Top.k = false` folds `2e-6`, `pm = Some(3.0)` folds `1e-6` and `Some(1u)` is `E0452`, `Top.n = 2` folds `2e-6`; the `max` of `a_param_that_decides_a_max_on_some_path_is_structural` is asserted as the folded value, one module down included (`lang-types-analog`)
+- [x] `structural_params::a_value_input_read_below_the_top_of_a_max_stands_for_the_callers_argument` passes (the v6a-check round 5, R5-2): `delay(x, t, m.or(None))` and `delay(x, t, if m.is_some() { m } else { None })` in `Lag`, given `Some(1u)`, are clean; given `if k { Some(w) } else { None }` they mark `k` structural and not `w`, and `k = false` is `E0452` (`lang-types-modules`)
 
-**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
-**Gate**: Build; Run lang-types-analog
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`, `crates/piperine-language/tests/types_modules/structural_params.rs`
+**Gate**: Build; Run lang-types-analog; Run lang-types-modules
 **Commit**: `fix(types): a none max passed on is typed and judged`
 
 ---
@@ -9238,7 +9257,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_function_value_assigned_to_a_local_is_held` passes: `{ let g = early; g = later; g() }` is `E0188` in a `const` and `E0321` in a param default, each naming `g` and `later`, an assigned emitting function called in a module body is `E0601`, and a local assigned only `early` stays clean (`lang-types-analog`)
+- [x] `positions::a_function_value_assigned_to_a_local_is_held` passes: `{ let g = early; g = later; g() }` is `E0188` in a `const` and `E0321` in a param default, each naming `g` and `later`, an assigned emitting function called in a module body is `E0601`, and a local assigned only `early` stays clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9258,7 +9277,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_loop_break_value_holds_its_function_value` passes: `loop { break later; }` called is `E0188` in a `const` naming `later`, `E0601` for an emitting one in a module body, and a `loop` that breaks with `early` stays clean (`lang-types-analog`)
+- [x] `positions::a_loop_break_value_holds_its_function_value` passes: `loop { break later; }` called is `E0188` in a `const` naming `later`, `E0601` for an emitting one in a module body, and a `loop` that breaks with `early` stays clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9278,7 +9297,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_recursive_chain_names_its_leaf` passes: the stage chain of a recursive function that reads `later` or `now` names `rec` and the leaf, and the emit chain of one that reaches `note` names `rec` and `note`, with the same codes and spans as today (`lang-types-analog`)
+- [x] `positions::a_recursive_chain_names_its_leaf` passes: the stage chain of a recursive function that reads `later` or `now` names `rec` and the leaf, and the emit chain of one that reaches `note` names `rec` and `note`, with the same codes and spans as today (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9298,7 +9317,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_const_that_holds_a_function_value_is_called` passes: `GG()()` over `later` is one `E0188` and no `P0001`; over `early` it elaborates to the value `early` gives (`lang-types-analog`)
+- [x] `positions::a_const_that_holds_a_function_value_is_called` passes: `GG()()` over `later` is one `E0188` and no `P0001`; over `early` it elaborates to the value `early` gives (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9318,9 +9337,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::one_fault_once::a_continuous_let_in_a_param_default_is_said_once` passes: `g + 1.0`, `g + g` and the array default each give exactly one diagnostic, with its code and span pinned exactly (`lang-types-analog`)
-- [ ] `positions::one_fault_once::e0354_names_only_a_probe_that_is_there` passes (the merge-5 verification, later item 1): `module Top() { let o = Some(later); q: f64 = if let Some(g) = o { g() } else { 0.0 }; }` is one `E0321` and no `E0354`, whose message claims "the continuous result `o`" where no probe is written (`judge_const_reads` keys on a stage that the held function value gives); a `let` that does probe keeps its one `E0354` (`lang-types-analog`)
-- [ ] `positions::one_fault_once::a_value_input_default_is_said_once` passes (the merge-5 verification, later item 4): `m: Option<f64> = Some(1u)` on a value input whose `max` the callee reads is one `E0311`, with no derived `E0452` after it (`lang-types-analog`)
+- [x] `positions::one_fault_once::a_continuous_let_in_a_param_default_is_said_once` passes: `g + 1.0`, `g + g` and the array default each give exactly one diagnostic, with its code and span pinned exactly (`lang-types-analog`)
+- [x] `positions::one_fault_once::e0354_names_only_a_probe_that_is_there` passes (the merge-5 verification, later item 1): `module Top() { let o = Some(later); q: f64 = if let Some(g) = o { g() } else { 0.0 }; }` is one `E0321` and no `E0354`, whose message claims "the continuous result `o`" where no probe is written (`judge_const_reads` keys on a stage that the held function value gives); rows 1, 7 and 9 win over §8.3.10 (ruling in `compat/phase-6.md`): a `let` that does probe, read in a default, is that one `E0321`, and `E0354` is only the `Event` result outside an event position (`lang-types-analog`)
+- [x] `positions::one_fault_once::a_value_input_default_is_said_once` passes (the merge-5 verification, later item 4): `m: Option<f64> = Some(1u)` on a value input whose `max` the callee reads is one `E0311`, with no derived `E0452` after it (`lang-types-analog`)
+- [x] `results::a_continuous_result_read_in_a_param_default_is_the_one_e0321` passes (the v6a-check verification, finding 4; ruling in `compat/phase-6.md`, §8.3.10 amended): a continuous result read in a param default is the one `E0321` of row 7, naming the result in its chain, and `E0354` is only the `Event` result outside an event position; the unreachable const-read path of the judge is removed (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9340,7 +9360,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_variant_constructor_holds_the_function_value_it_is_given` passes: `const K: f64 = { let o = Some(later); 1.0 };` is clean, `const K: f64 = { let o = Some(later); if let Some(g) = o { g() } else { 0.0 } };` is one `E0188` naming `o` and `later`, and the same with `early` is clean (`lang-types-analog`)
+- [x] `positions::a_variant_constructor_holds_the_function_value_it_is_given` passes: `const K: f64 = { let o = Some(later); 1.0 };` is clean, `const K: f64 = { let o = Some(later); if let Some(g) = o { g() } else { 0.0 } };` is one `E0188` naming `o` and `later`, and the same with `early` is clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9525,6 +9545,26 @@ A function with no `self` and a constant of a trait reached through a type param
 **Commit**: `fix(types): self with self in a concrete impl calls its own method`
 
 ---
+
+#### T661: A local assigned under a probe condition is judged at the `td` and the `max` of `delay`
+
+**What**: `let lt = 1n; if v(a) > 0.0 { lt = 2n; }` in an `analog` block, then `delay(v(a), 1n, Some(lt))` or `delay(v(a), lt)`, checks clean and reaches elaboration, which builds an IR the IR check refuses: `P0004` "the `maximum` of a delay site reads an input" and "the `time` of a delay site reads an input" (the v6a-check verification round 5, finding (b); pre-existing). The stage of a local is the join of its initial value and of every value assigned to it under the conditions that reach the assignment (`BindingValues`), so `lt` is `continuous` here, and the judge of row 15 (Appendix B.2.1: `td` when the `max` is left out, the value of a given `max`, both `analysis`) says `E0452` at `lt`, never `P0004`.
+**Where**: `crates/piperine-language/src/types/stage/`
+**Depends on**: T230
+**Requirement**: STAGE-02
+**Touches**: front end
+**Owner**: front end: checker lane of 6b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::input_positions::a_local_assigned_under_a_probe_condition_is_e0452_at_the_delay` passes: `delay(v(a), 1n, Some(lt))` and `delay(v(a), lt)` with `lt` assigned under `if v(a) > 0.0` are each one `E0452` at `lt` from the check, row 15, and no `P0004`; the same with the assignment under `if k` over a param is clean (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a local assigned under a probe condition is judged at the delay`
+
+---
 #### T588: A project function named like a library function prints as its own
 
 **What**: A project's free function named like a free function of a library or a dependency (`fn vt` beside `std::analog::vt`) is refused in an analog body and a reaction: "two functions that print as `vt`" (`v4h-back2`, merge point 4h item 4; T548 qualifies names shared within the project only). The set of shared names T548 reads holds the free functions of the libraries and dependencies the design reaches too, so each prints by its owner path, as two project functions of one name do.
@@ -9585,6 +9625,26 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T658: A function value held by a variant in a module-body `let` elaborates
+
+**What**: `let y = { let o = Some(early); 1.0 };` in a module body is `P0004` "elaboration produced an ill-formed IR" (the v6a-check verification, later item L3; pre-existing, found through T656): the checker accepts it now that a variant constructor holds the function value it is given, and the elaboration of the block lowers `Some(early)` as a value of a function type that has no IR form. A value that holds a function value and is never called builds nothing: its `let` is read where it is called, so the block lowers to `1.0`.
+**Where**: `crates/piperine-language/src/elaboration/value/`
+**Depends on**: T230
+**Requirement**: ELAB-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a function value held by a variant in a body let elaborates`
+
+---
+
 ### Phase 6c: Const contexts through the evaluator
 
 #### T253: Every const position calls the evaluator
@@ -9618,6 +9678,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] C159 (EVAL-04 AC 2): `errors::eval04_ac2_keyword_const_written_before_fn_report_parse` passes (`lang-msl`)
+- [ ] Appendix B.3.6 gains the `const fn` removal row, with its fixture in `msl::errors`
 
 **Tests**: unit: `crates/piperine-language/tests/msl/errors.rs`
 **Gate**: Build; Run lang-msl
@@ -9642,6 +9703,25 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std; Run lang-elab-values
 **Commit**: `refactor(std): no const fn`
+
+---
+
+#### T680: Range's iterator methods are declared in `std`
+
+**What**: `std/sequences.msl` declares the Iterator methods of `Range<T>` as `self.into_iter().f(..)`, with no rule of its own, as §1.5.11 and H.6 say; the `range_iterator()` fallback in `types/value/call.rs`, which finds them today, is removed, so a method of a range is found by the same lookup as any other (found by the verification of 6a round 1: `std/sequences.msl` declares only `contains` and `is_empty`, and the fallback stands in for the rest).
+**Where**: `crates/piperine-language/std/sequences.msl`
+**Depends on**: T255
+**Requirement**: NAME-09
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `library::every_iterator_method_of_a_range_is_declared_in_std` passes (`lang-std`)
+
+**Tests**: integration: `crates/piperine-language/tests/std/library.rs`
+**Gate**: Build; Run lang-std; Run lang-types-values
+**Commit**: `refactor(std): the iterator methods of a range are declared`
 
 ---
 
@@ -9962,7 +10042,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T620: A const `include_str` path is read by the evaluator
 
-**What**: T215 made `include_str` legal wherever an expression is, with the path at stage `const`: a `const` path (`include_str(PATH)`) passes the checker, and the evaluator reads only a literal path, so a non-literal const path is `P0001` by name at elaboration (found by the step that landed T215, pre-existing in the evaluator). The evaluator folds the path expression through the same evaluator as every const position (T253) and reads that file; the `text_is_const` / `require_constant_text` check of `text_readers.rs`, which is keyed by language item and not by `#[stage(const)]`, is replaced by the stage of the parameter in `std`. The call paragraph of Part VI §20 that still says "string literal" is reworded with the code.
+**What**: T215 made `include_str` legal wherever an expression is, with the path at stage `const`: a `const` path (`include_str(PATH)`) passes the checker, and the evaluator reads only a literal path, so a non-literal const path is `P0001` by name at elaboration (found by the step that landed T215, pre-existing in the evaluator). The evaluator folds the path expression through the same evaluator as every const position (T253) and reads that file; the `text_is_const` / `require_constant_text` check of `text_readers.rs`, which is keyed by language item and not by `#[stage(const)]`, is replaced by the stage of the parameter in `std`. The call paragraph of Part VI §20 was reworded by T236 (a non-literal `str` path); this task makes the code agree with it.
 **Where**: `crates/piperine-language/src/elaboration/`
 **Depends on**: T253
 **Requirement**: EVAL-04
@@ -10705,6 +10785,66 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T659: A recursion that emits in `analog` elaborates unrolled, and an unbounded one is `E0126`
+
+**What**: `a(n) = if n == 0 { note(1.0) } else { b(n - 1) }` and `b(n) = a(n)`, called as `v(o) +> b(2.0)` with `note` emitting, overflow the stack in `inline_emitting` (the v6a-check verification, later item L4; pre-existing); the same recursion without `emit` elaborates. §3 rule 12 says a recursion whose depth constants decide **MUST** be unrolled where it is called, so this one elaborates, unrolled and emitting, with no stack overflow; a recursion with no base case, or whose depth no constant decides, is `E0126` (Part I, E0126 row), never an abort of the process.
+**Where**: `crates/piperine-language/src/elaboration/analog/`
+**Depends on**: T230
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_recursion_that_emits_in_analog_is_unrolled_or_e0126` passes: the constant-depth pair above, called in an analog body in both orders of the items, elaborates and records `note` once, with no stack overflow, and the same pair with no base case is one `E0126` at the call (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a recursion that emits in analog is unrolled or refused`
+
+---
+
+#### T660: An `Option` local assigned in `analog` is lowered, and a `max` it holds is decided by its flow
+
+**What**: `let lm = Some(1u); if k { lm = None; } v(o) +> delay(v(a), 1n, lm);` in an `analog` block is two `P0001` at `lm` ("an assignment to a local of type `Option` is not supported yet", "an assignment to a local that is not mutable here is not supported yet") and, beside them, the `P0001` of GAPS L111 "whether an `Option` is given, read through a local whose values differ by the flow" (the v6a-check verification round 5, finding (a); pre-existing; the untrue `E0452` said there before is gone since the v6a-check round 6, R6-2, which says `E0452` only of a tag that reads the run). The assignment is a plain form of §3 (a local assigned in the body), so it lowers; the presence probe reads the local through its assignments as the flow reaches the `delay` (here `k`, a structural param, decides it), so `k = true` leaves the `max` out and `k = false` gives it, and the L111 refusal of a local whose values differ by the flow goes (GAPS L111 closes with it).
+**Where**: `crates/piperine-language/src/elaboration/analog/`, `crates/piperine-language/src/elaboration/constants/evaluator/presence.rs`
+**Depends on**: T230
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `analog::an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow` passes: the source above with `k = false` elaborates with the `max` given (`delay0(.., 1e-6)`), with `k = true` (written, or bound by the host) the `max` is left out and the `td` `1n` lowers, `k` is structural, and no source gives `P0001` (the L111 row of `forms.rs` is gone) or an `E0452` (`lang-elab-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/analog.rs`
+**Gate**: Build; Run lang-elab-analog
+**Commit**: `fix(lang): an option local assigned in analog is lowered`
+
+---
+
+#### T657: A function value assigned to a field or an element is held
+
+**What**: `{ let s = (early, 1.0); s.0 = later; (s.0)() }` is clean in a `const`, though the call of `s.0` reads what `later` reads (the v6a-check verification, later item L2; pre-existing at the head of T651). T651 tracks a function value assigned to a local; an assignment to a field or to an element of a local (`s.0 = later`, `a[0] = later`, `s.f = later`) joins its value into the held part (`Field(i)`, `Element`) the same way, so a call of that part reads it.
+**Where**: `crates/piperine-language/src/types/stage/bindings.rs`
+**Depends on**: T230
+**Requirement**: STAGE-02
+**Touches**: front end
+**Owner**: front end: checker lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::function_value_positions::a_function_value_assigned_to_a_field_or_an_element_is_held` passes: `const K: f64 = { let s = (early, 1.0); s.0 = later; (s.0)() };` and the same through `a[0] = later` over an array of function values and `s.f = later` over a struct are each one `E0188` naming `s` and `later`, and the same with `early` assigned is clean (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a function value assigned to a field or an element is held`
+
+---
+
 ### Phase 6g: `analog` and the body
 
 #### T290: Selectors through the evaluator
@@ -11360,7 +11500,7 @@ The four forms the `spice-models` lanes asked for after the plan (`## Needs from
 
 #### T310: Every placement is an instance
 
-**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801` becomes the read of `l.r` (the placement of a device that lists a value type, whose test was `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801`, is `E0324` since T522; its read of `i(b1)` returns with T481's sensing source). Closes `GAPS.md` L95 with the refusal `HoistedModuleThatHolds`: a module with neither a result nor a value input placed in a placer with a result (`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`) is an instance under the placer's own instance, and `a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name` becomes the read of `i(x.r1)`. Closes the other refusal of L95, `PlacementInsideBlockOfModuleThatIsNotHoisted`: a module with neither a result nor a value input placed inside a behavior block (`analog for Placer { Resistor { r: 1k }(p, gnd); }`) is an anonymous instance (§10 rule 9), and `a_plain_module_placed_inside_an_analog_block_is_p0001_by_name` becomes the read of its branch current. T516 (phase 3b) taught the hoisting an array port of nodes on a module with a result; the instance that replaces the hoisting keeps T516's tests green.
+**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`); the C.1.1 row of value inputs, results and named expressions, which T238 landed as "an instance or inlined, as C.1.2 says" so that the two tables agree until now, then says what the C.1.2 row says: an instance placed where it is written, with its own path, params and streams, one that a fusion keeps the path and branch currents of (§8.3). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801` becomes the read of `l.r` (the placement of a device that lists a value type, whose test was `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801`, is `E0324` since T522; its read of `i(b1)` returns with T481's sensing source). Closes `GAPS.md` L95 with the refusal `HoistedModuleThatHolds`: a module with neither a result nor a value input placed in a placer with a result (`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`) is an instance under the placer's own instance, and `a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name` becomes the read of `i(x.r1)`. Closes the other refusal of L95, `PlacementInsideBlockOfModuleThatIsNotHoisted`: a module with neither a result nor a value input placed inside a behavior block (`analog for Placer { Resistor { r: 1k }(p, gnd); }`) is an anonymous instance (§10 rule 9), and `a_plain_module_placed_inside_an_analog_block_is_p0001_by_name` becomes the read of its branch current. T516 (phase 3b) taught the hoisting an array port of nodes on a module with a result; the instance that replaces the hoisting keeps T516's tests green.
 **Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`
 **Depends on**: T308, T309, T516
 **Requirement**: CALL-03
@@ -16486,7 +16626,7 @@ Proof: run api-session | test analog_reach::sm29_ac6_a_module_places_a_copy_of_i
 | NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537, T549, T555, T564, T568, T592, T581 | 4e, 4g, 4h, 5b |
 | NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T566, T567, T569, T571, T572, T573, T574, T575, T583, T584, T559, T588, T577 | 4c, 4g, 4h, 5b, 6b, 6c, 6h |
 | NAME-08 | 4 | C78–C81 | T194, T195, T557, T582 | 4g, 4h, 6b |
-| NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508, T550 | 4c, 4g, 4h |
+| NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508, T550, T680 | 4c, 4g, 4h, 6c |
 | NAME-10 | 3 | C85–C87 | T141, T190, T261, T368, T551 | 4c, 4g, 6c, 9a, 4h |
 | NAME-11 | 8 | C88–C95 | T135, T181, T182, T183, T184, T185, T541, T542, T576, T591 | 4c, 4g, 4h, 6f |
 | NAME-12 | 4 | C96–C99 | T136, T138, T186, T187, T540, T578, T580 | 4c, 4g, 4h |

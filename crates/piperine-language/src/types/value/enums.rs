@@ -10,6 +10,7 @@ use crate::pom::{AttributeArgumentNode, AttributeInputNode, BodyExpressionId, De
 
 use super::aggregate::FieldType;
 use super::ExpressionTyping;
+use super::lengths::EvaluatedInteger;
 use crate::types::CheckedType;
 
 /// The tag of a declared enum (§2 rule 5, §1.3.7): its width in levels and the discriminant of each
@@ -139,10 +140,9 @@ impl ExpressionTyping<'_, '_> {
                     ok = false;
                     continue;
                 }
-                Some(expr) => match self.fold_integer(expr, 16) {
+                Some(expr) => match self.discriminant_value(data.file, expr) {
                     Some(value) => value,
                     None => {
-                        self.discriminant_not_folded(data.file, expr);
                         ok = false;
                         continue;
                     }
@@ -153,6 +153,22 @@ impl ExpressionTyping<'_, '_> {
             taken.push((value, *variant));
         }
         ok.then_some(taken)
+    }
+
+    /// The value of the discriminant `expr`: folded off the expression, else evaluated in demand order (P3.2); `None` once a
+    /// diagnostic said why it has none.
+    fn discriminant_value(&mut self, file: FileId, expr: BodyExpressionId) -> Option<u128> {
+        if let Some(value) = self.fold_integer(expr, 16) {
+            return Some(value);
+        }
+        match self.evaluated_integer(file, expr) {
+            EvaluatedInteger::Value(value) => Some(value),
+            EvaluatedInteger::Reported => None,
+            EvaluatedInteger::NotOne => {
+                self.discriminant_not_folded(file, expr);
+                None
+            }
+        }
     }
 
     /// A discriminant the fold does not reach (§1.3.7, D6, Appendix B.2.1 row 1): `E0188` for an integer that is no const

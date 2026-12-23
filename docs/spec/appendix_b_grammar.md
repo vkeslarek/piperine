@@ -138,7 +138,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 12 | definition, anonymous definition, the delay of its `after` | `discrete` | no | yes | `E0336` |
 | 13 | argument of an `in` port | `discrete` | no | yes | `E0316` |
 | 14 | argument of `at` | `discrete` | no | yes | `E0442` |
-| 15 | `td` of `delay` when `max` is left out; `max` of `delay` | `analysis` | no | yes | `E0452` |
+| 15 | `td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2) | `analysis` | no | yes | `E0452` |
 | 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural and two kinds enabled together are `E0415`; else `E0418` in the run |
 | 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes † | `const` | no | n/a | `E0416` |
@@ -208,7 +208,7 @@ nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'   // no body: a nat
 struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )?   // carrier fields make a bundle; `= expr` on an `in` or `out` carrier field only (§7 rule 10)
 impl_block     ::= 'impl' generics? type ( 'for' type )? '{' impl_item* '}'  // `impl<T, const N: usize> [T; N]`: a type, not a path
 impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
-fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
+fn_decl        ::= ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )   // `const fn` leaves the grammar (P3.5)
 fn_param       ::= 'self' | attrs ( IDENT ':' type | '..' IDENT ':' type )    // attrs: `#[stage(S)]` alone, on a parameter of an `extern "intrinsic"` item in `std` (§3 rule 10); another attribute is `E0904`, a doc comment `E0900` (B.3.6); `self` takes no attrs (an attribute on it is `E0904`)
 
 // ---- calls ----------------------------------------------------------------------------------
@@ -262,7 +262,7 @@ attr_link       ::= '#' '[' 'link' '(' STRING ( ',' IDENT '=' STRING )* ')' ']' 
 3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(e) { … }` is a reaction.
 4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
-6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above.
+6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above. (`const fn` is not among them: `const` begins a `const_item` only.)
 
 In the param block of an `instance` and in a `template`, a field written as an `IDENT` with no `:` is the field-init shorthand of a struct expression (§1.3.3): `{ r }` means `{ r: r }`, so `R(p, n) { r }` and `R { r, c: 1p }` are well formed. The tree keeps the authored form: a field without `:` is a shorthand field, and `r: r` is not.
 

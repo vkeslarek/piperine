@@ -41,8 +41,10 @@ definition and no `!` form (Appendix A.1 rule 4).
     `fn` called anywhere else, it is `E0601` (the effect `emits`, Appendix B.2.1). A `fn` that
     calls it is callable only where `emit` is (§3, Appendix B.2). `emit("s");` among the items
     of a module body is an expression statement there, `E0404` (§10 rule 8).
-11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one
-    `emit`.
+11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one `emit` (`E0604`).
+    `RecordValue` holds for every type with `Repr`, for `str`, and structurally for a tuple, an array, a struct and an enum
+    whose every part has it, `()` and a unit struct included (P1.4, P1.12): a field of type `()` is printed `()`. A type that
+    is none of these (an elaboration value without a text leaf, a reference) is `E0606`.
 12. Within one stream, fields of the same name have the same type at every site.
 13. The types and field names of every site are metadata (§21).
 14. A site reached from `analog` that writes `sim` or `checks` is `E0603` (rule 4). The check
@@ -116,7 +118,7 @@ so a reduction reports the value it computed, not the one it stored.
 | `E0603` | A site reached from `analog` writes `sim` or `checks`, or an `emit` names either. | elaboration |
 | `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |
 | `E0605` | A field's type conflicts with another site of the same stream (rule 12). | elaboration |
-| `E0606` | A field's type does not implement `RecordValue` (§3.2.13). | elaboration |
+| `E0606` | A field's type does not implement `RecordValue` (§3.2.13). `()` no longer is such a type. | elaboration |
 
 **Example**
 
@@ -149,17 +151,17 @@ Fields are typed and formatting them is the host's business. There is no format-
 
 Files are read at elaboration into `const`s; a run never reads a file.
 
-`include_str(path)` is the text of a file, of type `str`. The stdlib parsers are
-`const fn`s over that text (§22.6).
+`include_str(path)` is the text of a file, of type `str`. The stdlib parsers are functions over that text (§22.6): `const fn`
+leaves the language (P3.5).
 
 **Syntax**
 
 ```
-pub const extern "intrinsic" fn include_str(path: str) -> str;   // §22.6.4
+pub extern "intrinsic" fn include_str(#[stage(const)] path: str) -> str;   // §22.6.4
 ```
 
-`include_str` is a call of a `std` function (§3.2) whose argument is a string literal; there is no
-`!` form (Appendix A.1 rule 4).
+`include_str` is a call of a `std` function (§3.2) whose argument is a `str` known at elaboration: a literal, a `const`, or any
+expression of stage `const` (Appendix B.2.1, row 6, `#[stage(const)]`). There is no `!` form (Appendix A.1 rule 4).
 
 **Static semantics.**
 

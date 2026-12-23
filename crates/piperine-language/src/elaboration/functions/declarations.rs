@@ -22,6 +22,7 @@ impl FunctionLowering<'_, '_, '_> {
         let name = if arguments.is_empty() { written } else { FunctionInstance { item: function, arguments: arguments.to_vec() }.name(self) };
         self.register_function_types(function);
         let mut scope = ElaboratorScope::new(data.file);
+        scope.values.position = crate::types::PositionRow::numbered(24);
         // `freq()` in a function is the caller's `freq_`: the sweep's in an analog caller, 0 in a reaction.
         scope.analog.in_analog_code = true;
         let mut params = Vec::new();

@@ -2930,7 +2930,10 @@ pub mod structure {
     /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
     /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
     #[stage(solve)]
-    pub extern "intrinsic" module last_accepted(#[stage(linearized)] x: f64) -> Option<f64> {}
+    pub extern "intrinsic" module last_accepted(
+        #[stage(linearized)]
+        x: f64,
+    ) -> Option<f64> {}
 }
 ```
 

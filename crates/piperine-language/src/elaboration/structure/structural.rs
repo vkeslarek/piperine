@@ -150,6 +150,8 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// Adds the params `expr` reads to `params`; `false` when it reads anything else. `depth` is how
     /// many of the placements the expression is written beneath.
     fn collect(&self, expr: BodyExpressionId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
+        // a block that only yields its value (`{ m }`) reads what the value reads
+        let expr = self.design.same_value(expr);
         match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Literal(_) => true,
             // the bounds of a generation range, or of the range an array length is
@@ -393,7 +395,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn classify_folded_param_keys(&mut self, modules: &[DeclarationId]) {
         for module in modules {
             let order = self.params_of(*module);
-            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).collect();
+            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).chain(self.value_inputs_read_by_optional_inputs(*module)).collect();
             for param in read {
                 self.state.structure.keys.add(*module, param, &order);
             }
@@ -411,6 +413,15 @@ impl StructureLowering<'_, '_, '_> {
                         self.state.structure.keys.add(*module, param, &order);
                     }
                 }
+            }
+        }
+        // A param the checker found structural by the position table (Appendix B.2.1: a read at a † row, a choice of structure) is a
+        // key of its module: the one reader, so the checker and the keys agree.
+        for module in modules {
+            let order = self.params_of(*module);
+            let marked: Vec<DeclarationId> = order.iter().copied().filter(|param| self.state.types.is_structural_param(*param)).collect();
+            for param in marked {
+                self.state.structure.keys.add(*module, param, &order);
             }
         }
         // A param read by the initial value of a node or a carrier is structural too: the body folds it.
@@ -478,6 +489,54 @@ impl StructureLowering<'_, '_, '_> {
                     changed |= self.state.structure.keys.add(*module, param, &order);
                 }
             }
+        }
+    }
+
+    /// The value inputs of `module` that an `Option` given to a core module reads (`delay(x, td, m)`): whether the optional input
+    /// is present shapes the site the body lowers, so each variant folds its own value. The params it reads are structural by the
+    /// checker (a choice of structure, §8.1.2); a value input is no param, so it is read here.
+    fn value_inputs_read_by_optional_inputs(&self, module: DeclarationId) -> Vec<DeclarationId> {
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
+        let mut owners = BTreeSet::new();
+        let mut pending: Vec<DeclarationId> = std::iter::once(module).chain(data.behaviors.iter().copied()).collect();
+        while let Some(decl) = pending.pop() {
+            if owners.insert(decl) {
+                pending.extend(self.state.design.declaration_data(decl).children.iter().copied());
+            }
+        }
+        let mut found = Vec::new();
+        for index in 0..self.state.design.expression_count() {
+            let expr = BodyExpressionId(index as u32);
+            let node = self.state.design.expression_node(expr);
+            let (true, BodyExpressionKind::Call { arguments, .. }) = (owners.contains(&node.owner) && matches!(self.state.types.callee(expr), Some(crate::types::Callee::Core(_))), &node.kind) else { continue };
+            for argument in arguments.iter().filter(|argument| self.typed(argument.value).is_some_and(|ty| ty.is_optional(self.state.design))) {
+                self.collect_value_params(argument.value, &mut found, &mut Vec::new());
+            }
+        }
+        found
+    }
+
+    /// Adds to `found` every value input `expr` reads anywhere (a condition, a scrutinee, an argument of a call), following a `let`
+    /// it names to its value. `seen` are the `let`s followed.
+    fn collect_value_params(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>, seen: &mut Vec<DeclarationId>) {
+        let node = self.state.design.expression_node(expr);
+        if let BodyExpressionKind::Path(path) = &node.kind
+            && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
+        {
+            match &self.state.design.declaration_data(decl).kind {
+                // a value input is a param of its instance (`hoist.rs`), which the caller's argument fixes
+                DeclarationKind::Port(_) if StructuralParamReads::new(self.state.design, self.state.types).is_value_input(decl) => found.push(decl),
+                DeclarationKind::Let(_) | DeclarationKind::Binding(_) if !seen.contains(&decl) => {
+                    seen.push(decl);
+                    if let Some(value) = self.body_let_value(decl) {
+                        self.collect_value_params(value, found, seen);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for child in crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind) {
+            self.collect_value_params(child, found, seen);
         }
     }
 
@@ -657,6 +716,31 @@ impl StructureLowering<'_, '_, '_> {
         found
     }
 
+    /// Whether a frame of the hoisted module `module` folds the value input `input` at elaboration: the initial value of one of
+    /// its nodes or carriers reads it, or it gives it to a value input of a module it hoists that is folded the same way. A
+    /// module whose frame folds an input has each argument given to it read as a constant, so the params the argument reads are
+    /// structural in the placer. `visited` are the modules being asked, so a placement cycle ends.
+    fn hoisted_frame_folds_input(&self, module: DeclarationId, input: DeclarationId, visited: &mut Vec<DeclarationId>) -> bool {
+        if !self.is_hoisted(module) || visited.contains(&module) {
+            return false;
+        }
+        if self.params_read_by_initial_values(module).contains(&input) || self.value_inputs_read_by_optional_inputs(module).contains(&input) {
+            return true;
+        }
+        visited.push(module);
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return false };
+        let folded = data.instances.iter().any(|call| {
+            let Some(crate::types::Callee::Module(inner)) = self.state.types.callee(*call) else { return false };
+            let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(*call).kind else { return false };
+            let ports = self.state.design.declaration_data(inner).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
+            ports.zip(arguments).any(|(port, argument)| {
+                StructuralParamReads::new(self.state.design, self.state.types).of(argument.value).is_some_and(|read| read.contains(&input)) && self.hoisted_frame_folds_input(inner, *port, visited)
+            })
+        });
+        visited.pop();
+        folded
+    }
+
     /// The params of `module` read by a value `module` gives to a key param of a module it
     /// places, as (the placed module, the param of `module`).
     fn params_that_feed_key_params(&self, module: DeclarationId) -> Vec<(DeclarationId, DeclarationId)> {
@@ -664,17 +748,19 @@ impl StructureLowering<'_, '_, '_> {
         let mut out = Vec::new();
         for call in &data.instances {
             let Some(crate::types::Callee::Module(child)) = self.state.types.callee(*call) else { continue };
-            if self.hoisted_callee(*call).is_some() {
-                continue;
-            }
-            // a value input that fixes the structure of an instance is fed by the argument at its port (`hoist.rs`)
+            // a value input that fixes the structure of an instance, or what a hoisted frame folds, is fed by the argument at its
+            // port (`hoist.rs`)
             if let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(*call).kind {
                 let ports = self.state.design.declaration_data(child).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
                 for (port, argument) in ports.zip(arguments) {
-                    if self.state.structure.keys.is_key(child, *port) {
+                    if self.state.structure.keys.is_key(child, *port) || self.hoisted_frame_folds_input(child, *port, &mut Vec::new()) {
                         out.extend(StructuralParamReads::new(self.state.design, self.state.types).of(argument.value).into_iter().flatten().map(|param| (child, param)));
                     }
                 }
+            }
+            // the params a hoisted frame's placement binds are constants of that frame, never keys of its placer
+            if self.hoisted_callee(*call).is_some() {
+                continue;
             }
             for field in self.placement_fields(*call, child) {
                 let PomResolution::Declaration(given) = field.resolution else { continue };

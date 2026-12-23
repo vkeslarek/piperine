@@ -71,6 +71,7 @@ impl ModuleTyping<'_, '_> {
             (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
                 let span = self.state.design.expression_node(default).span;
                 self.coded(file, "E0311", span, "a value input takes no initial value (§8.1.7)".to_string(), "no initial value here");
+                self.state.positions.note_refused_input(decl);
                 self.expressions().infer(default);
             }
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
@@ -112,6 +113,7 @@ impl ModuleTyping<'_, '_> {
                 _ => ty.clone(),
             };
             self.state.positions.note(default, 7, "the default of a param");
+            self.state.positions.note_default_owner(default, decl);
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
         if let Some(cond) = param.where_ {

@@ -16,6 +16,21 @@ impl StructuralSource {
         let types = CheckedSource::checked(&design, src);
         names.iter().map(|name| types.is_structural_param(CheckedSource::declaration(&design, name, |kind| matches!(kind, DeclarationKind::Param(_))))).collect()
     }
+
+    /// For each param named in `names` of `src`, whether the checker marks it structural and whether the body of `Top` that
+    /// elaboration builds keys it, in that order.
+    fn checker_and_keys(src: &str, names: &[&str]) -> (Vec<bool>, Vec<bool>) {
+        let checker = Self::is_structural(src, names);
+        let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+        let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+        let keys = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
+        (checker, keys)
+    }
+
+    /// The codes elaboration of `Top` in `src` says, none when it elaborates.
+    fn elaboration_codes(src: &str) -> Vec<String> {
+        SourceElaboration::run(src, "Top").err().unwrap_or_default().iter().map(|found| found.diagnostic.code.to_string()).collect()
+    }
 }
 
 #[test]
@@ -43,4 +58,110 @@ fn stage05_ac2_selector_branch_has_potential_contribution_depends_params() {
     };
     assert_eq!(structural("if kind > 0.5 { v(p, n) +> 1.0; } else { i(p, n) +> 1.0; }"), ["kind"]);
     assert!(structural("if free > 0.5 { i(p, n) +> 1.0; } else { i(p, n) +> 2.0; }").is_empty(), "between flow contributions of one branch the selector is no structure");
+}
+
+#[test]
+fn a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural() {
+    // STAGE-05 (T643): the checker marks a param read at the other † sites of T1 too: the condition of an `if` and the discriminant
+    // of a `match` that choose a node (row 4), the condition of one that places an instance (row 4), and the trip count of a
+    // loop whose body contributes or places (row 18); a param that decides only a value is no structure
+    let src = "module Leaf(a: Electrical) { }\n\
+               module Top(p: Electrical, n: Electrical) {\n\
+               sel: bool = true; kind: u8 = 1; place: bool = true; trips: usize = 2; idle: f64 = 1.0; value: f64 = 2.0; wide: usize = 2;\n\
+               signal a: Electrical; signal b: Electrical; signal c: Electrical;\n\
+               let chosen = Leaf(if sel { a } else { b });\n\
+               let by_kind = Leaf(match kind { 1 => a, _ => c });\n\
+               let maybe = if place { Leaf(a) } else { Leaf(b) };\n\
+               let scaled = if idle > 0.5 { value } else { 0.0 };\n\
+               }\n\
+               analog for Top { for k in 0..trips { v(p, n) +> 1.0; } }";
+    let found = StructuralSource::is_structural(src, &["sel", "kind", "place", "trips", "idle", "value"]);
+    assert_eq!(found, [true, true, true, true, false, false], "sel, kind, place and trips are read at a row 4 or 18 site; idle and value choose a value only");
+}
+
+#[test]
+fn a_template_block_held_in_a_let_marks_as_at_the_head() {
+    // STAGE-05 (T643, the v5c1 verification): row 8 (the block of a template) carries no †, so a param read in it is not structural,
+    // written at the head of a placement or in a template held in a `let` and placed
+    let leaf = "module M(a: Electrical) { g: f64 = 1.0; }\n";
+    let held = format!("{leaf}module Top(s: Electrical) {{ gain: f64 = 2.0; let t = M {{ g: gain }}; let u = t(s); }}");
+    let at_head = format!("{leaf}module Top(s: Electrical) {{ gain: f64 = 2.0; let u = M {{ g: gain }}(s); }}");
+    let (held_found, head_found) = (StructuralSource::is_structural(&held, &["gain"]), StructuralSource::is_structural(&at_head, &["gain"]));
+    assert_eq!(held_found, head_found, "the same block gives the same answer in a `let` and at the head");
+    assert_eq!(held_found, [false], "a template's block is no † row");
+}
+
+#[test]
+fn the_checker_and_the_key_params_agree_on_what_is_structural() {
+    // STAGE-05 (T643, v6a-check finding 2): the keys of a body are the params the checker marks structural, one reader: a trip
+    // count that contributes (row 18), a node choice (row 4) and the default of a later param (row 7) are keys; a value, and a param
+    // that only its own default reads, are not
+    let src = "module Top(p: Electrical, n: Electrical) {\n\
+               trips: usize = 2; sel: bool = true; base: usize = 1; follows: usize = base + 1; idle: f64 = 0.5; g: f64 = 1.0;\n\
+               signal a: Electrical; signal b: Electrical;\n\
+               let scaled = idle * 2.0;\n\
+               }\n\
+               analog for Top { for k in 0..trips { v(if sel { a } else { b }, n) +> 1.0; } }";
+    let names = ["trips", "sel", "base", "follows", "idle", "g"];
+    let checker = StructuralSource::is_structural(src, &names);
+    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+    let keys: Vec<bool> = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
+    assert_eq!(checker, keys, "the checker and the keys agree");
+    assert_eq!(checker, [true, true, true, false, false, false]);
+    // a param that only its own default reads is no structure (§8.1.2: the default of a *later* param)
+    assert_eq!(StructuralSource::is_structural("module Top() { g: f64 = 1.0; h: f64 = g * 2.0; }", &["g", "h"]), [true, false]);
+    // v6a-check round 2, R2-3, and round 3: what only the checker reads, each claim on a source of its own so each reaches its
+    // assertion. A condition that chooses between placements of a module (row 4) is structural by the checker; with `KeyParams`
+    // no longer reading it, the key of `pl` falls away and the first assertion fails
+    let placements = "module Leaf(s: Electrical) { }\n\
+               module Top(s: Electrical, o: Electrical) {\n\
+               pl: bool = true; idle: f64 = 0.5;\n\
+               let maybe = if pl { Leaf(s) } else { Leaf(s) };\n\
+               }";
+    assert_eq!(StructuralSource::checker_and_keys(placements, &["pl", "idle"]), ([true, false].to_vec(), [true, false].to_vec()), "the checker and the keys agree on `pl`");
+    // whether the `max` of a `delay` is given is a choice of structure (§8.1.2, row 15 †), read by the evaluator as the params its
+    // variant tag depends on (v6a-check round 4, R4-2): `mc`, `pm` and `k` decide it, and are structural; `pv` and `w` only feed
+    // the value of a given `max` (the argument of `Some`, a payload a function returns, the function `map` applies), so they stay
+    // at row 15 and are not
+    let max = "fn mk(b: bool, w: f64) -> Option<f64> { if b { Some(w) } else { None } }\n\
+               module Top(s: Electrical, o: Electrical) {\n\
+               pm: Option<f64> = Some(1u); mc: bool = true; pv: f64 = 2.0; k: bool = true; w: f64 = 1n; idle: f64 = 0.5;\n\
+               }\n\
+               analog for Top { v(o) +> delay(v(s), 1n, if mc { pm } else { None }) + delay(v(s), 1n, Some(pv * 1n)) + delay(v(s), 1n, mk(k, w)) + delay(v(s), 1n, pm.map(|x| x * w)); }";
+    let expected = [true, true, false, true, false, false].to_vec();
+    assert_eq!(StructuralSource::checker_and_keys(max, &["pm", "mc", "pv", "k", "w", "idle"]), (expected.clone(), expected), "the checker and the keys agree on the `max`");
+}
+
+#[test]
+fn a_max_that_compares_an_option_whole_is_decided_by_the_param_it_compares() {
+    // v6a-check round 5, R5-1 (§8.1.2, row 15 †): a param the probe leaves unknown is never read as a value, so comparing it
+    // whole (`==`, `!=`, `>` against `None` or `Some(1u)`) needs it, and it decides whether the `max` is given: structural, and
+    // folded per instance. Before, an unknown compared as a composite gave a definite `false`, which settled the tag without it
+    let top = |pm: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ pm: Option<f64> = {pm}; }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+    let none_first = "if pm == None { None } else { Some(1u) }";
+    assert_eq!(StructuralSource::is_structural(&top("None", none_first), &["pm"]), [true], "`pm` decides the `max`");
+    assert_eq!(StructuralSource::elaboration_codes(&top("None", none_first)), ["E0452"], "`pm = None` leaves the `max` out, and the `td` reads the run");
+    assert_eq!(StructuralSource::elaboration_codes(&top("Some(1u)", none_first)), Vec::<String>::new());
+    for max in ["if pm == Some(1u) { Some(1u) } else { None }", "if pm > None { Some(1u) } else { None }", "if pm != None { Some(1u) } else { None }"] {
+        assert_eq!(StructuralSource::is_structural(&top("Some(1u)", max), &["pm"]), [true], "{max}");
+        assert_eq!(StructuralSource::elaboration_codes(&top("Some(1u)", max)), Vec::<String>::new(), "{max}");
+    }
+}
+
+#[test]
+fn a_value_input_read_below_the_top_of_a_max_stands_for_the_callers_argument() {
+    // v6a-check round 5, R5-2 (§8.1.2, the argument map of the placements): a value input read inside the `max` (`m.or(None)`,
+    // `if m.is_some() { m } else { None }`) is what its caller gives: elaboration settles the caller's argument in the caller's
+    // frame and the probe reads `m` as an `Option` of that tag, and the checker reads the caller's argument, so a param the
+    // caller reads to decide it is structural there, and `false` is `E0452`
+    let lag = |max: &str| format!("module Lag(x: f64, t: f64, m: Option<f64>) -> f64 {{ delay(x, t, {max}) }}");
+    let top = |max: &str, k: &str, given: &str| format!("{}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = {k}; w: f64 = 1n; idle: f64 = 0.5; }}\nanalog for Top {{ v(o) +> Lag(v(a), v(a) * 1n, {given}); }}", lag(max));
+    for max in ["m.or(None)", "if m.is_some() { m } else { None }"] {
+        assert_eq!(StructuralSource::elaboration_codes(&top(max, "true", "Some(1u)")), Vec::<String>::new(), "{max}");
+        let chosen = "if k { Some(w) } else { None }";
+        assert_eq!(StructuralSource::is_structural(&top(max, "true", chosen), &["k", "w", "idle"]), [true, false, false], "{max}");
+        assert_eq!(StructuralSource::elaboration_codes(&top(max, "true", chosen)), Vec::<String>::new(), "{max}");
+        assert_eq!(StructuralSource::elaboration_codes(&top(max, "false", chosen)), ["E0452"], "{max}");
+    }
 }

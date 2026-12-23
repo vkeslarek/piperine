@@ -290,7 +290,7 @@ fn a_structure_module_in_an_arm_of_a_conditional_if_is_placed_whatever_the_condi
     }
     // a library module of state (`laplace_nd`) in an arm is placed the same way, beside the `delay` of the other arm, when the
     // param makes the condition false
-    let source = "module M(a: Electrical, o: Electrical) { k: f64 = 0.5; let fitted = k > 1.0; }\nanalog for M { v(o, gnd) +> if fitted { laplace_nd(v(a, gnd)) { num: [1.0], den: [1.0, 1.0n] } } else { delay(v(a, gnd), 2n) }; }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { }(a, o); }";
+    let source = "module M(a: Electrical, o: Electrical) { k: f64 = 0.5; let fitted = k > 1.0; }\nanalog for M { v(o, gnd) +> if fitted { laplace_nd::<1, 2>(v(a, gnd)) { num: [1.0], den: [1.0, 1.0n] } } else { delay(v(a, gnd), 2n) }; }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { }(a, o); }";
     let ir = SourceElaboration::ir(source, "Top");
     assert!(ir.to_string().contains("laplace_nd"), "{ir}");
     assert_eq!(ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M").delays().len(), 1);

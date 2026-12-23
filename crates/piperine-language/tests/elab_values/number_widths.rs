@@ -67,7 +67,8 @@ fn number_widths_lower_to_their_ir_types_and_constants() {
     assert!(literals.contains(&(ValueType::F128, 0x7ffe_ffff_ffff_ffff_ffff_ffff_ffff_ffff)), "{literals:?}");
 
     // CV-32: an integer wider than 64 bits is a wide constant of the type's limbs, and the types are the IR's
-    let wide = SourceElaboration::ir(&ElaborationForms::reaching("fn big() -> UInt<200> { 0x1_0000_0000_0000_0000_0000 }\nfn minus() -> Int<100> { -5 }", &["big()", "minus()"]), "Top");
+    // (`-5` is the negation of `5`, A.6 rule 7: in a `const` it folds, P3.3)
+    let wide = SourceElaboration::ir(&ElaborationForms::reaching("fn big() -> UInt<200> { 0x1_0000_0000_0000_0000_0000 }\nconst MINUS: Int<100> = -5;\nfn minus() -> Int<100> { MINUS }", &["big()", "minus()"]), "Top");
     assert!(Reading::wide_limbs(&wide).contains(&vec![0, 0x1_0000, 0, 0]), "{:?}", Reading::wide_limbs(&wide));
     let big = wide.functions().find(|f| f.name() == "big").expect("big");
     assert_eq!(*big.return_type(), ValueType::UnsignedInteger(200));

@@ -67,6 +67,12 @@ pub struct PositionRow {
 }
 
 impl PositionRow {
+    /// The row numbered `number` in B.2.1, from 1. The numbers are the table's own, written where a position is lowered; one
+    /// outside the table is a bug of the caller, never of a model.
+    pub fn numbered(number: u8) -> &'static PositionRow {
+        &POSITIONS[usize::from(number) - 1]
+    }
+
     /// The code that reports an expression exceeding the row; `None` for a row that admits every stage and so reports none (the
     /// `analog` block, a body `let`, the body of a `fn`).
     pub fn code(&self) -> Option<&'static str> {
@@ -240,7 +246,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 15,
-        position: "`td` of `delay` when `max` is left out; `max` of `delay`",
+        position: "`td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2)",
         structural: false,
         admits: Admits::Stage(Stage::Analysis),
         emits: Emits::No,
