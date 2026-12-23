@@ -276,7 +276,7 @@ block	cli#3	868bc58888b0542d	run	piperine/book::cli::the_rc_project_of_the_chapt
 block	cli#4	a3bde5479c0377f9	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
 block	cli#5	d6f143186449ee41	shown	-	-	-
 block	cli#6	ce2024c93bab4e57	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check
-block	cli#7	5f991aa48cc70e87	shown	-	-	-
+block	cli#7	4a2893b505ab7c23	shown	-	-	-
 block	cli#8	aaeebf79e85e9192	shown	-	-	-
 block	cli#9	6453f41a4d8b393f	shown	-	-	-
 block	cli#10	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op

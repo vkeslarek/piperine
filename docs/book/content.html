@@ -6052,7 +6052,7 @@ error: the op analysis failed: Newton: E0505: Newton failed to converge after 50
 
 <p>The gap between "aim for 1" and "reject above 7" is deliberate. The controller steers well inside the limit, so that throwing work away is rare.</p>
 
-<p>Two bounds frame all of this. The first step of a run is one thousandth of <code>stop</code>, and no step is longer than one hundredth of <code>stop</code>, unless the run gives <code>max_step</code>: then <code>max_step</code> is both the first step and the longest. At the other end, the shortest step is one femtosecond.</p>
+<p>Two bounds frame all of this. The first step of a run is one thousandth of <code>stop</code>, and no step is longer than one hundredth of <code>stop</code>, unless the run gives <code>max_step</code>: then <code>max_step</code> is both the first step and the longest. At the other end, the shortest step is one femtosecond, unless the run sets <code>dt_min</code>.</p>
 
 <p>Run the divider for 40&nbsp;µs. The node <code>b</code> starts at 0&nbsp;V, because its declaration says so, and charges toward 4&nbsp;V.</p>
 
@@ -6362,7 +6362,7 @@ time         Divider.b
 <figcaption>Locating a crossing. The first attempt overshoots the level. The solver draws a straight line through the two points it has, estimates where the level was crossed, goes back and retakes the step so that it ends there. It repeats until the step ends close enough to the crossing.</figcaption>
 </figure>
 
-<p>So the solver <strong>backs up</strong>. It estimates the crossing time from the points it has, returns to the checkpoint, and takes a shorter step that ends on the estimate. It repeats this until the step ends within <code>ttol</code> of the estimated crossing (1&nbsp;ps unless the <code>cross</code> sets its own) or the expression is within <code>etol</code> of zero. Only then is the step accepted and the event fired, so the reaction reads the solution at the crossing and not somewhere past it. There is one exception: in the step right after a jump (next section) a crossing is not located, and it fires at the end of that step.</p>
+<p>So the solver <strong>backs up</strong>. It estimates the crossing time from the points it has, returns to the checkpoint, and takes a shorter step that ends on the estimate. It repeats this until the step ends within <code>ttol</code> of the estimated crossing (1&nbsp;ps unless the run or the <code>cross</code> sets another) or the expression is within <code>etol</code> of zero. Only then is the step accepted and the event fired, so the reaction reads the solution at the crossing and not somewhere past it. There is one exception: in the step right after a jump (next section) a crossing is not located, and it fires at the end of that step.</p>
 
 <p>In the run above the record is stamped 5.544857&nbsp;µs. The formula for this circuit, 8&nbsp;µs&nbsp;·&nbsp;ln&nbsp;2, puts the crossing at 5.545177&nbsp;µs. The 0.32&nbsp;ns between them is not an error of the locating: it is the accuracy of the waveform itself, which was computed to <code>reltol</code>. The section on tolerances below shows it shrink.</p>
 
@@ -6631,10 +6631,7 @@ freq        mag(Divider.b)  phase(Divider.b)
 
 <p>The result is a curve of noise density over frequency, each source's share of it, and the total over the band, which is the area under the curve.</p>
 
-<div class="callout status">
-  <p class="callout-label">Status</p>
-  <p>The solver has this analysis. The <code>piperine</code> command does not offer it yet: its analyses are the eight of chapter 15.</p>
-</div>
+<p>A run asks for it with <code>analysis = "noise"</code>, an <code>output</code> and a band. Chapter 20 runs one on a resistor and a capacitor, small enough to check against the formula.</p>
 
 <h3>What this means for you</h3>
 
@@ -7816,7 +7813,7 @@ module Step() {
 
 <h3>The run table</h3>
 
-<p>A run is a table <code>[run.&lt;name&gt;]</code> in <code>Piperine.toml</code>. This one has every key; a real run uses a handful.</p>
+<p>A run is a table <code>[run.&lt;name&gt;]</code> in <code>Piperine.toml</code>. This one has every key of a single run; a real run uses a handful. The keys that turn one run into many, <code>sweeps</code>, <code>mc</code>, <code>vary</code>, <code>optimize</code> and <code>jobs</code>, are taught in chapter 11 and listed in the table below.</p>
 
 <pre data-lang="toml">[run.step]
 bench      = "benches/step.msl"   # the root crate is this file; without it, the library
@@ -7842,12 +7839,15 @@ reltol     = 1e-3                 # the solver's options, for every analysis:
 abstol     = 1e-12                #   tolerances,
 vntol      = 1e-6
 trtol      = 7.0
+ttol       = 1e-12
+dt_min     = 1e-15                #   the shortest step,
 temp       = 27.0                 #   the temperature, in degrees Celsius,
 resolution = 1e-15                #   the digital engine's tick,
 maxrounds  = 20                   #   and the bounds the solver gives up at
 maxmicro   = 1000
 max_steps  = 2000000
-nodeset    = { "vout" = 0.5 }     # op, dc: the first guess of the operating point
+simparam   = { "corner" = 1.0 }   # numbers a model asks the session for, by name
+nodeset    = { "vout" = 0.5 }     # the first guess of the operating point
 input      = "v1"                 # tf, pz, noise: the source that excites
 output     = "vout"               # tf, pz, noise: the node that is measured
 wrt        = ["r1.r"]             # sens: the params to differentiate by
@@ -7886,6 +7886,8 @@ z0         = 50.0                 # sp: the reference impedance, one or one per 
 <tr><td><code>abstol</code></td><td><code>--abstol</code></td><td>all</td><td>The absolute tolerance of a current, in amperes.</td></tr>
 <tr><td><code>vntol</code></td><td><code>--vntol</code></td><td>all</td><td>The absolute tolerance of a voltage, in volts, 1e-6 by default.</td></tr>
 <tr><td><code>trtol</code></td><td><code>--trtol</code></td><td><code>transient</code></td><td>The factor on the truncation error a step may have and be accepted, 7 by default.</td></tr>
+<tr><td><code>ttol</code></td><td><code>--ttol</code></td><td><code>transient</code>, <code>pss</code></td><td>How close in time a crossing is located when its <code>cross</code> does not say, in seconds, 1e-12 by default.</td></tr>
+<tr><td><code>dt_min</code></td><td><code>--dt-min</code></td><td><code>transient</code>, <code>pss</code></td><td>The shortest step the solver may take, in seconds, 1e-15 by default.</td></tr>
 <tr><td><code>temp</code></td><td><code>--temp</code></td><td>all</td><td>The temperature of the run, in degrees Celsius; 27 by default.</td></tr>
 <tr><td><code>resolution</code></td><td><code>--resolution</code></td><td>all</td><td>The tick of the digital engine, in seconds.</td></tr>
 <tr><td><code>maxrounds</code></td><td><code>--maxrounds</code></td><td>all</td><td>The most rounds an operating point may take before it fails, 20 by default.</td></tr>
@@ -7957,6 +7959,7 @@ time         Step.vin    Step.vout
 <tr><td><code>op</code></td><td>one per printed signal</td><td><code>signal</code>, <code>value</code></td></tr>
 <tr><td><code>dc</code></td><td>one per point of the sweep; each point sets the param and solves an operating point. A design that writes records gives them point by point, in the order of the sweep, each stamped at time 0</td><td>the swept param's full path, then one per signal</td></tr>
 <tr><td><code>ac</code></td><td>one per frequency</td><td><code>freq</code>, then <code>mag(&lt;path&gt;)</code> and <code>phase(&lt;path&gt;)</code> per signal, the phase in degrees</td></tr>
+<tr><td><code>noise</code></td><td>one per frequency; the totals of the band follow the table</td><td><code>freq</code>, <code>onoise</code>, and <code>inoise</code> with an <code>input</code></td></tr>
 <tr><td><code>transient</code></td><td>one per accepted solver step, or one per <code>print_step</code></td><td><code>time</code>, then one per signal</td></tr>
 <tr><td><code>tf</code></td><td>three: <code>gain</code>, <code>input_impedance</code>, <code>output_impedance</code></td><td><code>quantity</code>, <code>value</code></td></tr>
 <tr><td><code>pz</code></td><td>one per pole and zero</td><td><code>kind</code>, <code>real</code>, <code>imag</code></td></tr>
@@ -9829,7 +9832,7 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
   <tbody>
   <tr><td>P0010</td><td><code>stopp = 1e-3</code> in a run table</td><td>An unknown key. The report points at it in <code>Piperine.toml</code>: <code>stop</code>.</td></tr>
   <tr><td>P0010</td><td><code>stop = "5u"</code></td><td>A value of the wrong type. Numbers are TOML numbers: <code>stop = 5e-6</code>.</td></tr>
-  <tr><td>P0010</td><td><code>analysis = "tran"</code>, or no <code>analysis</code></td><td>One of <code>op</code>, <code>dc</code>, <code>ac</code>, <code>transient</code>.</td></tr>
+  <tr><td>P0010</td><td><code>analysis = "tran"</code>, or no <code>analysis</code></td><td>One of <code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>tf</code>, <code>pz</code>, <code>sens</code>, <code>pss</code>, <code>sp</code>.</td></tr>
   <tr><td>P0010</td><td>a <code>transient</code> run with no <code>stop</code></td><td>Give the end time, greater than 0.</td></tr>
   <tr><td>P0010</td><td><code>analysis = "op"</code> with <code>stop = 1e-3</code>, or with <code>plot</code></td><td>A key its analysis does not read. Remove it, or change the analysis.</td></tr>
   <tr><td>P0010</td><td><code>per_decade</code> and <code>points</code> together, or neither</td><td>An AC grid is exactly one of the two.</td></tr>
@@ -12146,6 +12149,7 @@ flowchart LR
 <tr><td>Operating point</td><td><code>op</code></td><td>The equilibrium: every <code>ddt</code> is zero, digital settled.</td><td>none</td><td></td></tr>
 <tr><td>DC sweep</td><td><code>dc</code></td><td>An operating point at each value of one param.</td><td><code>sweep</code>, <code>from</code>, <code>to</code>, <code>step</code></td><td><code>plot</code></td></tr>
 <tr><td>AC</td><td><code>ac</code></td><td>The small-signal response over frequency, linearized at the operating point.</td><td><code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>plot</code></td></tr>
+<tr><td>Noise</td><td><code>noise</code></td><td>The noise density at one output over frequency, and its total over the band.</td><td><code>output</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>input</code></td></tr>
 <tr><td>Transient</td><td><code>transient</code></td><td>The response over time, with an adaptive step.</td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td></tr>
 <tr><td>Transfer function</td><td><code>tf</code></td><td>DC gain, input resistance and output resistance.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
 <tr><td>Pole-zero</td><td><code>pz</code></td><td>The poles and zeros of a transfer function.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
@@ -12372,9 +12376,11 @@ reltol   = 1e-4</pre>
 <tr><td><code>max_steps</code></td><td><code>transient</code>, <code>pss</code></td><td>2000000</td><td>≥ 1</td><td>The budget of step attempts, accepted or rejected. A run that uses it up stops with an error that says where it was.</td></tr>
 <tr><td><code>period</code></td><td><code>pss</code></td><td>required</td><td>&gt; 0</td><td>The period of the drive, in seconds.</td></tr>
 <tr><td><code>tstab</code></td><td><code>pss</code></td><td>0</td><td>≥ 0</td><td>The length of the transient that runs before the first period is tried.</td></tr>
+<tr><td><code>dt_min</code></td><td><code>transient</code>, <code>pss</code></td><td>1e-15 s (1 fs)</td><td>&gt; 0, and no longer than the longest step</td><td>The shortest step.</td></tr>
+<tr><td><code>ttol</code></td><td><code>transient</code>, <code>pss</code></td><td>1e-12 s (1 ps)</td><td>&gt; 0</td><td>How close in time a located crossing must be, for every <code>cross</code> that does not say. Per crossing: <code>cross(e, 1n)</code>.</td></tr>
 </tbody></table></div>
 
-<p>The shortest step is fixed at one femtosecond. A step that fails at that length ends the run with E0508, or E0504 when the step follows a digital change (chapter 14). This is what a run that exhausts a small budget prints:</p>
+<p>The shortest step is the last resort. A step that fails at that length ends the run with E0508, or E0504 when the step follows a digital change (chapter 14). This is what a run that exhausts a small budget prints:</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout</pre>
 <pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2-3">compiling run `filter` (top Filter) with rustc
@@ -12412,11 +12418,11 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tr><td><code>sweep</code></td><td><code>dc</code></td><td>the path of a param</td><td>The param the sweep steps.</td></tr>
 <tr><td><code>from</code>, <code>to</code></td><td><code>dc</code></td><td>any two values</td><td>The first value and the bound of the sweep.</td></tr>
 <tr><td><code>step</code></td><td><code>dc</code></td><td>not 0, and pointing from <code>from</code> toward <code>to</code></td><td>The increment. A negative step sweeps downward.</td></tr>
-<tr><td><code>from</code>, <code>to</code></td><td><code>ac</code></td><td><code>from</code> &gt; 0, <code>to</code> ≥ <code>from</code></td><td>The first and the last frequency, in hertz.</td></tr>
-<tr><td><code>per_decade</code></td><td><code>ac</code></td><td>&gt; 0</td><td>A logarithmic grid with this many points per decade.</td></tr>
-<tr><td><code>points</code></td><td><code>ac</code></td><td>&gt; 0</td><td>A linear grid with this many points in all. A run gives <code>per_decade</code> or <code>points</code>, never both.</td></tr>
-<tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code></td><td>an instance: a voltage source or a current source</td><td>The source that excites.</td></tr>
-<tr><td><code>output</code></td><td><code>tf</code>, <code>pz</code></td><td>the path of a node</td><td>The node that is measured.</td></tr>
+<tr><td><code>from</code>, <code>to</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td><code>from</code> &gt; 0, <code>to</code> ≥ <code>from</code></td><td>The first and the last frequency, in hertz.</td></tr>
+<tr><td><code>per_decade</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>&gt; 0</td><td>A logarithmic grid with this many points per decade.</td></tr>
+<tr><td><code>points</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>&gt; 0</td><td>A linear grid with this many points in all. A run gives <code>per_decade</code> or <code>points</code>, never both.</td></tr>
+<tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code>, <code>noise</code></td><td>an instance: a voltage source or a current source</td><td>The source that excites.</td></tr>
+<tr><td><code>output</code></td><td><code>tf</code>, <code>pz</code>, <code>noise</code></td><td>the path of a node; for <code>noise</code> also <code>v(a, b)</code> or <code>i(instance)</code></td><td>What is measured.</td></tr>
 <tr><td><code>wrt</code></td><td><code>sens</code></td><td>one or more param paths</td><td>The params to differentiate by.</td></tr>
 <tr><td><code>fourier</code></td><td><code>transient</code>, <code>pss</code></td><td>&gt; 0, and one period fits in the run</td><td>The fundamental of the Fourier tables, in hertz.</td></tr>
 <tr><td><code>harmonics</code></td><td><code>transient</code>, <code>pss</code></td><td>1 to 99</td><td>The harmonics each Fourier table lists, 9 by default. It needs <code>fourier</code>.</td></tr>
@@ -12439,8 +12445,6 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <thead><tr><th>Quantity</th><th>Value</th><th>Where a design can change it</th></tr></thead>
 <tbody>
 <tr><td><code>gmin</code></td><td>1e-12 S</td><td>Nowhere. It is the smallest conductance a junction model adds, and a model reads it with <code>gmin()</code>.</td></tr>
-<tr><td>shortest time step</td><td>1e-15 s (1 fs)</td><td>Nowhere.</td></tr>
-<tr><td><code>ttol</code></td><td>1e-12 s (1 ps)</td><td>Per crossing: <code>cross(e, 1n)</code>. How close in time a located crossing must be.</td></tr>
 <tr><td><code>etol</code></td><td>the run's <code>vntol</code></td><td>Per crossing: <code>cross(e, etol: 1m)</code>. How close to zero the crossing expression must be.</td></tr>
 <tr><td>integration method</td><td>TR-BDF2</td><td>Nowhere. There is one method.</td></tr>
 <tr><td>rescue of an operating point</td><td>gmin stepping, then source stepping</td><td>Nowhere. Both are tried, in that order, whenever the direct solve fails.</td></tr>
@@ -12611,7 +12615,7 @@ flowchart TD
 <div class="table-wrap"><table>
 <thead><tr><th>Crate</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>piperine-cli</code></td><td>The <code>piperine</code> command of chapter 15 and its seven commands. It reads the command line, calls <code>piperine-api</code> and lays out the text; every rule of what a run prints and judges lives in the library.</td></tr>
+<tr><td><code>piperine-cli</code></td><td>The <code>piperine</code> command of chapter 15. It reads the command line, calls <code>piperine-api</code> and lays out the text; every rule of what a run prints and judges lives in the library.</td></tr>
 <tr><td><code>piperine-api</code></td><td>The library a Rust program uses to drive Piperine, small on purpose: a <code>Project</code> found from its <code>Piperine.toml</code>, the runs it describes, a <code>Session</code> that compiles one run's top and runs its analysis, and the result as a table of values and the records your models emit. The command line is built on it.</td></tr>
 <tr><td><code>piperine-project</code></td><td>Reads <code>Piperine.toml</code>, finds the crates your project depends on and pins them in the lockfile.</td></tr>
 <tr><td><code>piperine-language</code></td><td>The language. It parses your files, builds the object model of chapter 17 with every name resolved, checks types and places, and elaborates the design: parameters folded, instances walked, one body per variant. It also holds the formatter behind <code>piperine fmt</code>, which keeps every comment.</td></tr>
@@ -12725,12 +12729,15 @@ flowchart TD
 <tbody>
 <tr><td><code>bench</code>, <code>csv</code>, <code>records</code>, <code>plot</code></td><td>a path</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
 <tr><td><code>top</code>, <code>analysis</code>, <code>sweep</code>, <code>input</code>, <code>output</code></td><td>a string</td><td><code>Option&lt;String&gt;</code></td></tr>
-<tr><td><code>stop</code>, <code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>to</code>, <code>step</code>, <code>reltol</code>, <code>abstol</code>, <code>vntol</code>, <code>trtol</code>, <code>temp</code>, <code>resolution</code>, <code>period</code>, <code>tstab</code>, <code>fourier</code></td><td>a number</td><td><code>Option&lt;f64&gt;</code></td></tr>
+<tr><td><code>stop</code>, <code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>to</code>, <code>step</code>, <code>reltol</code>, <code>abstol</code>, <code>vntol</code>, <code>trtol</code>, <code>ttol</code>, <code>dt_min</code>, <code>temp</code>, <code>resolution</code>, <code>period</code>, <code>tstab</code>, <code>fourier</code></td><td>a number</td><td><code>Option&lt;f64&gt;</code></td></tr>
 <tr><td><code>per_decade</code>, <code>points</code>, <code>maxrounds</code>, <code>maxmicro</code>, <code>max_steps</code>, <code>harmonics</code></td><td>a whole number, zero or more</td><td><code>Option&lt;u32&gt;</code></td></tr>
 <tr><td><code>all_checks</code></td><td><code>True</code> or <code>False</code></td><td><code>Option&lt;bool&gt;</code></td></tr>
-<tr><td><code>print</code>, <code>streams</code></td><td>a list of strings</td><td><code>Vec&lt;String&gt;</code></td></tr>
+<tr><td><code>print</code>, <code>streams</code>, <code>sweeps</code>, <code>vary</code></td><td>a list of strings</td><td><code>Vec&lt;String&gt;</code></td></tr>
 <tr><td><code>ports</code></td><td>a list of strings</td><td><code>Option&lt;Vec&lt;String&gt;&gt;</code></td></tr>
 <tr><td><code>z0</code></td><td>a number for every port, or a list with one for each</td><td><code>Option&lt;Vec&lt;f64&gt;&gt;</code></td></tr>
+<tr><td><code>mc</code></td><td>a string, as the flag takes it</td><td><code>Option&lt;String&gt;</code></td></tr>
+<tr><td><code>jobs</code></td><td>a whole number</td><td><code>Option&lt;usize&gt;</code></td></tr>
+<tr><td><code>cancel</code></td><td>a <code>CancelToken</code> (below)</td><td>not a field here: <code>spec.options.cancel</code></td></tr>
 <tr><td><code>wrt</code></td><td><code>wrt</code>, a list of strings</td><td><code>with_respect_to</code>, a <code>Vec&lt;String&gt;</code></td></tr>
 <tr><td><code>params</code>, <code>nodeset</code>, <code>simparam</code></td><td>a dictionary from a name to a number, or a list of pairs</td><td><code>Vec&lt;(String, f64)&gt;</code></td></tr>
 <tr><td><code>param_texts</code></td><td>a dictionary from a param's path to a text</td><td><code>Vec&lt;(String, String)&gt;</code></td></tr>
@@ -12964,7 +12971,7 @@ THD = 14.0 %</pre>
 
 <h3>The failures</h3>
 
-<p>Every way the library can refuse is one type, <code>Failure</code>. It has eight kinds. In Rust they are the variants of an enum; in Python, subclasses of the exception <code>piperine.Failure</code>, so <code>except piperine.Failure</code> catches all of them and <code>except piperine.SolverError</code> one.</p>
+<p>Every way the library can refuse is one type, <code>Failure</code>. It has eleven kinds. In Rust they are the variants of an enum; in Python, subclasses of the exception <code>piperine.Failure</code>, so <code>except piperine.Failure</code> catches all of them and <code>except piperine.SolverError</code> one.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Variant in Rust</th><th>Class in Python</th><th>Stage</th><th>When</th></tr></thead>
@@ -12977,6 +12984,9 @@ THD = 14.0 %</pre>
 <tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The design cannot be built or run: a Rust compiler that is missing or fails.</td></tr>
 <tr><td><code>Solver</code></td><td><code>SolverError</code></td><td><code>solver</code></td><td>An analysis failed: no convergence, a step budget used up, a fault in a model.</td></tr>
 <tr><td><code>Io</code></td><td><code>IoError</code></td><td><code>io</code></td><td>A file cannot be read or written.</td></tr>
+<tr><td><code>Cancelled</code></td><td><code>CancelledError</code></td><td><code>cancelled</code></td><td>The program asked the run to stop (below). Nothing went wrong, so there is no code.</td></tr>
+<tr><td><code>Structure</code></td><td><code>StructureError</code></td><td>the stage of its cause</td><td>In a sweep, a Monte Carlo run or an optimization, the design of some points did not build. It names the values and carries the cause.</td></tr>
+<tr><td><code>Infeasible</code></td><td><code>InfeasibleError</code></td><td><code>optimize</code></td><td>An optimization ended and no candidate meets every constraint. It names the constraint missed by the most, with the best candidate.</td></tr>
 </tbody></table></div>
 
 <p>Whatever its kind, a failure has four things to read:</p>
@@ -12996,7 +13006,9 @@ THD = 14.0 %</pre>
 
 <p>The library never falls back: if the compiler cannot be found or run, the failure is a <code>BackendError</code> with the compiler's own cause.</p>
 
-<p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver, and a call that has started cannot be interrupted: it ends when the analysis ends. A session does one thing at a time.</p>
+<p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver. A session does one thing at a time.</p>
+
+<p><strong>Stopping a run.</strong> A run you no longer want can be told to stop from another thread. You make a <code>CancelToken</code>, give it to the run, and keep it: calling <code>cancel()</code> on it is the request to stop. In Python the token is the keyword <code>cancel=token</code> of the session. In Rust it goes into the selected run, <code>spec.options.cancel = Some(token.clone())</code>, and a clone is the same token. A transient ends after the step it is accepting, any other analysis between two solves, and a batch between two points. The run then ends in the failure <code>Cancelled</code>, <code>piperine.CancelledError</code> in Python, and the records it delivered are still there. A token stays cancelled, so the next run needs a new one.</p>
 
 <h3>What the host does not do yet</h3>
 
@@ -13006,8 +13018,7 @@ THD = 14.0 %</pre>
 <li>stopping a transient at a time or at a condition and going on from there;</li>
 <li>waiting for an event of the design and reacting to it while time stands still;</li>
 <li>forcing a carrier to a value and releasing it;</li>
-<li>reading a signal at an instant in the middle of a run;</li>
-<li>cancelling a run that has started.</li>
+<li>reading a signal at an instant in the middle of a run.</li>
 </ul>
 
 <p>Until they arrive, a stimulus that depends on what the circuit does belongs in the bench, as a module written in MSL, and a decision between runs belongs in the program, as a loop over sessions like the sweep of chapter 11.</p>
