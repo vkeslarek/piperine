@@ -545,10 +545,10 @@ fn a_value_that_holds_a_function_value_runs() {
 }
 
 #[test]
-fn an_option_assigned_in_a_loop_is_replayed_for_its_derivative() {
-    // §14.2.3: a local assigned in a run-time loop is replayed for `ddx`, an `Option` as any enum: `x` held and multiplied
+fn an_option_assigned_in_a_loop_has_its_derivative() {
+    // §14.2.3: a local assigned in a run-time loop carries its tangent to `ddx`, an `Option` as any enum: `x` held and multiplied
     // by `x` twice is `x^3`, 8 and its derivative 12 at `x = 2`, in a function and in the `analog` block itself.
-    let found = RUN.operating_point("replayed_option.msl", "Bench", &["a", "b", "c", "d"]);
+    let found = RUN.operating_point("looped_option.msl", "Bench", &["a", "b", "c", "d"]);
     let wanted = [2.0f64.powi(3), 3.0 * 2.0f64.powi(2), 2.0f64.powi(3), 3.0 * 2.0f64.powi(2)];
     for (node, (got, want)) in found.iter().zip(wanted).enumerate() {
         assert!((got - want).abs() <= SOLVE * want, "output {node}: {want:?}, the operating point has {got:?}");

@@ -1015,3 +1015,10 @@ piperine-language	elab_values	a_function_returning_an_option_is_one_ir_function	
 piperine-language	elab_values	a_method_of_an_option_param_is_a_structural_selector	kept: `r.is_some()` is a structural selector and the `None` body merges its branch
 piperine-language	elab_values	an_option_of_a_type_without_repr_has_no_repr	kept: the derive of `Repr` holds per instance of `Option`, where the neighbour reads the enum's layout
 piperine-transpile	(unit tests) print/text.rs	a_name_that_ends_in_an_underscore_before_a_mark_spells_no_double_underscore	kept: a source underscore before a mark is escaped, so no generated name holds two underscores
+piperine-api	(unit tests) composite.rs	an_option_names_its_leaves_as_every_enum_does_and_reads_its_tag_by_either_name	kept: the leaf names of an `Option`, the `tag` alias and the refusal to decode a tag that names no variant
+piperine-api	(unit tests) composite.rs	json_keeps_some_of_none_apart_from_none	kept: JSON writes `Some(None)` apart from `None` at each depth
+piperine-api	host	a_tag_that_names_no_variant_is_refused_for_an_option_and_for_an_enum	kept: a write of a tag that names no variant is `E0802`, where the neighbour refuses a value its leaf cannot hold
+piperine-language	elab_values	a_selector_through_a_function_that_reads_the_environment_is_not_structural	kept: a function or an operator that reads the environment keeps its selector from being structural
+piperine-language	types_values	a_comparison_of_an_option_of_a_function_is_refused_by_name	kept: `==` and `<` on `Option<fn>` are `E0180` naming the trait
+piperine-parity	source_values	a_value_that_holds_a_function_value_runs	kept: values holding a function value and a self-wrapping closure compile and run
+piperine-parity	source_values	an_option_assigned_in_a_loop_has_its_derivative	kept: the derivative of an `Option` assigned in a run-time loop
