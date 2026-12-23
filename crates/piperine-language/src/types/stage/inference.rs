@@ -599,7 +599,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
 
     /// The stage `expr` has of its own: the later of what the declaration it names carries and what the one it calls does.
     fn own(&mut self, expr: BodyExpressionId) -> Staged {
-        let named = self.named(expr).map_or_else(Staged::constant, |declaration| self.carried(declaration).without_effect());
+        let named = self.named(expr).map_or_else(Staged::constant, |declaration| self.read_named(expr, declaration).without_effect());
         let called = self.call_contract(expr);
         named.latest(called)
     }
@@ -652,6 +652,17 @@ impl<'a, 'd> StageInference<'a, 'd> {
                 _ => None,
             },
         }
+    }
+
+    /// What naming `declaration` at `expr` carries. A generic function named as a value is the instance the name takes,
+    /// whose calls through a bound reach the `impl`s that instance chooses.
+    fn read_named(&mut self, expr: BodyExpressionId, declaration: DeclarationId) -> Staged {
+        if matches!(self.design.declaration_data(declaration).kind, DeclarationKind::Fn(_)) && self.types.instantiation(expr).is_some() {
+            let environment = self.callee_environment(expr);
+            let call = self.contract_in(declaration, environment);
+            return self.function_value(call);
+        }
+        self.carried(declaration)
     }
 
     /// The stage a read of `declaration` carries, and the function values it holds.

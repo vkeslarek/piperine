@@ -553,3 +553,17 @@ fn a_panic_takes_the_type_written_or_expected() {
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{body}: {found:?}");
     }
 }
+
+#[test]
+fn a_generic_function_passed_as_a_value_carries_its_instance_and_a_blanket_impl_its_bounds() {
+    // STAGE-02: `t` named as a value is its instance at `N`, so calling it emits; a blanket `impl` whose bound the
+    // receiver does not meet is no candidate of a call through a bound
+    let items = "trait Loud {}\ntrait Noter { fn note(self) -> f64; }\nimpl<T: Loud> Noter for T { fn note(self) -> f64 { emit(\"trace\", v: 1.0); 1.0 } }\n\
+                 struct N {}\nimpl Noter for N { fn note(self) -> f64 { 2.0 } }\nstruct L {}\nimpl Loud for L {}\n\
+                 fn t<T: Noter>(x: T) -> f64 { x.note() }\nfn apply(f: fn(L) -> f64) -> f64 { f(L {}) }\n";
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ let y = t(N {{}}); }}"), "Top");
+    for body in ["let y = t(L {});", "let y = apply(t);"] {
+        let found = CheckedSource::standard_outcome(&format!("{items}module Top() {{ {body} }}"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0601"], "{body}: {found:?}");
+    }
+}
