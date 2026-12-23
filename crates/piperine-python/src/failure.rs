@@ -58,7 +58,7 @@ pub(crate) struct MappedFailure {
     pub(crate) stage: String,
     /// The Rust message, without the report's framing.
     pub(crate) message: String,
-    /// The supplied code, when there is exactly one; multiple codes stay on the diagnostics.
+    /// The code the Rust failure gives: of several diagnostics the first one's.
     pub(crate) code: Option<String>,
     /// The structured diagnostics in the order the Rust host gave them.
     pub(crate) diagnostics: Vec<MappedDiagnostic>,
@@ -74,10 +74,6 @@ impl MappedFailure {
         let report = failure.report();
         let (exception, message, code, diagnostics): (&str, String, Option<String>, Vec<MappedDiagnostic>) = match failure {
             Failure::Package(errors) => {
-                let code = match errors.as_slice() {
-                    [one] => Some(one.code().to_string()),
-                    _ => None,
-                };
                 let diagnostics = errors
                     .iter()
                     .map(|error| {
@@ -90,13 +86,9 @@ impl MappedFailure {
                         )
                     })
                     .collect();
-                ("PackageError", failure.to_string(), code, diagnostics)
+                ("PackageError", failure.to_string(), MappedFailure::code_of(failure), diagnostics)
             }
             Failure::Diagnostics { design, found, .. } => {
-                let code = match found.as_slice() {
-                    [one] => Some(one.diagnostic.code.to_string()),
-                    _ => None,
-                };
                 let files = design.files();
                 let diagnostics = found
                     .iter()
@@ -105,7 +97,7 @@ impl MappedFailure {
                         MappedDiagnostic::new(&found.diagnostic.code, &found.diagnostic.message, file, text, found.diagnostic.span().start)
                     })
                     .collect();
-                ("DiagnosticsError", failure.to_string(), code, diagnostics)
+                ("DiagnosticsError", failure.to_string(), MappedFailure::code_of(failure), diagnostics)
             }
             Failure::Request { diagnostic, file, text } => {
                 let mapped = MappedDiagnostic::new(

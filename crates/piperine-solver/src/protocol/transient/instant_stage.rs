@@ -39,7 +39,7 @@ pub(super) struct StepInProgress<D, A> {
     pub(super) end: Option<StepEnd>,
     /// Whether the discrete side marked it the final instant.
     pub(super) final_mark: bool,
-    /// The crossings its solution made.
+    /// The crossings its solution made, and those of the readings that are over.
     pub(super) crossings: Vec<EventNetId>,
     /// The waits its arrival fires: the crossings of the host's it made, and the times waited for. The stop after
     /// microstep 0 reports them. A crossing only a later solve at the same time made is reported by the next stop, or
@@ -156,25 +156,32 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let passed = !progress.outcome.passing.is_empty();
         progress.deferred |= passed && rounds.settle;
         if unknowns && (passed || self.jump.wanted(&progress.crossings, &progress.outcome)) {
-            let round = Round::first(&mut progress.outcome, &progress.crossings);
-            let readings = Readings::new(self.jump.reads_jump(), &round);
-            progress.stage = InstantStage::Reading(ReadingStage { readings, round, running: None });
+            progress.stage = self.reading_stage(progress);
         } else {
             progress.stage = self.stage_after_readings(tick, progress.deferred);
         }
         Ok(None)
     }
 
+    /// The stage that reads what the instant of `progress` changed and passed through so far.
+    fn reading_stage(&self, progress: &mut StepInProgress<D::Mark, A::Mark>) -> InstantStage {
+        let round = Round::first(&mut progress.outcome, &progress.crossings);
+        let readings = Readings::new(self.jump.reads_jump(), &round);
+        InstantStage::Reading(ReadingStage { readings, round, running: None })
+    }
+
     /// The readings of the instant (`retake`), then the stage after them.
     fn run_readings(&mut self, progress: &mut StepInProgress<D::Mark, A::Mark>) -> Result<Option<HostStop>> {
         let limit = self.horizon(&progress.step);
-        let StepInProgress { step, checkpoint, outcome, stage, deferred, arrival, .. } = progress;
+        let StepInProgress { step, checkpoint, outcome, stage, deferred, arrival, crossings, .. } = progress;
         if let InstantStage::Reading(reading) = stage {
             let stop = self.read_instant(&checkpoint.analog, step.tick, reading, outcome, limit)?;
             arrival.extend(reading.readings.take_host_crossings());
             if stop.is_some() {
                 return Ok(stop);
             }
+            // readings after the settle phase fire none of them again
+            *crossings = reading.readings.fired().to_vec();
         }
         *stage = self.stage_after_readings(step.tick, *deferred);
         Ok(None)
@@ -190,7 +197,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         InstantStage::Settling
     }
 
-    /// The settle phase after the readings.
+    /// The settle phase after the readings. It commits nothing in the instant itself, but a wait may suspend it and the
+    /// host act there: a value that passed in what ran after that is read as one of the rounds is, and the phase, which
+    /// ran, does not follow again.
     fn run_settle_phase(&mut self, progress: &mut StepInProgress<D::Mark, A::Mark>) -> Result<Option<HostStop>> {
         let limit = self.horizon(&progress.step);
         let mode = InstantMode { is_static: false, settle: true };
@@ -198,7 +207,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             return Ok(Some(stop));
         }
         progress.outcome.absorb_settle(std::mem::take(&mut progress.settling));
-        progress.stage = InstantStage::Over;
+        progress.deferred = false;
+        let passed = progress.step.unknowns && !progress.outcome.passing.is_empty();
+        progress.stage = if passed { self.reading_stage(progress) } else { InstantStage::Over };
         Ok(None)
     }
 

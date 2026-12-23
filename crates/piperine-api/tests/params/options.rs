@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, Session, Table, Advanced};
 use piperine_solver::prelude::{AnalysisContext, TimePointRule};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -101,7 +101,7 @@ impl StepBudget {
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         spec.options.time_point_rule = rule;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.circuit().expect("a circuit").bound().digital.time_point_rule()
+        Advanced::circuit(&mut session).expect("a circuit").bound().digital.time_point_rule()
     }
 }
 

@@ -3,7 +3,7 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use super::super::sides::{AnalogSide, DigitalSide, DigitalWaits, DigitalWatch, HostCrossing, HostWork, Tick};
+use super::super::sides::{AnalogSide, DigitalSide, DigitalWaits, DigitalWatch, DigitalWatchCondition, HostCrossing, HostPlace, HostWork, Tick};
 use super::host::SetOutcome;
 use super::{Ended, PauseReason, Protocol};
 
@@ -25,14 +25,16 @@ pub struct ProtocolWaits {
 
 /// The state of a run a host pauses, beside the protocol's own.
 #[derive(Debug, Default)]
-pub(super) struct HostRun {
+pub(super) struct RunHost {
     /// The tick of each time waited for, with the index of its wait.
     times: Vec<(u32, Tick)>,
     /// The tick to pause at after its whole instant.
     pause: Option<Tick>,
-    /// Whether a net or a crossing is waited for, which can fire at any instant.
-    watches: bool,
-    /// The waits an operating point fired: reported once, after it settled.
+    /// The watches on nets, each with the index of its wait.
+    watches: Vec<(u32, DigitalWatch)>,
+    /// Whether a crossing is waited for.
+    crosses: bool,
+    /// The waits an operating point fired, those that hold once it settled: reported once.
     pub(super) fired: Vec<u32>,
     /// An operating point has settled and nothing ran after it.
     settled: bool,
@@ -42,10 +44,24 @@ pub(super) struct HostRun {
     reopened: bool,
 }
 
-impl HostRun {
-    /// The operating point at `tick` has settled: the waits for its time have come, too.
-    pub(super) fn settled(&mut self, tick: Tick) {
-        self.fired.extend(self.times_at(tick));
+impl RunHost {
+    /// The operating point at `tick` has settled: what its rounds fired is judged on what the nets have now, which
+    /// `holds` reads, and the waits for its time have come, too. A change and a record of a round stand. A value stands
+    /// when the place still has it: the last round it changed in gave it. An edge does not: what a net had in a round is
+    /// an iterate, and the settled value is its first one.
+    pub(super) fn settled(&mut self, tick: Tick, holds: impl Fn(HostPlace, &[u8]) -> bool) {
+        let stands = |fired: &u32| {
+            let mut watches = self.watches.iter().filter(|(index, _)| index == fired);
+            watches.all(|(_, watch)| match &watch.condition {
+                DigitalWatchCondition::Change | DigitalWatchCondition::Record => true,
+                DigitalWatchCondition::Rise | DigitalWatchCondition::Fall => false,
+                DigitalWatchCondition::Equals(bytes) => holds(watch.place, bytes),
+            })
+        };
+        let mut fired = std::mem::take(&mut self.fired);
+        fired.retain(stands);
+        fired.extend(self.times_at(tick));
+        self.fired = fired;
         self.settled = true;
     }
 
@@ -67,7 +83,7 @@ impl HostRun {
     /// The last tick through which the host changes nothing, seen from the instant `tick` of a run that ends at
     /// `stop_tick`: the instant itself while a wait can fire at any.
     pub(super) fn horizon(&self, tick: Tick, stop_tick: Tick) -> Tick {
-        if self.watches {
+        if self.crosses || !self.watches.is_empty() {
             return tick;
         }
         let times = self.times.iter().map(|(_, at)| *at).filter(|at| *at > tick);
@@ -148,11 +164,11 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         self.discrete.watch_host(&DigitalWaits { watches: waits.watches.clone(), forces: waits.forces.clone(), stop });
         self.analog.watch_crossings(&waits.crossings);
         let pause = waits.stop.map(|time| self.tick(time));
-        let watches = !waits.watches.is_empty() || !waits.crossings.is_empty();
         let host = self.host.get_or_insert_default();
         host.times = times;
         host.pause = pause;
-        host.watches = watches;
+        host.watches.clone_from(&waits.watches);
+        host.crosses = !waits.crossings.is_empty();
         Ok(())
     }
 

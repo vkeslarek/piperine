@@ -16,7 +16,7 @@ reserved stream, metadata, path, gradient param.
 There is one output function: `emit("name", field: value, …)` writes a typed record to the
 stream `name`. It is declared in `std` (§22.9) as a function with a named variadic (§3.2.11),
 and follows every rule of a call. Every other output is a stdlib function over it (§22.6); the
-two reserved streams are written by `finish` and `check` alone (rule 4).
+two reserved streams are written by `finish`, `check` and the simulator alone (rule 4).
 
 A **record** is a set of named, typed fields written by one execution of one `emit`. A
 **stream** is the ordered sequence of records written under one name. A **site** is one
@@ -55,7 +55,10 @@ definition and no `!` form (Appendix A.1 rule 4).
     writes `finish: true` and the `failed: bool` and `msg: str` it is given; `check` writes
     `kind: str`, `name: str` and the `pass: bool` and `margin: f64` it is given. A parameter
     left out writes no field, and an argument of another type is an error of the call (§3).
-    The fields of every other stream are free.
+    A `force` or a `release` of the host (§23.1 rule 3) is a record on `sim` with `kind: str`
+    (`"force"` or `"release"`), `target: str` (the path of the carrier or the node) and, for a
+    `force`, `value: str`, the value as the host prints it; it is delivered whether or not the
+    run's `streams` names `sim`. The fields of every other stream are free.
 
 > **Resolution.** Rules 12 and 15 are stated here.
 
@@ -67,15 +70,15 @@ definition and no `!` form (Appendix A.1 rule 4).
    `bool` (§3.3.5), so a site is reached or it is not.
 2. **Names.** Stream names are relative to the instance: `emit("conv", …)` in `top.adc`
    writes `top.adc.conv`. Two names are a **reserved stream** each, and global: `sim` and
-   `checks`. The simulator's own records go to the `log` stream of the instance concerned,
-   the one the stdlib `log()` writes (§22.6). Those records are: a loop that does not settle
-   (§8.2.3) and a host `force` (§23.1.3).
+   `checks`. The simulator's own records are: a loop that does not settle (§8.2.3), on the `log`
+   stream of the instance concerned, the one the stdlib `log()` writes (§22.6); and a host
+   `force` or `release` (§23.1 rule 3), on `sim`.
 3. **When.** An output runs when the code around it runs: once per firing in a reaction; once
    per time point in `on settle()`; at every evaluation in `analog`. The last includes
    iterations and steps that are later rejected, which is how non-convergence is debugged.
 4. **Only reactions decide.** A record written from `analog` depends on the path Newton took.
    It is a **trace** and nothing more. `sim` and `checks` take records from reactions only, and
-   only through `finish` and `check`.
+   only through `finish` and `check`, and the simulator's own records of rule 2.
 5. **`finish`.** A record on `sim` with `finish = true` ends the analysis at its instant,
    which is the last time point (§17.2.2).
 6. **Per analysis.** `emit` in `analog` runs in equilibrium solves, transient steps and jump
@@ -98,7 +101,7 @@ definition and no `!` form (Appendix A.1 rule 4).
 > time point's `t` and the index of its last microstep. Inside `analog`, a `fn` that calls
 > `emit` writes under the path of the instance whose block called it.
 
-Continuing a transient that ended on a `finish` record is open (G.35).
+A transient that ended on a `finish` record is not continued (§16.4 rule 5).
 
 **Checks.** A **check** is a record on `checks`. It is written by an ordinary reaction,
 through `require`, `cover` or `target` (§22.6). The language gives a check no meaning; the

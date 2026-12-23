@@ -37,7 +37,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use host::Waiter;
-use host_run::HostRun;
+use host_run::RunHost;
 pub use host_run::ProtocolWaits;
 use instant_stage::StepInProgress;
 pub(crate) use parts::ProtocolParts;
@@ -153,7 +153,7 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     /// The accepted step whose instant is suspended for the host.
     step: Option<StepInProgress<D::Mark, A::Mark>>,
     /// What the host waits for, in a run it pauses; `None` in a run that goes to its stop.
-    host: Option<HostRun>,
+    host: Option<RunHost>,
 }
 
 /// What one analog attempt of a step came to.

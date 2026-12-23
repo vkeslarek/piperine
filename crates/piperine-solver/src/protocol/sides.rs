@@ -249,9 +249,10 @@ pub struct InstantOutcome {
 
 impl InstantOutcome {
     /// Joins the outcome `settled` of the settle phase run after the instant's rounds: what the
-    /// phase changed and finished is added, and the settle commits it reports are the ones held.
+    /// phase changed, passed through and finished is added, and the settle commits it reports are the ones held.
     pub(super) fn absorb_settle(&mut self, settled: InstantOutcome) {
         self.boundary.extend(settled.boundary);
+        self.passing.extend(settled.passing);
         self.host_param_write |= settled.host_param_write;
         self.finish |= settled.finish;
         self.settle_boundary = settled.settle_boundary;
@@ -590,6 +591,13 @@ pub trait DigitalSide {
     /// every element one after another (an element never committed is its initial value), built per call.
     fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.net(id).map(std::borrow::Cow::Borrowed)
+    }
+    /// Whether `place` has the value `bytes` now, in the net's layout.
+    fn holds(&self, place: HostPlace, bytes: &[u8]) -> bool {
+        self.net_bytes(place.net).is_some_and(|whole| match place.element {
+            None => *whole == *bytes,
+            Some(element) => whole.chunks(bytes.len().max(1)).nth(element as usize) == Some(bytes),
+        })
     }
 }
 

@@ -5,7 +5,7 @@
 use super::super::sides::{AnalogSide, DigitalSide, Tick};
 use super::super::sink::SinkDelivery;
 use super::super::statistics::StepStatistics;
-use super::host_run::HostRun;
+use super::host_run::RunHost;
 use super::instant_stage::StepInProgress;
 use super::retake::JumpRetake;
 use super::{Protocol, ProtocolOptions};
@@ -24,7 +24,7 @@ pub(crate) struct ProtocolParts<D, A> {
     statistics: StepStatistics,
     jump: JumpRetake,
     step: Option<StepInProgress<D, A>>,
-    host: Option<HostRun>,
+    host: Option<RunHost>,
 }
 
 impl<D, A> ProtocolParts<D, A> {

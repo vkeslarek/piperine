@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Failure, RecordField, RequestOverrides, Project as HostProject, Record, RunSink, Session, Streams};
+use piperine_api::{Failure, RecordField, RequestOverrides, Project as HostProject, Record, RunSink, Session, Streams, At, HostValue};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::NodeIdentifier;
@@ -399,7 +399,7 @@ fn the_hosts_drive_of_a_top_port_comes_first() {
         let settings = CompileCache::shared().settings();
         let mut session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
         if let Some(digit) = drive {
-            session.drive("w", piperine_solver::prelude::ParamValue::Real(digit), 0.0).unwrap_or_else(|f| panic!("{f}"));
+            session.drive("w", HostValue::Real(digit), At::Start).unwrap_or_else(|f| panic!("{f}"));
         }
         let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         match table.rows[0].last().expect("a cell") {

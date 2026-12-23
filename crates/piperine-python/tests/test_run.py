@@ -159,10 +159,10 @@ def test_a_record_snapshot_never_consumes_the_records(records_run: tuple[piperin
 
 def test_a_second_run_is_the_rust_refusal(records_run: tuple[piperine.Session, piperine.Table]) -> None:
     session, _ = records_run
-    with pytest.raises(piperine.BackendError) as raised:
+    with pytest.raises(piperine.HostError) as raised:
         session.run()
     assert "already run" in raised.value.message
-    assert raised.value.code is None
+    assert raised.value.code == "P0012"
     assert [record.stream for record in session.records] == ["first", "second"]
 
 

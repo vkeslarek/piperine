@@ -116,6 +116,21 @@ impl Live {
         b.build().expect("build")
     }
 
+    /// A net `set` that goes high at time 0, in the first round of the operating point, drives a DAC of 1 V, and a comparator
+    /// with 0.5 V writes `above`: low in the first round, high from the second on.
+    fn settling_in_two_rounds() -> CircuitInstance {
+        let net = |name: &str| BindPort::Net(name.to_string());
+        let mut b = CircuitBuilder::new("two rounds");
+        let (gnd, level, reference) = (b.ground(), b.node("level"), b.node("reference"));
+        b.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(0.0))], &[net("go")]);
+        b.device(digital::Setter::module(), "setter", &[], &[net("go"), net("set")]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[], &[net("set"), BindPort::Node(level.clone())]);
+        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &level, &gnd);
+        CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &reference, &gnd);
+        b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(level), BindPort::Node(reference), net("above")]);
+        b.build().expect("build")
+    }
+
     /// The options of the clocked runs.
     fn options() -> TransientAnalysisOptions {
         TransientAnalysisOptions::new(STOP, 1.0e-5)
@@ -304,6 +319,26 @@ fn a_force_and_a_release_end_a_wait_for_them() {
 }
 
 #[test]
+fn a_wait_at_time_zero_is_judged_on_the_settled_operating_point() {
+    // `above` has its initial 0 in the first round and goes to 1 in the second, whose solve is the settled one: it was
+    // never 0 for the host, and what it had between the rounds makes no edge
+    let mut live = Live::of(Live::settling_in_two_rounds(), Live::options());
+    let above = HostPlace { net: NetId(live.circuit().bound().names.nets["net:above"].0), element: None };
+    let waits = vec![HostWait::Rise(above), HostWait::Equals(above, vec![0]), HostWait::Equals(above, vec![1]), HostWait::Change(above)];
+    let stop = live.advance(&Until { waits: waits.clone(), stop: None }, NoHands::lend()).expect("the run begins");
+    assert_eq!((stop.reason, stop.at.tick), (LiveReason::Wait { index: 2, record: None }, 0));
+    assert_eq!(live.view().net(above.net), Some(&[1][..]), "the host reads the value it waited for");
+    let stop = live.advance(&Until { waits, stop: None }, NoHands::lend()).expect("the run goes on");
+    assert_eq!(stop.reason, LiveReason::End, "it is told once");
+
+    // alone, neither the edge nor the value of the first round fires
+    let mut live = Live::of(Live::settling_in_two_rounds(), Live::options());
+    let waits = vec![HostWait::Rise(above), HostWait::Equals(above, vec![0])];
+    let stop = live.advance(&Until { waits, stop: None }, NoHands::lend()).expect("the run goes on");
+    assert_eq!(stop.reason, LiveReason::End);
+}
+
+#[test]
 fn a_paused_run_reads_the_flow_of_a_term() {
     let mut live = Live::charging();
     assert_eq!(live.view().term_value("c1", "q"), None, "nothing is solved before the first call");
@@ -440,6 +475,60 @@ fn a_paused_run_gives_its_counts_and_a_refusal_is_no_failure() {
     let mut live = Live::of(Live::clocked(0.0), Live::options());
     live.advance(&Until::default(), NoHands::lend()).expect_err("the instant does not end");
     assert!(live.failure().is_some_and(|failure| failure.contains("E0501")));
+}
+
+#[test]
+fn an_action_for_a_time_that_passed_is_refused() {
+    // AC 9: at the stop of 150 us, a time before it and the time of the instant itself, whose microstep 0 has run
+    let mut live = Live::of(Live::spoken_to(), Live::options());
+    live.advance(&Until { waits: Vec::new(), stop: Some(1.5e-4) }, NoHands::lend()).expect("the run begins");
+    let code = HostPlace { net: NetId(live.circuit().bound().names.nets["net:code"].0), element: None };
+    let actions = [
+        LiveAction::Force { place: code, bytes: vec![0] },
+        LiveAction::Release { place: code },
+        LiveAction::ForceNode { node: "held".to_string(), value: 0.25 },
+        LiveAction::ReleaseNode { node: "held".to_string() },
+        LiveAction::Write { net: "drive".to_string(), value: ParamValue::Bool(true) },
+    ];
+    for action in &actions {
+        for time in [1.0e-4, 1.5e-4] {
+            let refused = live.act(action, ActAt::Time(time)).expect_err("the time has passed").to_string();
+            assert!(refused.contains("the time of the action"), "{refused}");
+        }
+    }
+    let tape = Rc::new(RefCell::new(Vec::new()));
+    assert_eq!(Live::run_to(&mut live, Some(1.9e-4), &tape).reason, LiveReason::Stop);
+    assert_eq!(*tape.borrow(), [], "none of them was taken");
+}
+
+#[test]
+fn a_model_that_finishes_before_a_wait_fires_is_the_reason() {
+    // AC 31: the model finishes at 200 us, before the time waited for
+    let go = || BindPort::Net("go".to_string());
+    let mut b = CircuitBuilder::new("finish");
+    b.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(2.0e-4))], &[go()]);
+    b.device(mixed_design::Finisher::module(), "end", &[], &[go()]);
+    let mut live = Live::of(b.build().expect("build"), Live::options());
+    let until = Until { waits: vec![HostWait::Time(3.0e-4)], stop: None };
+    let stop = live.advance(&until, NoHands::lend()).expect("the run ends");
+    assert_eq!((stop.reason, stop.at.tick), (LiveReason::Finish, 200_000_000_000));
+}
+
+#[test]
+fn a_drive_between_two_runs_is_a_commit_at_the_old_stop() {
+    // AC 42: the port goes high at 250 us, once and there, and its DAC is at 1 V from then on
+    let mut live = Live::of(Live::spoken_to(), TransientAnalysisOptions::new(2.5e-4, 1.0e-5));
+    let first = Rc::new(RefCell::new(Vec::new()));
+    assert_eq!(Live::run_to(&mut live, None, &first).reason, LiveReason::End);
+    assert!(Live::voltage(&live, "driven").abs() <= 1.0e-6);
+    live.extend(STOP, None).expect("a later stop");
+    let drive = LiveAction::Write { net: "drive".to_string(), value: ParamValue::Bool(true) };
+    assert_eq!(live.act(&drive, ActAt::Now).expect("the port is driven"), SetOutcome::Committed);
+    let second = Rc::new(RefCell::new(Vec::new()));
+    assert_eq!(Live::run_to(&mut live, Some(2.7e-4), &second).reason, LiveReason::Stop);
+    let changes: Vec<(f64, ObservationKind)> = second.borrow().iter().filter(|o| o.path == "drive").map(|o| (o.time, o.kind.clone())).collect();
+    assert_eq!(changes, [(2.5e-4, ObservationKind::Change { bytes: vec![1] })]);
+    assert!((Live::voltage(&live, "driven") - 1.0).abs() <= 1.0e-6);
 }
 
 #[test]

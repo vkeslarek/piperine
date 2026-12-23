@@ -80,9 +80,9 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.24 | Frequency-domain post-processing | Provisional |
 | G.30 | Small-signal response of sampled blocks | Implementation |
 | G.32 | Delayed logic where time does not advance | Provisional |
-| G.33 | `is_static()` in an analysis without time at a transient's last instant | Open |
-| G.34 | Commits made during such an analysis | Open |
-| G.35 | Continuing after `finish` | Open |
+| G.33 | `is_static()` in an analysis without time at a transient's last instant | Closed |
+| G.34 | Commits made during such an analysis | Closed |
+| G.35 | Continuing after `finish` | Closed |
 | G.36 | Flags of a periodic analysis | Open |
 | G.37 | Periodic small-signal: no traced example, no implementation | Open |
 | G.38 | What runs: the library, the galleries and the conformance set | Closed |
@@ -237,41 +237,18 @@ q = inertial(e, tpd);                                    // follows its input in
 
 ### G.33 `is_static()` in an analysis without time at a transient's last instant
 
-**Status: Open.**
-A `Dc`, `Ac` or `Noise` analysis run at a transient's last instant is one more instant of that transient (§16.4.2). It has equilibrium solves, so `is_static()` is true there (§11.1).
-Reactions guarded by `is_static()` therefore run. §16.4 does not say whether they should.
-
-| Item affected | What happens under the rules as written |
-| --- | --- |
-| `zi_nd` (§22.2.12) | `on settle() && is_static()` runs and commits a steady-state history over the sampled one |
-| `idt` with `ic` (§22.2.8) | held at `ic` in those solves, not at its integrated value |
-| `transition`, `inertial` (§22.2.11, §22.5.8) | follow their input directly if it changes in that instant |
-| `CapIc` (§16) | unaffected in `Dc`: its guard also requires `analysis(Analysis::Transient)` |
-
-What is to be decided: whether `Static` is true there, and if so whether seeding reactions may overwrite state the transient built.
-G.34 decides whether those commits survive.
+**Status: Closed.** Decided (2026-11-18, user): `is_static()` is false there, so nothing the operating point seeds is seeded over the state the transient built.
+In force: §16.4 rule 2, §11.1.1, §11.1.3, §16.2.
 
 ### G.34 Commits made during an analysis without time at a transient's last instant
 
-**Status: Open.** Two rules apply and are not reconciled.
-
-| Rule | Says |
-| --- | --- |
-| §16.1.3 | a commit with `after d`, `d > 0`, never comes due and is dropped when the analysis ends |
-| §16.4 | an analysis run at a transient's last instant keeps the event queue, and the transient can be continued after it |
-
-The question covers two kinds of commit made during that analysis:
-
-1. A delayed commit, `q <- x after d`. Either it is dropped with the analysis, or it stays in the queue and comes due in the continued transient.
-2. A `settle` commit. It is due at microstep 0 of the next time point (§15). Either that is the first time point of the continued transient, or the commit is dropped as at a stop time.
-
-Commits that were pending before the analysis began are not in question: the queue stays (§16.4.2).
+**Status: Closed.** Decided (2026-11-18, user): none survives. The transient is put back as it was, and what was pending before the analysis is still pending.
+In force: §16.4 rule 3, §15 S6.
 
 ### G.35 Continuing after `finish`
 
-**Status: Open.**
-A record with `finish = true` on `sim` ends the analysis at its instant, which is the last time point (§19 rule 5, §22.6.2).
-§16.4 does not say whether a transient ended this way can be continued, nor whether one ended by `fatal` can.
+**Status: Closed.** Decided (2026-11-18, user): a transient that a `finish` record ended is not continued, one ended by `fatal` included.
+In force: §16.4 rule 5, §19 rule 5, §22.6.2.
 
 ### G.36 Flags of a periodic analysis
 
@@ -322,7 +299,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.60 | §15 T2, §15 T3 | a half-tick tie rounds to the later tick; a positive delay that rounds to no advance is the next microstep | observable at half-tick delays |
 | G.61 | A.1, §1 | an unlisted attribute is `E0904`; `char` and every lifetime are dropped | closes the token classes and the attribute set (A.1, A.8) |
 | G.62 | §1 | `usize` and `isize` are 64 bits on every platform | a fixed width, whatever the machine; needed for §0.1.1 |
-| G.63 | §23.1 | a `force` on a node is a potential source to `gnd`; a host action answering an event is due at `(t, n + 1)` | new host semantics |
+| G.63 | §23.1 | a `force` on a node is a potential source to `gnd`; a host action answering an event is due at `(t, n + 1)`; a transient is suspended and goes on (W1 to W10) | new host semantics |
 
 ### G.64 Implementation-defined numerics
 
@@ -464,7 +441,7 @@ The keyword is `alias`, not `template`: a template is already a value, complete 
 | V6 | Methods that change a value | `self` is a copy; the method returns the new value and the caller assigns it, `s = s.step(x)`. There is no shorthand. | §3.1.10 |
 | V7 | What is reached by identity | hardware only: carriers, nodes, instances and bundles, through ports, connections and handles. Shared state changes only by a definition, a commit or a contribution, at the time its rule gives. | §1.4.7, §3.1 |
 
-G.33 to G.36 are what remains open around G.40 and G.42. D1 to D17 number the decisions taken when this specification's front end was audited against the grammar; D4, whether the standard library is a normative source, is not among them (G.38). P1 to P6 number the decisions of the crate and package model ([§3.5](part_i_values.md#35-crates), [§3.6](part_i_values.md#36-packages)). S1 to S5 number the decisions of the standard library ([§22](part_vii_stdlib.md#22-standard-library)). V1 to V7 number the decisions of value semantics (G.71).
+G.36 is what remains open around G.40 and G.42. D1 to D17 number the decisions taken when this specification's front end was audited against the grammar; D4, whether the standard library is a normative source, is not among them (G.38). P1 to P6 number the decisions of the crate and package model ([§3.5](part_i_values.md#35-crates), [§3.6](part_i_values.md#36-packages)). S1 to S5 number the decisions of the standard library ([§22](part_vii_stdlib.md#22-standard-library)). V1 to V7 number the decisions of value semantics (G.71).
 
 ### Other closed items
 

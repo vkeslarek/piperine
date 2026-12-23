@@ -1,10 +1,10 @@
 //! Scope: the host II surface reached through the root package's `piperine::` re-export:
 //! a session opened with a transfer-function run, a top input driven at a time, and a param set at
 //! a time. The api crate's own tests hold each rule; this target proves the root hands the same
-//! types (`Session`, `RequestOverrides`, `ParamValue`, `Table`, `TableCell`) to an external Rust host.
+//! types (`Session`, `RequestOverrides`, `HostValue`, `Table`, `TableCell`) to an external Rust host.
 #![cfg(unix)]
 
-use piperine::{TableCell, RequestOverrides, ParamValue, Project, Record, RunSink, Session, Table};
+use piperine::{TableCell, RequestOverrides, Project, Record, RunSink, Session, Table, At, HostValue};
 use piperine_transpile::Settings;
 
 /// Keeps every record, in the order it is handed over.
@@ -60,9 +60,9 @@ fn the_root_runs_tf_a_drive_and_a_timed_set() {
     // a drive: `clk` low at 0 and high at 1 us gives one rising edge, stamped 1 us, which a
     // timed `set` of `v1.dc` to 2 V at 0.5 us does not disturb; `a` reads 2 V at the stop
     let mut transient = HostSurfaceRun::session("transient", RequestOverrides { stop: Some(2e-6), max_step: Some(1e-7), print_step: Some(1e-6), print: vec!["a".into()], ..RequestOverrides::default() });
-    transient.drive("clk", ParamValue::Bool(false), 0.0).unwrap_or_else(|failure| panic!("{failure}"));
-    transient.drive("clk", ParamValue::Bool(true), 1e-6).unwrap_or_else(|failure| panic!("{failure}"));
-    transient.set_at("v1.dc", 2.0, 5e-7).unwrap_or_else(|failure| panic!("{failure}"));
+    transient.drive("clk", HostValue::Bool(false), At::Start).unwrap_or_else(|failure| panic!("{failure}"));
+    transient.drive("clk", HostValue::Bool(true), At::Time(1e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    transient.set("v1.dc", HostValue::Real(2.0), At::Time(5e-7)).unwrap_or_else(|failure| panic!("{failure}"));
     let (table, records) = HostSurfaceRun::run(&mut transient);
     let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edge").collect();
     assert_eq!(edges.len(), 1, "{records:?}");

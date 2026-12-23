@@ -353,6 +353,103 @@ fn no_equilibrium_there_is_static() {
 }
 
 #[test]
+fn a_continued_run_is_not_static() {
+    // AC 40: the 1 nS of the test above is not there after the old stop, so the node is at 1 V at every step
+    let mut b = CircuitBuilder::new("static");
+    let gnd = b.ground();
+    let (top, x) = (b.node("top"), b.node("x"));
+    CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
+    CircuitBuilding::add_resistor(&mut b, "r1", 1.0e9, &top, &x);
+    b.device(Bias::module(), "bias", &[], &[BindPort::Node(x.clone())]);
+    let mut run = InstantBench::over(b.build().expect("build"), 1.0e-6, AnalysisContext::default());
+    assert_eq!(run.advance(None), LiveReason::End);
+    run.live.extend(2.0e-6, None).expect("a later stop");
+    let log = HandLog::default();
+    assert_eq!(run.advance_into(None, &log), LiveReason::End);
+    let points = log.points.borrow();
+    assert!(!points.is_empty());
+    for point in points.iter() {
+        assert!((point.unknown(&x) - 1.0).abs() < 1.0e-6, "{} V at {:e} s", point.unknown(&x), point.time);
+    }
+}
+
+#[test]
+fn a_continued_run_is_one_run_with_the_old_stop_a_time_point() {
+    // AC 45: continued from 350 us to 1 ms, against a run to 1 ms that stops at 350 us; the first part of the one has
+    // smaller steps, 3.5 us against 10 us; the clocked RC is read at stops they share, within a thousandth and 1 uV
+    let read = |mut run: InstantBench, continued: bool| {
+        let log = HandLog::default();
+        if continued {
+            assert_eq!(run.advance_into(None, &log), LiveReason::End);
+            run.live.extend(STOP, None).expect("a later stop");
+        } else {
+            assert_eq!(run.advance_into(Some(PAUSE), &log), LiveReason::Stop);
+        }
+        let mut read = Vec::new();
+        for stop in [4.5e-4, 5.5e-4, 7.5e-4, 9.5e-4] {
+            assert_eq!(run.advance_into(Some(stop), &log), LiveReason::Stop);
+            read.push((run.net("code"), run.net("n"), run.voltage("c")));
+        }
+        run.advance_into(None, &log);
+        (read, log.observations.take())
+    };
+    let ((got, got_observations), (want, want_observations)) = (read(InstantBench::clocked(PAUSE), true), read(InstantBench::clocked(STOP), false));
+    assert!(got_observations == want_observations, "every change and record at the same tick");
+    for ((code, count, v), (want_code, want_count, want_v)) in got.iter().zip(&want) {
+        assert_eq!((code, count), (want_code, want_count));
+        assert!((v - want_v).abs() <= 1.0e-6 + 1.0e-3 * want_v.abs(), "{v} V against {want_v} V");
+    }
+}
+
+#[test]
+fn the_largest_step_of_a_continuation_follows_its_stop() {
+    // AC 46: nothing moves in a divider, so the step grows to its bound: the stop over 100, 10 us and then 100 us
+    let mut b = CircuitBuilder::new("divider");
+    let gnd = b.ground();
+    let (top, mid) = (b.node("top"), b.node("mid"));
+    CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
+    CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &mid);
+    CircuitBuilding::add_resistor(&mut b, "r2", 1.0e3, &mid, &gnd);
+    let mut run = InstantBench::over(b.build().expect("build"), 1.0e-3, AnalysisContext::default());
+    let mut largest = Vec::new();
+    for (start, later) in [(0.0, Some(1.0e-2)), (1.0e-3, None)] {
+        let log = HandLog::default();
+        assert_eq!(run.advance_into(None, &log), LiveReason::End);
+        let times: Vec<f64> = std::iter::once(start).chain(log.points.borrow().iter().map(|point| point.time)).collect();
+        largest.push(times.windows(2).map(|pair| pair[1] - pair[0]).fold(0.0, f64::max));
+        if let Some(stop) = later {
+            run.live.extend(stop, None).expect("a later stop");
+        }
+    }
+    // to two ticks of 1 fs, one for each end of a step
+    for (step, bound) in largest.into_iter().zip([1.0e-5, 1.0e-4]) {
+        assert!(step > 0.5 * bound && step <= bound + 2.0e-15, "{step:e} s against {bound:e} s");
+    }
+}
+
+#[test]
+fn reads_change_nothing() {
+    // AC 33: a run read at each stop any number of times is the one that is not read
+    let bench = |reads: usize| {
+        let mut run = InstantBench::clocked(STOP);
+        let log = HandLog::default();
+        for stop in [0.5e-4, PAUSE, 6.5e-4] {
+            assert_eq!(run.advance_into(Some(stop), &log), LiveReason::Stop);
+            let before = run.bytes();
+            for _ in 0..reads {
+                let _ = (run.voltage("c"), run.flow("r1", "i"), run.flow("c1", "q"), run.net("code"));
+                assert!(run.bytes() == before);
+            }
+        }
+        run.advance_into(None, &log);
+        (run.live.finish().expect("the result"), log)
+    };
+    let ((plain, plain_log), (read, read_log)) = (bench(0), bench(5));
+    InstantBench::assert_same_bits(&read, &plain);
+    assert!(*read_log.observations.borrow() == *plain_log.observations.borrow(), "the sink hears the same");
+}
+
+#[test]
 fn the_analysis_global_is_that_of_the_analysis() {
     // §11.1.1: `analysis(Analysis::Dc)` is true during the whole of a `Dc`, this one too, and false again after it
     let mut b = CircuitBuilder::new("globals");

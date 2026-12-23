@@ -36,6 +36,11 @@ impl FourInstants {
     /// The run; with `pause` its instant of that place suspends after microstep 5 for the wait 3, and what the instant
     /// changed is in the part before the pause.
     fn run(pause: Option<usize>) -> (Log, Protocol<'static, ScriptedDiscrete, ScriptedAnalog>) {
+        FourInstants::run_resumed(pause, InstantOutcome::default())
+    }
+
+    /// The same; what is left of the suspended instant comes to `resumed`.
+    fn run_resumed(pause: Option<usize>, resumed: InstantOutcome) -> (Log, Protocol<'static, ScriptedDiscrete, ScriptedAnalog>) {
         let log = ScriptedLog::new();
         let (mut discrete, mut analog) = (ScriptedDiscrete::new(&log), ScriptedAnalog::new(&log));
         for (place, changed) in [Some(1), Some(2), None, None].into_iter().enumerate() {
@@ -44,7 +49,7 @@ impl FourInstants {
             let host_stop = suspended.then(|| HostStop { fired: vec![3], microstep: 5 });
             discrete.instants.push_back(InstantOutcome { boundary, host_stop, ..InstantOutcome::default() });
             if suspended {
-                discrete.instants.push_back(InstantOutcome::default());
+                discrete.instants.push_back(resumed.clone());
             }
         }
         analog.proposals.extend([1.0, 2.0]);
@@ -130,6 +135,24 @@ fn a_pause_in_a_retake_resumes() {
 #[test]
 fn a_pause_in_the_settle_phase_resumes() {
     assert_eq!(FourInstants::paused_in(FourInstants::SETTLE), FourInstants::second_step([1, 1, 2]));
+}
+
+#[test]
+fn a_value_that_passed_after_a_pause_in_the_settle_phase_is_read() {
+    // the host drives a net at the pause and a reaction puts it back: the analog side reads the 9 that passed by a
+    // zero-width solve, then the 2 it had; the settle phase does not run again
+    let resumed = InstantOutcome { boundary: vec![FourInstants::change(2)], passing: vec![FourInstants::change(9)], ..InstantOutcome::default() };
+    let (log, mut protocol) = FourInstants::run_resumed(Some(FourInstants::SETTLE), resumed);
+    protocol.wait_for(&FourInstants::waits()).unwrap();
+    assert_eq!(protocol.advance_until(2.0).unwrap(), FourInstants::paused());
+    assert_eq!(protocol.advance_until(2.0).unwrap(), Ended::StopTime);
+    let mut calls = FourInstants::second_step([1, 1, 2]);
+    calls.extend([
+        Call::Deliver(vec![FourInstants::change(9)], Restart::Integrator),
+        Call::ZeroWidth,
+        Call::Deliver(vec![FourInstants::change(2)], Restart::Integrator),
+    ]);
+    assert_eq!(FourInstants::after_the_second_advance(&log), calls);
 }
 
 #[test]

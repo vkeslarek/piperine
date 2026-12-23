@@ -96,7 +96,9 @@ the write is refused inside a transient; between analyses the owner destroys, re
 the instances. A write to a `STRUCTURAL` parameter re-creates on every accepted write and is refused
 during a run. A host write may address a byte offset inside a net, and may be tried without being made.
 A host drive of any other net is an ordinary commit by the host. A host waiter on an event is treated
-as an `IRREVERSIBLE` reaction.
+as an `IRREVERSIBLE` reaction. A host watch on a discrete net or a record stream does the same to the
+instant that fires it. `HORIZON` ends before the tick the host waits for or stops at, and is the instant
+itself while a watch on a net, a record or a crossing is armed.
 
 **Observation.** One sink receives changes of discrete nets, commits with the reaction and commit site
 that made them, crossings, records and traces. What the digital side observed is buffered until the

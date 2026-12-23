@@ -277,7 +277,8 @@ impl Session {
     }
 
     /// The table of params in force at `time`: the session's, with every timed `set` before it applied, in time order. A
-    /// `set` at `time` itself applies after the step to it, as in a row.
+    /// `set` at `time` itself applies after the step to it, as in a row. A stop takes the sets that are due into the
+    /// session's table (`Session::take_due_sets`), so none is older than a `set` made where the run is suspended.
     pub(crate) fn params_at(&self, time: f64) -> Result<Params, Failure> {
         let mut due: Vec<&TimedSet> = self.timed_sets.iter().filter(|set| set.at < time).collect();
         due.sort_by(|a, b| a.at.total_cmp(&b.at));

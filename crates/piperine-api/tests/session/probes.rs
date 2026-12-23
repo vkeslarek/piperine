@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Column, Failure, RequestOverrides, Probe, Project, Session};
+use piperine_api::{Column, Failure, RequestOverrides, Probe, Project, Session, Advanced};
 use piperine_ir::{Ir, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
@@ -139,8 +139,8 @@ fn a_node_a_flow_and_a_net_resolve_to_their_columns() {
     // LR-03: a node and a flow to their index in the solution, a net to its id in the plan
     let dir = tempfile::tempdir().expect("tmp");
     let mut session = ProbeSession::bench_session(&dir);
-    let probes: Vec<Probe> = ["a", "i(v1)", "flag"].iter().map(|e| Probe::resolve(session.ir(), "Top", e).unwrap_or_else(|f| panic!("{f}"))).collect();
-    let circuit = session.circuit().expect("the bound circuit");
+    let probes: Vec<Probe> = ["a", "i(v1)", "flag"].iter().map(|e| Probe::resolve(Advanced::ir(&session), "Top", e).unwrap_or_else(|f| panic!("{f}"))).collect();
+    let circuit = Advanced::circuit(&mut session).expect("the bound circuit");
     let (Column::Unknown { index: node_at }, Column::Unknown { index: flow_at }) =
         (probes[0].column(circuit).unwrap_or_else(|f| panic!("{f}")), probes[1].column(circuit).unwrap_or_else(|f| panic!("{f}")))
     else {
@@ -156,7 +156,7 @@ fn a_probe_with_no_value_in_the_circuit_is_a_failure_naming_it() {
     // LR-03 AC 3: a probe the circuit has no value for is refused before any step, by label
     let dir = tempfile::tempdir().expect("tmp");
     let mut session = ProbeSession::bench_session(&dir);
-    let circuit = session.circuit().expect("the bound circuit");
+    let circuit = Advanced::circuit(&mut session).expect("the bound circuit");
     let net = Probe::Net { path: "Top.nope".into(), value_type: ValueType::Bool };
     let node = Probe::Node { path: "Top.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999) };
     for probe in [net, node] {

@@ -1,9 +1,9 @@
-//! Scope: a host `set` recomputes the params derived from the one it changes (X9): `--param`, the `dc` sweep and a timed `Session::set_at` of `Mid`'s `rr`
+//! Scope: a host `set` recomputes the params derived from the one it changes (X9): `--param`, the `dc` sweep and a timed `Session::set` of `Mid`'s `rr`
 //! reach the `Resistor` `Mid` places with `r: rr` (S2 of `GAPS.md`). Expected values are the
 //! divider formulas: 1 V over `R1 = 1 kOhm` into the child `r` to ground gives `r / (r + 1k)`.
 #![cfg(unix)]
 
-use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table, At, HostValue};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -146,7 +146,7 @@ fn a_timed_set_recomputes_at_the_same_instant() {
     // 3 us hold 0.75, so the child moved with its parent at that instant
     let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&DerivedSource::source("rr", "1k"), tran);
-    session.set_at("Top.m.rr", 3000.0, 1.5e-6).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.m.rr", HostValue::Real(3000.0), At::Time(1.5e-6)).unwrap_or_else(|f| panic!("{f}"));
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     let rows: Vec<f64> = table.rows.iter().map(|r| DerivedReading::real(&r[1])).collect();
     assert_eq!(rows.len(), 4, "{rows:?}");
@@ -160,7 +160,7 @@ fn a_child_failing_where_refuses_the_set() {
     // HII-18 AC 4: the child's `r = rr - 500` must satisfy `r > 0`; `rr = 400` makes it -100: E0802
     // naming the child's param, and nothing changed: the run still gives r = 1000 (rr = 1500)
     let mut session = DerivedSession::open(&DerivedSource::source("rr - 500.0", "1500.0"), DerivedSession::op());
-    match session.set_at("Top.m.rr", 400.0, 0.0) {
+    match session.set("Top.m.rr", HostValue::Real(400.0), At::Start) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.m.res.r"), "{message}"),
         other => panic!("expected E0802, found {other:?}"),
     }
@@ -168,7 +168,7 @@ fn a_child_failing_where_refuses_the_set() {
     DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "the refused set changed nothing");
     // and the derived param itself is no door: HII-20 AC 1
     let mut direct = DerivedSession::open(&DerivedSource::source("rr - 500.0", "1500.0"), DerivedSession::op());
-    match direct.set_at("Top.m.res.r", 2000.0, 0.0) {
+    match direct.set("Top.m.res.r", HostValue::Real(2000.0), At::Start) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("rr") && message.contains("Top.m"), "{message}"),
         other => panic!("expected E0802, found {other:?}"),
     }
@@ -188,8 +188,8 @@ fn a_set_neither_elaborates_nor_compiles() {
     let mut session = DerivedSession::open_with(&DerivedSource::source("rr", "1k"), DerivedSession::op(), &Settings::new(None, private.path().to_path_buf()));
     let before = entries();
     assert!(!before.is_empty(), "the open compiled the design into the cache");
-    session.set_at("Top.m.rr", 2000.0, 0.0).unwrap_or_else(|f| panic!("{f}"));
-    session.set_at("Top.m.rr", 3000.0, 0.0).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.m.rr", HostValue::Real(2000.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.m.rr", HostValue::Real(3000.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
     DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(entries(), before);
 }
@@ -205,7 +205,7 @@ fn a_body_let_reads_the_new_param() {
     let mut before = DerivedSession::open(&text, DerivedSession::op());
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut before).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.5, "rr = 1k");
     let mut after = DerivedSession::open(&text, DerivedSession::op());
-    after.set_at("Top.m.rr", 3000.0, 0.0).unwrap_or_else(|f| panic!("{f}"));
+    after.set("Top.m.rr", HostValue::Real(3000.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut after).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.75, "rr = 3000");
 }
 
@@ -219,8 +219,8 @@ fn a_definition_is_recomputed_at_the_set() {
     // definition at that instant: the grid rows at 0 and 1 us hold 8, the rows at 2 and 3 us hold 20
     let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), print: vec!["y".into()], ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&format!("{PARTS}{DEFINITION_DESIGN}"), tran);
-    session.drive("a", piperine_api::ParamValue::Real(4.0), 0.0).unwrap_or_else(|f| panic!("{f}"));
-    session.set_at("Top.sc.k", 5.0, 1.5e-6).unwrap_or_else(|f| panic!("{f}"));
+    session.drive("a", HostValue::Real(4.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.sc.k", HostValue::Real(5.0), At::Time(1.5e-6)).unwrap_or_else(|f| panic!("{f}"));
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     let rows: Vec<f64> = table.rows.iter().map(|r| DerivedReading::real(&r[1])).collect();
     assert_eq!(rows, [8.0, 8.0, 20.0, 20.0]);
@@ -255,7 +255,7 @@ fn a_method_call_placement_derives_in_a_timed_set() {
     // HII-18 AC 3 (F1): `rr = 3000` at 1.5 us moves the child at that instant
     let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), tran);
-    session.set_at("Top.m.rr", 3000.0, 1.5e-6).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.m.rr", HostValue::Real(3000.0), At::Time(1.5e-6)).unwrap_or_else(|f| panic!("{f}"));
     let rows: Vec<f64> = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}")).rows.iter().map(|r| DerivedReading::real(&r[1])).collect();
     assert_eq!(rows.len(), 4, "{rows:?}");
     for (got, wanted) in rows.iter().zip([0.5, 0.5, 0.75, 0.75]) {
@@ -269,8 +269,8 @@ fn a_timed_set_derives_against_the_sets_due_before_it() {
     // the table holds k = 3, so rr = 1500 * 3 = 4500 after 2 us: 0.6 (q * k = 500 * 3) at the rows
     // of 0, 1 and 2 us (the row at 2 us holds the old value), 4500 / 5500 = 0.818 at 3 us
     let mut session = DerivedSession::open(&DerivedSource::product_source(), DerivedSession::product_run());
-    session.set_at("Top.q", 1500.0, 2e-6).unwrap_or_else(|f| panic!("{f}"));
-    session.set_at("Top.k", 3.0, 0.0).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.q", HostValue::Real(1500.0), At::Time(2e-6)).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.k", HostValue::Real(3.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     for (got, wanted) in DerivedReading::column(&table, 1).iter().zip([0.6, 0.6, 0.6, 4500.0 / 5500.0]) {
         DerivedReading::close(*got, wanted, "a grid row of b");
@@ -284,8 +284,8 @@ fn a_timed_set_given_out_of_time_order_derives_in_time_order() {
     // changes after 1 us (rr = 500 * 3 = 1500) and q after 2 us (rr = 4500): the rows of 0 and 1 us
     // hold 500 / 1500, the row of 2 us 1500 / 2500 = 0.6, the row of 3 us 4500 / 5500
     let mut session = DerivedSession::open(&DerivedSource::product_source(), DerivedSession::product_run());
-    session.set_at("Top.q", 1500.0, 2e-6).unwrap_or_else(|f| panic!("{f}"));
-    session.set_at("Top.k", 3.0, 1e-6).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.q", HostValue::Real(1500.0), At::Time(2e-6)).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.k", HostValue::Real(3.0), At::Time(1e-6)).unwrap_or_else(|f| panic!("{f}"));
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     for (got, wanted) in DerivedReading::column(&table, 1).iter().zip([1.0 / 3.0, 1.0 / 3.0, 0.6, 4500.0 / 5500.0]) {
         DerivedReading::close(*got, wanted, "a grid row of b");
@@ -324,7 +324,7 @@ fn a_param_no_pin_holds_prints_the_value_the_run_used() {
     let table = DerivedSession::run(&mut DerivedSession::open(&DerivedSource::product_source(), sweep)).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(DerivedReading::column(&table, 2), [1000.0, 2000.0, 3000.0], "dc");
     let mut timed = DerivedSession::open(&DerivedSource::product_source(), DerivedSession::product_run());
-    timed.set_at("Top.q", 1500.0, 2e-6).unwrap_or_else(|f| panic!("{f}"));
+    timed.set("Top.q", HostValue::Real(1500.0), At::Time(2e-6)).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(DerivedReading::column(&DerivedSession::run(&mut timed).unwrap_or_else(|f| panic!("{f}")), 2), [500.0, 500.0, 500.0, 1500.0], "transient");
 }
 
@@ -335,7 +335,7 @@ fn a_refused_set_leaves_the_param_the_circuit_reads_as_it_was() {
     // 1 kOhm from 1 V into `1500 || 1000 = 600 Ohm` gives 600 / 1600 = 0.375; with `rr` left at
     // 400 it would be 400 || 1000 = 285.7 Ohm, 0.222
     let mut session = DerivedSession::open(&DerivedSource::observable_source(), DerivedSession::op());
-    match session.set_at("Top.m.rr", 400.0, 0.0) {
+    match session.set("Top.m.rr", HostValue::Real(400.0), At::Start) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.m.res.r"), "{message}"),
         other => panic!("expected E0802, found {other:?}"),
     }
@@ -348,7 +348,7 @@ fn a_timed_set_whose_derived_child_fails_where_is_refused() {
     // `where` when the set is given, E0802 naming it, and the run then holds 0.375 at every row
     let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), max_step: Some(1e-7), print_step: Some(1e-6), ..RequestOverrides::default() };
     let mut session = DerivedSession::open(&DerivedSource::observable_source(), tran);
-    match session.set_at("Top.m.rr", 400.0, 1.5e-6) {
+    match session.set("Top.m.rr", HostValue::Real(400.0), At::Time(1.5e-6)) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.m.res.r"), "{message}"),
         other => panic!("expected E0802, found {other:?}"),
     }

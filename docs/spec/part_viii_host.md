@@ -6,7 +6,7 @@ rely on. It does not specify a host API: the names in the Python sketches belong
 library, not to the language.
 
 **Terms defined here:** host, session, bench, testbench, host action, `set`, host drive, `force`,
-`release`, objective, constraint, sensitivity, gradient, saltation correction, grazing
+`release`, suspended transient, wait, objective, constraint, sensitivity, gradient, saltation correction, grazing
 crossing.
 
 **Error codes.** This part owns `E08xx`. Their phase is *host* (§0.3): they are reported to
@@ -66,9 +66,9 @@ runs.
 
 | In the model (a bench) | In the host |
 | --- | --- |
-| stimulus written as reactions and timers: `at`, `every`, a carrier that counts the steps of a sequence (§12.2) | `force` and `release` on any carrier, recorded as debug actions |
+| stimulus written as reactions and timers: `at`, `every`, a carrier that counts the steps of a sequence (§12.2) | `force` and `release` on a carrier or a node, recorded on `sim` |
 | checks at an instant: `require`, `cover`, `target` | constrained random stimulus, scoreboards, coverage models |
-| monitors for temporal properties (§22.5) | interactive sequences that wait on the running design, `fork`/`join` |
+| monitors for temporal properties (§22.5) | interactive sequences that wait on the running design (W1 to W10) |
 | timing checks on history | regression, sweeps, Monte Carlo draws, optimization, time resolution, nodesets, which params are varied |
 
 A **host action** is something the host does to a running or about-to-run design at a time it
@@ -86,11 +86,13 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    strictly increasing in time. A run needs a host source for every node port of the top
    (`E0810`). A value input of the top has no host source and is refused at elaboration
    (`E0811`).
-2. The host **MAY** wait for any event of the model, read any carrier and probe any node
-   (§21). Reading never changes the result, except that a probe at a scheduled time makes it
-   a time point (§17.2.6).
+2. The host **MAY** suspend a transient at an instant it waits for, read any carrier and probe
+   any node there (§21), act, and go on (W1 to W10). Reading never changes the result, except that
+   a probe at a scheduled time makes it a time point (§17.2.6).
 3. A **`force`** overrides a carrier until its **`release`**. It is outside model semantics
-   and recorded on `log` (§19 rule 2).
+   and recorded on `sim` (§19 rule 2). A `force` of what is forced replaces the value, and one
+   `release` ends it. A `release` of what is not forced, with no `force` of it due by then, is
+   refused.
 4. Made before the run, a host drive is an initial value like the model's own, and a `set`
    binds the param without a change (§16 step 2). Made during the run, either happens at a
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
@@ -110,7 +112,7 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
 10. At time 0, a reset held low by the host and one held low by `= false` inside the design
     are the same thing (rule 4; §13 rule 6).
 11. Between two analyses, a host `set` or drive follows §16.4: at a transient's last instant
-    it is a commit collected there; otherwise it is an initial value of the next analysis.
+    it is a commit there (W6); otherwise it is an initial value of the next analysis.
 12. The result of a session is a function of the source, the param values, the session
     options and the ordered host actions (§15 I1).
 13. The host writes a `Logic<N>`, for a top's `in` port of that type and for the drive it holds
@@ -118,8 +120,72 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
     characters of `0`, `1`, `x`, `z`, highest level first, the text it prints a cell as. A
     character outside the four, or a length other than `N`, is `E0702` (Part VII's code); a port that holds no
     `Logic<N>` is refused with `E0802`. A `Logic<N>` param (§8.1.15) is written as the same
-    pattern, whole (`--param Top.pat=01zx`, `Session::set_text`), or by the path of one plane leaf
+    pattern, whole (`--param Top.pat=01zx`, or a `set` of the text), or by the path of one plane leaf
     (`Top.pat.binary`), at any `N`: the planes are written exactly, never through an `f64`.
+
+**Suspended transients.** A **suspended transient** is one that stopped at an instant `(t, n)`
+before its end and can go on from there. A **wait** is what the host asks it to stop at.
+
+- **W1.** Going on is the same transient: no accepted step is taken again, and nothing at `(t, n)`
+  runs twice. A run suspended any number of times, with no host action, gives the discrete values
+  and the records of the run that was never suspended, exactly, and its analog values within the
+  tolerances of §17: a suspension that is a time point (W4) moves the steps after it, as a scheduled
+  time does (§17.2). What runs on `settle` runs at that time point too, and the time of a located
+  crossing is an analog value (PARA REVISAO).
+- **W2.** The host waits for any number of these at once. A model's own events have no path (§21)
+  and are not waited for.
+
+  | Wait | Fires at |
+  | --- | --- |
+  | a discrete carrier, or one element of an array of them, changes | the `(t, n)` at which its `changed()` fires, its initial value at `(0, 0)` included (§5.3) |
+  | a `Bit<bool>` rises, or falls | the `(t, n)` at which it goes from false to true, or from true to false. An initial value is neither |
+  | a carrier takes a value | the `(t, n)` at which it changes to that value. One that holds it already does not fire |
+  | a record is written to a stream, by any instance | the `(t, n)` of the record, which the host is given |
+  | a time `t` | `(t, 0)` |
+  | `v(a)` or `v(a, b)` crosses a level, rising, falling or either | the `(t, 0)` of the crossing, located as a `cross` with the session's `ttol` (§17.3), and as there not in a step that reads a jump (§17.3 rule 7) |
+
+- **W3.** The waits are read at the end of each microstep, after its reactions, and the transient is
+  suspended at the first `(t, n)` at which one fires. Of several that fire there, the host is told
+  the first in the order it gave them. At time 0 they are read once, when the operating point has
+  settled: a wait for a value fires if the carrier took that value there and has it then, no edge
+  fires, and one that fires is told before a `finish` of the same instant (PARA REVISAO).
+- **W4.** A wait for a time, a wait for a crossing and a stop (W5) make their instant a time point.
+  The other waits do not: the solver lands there, and `settle` does not run for it (PARA REVISAO).
+- **W5.** The host **MAY** give a **stop** earlier than the end of the transient. The transient is
+  suspended there after the whole instant, its settle phase included. A wait that fires at the time of
+  the stop is told instead of it. Only a continuation (§16.4 rule 1) moves the end of the transient:
+  a stop after it is refused, and so are a stop and a wait for a time already past (`E0806`). A
+  refused wait or stop runs nothing and leaves the transient as it was.
+- **W6.** A host action made at the instant the transient is suspended at is due at the next
+  microstep, `(t, n + 1)`. Where the instant had ended, it is opened again there: it makes no second
+  time point and no second settle phase. An instant that had nothing to run ended at microstep 0, so
+  an action there is due at `(t, 1)`. A host commit is made after the reactions of `(t, n)`, so on a carrier one of them also
+  committed to for `(t, n + 1)` the host's value is the last (§12.1.2; PARA REVISAO).
+- **W7.** When a wait fires in the settle phase, the phase is not run again on going on (PARA
+  REVISAO).
+- **W8.** The host **MAY** ask a running transient to suspend without naming an instant. It is
+  suspended after the step it is taking, never inside an operating point; a design with no analog
+  unknown is suspended after the next instant that runs. An analysis at the transient's last instant
+  is ended by the same request (§16.4 rule 3), and the transient can still go on (PARA REVISAO).
+- **W9.** A failure ends the transient for good. A refused wait, stop or action is
+  no failure. An action given before the run for a later time, which its `where` refuses only when
+  the run begins, is one (PARA REVISAO).
+- **W10.** What a session takes depends on its state. Whatever a state does not take is refused, and
+  changes nothing.
+
+  | State | It takes |
+  | --- | --- |
+  | **ready**: not run | host sources and subscriptions, the nodes to be forced, actions, a read of a param or of a carrier that has a value, the run |
+  | **suspended** at `(t, n)` | reads, actions at `(t, n + 1)` or at a later time, going on |
+  | **finished** at its last instant | reads, actions, a continuation, and an analysis there (§16.4) when no action is still due at the instant. After a `finish` record, no action and no continuation |
+  | **failed** | nothing: the refusal names the failure |
+
+  An analysis that is no transient is never suspended: once run it is finished, and takes reads only.
+
+  An analysis at the last instant names what it prints, as the same analysis run alone does, and an
+  entry it cannot give is refused. Where it names nothing it prints the entries of the transient's
+  `print` that it can give. A `let` is given there only if the transient's `print` names it (PARA
+  REVISAO).
 
 > **Resolution.** A host action taken in response to an event the host observed at `(t, n)`,
 > with no wait, is due at `(t, n + 1)`, like a commit with no delay (§15 T3). A host action
@@ -132,6 +198,15 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
 > On a node, a `force` is a potential source to `gnd` applied by the host: its application
 > and its release are each a time point and a jump, and a loop of potential contributions
 > through it is singular (`E0503`).
+
+> **Resolution** (PARA REVISAO). What a `force` takes. On the discrete side, the whole value of one
+> carrier, or of one element of an array of carriers; never a param, an event or a whole array. It
+> applies after the commits of its microstep, which go underneath. Of several host actions on one
+> carrier at one instant the last decides, the value changes once, and each is recorded. The rest of
+> a loop of definitions through a forced carrier (§8.2.3) settles on the forced value. On the
+> continuous side, a node the host named before the run, and never `gnd`: its source is part of the
+> design from the start and carries no current while the node is not forced, so naming a node changes
+> no result beyond rounding. A design that names none is solved as it is written.
 
 > **Resolution.** A host source (rule 1) is a potential source to `gnd`, never a current source:
 > a current source is an MSL module placed in a design. A transient lands on every corner of
@@ -168,20 +243,23 @@ A sketch in Python, not normative:
 ```python
 import piperine as pp
 
-sim = pp.Session("uart.pp", top="UartRx", params={"clks_per_bit": 87}, time_resolution=1e-15)
-sim.clock("clk", period=100e-9)
-bit = 87 * 100e-9
+sim = pp.Session("uart.msl", top="UartRx", analysis="transient", stop=2e-3, params={"clks_per_bit": 87})
+half = 50e-9                                     # half a period of the 10 MHz clock
+bit = 87 * 2 * half
 
-async def send(byte):
-    for level in [0] + [(byte >> k) & 1 for k in range(8)] + [1]:
-        sim.drive("rx", level)
-        await sim.wait(bit)
+def schedule(byte, start):
+    """The clock and one frame, given before the run."""
+    for k in range(20_000):
+        sim.drive("clk", k % 2 == 1, k * half)
+    for k, level in enumerate([0] + [(byte >> i) & 1 for i in range(8)] + [1]):
+        sim.drive("rx", level == 1, start + k * bit)
 
-async def test_receives_a5():
-    got = sim.rise("dv")          # armed before the frame: dv pulses inside the stop bit
-    await send(0xA5)
-    await got
-    assert sim.read("byte") == 0xA5
+sim.drive("rx", True, pp.START)                  # the line is idle high
+schedule(0xA5, 1e-6)
+stop = sim.run_until(pp.Wait.rise("dv"), stop=1e-3)
+assert stop.reason == "wait"                     # not the stop: a byte arrived
+assert sim.read("byte") == 0xA5                  # read at the instant dv rose
+sim.run()                                        # on to the end
 ```
 
 Nodesets and Monte Carlo distributions are given by path in the same way:
@@ -197,9 +275,20 @@ Nodesets and Monte Carlo distributions are given by path in the same way:
 | `E0803` | A `set` of a structural param during a run, or one that would change the structure of an extern module. Refused. | host |
 | `E0804` | A host drive of a carrier of which the host holds no drive (rule 1). | host |
 | `E0805` | A subscription to a stream after the run has started (§21). | host |
-| `E0806` | A host action scheduled for a time already past or later than the end of the analysis, or a scheduled write of a leaf of a composite param. | host |
+| `E0806` | A host action, a wait or a stop (W5) for a time already past, an action or a stop later than the end of the analysis, a continuation to a time that is not later than the last instant, or a scheduled write of a leaf of a composite param. | host |
 | `E0810` | A run starts with a node port of the top that has no host source (rule 1). | host |
 | `E0811` | The top module has a value input, which the host cannot drive as a source (rule 1). | elaboration |
+
+A path no node or carrier has is `E0801` in a wait, a `force` or a read as well, and a value or an
+edge that does not fit the carrier is `E0802`. Four refusals are the implementation's own codes
+(§0.3 rule 7):
+
+| Code | Condition | Phase |
+| --- | --- | --- |
+| `P0010` | A `release` of what is not forced (rule 3); `gnd` named as a node to force; a wait or a stop given to an analysis that is no transient. | host |
+| `P0012` | The state of the session does not take the call (W10). The message names the call, the state and, for a failed session, the failure. | host |
+| `P0013` | A `force` of a node the host did not name before the run. | host |
+| `P0014` | A wait on a carrier or a stream, or a `force` of a carrier, in a run that started with instances fused into one unit (ABI §9.2). A run that starts with a wait, a stop or a forced carrier fuses none. | host |
 
 ### 23.2 Optimization
 

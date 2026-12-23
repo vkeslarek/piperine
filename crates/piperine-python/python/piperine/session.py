@@ -169,8 +169,8 @@ class Session:
         self._native.set(path, value, _Arguments.at(at))
 
     def drive(self, port: str, value: object, at: object = START) -> None:
-        """Drive the discrete ``in`` port or the sourced node port ``port`` with ``value`` at ``at``; a ``str`` is a
-        four-state pattern."""
+        """Drive the discrete ``in`` port or the sourced node port ``port`` with ``value`` at ``at``; a ``str`` is
+        read as the port's type reads it: a variant's name, a four-state pattern."""
         self._native.drive(port, value, _Arguments.at(at))
 
     def forceable(self, node: str) -> None:

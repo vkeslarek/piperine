@@ -160,4 +160,4 @@ def test_a_diagnostics_error_carries_the_structured_diagnostics_in_order(reposit
         ("E0180", "lib.msl", 2, 18, "    flag: bool = 1.5;"),
         ("E0180", "lib.msl", 3, 19, "    other: bool = 2.5;"),
     ]
-    assert caught.value.code is None, "two diagnostics have no single code"
+    assert caught.value.code == "E0180", "of several diagnostics the code is the first one's"

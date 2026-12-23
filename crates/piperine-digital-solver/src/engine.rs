@@ -422,8 +422,12 @@ impl EngineDigital {
 
     /// Moves the engine's clock to `at` as an instant that ran nothing leaves it: the tick a host
     /// commit or a shadow made next reads as `now`. For a tick [`is_idle_at`](Self::is_idle_at) holds.
+    /// Its microstep 0, which had nothing to do, counts as run: what the host does there afterwards
+    /// ([`reopen`](Self::reopen)) is due at microstep 1.
     pub fn pass_instant(&mut self, at: DigitalTick) {
         self.now = at;
+        self.last_run = Some((at, 0));
+        self.plan.passes.begin_instant();
     }
 
     /// Whether an analysis has started this engine: its store holds the state its instants left.

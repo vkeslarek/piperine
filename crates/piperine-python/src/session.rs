@@ -26,7 +26,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::analyses::{FourierSections, NativeFourier, NativeNoiseReport};
-use crate::control::{ControlArguments, ControlSections, StateSections, StopSections, TextValue};
+use crate::control::{ControlArguments, ControlSections, StateSections, StopSections};
 use crate::design::NativeCompiledDesign;
 use crate::failure::{FailureMap, MappedFailure};
 use crate::metadata::NativeMetadata;
@@ -665,17 +665,17 @@ impl NativeSession {
         self.action(py, Command::Source { port: port.to_string(), source: source.source.clone() })
     }
 
-    /// Drives the discrete `in` port or the sourced node port `port` of the top with `value` at `at`; a `str` is a four-state
-    /// pattern.
+    /// Drives the discrete `in` port or the sourced node port `port` of the top with `value` at `at`; a `str` is read as
+    /// the port's type reads it.
     fn drive(&self, py: Python<'_>, port: &str, value: &Bound<'_, PyAny>, at: &Bound<'_, PyAny>) -> PyResult<()> {
-        let value = ControlArguments::value(value, TextValue::Pattern, "drive")?;
+        let value = ControlArguments::value(value, "drive")?;
         let at = ControlArguments::at(at)?;
         self.action(py, Command::Drive { port: port.to_string(), value, at })
     }
 
     /// Sets the param `path` to `value` at `at`; a `str` is read as the param's type reads it.
     fn set(&self, py: Python<'_>, path: &str, value: &Bound<'_, PyAny>, at: &Bound<'_, PyAny>) -> PyResult<()> {
-        let value = ControlArguments::value(value, TextValue::Text, "set")?;
+        let value = ControlArguments::value(value, "set")?;
         let at = ControlArguments::at(at)?;
         self.action(py, Command::Set { path: path.to_string(), value, at })
     }
@@ -687,7 +687,7 @@ impl NativeSession {
 
     /// Forces the carrier or forceable node `path` to `value` from `at` until its release.
     fn force(&self, py: Python<'_>, path: &str, value: &Bound<'_, PyAny>, at: &Bound<'_, PyAny>) -> PyResult<()> {
-        let value = ControlArguments::value(value, TextValue::Text, "force")?;
+        let value = ControlArguments::value(value, "force")?;
         let at = ControlArguments::at(at)?;
         self.action(py, Command::Force { path: path.to_string(), value, at })
     }

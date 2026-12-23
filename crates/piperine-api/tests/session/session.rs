@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamValue, Project, RunSpec, Session, TableCell};
+use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, Project, RunSpec, Session, TableCell, Advanced, At, HostValue};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -127,7 +127,7 @@ fn the_top_key_names_the_module() {
     let text = format!("{DEVICES}\n{}\n{}", LoneSource::portless("A"), LoneSource::portless("B"));
     let session = SessionOpening::open(&text, &SessionOpening::flags("op", Some("B")), &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(session.top(), "B");
-    assert_eq!(session.ir().top().path(), "B", "the elaborated top is B");
+    assert_eq!(Advanced::ir(&session).top().path(), "B", "the elaborated top is B");
 }
 
 #[test]
@@ -172,7 +172,7 @@ fn a_run_compiles_once_and_never_during_an_analysis() {
     assert_eq!(compiler.design_builds(), 1, "one build of the design");
     assert!(matches!(session.built(), SessionBuilt::Compiled { .. }), "{:?}", session.built());
     // a transient of the bound circuit: 5 us, the `step` run's stop
-    let circuit = session.circuit().expect("a circuit before any run");
+    let circuit = Advanced::circuit(&mut session).expect("a circuit before any run");
     let result = circuit.transient(TransientAnalysisOptions::new(5e-6, 5e-9), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
     assert!(result.len() > 1, "the transient ran");
     assert_eq!(compiler.design_builds(), 1, "no analysis ran the compiler");
@@ -192,8 +192,8 @@ fn a_top_with_discrete_in_ports_starts_them_at_their_initial_values() {
         "{DEVICES}\nmodule Top(in en: Bit = true) {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n"
     );
     let mut session = SessionOpening::open(&text, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
-    assert!(session.ir().net_at("Top.en").is_some(), "the port is a net of the top");
-    let circuit = session.circuit().expect("a circuit");
+    assert!(Advanced::ir(&session).net_at("Top.en").is_some(), "the port is a net of the top");
+    let circuit = Advanced::circuit(&mut session).expect("a circuit");
     let result = circuit.transient(TransientAnalysisOptions::new(1e-9, 1e-10), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
     // the first step is the operating point; a `Bit` is laid out as its value byte (ABI §4.2):
     // nothing wrote `en` after its initial value, so it holds `true`
@@ -218,7 +218,7 @@ fn an_undriven_top_port_without_default_refuses_the_analysis() {
         other => panic!("E0187 naming `en`, found {other:?}"),
     }
     let mut driven = SessionOpening::open(&text, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
-    driven.drive("en", ParamValue::Bool(true), 0.0).expect("a drive at 0");
+    driven.drive("en", HostValue::Bool(true), At::Start).expect("a drive at 0");
     driven.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
 }
 
@@ -397,7 +397,7 @@ fn an_integer_param_set_by_text_in_range() {
     // PI-01 AC 4 (D24): a decimal, `0x`, `0b` literal with `_` in the range of `u8` is the value.
     let mut session = Typed::session();
     for (text, wanted) in [("6", 6), ("0x1F", 31), ("0b101", 5), ("2_0", 20), ("255", 255)] {
-        session.set_text("Top.l.n", text).unwrap_or_else(|f| panic!("`{text}`: {f}"));
+        session.set("Top.l.n", HostValue::Text(text.into()), At::Start).unwrap_or_else(|f| panic!("`{text}`: {f}"));
         assert_eq!(Typed::shown(&session, "n"), piperine_api::TableCell::Integer(wanted), "`{text}`");
     }
 }
@@ -408,7 +408,7 @@ fn an_integer_out_of_range_is_e0802() {
     // the param and the value, and the param keeps its value.
     let mut session = Typed::session();
     for text in ["256", "-1", "1.5", "six"] {
-        match session.set_text("Top.l.n", text) {
+        match session.set("Top.l.n", HostValue::Text(text.into()), At::Start) {
             Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.l.n") && message.contains(text), "{message}"),
             other => panic!("`{text}`: E0802, found {other:?}"),
         }
@@ -421,9 +421,9 @@ fn an_enum_param_set_by_variant_name() {
     // PI-02 AC 3: `Slow` is the variant, bare or as `Mode::Slow`.
     let mut session = Typed::session();
     assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Fast".into()), "the default");
-    session.set_text("Top.l.md", "Slow").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.md", HostValue::Text("Slow".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Slow".into()));
-    session.set_text("Top.l.md", "Mode::Fast").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.md", HostValue::Text("Mode::Fast".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::shown(&session, "md"), piperine_api::TableCell::Text("Fast".into()));
 }
 
@@ -431,7 +431,7 @@ fn an_enum_param_set_by_variant_name() {
 fn an_unknown_variant_is_e0802_listing_the_variants() {
     // PI-02 AC 4: a name `Mode` does not declare is E0802 naming the param and listing the variants.
     let mut session = Typed::session();
-    match session.set_text("Top.l.md", "Medium") {
+    match session.set("Top.l.md", HostValue::Text("Medium".into()), At::Start) {
         Err(Failure::Host { code: "E0802", message }) => {
             assert!(message.contains("Top.l.md") && message.contains("`Medium`"), "{message}");
             assert!(message.contains("`Fast`") && message.contains("`Slow`"), "the variants are listed: {message}");
@@ -445,13 +445,13 @@ fn an_option_param_set_to_a_value_or_none() {
     // PI-03 AC 4: a value of `f64` is `Some` of it, bare or as `Some(..)`, and `None` is `None`.
     let mut session = Typed::session();
     assert_eq!(Typed::literal(Typed::shown(&session, "rs")), "None", "left out: `None`");
-    session.set_text("Top.l.rs", "2500").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.rs", HostValue::Text("2500".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(Typed::shown(&session, "rs")), "Some(2500)");
-    session.set_text("Top.l.rs", "None").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.rs", HostValue::Text("None".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(Typed::shown(&session, "rs")), "None");
-    session.set_text("Top.l.rs", "Some(10)").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.rs", HostValue::Text("Some(10)".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(Typed::shown(&session, "rs")), "Some(10)");
-    assert!(matches!(session.set_text("Top.l.rs", "lots"), Err(Failure::Host { code: "E0802", .. })));
+    assert!(matches!(session.set("Top.l.rs", HostValue::Text("lots".into()), At::Start), Err(Failure::Host { code: "E0802", .. })));
 }
 
 #[test]
@@ -460,7 +460,7 @@ fn a_payload_enum_param_is_set_by_its_leaves_not_by_text() {
     // a text for the whole param is E0802 naming the param and pointing at its leaves.
     let mut session = Typed::session();
     assert!(matches!(Typed::shown(&session, "rating"), piperine_api::TableCell::Composite(_)), "{:?}", Typed::shown(&session, "rating"));
-    match session.set_text("Top.l.rating", "Resistance") {
+    match session.set("Top.l.rating", HostValue::Text("Resistance".into()), At::Start) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.l.rating") && message.contains("leaves"), "{message}"),
         other => panic!("E0802, found {other:?}"),
     }
@@ -691,36 +691,36 @@ fn params_passed_through_a_wrappers_placement_run() {
     assert_eq!(shown(&session, "n"), piperine_api::TableCell::Integer(4));
     assert_eq!(shown(&session, "md"), piperine_api::TableCell::Text("Fast".into()));
     assert!(matches!(shown(&session, "rs"), piperine_api::TableCell::Composite(_)), "the `Option` reached the child: {:?}", shown(&session, "rs"));
-    session.set_text("Top.w.n", "6").unwrap_or_else(|f| panic!("{f}"));
-    session.set_text("Top.w.md", "Slow").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.n", HostValue::Text("6".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.md", HostValue::Text("Slow".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(shown(&session, "n"), piperine_api::TableCell::Integer(6), "the child follows the wrapper's integer");
     assert_eq!(shown(&session, "md"), piperine_api::TableCell::Text("Slow".into()), "and its enum");
     // §8.1.23, PI-03 AC 4: a `set` of the wrapper's `Option` recomputes the value bound from it, a wrapper with no pin included
-    session.set_text("Top.w.rs", "3000").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.rs", HostValue::Text("3000".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(shown(&session, "rs")), "Some(3000)", "a plain value is `Some` of it in the child");
-    session.set_text("Top.w.rs", "None").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.rs", HostValue::Text("None".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(shown(&session, "rs")), "None");
     // a derived enum value (an `if` over a `bool` param) is recomputed as the variant it selects (F29)
     assert_eq!(shown(&session, "md2"), piperine_api::TableCell::Text("Fast".into()));
-    session.set_text("Top.w.slow", "true").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.slow", HostValue::Text("true".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(shown(&session, "md2"), piperine_api::TableCell::Text("Slow".into()));
     // an `Option` bound to a plain value of the parent's (`{ rs2: rt }`) is `Some` of it, and follows a `set`; a `match` over an integer picks the variant
     assert_eq!(Typed::literal(shown(&session, "rs2")), "Some(3000)");
-    session.set_text("Top.w.rt", "2500").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.rt", HostValue::Text("2500".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(shown(&session, "rs2")), "Some(2500)");
     assert_eq!(shown(&session, "md3"), piperine_api::TableCell::Text("Fast".into()));
-    session.set_text("Top.w.k", "2").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.k", HostValue::Text("2".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(shown(&session, "md3"), piperine_api::TableCell::Text("Slow".into()));
     // an integer above 2^53 crosses a derive function exactly (PI-01 AC 4): the child holds the wrapper's value, and the param a placement
     // gives takes no write of its own
-    session.set_text("Top.w.big", "9007199254740993").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.big", HostValue::Text("9007199254740993".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(shown(&session, "big"), piperine_api::TableCell::Integer(9_007_199_254_740_993), "the child reads the exact integer");
     for entry in ["Top.w.i.big"] {
-        match session.set_text(entry, "5") {
+        match session.set(entry, HostValue::Text("5".into()), At::Start) {
             Err(Failure::Host { code: "E0802", .. }) => {}
             other => panic!("{entry}: E0802, found {other:?}"),
         }
-        match session.set_text(entry, "9007199254740993") {
+        match session.set(entry, HostValue::Text("9007199254740993".into()), At::Start) {
             Err(Failure::Host { code: "E0802", .. }) => {}
             other => panic!("{entry}: E0802, found {other:?}"),
         }
@@ -728,15 +728,15 @@ fn params_passed_through_a_wrappers_placement_run() {
     // an `Option` bound to an expression over params follows them (§8.1.19, §8.1.23): `rt * 2.0` and `a + b`
     assert_eq!(Typed::literal(shown(&session, "rs3")), "Some(5000)");
     assert_eq!(Typed::literal(shown(&session, "rs4")), "Some(3)");
-    session.set_text("Top.w.b", "5").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.b", HostValue::Text("5".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Typed::literal(shown(&session, "rs4")), "Some(6)", "`a + b` over two params");
     // a value computed by `match` over an enum param, before and after a set
     assert_eq!(shown(&session, "r"), piperine_api::TableCell::Real(3000.0), "`md` was set to Slow above");
-    session.set_text("Top.w.md", "Fast").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.md", HostValue::Text("Fast".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(shown(&session, "r"), piperine_api::TableCell::Real(1000.0));
     // a wrapper with no pin: `None` where the child already holds `None` changes nothing and succeeds (F30)
-    session.set_text("Top.w.rs", "None").unwrap_or_else(|f| panic!("{f}"));
-    session.set_text("Top.w.rs", "None").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.rs", HostValue::Text("None".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.w.rs", HostValue::Text("None".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
 }
 
 #[test]
@@ -775,9 +775,9 @@ fn a_structural_param_overrides_before_the_run_and_is_refused_during_it() {
     let settings = CompileCache::shared().settings();
     let overrides = RequestOverrides { param_texts: vec![("Top.count".to_string(), "3".to_string())], stop: Some(1e-6), ..SessionOpening::flags("transient", Some("Top")) };
     let mut session = SessionOpening::open(GENERIC_ARGUMENT, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
-    let bodies: Vec<String> = session.ir().bodies().map(|body| body.name().to_string()).collect();
+    let bodies: Vec<String> = Advanced::ir(&session).bodies().map(|body| body.name().to_string()).collect();
     assert!(bodies.iter().any(|name| name == "Taps::<3>") && !bodies.iter().any(|name| name == "Taps::<2>"), "the instance takes the overridden value: {bodies:?}");
-    match session.set_at("Top.count", 4.0, 5e-7) {
+    match session.set("Top.count", HostValue::Real(4.0), At::Time(5e-7)) {
         Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.count` is a structural param"), "{message}"),
         other => panic!("E0803, found {other:?}"),
     }
