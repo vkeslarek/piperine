@@ -1,5 +1,5 @@
 //! `TableText` and `HexText`: the text `parse_table` and `parse_hex` read at elaboration (§22.6.4).
-//! A text that fits the format and not the `const`'s type is `E0614` (§20 rule 5), naming the source and the
+//! A text that fits the format and not the type it is read at is `E0614` (§22.6.4 rule 5), naming the source and the
 //! row; a text that is not in the format at all is `E0706` naming the source, the row and the token.
 
 use piperine_numbers::decimal::DecimalText;
@@ -16,9 +16,9 @@ pub struct TableFault {
 }
 
 impl TableFault {
-    /// `E0614`: the text does not fit the `const`'s type (§22.6.4 rule 5).
+    /// `E0614`: the text does not fit the type it is read at (§22.6.4 rule 5).
     pub(super) fn misfit(source: &str, row: usize, why: String) -> TableFault {
-        TableFault { code: "E0614", message: format!("the text of {source} does not fit the `const`'s type at row {row}: {why}") }
+        TableFault { code: "E0614", message: format!("the text of {source} does not fit the type it is read at, row {row}: {why}") }
     }
 
     /// `E0706`: a token that is not in the format of §22.6.4 (rule 6).

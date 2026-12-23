@@ -69,7 +69,7 @@ pub enum ConstFault {
         /// The file access fault.
         fault: FileFault,
     },
-    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the `const`'s type
+    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the type it is read at
     /// (`E0614`) or is not in the format (`E0706`, §22.6.4), `message` naming the source and the row; or an item read through
     /// `Self` that no `impl` writes for the instance's arguments (`E0161`, §3.7.8).
     Coded {
