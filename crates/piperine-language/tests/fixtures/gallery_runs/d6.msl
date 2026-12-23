@@ -1,0 +1,14 @@
+// The integrator with 0.4 V at its input and a 20 ns clock. Capacitor has the behaviour of section 11.
+analog for Capacitor { i(p, n) +> c * ddt(v(p, n)); }
+module Oscillator(out clk: Bit = false) {}
+digital for Oscillator { on clk.changed() { clk <- !clk after 10n; } }
+module Level(p: Electrical) {}
+analog for Level { v(p) +> 0.4; }
+module Gallery() {
+    signal clk: Bit;
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let oscillator = Oscillator(clk);
+    let level = Level(vin);
+    let integrator = ScIntegrator(vin, vout, clk);
+}

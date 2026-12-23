@@ -3,6 +3,7 @@
 
 mod excerpts;
 mod galleries;
+mod gallery_runs;
 mod library;
 
 mod on_demand;

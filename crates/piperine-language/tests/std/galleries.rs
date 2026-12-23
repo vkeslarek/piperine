@@ -13,6 +13,8 @@ use piperine_language::msl::format::Formatter;
 use piperine_language::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 use piperine_language_fixtures::spec_corpus::{BlockClass, SpecBlock, SpecCorpus};
 
+use crate::gallery_runs::GalleryRun;
+
 /// One gallery section: (section, fixture models appended to its fence, `std` items it must
 /// reference at least, by qualified name).
 struct Row {
@@ -149,6 +151,15 @@ impl GalleryText {
 
     fn fixtures_of(section: &str) -> &'static [&'static str] {
         TABLE.iter().find(|r| r.section == section).unwrap_or_else(|| panic!("a row for {section}")).fixtures
+    }
+
+    /// The program that runs the fence number `index` of `section`: the fence, the fixtures of its row, then the harness.
+    fn program(section: &str, index: usize, harness: &str) -> String {
+        let fence = GalleryText::galleries().into_iter().filter(|g| g.section == section).nth(index).unwrap_or_else(|| panic!("fence {index} of {section}"));
+        let mut text = GalleryText::assemble(&fence.block.text, GalleryText::fixtures_of(section));
+        text.push('\n');
+        text.push_str(&GalleryRun::harness(harness));
+        text
     }
 }
 
@@ -549,4 +560,39 @@ fn the_fences_of_the_generic_library_are_checked() {
         let lines: Vec<String> = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect();
         assert!(lines.is_empty(), "{} ({}:{}) is held to the checker: {lines:?}", g.section, g.block.file, g.block.line);
     }
+}
+
+/// Every fence of Appendix D runs (U4). Each value is derived from the model's equations, never read off a run.
+#[test]
+fn every_fence_of_d_runs() {
+    // D.1: straight segments through (0, 0), (1 us, 2 V), (3 us, 1 V); past the last point the source holds 1 V.
+    // Halfway up the first segment is 1 V, halfway down the second 1.5 V.
+    let pwl = GalleryRun::transient(&GalleryText::program("D.1", 0, "d1"), 4e-6, 0.5e-6, &["sink"]);
+    pwl.assert_reals("sink", &[(0.5e-6, 1.0), (1e-6, 2.0), (2e-6, 1.5), (3e-6, 1.0), (3.5e-6, 1.0)], 1e-6);
+
+    // D.2: with no jitter the clock changes every half period, 0.5 us, from false at time 0
+    let clock = GalleryRun::transient(&GalleryText::program("D.2", 0, "d2"), 1.75e-6, 0.25e-6, &["clk"]);
+    clock.assert_levels("clk", &[(0.25e-6, false), (0.75e-6, true), (1.25e-6, false), (1.75e-6, true)]);
+
+    // D.3: v(vctl) = 0, so f = f0 = 1 GHz and the phase starts at 0 in [-0.5, 0.5). The clock is high from the start,
+    // falls when the phase reaches 0.25 (0.25 ns) and rises when it reaches -0.25 after the wrap (0.75 ns)
+    let vco = GalleryRun::transient(&GalleryText::program("D.3", 0, "d3"), 1.75e-9, 0.125e-9, &["clk"]);
+    vco.assert_levels("clk", &[(0.125e-9, true), (0.375e-9, false), (0.625e-9, false), (0.875e-9, true), (1.125e-9, true), (1.375e-9, false), (1.625e-9, false)]);
+
+    // D.4: vref code / 256 is 0.25 V for 64 and 0.75 V for 192; the edge of 100 ps starts at 1 ns, so it is halfway at
+    // 1.05 ns
+    let dac = GalleryRun::transient(&GalleryText::program("D.4", 0, "d4"), 1.5e-9, 50e-12, &["sink"]);
+    dac.assert_reals("sink", &[(0.5e-9, 0.25), (1.05e-9, 0.5), (1.3e-9, 0.75)], 1e-6);
+
+    // D.5: c dv(x)/dt = (v(vin) - fb) / r with v(vin) = 0 and fb = -vref or +vref, so x ramps at vref / (r c) = 1e7 V/s,
+    // up while bit is false. The clock rises at 5 ns (x = 0.05 V, bit becomes true) and at 15 ns (x = -0.05 V, false)
+    let modulator = GalleryRun::transient(&GalleryText::program("D.5", 0, "d5"), 20e-9, 2e-9, &["q", "modulator.x"]);
+    modulator.assert_levels("q", &[(4e-9, false), (6e-9, true), (14e-9, true), (16e-9, false)]);
+    modulator.assert_reals("modulator.x", &[(4e-9, 0.04), (6e-9, 0.04), (10e-9, 0.0), (14e-9, -0.04), (16e-9, -0.04), (20e-9, 0.0)], 1e-4);
+
+    // D.6: at the operating point every switch is off and cs holds v(vin) / 2 = 0.2 V. The first phi2 (at 50 ps) moves
+    // that charge onto cf: cs / cf 0.2 V = 0.05 V. Each later period adds cs / cf v(vin) = 0.25 0.4 V = 0.1 V, at
+    // phi2 (20.05 ns, 40.05 ns, 60.05 ns)
+    let integrator = GalleryRun::transient(&GalleryText::program("D.6", 0, "d6"), 70e-9, 2e-9, &["vout"]);
+    integrator.assert_reals("vout", &[(8e-9, 0.05), (18e-9, 0.05), (28e-9, 0.15), (48e-9, 0.25), (68e-9, 0.35)], 1e-3);
 }
