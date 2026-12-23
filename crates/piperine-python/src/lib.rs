@@ -8,6 +8,7 @@
 //! - `request`: the Python keyword overrides to the Rust request.
 //! - `design`: a design built once that opens sessions, and the token that cancels a run.
 //! - `session`: opening a selected run over the host's settings.
+//! - `batch`: a sweep, a Monte Carlo run and an optimization over one compiled design, and their reports.
 //! - `record`: the collector and the Python mirror of one delivered record.
 //! - `table`: the typed result table as columns of cells.
 //! - `value`: one typed cell or record field as its Python value.
@@ -40,6 +41,10 @@ mod design;
 /// The native session mirror.
 #[cfg(feature = "python")]
 mod session;
+
+/// The native batch calls and their reports.
+#[cfg(feature = "python")]
+mod batch;
 
 /// The record collector and the native record mirror.
 #[cfg(feature = "python")]
@@ -83,6 +88,9 @@ mod binding {
         crate::design::NativeCompiledDesign::register(module)?;
         crate::design::NativeCancelToken::register(module)?;
         crate::session::NativeSession::register(module)?;
+        crate::batch::NativeDraw::register(module)?;
+        crate::batch::NativeMonteCarloReport::register(module)?;
+        crate::batch::NativeOptimizeReport::register(module)?;
         crate::record::NativeRecord::register(module)?;
         crate::metadata::NativeMetadata::register(module)?;
         crate::metadata::NativeParamInfo::register(module)?;

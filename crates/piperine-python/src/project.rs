@@ -10,7 +10,9 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 
+use crate::batch::{NativeMonteCarloReport, NativeOptimizeReport, PyBatch};
 use crate::failure::{FailureMap, MappedFailure};
+use crate::table::NativeTable;
 
 /// The native project: the opened package or lone file, kept for the session it builds.
 #[pyclass(module = "piperine._piperine", name = "_Project")]
@@ -97,6 +99,46 @@ impl NativeProject {
     fn compile(&self, py: Python<'_>, run: Option<String>, keywords: Option<&Bound<'_, PyDict>>) -> PyResult<crate::design::NativeCompiledDesign> {
         let empty = PyDict::new(py);
         crate::design::NativeCompiledDesign::build(py, &self.project, run, keywords.unwrap_or(&empty))
+    }
+
+    /// The one table of a sweep of the run `run`: `arguments` are the method's own, `keywords` the request overrides and
+    /// `on_point` what each point is handed to.
+    #[pyo3(signature = (run, arguments, on_point=None, keywords=None))]
+    fn sweep(
+        &self,
+        run: Option<String>,
+        arguments: &Bound<'_, PyDict>,
+        on_point: Option<Py<PyAny>>,
+        keywords: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<NativeTable> {
+        let empty = PyDict::new(arguments.py());
+        PyBatch::prepared(&self.project, run, arguments, on_point, keywords.unwrap_or(&empty))?.sweep()
+    }
+
+    /// The report of a Monte Carlo run of the run `run`, as [`NativeProject::sweep`] reads its arguments.
+    #[pyo3(signature = (run, arguments, on_point=None, keywords=None))]
+    fn monte_carlo(
+        &self,
+        run: Option<String>,
+        arguments: &Bound<'_, PyDict>,
+        on_point: Option<Py<PyAny>>,
+        keywords: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<NativeMonteCarloReport> {
+        let empty = PyDict::new(arguments.py());
+        PyBatch::prepared(&self.project, run, arguments, on_point, keywords.unwrap_or(&empty))?.monte_carlo()
+    }
+
+    /// The report of an optimization of the run `run`, as [`NativeProject::sweep`] reads its arguments.
+    #[pyo3(signature = (run, arguments, on_point=None, keywords=None))]
+    fn optimize(
+        &self,
+        run: Option<String>,
+        arguments: &Bound<'_, PyDict>,
+        on_point: Option<Py<PyAny>>,
+        keywords: Option<&Bound<'_, PyDict>>,
+    ) -> PyResult<NativeOptimizeReport> {
+        let empty = PyDict::new(arguments.py());
+        PyBatch::prepared(&self.project, run, arguments, on_point, keywords.unwrap_or(&empty))?.optimize()
     }
 
     /// Every stage before the design is built; a single failure is raised as its mapped exception, several
