@@ -7,7 +7,7 @@
 use super::StructureLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Child, ChildValue, TypeConstant, NodeRole, Terminal};
+use piperine_ir::{BuildFunctionSpec, Child, ChildValue, Expression, ExpressionId, Local, TypeConstant, NodeRole, Terminal};
 
 use super::anonymous::WrittenPlacements;
 use super::bundles::PortBindings;
@@ -20,7 +20,6 @@ use super::generation::Iteration;
 use crate::elaboration::functions::instances::FunctionInstance;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::templates::TemplateValue;
-use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
 use crate::pom::{BehaviorKind, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, StructClass};
 use crate::types::CheckedType;
@@ -103,9 +102,7 @@ impl StructureLowering<'_, '_, '_> {
             let owner = self.state.design.expression_node(call).owner;
             for iteration in self.iterations_around(call) {
                 let mut bindings = keys.clone();
-                for (variable, value) in &iteration.values {
-                    bindings.bind(*variable, TypeConstant::Integer(*value));
-                }
+                self.bind_iteration(&mut bindings, &iteration);
                 // a placement in an arm a `const` condition does not take places nothing (`choices.rs`)
                 if !self.reduced_choices(module, &bindings).pruned.contains(&call) {
                     let key = PlacementKey { call, iteration: self.iteration_ordinals(owner, &iteration) };
@@ -158,13 +155,10 @@ impl StructureLowering<'_, '_, '_> {
                 let key = PlacementKey { call, iteration: self.iteration_ordinals(owner, &iteration) };
                 let Some(index) = self.state.structure.child_indices.get(&(frame, key)).copied() else { continue };
                 let outside = placing.values.unrolled.clone();
-                for (variable, value) in &iteration.values {
-                    placing.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
-                }
+                self.enter_iteration(&mut placing, &iteration);
                 // the names the patterns of the arms around the placement bind are constants of it (`choices.rs`)
                 let names = self.reduced_choices(module, &self.frame_bindings(frame).overlaid(&placing.values.unrolled)).names;
                 placing.values.unrolled = placing.values.unrolled.overlaid(&names);
-                placing.digital.ordinals = iteration.ordinals.clone();
                 let loops = iteration.ordinals.iter().map(|(_, ordinal)| u64::from(*ordinal)).collect();
                 let name = self.instance_name(module, call, loops);
                 self.place_child_at(&placing, (call, child_module), &name, index);
@@ -418,7 +412,7 @@ impl StructureLowering<'_, '_, '_> {
         let file = self.state.design.declaration_data(node.owner).file;
         let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
         if !self.is_placement_of(class, module) {
-            self.refuse(file, node.span, StructureForm::PlacementThroughTemplateValue);
+            self.internal_error("a call that places nothing reached the placement of a child");
             return None;
         }
         let Ok(through) = self.template_through(scope, call, class) else { return None };
@@ -613,7 +607,7 @@ impl StructureLowering<'_, '_, '_> {
                 _ => None,
             };
             let Some(index) = index else {
-                self.refuse_with(file, field.span, StructureForm::PlacementThatSets, [field.name.text.to_string()]);
+                self.report(file, Diagnostic::new("E0320", format!("the placed module has no param `{}`", field.name.text), field.span, "no such param"));
                 ok = false;
                 continue;
             };
@@ -624,7 +618,7 @@ impl StructureLowering<'_, '_, '_> {
             }
             // the params of an operator the child is placed in are the constants its own placement bound
             let bindings = if scope.values.frame != 0 || self.is_template_param(params[index]) { scope.values.keys.clone() } else { Bindings::new() }.overlaid(&scope.values.unrolled);
-            match self.lower_given_value(scope, file, child, (index as u32, field.value), &bindings) {
+            match self.lower_given_value(scope, child, (index as u32, field.value), &bindings) {
                 Some(given) => out.push(given),
                 None => ok = false,
             }
@@ -635,24 +629,20 @@ impl StructureLowering<'_, '_, '_> {
     /// The value `expr` gives the param at `index` of the placement `child`: folded over `bindings` when it reads no param of the
     /// parent; one that does is lowered over the parent's params and kept beside the child as a `ChildValue::Expression`.
     /// `None` after a diagnostic.
-    fn lower_given_value(&mut self, scope: &ElaboratorScope, file: FileId, child: u32, (index, expr): (u32, BodyExpressionId), bindings: &Bindings) -> Option<(u32, Option<TypeConstant>, BodyExpressionId)> {
+    fn lower_given_value(&mut self, scope: &ElaboratorScope, child: u32, (index, expr): (u32, BodyExpressionId), bindings: &Bindings) -> Option<(u32, Option<TypeConstant>, BodyExpressionId)> {
         match self.fold_param_value(expr, bindings) {
             Ok(value) => Some((index, Some(value), expr)),
             // A value over the parent's params (`{ r: r_top }`, `{ l }`): the authored child
             // shows the expression, the instance table the constant of each instance.
             Err(ConstFault::UnboundParam { .. }) => {
                 let mut sub = ElaboratorScope::sub_scope(scope);
-                match self.values().lower_expression(&mut sub, expr) {
-                    Some(value) if sub.values.locals.is_empty() => {
-                        self.state.digital.structure.child_params.push((child, index, ChildValue::Expression(value)));
-                        Some((index, None, expr))
-                    }
-                    Some(_) => {
-                        self.elaboration.refuse(file, self.state.design.expression_node(expr).span, StructureForm::LetInParamValue);
-                        None
-                    }
-                    None => None,
+                let mut value = self.values().lower_expression(&mut sub, expr)?;
+                // a placement has no local of its own: a value that binds one is computed by a function of the params it reads
+                if !sub.values.locals.is_empty() {
+                    value = self.lower_given_function(scope, expr, value)?;
                 }
+                self.state.digital.structure.child_params.push((child, index, ChildValue::Expression(value)));
+                Some((index, None, expr))
             }
             Err(fault) => {
                 self.const_fault(&fault, "a param value");
@@ -661,4 +651,26 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
+    /// The value `expr` of a placement as a call of a function whose parameters are the params of the body that `value`, the
+    /// expression as lowered in place, reads: its `let`s, loops and patterns are the locals of that function. `None` after a
+    /// diagnostic.
+    fn lower_given_function(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, value: ExpressionId) -> Option<ExpressionId> {
+        let read = self.body_param_types(value);
+        let origin = self.expression_origin(expr);
+        let mut inside = ElaboratorScope::sub_scope(scope);
+        let params: Vec<Local> = read.iter().map(|(index, ty)| Local { name: format!("param{index}"), value_type: ty.clone(), mutable: false }).collect();
+        inside.values.locals = params.clone();
+        inside.values.param_locals = read.keys().enumerate().map(|(local, index)| (*index, local as u32)).collect();
+        let body = self.values().lower_expression(&mut inside, expr)?;
+        if !self.body_params_read(body).is_empty() {
+            self.internal_error("a param value computed by a function reads a param of the body in a scope of its own");
+            return None;
+        }
+        let result = self.type_of(body);
+        let function = self.state.functions.variants.reserve_synthetic(result.clone());
+        let spec = BuildFunctionSpec { name: format!("given$fn{}", function.index()), origin: origin.clone(), params, return_type: result.clone(), locals: inside.values.locals, body };
+        self.state.functions.variants.fill_synthetic(function, spec);
+        let arguments = read.into_iter().map(|(index, ty)| self.emit(Expression::Param(index), ty, origin.clone())).collect();
+        Some(self.emit(Expression::Call { function, arguments }, result, origin))
+    }
 }

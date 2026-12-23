@@ -35,6 +35,12 @@ impl Divergences {
         self.expressions.contains_key(&expr.index())
     }
 
+    /// Whether code of the statements `statements` and the value `value` leaves before its end: its value diverges, or its last
+    /// statement is a diverging expression.
+    pub(in crate::elaboration) fn leaves(&self, statements: &[LoweredStmt], value: Option<LoweredExpr>) -> bool {
+        value.is_some_and(|value| self.diverges(value)) || statements.last().is_some_and(|last| self.statements.contains_key(&last.index()))
+    }
+
     /// Remembers that statement `stmt` is `Statement::Expression(expr)` of a diverging expression.
     pub(in crate::elaboration) fn note_statement(&mut self, stmt: LoweredStmt, statement: &Statement) {
         if let Statement::Expression(expr) = statement

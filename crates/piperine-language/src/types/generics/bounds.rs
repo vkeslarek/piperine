@@ -548,7 +548,7 @@ impl BoundCheck<'_, '_> {
                 Some(fields) => fields.iter().all(|field| self.record_part(&field.value_type)),
                 None => false,
             },
-            CheckedType::Enum(_) => self.checker.trait_typing().repr_levels(ty).is_some() || self.checker.expressions().is_plain_composite(ty, true),
+            CheckedType::Enum(_) => self.checker.trait_typing().repr_levels(ty).is_some() || self.checker.expressions().is_plain_composite(ty),
             other => self.impl_exists(LanguageItem::RecordValue, other),
         }
     }

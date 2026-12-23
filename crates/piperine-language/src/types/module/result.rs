@@ -3,7 +3,6 @@
 //! `let` that reads itself is `E0332`, or `E0353` when the cycle passes through a result that depends
 //! directly on its input (§8.3.5).
 
-use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
 use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, ModuleData, PomResolution};
 
@@ -31,8 +30,7 @@ impl ModuleTyping<'_, '_> {
                 self.coded(file, "E0301", name_span, message, "no result");
             }
             (None, Some(result)) => {
-                let span = self.state.design.expression_node(result).span;
-                self.refuse(file, span, StructureForm::ModuleResult);
+                // the parser reported it (`E0302`): the expression is typed for its own faults
                 self.expressions().infer(result);
             }
             (None, None) => {}
@@ -64,7 +62,12 @@ impl ModuleTyping<'_, '_> {
     /// Whether the `let` name `binding` names an instance: its `let`'s value (through parentheses) is a placement of a module
     /// (§8.2.14), not a template (§8.4.1).
     pub(in crate::types) fn binds_an_instance(&self, binding: DeclarationId) -> bool {
-        let Some(parent) = self.state.design.declaration_data(binding).parent else { return false };
+        let declared = self.state.design.declaration_data(binding);
+        // the `let` of a block inside the value has the item as its parent too, and names no instance
+        if !matches!(&declared.kind, DeclarationKind::Binding(data) if data.origin == crate::pom::BindingOrigin::BodyLet) {
+            return false;
+        }
+        let Some(parent) = declared.parent else { return false };
         let DeclarationKind::Let(data) = &self.state.design.declaration_data(parent).kind else { return false };
         let mut value = data.value;
         while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {

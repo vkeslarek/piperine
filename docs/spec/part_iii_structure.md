@@ -204,7 +204,9 @@ argument, a generation range or condition, an array length, a param default and 
 - **§8.1.3** Units, param name aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
   not model text. `///` documents a param (§21). The rest belongs to the host session (§23).
 - **§8.1.15** A param's type is a value type. A module's name is one (§8.4). A param is never a
-  carrier and is never written by a model: there is no assignment form for it.
+  carrier and is never written by a model: there is no assignment form for it. The type is a number, a `bool`, an enum, `str`, a module,
+  or a struct, a tuple, an array or an `Option` of these; any other (a node, a carrier, an event, a function type, a range, an iterator)
+  is `E0180`. A param whose type holds a `str` or a module in any part is an elaboration value like a `str` param (§8.1.19).
 - **§8.1.16** A default is a const expression over constants, const generics and earlier params.
   It is folded at elaboration for each instance, over the values its earlier params take there;
   reading the param itself or a later one is `E0321`.
@@ -404,7 +406,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   a gap has no value as a whole: read whole, or handed whole to a port or a function, it is `E0342` naming its first absent element.
 - **§8.2.23** An item declared in a generation `for` makes an array, one element per iteration in
   iteration order, indexed from 0. Nested `for`s nest the array. Inside the loop body the name
-  denotes the current iteration's element.
+  denotes the current iteration's element. The `for` runs over what a `for` of a function does (§1.8.9): a range, an array or an
+  iterator, in order, its pattern binding the parts of each element as constants of the iteration.
 - **§8.2.24** An item declared in a generation `if` exists only when its arm is elaborated. A
   reference to an item that does not exist is an elaboration error.
 - **§8.2.8** `pub` on an item makes it visible to the parent as `inst.name`. A parent **MAY** read
@@ -433,6 +436,9 @@ expression" survive only as a reading of that order: a **discrete expression** i
 
 > **Resolution.** §8.2.7: a value of an array type holds every element of the type, and a gap has none to give, so a gapped
 > array is used by its elements. *(PARA REVISAO: `spec-closure` T324, ruled by the coordinator.)*
+
+> **Resolution.** §8.2.23 and §8.1.15: a generation `for` is the one `for` of the language run at elaboration, and what a param
+> may hold is one list, so neither has a form of its own to refuse. *(PARA REVISAO: `spec-closure` T326.)*
 
 > **Resolution.** §8.2.24 keeps every name visible in the whole body, as for other items, and moves
 > the existence check to elaboration, where the condition's value is known.

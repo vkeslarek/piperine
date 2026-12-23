@@ -57,15 +57,9 @@ impl DigitalLowering<'_, '_, '_> {
                     continue;
                 }
                 // a reaction made by a generation `for` reads its loop variables as the constants of its iteration
-                for (variable, value) in &iteration.values {
-                    scope.values.unrolled.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
-                }
-                scope.digital.ordinals = iteration.ordinals.clone();
+                self.enter_iteration(scope, &iteration);
                 self.lower_reaction(scope, child);
-                scope.digital.ordinals.clear();
-                for (variable, _) in &iteration.values {
-                    scope.values.unrolled.unbind(*variable);
-                }
+                crate::elaboration::elaborator::Elaboration::leave_iteration(scope, &iteration);
             }
         }
     }

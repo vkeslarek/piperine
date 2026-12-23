@@ -22,10 +22,7 @@ impl DigitalLowering<'_, '_, '_> {
             let data = self.state.design.declaration_data(child).clone();
             let DeclarationKind::Definition(definition) = &data.kind else { continue };
             let mut iteration_scope = ElaboratorScope::sub_scope(scope);
-            for (variable, value) in &iteration.values {
-                iteration_scope.values.unrolled.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
-            }
-            iteration_scope.digital.ordinals = iteration.ordinals.clone();
+            self.enter_iteration(&mut iteration_scope, &iteration);
             let scope = &iteration_scope;
             let mut place_scope = ElaboratorScope::sub_scope(scope);
             let Some(target) = self.place_target(&mut place_scope, definition.place) else { continue };

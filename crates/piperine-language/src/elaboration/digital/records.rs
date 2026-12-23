@@ -308,7 +308,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The text of `expr` as [`Self::text_of`] reads it, where a `str` must have one: `P0001` for an expression that has none,
     /// the fault of an evaluation that failed, nothing more for a file whose fault is already reported (`E0612`, `E0613`). `None`
     /// after a diagnostic.
-    fn required_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
+    pub(in crate::elaboration) fn required_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
         match self.text_reading(scope, expr) {
             Ok(text) => Some(text),
             Err(MissingText::Reported) => None,

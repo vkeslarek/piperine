@@ -37,10 +37,9 @@ impl DigitalLowering<'_, '_, '_> {
             if missing {
                 self.judge_missing_initial_value(decl, carrier, (&array, &shape), instance);
             }
-            if handed {
-                self.judge_handed_initial_value(decl, carrier, total, instance);
-            }
-            if defined {
+            // an operator's elements are defined as what its port holds (`hoist.rs`): the drive is the instance's, so one code tells it
+            let held_by_instances = handed && self.judge_handed_initial_value(decl, carrier, total, instance);
+            if defined && !held_by_instances {
                 self.judge_defined_initial_value(decl, carrier, total, instance);
             }
         }
@@ -67,15 +66,16 @@ impl DigitalLowering<'_, '_, '_> {
         self.report(data.file, Diagnostic::new("E0187", message, data.span, "no initial value").with_help(help));
     }
 
-    /// `E0223` for the array `decl` when `out` ports of children hold every one of its `total` elements.
-    fn judge_handed_initial_value(&mut self, decl: DeclarationId, carrier: u32, total: u64, instance: &str) {
+    /// `E0223` for the array `decl` when `out` ports of children hold every one of its `total` elements. Whether it reported.
+    fn judge_handed_initial_value(&mut self, decl: DeclarationId, carrier: u32, total: u64, instance: &str) -> bool {
         if !self.handed_coverage(carrier, total).is_complete() {
-            return;
+            return false;
         }
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("`{name}` has an initial value and every element is handed to an `out` port in `{instance}`: the instance holds the drive, so the declaring module may give none (§5.2.6)");
         self.report(data.file, Diagnostic::new("E0223", message, data.span, "initial value without the drive"));
+        true
     }
 
     /// `E0338` for the array `decl` when undelayed definitions name every one of its `total` elements: the initial value

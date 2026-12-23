@@ -97,6 +97,9 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) position: &'static crate::types::PositionRow,
     /// Param declaration to its index in the body's params.
     pub(in crate::elaboration) params: BTreeMap<DeclarationId, u32>,
+    /// The local that holds the param of the body of an index, in code lowered as a function of the params it reads
+    /// (`structure/children.rs`); empty in every other code.
+    pub(in crate::elaboration) param_locals: BTreeMap<u32, u32>,
     /// The locals the code has declared so far, by index.
     pub(in crate::elaboration) locals: Vec<Local>,
     /// The index in `locals` of each binding the code has declared so far.
@@ -193,6 +196,7 @@ impl ValueScope {
     /// the code of a module body (row 20 of T1: a body `let`, a value input, a result).
     pub(in crate::elaboration) fn new(file: FileId) -> Self {
         ValueScope {
+            param_locals: BTreeMap::new(),
             file,
             position: crate::types::PositionRow::numbered(20),
             params: BTreeMap::new(),

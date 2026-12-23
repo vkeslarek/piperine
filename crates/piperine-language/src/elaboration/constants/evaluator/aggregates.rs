@@ -5,7 +5,7 @@
 use piperine_ir::TypeConstant;
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{StructureForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
 use crate::types::{Nominal, CheckedType};
 
@@ -196,7 +196,7 @@ impl ConstEval<'_, '_> {
                 Some(element) => Ok(*element),
                 None => Err(ConstFault::Panic { expression: expr, what: format!("the index {at} is out of range for an array of {} elements (§1.5.25)", elements.len()) }),
             },
-            None => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
+            None => Err(ConstFault::mistyped(expr, "an index that is not an integer")),
         }
     }
 

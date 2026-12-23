@@ -228,8 +228,11 @@ impl StructureLowering<'_, '_, '_> {
     /// The iterations of the `for` `generation` of the frame `frame`; `None` when its range reads the variable of a `for` around it.
     fn trips_of(&mut self, generation: DeclarationId, frame: usize) -> Option<u64> {
         let DeclarationKind::Generation(GenerationData::For { iter, .. }) = &self.state.design.declaration_data(generation).kind else { return None };
-        let BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } = self.state.design.expression_node(*iter).kind else { return None };
+        let iterable = *iter;
         let bindings = self.frame_bindings(frame);
+        let BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } = self.state.design.expression_node(iterable).kind else {
+            return self.state.constants.element_count(iterable, &bindings).ok();
+        };
         let mut bound = |bound| match self.state.constants.value(bound, &bindings) {
             Ok(piperine_ir::TypeConstant::Integer(value)) => Some(value),
             _ => None,

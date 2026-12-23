@@ -18,14 +18,14 @@
 //! a placement of one is an event of the enclosing body, not a frame.
 
 use super::StructureLowering;
-use piperine_ir::{TypeConstant, Drive, ExpressionId as LoweredExpr, NodeRole, StatementId as LoweredStmt};
+use piperine_ir::{CarrierWindow, Drive, Expression, ExpressionId as LoweredExpr, NodeRole, StatementId as LoweredStmt, TypeConstant, ValueType};
 
 use crate::elaboration::digital::carriers::CarrierFrame;
+use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use crate::elaboration::constants::Bindings;
 use super::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
-use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
 use crate::stack::Stack;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind};
@@ -58,6 +58,20 @@ struct OpenedFrame<'a> {
     ports: &'a [DeclarationId],
     /// The argument of the placement in the slot of each port, by the checker's one binder (§3.2); `None` where none binds it.
     bound: &'a [Option<BodyExpressionId>],
+    /// The `out` ports given part of an array of carriers of the caller.
+    windows: &'a [HandedWindow],
+}
+
+/// An `out` port of a hoisted placement given an element or a sub-array of an array of carriers of the caller.
+struct HandedWindow {
+    /// The port.
+    port: DeclarationId,
+    /// The argument as written.
+    argument: BodyExpressionId,
+    /// The caller's array, a carrier of the body.
+    carrier: u32,
+    /// The elements the port is given.
+    window: CarrierWindow,
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -124,10 +138,7 @@ impl StructureLowering<'_, '_, '_> {
             };
             for iteration in &iterations {
                 let mut inner = ElaboratorScope::sub_scope(scope);
-                for (variable, value) in &iteration.values {
-                    inner.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
-                }
-                inner.digital.ordinals = iteration.ordinals.clone();
+                self.enter_iteration(&mut inner, iteration);
                 // a placement in an arm a `const` condition does not take places nothing (`choices.rs`)
                 let bindings = self.frame_bindings(scope.values.frame).overlaid(&inner.values.unrolled);
                 let reduced = self.reduced_choices(module, &bindings);
@@ -302,14 +313,17 @@ impl StructureLowering<'_, '_, '_> {
             self.report(file, Diagnostic::new("E0341", message, node.span, "recursive placement"));
             return None;
         }
-        // An `out` carrier port is the caller's own carrier for its argument: what the callee commits, the caller's carrier holds.
+        // An `out` carrier port is the caller's own carrier for its argument: what the callee commits, the caller's carrier holds. One given
+        // an element or a sub-array of an array of carriers is a carrier of the frame, which drives those elements (`drive_window`).
+        let mut windows = Vec::new();
         for (port, arg) in out_ports {
-            let (carrier, window) = self.lower_carrier_argument(scope, &name, port, arg?)?;
-            if window.is_some() {
-                self.refuse(file, node.span, StructureForm::WindowOfArrayOfCarriersAtOut);
-                return None;
+            let argument = arg?;
+            match self.lower_carrier_argument(scope, &name, port, argument)? {
+                (carrier, None) => {
+                    frame.carriers.insert(port, carrier);
+                }
+                (carrier, Some(window)) => windows.push(HandedWindow { port, argument, carrier, window }),
             }
-            frame.carriers.insert(port, carrier);
         }
         // A node port is the caller's terminal for its argument, read in the caller's frame; an array port of nodes the caller's
         // terminal for each element (§8.1.10).
@@ -333,7 +347,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         }
-        let hoisted = self.hoist_frame(scope, OpenedFrame { index, module, ports: &ports, bound: &bound });
+        let hoisted = self.hoist_frame(scope, OpenedFrame { index, module, ports: &ports, bound: &bound, windows: &windows });
         self.state.constants.set_substitution(outer);
         hoisted
     }
@@ -377,10 +391,13 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What the frame `index` holds: its nodes, carriers, drives, definitions, placements and reactions.
     fn hoist_contents(&mut self, scope: &ElaboratorScope, opened: &OpenedFrame, caller: &crate::types::Substitution) -> Option<usize> {
-        let OpenedFrame { index, module, ports, bound } = *opened;
+        let OpenedFrame { index, module, ports, bound, windows } = *opened;
         let caller = caller.clone();
         self.hoist_nodes(index, module);
         self.digital().lower_carriers(index, module);
+        for handed in windows {
+            self.drive_window(scope, index, handed);
+        }
         // A discrete `in` value input: the hoisted carrier, driven by the caller's expression.
         for (position, port) in ports.iter().enumerate() {
             let Some(arg) = bound.get(position).copied().flatten() else { continue };
@@ -410,6 +427,31 @@ impl StructureLowering<'_, '_, '_> {
         self.digital().lower_digital(&mut inner, module);
         self.state.constants.set_frame_params(outer_params);
         Some(index)
+    }
+
+    /// The elements of the caller's array the `out` port of `handed` is given, each defined as what the port's own carrier in the frame
+    /// `frame` holds: the instance holds their drive, and they start at the port's initial value (§5.2.6).
+    fn drive_window(&mut self, scope: &ElaboratorScope, frame: usize, handed: &HandedWindow) {
+        // a port of length 0 holds no element
+        let Some(own) = self.state.structure.frames[frame].carriers.get(&handed.port).copied() else { return };
+        let HandedWindow { argument, carrier, window, .. } = *handed;
+        let span = self.state.design.expression_node(argument).span;
+        self.state.digital.structure.handed.push((carrier, Some(window)));
+        let reach = ElementReach::of_window(Some(window));
+        self.state.digital.structure.drive_sites.push(DriveSite { carrier, reach, fields: Vec::new(), way: DriveWay::Handed, file: scope.values.file, span });
+        let origin = self.expression_origin(argument);
+        let value_type = self.state.digital.structure.carriers[own as usize].value_type.clone();
+        for at in 0..window.length.unwrap_or(1) {
+            let value = match window.length {
+                None => Expression::Carrier(own),
+                Some(_) => {
+                    let index = self.emit(Expression::Integer(i128::from(at)), ValueType::UnsignedInteger(64), origin.clone());
+                    Expression::CarrierElement { carrier: own, index }
+                }
+            };
+            let value = self.emit(value, value_type.clone(), origin.clone());
+            self.state.digital.structure.drives.push(Drive { carrier, value, after: None, origin: origin.clone(), element: Some(window.first + at), path: vec![] });
+        }
     }
 
     /// The node `signal`s of `module` as nodes of the body, named under the frame `frame`: its

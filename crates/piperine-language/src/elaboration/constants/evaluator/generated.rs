@@ -1,5 +1,5 @@
 //! A module-body `let` written in generation, folded (part III §8.2.23, §8.2.24): read inside the generation `for`s that
-//! declare it, whose loop variables the bindings hold, it is the value of that iteration; read outside a `for`, it is the
+//! declare it, whose ordinals and names the bindings hold, it is the value of that iteration; read outside a `for`, it is the
 //! array of the values of the `for`'s iterations, one per ordinal, nested once for each such `for`. A `let` of a generation
 //! `if` exists when its arm is taken: a read of one whose arm is not is `E0342`. One that only some iterations of a `for`
 //! elaborate is an array with a gap: an element that exists is read by its index, one that does not is `E0342`, and the array has
@@ -8,18 +8,37 @@
 use piperine_ir::TypeConstant;
 
 use super::composite::CompositeKind;
-use super::{Bindings, ConstEval, ConstFault};
+use super::{ArmValue, Bindings, ConstEval, ConstFault};
 use crate::elaboration::digital::carrier_arrays::ArrayShape;
 use crate::elaboration::structure::generated_arrays::GeneratedPlaces;
-use crate::pom::{PomResolution, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationElseNode, GenerationData, BodyPatternKind};
+use crate::pom::{PomResolution, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationElseNode, GenerationData, PatternId};
 
 /// One generation around a `let`, outermost first, as the evaluation needs it.
 #[derive(Clone, Copy)]
 enum GenerationLevel {
-    /// A `for` over `lo..hi` (`..=` when `inclusive`) whose variable is `variable`.
-    For { variable: Option<DeclarationId>, low: BodyExpressionId, high: BodyExpressionId, inclusive: bool },
+    /// The `for` `generation`, which binds `pattern` to each element of `iterable`. The bindings of a reader inside it hold the ordinal
+    /// of the iteration under `generation`.
+    For { generation: DeclarationId, pattern: PatternId, iterable: BodyExpressionId },
     /// An `if` whose condition is `cond`; the `let` is in its `then` arm when `then`, else in its `else` arm.
     If { condition: BodyExpressionId, then: bool },
+}
+
+/// What the iterations of a generation `for` bind.
+enum GenerationIterations {
+    /// The integers from `first` on, `trips` of them, each the value of every name of the pattern.
+    Integers { first: i128, trips: i128 },
+    /// What each name holds in each iteration.
+    Elements(Vec<Vec<(DeclarationId, ArmValue)>>),
+}
+
+impl GenerationIterations {
+    /// The number of iterations.
+    fn trips(&self) -> i128 {
+        match self {
+            GenerationIterations::Integers { trips, .. } => *trips,
+            GenerationIterations::Elements(elements) => elements.len() as i128,
+        }
+    }
 }
 
 /// One value of a body `let` within one evaluation: the same for every read of the name but for a `let` written in generation,
@@ -28,7 +47,7 @@ enum GenerationLevel {
 pub(super) struct LetRead {
     /// The binding.
     binding: DeclarationId,
-    /// The value of the variable of each `for` around the `let`; `None` for one the reader is not inside.
+    /// The ordinal of each `for` around the `let`; `None` for one the reader is not inside.
     iteration: Vec<Option<i128>>,
     /// The elements read of the levels the reader is not inside.
     indexes: Vec<i128>,
@@ -66,32 +85,27 @@ impl ConstEval<'_, '_> {
     fn fold_level(&mut self, read: &GeneratedRead<'_>, levels: &[GenerationLevel], bindings: &Bindings, iteration: &mut Vec<u64>) -> Result<TypeConstant, ConstFault> {
         let Some((level, inner)) = levels.split_first() else { return self.fold(read.value, bindings) };
         match *level {
-            // the reader is inside this `for`: its variable is the iteration's constant already
-            GenerationLevel::For { variable: Some(variable), .. } if bindings.get(variable).is_some() => self.fold_level(read, inner, bindings, iteration),
-            GenerationLevel::For { variable, low: lo, high: hi, inclusive } => {
-                let (first, last) = (self.integer_bound(read.expression, lo, bindings)?, self.integer_bound(read.expression, hi, bindings)?);
-                let trips = (last + i128::from(inclusive) - first).max(0);
-                let inside = |ordinal: i128| {
-                    let mut inside = bindings.clone();
-                    if let Some(variable) = variable {
-                        inside.bind(variable, TypeConstant::Integer(first + ordinal));
-                    }
-                    inside
-                };
+            // the reader is inside this `for`: what it binds is the iteration's already
+            GenerationLevel::For { generation, .. } if bindings.get(generation).is_some() => self.fold_level(read, inner, bindings, iteration),
+            GenerationLevel::For { generation, pattern, iterable } => {
+                let iterations = self.generation_iterations(read.expression, (pattern, iterable), bindings)?;
+                let trips = iterations.trips();
                 if let Some(index) = read.indexes.get(iteration.len()).copied() {
                     if !(0..trips).contains(&index) {
                         let name = self.binding_name(read.binding);
                         return Err(read.absent(format!("the element {index} of the generated array `{name}` does not exist: it has {trips} (§8.2.23)")));
                     }
                     iteration.push(index as u64);
-                    let value = self.fold_level(read, inner, &inside(index), iteration);
+                    let inside = self.inside_iteration((generation, pattern), &iterations, index, bindings);
+                    let value = self.fold_level(read, inner, &inside, iteration);
                     iteration.pop();
                     return value;
                 }
                 let mut parts = Vec::new();
                 for ordinal in 0..trips {
                     iteration.push(ordinal as u64);
-                    parts.push(self.fold_level(read, inner, &inside(ordinal), iteration)?);
+                    let inside = self.inside_iteration((generation, pattern), &iterations, ordinal, bindings);
+                    parts.push(self.fold_level(read, inner, &inside, iteration)?);
                     iteration.pop();
                 }
                 Ok(self.make(CompositeKind::Array, parts))
@@ -108,6 +122,38 @@ impl ConstEval<'_, '_> {
                 }
             },
         }
+    }
+
+    /// What the iterations of the generation `for` that binds `pattern` to each element of `iterable` bind over `bindings`, for the read at
+    /// `expr`.
+    fn generation_iterations(&mut self, expr: BodyExpressionId, (pattern, iterable): (PatternId, BodyExpressionId), bindings: &Bindings) -> Result<GenerationIterations, ConstFault> {
+        let BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } = self.design.expression_node(iterable).kind else {
+            return self.bound_elements(pattern, iterable, bindings).map(GenerationIterations::Elements);
+        };
+        let (first, last) = (self.integer_bound(expr, low, bindings)?, self.integer_bound(expr, high, bindings)?);
+        Ok(GenerationIterations::Integers { first, trips: (last + i128::from(inclusive) - first).max(0) })
+    }
+
+    /// `bindings` inside the iteration `ordinal` of `iterations`, those of the `for` `generation` whose pattern is `pattern`.
+    fn inside_iteration(&mut self, (generation, pattern): (DeclarationId, PatternId), iterations: &GenerationIterations, ordinal: i128, bindings: &Bindings) -> Bindings {
+        let mut inside = bindings.clone();
+        inside.bind(generation, TypeConstant::Integer(ordinal));
+        match iterations {
+            GenerationIterations::Integers { first, .. } => {
+                for name in self.design.pattern_bindings(pattern) {
+                    inside.bind(name, TypeConstant::Integer(first + ordinal));
+                }
+            }
+            GenerationIterations::Elements(elements) => {
+                for (name, value) in usize::try_from(ordinal).ok().and_then(|ordinal| elements.get(ordinal)).into_iter().flatten() {
+                    match value {
+                        ArmValue::Text(text) => self.bind_text(&mut inside, *name, text.clone()),
+                        ArmValue::Constant(tree) => self.bind_tree(&mut inside, *name, tree),
+                    }
+                }
+            }
+        }
+        inside
     }
 
     /// The name `binding` declares.
@@ -127,10 +173,10 @@ impl ConstEval<'_, '_> {
             .generation_levels(binding)
             .into_iter()
             .filter_map(|level| match level {
-                GenerationLevel::For { variable, .. } => Some(variable.and_then(|variable| match bindings.get(variable) {
-                    Some(TypeConstant::Integer(value)) => Some(value),
+                GenerationLevel::For { generation, .. } => Some(match bindings.get(generation) {
+                    Some(TypeConstant::Integer(ordinal)) => Some(ordinal),
                     _ => None,
-                })),
+                }),
                 GenerationLevel::If { .. } => None,
             })
             .collect();
@@ -159,7 +205,7 @@ impl ConstEval<'_, '_> {
             return None;
         }
         let around = self.generation_levels(binding);
-        let outside = around.iter().filter(|level| matches!(level, GenerationLevel::For { variable, .. } if variable.is_none_or(|variable| bindings.get(variable).is_none()))).count();
+        let outside = around.iter().filter(|level| matches!(level, GenerationLevel::For { generation, .. } if bindings.get(*generation).is_none())).count();
         // an index past the generated levels reads inside an element: the base is folded as the element it is
         if written.is_empty() || written.len() > outside {
             return None;
@@ -192,12 +238,7 @@ impl ConstEval<'_, '_> {
         while let Some(parent) = self.design.declaration_data(child).parent {
             match &self.design.declaration_data(parent).kind {
                 DeclarationKind::Generation(GenerationData::For { pattern: pat, iter, .. }) => {
-                    let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.design.expression_node(*iter).kind else { break };
-                    let variable = match self.design.pattern_node(*pat).kind {
-                        BodyPatternKind::Identifier { binding, sub: None, .. } => Some(binding),
-                        _ => None,
-                    };
-                    levels.push(GenerationLevel::For { variable, low: lo, high: hi, inclusive });
+                    levels.push(GenerationLevel::For { generation: parent, pattern: *pat, iterable: *iter });
                 }
                 DeclarationKind::Generation(GenerationData::If { condition: cond, then, else_ }) => {
                     let in_then = then.contains(&child);

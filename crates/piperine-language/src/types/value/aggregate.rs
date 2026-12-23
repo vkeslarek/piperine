@@ -176,7 +176,7 @@ impl ExpressionTyping<'_, '_> {
         if element.is_carrier_element() {
             return Some(CheckedType::Array(Box::new(element), length));
         }
-        if !element.is_value() && !matches!(element, CheckedType::Module(_)) {
+        if !element.is_value() && !matches!(element.innermost(), CheckedType::Module(_)) {
             self.checker.refuse_with(file, span, ValueForm::ArrayOf, [element.name(self.checker.state.design).to_string()]);
             return None;
         }
@@ -454,7 +454,7 @@ impl ExpressionTyping<'_, '_> {
                 // an array of templates is a value of the elaboration (§8.4.1, GAPS L88); an array of nodes is a connection (§8.1.10)
                 // an array of arrays of nodes is a connection too (`[[a, b], [c, d]]`, §8.1.10)
                 let nodes = ty.is_carrier_element() && matches!(ty.innermost(), CheckedType::Node(_));
-                if !ty.is_value() && !nodes && !matches!(ty, CheckedType::Module(_) | CheckedType::Node(_)) {
+                if !ty.is_value() && !nodes && !matches!(ty.innermost(), CheckedType::Module(_)) && !matches!(ty, CheckedType::Node(_)) {
                     let span = self.state.design.expression_node(first).span;
                     self.checker.refuse_with(file, span, ValueForm::InsideArray, [ty.name(self.checker.state.design).to_string()]);
                     return None;

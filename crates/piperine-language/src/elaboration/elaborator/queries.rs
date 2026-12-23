@@ -241,6 +241,30 @@ impl<'d, 't> Elaboration<'d, 't> {
             && matches!(&self.state.design.declaration_data(param).kind, DeclarationKind::Param(p) if matches!(self.state.design.type_resolution(p.value_type), PomResolution::Declaration(m) if matches!(self.state.design.declaration_data(m).kind, DeclarationKind::Module(_)) || crate::types::GenericSignature::is_callable(self.state.design, m)))
     }
 
+    /// Whether `param` is declared with a type that holds a template or a `str` in a part ([`Self::is_held_type`]): it is structural,
+    /// and its value is a tree of the elaboration (`structure/templates.rs`).
+    pub(in crate::elaboration) fn is_held_param(&self, param: DeclarationId) -> bool {
+        matches!(&self.state.design.declaration_data(param).kind, DeclarationKind::Param(declared) if self.typed_written(declared.value_type).is_some_and(|ty| self.is_held_type(&ty)))
+    }
+
+    /// Whether `expr` reads such a param ([`Self::is_held_param`]), a field or an element of one at any depth, or calls a method on one.
+    pub(in crate::elaboration) fn is_part_of_held_param(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.is_part_of_held_param(*inner),
+            BodyExpressionKind::Field { expression, .. } | BodyExpressionKind::Index { expression, .. } => self.is_part_of_held_param(*expression),
+            BodyExpressionKind::MethodCall { receiver, .. } => self.typed(*receiver).is_some_and(|ty| self.is_held_type(&ty)) && self.is_part_of_held_param(*receiver),
+            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(decl)) if self.is_held_param(decl)),
+            _ => false,
+        }
+    }
+
+    /// Whether a value of the composite type `ty` holds a template or a `str` in a part, so it has no form in the IR (P2.1). An array of
+    /// templates alone does have one: the array of their numbers.
+    pub(in crate::elaboration) fn is_held_type(&self, ty: &crate::types::CheckedType) -> bool {
+        let numbers = matches!(ty, crate::types::CheckedType::Array(element, _) if matches!(**element, crate::types::CheckedType::Module(_)));
+        !numbers && ty.is_composite() && crate::evaluation::ElaborationTypes::new(self.state.types).holds(ty)
+    }
+
     /// Whether `decl` is a port of a value type: an operand of an operator (§8.3.1).
     pub(in crate::elaboration) fn is_operand(&self, decl: DeclarationId) -> bool {
         crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).is_operand(decl)

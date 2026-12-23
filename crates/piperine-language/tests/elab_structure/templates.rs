@@ -559,7 +559,7 @@ fn an_array_of_templates_written_as_a_repeat_is_that_many_equal_templates() {
     let past = format!("{scale}module Top() {{ signal y: Bit<f64>; let fs = [Scale {{ r: 7.0 }}; 2]; let a = fs[2](1.0); y = a; }}");
     let refused = SourceElaboration::run(&past, "Top").expect_err("an index past the repeat");
     assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
-    assert!(refused[0].diagnostic.message.contains("the element 2 of an array of 2 templates"), "{}", refused[0].diagnostic.message);
+    assert!(refused[0].diagnostic.message.contains("the index 2 is out of range for an array of 2 elements"), "{}", refused[0].diagnostic.message);
 }
 
 /// A module placing the elements of its param `pair` (an array of templates of `Cell`) at the written index 1 and at every index of a generation `for`.

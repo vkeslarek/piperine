@@ -4,9 +4,9 @@
 //! joined into the check of the placer param that makes it true or false, which the run judges again when it starts, over the
 //! values it starts with (a `--param` or a host `set` changed one).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, ValueType};
 
 use super::StructureLowering;
 use super::reach::placement_params::DeferredParam;
@@ -88,12 +88,17 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The indices of the params of the body that the lowered expression `expr` reads.
     pub(super) fn body_params_read(&self, expr: LoweredExpr) -> BTreeSet<u32> {
-        let mut found = BTreeSet::new();
+        self.body_param_types(expr).into_keys().collect()
+    }
+
+    /// The indices of the params of the body that the lowered expression `expr` reads, each with the type it is read at.
+    pub(super) fn body_param_types(&self, expr: LoweredExpr) -> BTreeMap<u32, ValueType> {
+        let mut found = BTreeMap::new();
         let mut pending = vec![expr];
         while let Some(next) = pending.pop() {
             let Some(kind) = self.state.builder.expression_kind(next) else { continue };
             if let Expression::Param(index) = kind {
-                found.insert(*index);
+                found.entry(*index).or_insert_with(|| self.type_of(next));
             }
             pending.extend(kind.operands());
         }

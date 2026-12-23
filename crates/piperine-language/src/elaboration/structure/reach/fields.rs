@@ -252,8 +252,8 @@ impl StructureLowering<'_, '_, '_> {
     /// an arm a `const` condition does not take places nothing (`choices.rs`): `E0342`. `None` after a diagnostic.
     fn child_frame_of(&mut self, frame: usize, (binding, key): (DeclarationId, PlacementKey), iteration: Option<&Iteration>, (file, span): (crate::pom::FileId, Span)) -> Option<usize> {
         let mut bindings = self.frame_bindings(frame);
-        for (variable, value) in iteration.map_or(&[][..], |iteration| iteration.values.as_slice()) {
-            bindings.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
+        if let Some(iteration) = iteration {
+            self.bind_iteration(&mut bindings, iteration);
         }
         let module = self.state.structure.frames[frame].module;
         if self.reduced_choices(module, &bindings).pruned.contains(&key.call) {

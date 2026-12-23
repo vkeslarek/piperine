@@ -222,10 +222,7 @@ impl StructureLowering<'_, '_, '_> {
         within.values.frame = parent;
         within.values.keys = self.frame_bindings(parent);
         if let Some(iteration) = iteration {
-            for (variable, value) in &iteration.values {
-                within.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
-            }
-            within.digital.ordinals = iteration.ordinals.clone();
+            self.enter_iteration(&mut within, iteration);
         }
         let key = self.placement_key(&within, call);
         self.placement_frame(&within, binding, key)

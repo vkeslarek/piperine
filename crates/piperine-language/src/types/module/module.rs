@@ -86,7 +86,7 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// `name: T = default where cond;` — `T` is `f64`, `bool`, an integer, a unit enum, an `Option`, a module (its value a template `Name { params }`) or a struct, tuple or array of plain data; `where` is `bool` (`E0318`).
+    /// `name: T = default where cond;`: `T` is a value type a param may hold (§8.1.15), a number, `bool`, an enum, `str`, a module (its value a template `Name { params }`) or a struct, tuple, array or `Option` of them; `where` is `bool` (`E0318`).
     pub(in crate::types) fn param(&mut self, decl: DeclarationId, param: &ParamData) {
         let ty = self.expressions().lower_type(param.value_type).and_then(|ty| match ty {
             // a `str` param is an elaboration value: its text is fixed at elaboration (§8.1.19)
@@ -102,7 +102,8 @@ impl ModuleTyping<'_, '_> {
             other => {
                 let node = self.state.design.type_node(param.value_type).clone();
                 let file = self.state.design.declaration_data(node.owner).file;
-                self.checker.refuse_with(file, node.span, StructureForm::ParamOfType, [other.name(self.checker.state.design).to_string()]);
+                let found = other.name(self.checker.state.design).to_string();
+                self.checker.mismatch_text(file, node.span, "a value type a param may hold, no node, carrier, event, function value, range or iterator (§8.1.15)", &found);
                 None
             }
         });

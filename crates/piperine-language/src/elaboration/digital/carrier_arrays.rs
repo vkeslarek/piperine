@@ -169,7 +169,8 @@ impl DigitalLowering<'_, '_, '_> {
                 }
                 Length::Generic(crate::types::ConstTerm::Expression(expr)) => match self.state.constants.value(*expr, bindings) {
                     Ok(piperine_ir::TypeConstant::Integer(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
-                    _ => return Err(LengthFault::NotConstant),
+                    // the array of a generation `for` over an array, a range held by a name or an iterator: its elements
+                    _ => self.state.constants.element_count(*expr, bindings).map_err(|_| LengthFault::NotConstant)?,
                 },
                 Length::Generic(_) => return Err(LengthFault::NotConstant),
             });

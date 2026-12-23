@@ -3,15 +3,22 @@
 //! param holds the template's number as a `Constant::Int`. Two equal templates are one number, so
 //! they select one body variant (`structural.rs`); a placement through the param (`cell(c)`)
 //! places the template's module with the template's values (`children.rs`).
+//!
+//! A param of a composite type that holds a template or a `str` in a part (`stages: [[Cell; 2]; 3]`, `(str, f64)`, `Cell?`) is
+//! structural too. Its value has no form in the IR, so it is held as the tree the evaluator folds (`HeldTrees`), and the param
+//! as the number of the tree; a read of a part that a run can hold is folded where it is written. An array of templates alone
+//! (`[Cell; 2]`) is the array of their numbers.
+
+use std::collections::BTreeMap;
 
 use super::StructureLowering;
-use piperine_ir::{AggregateData, TypeConstant, ValueType};
+use piperine_ir::{AggregateData, AggregateId, TypeConstant, ValueType};
 
-use crate::elaboration::constants::{Bindings, ConstFault, ConstTree};
+use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
-use crate::refusal::forms::StructureForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind, StructClass};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass};
+use crate::types::Substitution;
 
 /// A template folded: the module it names and the value each param of its block gives.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,12 +42,41 @@ impl TemplateValue {
     }
 }
 
-/// What holds the elements of an array of templates.
-enum TemplateItems {
-    /// The expressions of the elements.
-    Written(Vec<BodyExpressionId>),
-    /// The param declared as the array: its elements are in the bindings.
-    Param(DeclarationId),
+/// The values of the params whose type holds a template or a `str` in a part, interned so far.
+#[derive(Debug, Default)]
+pub(in crate::elaboration) struct HeldTrees {
+    /// Each value once, by number, every `str` in it the index of its text in the design's table.
+    trees: Vec<ConstTree>,
+    /// The number each constant of the IR's arena made for one of them holds.
+    constants: BTreeMap<AggregateId, usize>,
+}
+
+impl HeldTrees {
+    /// The type the IR gives a param that holds one: the number of its tree, in a tuple of one so that it is no plain number.
+    pub(in crate::elaboration) fn value_type() -> ValueType {
+        ValueType::Tuple(vec![ValueType::UnsignedInteger(32)])
+    }
+
+    /// The number of `tree`: the one it was given before, else the next.
+    pub(in crate::elaboration) fn intern(&mut self, tree: ConstTree) -> usize {
+        match self.trees.iter().position(|known| *known == tree) {
+            Some(number) => number,
+            None => {
+                self.trees.push(tree);
+                self.trees.len() - 1
+            }
+        }
+    }
+
+    /// Remembers that the constant `constant` of the IR's arena holds the tree `number`.
+    pub(in crate::elaboration) fn name(&mut self, constant: AggregateId, number: usize) {
+        self.constants.insert(constant, number);
+    }
+
+    /// The tree the constant `constant` holds; `None` for a constant that is its own value.
+    pub(in crate::elaboration) fn of(&self, constant: AggregateId) -> Option<&ConstTree> {
+        self.constants.get(&constant).and_then(|number| self.trees.get(*number))
+    }
 }
 
 /// The templates interned so far, by number.
@@ -50,16 +86,15 @@ pub(in crate::elaboration) struct Templates {
 }
 
 impl Templates {
-    /// The number of `value`: the one it was given before, else the next.
-    pub(in crate::elaboration) fn intern(&mut self, value: TemplateValue) -> TypeConstant {
-        let number = match self.values.iter().position(|known| known.module == value.module && known.arguments == value.arguments && known.fields.iter().map(|f| (f.0, &f.1)).eq(value.fields.iter().map(|f| (f.0, &f.1)))) {
-            Some(number) => number,
-            None => {
-                self.values.push(value);
-                self.values.len() - 1
-            }
-        };
-        TypeConstant::Integer(number as i128)
+    /// The templates, in the order of their numbers.
+    pub(in crate::elaboration) fn values(&self) -> &[TemplateValue] {
+        &self.values
+    }
+
+    /// The number of the new template `value`: the caller found no equal one among [`Self::values`].
+    pub(in crate::elaboration) fn add(&mut self, value: TemplateValue) -> TypeConstant {
+        self.values.push(value);
+        TypeConstant::Integer((self.values.len() - 1) as i128)
     }
 
     /// The template `number` names, `None` for a number that was never handed out.
@@ -75,20 +110,30 @@ impl StructureLowering<'_, '_, '_> {
     /// The constants the params of `template` are bound to, each added to the IR's arena: what a placement through the template
     /// binds (`children.rs`, `hoist.rs`). A value the placement's `Option` param takes from a bare `T` is `Some` of it (§3.2.3).
     pub(super) fn template_constants(&mut self, template: &TemplateValue) -> Result<Vec<(DeclarationId, TypeConstant, BodyExpressionId)>, ConstFault> {
-        let mut constants = Vec::with_capacity(template.fields.len());
-        for (param, tree, expr) in &template.fields {
-            let value = self.template_field_constant(*expr, tree)?;
-            constants.push((*param, value, *expr));
+        let outer = self.enter_template(template.module, &template.arguments);
+        let constants = template.fields.iter().map(|(param, tree, expr)| self.template_field_constant(*expr, tree).map(|value| (*param, value, *expr))).collect();
+        self.elaboration.state.constants.set_substitution(outer);
+        constants
+    }
+
+    /// Sets the substitution in force to itself with the parameters of `module` bound to `arguments`: the values of a template's
+    /// block are typed under them (`points: [(f64, f64); N]` of `piecewise_linear::<3> { .. }` is an array of 3, §8.4.3), and under
+    /// the substitution they are written in. The substitution that was in force.
+    fn enter_template(&mut self, module: DeclarationId, arguments: &[ConcreteValue]) -> Substitution {
+        let mut substitution = self.state.constants.substitution().clone();
+        for (parameter, value) in self.instance_substitution(module, arguments).entries() {
+            substitution.bind(parameter, value.clone());
         }
-        Ok(constants)
+        self.elaboration.state.constants.set_substitution(substitution)
     }
 
     /// The tree `tree`, the value of the expression `expr` of a template's block, as a constant of the IR's arena. The value of a
     /// bare `T` bound to an `Option<T>` param is held as its `Some` (`fold_param_value`, `template_literal`), so it has that type.
     fn template_field_constant(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
-        // an array of templates: the aggregate of the numbers of its elements (`fold_template_array`)
+        // an array of templates: the aggregate of the numbers of its elements (`fold_param_value`)
         if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
             && matches!(*element, crate::types::CheckedType::Module(_))
+            && !self.state.types.implicit_some(expr)
         {
             return self.import_template_numbers(expr, tree);
         }
@@ -96,116 +141,83 @@ impl StructureLowering<'_, '_, '_> {
             Some(held) if self.state.types.implicit_some(expr) => crate::types::CheckedType::optional(self.state.design, held),
             other => other,
         };
+        let tree = self.with_interned_texts(tree);
+        if checked.as_ref().is_some_and(|ty| self.is_held_type(ty)) {
+            return Ok(self.held_constant(tree));
+        }
         let ty = checked.and_then(|ty| self.values().value_type(&ty));
         match (ty, tree) {
-            (Some(ty), _) => self.values().import_tree(expr, tree, &ty),
-            (None, ConstTree::Scalar(value)) => Ok(*value),
-            (None, ConstTree::Composite { .. }) => Err(ConstFault::refused(expr, StructureForm::CompositeValueOfTypeThatHasNo)),
+            (Some(ty), tree) => self.values().import_tree(expr, &tree, &ty),
+            (None, ConstTree::Scalar(value)) => Ok(value),
+            (None, ConstTree::Composite { .. }) => Err(ConstFault::internal(expr, "a composite param value whose type has no form in the IR")),
         }
     }
 
-    /// The array of template numbers `tree` holds, as the aggregate `fold_template_array` makes.
+    /// `tree` with each `str` in it the index of its text in the design's table, as a `str` param holds one: equal texts are one
+    /// constant.
+    fn with_interned_texts(&mut self, tree: &ConstTree) -> ConstTree {
+        match tree {
+            ConstTree::Scalar(value) => ConstTree::Scalar(*value),
+            ConstTree::Composite { kind: CompositeKind::Text(held), .. } => {
+                let text = self.state.constants.held_text_at(*held);
+                ConstTree::Scalar(self.intern_text(&text))
+            }
+            ConstTree::Composite { kind, parts } => ConstTree::Composite { kind: *kind, parts: parts.iter().map(|part| self.with_interned_texts(part)).collect() },
+        }
+    }
+
+    /// The value `expr` gives a param of a type that holds a template or a `str` in a part, as its constant. The value of a bare
+    /// `T` given to a param of `Option<T>` is `Some` of it (§3.2.3).
+    fn fold_held_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let mut tree = self.state.constants.elaboration_tree(expr, bindings)?;
+        if self.state.types.implicit_some(expr) {
+            tree = ConstTree::Composite { kind: CompositeKind::Option, parts: vec![tree] };
+        }
+        let tree = self.with_interned_texts(&tree);
+        Ok(self.held_constant(tree))
+    }
+
+    /// Whether the param `expr` gives a value holds a template or a `str` in a part of its value (`is_held_type`).
+    fn gives_held_value(&self, expr: BodyExpressionId) -> bool {
+        let given = match self.typed(expr) {
+            Some(held) if self.state.types.implicit_some(expr) => crate::types::CheckedType::optional(self.state.design, held),
+            other => other,
+        };
+        given.is_some_and(|ty| self.is_held_type(&ty))
+    }
+
+    /// The array of template numbers `tree` holds, as an aggregate of the IR's arena.
     fn import_template_numbers(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
-        let ConstTree::Composite { parts, .. } = tree else { return Err(ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotArray)) };
+        let ConstTree::Composite { parts, .. } = tree else { return Err(ConstFault::mistyped(expr, "an array of templates that is not an array")) };
         let mut numbers = Vec::with_capacity(parts.len());
         for part in parts {
-            let ConstTree::Scalar(number) = part else { return Err(ConstFault::refused(expr, StructureForm::ArrayOfTemplatesInsideArrayOfTemplates)) };
+            let ConstTree::Scalar(number) = part else { return Err(ConstFault::mistyped(expr, "an array of templates with an element that is no template")) };
             numbers.push(*number);
         }
         let ty = ValueType::Array(Box::new(ValueType::UnsignedInteger(32)), numbers.len() as u64);
         Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty, variant: None, parts: numbers })))
     }
 
-    /// The template at `index` of the array of templates `array`, folded (`Constant::Int` of its number).
-    fn fold_template_element(&mut self, expr: BodyExpressionId, array: BodyExpressionId, index: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let items = self.template_items(array, 0).ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
-        let TypeConstant::Integer(at) = self.state.constants.value(index, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)) };
-        let length = match &items {
-            TemplateItems::Written(items) => items.len(),
-            TemplateItems::Param(param) => self.template_array_length(*param).unwrap_or(0),
-        };
-        let at = usize::try_from(at).ok().filter(|at| *at < length).ok_or_else(|| ConstFault::Panic { expression: expr, what: format!("the element {at} of an array of {length} templates (§1 rule 11)") })?;
-        match items {
-            TemplateItems::Written(items) => self.fold_param_value(items[at], bindings),
-            TemplateItems::Param(param) => self.template_numbers(expr, param, bindings).map(|numbers| numbers[at]),
-        }
-    }
-
-    /// The number of the template each element of the array param `param` holds, as `bindings` binds it.
-    fn template_numbers(&self, expr: BodyExpressionId, param: DeclarationId, bindings: &Bindings) -> Result<Vec<TypeConstant>, ConstFault> {
-        let Some(held) = bindings.get(param) else { return Err(ConstFault::UnboundParam { expression: expr, param }) };
-        let TypeConstant::Aggregate(id) = held else { return Err(ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotArray)) };
-        Ok(self.state.builder.aggregate_at(id).parts.clone())
-    }
-
-    /// The array of templates `expr` folded: the aggregate of the numbers of its templates, a param's value as it is bound.
-    fn fold_template_array(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // a choice of arrays folds its condition, then the array of the arm it takes (§8.4.6)
-        if let BodyExpressionKind::If { condition: cond, then, else_ } = self.state.design.expression_node(self.peel_parentheses(expr)).kind.clone() {
-            let TypeConstant::Bool(taken) = self.state.constants.value(cond, bindings)? else { return Err(ConstFault::refused(expr, StructureForm::ConditionThatIsNotBool)) };
-            let arm = if taken { then.statements.last().and_then(|last| match &self.state.design.statement_node(*last).kind { BodyStatementKind::Expression { expression: expr, semi: false } => Some(*expr), _ => None }) } else { else_ };
-            let arm = arm.ok_or_else(|| ConstFault::refused(expr, StructureForm::ChoiceOfArraysOfTemplatesWithNo))?;
-            return self.fold_template_array(arm, bindings);
-        }
-        let items = self.template_items(expr, 0).ok_or_else(|| ConstFault::refused(expr, StructureForm::ArrayOfTemplatesThatIsNotWritten))?;
-        let numbers = match items {
-            TemplateItems::Param(param) => return bindings.get(param).ok_or(ConstFault::UnboundParam { expression: expr, param }),
-            TemplateItems::Written(items) => items.into_iter().map(|item| self.fold_param_value(item, bindings)).collect::<Result<Vec<_>, _>>()?,
-        };
-        let ty = ValueType::Array(Box::new(ValueType::UnsignedInteger(32)), numbers.len() as u64);
-        Ok(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ty, variant: None, parts: numbers })))
-    }
-
-    /// What holds the elements of the array of templates `array`: an array written out, or held by a `let` or a `const`, else a `param`.
-    fn template_items(&mut self, array: BodyExpressionId, depth: usize) -> Option<TemplateItems> {
-        if depth > 64 {
-            return None;
-        }
-        let array = self.peel_parentheses(array);
-        match self.state.design.expression_node(array).kind.clone() {
-            BodyExpressionKind::Array(items) => Some(TemplateItems::Written(items)),
-            // `[T { .. }; N]`: `N` equal templates; the length is a const expression the checker leaves untyped (§3.8.3), so it folds
-            // as an array length does (over the const arguments and the frame's params)
-            BodyExpressionKind::ArrayRepeat { element: elem, len } => {
-                let count = self.state.constants.integer(len)?;
-                Some(TemplateItems::Written(vec![elem; usize::try_from(count).ok()?]))
-            }
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) => match self.state.design.declaration_data(decl).kind.clone() {
-                    DeclarationKind::Binding(_) => {
-                        let value = self.body_let_value(decl)?;
-                        self.template_items(value, depth + 1)
-                    }
-                    DeclarationKind::Const(data) => self.template_items(data.value?, depth + 1),
-                    DeclarationKind::Param(_) => self.template_array_length(decl).map(|_| TemplateItems::Param(decl)),
-                    _ => None,
-                },
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-
-    /// Whether `param` holds a template or an array of them: it fixes structure (§8.4.6).
+    /// Whether `param` holds a template, an array of them, or a composite with a template or a `str` in a part: it fixes structure
+    /// (§8.4.6, §8.1.19).
     pub(super) fn is_template_param(&self, param: DeclarationId) -> bool {
-        self.is_module_param(param) || self.template_array_length(param).is_some()
+        self.is_module_param(param) || self.template_array_length(param).is_some() || self.is_held_param(param)
     }
 
     /// The value `expr` gives a param: a template folded and interned (`Constant::Int` of its
     /// number), any other expression as `ConstEval::value` folds it over `bindings`.
     pub(in crate::elaboration) fn fold_param_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // one element of an array of templates: the array's items, the index folded over `bindings` (§8.4.1, GAPS L88)
-        if let BodyExpressionKind::Index { expression: array, index } = self.state.design.expression_node(expr).kind.clone()
-            && self.typed(expr).is_some_and(|ty| matches!(ty, crate::types::CheckedType::Module(_)))
-        {
-            return self.fold_template_element(expr, array, index, bindings);
+        // a value with a template or a `str` in a part has no form in the IR
+        if self.gives_held_value(expr) {
+            return self.fold_held_value(expr, bindings);
         }
         let BodyExpressionKind::Struct { fields: written, class: StructClass::Template(module), .. } = self.state.design.expression_node(expr).kind.clone() else {
             // an array of templates: the numbers of its elements (a param declared `[Cell; 2]`)
             if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
                 && matches!(*element, crate::types::CheckedType::Module(_))
             {
-                return self.fold_template_array(expr, bindings);
+                let numbers = self.state.constants.tree(expr, bindings)?;
+                return self.import_template_numbers(expr, &numbers);
             }
             // a `str` is the index of its text in the design's table
             if matches!(self.typed(expr), Some(crate::types::CheckedType::Str)) {
@@ -229,13 +241,7 @@ impl StructureLowering<'_, '_, '_> {
         // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
         let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), &written);
         let arguments = self.state.constants.template_arguments(expr, bindings)?;
-        // the values of the block are typed under the template's arguments (`points: [(f64, f64); N]` of
-        // `piecewise_linear::<3> { .. }` is an array of 3, §8.4.3), and under the substitution they are written in
-        let mut substitution = self.state.constants.substitution().clone();
-        for (parameter, value) in self.instance_substitution(module, &arguments).entries() {
-            substitution.bind(parameter, value.clone());
-        }
-        let outer = self.elaboration.state.constants.set_substitution(substitution);
+        let outer = self.enter_template(module, &arguments);
         let folded = self.fold_template_fields(&fields, bindings);
         self.elaboration.state.constants.set_substitution(outer);
         Ok(self.state.constants.intern_template(TemplateValue { module, arguments, fields: folded? }))
@@ -245,11 +251,7 @@ impl StructureLowering<'_, '_, '_> {
     fn fold_applied_template(&mut self, expr: BodyExpressionId, base: DeclarationId, written: &[crate::pom::BodyFieldInitializer], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let number = self.state.constants.template_of_declaration(expr, base, bindings)?;
         let held = self.state.constants.templates().get(number).cloned().ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that is no template"))?;
-        let mut substitution = self.state.constants.substitution().clone();
-        for (parameter, value) in self.instance_substitution(held.module, &held.arguments).entries() {
-            substitution.bind(parameter, value.clone());
-        }
-        let outer = self.elaboration.state.constants.set_substitution(substitution);
+        let outer = self.enter_template(held.module, &held.arguments);
         let folded = self.fold_template_fields(written, bindings);
         self.elaboration.state.constants.set_substitution(outer);
         Ok(self.state.constants.intern_template(held.bound_again(folded?)))

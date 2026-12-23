@@ -243,6 +243,35 @@ impl<'d, 't> ConstEval<'d, 't> {
         matched.ok().map(|holds| TakenArm { position: usize::from(!holds), names })
     }
 
+    /// What the names of the irrefutable `pattern` hold for each element of `iterable`, an array, a range or an iterator (§1.8.9), in order.
+    pub(in crate::elaboration) fn bound_elements(&mut self, pattern: PatternId, iterable: BodyExpressionId, bindings: &Bindings) -> Result<Vec<Vec<(DeclarationId, ArmValue)>>, ConstFault> {
+        let outer = std::mem::take(&mut self.locals);
+        let bound = self.elements_by_name(pattern, iterable, bindings);
+        self.locals = outer;
+        bound
+    }
+
+    /// [`ConstEval::bound_elements`], with the locals its own.
+    fn elements_by_name(&mut self, pattern: PatternId, iterable: BodyExpressionId, bindings: &Bindings) -> Result<Vec<Vec<(DeclarationId, ArmValue)>>, ConstFault> {
+        let sequence = self.fold(iterable, bindings)?;
+        let elements = self.elements_of(iterable, sequence)?;
+        let mut bound = Vec::with_capacity(elements.len());
+        for element in elements {
+            self.locals.clear();
+            self.matches(pattern, element, iterable, bindings)?;
+            bound.push(self.arm_names(iterable, pattern));
+        }
+        Ok(bound)
+    }
+
+    /// The number of elements of `iterable`, an array, a range or an iterator, over `bindings`.
+    pub(in crate::elaboration) fn element_count(&mut self, iterable: BodyExpressionId, bindings: &Bindings) -> Result<u64, ConstFault> {
+        let outer = std::mem::take(&mut self.locals);
+        let count = self.fold(iterable, bindings).and_then(|sequence| self.elements_of(iterable, sequence)).map(|elements| elements.len() as u64);
+        self.locals = outer;
+        count
+    }
+
     /// What each name `pattern` bound holds, `at` the expression matched. A name that holds a function value has no constant and is
     /// left out, so a read of it is refused by name.
     fn arm_names(&self, at: BodyExpressionId, pattern: PatternId) -> Vec<(DeclarationId, ArmValue)> {

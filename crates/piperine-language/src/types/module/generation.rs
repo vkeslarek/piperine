@@ -42,14 +42,18 @@ impl ModuleTyping<'_, '_> {
         loops
     }
 
-    /// The number of iterations of the generation `for` `generation`: a length when both bounds fold, else the range itself,
-    /// which the elaborator counts over the instance's params.
+    /// The number of iterations of the generation `for` `generation`: a length when both bounds fold or it runs over an array, else what it
+    /// runs over, which the elaborator counts over the instance's params.
     fn loop_length(&mut self, generation: DeclarationId) -> Length {
         let DeclarationKind::Generation(GenerationData::For { iter, .. }) = &self.state.design.declaration_data(generation).kind else { return Length::Fixed(0) };
         if let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = &self.state.design.expression_node(*iter).kind
             && let (Some(low), Some(high)) = (self.expressions().fold_integer(*lo, 16), self.expressions().fold_integer(*hi, 16))
         {
             return Length::Fixed(u64::try_from(high.saturating_sub(low) + u128::from(*inclusive)).unwrap_or(u64::MAX));
+        }
+        // over an array, one iteration per element
+        if let Some(CheckedType::Array(_, length)) = self.state.result.expressions[iter.index()].clone() {
+            return length;
         }
         Length::Generic(ConstTerm::Expression(*iter))
     }

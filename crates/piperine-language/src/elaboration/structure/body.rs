@@ -8,12 +8,12 @@ use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NatureId, N
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
 use crate::elaboration::analog::observables::BodyLets;
-use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
+use super::templates::HeldTrees;
 use super::reach::demands::ReachedKind;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
 use crate::types::CheckedType;
 
@@ -162,6 +162,10 @@ impl StructureLowering<'_, '_, '_> {
         let written = self.typed_written(declared.value_type)?;
         if crate::types::ParamRequirement::new(declared, self.is_omittable(&written)).is_required() {
             return None;
+        }
+        // `None` of an `Option` whose payload holds a text or a template (`templates.rs`)
+        if self.is_held_type(&written) && written.optional_payload(self.state.design).is_some() {
+            return Some(self.held_constant(ConstTree::Composite { kind: CompositeKind::Option, parts: Vec::new() }));
         }
         let stored = self.values().value_type(&written)?;
         self.digital().default_constant(&written, &stored)
@@ -313,8 +317,11 @@ impl StructureLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(param).clone();
         let DeclarationKind::Param(p) = &data.kind else { return None };
         let plan = self.plans_of(module, self.state.structure.lowering.as_ref().and_then(|key| key.instance.as_ref()))?.iter().find(|plan| plan.declaration == param)?.clone();
-        // A param of module type holds its template's number (`templates.rs`).
-        let ty = if self.is_module_param(param) {
+        // A param of module type holds its template's number, one whose parts are texts or templates the constant of its tree
+        // (`templates.rs`).
+        let ty = if self.is_held_param(param) {
+            HeldTrees::value_type()
+        } else if self.is_module_param(param) {
             ValueType::UnsignedInteger(32)
         } else if let Some(length) = self.template_array_length(param) {
             ValueType::Array(Box::new(ValueType::UnsignedInteger(32)), length as u64)
@@ -341,8 +348,10 @@ impl StructureLowering<'_, '_, '_> {
         // a `str` param holds the index of its text in the design's table (`ValueType::Text`)
         let stored = self.typed_written(ty).and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().value_type(&t) });
         if stored.is_none() {
+            // a type argument of a generic module that holds what no param does (`where` the checker met a type parameter)
             let span = self.state.design.type_node(ty).span;
-            self.refuse(file, span, StructureForm::ParamOfTypeThatHasNoValue);
+            let message = "a param of a type that is no value type: a node, a carrier, an event, a function value, a range or an iterator (§8.1.15)".to_string();
+            self.report(file, crate::msl::Diagnostic::new("E0180", message, span, "not a param type"));
         }
         stored
     }
@@ -439,16 +448,9 @@ impl StructureLowering<'_, '_, '_> {
         let init = match init {
             Some(expr) => match self.elaboration.state.constants.value(expr, &self.frame_bindings(frame)) {
                 Ok(TypeConstant::Real(value)) => Some(value),
-                Ok(TypeConstant::Bool(_)) => {
-                    self.elaboration.refuse(data.file, self.state.design.expression_node(expr).span, StructureForm::BoolInitialValue);
-                    return None;
-                }
-                Ok(TypeConstant::Integer(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => {
-                    self.elaboration.refuse(data.file, self.state.design.expression_node(expr).span, StructureForm::IntegerOrNumberWidthInitialValue);
-                    return None;
-                }
-                Ok(TypeConstant::Aggregate(_)) => {
-                    self.elaboration.refuse(data.file, self.state.design.expression_node(expr).span, StructureForm::CompositeInitialValue);
+                // the checker holds the initial value of a node to `f64` (`E0210`)
+                Ok(_) => {
+                    self.internal_error("the initial value of a node that is no `f64`");
                     return None;
                 }
                 Err(fault) => {

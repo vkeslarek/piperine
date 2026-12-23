@@ -286,7 +286,10 @@ impl ModuleTyping<'_, '_> {
                 self.check_ahead(module);
                 let found = self.state.result.locals.get(&item).cloned();
                 if found.is_none() && !self.state.values.is_poisoned(item) {
-                    self.refuse(file, span, StructureForm::LetOfChildWhoseTypeIsNot);
+                    // the `let` is being typed: the read of it closes a cycle through a child of the same module
+                    let name = self.state.design.declaration_data(item).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
+                    self.coded(file, "E0332", span, format!("the `let` `{name}` reads itself through a child of its own module (§8.2.16)"), "a `let` that reads itself");
+                    self.state.values.poison(item);
                 }
                 found
             }

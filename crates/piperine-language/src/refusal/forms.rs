@@ -1229,149 +1229,21 @@ impl From<DigitalForm> for RefusedForm {
 pub enum StructureForm {
     /// a parent's read of an `analog` `let` of a child placed through a callable param
     AnalogLetThroughTemplate,
-    /// an analog loop whose variable is not a name
-    AnalogLoopWhoseVariableIsNotName,
-    /// an array of templates inside an array of templates
-    ArrayOfTemplatesInsideArrayOfTemplates,
-    /// an array of templates that is not an array
-    ArrayOfTemplatesThatIsNotArray,
-    /// an array of templates that is not written out, held by a `let`, a `const` or a `param`
-    ArrayOfTemplatesThatIsNotWritten,
-    /// a `bool` initial value
-    BoolInitialValue,
-    /// a call of a function that emits inside a `ddx`
-    CallOfFunctionThatEmitsInsideDdx,
-    /// a call of a function with no body inside a `ddx`
-    CallOfFunctionWithNoBodyInside,
-    /// a call whose arguments the type checker did not bind, inside a `ddx`
-    CallWhoseArgumentsTypeCheckerDidNot,
-    /// a choice of arrays of templates with no array in the arm it takes
-    ChoiceOfArraysOfTemplatesWithNo,
-    /// a composite initial value
-    CompositeInitialValue,
-    /// a composite value of a type that has no value type
-    CompositeValueOfTypeThatHasNo,
-    /// a condition that is not a `bool`
-    ConditionThatIsNotBool,
-    /// a const argument that is not an integer or a `bool`
-    ConstArgumentThatIsNotIntegerOr,
-    /// a const argument that is still a parameter
-    ConstArgumentThatIsStillParameter,
-    /// a generation condition that is not a `bool`
-    GenerationConditionThatIsNotBool,
-    /// a generation `for` over anything but a range with both bounds
-    GenerationForOverAnythingButRangeWith,
-    /// a generation `for` whose variable is not a name
-    GenerationForWhoseVariableIsNotName,
-    /// a generic argument that is still a parameter
-    GenericArgumentThatIsStillParameter,
-    /// an index that is not an integer
-    IndexThatIsNotInteger,
-    /// an integer or number-width initial value
-    IntegerOrNumberWidthInitialValue,
-    /// a `let` in a param value
-    LetInParamValue,
-    /// a `let` of a child whose type is not known
-    LetOfChildWhoseTypeIsNot,
-    /// a `let` written in generation read as no array
-    LetWrittenInGenerationReadAsNo,
-    /// module result
-    ModuleResult,
-    /// param of type `{}`
-    ParamOfType,
-    /// a param of a type that has no value in the IR
-    ParamOfTypeThatHasNoValue,
-    /// a placement that sets `{}`
-    PlacementThatSets,
-    /// a placement through a template value
-    PlacementThroughTemplateValue,
     /// port default value
     PortDefaultValue,
-    /// a recursion reached from `analog` whose function returns early or returns an `Option`
-    RecursionReachedFromAnalogWhoseFunctionReturns,
-    /// a recursion through a function without a body
-    RecursionThroughFunctionWithoutBody,
-    /// a `str` that is not a text after expansion, inside a `ddx`
-    StrThatIsNotTextAfterExpansion,
-    /// a window of an array of carriers at the `out` port of a hoisted module
-    WindowOfArrayOfCarriersAtOut,
 }
 
 impl StructureForm {
     /// Every form of the family, in declaration order.
     pub const ALL: &[StructureForm] = &[
         StructureForm::AnalogLetThroughTemplate,
-        StructureForm::AnalogLoopWhoseVariableIsNotName,
-        StructureForm::ArrayOfTemplatesInsideArrayOfTemplates,
-        StructureForm::ArrayOfTemplatesThatIsNotArray,
-        StructureForm::ArrayOfTemplatesThatIsNotWritten,
-        StructureForm::BoolInitialValue,
-        StructureForm::CallOfFunctionThatEmitsInsideDdx,
-        StructureForm::CallOfFunctionWithNoBodyInside,
-        StructureForm::CallWhoseArgumentsTypeCheckerDidNot,
-        StructureForm::ChoiceOfArraysOfTemplatesWithNo,
-        StructureForm::CompositeInitialValue,
-        StructureForm::CompositeValueOfTypeThatHasNo,
-        StructureForm::ConditionThatIsNotBool,
-        StructureForm::ConstArgumentThatIsNotIntegerOr,
-        StructureForm::ConstArgumentThatIsStillParameter,
-        StructureForm::GenerationConditionThatIsNotBool,
-        StructureForm::GenerationForOverAnythingButRangeWith,
-        StructureForm::GenerationForWhoseVariableIsNotName,
-        StructureForm::GenericArgumentThatIsStillParameter,
-        StructureForm::IndexThatIsNotInteger,
-        StructureForm::IntegerOrNumberWidthInitialValue,
-        StructureForm::LetInParamValue,
-        StructureForm::LetOfChildWhoseTypeIsNot,
-        StructureForm::LetWrittenInGenerationReadAsNo,
-        StructureForm::ModuleResult,
-        StructureForm::ParamOfType,
-        StructureForm::ParamOfTypeThatHasNoValue,
-        StructureForm::PlacementThatSets,
-        StructureForm::PlacementThroughTemplateValue,
         StructureForm::PortDefaultValue,
-        StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns,
-        StructureForm::RecursionThroughFunctionWithoutBody,
-        StructureForm::StrThatIsNotTextAfterExpansion,
-        StructureForm::WindowOfArrayOfCarriersAtOut,
     ];
 
     /// The rows of the family, one per form in declaration order.
     const ROWS: &[RefusalRow] = &[
         RefusalRow { form: RefusedForm::Structure(StructureForm::AnalogLetThroughTemplate), text: "a parent's read of an `analog` `let` of a child placed through a callable param", owner: RefusalOwner::Gap("L116") },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::AnalogLoopWhoseVariableIsNotName), text: "an analog loop whose variable is not a name", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ArrayOfTemplatesInsideArrayOfTemplates), text: "an array of templates inside an array of templates", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ArrayOfTemplatesThatIsNotArray), text: "an array of templates that is not an array", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ArrayOfTemplatesThatIsNotWritten), text: "an array of templates that is not written out, held by a `let`, a `const` or a `param`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::BoolInitialValue), text: "a `bool` initial value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CallOfFunctionThatEmitsInsideDdx), text: "a call of a function that emits inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CallOfFunctionWithNoBodyInside), text: "a call of a function with no body inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CallWhoseArgumentsTypeCheckerDidNot), text: "a call whose arguments the type checker did not bind, inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ChoiceOfArraysOfTemplatesWithNo), text: "a choice of arrays of templates with no array in the arm it takes", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CompositeInitialValue), text: "a composite initial value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CompositeValueOfTypeThatHasNo), text: "a composite value of a type that has no value type", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ConditionThatIsNotBool), text: "a condition that is not a `bool`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ConstArgumentThatIsNotIntegerOr), text: "a const argument that is not an integer or a `bool`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ConstArgumentThatIsStillParameter), text: "a const argument that is still a parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::GenerationConditionThatIsNotBool), text: "a generation condition that is not a `bool`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::GenerationForOverAnythingButRangeWith), text: "a generation `for` over anything but a range with both bounds", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::GenerationForWhoseVariableIsNotName), text: "a generation `for` whose variable is not a name", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::GenericArgumentThatIsStillParameter), text: "a generic argument that is still a parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::IndexThatIsNotInteger), text: "an index that is not an integer", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::IntegerOrNumberWidthInitialValue), text: "an integer or number-width initial value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::LetInParamValue), text: "a `let` in a param value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::LetOfChildWhoseTypeIsNot), text: "a `let` of a child whose type is not known", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::LetWrittenInGenerationReadAsNo), text: "a `let` written in generation read as no array", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ModuleResult), text: "module result", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ParamOfType), text: "param of type `{}`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ParamOfTypeThatHasNoValue), text: "a param of a type that has no value in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThatSets), text: "a placement that sets `{}`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThroughTemplateValue), text: "a placement through a template value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PortDefaultValue), text: "port default value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns), text: "a recursion reached from `analog` whose function returns early or returns an `Option`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionThroughFunctionWithoutBody), text: "a recursion through a function without a body", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::StrThatIsNotTextAfterExpansion), text: "a `str` that is not a text after expansion, inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::WindowOfArrayOfCarriersAtOut), text: "a window of an array of carriers at the `out` port of a hoisted module", owner: RefusalOwner::Unswept },
     ];
 
     /// The row of the form: its words and its owner.

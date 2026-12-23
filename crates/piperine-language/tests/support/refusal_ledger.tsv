@@ -279,39 +279,7 @@ Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	correct
 Digital	WithGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	WithTheseGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	WithoutItsTypeArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Structure	AnalogLoopWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7
-Structure	ArrayOfTemplatesInsideArrayOfTemplates	templates	implemented	7
-Structure	ArrayOfTemplatesThatIsNotArray	templates	implemented	7
-Structure	ArrayOfTemplatesThatIsNotWritten	templates	implemented	7
-Structure	BoolInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	CallOfFunctionThatEmitsInsideDdx	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	CallOfFunctionWithNoBodyInside	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	CallWhoseArgumentsTypeCheckerDidNot	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	ChoiceOfArraysOfTemplatesWithNo	templates	implemented	7
-Structure	CompositeInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	CompositeValueOfTypeThatHasNo	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	ConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
-Structure	ConstArgumentThatIsNotIntegerOr	const arguments	implemented; wrong type E0180	6
-Structure	ConstArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
-Structure	GenerationConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
-Structure	GenerationForOverAnythingButRangeWith	generation (L76)	implemented; a gap read E0342	7
-Structure	GenerationForWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7
-Structure	GenericArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
-Structure	IndexThatIsNotInteger	generation (L76)	implemented; a gap read E0342	7
-Structure	IntegerOrNumberWidthInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	LetInParamValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	LetOfChildWhoseTypeIsNot	templates	implemented	7
-Structure	LetWrittenInGenerationReadAsNo	templates	implemented	7
-Structure	ModuleResult	templates	implemented	7
-Structure	ParamOfType	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	ParamOfTypeThatHasNoValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	PlacementThatSets	templates	implemented	7
-Structure	PlacementThroughTemplateValue	templates	implemented	7
 Structure	PortDefaultValue	templates	implemented	7
-Structure	RecursionReachedFromAnalogWhoseFunctionReturns	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7
 Structure	AnalogLetThroughTemplate	templates	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Item	BehaviorBlock	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
 Item	ConstItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9

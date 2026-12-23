@@ -5,7 +5,7 @@ use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use crate::elaboration::functions::instances::ConcreteValue;
-use crate::elaboration::structure::templates::{TemplateValue, Templates};
+use crate::elaboration::structure::templates::{HeldTrees, TemplateValue, Templates};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 
@@ -15,9 +15,48 @@ impl ConstEval<'_, '_> {
         &self.templates
     }
 
-    /// The number of `value`, interned in this evaluation.
+    /// The values of the params whose type holds a template or a `str` in a part.
+    pub(in crate::elaboration) fn held_trees(&self) -> &HeldTrees {
+        &self.held_trees
+    }
+
+    /// [`Self::held_trees`], to add one.
+    pub(in crate::elaboration) fn held_trees_mut(&mut self) -> &mut HeldTrees {
+        &mut self.held_trees
+    }
+
+    /// The number of `value`, interned in this evaluation: that of an equal template, else the next.
     pub(in crate::elaboration) fn intern_template(&mut self, value: TemplateValue) -> TypeConstant {
-        self.templates.intern(value)
+        match self.templates.values().iter().position(|known| self.is_same_template(known, &value)) {
+            Some(number) => TypeConstant::Integer(number as i128),
+            None => self.templates.add(value),
+        }
+    }
+
+    /// Whether two templates are one value (§8.4): the module, its arguments and the value of each param.
+    fn is_same_template(&self, left: &TemplateValue, right: &TemplateValue) -> bool {
+        left.module == right.module
+            && left.arguments == right.arguments
+            && left.fields.len() == right.fields.len()
+            && left.fields.iter().zip(&right.fields).all(|(one, other)| one.0 == other.0 && self.is_same_tree(&one.1, &other.1))
+    }
+
+    /// Whether two trees of one type are one value: a `str` by its text, held as an entry of the evaluator or as the index of its
+    /// text in the design's table.
+    fn is_same_tree(&self, left: &ConstTree, right: &ConstTree) -> bool {
+        match (left, right) {
+            (ConstTree::Composite { kind: CompositeKind::Text(held), .. }, other) | (other, ConstTree::Composite { kind: CompositeKind::Text(held), .. }) => {
+                let text = self.held_text_at(*held);
+                match other {
+                    ConstTree::Composite { kind: CompositeKind::Text(other), .. } => self.held_text_at(*other) == text,
+                    ConstTree::Scalar(TypeConstant::Integer(index)) => self.remembered_text(*index) == Some(text),
+                    _ => false,
+                }
+            }
+            (ConstTree::Scalar(one), ConstTree::Scalar(other)) => one == other,
+            (ConstTree::Composite { kind: one, parts: left }, ConstTree::Composite { kind: other, parts: right }) => one == other && left.len() == right.len() && left.iter().zip(right).all(|(one, other)| self.is_same_tree(one, other)),
+            _ => false,
+        }
     }
 
     /// A template literal `Name { params }` met in a `const`, a function's result or a param default (§8.4.1): the module
@@ -39,10 +78,10 @@ impl ConstEval<'_, '_> {
         if let Some(base) = self.design.template_base(expr) {
             let number = self.template_of_declaration(expr, base, bindings)?;
             let held = self.templates.get(number).cloned().ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that is no template"))?;
-            return Ok(self.templates.intern(held.bound_again(folded)));
+            return Ok(self.intern_template(held.bound_again(folded)));
         }
         let arguments = self.template_arguments(expr, bindings)?;
-        Ok(self.templates.intern(TemplateValue { module, arguments, fields: folded }))
+        Ok(self.intern_template(TemplateValue { module, arguments, fields: folded }))
     }
 
     /// The number of the template the declaration `held` holds, as `expr` applies it again: a param as `bindings` binds it, a
@@ -50,7 +89,8 @@ impl ConstEval<'_, '_> {
     pub(in crate::elaboration) fn template_of_declaration(&mut self, expr: BodyExpressionId, held: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let value = match self.design.declaration_data(held).kind.clone() {
             DeclarationKind::Const(data) => data.value,
-            DeclarationKind::Binding(_) => ConstEval::body_let_value(self.design, held),
+            // the name of a generation `for` is a constant of the iteration, bound as a param is
+            DeclarationKind::Binding(_) if bindings.get(held).is_none() => ConstEval::body_let_value(self.design, held),
             _ => return bindings.get(held).ok_or(ConstFault::UnboundParam { expression: expr, param: held }),
         };
         let value = value.ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that has no value"))?;
@@ -110,14 +150,7 @@ impl ConstEval<'_, '_> {
     pub(in crate::elaboration) fn template_bindings(&mut self, template: &TemplateValue) -> Result<Bindings, ConstFault> {
         let mut known = Bindings::new();
         for (param, tree, _) in &template.fields {
-            match tree {
-                ConstTree::Scalar(value) => known.bind(*param, *value),
-                // a composite param is read taken apart (`path`), the marker being its handle in this evaluator
-                ConstTree::Composite { .. } => {
-                    let marker = self.adopt(tree);
-                    known.bind_composite(*param, marker, tree.clone());
-                }
-            }
+            self.bind_tree(&mut known, *param, tree);
         }
         let params: Vec<DeclarationId> = self.design.declaration_data(template.module).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::Param(_))).collect();
         for param in params {
@@ -128,9 +161,22 @@ impl ConstEval<'_, '_> {
                 && let Some(default) = declared.default
             {
                 let value = self.fold(default, &known)?;
-                known.bind(param, value);
+                let tree = self.export(value);
+                self.bind_tree(&mut known, param, &tree);
             }
         }
         Ok(known)
+    }
+
+    /// Binds `param` to the value `tree` in `bindings`: a composite is read taken apart (`path`), the marker being its handle in this
+    /// evaluator.
+    pub(super) fn bind_tree(&mut self, bindings: &mut Bindings, param: DeclarationId, tree: &ConstTree) {
+        match tree {
+            ConstTree::Scalar(value) => bindings.bind(param, *value),
+            ConstTree::Composite { .. } => {
+                let marker = self.adopt(tree);
+                bindings.bind_composite(param, marker, tree.clone());
+            }
+        }
     }
 }

@@ -12,7 +12,6 @@ use piperine_ir::TypeConstant;
 use crate::elaboration::constants::Bindings;
 use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
-use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
 use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Obligation, CheckedType};
 use crate::msl::{Diagnostic, Span};
@@ -97,7 +96,7 @@ impl FunctionLowering<'_, '_, '_> {
             GenericValue::Type(ty) => {
                 let ty = self.state.constants.substitution().apply(ty);
                 if ty.has_param() {
-                    self.refuse(file, span, StructureForm::GenericArgumentThatIsStillParameter);
+                    self.internal_error("a generic argument that the substitution of the instance leaves a parameter");
                     return None;
                 }
                 Some(ConcreteValue::Type(ty))
@@ -122,7 +121,7 @@ impl FunctionLowering<'_, '_, '_> {
                     Ok(Some(TypeConstant::Integer(value))) => Some(ConcreteValue::Const(value)),
                     Ok(Some(TypeConstant::Bool(value))) => Some(ConcreteValue::Bool(value)),
                     Ok(_) => {
-                        self.refuse(file, span, StructureForm::ConstArgumentThatIsNotIntegerOr);
+                        self.report(file, Diagnostic::new("E0180", "a const argument is an integer or a `bool`, and this one is neither (§3.8.3)".to_string(), span, "not a const argument"));
                         None
                     }
                     Err(fault) => {
@@ -133,7 +132,7 @@ impl FunctionLowering<'_, '_, '_> {
             }
             // a float literal's width is settled by the check, so one left open is a term no instance gives
             ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => {
-                self.refuse(file, span, StructureForm::ConstArgumentThatIsStillParameter);
+                self.internal_error("a const argument that the substitution of the instance leaves a parameter");
                 None
             }
         }

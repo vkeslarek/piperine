@@ -73,7 +73,7 @@ pub(in crate::elaboration) struct ReducedChoices {
 impl StructureLowering<'_, '_, '_> {
     /// The arm that the condition of `choice` takes over `bindings`, where an arm of it makes structure.
     pub(in crate::elaboration) fn reduced_arm(&mut self, bindings: &Bindings, choice: BodyExpressionId) -> Option<ReducedArm> {
-        if !ConditionalPosition::new(self.state.design, self.state.types).makes_structure(choice) {
+        if !ConditionalPosition::new(self.state.design, self.state.types).makes_structure(choice) && !self.chooses_by_held_param(choice) {
             return None;
         }
         match self.state.design.expression_node(choice).kind.clone() {
@@ -101,27 +101,52 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
+    /// Whether the `match` or the `if let` `choice` matches a param that holds a template or a `str` in a part, or a part of one: a value
+    /// of the elaboration, which no run holds to match.
+    fn chooses_by_held_param(&self, choice: BodyExpressionId) -> bool {
+        let matched = match &self.state.design.expression_node(choice).kind {
+            BodyExpressionKind::If { condition, .. } => match &self.state.design.expression_node(*condition).kind {
+                BodyExpressionKind::Let { expression, .. } => *expression,
+                _ => return false,
+            },
+            BodyExpressionKind::Match { scrutinee, .. } => *scrutinee,
+            _ => return false,
+        };
+        self.is_part_of_held_param(matched)
+    }
+
     /// The arm at `position` with what the `names` of its pattern hold as constants, `at` the expression matched. A name whose value
     /// has no constant form is left out, so a read of it is refused by name.
     fn arm_with_names(&mut self, at: BodyExpressionId, position: usize, names: Vec<(DeclarationId, ArmValue)>) -> ReducedArm {
         let mut arm = ReducedArm::at(position);
         for (name, value) in names {
-            match value {
-                ArmValue::Text(text) => {
-                    let index = self.intern_text(&text);
-                    arm.names.bind(name, index);
-                    arm.texts.insert(name, text.to_string());
-                }
-                ArmValue::Constant(ConstTree::Scalar(value)) if !matches!(self.typed_local(name), Some(CheckedType::Enum(_))) => arm.names.bind(name, value),
-                ArmValue::Constant(tree) => {
-                    let Some(ty) = self.typed_local(name).and_then(|held| self.value_type(&held)) else { continue };
-                    if let Ok(value) = self.values().import_tree(at, &tree, &ty) {
-                        self.bind_param(&mut arm.names, name, value);
-                    }
-                }
+            if let ArmValue::Text(text) = &value {
+                arm.texts.insert(name, text.to_string());
+            }
+            if let Some(constant) = self.constant_of_name(at, name, value) {
+                self.bind_param(&mut arm.names, name, constant);
             }
         }
         arm
+    }
+
+    /// The constant that stands for `value`, what the name `name` of a pattern holds, `at` the expression matched: a `str` as the index
+    /// of its text, a composite as an entry of the IR's arena. `None` for a value with no constant form.
+    pub(super) fn constant_of_name(&mut self, at: BodyExpressionId, name: DeclarationId, value: ArmValue) -> Option<TypeConstant> {
+        let tree = match value {
+            ArmValue::Text(text) => return Some(self.intern_text(&text)),
+            ArmValue::Constant(tree) => tree,
+        };
+        let held = self.typed_local(name);
+        match (tree, held) {
+            (ConstTree::Scalar(value), held) if !matches!(held, Some(CheckedType::Enum(_))) => Some(value),
+            // a value with a template or a `str` in a part is a constant of the elaboration (`templates.rs`)
+            (tree, Some(held)) if self.is_held_type(&held) => Some(self.held_constant(tree)),
+            (tree, held) => {
+                let ty = held.and_then(|held| self.value_type(&held))?;
+                self.values().import_tree(at, &tree, &ty).ok()
+            }
+        }
     }
 
     /// [`Self::reduced_arm`] over what the frame of `scope` holds, its params and the loop variables an unrolling bound.

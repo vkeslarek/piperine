@@ -315,6 +315,18 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(called) = self.lower_receiver_method(scope, expr, origin) {
             return Some(called);
         }
+        // a part of a param that holds a template or a `str` beside it (`p.1` of `(str, f64)`): the param is a value of the elaboration, so
+        // its part is one (`structure/templates.rs`)
+        if self.is_part_of_held_param(expr) {
+            let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+            return Some(match self.structure().fold_param_value(expr, &bindings) {
+                Ok(value) => Some(self.constant_expression(value, ty.clone(), origin.clone())),
+                Err(fault) => {
+                    self.const_fault(&fault, "a part of a param fixed at elaboration");
+                    None
+                }
+            });
+        }
         if self.is_template_method(expr) {
             let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
             return Some(match self.state.constants.value(expr, &bindings) {
@@ -532,7 +544,10 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_param_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         match (scope.values.params.get(&decl), self.state.structure.frames.get(scope.values.frame).and_then(|f| f.params.get(&decl)).copied()) {
-            (Some(index), _) if scope.values.frame == 0 => Some(self.emit(Expression::Param(*index), ty, origin)),
+            (Some(index), _) if scope.values.frame == 0 => {
+                let read = scope.values.param_locals.get(index).map_or(Expression::Param(*index), |local| Expression::Local(*local));
+                Some(self.emit(read, ty, origin))
+            }
             // A param of a hoisted module is the constant its placement bound (`hoist.rs`).
             (_, Some(value)) => Some(self.constant_expression(value, ty, origin)),
             // a param of a reach frame whose given value does not fold is read in place (`reach/placement_params.rs`)
@@ -915,6 +930,10 @@ impl ValueLowering<'_, '_, '_> {
             out.splice(start..start, declared);
             // a `break` or `continue` of an unrolled loop was decided in this statement: the statements after it are not lowered
             if scope.values.unrolled_exit.is_some() {
+                break;
+            }
+            // an expanded recursion whose decision folded to the arm that leaves ends here: the call after it is not made (§3 rule 12)
+            if !scope.analog.expanding.is_empty() && self.state.values.divergences.leaves(&out, value) {
                 break;
             }
             // one decided in the run was met: the statements after it are lowered in the arm where it did not happen
