@@ -9577,7 +9577,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C108 (ELAB-02 AC 1): `elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read` passes (`lang-elab-values`)
+- [x] C108 (ELAB-02 AC 1): `elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9596,7 +9596,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `control::q1c_gives_31_for_g_of_10_at_n_7` passes (`lang-elab-values`)
+- [x] `control::q1c_gives_31_for_g_of_10_at_n_7` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9615,7 +9615,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
+- [x] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/options.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9634,7 +9634,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C154 (EVAL-03 AC 3): `elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise` passes (`lang-elab-values`)
+- [x] C154 (EVAL-03 AC 3): `elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9653,10 +9653,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C105 (ELAB-01 AC 2): `closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside` passes (`lang-elab-values`)
-- [ ] C106 (ELAB-01 AC 3): `closures::elab01_ac3_closure_captures_local_capture_value_local_had` passes (`lang-elab-values`)
-- [ ] C107 (ELAB-01 AC 4): `closures::elab01_ac4_call_chain_through_environments_passes_call_depth` passes (`lang-elab-values`)
-- [ ] C376 (COMPAT-02 AC 2): `closures::compat02_ac2_while_closure_iterator_text_chosen_assigned_built` passes (`lang-elab-values`)
+- [x] C105 (ELAB-01 AC 2): `closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside` passes (`lang-elab-values`)
+- [x] C106 (ELAB-01 AC 3): `closures::elab01_ac3_closure_captures_local_capture_value_local_had` passes (`lang-elab-values`)
+- [x] C107 (ELAB-01 AC 4): `closures::elab01_ac4_call_chain_through_environments_passes_call_depth` passes (`lang-elab-values`)
+- [x] C376 (COMPAT-02 AC 2): `closures::compat02_ac2_while_closure_iterator_text_chosen_assigned_built` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/closures.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9735,7 +9735,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::input_positions::a_local_assigned_under_a_probe_condition_is_e0452_at_the_delay` passes: `delay(v(a), 1n, Some(lt))` and `delay(v(a), lt)` with `lt` assigned under `if v(a) > 0.0` are each one `E0452` at `lt` from the check, row 15, and no `P0004`; the same with the assignment under `if k` over a param is clean (`lang-types-analog`)
+- [x] `positions::input_positions::a_local_assigned_under_a_probe_condition_is_e0452_at_the_delay` passes: `delay(v(a), 1n, Some(lt))` and `delay(v(a), lt)` with `lt` assigned under `if v(a) > 0.0` are each one `E0452` at `lt` from the check, row 15, and no `P0004`; the same with the assignment under `if k` over a param is clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9754,7 +9754,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_project_function_named_like_a_library_function_runs_its_own` passes: `fn vt() -> f64 { 3.0 }` beside a use of `std::analog::vt` gives both values, by value in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::a_project_function_named_like_a_library_function_runs_its_own` passes: `fn vt() -> f64 { 3.0 }` beside a use of `std::analog::vt` gives both values, by value in a param value, an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -9814,7 +9814,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
+- [x] `bound_dispatch::a_function_value_held_by_a_variant_in_a_module_body_let_elaborates` passes: `let y = { let o = Some(early); 1.0 };` in a module body gives 1 by value, and `let y = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };` gives what `early` gives, never `P0004` (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -9852,7 +9852,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `elaboration_values::closure_groups_through_arguments_tuples_and_returns_lower_as_enums` passes: a closure chosen at run time passed as an argument, held in a tuple, returned, called in a reaction and in an `analog` body, and a group of a closure and a function item, each the hand-computed value and each lowered as a leaf enum with no `Rc<dyn Fn>` (`lang-elab-values`)
+- [x] `elaboration_values::closure_groups_through_arguments_tuples_and_returns_lower_as_enums` passes: a closure chosen at run time passed as an argument, held in a tuple, returned, called in a reaction and in an `analog` body, and a group of a closure and a function item, each the hand-computed value and each lowered as a leaf enum with no `Rc<dyn Fn>` (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values
@@ -10460,9 +10460,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C117 (ELAB-04 AC 1): `structure::elab04_ac1_trip_count_loop_whose_body_places_contributes` passes (`lang-elab-structure`)
-- [ ] C118 (ELAB-04 AC 2): `structure::elab04_ac2_trip_count_such_loop_reads_param_elaborate` passes (`lang-elab-structure`)
-- [ ] C119 (ELAB-04 AC 3): `structure::elab04_ac3_loop_s_body_places_nothing_contributes_nothing` passes (`lang-elab-structure`)
+- [x] C117 (ELAB-04 AC 1): `structure::elab04_ac1_trip_count_loop_whose_body_places_contributes` passes (`lang-elab-structure`)
+- [x] C118 (ELAB-04 AC 2): `structure::elab04_ac2_trip_count_such_loop_reads_param_elaborate` passes (`lang-elab-structure`)
+- [x] C119 (ELAB-04 AC 3): `structure::elab04_ac3_loop_s_body_places_nothing_contributes_nothing` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/structure.rs`
 **Gate**: Build; Run lang-elab-structure
@@ -10481,8 +10481,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C153 (EVAL-03 AC 2): `structure::eval03_ac2_condition_match_whose_arm_makes_structure_has` passes (`lang-elab-structure`)
-- [ ] C156 (EVAL-03 AC 5): `evaluation::eval03_ac5_f64_d_1_declared_under_d_0` passes (`lang-elab-values`)
+- [x] C153 (EVAL-03 AC 2): `structure::eval03_ac2_condition_match_whose_arm_makes_structure_has` passes (`lang-elab-structure`)
+- [x] C156 (EVAL-03 AC 5): `evaluation::eval03_ac5_f64_d_1_declared_under_d_0` passes (`lang-elab-values`)
 
 **Tests**: integration: `elab_structure/structure.rs`, `elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-structure; Run lang-elab-values
@@ -10501,9 +10501,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C157 (EVAL-03 AC 6): `recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f` passes (`lang-elab-values`)
-- [ ] C173 (EVAL-07 AC 3): `recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower` passes (`lang-elab-values`)
-- [ ] C174 (EVAL-07 AC 4): `structure::eval07_ac4_recursion_s_body_makes_structure_depth_not` passes (`lang-elab-structure`)
+- [x] C157 (EVAL-03 AC 6): `recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f` passes (`lang-elab-values`)
+- [x] C173 (EVAL-07 AC 3): `recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower` passes (`lang-elab-values`)
+- [x] C174 (EVAL-07 AC 4): `structure::eval07_ac4_recursion_s_body_makes_structure_depth_not` passes (`lang-elab-structure`)
 
 **Tests**: integration: `elab_values/recursion.rs`, `elab_structure/structure.rs`
 **Gate**: Build; Run lang-elab-values; Run lang-elab-structure
@@ -10522,7 +10522,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `derivative::a_ddx_of_the_break_value_of_a_loop_reads_the_replay` passes (`parity-behavior`)
+- [x] `derivative::a_ddx_of_the_break_value_of_a_loop_reads_the_replay` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run lang-elab-analog; Run parity-behavior; Run lang-refusals
@@ -10540,7 +10540,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `derivative::a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay` passes (`parity-behavior`)
+- [x] `derivative::a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay` passes (`parity-behavior`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_behavior/derivative.rs`
 **Gate**: Build; Run lang-elab-analog; Run parity-behavior
@@ -10699,7 +10699,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C113 (ELAB-02 AC 6): `metadata::elab02_ac6_param_only_chooses_node_probe_reads_v` passes (`api-session`)
+- [x] C113 (ELAB-02 AC 6): `metadata::elab02_ac6_param_only_chooses_node_probe_reads_v` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/metadata.rs`
 **Gate**: Build; Run api-session
@@ -10718,9 +10718,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C114 (ELAB-03 AC 1): `structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition` passes (`lang-elab-structure`)
-- [ ] C115 (ELAB-03 AC 2): `structure_choice::elab03_ac2_let_s_sink_p_0_0_else` passes (`lang-elab-structure`)
-- [ ] C116 (ELAB-03 AC 3): `structure_choice::elab03_ac3_sink_signal_else_written_signal_signal_report` passes (`lang-elab-structure`)
+- [x] C114 (ELAB-03 AC 1): `structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition` passes (`lang-elab-structure`)
+- [x] C115 (ELAB-03 AC 2): `structure_choice::elab03_ac2_let_s_sink_p_0_0_else` passes (`lang-elab-structure`)
+- [x] C116 (ELAB-03 AC 3): `structure_choice::elab03_ac3_sink_signal_else_written_signal_signal_report` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/structure_choice.rs`
 **Gate**: Build; Run lang-elab-structure
@@ -10842,7 +10842,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C132 (ELAB-08 AC 1): `carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload` passes (`lang-types-carriers`)
+- [x] C132 (ELAB-08 AC 1): `carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload` passes (`lang-types-carriers`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_carriers/carriers.rs`
 **Gate**: Build; Run lang-types-carriers
@@ -10861,7 +10861,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `digital::a_text_field_carries_its_leaf_index` passes (`ir-model`)
+- [x] `digital::a_text_field_carries_its_leaf_index` passes (`ir-model`)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/digital.rs`
 **Gate**: Build; Run ir-model
@@ -10880,7 +10880,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `layout::a_record_text_field_is_a_leaf_index` passes (`abi-contract`)
+- [x] `layout::a_record_text_field_is_a_leaf_index` passes (`abi-contract`)
 
 **Tests**: unit: `crates/piperine-abi/tests/contract/layout.rs`
 **Gate**: Build; Run abi-contract
@@ -10899,8 +10899,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C133 (ELAB-08 AC 2): `records::elab08_ac2_text_chosen_run_time_field_emit_m` passes (`api-records`)
-- [ ] C134 (ELAB-08 AC 3): `records::elab08_ac3_record_field_enum_without_repr_enum_r` passes (`api-records`)
+- [x] C133 (ELAB-08 AC 2): `records::elab08_ac2_text_chosen_run_time_field_emit_m` passes (`api-records`)
+- [x] C134 (ELAB-08 AC 3): `records::elab08_ac3_record_field_enum_without_repr_enum_r` passes (`api-records`)
 
 **Tests**: integration: `crates/piperine-api/tests/records/records.rs`
 **Gate**: Build; Run api-records
@@ -11044,7 +11044,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::a_staging_of_a_reused_process_id_is_removed` passes: a staging named by a live process id with another start time is removed when the cache opens, and the staging of the running process stays (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::a_staging_of_a_reused_process_id_is_removed` passes: a staging named by a live process id with another start time is removed when the cache opens, and the staging of the running process stays (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`
@@ -11064,7 +11064,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::a_staging_whose_lock_is_held_stays` passes: a staging whose lock another handle holds stays when the cache opens, though no process of its id is seen, and is removed once the lock is released (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::a_staging_whose_lock_is_held_stays` passes: a staging whose lock another handle holds stays when the cache opens, though no process of its id is seen, and is removed once the lock is released (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`
@@ -11084,7 +11084,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::removing_a_lock_never_takes_the_lock_of_a_placed_entry` passes: an entry placed between the look and the removal keeps its lock file, and an absent entry's lock file is removed (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::removing_a_lock_never_takes_the_lock_of_a_placed_entry` passes: an entry placed between the look and the removal keeps its lock file, and an absent entry's lock file is removed (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`
@@ -11104,7 +11104,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_suffixed_float_literal_receiver_runs_in_a_reaction` passes: `4.0f32.sqrt()` (2) and `2.25f64.sqrt()` (1.5), by value in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::a_suffixed_float_literal_receiver_runs_in_a_reaction` passes: `4.0f32.sqrt()` (2) and `2.25f64.sqrt()` (1.5), by value in a param value, an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -11184,7 +11184,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::function_value_positions::a_function_value_assigned_to_a_field_or_an_element_is_held` passes: `const K: f64 = { let s = (early, 1.0); s.0 = later; (s.0)() };` and the same through `a[0] = later` over an array of function values and `s.f = later` over a struct are each one `E0188` naming `s` and `later`, and the same with `early` assigned is clean (`lang-types-analog`)
+- [x] `positions::function_value_positions::a_function_value_assigned_to_a_field_or_an_element_is_held` passes: `const K: f64 = { let s = (early, 1.0); s.0 = later; (s.0)() };` and the same through `a[0] = later` over an array of function values and `s.f = later` over a struct are each one `E0188` naming `s` and `later`, and the same with `early` assigned is clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -11283,7 +11283,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `generation::*` pass (`lang-elab-structure`)
+- [x] `generation::*` pass (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/generation.rs`
 **Gate**: Build; Run lang-elab-structure
