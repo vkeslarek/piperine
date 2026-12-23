@@ -1303,3 +1303,18 @@ fn self_with_self_in_a_concrete_impl_calls_its_own_method() {
         BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100.0", 6432.0);
     }
 }
+
+/// An `Option` of a value with a written `PartialEq` compares through it in every position (H.8 rule 2): the written `eq` of
+/// `V` answers `true` for unequal fields, so `contains` finds `Some(V)`; `Some(3u100)` is in the array that holds it and is not
+/// equal to `Some(4u100)`.
+#[test]
+fn an_option_of_a_written_equality_compares_in_every_position() {
+    let items = "#[derive(Repr)] struct V { a: f64 }\nimpl PartialEq for V { fn eq(self, other: V) -> bool { true } fn ne(self, other: V) -> bool { false } }";
+    for (expression, wanted) in [
+        ("if [Some(V { a: 1.0 }), None].contains(Some(V { a: 2.0 })) { 1.0 } else { 0.0 }", 1.0),
+        ("if [Some(3u100)].contains(Some(3u100)) { 1.0 } else { 0.0 }", 1.0),
+        ("if Some(3u100) == Some(4u100) { 1.0 } else { 0.0 }", 0.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
