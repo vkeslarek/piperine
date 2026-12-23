@@ -1392,6 +1392,7 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | An initial value on a body node that an ideal source contradicts | CD-7, `E0503` | OWN-02 |
 | `= value` on a continuous port or on a bundle port | CD-87, `E0311`, `E0264` | OWN-02 |
 | A signal of a type that is no nature (`signal x: f64 = 1.0;`, an array or a struct of values, a `T: Repr`), which is accepted with no diagnostic today: `E0187`, the discrete form being `Bit<T>` | §5.1.4, `E0187` | OWN-01 |
+| An initial value of an array of carriers whose length differs from the array's once a param folds (`signal b: [Bit<u8>; n] = [0; 2];` with `n = 3`), which is accepted today with every element 0 or stops with `P0004`: `E0210` | §5.1.5, `E0210` | OWN-02 |
 | An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature | CD-27 applied to natures, `E0187`; open question 5 | VIS-02, NAME-06 |
 | An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls | CD-27, CD-31, CD-35, CD-36; `E0187`, `E0162` | VIS-02, NAME-03, CALL-05 |
 | `#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice | CD-44, CD-103; `E0904`, `E0204` | DIAG-01, DIAG-04 |
@@ -1427,6 +1428,7 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 
 | Change | Required by | Requirement |
 | --- | --- | --- |
+| A module that only reaches a resolved carrier it never writes and gives no initial value holds no drive of it, even when its parent drives it through `inst.name` (it held one at the `Default` of the drive type) | §5.2, `impl Resolve` | OWN-01 |
 | An anonymous instance has its own path and params, and its records carry its path (they were its placer's); `<module>$<k>` becomes `<module>#[<k>]`; the default table of `run` hides anonymous instances | CD-11, CD-120 | CALL-03, GEN-03 |
 | A stream is one for the design, addressed by name, not per instance | CD-22 | STRM-01 |
 | A record carries `t` and `n` (the tick is printed today): every record golden moves | CD-68 | STRM-02 |

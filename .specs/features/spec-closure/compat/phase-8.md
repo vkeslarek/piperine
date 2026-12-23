@@ -88,5 +88,6 @@ invalid state and ends valid is accepted now: `analyses.rs::a_where_holds_at_equ
 `commands/options.rs::a_param_is_checked_at_equality_and_against_the_others` move that table from refused to accepted.
 No program accepted before is refused by it.
 
-Open for the close of the phase (T358): the pinning tests of the two `8a` rows (T341) and the refusal rows and
-`unswept_count.txt` of T343 are lane sc-8a's.
+Close of the phase (T358, read, not run): every `8a` and `8b` row of the ledger names a test, the two silent changes of 8a
+(an initial value of another length once a param folds; a resolved reach that holds no drive) have a row each, the
+refusal rows of the `Digital` family are gone (T343: 338 rows) and `unswept_count.txt` holds 309.
