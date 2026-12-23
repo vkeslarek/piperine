@@ -40,6 +40,25 @@ impl ExitSensitivity {
     }
 }
 
+/// The benches of `tests/structure/exit_tests.msl`: the loop's value at `o` and its `ddx` at `s`.
+struct ExitTests;
+
+impl ExitTests {
+    /// The value `bench` gives.
+    fn assert_value(bench: &str, value: f64) {
+        let [actual] = RUN.operating_point("exit_tests.msl", bench, &["o"])[..] else { panic!("{bench}: one output") };
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(bench, "v(o)", Coordinate::OperatingPoint), value, actual);
+    }
+
+    /// The value `bench` gives and its slope.
+    fn assert_value_and_slope(bench: &str, value: f64, slope: f64) {
+        let seen = RUN.operating_point("exit_tests.msl", bench, &["o", "s"]);
+        for ((name, wanted), actual) in [("v(o)", value), ("v(s)", slope)].into_iter().zip(seen) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(bench, name, Coordinate::OperatingPoint), wanted, actual);
+        }
+    }
+}
+
 #[test]
 fn a_break_a_continue_a_while_and_a_return_under_a_potential_give_the_value_of_the_iterations_that_ran() {
     // at 0.7 V `v(a) * k > 1` from k = 2 on: two doublings (2.8), two currents of 0.7 A into 1 Ω (1.4); at 0.3 V never: four
@@ -77,4 +96,59 @@ fn the_ddx_through_a_fn_that_ends_in_a_loop_left_by_a_return_compiles_and_is_its
     for ((name, wanted), actual) in ["newton_root", "ddx of newton_root"].into_iter().zip([2.0, 0.25]).zip(seen) {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("LoopReturn", name, Coordinate::OperatingPoint), wanted, actual);
     }
+}
+
+#[test]
+fn an_exit_that_ends_the_body_of_an_unrolled_loop_leaves_the_later_iterations() {
+    // by hand at `v(x)` = 1.3: 2.6 then 1.6 and out; 2.3 and out; 1.17 and out; every iteration continues (1.3); 2.3 in a
+    // `match` arm and in a nested block. At 0.5 V one current of 1 A. Each in an unrolled loop (`U`), a compiled one (`C`) and in a `fn` (`F`)
+    for (bench, wanted) in [
+        ("DoubledThenBreakUBench", 1.6),
+        ("DoubledThenBreakCBench", 1.6),
+        ("DoubledThenBreakFBench", 1.6),
+        ("BreakAtTheEndUBench", 2.3),
+        ("BreakAtTheEndCBench", 2.3),
+        ("BreakAtTheEndFBench", 2.3),
+        ("ScaledBreakAtTheEndUBench", 1.17),
+        ("ScaledBreakAtTheEndCBench", 1.17),
+        ("ScaledBreakAtTheEndFBench", 1.17),
+        ("ContinueBeforeTheTailUBench", 1.3),
+        ("ContinueBeforeTheTailCBench", 1.3),
+        ("ContinueBeforeTheTailFBench", 1.3),
+        ("MatchArmAtTheEndUBench", 2.3),
+        ("MatchArmAtTheEndCBench", 2.3),
+        ("MatchArmAtTheEndFBench", 2.3),
+        ("NestedBlockAtTheEndUBench", 2.3),
+        ("NestedBlockAtTheEndCBench", 2.3),
+        ("NestedBlockAtTheEndFBench", 2.3),
+        ("OneCurrentBench", 1.0),
+    ] {
+        let [actual] = RUN.operating_point("tail_exits.msl", bench, &["o"])[..] else { panic!("{bench}: one output") };
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(bench, "v(o)", Coordinate::OperatingPoint), wanted, actual);
+    }
+}
+
+#[test]
+fn an_exit_whose_test_cannot_be_read_again_leaves_the_loop_where_it_stands() {
+    // by hand from `v(x)` = 1.3, the value and its slope: three iterations that `continue`; 2.3, where the doubled value passes 4;
+    // 2.8 past 2; 3.3 past 3, doubled; 3.3; 3.3 then twice 100; doubled by each outer iteration. Each in an unrolled loop (`U`),
+    // a compiled one (`C`, no slope) and in a `fn` (`F`)
+    for (form, value, slope) in [
+        ("ContinueThenBreak", 4.3, 1.0),
+        ("LetOfTheBody", 2.3, 1.0),
+        ("ComputedMatch", 2.8, 1.0),
+        ("TwoExits", 6.6, 2.0),
+        ("AssignedBreak", 3.3, 1.0),
+        ("AssignedContinue", 203.3, 1.0),
+        ("NestedLoops", 5.2, 4.0),
+    ] {
+        ExitTests::assert_value(&format!("{form}CBench"), value);
+        for compiled_as in ["U", "F"] {
+            ExitTests::assert_value_and_slope(&format!("{form}{compiled_as}Bench"), value, slope);
+        }
+    }
+    // 1.8, 2.3, 2.7 and out of the inner loop, 3.1 and out of it, then twice that; 3.25 past 3, five halves of `v(x)`; one current per iteration
+    ExitTests::assert_value_and_slope("ReturnOfTwoLoopsFBench", 6.2, 2.0);
+    ExitTests::assert_value_and_slope("BreakAtTheHeadUBench", 3.25, 2.5);
+    ExitTests::assert_value("ContinuedCurrentsBench", 3.0);
 }

@@ -44,16 +44,24 @@ pub(in crate::elaboration) struct UnrolledLoop {
     pub(in crate::elaboration) conditions: usize,
     /// How many source guards (`AnalogScope::guards`) enclosed the loop where it began.
     pub(in crate::elaboration) guards: usize,
-    /// The `break`s and `continue`s met under a condition that did not fold, in the order they were lowered.
+    /// How many locals the body had where the loop began: a later one is declared in the loop.
+    pub(in crate::elaboration) locals: usize,
+    /// The `break`s and `continue`s of the iteration being lowered met under a condition that did not fold, in the order they were
+    /// lowered.
     pub(in crate::elaboration) exits: Vec<RuntimeExit>,
+    /// The `let`s of the flags the exits of the iteration being lowered set, placed before its statements.
+    pub(in crate::elaboration) flags: Vec<piperine_ir::StatementId>,
 }
 
 /// A `break` or a `continue` of an unrolled loop under a condition that is decided in the run: the code after it, in the iteration and
 /// for a `break` in every later one, is lowered in the arm where the exit did not happen.
 #[derive(Clone)]
 pub(in crate::elaboration) struct RuntimeExit {
-    /// The test that the exit is taken: the conditions of the arms it stands in, all holding.
+    /// The test that the exit is taken: the conditions of the arms it stands in, all holding, or, where one of them reads a
+    /// local that changes or that an arm encloses, the flag the exit sets where it stands.
     pub(in crate::elaboration) taken: piperine_ir::ExpressionId,
+    /// The same test as code standing alone reads it, where the flag is out of reach; `None` where it cannot be read.
+    pub(in crate::elaboration) standalone: Option<piperine_ir::ExpressionId>,
     /// Which exit it is.
     pub(in crate::elaboration) exit: UnrolledExit,
     /// Where the exit is written.

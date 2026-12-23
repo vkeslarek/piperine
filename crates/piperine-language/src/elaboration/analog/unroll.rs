@@ -358,11 +358,13 @@ impl AnalogLowering<'_, '_, '_> {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
-        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), exits: Vec::new() });
+        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), locals: scope.values.locals.len(), exits: Vec::new(), flags: Vec::new() });
         let outer_exit = scope.values.unrolled_exit.take();
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
         for value in first..end {
-            let exits_before = ValueLowering::recorded_exits(scope);
+            if let Some(unrolled) = scope.values.unrolled_loops.last_mut() {
+                unrolled.exits.clear();
+            }
             if let Some(variable) = variable {
                 scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
             }
@@ -370,25 +372,29 @@ impl AnalogLowering<'_, '_, '_> {
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
             frame.forget_sites_of(&inside);
-            let Some((stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
+            let Some((mut stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
                 ok = false;
                 break;
             };
+            if let Some(unrolled) = scope.values.unrolled_loops.last_mut() {
+                out.append(&mut unrolled.flags);
+            }
+            // the tail of the body is its last statement, guarded as the others are
+            if let Some(tail) = tail {
+                stmts.push(self.statement(Statement::Expression(tail)));
+            }
             // after a `break` decided in the run the iteration does not run: its statements are one `if` over the test that none happened
             if earlier_breaks.is_empty() || stmts.is_empty() {
                 out.extend(stmts);
             } else {
                 out.push(self.values().guard_after_exits(stmts, &earlier_breaks));
             }
-            if let Some(tail) = tail {
-                out.push(self.statement(Statement::Expression(tail)));
-            }
             // a `break` decided at elaboration ends the unrolling here: the loop is its iterations up to it
             if scope.values.unrolled_exit.take() == Some(UnrolledExit::Break) {
                 break;
             }
             // a `break` decided in the run leaves every later iteration in the arm where it did not happen
-            earlier_breaks.extend(self.values().enter_after_exits(scope, exits_before, true));
+            earlier_breaks.extend(self.values().enter_after_exits(scope, 0, true));
         }
         ValueLowering::leave_after_exits(scope, earlier_breaks.len());
         scope.values.unrolled_exit = outer_exit;

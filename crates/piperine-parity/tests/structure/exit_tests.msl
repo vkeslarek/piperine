@@ -1,0 +1,130 @@
+//! Exits of a loop whose test cannot be read again where the later statements stand (§11 rule 12): the condition reads what the
+//! loop writes or a `let` of its body, or a `break` follows a `continue` decided in the run. Each module starts `w` at `v(x)` =
+//! 1.3 V and gives it at `o`: the `U` form gives its `ddx` at `s`, so its loop is unrolled, the `C` form does not, and the `F` form
+//! holds the same loop in a `fn` read by a `ddx`.
+
+/// A source of `e` volts.
+module Src(p: Electrical, n: Electrical) { e: f64 = 1.3; }
+analog for Src { v(p, n) +> e; }
+
+/// A `continue` decided in the run before a `break` that is not: the iterations that continued go on.
+module ContinueThenBreakU(o: Electrical, s: Electrical, x: Electrical) {}
+analog for ContinueThenBreakU { let y = v(x); let w = y; for k in 0..3 { w = w + 1.0; if y > 1.0 { continue; } break; } v(o) +> w; v(s) +> ddx(w, v(x)); }
+module ContinueThenBreakUBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = ContinueThenBreakU(o, s, x); }
+/// `ContinueThenBreakU`, its loop compiled.
+module ContinueThenBreakC(o: Electrical, s: Electrical, x: Electrical) {}
+analog for ContinueThenBreakC { let y = v(x); let w = y; for k in 0..3 { w = w + 1.0; if y > 1.0 { continue; } break; } v(o) +> w; v(s) +> v(x); }
+module ContinueThenBreakCBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = ContinueThenBreakC(o, s, x); }
+/// The loop of `ContinueThenBreakU`.
+fn continue_then_break(y: f64) -> f64 { let w = y; for k in 0..3 { w = w + 1.0; if y > 1.0 { continue; } break; } w }
+/// `ContinueThenBreakU`, its loop in a `fn`.
+module ContinueThenBreakF(o: Electrical, s: Electrical, x: Electrical) {}
+analog for ContinueThenBreakF { v(o) +> continue_then_break(v(x)); v(s) +> ddx(continue_then_break(v(x)), v(x)); }
+module ContinueThenBreakFBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = ContinueThenBreakF(o, s, x); }
+
+/// The condition reads a `let` of the arm it stands in, out of reach after the arm.
+module LetOfTheBodyU(o: Electrical, s: Electrical, x: Electrical) {}
+analog for LetOfTheBodyU { let y = v(x); let w = y; for k in 0..3 { if y > 0.0 { let t = w * 2.0; if t > 4.0 { break; } } w = w + 1.0; } v(o) +> w; v(s) +> ddx(w, v(x)); }
+module LetOfTheBodyUBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = LetOfTheBodyU(o, s, x); }
+/// `LetOfTheBodyU`, its loop compiled.
+module LetOfTheBodyC(o: Electrical, s: Electrical, x: Electrical) {}
+analog for LetOfTheBodyC { let y = v(x); let w = y; for k in 0..3 { if y > 0.0 { let t = w * 2.0; if t > 4.0 { break; } } w = w + 1.0; } v(o) +> w; v(s) +> v(x); }
+module LetOfTheBodyCBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = LetOfTheBodyC(o, s, x); }
+/// The loop of `LetOfTheBodyU`.
+fn let_of_the_body(y: f64) -> f64 { let w = y; for k in 0..3 { if y > 0.0 { let t = w * 2.0; if t > 4.0 { break; } } w = w + 1.0; } w }
+/// `LetOfTheBodyU`, its loop in a `fn`.
+module LetOfTheBodyF(o: Electrical, s: Electrical, x: Electrical) {}
+analog for LetOfTheBodyF { v(o) +> let_of_the_body(v(x)); v(s) +> ddx(let_of_the_body(v(x)), v(x)); }
+module LetOfTheBodyFBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = LetOfTheBodyF(o, s, x); }
+
+/// A `match` on a value the loop writes.
+module ComputedMatchU(o: Electrical, s: Electrical, x: Electrical) {}
+analog for ComputedMatchU { let y = v(x); let w = y; for k in 0..3 { match w > 2.0 { true => { break; } false => { w = w + 1.0; } } w = w + 0.5; } v(o) +> w; v(s) +> ddx(w, v(x)); }
+module ComputedMatchUBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = ComputedMatchU(o, s, x); }
+/// `ComputedMatchU`, its loop compiled.
+module ComputedMatchC(o: Electrical, s: Electrical, x: Electrical) {}
+analog for ComputedMatchC { let y = v(x); let w = y; for k in 0..3 { match w > 2.0 { true => { break; } false => { w = w + 1.0; } } w = w + 0.5; } v(o) +> w; v(s) +> v(x); }
+module ComputedMatchCBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = ComputedMatchC(o, s, x); }
+/// The loop of `ComputedMatchU`.
+fn computed_match(y: f64) -> f64 { let w = y; for k in 0..3 { match w > 2.0 { true => { break; } false => { w = w + 1.0; } } w = w + 0.5; } w }
+/// `ComputedMatchU`, its loop in a `fn`.
+module ComputedMatchF(o: Electrical, s: Electrical, x: Electrical) {}
+analog for ComputedMatchF { v(o) +> computed_match(v(x)); v(s) +> ddx(computed_match(v(x)), v(x)); }
+module ComputedMatchFBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = ComputedMatchF(o, s, x); }
+
+/// Two exits in one loop, each under a condition on what the loop writes and its arm assigns.
+module TwoExitsU(o: Electrical, s: Electrical, x: Electrical) {}
+analog for TwoExitsU { let y = v(x); let w = y; for k in 0..2 { if w > 3.0 { w = w * 2.0; break; } if w > 1.0 { w = w + 2.0; continue; } w = w + 0.9; } v(o) +> w; v(s) +> ddx(w, v(x)); }
+module TwoExitsUBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = TwoExitsU(o, s, x); }
+/// `TwoExitsU`, its loop compiled.
+module TwoExitsC(o: Electrical, s: Electrical, x: Electrical) {}
+analog for TwoExitsC { let y = v(x); let w = y; for k in 0..2 { if w > 3.0 { w = w * 2.0; break; } if w > 1.0 { w = w + 2.0; continue; } w = w + 0.9; } v(o) +> w; v(s) +> v(x); }
+module TwoExitsCBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = TwoExitsC(o, s, x); }
+/// The loop of `TwoExitsU`.
+fn two_exits(y: f64) -> f64 { let w = y; for k in 0..2 { if w > 3.0 { w = w * 2.0; break; } if w > 1.0 { w = w + 2.0; continue; } w = w + 0.9; } w }
+/// `TwoExitsU`, its loop in a `fn`.
+module TwoExitsF(o: Electrical, s: Electrical, x: Electrical) {}
+analog for TwoExitsF { v(o) +> two_exits(v(x)); v(s) +> ddx(two_exits(v(x)), v(x)); }
+module TwoExitsFBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = TwoExitsF(o, s, x); }
+
+/// The arm of the `break` assigns the `let` its condition reads.
+module AssignedBreakU(o: Electrical, s: Electrical, x: Electrical) {}
+analog for AssignedBreakU { let y = v(x); let w = y; for k in 0..3 { if w < 1.5 { w = w + 2.0; break; } w = w + 100.0; } v(o) +> w; v(s) +> ddx(w, v(x)); }
+module AssignedBreakUBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = AssignedBreakU(o, s, x); }
+/// `AssignedBreakU`, its loop compiled.
+module AssignedBreakC(o: Electrical, s: Electrical, x: Electrical) {}
+analog for AssignedBreakC { let y = v(x); let w = y; for k in 0..3 { if w < 1.5 { w = w + 2.0; break; } w = w + 100.0; } v(o) +> w; v(s) +> v(x); }
+module AssignedBreakCBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = AssignedBreakC(o, s, x); }
+/// The loop of `AssignedBreakU`.
+fn assigned_break(y: f64) -> f64 { let w = y; for k in 0..3 { if w < 1.5 { w = w + 2.0; break; } w = w + 100.0; } w }
+/// `AssignedBreakU`, its loop in a `fn`.
+module AssignedBreakF(o: Electrical, s: Electrical, x: Electrical) {}
+analog for AssignedBreakF { v(o) +> assigned_break(v(x)); v(s) +> ddx(assigned_break(v(x)), v(x)); }
+module AssignedBreakFBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = AssignedBreakF(o, s, x); }
+
+/// The arm of the `continue` assigns the `let` its condition reads.
+module AssignedContinueU(o: Electrical, s: Electrical, x: Electrical) {}
+analog for AssignedContinueU { let y = v(x); let w = y; for k in 0..3 { if w < 1.5 { w = w + 2.0; continue; } w = w + 100.0; } v(o) +> w; v(s) +> ddx(w, v(x)); }
+module AssignedContinueUBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = AssignedContinueU(o, s, x); }
+/// `AssignedContinueU`, its loop compiled.
+module AssignedContinueC(o: Electrical, s: Electrical, x: Electrical) {}
+analog for AssignedContinueC { let y = v(x); let w = y; for k in 0..3 { if w < 1.5 { w = w + 2.0; continue; } w = w + 100.0; } v(o) +> w; v(s) +> v(x); }
+module AssignedContinueCBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = AssignedContinueC(o, s, x); }
+/// The loop of `AssignedContinueU`.
+fn assigned_continue(y: f64) -> f64 { let w = y; for k in 0..3 { if w < 1.5 { w = w + 2.0; continue; } w = w + 100.0; } w }
+/// `AssignedContinueU`, its loop in a `fn`.
+module AssignedContinueF(o: Electrical, s: Electrical, x: Electrical) {}
+analog for AssignedContinueF { v(o) +> assigned_continue(v(x)); v(s) +> ddx(assigned_continue(v(x)), v(x)); }
+module AssignedContinueFBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = AssignedContinueF(o, s, x); }
+
+/// A `break` of an inner loop and a `continue` of the outer one.
+module NestedLoopsU(o: Electrical, s: Electrical, x: Electrical) {}
+analog for NestedLoopsU { let y = v(x); let w = y; for k in 0..2 { for j in 0..2 { if y > 1.0 { w = w * 2.0; break; } w = w + 0.5; } if y > 1.2 { continue; } w = w + 0.1; } v(o) +> w; v(s) +> ddx(w, v(x)); }
+module NestedLoopsUBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = NestedLoopsU(o, s, x); }
+/// `NestedLoopsU`, its loop compiled.
+module NestedLoopsC(o: Electrical, s: Electrical, x: Electrical) {}
+analog for NestedLoopsC { let y = v(x); let w = y; for k in 0..2 { for j in 0..2 { if y > 1.0 { w = w * 2.0; break; } w = w + 0.5; } if y > 1.2 { continue; } w = w + 0.1; } v(o) +> w; v(s) +> v(x); }
+module NestedLoopsCBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = NestedLoopsC(o, s, x); }
+/// The loop of `NestedLoopsU`.
+fn nested_loops(y: f64) -> f64 { let w = y; for k in 0..2 { for j in 0..2 { if y > 1.0 { w = w * 2.0; break; } w = w + 0.5; } if y > 1.2 { continue; } w = w + 0.1; } w }
+/// `NestedLoopsU`, its loop in a `fn`.
+module NestedLoopsF(o: Electrical, s: Electrical, x: Electrical) {}
+analog for NestedLoopsF { v(o) +> nested_loops(v(x)); v(s) +> ddx(nested_loops(v(x)), v(x)); }
+module NestedLoopsFBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = NestedLoopsF(o, s, x); }
+
+/// A `return` out of two loops, after a `break` of the inner one.
+fn return_of_two_loops(y: f64) -> f64 { let w = y; for k in 0..3 { for j in 0..3 { if w > 3.0 { return w * 2.0; } if w > 2.0 { w = w + 0.4; break; } w = w + 0.5; } } w }
+/// `return_of_two_loops` and its `ddx`.
+module ReturnOfTwoLoopsF(o: Electrical, s: Electrical, x: Electrical) {}
+analog for ReturnOfTwoLoopsF { v(o) +> return_of_two_loops(v(x)); v(s) +> ddx(return_of_two_loops(v(x)), v(x)); }
+module ReturnOfTwoLoopsFBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = ReturnOfTwoLoopsF(o, s, x); }
+
+/// A condition that reads what the loop writes, at the head of the body: 1.3, 1.95, 2.6, then 3.25 and out, 2.5 `v(x)`.
+module BreakAtTheHeadU(o: Electrical, s: Electrical, x: Electrical) {}
+analog for BreakAtTheHeadU { let y = v(x); let w = y; for k in 0..5 { if w > 3.0 { break; } w = w + 0.5 * y; } v(o) +> w; v(s) +> ddx(w, v(x)); }
+module BreakAtTheHeadUBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = BreakAtTheHeadU(o, s, x); }
+
+/// One current of 1 A into 1 ohm per iteration, all of which `continue`: the loop is unrolled for its contribution.
+module ContinuedCurrents(o: Electrical, s: Electrical, x: Electrical) {}
+analog for ContinuedCurrents { let y = v(x); i(o, gnd) +> v(o); v(s) +> v(x); for k in 0..3 { i(gnd, o) +> 1.0; if y > 1.0 { continue; } break; } }
+module ContinuedCurrentsBench() { signal x: Electrical; signal o: Electrical; signal s: Electrical; let source = Src(x, gnd); let r = ContinuedCurrents(o, s, x); }
