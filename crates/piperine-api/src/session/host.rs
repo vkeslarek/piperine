@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use piperine_ir::{CarrierRole, ValueType};
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, ParamWrite, SetOutcome};
+use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
 use crate::composite::CellShape;
 use crate::leaf_input::LeafInput;
@@ -29,7 +29,7 @@ use crate::session::host_carrier::HostCarrier;
 use crate::session::carrier_write::CarrierWrite;
 use crate::session::live::RunStage;
 use crate::session::source::NodeSources;
-use crate::session::{HostWrite, ParamPath, ParamTarget, Session};
+use crate::session::{HostWrite, ParamPath, ParamTarget, Session, StandingWrites};
 
 /// A `set` the host scheduled at a later time, as it gave it.
 #[derive(Debug, Clone)]
@@ -38,7 +38,7 @@ pub(crate) struct TimedSet {
     pub path: ParamPath,
     /// Its value.
     pub value: HostValue,
-    /// When, seconds.
+    /// When, seconds: the time of the tick it lands on, so that two sets of one tick are at one time.
     pub at: f64,
 }
 
@@ -241,7 +241,7 @@ impl Session {
     /// Gives `transient`, which has not begun, everything the host scheduled before the run, and gives back what the timed sets
     /// change: a param no net holds is read from there.
     pub(crate) fn hand_actions(&mut self, transient: &mut LiveTransient) -> Result<Vec<TimedChange>, Failure> {
-        let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &*transient, &self.timed_sets)?;
+        let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &*transient, &self.timed_sets, StandingWrites::default())?;
         for scheduled in &self.actions {
             let action = scheduled.action.live(transient.digital_plan())?;
             Session::given(transient, &action, scheduled.at, &scheduled.named)?;
@@ -289,25 +289,32 @@ impl Session {
     /// A `set` due at a later time: the values a timed set derives depend on every other set due before it, whatever the order
     /// the host gave them, so the whole schedule is derived again with this one in it, and the call is refused when any of it
     /// is.
-    fn set_later(&mut self, set: TimedSet) -> Result<(), Failure> {
+    fn set_later(&mut self, mut set: TimedSet) -> Result<(), Failure> {
         self.take_due_sets()?;
+        let resolution = self.digital_plan().ok_or_else(Session::ran)?.resolution;
+        let tick = resolution.tick_of(set.at).map_err(|error| Failure::Host { code: "E0806", message: format!("the set of `{}` is scheduled at {:e} s: {error}", set.path.label(), set.at) })?;
+        set.at = tick.0 as f64 * resolution.seconds_per_tick;
         let mut sets = self.timed_sets.clone();
         sets.push(set);
         let params = self.params.clone();
         self.schedule(params, sets)
     }
 
-    /// A `set` at the next microstep of a suspended transient: checked whole first, with the later sets derived from the values
-    /// it leaves, then written. The instant the run is at keeps the values it has (`Session::params_there`).
+    /// A `set` at the next microstep of a suspended transient: checked whole first, the later sets derived from the values it
+    /// leaves and judged beside them, then written; a refusal changes nothing (§23.1 rule 6). The instant the run is at keeps the
+    /// values it has (`Session::params_there`).
     fn set_next(&mut self, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
         self.take_due_sets()?;
         let design = self.design.clone();
         let RunStage::Live(run) = &mut self.stage else { return Err(Session::ran()) };
+        let mut write = HostWrite::over(&self.params);
+        Session::give_value(&mut write, design.ir(), target, value)?;
         let mut table = self.params.clone();
-        HostWrite::one(&mut table, design.compiled(), &mut CheckedPins(&run.transient), |write| Session::give_value(write, design.ir(), target, value))?;
-        Session::timed_changes(&table, design.compiled(), design.ir(), &run.transient, &self.timed_sets)?;
+        write.clone().commit(&mut table, design.compiled(), &mut CheckedPins(&run.transient))?;
+        let standing = write.standing(&self.params, design.compiled(), &run.transient)?;
+        Session::timed_changes(&table, design.compiled(), design.ir(), &run.transient, &self.timed_sets, standing)?;
         let there = self.params.clone();
-        HostWrite::one(&mut self.params, design.compiled(), &mut run.transient, |write| Session::give_value(write, design.ir(), target, value))?;
+        write.commit(&mut self.params, design.compiled(), &mut run.transient)?;
         run.before_set.get_or_insert(there);
         self.schedule(table, self.timed_sets.clone())
     }
@@ -321,7 +328,7 @@ impl Session {
             (_, Some(circuit)) => circuit,
             _ => return Err(Session::ran()),
         };
-        let changes = Session::timed_changes(&table, design.compiled(), design.ir(), pins, &sets)?;
+        let changes = Session::timed_changes(&table, design.compiled(), design.ir(), pins, &sets, StandingWrites::default())?;
         if let RunStage::Live(run) = &mut self.stage {
             self.timed_sent = Session::send(&mut run.transient, &changes, &self.timed_sent, &table)?;
             run.held_changed = true;
@@ -359,29 +366,22 @@ impl Session {
     /// What every timed `set` of `sets` changes, in time order (the order given between equal
     /// times): each is derived against `table` as it is at its time, the sets due before it
     /// applied, and every `where` reached is judged on `pins` over the values that stand then
-    /// (`E0802`). The first set's own param comes first among its changes.
-    pub(crate) fn timed_changes(table: &Params, derive: &dyn Derive, ir: &piperine_ir::Ir, pins: &dyn PinPins, sets: &[TimedSet]) -> Result<Vec<TimedChange>, Failure> {
+    /// (`E0802`, which names every set that reaches it). `standing` is what the host writes before the first of them and `pins`
+    /// does not hold yet. The first set's own param comes first among its changes.
+    pub(crate) fn timed_changes(table: &Params, derive: &dyn Derive, ir: &piperine_ir::Ir, pins: &dyn PinPins, sets: &[TimedSet], mut standing: StandingWrites) -> Result<Vec<TimedChange>, Failure> {
         let mut ordered: Vec<&TimedSet> = sets.iter().collect();
         ordered.sort_by(|a, b| a.at.total_cmp(&b.at));
         let mut working = table.clone();
         let mut scheduled = Vec::new();
-        // what the circuit will hold at each set's time: every set due up to it, the later value of a param in place
-        let mut standing: Vec<Changed> = Vec::new();
         for set in ordered {
             let changes = Session::changes_of(&working, derive, ir, &set.path, &set.value)?;
+            let first = scheduled.len();
             for change in &changes {
                 let written = !Session::unwritten(pins, change, working.absorbs(&change.instance, &change.param));
-                if written {
-                    standing.retain(|held| held.instance != change.instance || held.param != change.param);
-                    standing.push(change.clone());
-                }
                 scheduled.push(TimedChange { change: change.clone(), at: set.at, written });
             }
-            let writes: Vec<ParamWrite> = standing.iter().map(HostWrite::param_write).collect();
-            if let Err(refusal) = pins.check_together(&writes) {
-                let given = [(set.path.label(), set.value.shown(), changes[0].clone())];
-                return Err(HostWrite::refused(refusal, &standing, &given, &working));
-            }
+            standing.add((set.path.label(), set.value.shown(), changes[0].clone()), scheduled[first..].iter().filter(|timed| timed.written).map(|timed| timed.change.clone()));
+            standing.judge(pins, &working)?;
             working.apply(&changes);
         }
         Ok(scheduled)

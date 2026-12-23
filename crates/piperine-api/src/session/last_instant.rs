@@ -146,7 +146,9 @@ impl Session {
         let design = self.design.ir().clone();
         let seconds_per_tick = self.suspended()?.digital_plan().resolution.seconds_per_tick;
         let broken_record = Rc::new(RefCell::new(None));
-        let delivery = self.delivery(seconds_per_tick, sink, &broken_record);
+        let mut delivery = self.delivery(seconds_per_tick, sink, &broken_record);
+        // the checks of this analysis are not the run's
+        delivery.verdict = Rc::default();
         let read = Rc::new(RefCell::new(Vec::new()));
         let labels = job.probes.iter().map(Probe::label).collect();
         let swept = job.shape.swept();

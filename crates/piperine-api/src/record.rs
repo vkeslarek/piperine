@@ -28,6 +28,7 @@ use crate::recorder::Recorder;
 use crate::render_number::RenderNumber;
 use crate::run_sink::RunSink;
 use crate::table::TableCell;
+use crate::verdict::Verdict;
 
 /// The point of a `dc` sweep a record was written at (§19 rule 1): the swept param and its value there.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,6 +82,14 @@ impl Record {
     /// A record with no field, at time 0: what `Streams::decode_into` fills.
     pub(crate) fn empty() -> Record {
         Record { time: Some(0.0), point: None, microstep: 0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
+    }
+
+    /// The analysis that wrote the record, by the name a request has for it: `op` for any equilibrium solve, or `transient`.
+    pub fn analysis_name(&self) -> Option<&'static str> {
+        self.analysis.map(|analysis| match analysis {
+            SideAnalysisKind::OperatingPoint => "op",
+            SideAnalysisKind::Transient => "transient",
+        })
     }
 
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
@@ -235,9 +244,26 @@ impl Streams {
         self.external = external;
     }
 
-    /// The record streams of the extern devices the run reads: every one when no stream is kept, else the kept ones.
+    /// The record streams of the extern devices the run reads: every one when no stream is kept, else the kept ones and those
+    /// of a reserved name.
     pub(crate) fn external_read(&self) -> ExternalRecords {
-        self.external.kept(|path| self.kept.as_ref().is_none_or(|kept| kept.contains(path)))
+        self.external.kept(|path| self.keeps(path) || self.external.stream_name(path).is_some_and(Streams::is_reserved))
+    }
+
+    /// Whether the host is shown the stream at `path`: every stream when none is kept, else the kept ones.
+    fn keeps(&self, path: &str) -> bool {
+        self.kept.as_ref().is_none_or(|kept| kept.contains(path))
+    }
+
+    /// Whether the host is shown `record`, of the stream at `path`: one of a stream it keeps, and a `fatal` whatever streams it
+    /// keeps, as a warning is (§22.6.2 rule 3).
+    pub(crate) fn shows(&self, path: &str, record: &Record) -> bool {
+        self.keeps(path) || Verdict::is_fatal(record)
+    }
+
+    /// Whether `name` is a stream a run reads whatever its host keeps: `sim` ends it, and `sim` and `checks` judge it.
+    fn is_reserved(name: &str) -> bool {
+        ReservedStream::ALL.iter().any(|reserved| reserved.is(name))
     }
 
     /// The pin path `<instance path>.<stream>` of every stream of the design, sorted: an extern device's among them once
@@ -265,13 +291,13 @@ impl Streams {
     }
 
     /// The pin paths of the streams `entry` names: a stream's name, of every instance, or one stream's full path. `E0801` when
-    /// it names none.
+    /// it names none; the reserved `sim` is a stream of every design, for the simulator and the host write it, and may have no pin.
     pub(crate) fn pins_named(&self, entry: &str) -> Result<Vec<String>, Failure> {
         let table = self.ir.stream_table();
         let named = table.writers(entry).iter().map(|instance| format!("{instance}.{entry}"));
         let external = self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry)).cloned();
         let matched: Vec<String> = named.chain([entry.to_string()]).filter(|pin| self.pins.contains_key(pin)).chain(external).collect();
-        if matched.is_empty() {
+        if matched.is_empty() && !ReservedStream::Simulation.is(entry) {
             let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
             return Err(Failure::Host { code: "E0801", message });
         }
@@ -301,12 +327,12 @@ impl Streams {
     }
 
     /// The pin paths whose records the run reads: every stream when none is kept, else the kept ones and the `sim`
-    /// streams, whose `finish` ends the run whatever streams the host asked for (`finish_of`). Sorted.
+    /// and `checks` streams, which end the run and judge it whatever streams the host asked for. Sorted.
     pub fn read_paths(&self) -> Vec<String> {
         let mut paths: Vec<String> = self
             .pins
             .iter()
-            .filter(|(pin, (_, stream, _))| ReservedStream::Simulation.is(&stream.name) || self.kept.as_ref().is_none_or(|kept| kept.contains(*pin)))
+            .filter(|(pin, (_, stream, _))| Streams::is_reserved(&stream.name) || self.keeps(pin))
             .map(|(pin, _)| pin.clone())
             .collect();
         paths.extend(self.external_read().paths().cloned());
@@ -319,43 +345,49 @@ impl Streams {
         self.kept.as_ref().is_some_and(|kept| self.traces.values().any(|(instance, _, stream)| kept.contains(&format!("{instance}.{stream}"))))
     }
 
-    /// The record `o` holds; `None` when `o` is no record. A force and a release of the host are records of `sim`.
+    /// The record `o` holds; `None` when `o` is no record, or one the host is not shown. A force and a release of the host are records of `sim`.
     /// A record of a pin no stream has, of a site that is no `emit` of that stream, or of bytes that are not its layout's size is a
     /// `Failure`, never a guessed or truncated record.
     pub fn decode(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
         let mut record = Record::empty();
-        self.decode_into(o, &mut record).map(|decoded| decoded.map(|()| record))
+        match self.decode_into(o, &mut record)? {
+            Ok(shown) => shown.then_some(Ok(record)),
+            Err(failure) => Some(Err(failure)),
+        }
     }
 
     /// As `decode`, into `record`, whose room it reuses: decoding a record with no composite or variant field
-    /// allocates nothing once `record` has grown. `None` when `o` is no record, or one of a stream the run does not keep;
-    /// a `fatal` is delivered whatever streams the run names, as a warning is (§22.6.2 rule 3): a filter chooses what is
-    /// shown, never whether the run failed.
-    pub(crate) fn decode_into(&self, o: &SideObservation, record: &mut Record) -> Option<Result<(), Failure>> {
+    /// allocates nothing once `record` has grown. Whether the host is shown it, for a record of `sim` or of `checks` is decoded
+    /// whatever streams the run keeps: the verdict reads it. `None` when `o` is no record, or one of any other stream the run
+    /// does not keep; `record` is then left as it was.
+    pub(crate) fn decode_into(&self, o: &SideObservation, record: &mut Record) -> Option<Result<bool, Failure>> {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
-            return self.trace(o, *iteration, bytes).map(|decoded| decoded.map(|trace| *record = trace));
+            return self.trace(o, *iteration, bytes).map(|decoded| decoded.map(|trace| {
+                *record = trace;
+                true
+            }));
         }
         // a warning, and what the host forces and releases, are recorded whatever streams the run names (§19 rule 15)
         match &o.kind {
             ObservationKind::Warning { code, message } => {
                 *record = Streams::warning_record(o, code, message);
-                return Some(Ok(()));
+                return Some(Ok(true));
             }
-            ObservationKind::Force { bytes } => return Some(self.force_record(o, bytes).map(|forced| *record = forced)),
-            ObservationKind::Release => return Some(self.release_record(o).map(|released| *record = released)),
+            ObservationKind::Force { .. } | ObservationKind::Release => {
+                return self.decode_any(o).map(|decoded| decoded.map(|written| {
+                    *record = written;
+                    true
+                }));
+            }
             _ => {}
         }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
-        let filtered = self.kept.as_ref().is_some_and(|kept| !kept.contains(&o.path));
-        if filtered && !self.pins.get(&o.path).is_some_and(|(_, stream, _)| ReservedStream::Simulation.is(&stream.name)) {
+        if !self.keeps(&o.path) && !self.pins.get(&o.path).is_some_and(|(_, stream, _)| Streams::is_reserved(&stream.name)) {
             return None;
         }
         let decoded = self.record_into(o, *site, bytes, record);
         record.analysis = Some(o.analysis);
-        if filtered && decoded.is_ok() && !record.holds(ReservedField::Failed.name()) {
-            return None;
-        }
-        Some(decoded)
+        Some(decoded.map(|()| self.shows(&o.path, record)))
     }
 
     /// The `sim` record of a run-time warning (§19 rule 15): delivered whatever streams the run names.
@@ -530,16 +562,32 @@ pub(crate) struct RecordDelivery<'s> {
     pub(crate) deny_warnings: bool,
     /// The records of the extern devices, each stamped at the instant its commit comes due.
     pub(crate) external: ExternalDelivery,
+    /// The verdict of the run, which reads every check and every `fatal`, those the host is not shown included.
+    pub(crate) verdict: Rc<RefCell<Verdict>>,
 }
 
 impl RecordDelivery<'_> {
-    /// Hands the decoded record to the host's sink, stamped with the point of the `dc` sweep that wrote it in place of a time.
-    fn deliver(&mut self) {
+    /// Judges the decoded record and, when the host is `shown` it, hands it to the host's sink, stamped with the point of the
+    /// `dc` sweep that wrote it in place of a time.
+    fn deliver(&mut self, shown: bool) {
         if let Some(point) = &*self.point.borrow() {
             self.decoded.time = None;
             self.decoded.point = Some(point.clone());
         }
-        self.sink.record(&self.decoded);
+        self.verdict.borrow_mut().record(&self.decoded);
+        if shown {
+            self.sink.record(&self.decoded);
+        }
+    }
+
+    /// Delivers the records of extern devices that came due since the last call, whose stop was before them.
+    pub(crate) fn deliver_released(&mut self) -> Result<(), Failure> {
+        for record in self.external.released()? {
+            let shown = self.streams.shows(&format!("{}.{}", record.instance, record.stream), &record);
+            self.decoded = record;
+            self.deliver(shown);
+        }
+        Ok(())
     }
 }
 
@@ -561,7 +609,10 @@ impl Sink for RecordDelivery<'_> {
             }
         }
         match self.external.take(o, &mut self.decoded) {
-            Some(Ok(true)) => return self.deliver(),
+            Some(Ok(true)) => {
+                let shown = self.streams.shows(&o.path, &self.decoded);
+                return self.deliver(shown);
+            }
             Some(Ok(false)) => return,
             Some(Err(failure)) => {
                 self.failure.borrow_mut().get_or_insert(failure);
@@ -578,7 +629,7 @@ impl Sink for RecordDelivery<'_> {
             self.failure.borrow_mut().get_or_insert(Failure::Host { code: *code, message });
         }
         match self.streams.decode_into(o, &mut self.decoded) {
-            Some(Ok(())) => self.deliver(),
+            Some(Ok(shown)) => self.deliver(shown),
             Some(Err(failure)) => {
                 self.failure.borrow_mut().get_or_insert(failure);
             }

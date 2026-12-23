@@ -149,10 +149,10 @@ impl WaitReading<'_> {
 
     /// The streams named `stream`, of every instance: `E0801` when no instance has one, `E0802` when only `analog` writes it.
     fn record(&self, stream: &str) -> Result<FoundWait, Failure> {
-        if ReservedStream::Simulation.is(stream) {
-            return Ok(FoundWait::Simulation(self.session.streams.pins_named(stream).unwrap_or_default()));
-        }
         let paths = self.session.streams.pins_named(stream).map_err(|refused| self.placed(refused))?;
+        if ReservedStream::Simulation.is(stream) {
+            return Ok(FoundWait::Simulation(paths));
+        }
         let written: Vec<String> = paths.into_iter().filter(|path| self.session.streams.has_instant(path)).collect();
         if written.is_empty() {
             return Err(self.refused("E0802", format!("the stream `{stream}` is written by `analog` alone, once per iteration of the solver: its records have no instant to wait for")));

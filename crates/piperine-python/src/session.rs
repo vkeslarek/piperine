@@ -176,6 +176,9 @@ pub(crate) struct RunAnswer {
     records: Vec<Record>,
     /// Where the session is after it.
     state: SessionState,
+    /// What the checks of the run so far say, those of the streams it does not keep included; empty for a session that failed
+    /// to open.
+    verdict: Verdict,
 }
 
 /// What a successful open gives the Python side.
@@ -347,7 +350,8 @@ impl SessionThread {
             RunCall::AnalyzeHere { analysis, print } => session.analyze_here(analysis, &print, &mut sink).map(CallResult::Table),
         });
         let state = self.session.as_ref().map_or(SessionState::Failed, Session::state);
-        Answer::Ran(RunAnswer { outcome, records: sink.delivered, state })
+        let verdict = self.session.as_ref().map_or_else(Verdict::default, Session::verdict);
+        Answer::Ran(RunAnswer { outcome, records: sink.delivered, state, verdict })
     }
 
     /// The host refusal of a command that needs an open session.
@@ -496,7 +500,7 @@ impl NativeSession {
         let (answer, interrupted) = self.running(py, commands, call, sink)?;
         state.records.extend(answer.records);
         match (&answer.outcome, answer.state) {
-            (Ok(_), SessionState::Finished(_)) => state.verdict = Some(Verdict::judge(&state.records)),
+            (Ok(_), SessionState::Finished(_)) => state.verdict = Some(answer.verdict),
             (_, SessionState::Failed) => state.verdict = None,
             _ => {}
         }

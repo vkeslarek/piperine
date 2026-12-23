@@ -17,7 +17,6 @@ use crate::record::Record;
 use crate::request::RunSpec;
 use crate::run_sink::RunSink;
 use crate::session::{ParamTarget, Session};
-use crate::verdict::Verdict;
 
 /// One point of a batch, to be run.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,18 +27,15 @@ pub(crate) struct BatchPoint {
     pub(crate) values: Vec<(String, HostValue)>,
 }
 
-/// The sink of a point's run: every record judged, then kept for the batch's sink.
+/// The sink of a point's run: every record the request's streams show, kept for the batch's sink. The session judges the run.
 #[derive(Default)]
 struct PointRecords {
-    /// The checks and the targets so far.
-    verdict: Verdict,
     /// The records so far, in the order the solver delivered them.
     records: Vec<Record>,
 }
 
 impl RunSink for PointRecords {
     fn record(&mut self, record: &Record) {
-        self.verdict.record(record);
         self.records.push(record.clone());
     }
 }
@@ -73,7 +69,7 @@ impl BatchPoint {
         let mut session = self.session(design, spec, cancel)?;
         let mut kept = PointRecords::default();
         let table = session.run(&mut kept).map_err(BatchPoint::of_the_run)?;
-        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records, yield_share: None })
+        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: session.verdict(), records: kept.records, yield_share: None })
     }
 
     /// The session of this point, its values written and its run not begun.

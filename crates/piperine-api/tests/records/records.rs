@@ -418,6 +418,13 @@ fn a_run_reads_its_printed_nets_and_its_streams() {
 }
 
 #[test]
+fn a_design_with_no_finish_has_the_reserved_stream_of_the_simulator() {
+    // §19 rule 2: the warnings of the run and the forces of the host go to `sim`, whether or not the model writes it
+    let kept = RecordRun::kept_records(&RecordSource::two_streams(), &["sim"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!(kept.is_empty(), "and nothing the model writes is shown: {kept:?}");
+}
+
+#[test]
 fn the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything() {
     // the digital corpus (the Book's `Blinky`): a run that reads only its printed nets and its streams gives the table and the
     // records the model defines, the rows and the records a sink that reads everything gave before: three edges, and on the

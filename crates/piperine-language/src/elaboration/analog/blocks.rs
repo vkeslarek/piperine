@@ -201,7 +201,8 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `is_operating_point()` (§11.1.1): an equilibrium solve that is no point of a DC sweep, `is_static() && !dc_sweep`, read
-    /// from the solve's flag and the analysis global the DC sweep sets at each of its points.
+    /// from the solve's flag, which is false in an analysis at a transient's last instant (§16.4 rule 2), and the analysis global
+    /// the DC sweep sets at each of its points.
     fn lower_is_operating_point(&mut self, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
         let at_rest = self.emit(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, origin.clone());
         let swept = self.emit(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::DcSweep)), ValueType::Bool, origin.clone());
