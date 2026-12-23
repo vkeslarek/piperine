@@ -103,3 +103,9 @@ fn a_guarded_limit_reads_an_earlier_limit_and_is_negated() {
 fn a_guarded_limit_reads_an_earlier_limit_assigned_in_its_arm() {
     GuardedLimits::assert_converges(&GuardedLimits::assigned());
 }
+
+#[test]
+fn a_named_function_limits_as_the_closure_that_calls_it() {
+    // T763, §14.7.1: `f` is a function or a closure; here each `limit` of the guarded arms names `damp`
+    GuardedLimits::assert_converges(&GuardedLimits::bound(GuardedLimits::NEGATED).replace("|new, old| damp(new, old)", "damp"));
+}
