@@ -102,7 +102,7 @@ impl ReaderRun {
             .map(|record| {
                 assert_eq!((record.instance.as_str(), record.stream.as_str()), ("Top.mcu.core", "serial"), "{record:?}");
                 match record.fields.as_slice() {
-                    [(name, ApiRecordField::Text(text))] if name == "text" => ((record.time * 1e15).round() as i64, text.clone()),
+                    [(name, ApiRecordField::Text(text))] if name == "text" => ((record.time.expect("a record of a transient has a time") * 1e15).round() as i64, text.clone()),
                     other => panic!("one text field, not {other:?}"),
                 }
             })

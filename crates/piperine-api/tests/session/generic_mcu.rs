@@ -22,8 +22,8 @@ impl McuBench {
     const PARTS: &'static str = "\
 module Resistor(p: Electrical, n: Electrical) { r: f64; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
-module Capacitor(p: Electrical, n: Electrical) { c: f64; }
-analog for Capacitor { i(p, n) +> c * ddt(v(p, n)); }
+module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Supply(p: Electrical) { volts: f64; }
 analog for Supply { v(p) +> volts; }
 module Steps(p: Electrical) { v0: f64; v1: f64; v2: f64; t1: f64; t2: f64; signal first: Bit = false; signal second: Bit = false; }
