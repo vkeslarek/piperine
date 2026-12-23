@@ -3,7 +3,9 @@
 //! `Delay<u8, 4>`: each argument lowered by the kind of its parameter, an omitted one taken from
 //! the parameter's default, and the use recorded as the `Nominal` of its type.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, GenericParamData, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, LiteralKind, PathId, PathSegment, PomResolution, BodyStatementKind, BodyTypeId, BodyTypeKind, SyntaxUnaryOperator};
@@ -18,6 +20,24 @@ use crate::types::value::literal_variables::{LiteralVariables, WidthChoice};
 use crate::pom::Design;
 use crate::evaluation::ConstPosition;
 
+/// What each literal variable of the declarations whose check has ended is: nothing fixes one again, so every substitution made of
+/// them shares the one table.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::types) struct ClosedLiterals {
+    /// The width of each.
+    widths: BTreeMap<u32, ConstTerm>,
+    /// The type of each integer literal variable.
+    integers: BTreeMap<u32, CheckedType>,
+}
+
+impl ClosedLiterals {
+    /// The variable `variable` ended as the width `width` and, that of an integer literal, as the type `integer`.
+    pub(in crate::types) fn hold(&mut self, variable: u32, width: ConstTerm, integer: Option<CheckedType>) {
+        self.widths.insert(variable, width);
+        self.integers.extend(integer.map(|ty| (variable, ty)));
+    }
+}
+
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Substitution {
@@ -27,9 +47,26 @@ pub struct Substitution {
     /// What each integer literal variable whose sign is open in a type (`{integer}`) is replaced by: the integer type it is
     /// known to be, `Int<_>` or `UInt<_>` once its sign is fixed, or the variable it stands for.
     integers: BTreeMap<u32, CheckedType>,
+    /// What a variable neither of them holds is replaced by.
+    closed: Option<Rc<RefCell<ClosedLiterals>>>,
 }
 
 impl Substitution {
+    /// The substitution that replaces the variables `closed` holds.
+    pub(in crate::types) fn over_closed(closed: &Rc<RefCell<ClosedLiterals>>) -> Substitution {
+        Substitution { closed: Some(Rc::clone(closed)), ..Substitution::default() }
+    }
+
+    /// The width the literal variable `variable` is replaced by.
+    fn width_of(&self, variable: u32) -> Option<ConstTerm> {
+        self.widths.get(&variable).cloned().or_else(|| self.closed.as_ref()?.borrow().widths.get(&variable).cloned())
+    }
+
+    /// The type the integer literal variable `variable` is replaced by.
+    fn integer_of(&self, variable: u32) -> Option<CheckedType> {
+        self.integers.get(&variable).cloned().or_else(|| self.closed.as_ref()?.borrow().integers.get(&variable).cloned())
+    }
+
     /// The empty substitution: every type is itself.
     pub fn new() -> Substitution {
         Substitution::default()
@@ -81,7 +118,7 @@ impl Substitution {
     /// This substitution with what each parameter is replaced by settled by `widths`: its literal variables replaced
     /// (§1.4.4).
     pub fn settled_by(&self, widths: &Substitution) -> Substitution {
-        Substitution { values: self.values.iter().map(|(parameter, value)| (*parameter, widths.apply_value(value))).collect(), widths: self.widths.clone(), integers: self.integers.clone() }
+        Substitution { values: self.values.iter().map(|(parameter, value)| (*parameter, widths.apply_value(value))).collect(), widths: self.widths.clone(), integers: self.integers.clone(), closed: self.closed.clone() }
     }
 
     /// Whether nothing is replaced.
@@ -111,7 +148,7 @@ impl Substitution {
                 ConstTerm::Value(n @ 1..=4_294_967_295) => CheckedType::UnsignedInteger(n as u32),
                 replaced => CheckedType::GenericInteger { signed: *signed, width: replaced },
             },
-            CheckedType::OpenInteger(variable) => self.integers.get(variable).cloned().unwrap_or_else(|| ty.clone()),
+            CheckedType::OpenInteger(variable) => self.integer_of(*variable).unwrap_or_else(|| ty.clone()),
             CheckedType::GenericFloat { width } => match self.apply_term(width) {
                 ConstTerm::Value(n) => u32::try_from(n).ok().and_then(CheckedType::float).unwrap_or(CheckedType::GenericFloat { width: ConstTerm::Value(n) }),
                 replaced => CheckedType::GenericFloat { width: replaced },
@@ -170,7 +207,7 @@ impl Substitution {
                 Some(GenericValue::Type(CheckedType::Param(replacement))) => ConstTerm::Width(*replacement),
                 _ => term.clone(),
             },
-            ConstTerm::Inferred(variable) => self.widths.get(variable).cloned().unwrap_or_else(|| term.clone()),
+            ConstTerm::Inferred(variable) => self.width_of(*variable).unwrap_or_else(|| term.clone()),
             ConstTerm::Given(given) => ConstTerm::Given(Box::new(given.with_arguments(&|argument| self.apply_value(argument)))),
             ConstTerm::Placed(placed) => ConstTerm::Placed(Box::new(placed.with_term(self.apply_term(placed.term())))),
             ConstTerm::Value(_) | ConstTerm::Bool(_) | ConstTerm::Expression(_) => term.clone(),

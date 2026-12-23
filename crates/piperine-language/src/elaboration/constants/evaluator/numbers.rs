@@ -42,15 +42,14 @@ impl ConstEval<'_, '_> {
 
     /// The wide constant of the value `value`: a handle into the arena (a repeated value reuses its handle).
     pub(in crate::elaboration) fn wide_constant(&mut self, value: &DynamicInteger) -> TypeConstant {
-        let data = WideData { limbs: value.canonical_limbs() };
-        let at = match self.wides.iter().position(|held| *held == data) {
-            Some(at) => at,
-            None => {
-                self.wides.push(data);
-                self.wides.len() - 1
-            }
-        };
-        TypeConstant::Wide(WideId(at as u32))
+        let limbs = value.canonical_limbs();
+        if let Some(known) = self.wide_handles.get(&limbs) {
+            return TypeConstant::Wide(WideId(*known));
+        }
+        let handle = self.wides.len() as u32;
+        self.wide_handles.insert(limbs.clone(), handle);
+        self.wides.push(WideData { limbs });
+        TypeConstant::Wide(WideId(handle))
     }
 
     /// The integer `constant` of the expression `at` as an index or a position (§1.5.25): an integer of any width, a wide one
