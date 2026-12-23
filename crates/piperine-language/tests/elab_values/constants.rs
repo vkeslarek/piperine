@@ -362,3 +362,15 @@ fn the_width_of_a_written_repr_is_the_value_of_its_constant() {
                   module Top() { p: usize = Pair::WIDTH as usize; }";
     assert_eq!(WrittenPosition::value_of(source), Ok("3".to_string()));
 }
+
+#[test]
+fn a_written_operator_evaluates_each_operand_once() {
+    // §1.5.18: the block that is the right operand runs once, so `n` is 1; in a sum of three it runs once at each level, so 1 + 1 = 2
+    let items = "struct V { x: f64 }\nimpl Add for V { fn add(self, rhs: V) -> V { V { x: self.x + rhs.x } } }\n\
+                 fn right() -> usize { let n = 0usize; let s = V { x: 0.0 } + { n += 1; V { x: 1.0 } }; n }\n\
+                 fn left() -> usize { let n = 0usize; let s = { n += 1; V { x: 1.0 } } + { n += 1; V { x: 1.0 } } + V { x: 0.0 }; n }\n";
+    for (form, value) in [("right()", "1"), ("left()", "2")] {
+        let source = format!("{items}module Top() {{ p: usize = {form}; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
+    }
+}

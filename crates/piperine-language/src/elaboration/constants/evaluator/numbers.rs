@@ -488,14 +488,18 @@ impl ConstEval<'_, '_> {
         if matches!(self.typed(lhs), Some(CheckedType::Str)) {
             return self.text_comparison(expr, op, (lhs, rhs), bindings);
         }
-        // `&&` and `||` the checker resolved to the `impl` function of `LogicalAnd` or `LogicalOr`, or that a bound gives and the instance
-        // picks the `impl` of, run it with the right operand as a closure
-        if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
-            match self.operator_implementation(expr, lhs) {
-                Some(OperatorImplementation::Written) if let Some(function) = self.operator_function(expr, lhs) => return self.logical_impl(expr, function, lhs, rhs, bindings),
-                Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
-                _ => {}
+        // an operator a written `impl` gives, or a bound gives and the instance picks the `impl` of, is that function run over its
+        // operands, which the call evaluates, each once, as a method call does (§1.5.18); `&&` and `||` give it the right operand as a
+        // closure. One no impl and no derive gives is refused by name, never read as the structural operator
+        match self.operator_implementation(expr, lhs) {
+            Some(OperatorImplementation::Written) => {
+                return match self.operator_function(expr, lhs) {
+                    Some(function) if matches!(op, BinaryOperator::And | BinaryOperator::Or) => self.logical_impl(expr, function, lhs, rhs, bindings),
+                    _ => self.method(expr, lhs, &[rhs], bindings),
+                };
             }
+            Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
+            Some(OperatorImplementation::Structural) | None => {}
         }
         let left = match self.fold(lhs, bindings) {
             Ok(left) => left,
@@ -521,13 +525,6 @@ impl ConstEval<'_, '_> {
         } else {
             self.fold(rhs, bindings)?
         };
-        // an operator a written `impl` gives is that function run over its operands, as a method call is; one no impl and no derive
-        // gives is refused by name, never read as the structural operator
-        match self.operator_implementation(expr, lhs) {
-            Some(OperatorImplementation::Written) => return self.method(expr, lhs, &[rhs], bindings),
-            Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
-            Some(OperatorImplementation::Structural) | None => {}
-        }
         if self.composite_of(left).is_some() || self.composite_of(right).is_some() {
             return self.composite_binary(expr, op, lhs, left, right);
         }
