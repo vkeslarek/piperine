@@ -204,9 +204,18 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the safe-operating-area warnings themselves (vgs, vgd, vds, id, idr, pd derated and fixed, te) against ngspice's soa_printf lines"
+condition = "the safe-operating-area warnings of vdmossoachk.c, vgs, vgd and vds in both directions, id, idr and pd fixed and derated at the instance temperature, none for a device inside its limits: ngspice's warnings against the records of the module"
 analysis = "op"
-reason = "the walker compares no record stream with ngspice's warning text: the model writes the records gate_source_over_voltage, gate_drain_over_voltage, drain_source_over_voltage, drain_over_current, reverse_over_current, over_power, over_power_derated and over_temperature in `on settle`, and ngspice prints them only under `.options warn=1`; there is no quantity to compare"
+case = "soa_warnings"
+quantities = ["limits(m1)", "limits(m2)", "limits(m3)", "limits(m4)", "limits(m5)", "limits(m6)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area warnings of a self-heating device, the power derated at the case temperature and the case temperature over te_max"
+analysis = "op"
+case = "soa_warnings_self_heating"
+quantities = ["limits(m1)"]
+contract = "DC_CURRENT"
 
 [[cell]]
 condition = "the self-heating network in a transient: the junction heated through cthj, rthjc and rthca"

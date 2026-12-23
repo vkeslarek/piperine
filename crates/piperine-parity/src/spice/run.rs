@@ -12,6 +12,7 @@ use crate::golden::{Complex, Golden};
 use crate::ngspice::NgspiceReference;
 use crate::observed_variable::ObservedVariable;
 use crate::spice::deck::{AnalysisCard, AnalysisKind, Deck, DeckTolerances};
+use crate::spice::exceeded_limits::ExceededLimit;
 use crate::spice::harmonics::{HarmonicTable, RandomStatistics};
 use crate::waveform::Waveform;
 
@@ -42,6 +43,9 @@ pub enum Quantity {
         /// The operating-point variable as the module names it.
         twin: String,
     },
+    /// `limits(<instance>)`: the limits of the safe operating area an instance exceeds at an operating point, ngspice's warnings
+    /// against the records of the module: as many on each side, and each value with its limit.
+    Limits(String),
 }
 
 impl Quantity {
@@ -58,6 +62,9 @@ impl Quantity {
             let (oracle, twin) = name.split_once('=').unwrap_or((name, name));
             return Ok(Quantity::Variable { instance: instance.to_string(), name: oracle.to_string(), twin: twin.to_string() });
         }
+        if let Some(instance) = inner("limits(") {
+            return Ok(Quantity::Limits(instance));
+        }
         inner("v(").map(Quantity::Voltage).or_else(|| inner("i(").map(Quantity::Current)).ok_or_else(|| format!("`{text}` is no quantity of this analysis: write `v(<node>)`, `i(<source>)` or `@<instance>[<name>]`"))
     }
 
@@ -67,6 +74,7 @@ impl Quantity {
             Quantity::Voltage(node) => format!("v({})", node.to_ascii_lowercase()),
             Quantity::Current(source) => format!("i({})", source.to_ascii_lowercase()),
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.vector(),
+            Quantity::Limits(instance) => format!("limits({})", instance.to_ascii_lowercase()),
             Quantity::Variable { instance, name, .. } => format!("@{}[{}]", instance.to_ascii_lowercase(), name.to_ascii_lowercase()),
         }
     }
@@ -79,7 +87,7 @@ impl Quantity {
                 Some(format!("{}.{twin}", instance.to_ascii_lowercase()))
             }
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.variable_path(),
-            Quantity::Voltage(_) | Quantity::Current(_) => None,
+            Quantity::Voltage(_) | Quantity::Current(_) | Quantity::Limits(_) => None,
         }
     }
 
@@ -96,7 +104,7 @@ impl Quantity {
             Quantity::Voltage(name) => node(name),
             Quantity::Current(name) => branch(name),
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.read(node, branch),
-            Quantity::Variable { .. } => None,
+            Quantity::Variable { .. } | Quantity::Limits(_) => None,
         }
     }
 }
@@ -218,7 +226,7 @@ impl ControlBlock<'_> {
         let card = self.deck.card();
         let mut lines = Vec::new();
         match self.kind {
-            AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.quantities.iter().map(|text| format!("print {}", Quantity::parse(text).map(|quantity| quantity.vector()).unwrap_or_else(|_| text.clone()))))),
+            AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.point_prints())),
             AnalysisKind::DirectCurrentSweep => lines.extend(self.saved()?.into_iter().chain(self.run_then(card.command_line(), self.exports(|text| Quantity::parse(text).map_or_else(|_| text.to_string(), |quantity| quantity.vector()))))),
             AnalysisKind::SmallSignal => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
             AnalysisKind::Transient => lines.extend(self.saved()?.into_iter().chain(self.run_then(card.command_line(), self.exports(|text| Quantity::parse(text).map_or_else(|_| text.to_string(), |quantity| quantity.vector()))))),
@@ -240,6 +248,16 @@ impl ControlBlock<'_> {
     /// The analysis command and then what prints its results, at ten digits.
     fn printed(&self, command: String, prints: impl IntoIterator<Item = String>) -> Vec<String> {
         ["set numdgt=10".to_string(), command].into_iter().chain(prints).collect()
+    }
+
+    /// One `print` per quantity of an operating point; the limits of an instance are warnings ngspice prints by itself.
+    fn point_prints(&self) -> Vec<String> {
+        let vectors = self.quantities.iter().filter_map(|text| match Quantity::parse(text) {
+            Ok(Quantity::Limits(_)) => None,
+            Ok(quantity) => Some(quantity.vector()),
+            Err(_) => Some(text.clone()),
+        });
+        vectors.map(|vector| format!("print {vector}")).collect()
     }
 
     /// The `save` before a DC sweep or a transient that exports an instance's operating-point variables: ngspice keeps one at
@@ -354,6 +372,10 @@ impl OperatingPointComparison<'_> {
         let solved = self.run.bench.circuit().dc(context).expect("dc").solve().map_err(|error| format!("{}: the operating point does not solve: {error}", self.run.label))?;
         let mut comparisons = 0;
         for quantity in &quantities {
+            if let Quantity::Limits(instance) = quantity {
+                comparisons += self.compare_limits(instance)?;
+                continue;
+            }
             let actual = self.run.equilibrium_value(&solved, quantity)?;
             if let Some(golden) = self.run.golden() {
                 let name = quantity.vector();
@@ -363,6 +385,24 @@ impl OperatingPointComparison<'_> {
             }
         }
         Ok(comparisons)
+    }
+
+    /// Compares the limits `instance` exceeds, one comparison for their number and two for each: its value and its limit.
+    fn compare_limits(&self, instance: &str) -> Result<usize, String> {
+        let path = self.run.bench.path(&instance.to_ascii_lowercase());
+        let recorded = ExceededLimit::recorded(&self.run.bench.operating_point_records(self.run.context())?, &path);
+        let Some(golden) = self.run.golden() else { return Ok(0) };
+        let printed = ExceededLimit::printed(golden.stdout(), instance).map_err(|refusal| format!("{}: {refusal}", self.run.label))?;
+        if printed.len() != recorded.len() {
+            return Err(format!("{}: ngspice warns of {} limits of `{instance}` and the twin records {}: {printed:?} against {recorded:?}", self.run.label, printed.len(), recorded.len()));
+        }
+        for (index, (printed, recorded)) in printed.iter().zip(&recorded).enumerate() {
+            for (part, expected, actual) in [("value", printed.measured, recorded.measured), ("limit", printed.limit, recorded.limit)] {
+                let name = format!("limits({instance}) {} {part}", index + 1);
+                self.run.contract.assert(&self.run.point(golden, &name, Coordinate::OperatingPoint), expected, actual);
+            }
+        }
+        Ok(1 + 2 * printed.len())
     }
 }
 
@@ -824,6 +864,7 @@ mod tests {
         assert_eq!(Quantity::parse("@R2[p=power]").map(|quantity| quantity.vector()), Ok("@r2[p]".to_string()));
         assert_eq!(Quantity::parse("@D1[gd]").map(|quantity| quantity.vector()), Ok("@d1[gd]".to_string()));
         assert!(Quantity::parse("@d1[]").is_err());
+        assert_eq!(Quantity::parse("limits(Q1)"), Ok(Quantity::Limits("Q1".into())));
     }
 
     #[test]
@@ -833,6 +874,13 @@ mod tests {
         assert_eq!(control(&["i(vd)"]), Ok(vec!["dc vd 0.5 1.0 0.25".to_string(), "wrdata m_c_q0 i(vd)".to_string()]));
         let with_a_variable = ["save all @m1[qb]", "dc vd 0.5 1.0 0.25", "wrdata m_c_q0 i(vd)", "wrdata m_c_q1 @m1[qb]"];
         assert_eq!(control(&["i(vd)", "@m1[qb=charge]"]), Ok(with_a_variable.map(str::to_string).to_vec()));
+    }
+
+    #[test]
+    fn an_operating_point_prints_each_vector_and_leaves_the_limits_to_the_warnings() {
+        let deck = Deck::parse("* t\n.op\n").expect("a deck");
+        let texts = ["v(c)", "limits(q1)"].map(str::to_string);
+        assert_eq!(CellRun::control(AnalysisKind::OperatingPoint, &deck, "m-c", &texts), Ok(vec!["set numdgt=10".to_string(), "op".to_string(), "print v(c)".to_string()]));
     }
 
     #[test]

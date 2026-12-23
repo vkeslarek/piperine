@@ -6,6 +6,7 @@
 
 pub mod case_report;
 pub mod deck;
+pub mod exceeded_limits;
 pub mod generate;
 pub mod harmonics;
 pub mod matrix;

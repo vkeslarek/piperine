@@ -289,6 +289,14 @@ analysis = "tran"
 reason = "they are the integrator's coefficient CKTag[0] of ngspice's own step times a capacitance (bjtload.c 804, 846, 848), so they belong to the integration method and the step and not to the transistor; at an operating point ngspice reports 0, and the capacitances are held as cexbc, csub and cbx by the reported_* cells"
 
 [[cell]]
-condition = "the safe-operating-area warnings of bjtsoachk.c"
+condition = "the safe-operating-area warnings of bjtsoachk.c, every limit of an npn with a multiplier and of a pnp, none for a transistor inside its limits: ngspice's warnings against the records of the module"
 analysis = "op"
-reason = "ngspice prints a warning and the walker compares no record of the log stream; the unchanged answer under every limit is the twin soa_limits"
+case = "soa_warnings"
+quantities = ["limits(q1)", "limits(q2)", "limits(q3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area warning of a power derated by rth0 above a given tnom"
+analysis = "op"
+reason = "ngspice-47 prints no number to compare: bjtsoachk.c 123-125 pass the function `pow` where the power `pd` belongs, and every number of the line is shifted (an npn of 0.227 W at 77 C, pd_max 60m, rth0 1000: `Pd=0.01 W has exceeded Pd_max=5 W at Vce=0.000454 V ... Te=nan C`)"
+

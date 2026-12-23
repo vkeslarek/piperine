@@ -448,9 +448,11 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the safe-operating-area check of vbe_max, vbc_max and vce_max"
+condition = "the safe-operating-area check of vbe_max, vbc_max and vce_max: ngspice's warnings against the records of the module, none for a transistor inside its limits"
 analysis = "op"
-reason = "hicum2soachk.c prints its warnings as text and moves no vector, so no contract of contract.rs applies; the limits are set by the twin parameter_coverage, whose operating point stays inside them, and the records the module writes past each bound are read by the test a_hicum2_past_each_safe_operating_area_bound_writes_its_record_and_one_inside_writes_none on the bench soa_records.msl of this directory (no .cir)"
+case = "soa_warnings"
+quantities = ["limits(q1)", "limits(q2)"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
 condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"

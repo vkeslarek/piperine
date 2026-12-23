@@ -5,16 +5,18 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
+use piperine_api::{Record, Streams};
 use piperine_ir::{BranchKind, InstanceHandle, Ir, NodeRef, Terminal, ValueType};
 use piperine_language::elaboration::{Elaborator, StructuralOverrides};
 use piperine_language::types::Types;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_plan::CompositeLayout;
-use piperine_solver::prelude::{BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue, TransferInput};
+use piperine_solver::prelude::{AnalysisContext, BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue, Solver, TransferInput};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_cache::CompileCache;
 use crate::corpus::Corpus;
+use crate::mixed_design::Seen;
 use crate::observed_variable::ObservedVariable;
 
 /// A twin as a bound circuit that answers to the `.cir` names.
@@ -162,6 +164,17 @@ impl Bench {
             .position(|b| b.kind == BranchKind::Potential)
             .unwrap_or_else(|| panic!("{}: `{path}` has no potential branch", self.fixture));
         BranchIdentifier::new(path, format!("b{branch}.flow"))
+    }
+
+    /// The records the reactions of the design write at an operating point solved in the session `context`, on a circuit of its own
+    /// with the params as written.
+    pub fn operating_point_records(&self, context: AnalysisContext) -> Result<Vec<Record>, String> {
+        let circuit = self.compiled.circuit().map_err(|error| format!("{}: the design does not bind: {error}", self.fixture))?;
+        let seen = Seen::default();
+        let mut solver = Solver::new(circuit).with_context(context).with_sink(seen.sink()).build();
+        solver.dc().and_then(|mut dc| dc.solve()).map_err(|error| format!("{}: the operating point does not solve: {error}", self.fixture))?;
+        let streams = Streams::of(Arc::new(self.ir.clone()));
+        seen.all().iter().filter_map(|observation| streams.decode(observation)).collect::<Result<Vec<Record>, _>>().map_err(|failure| format!("{}: {failure}", self.fixture))
     }
 
     /// The stimulus of the source instance `name` as the input of a transfer analysis: the flow unknown of its potential branch, or
