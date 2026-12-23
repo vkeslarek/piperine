@@ -11,7 +11,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Stat
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
+use crate::pom::{BodyClosureParam, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
@@ -185,26 +185,24 @@ impl ValueLowering<'_, '_, '_> {
         if self.leaves_early(body) {
             return None;
         }
-        let names: Option<Vec<DeclarationId>> = params.iter().map(|param| match self.state.design.pattern_node(param.pattern).kind {
-            BodyPatternKind::Identifier { binding, sub: None, .. } => Some(binding),
-            _ => None,
-        }).collect();
-        let names = names.filter(|names| names.len() == args.len())?;
-        let before = scope.analog.values.clone();
-        // each parameter stands for its lowered argument
-        for (name, arg) in names.into_iter().zip(args) {
-            if self.analog().holds_site_callable(scope, *arg) {
-                let environment = std::rc::Rc::new(scope.current_environment());
-                scope.values.let_sources.insert(name, *arg);
-                scope.values.let_environment.insert(name, environment);
-                continue;
+        let patterns: Vec<PatternId> = params.iter().map(|param| param.pattern).collect();
+        if patterns.len() != args.len() || !patterns.iter().zip(args).all(|(pattern, arg)| self.stands_for_its_argument(scope, *pattern, *arg)) {
+            return None;
+        }
+        let (before, handles) = (scope.analog.values.clone(), scope.digital.handles.clone());
+        // each parameter stands for its lowered argument, one that takes a node or a carrier for the one the caller names
+        for (pattern, arg) in patterns.into_iter().zip(args) {
+            if !self.bind_closure_parameter(scope, pattern, *arg) {
+                return Some(None);
             }
-            let Some(value) = self.lower_expression(scope, *arg) else { return Some(None) };
-            scope.analog.values.insert(name, value);
         }
         // a closure captures by value where it is made (§1.5.14): its body reads what the `let` that bound it read
         let captured_before_loop = bound_as.is_some_and(|decl| scope.values.loop_tangents.iter().any(|tangents| tangents.outer_lets.contains(&decl)));
-        let lowered = if captured_before_loop && !scope.digital.no_locals {
+        // one a param holds reads the environment its placement bound it with (`callable_params.rs`)
+        let held = bound_as.and_then(|decl| Some((decl, self.bound_callable(scope, decl)?.clone())));
+        let lowered = if let Some((holder, callable)) = &held {
+            self.lower_callable_body(scope, (*holder, callable), body)
+        } else if captured_before_loop && !scope.digital.no_locals {
             self.expand_captured_before_loop(scope, bound_as, body)
         } else {
             let entered = bound_as.and_then(|decl| scope.enter_environment_of(decl));
@@ -213,7 +211,70 @@ impl ValueLowering<'_, '_, '_> {
             lowered
         };
         scope.analog.values = before;
+        scope.digital.handles = handles;
         Some(lowered)
+    }
+
+    /// Whether the closure parameter `pattern` is one an expansion binds to the argument `arg`: a name, or an array pattern of names
+    /// of nodes over an array written in place (`|[a, b]| ddt(a, b)`).
+    fn stands_for_its_argument(&self, scope: &ElaboratorScope, pattern: PatternId, arg: BodyExpressionId) -> bool {
+        match &self.state.design.pattern_node(pattern).kind {
+            BodyPatternKind::Identifier { sub: None, .. } | BodyPatternKind::Wild => true,
+            BodyPatternKind::Array(names) => self.written_elements(scope, arg).is_some_and(|elements| elements.len() == names.len() && names.iter().all(|name| self.names_a_handle(*name))),
+            _ => false,
+        }
+    }
+
+    /// The elements of the array `arg` names, when it is written as a list of them, itself or through a handle.
+    fn written_elements(&self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Vec<BodyExpressionId>> {
+        let arg = self.peel_parentheses(arg);
+        match &self.state.design.expression_node(arg).kind {
+            BodyExpressionKind::Array(elements) => Some(elements.clone()),
+            BodyExpressionKind::Path(path) => {
+                let PomResolution::Declaration(named) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+                let bound = scope.digital.handles.get(&named).copied().filter(|bound| *bound != arg)?;
+                self.written_elements(scope, bound)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `pattern` is a name of a node or a carrier, or takes none.
+    fn names_a_handle(&self, pattern: PatternId) -> bool {
+        match self.state.design.pattern_node(pattern).kind {
+            BodyPatternKind::Identifier { binding, sub: None, .. } => self.state.types.handle(binding),
+            BodyPatternKind::Wild => true,
+            _ => false,
+        }
+    }
+
+    /// Binds the closure parameter `pattern` to the argument `arg` for one expansion. `false` after a diagnostic.
+    fn bind_closure_parameter(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, arg: BodyExpressionId) -> bool {
+        match self.state.design.pattern_node(pattern).kind.clone() {
+            BodyPatternKind::Array(names) => {
+                let elements = self.written_elements(scope, arg).unwrap_or_default();
+                names.into_iter().zip(elements).all(|(name, element)| self.bind_closure_parameter(scope, name, element))
+            }
+            BodyPatternKind::Identifier { .. } if self.names_a_handle(pattern) => {
+                let BodyPatternKind::Identifier { binding, .. } = self.state.design.pattern_node(pattern).kind else { return false };
+                let target = self.functions().handle_argument_target(scope, arg);
+                scope.digital.handles.insert(binding, target);
+                true
+            }
+            BodyPatternKind::Identifier { binding, .. } if self.analog().holds_site_callable(scope, arg) => {
+                let environment = std::rc::Rc::new(scope.current_environment());
+                scope.values.let_sources.insert(binding, arg);
+                scope.values.let_environment.insert(binding, environment);
+                true
+            }
+            BodyPatternKind::Identifier { binding, .. } => {
+                let Some(value) = self.lower_expression(scope, arg) else { return false };
+                scope.analog.values.insert(binding, value);
+                true
+            }
+            // a parameter that takes no name reads nothing
+            _ => true,
+        }
     }
 
     /// The body of a closure bound before the loop being lowered, read where it is called in the loop: what it captured is what the

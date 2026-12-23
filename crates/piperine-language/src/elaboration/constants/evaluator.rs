@@ -21,6 +21,7 @@ mod places;
 mod open_branches;
 mod presence;
 mod arena_marks;
+mod callable_values;
 mod kept_region;
 mod sequences;
 mod levels;

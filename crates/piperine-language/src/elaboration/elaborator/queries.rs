@@ -230,6 +230,17 @@ impl<'d, 't> Elaboration<'d, 't> {
         keys.get(*via).and_then(|number| self.state.constants.templates().get(number)).map(|template| template.module)
     }
 
+    /// The function value the name `name` holds where `scope` reads it: a param of a type parameter bounded by `Fn(..)`, bound to one by
+    /// the placement, or a name the closure being lowered captured one under. `None` for a name that holds none.
+    pub(in crate::elaboration) fn bound_callable(&self, scope: &ElaboratorScope, name: DeclarationId) -> Option<&crate::elaboration::structure::callables::CallableValue> {
+        let held = scope.values.callables.get(&name).copied().or_else(|| match scope.values.frame {
+            _ if !self.is_module_param(name) => None,
+            0 => scope.values.keys.get(name),
+            frame => self.state.structure.frames.get(frame).and_then(|frame| frame.params.get(&name).copied()),
+        })?;
+        self.state.constants.callable(held)
+    }
+
     /// Whether a placement of `module` may be hoisted into the body that places it (Appendix C.1.1): it
     /// declares a result or takes a value input. Every other module keeps its own body; so does a placement of a module with a
     /// value input that keeps an instance (`hoist.rs`).

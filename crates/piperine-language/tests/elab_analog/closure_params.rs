@@ -31,3 +31,28 @@ fn elab12_ac5_module_placed_body_closure_e0350() {
     let found = SourceElaboration::run(&ClosureDevice::source("f(v(c))", "|x: f64| { let inner = Load(o); x }"), "Top").expect_err("a placement in a closure");
     assert_eq!(SourceElaboration::codes(&found), ["E0350"]);
 }
+
+#[test]
+fn a_param_holds_a_closure_over_nodes_a_function_a_choice_or_the_one_it_was_given() {
+    let items = "module Scaled<F: Fn(Electrical, Electrical) -> f64>(o: Electrical, a: Electrical, b: Electrical) { f: F; }\n\
+        analog<F> for Scaled<F> { i(o) +> f(a, b); }\n\
+        module Outer<G: Fn(Electrical, Electrical) -> f64>(o: Electrical, a: Electrical) { g: G; let d = Scaled(o, a, gnd) { f: g }; }\n\
+        fn sense(p: Electrical, n: Electrical) -> f64 { 3.0 * v(p, n) }\n";
+    for placed in [
+        "Scaled(o, a, gnd) { f: |p: Electrical, n: Electrical| k * v(p, n) }",
+        "Scaled(o, a, gnd) { f: |p: Electrical, _: Electrical| k * v(p) }",
+        "Scaled(o, a, gnd) { f: sense }",
+        "Scaled(o, a, gnd) { f: if wide { |p: Electrical, n: Electrical| k * v(p, n) } else { |p: Electrical, n: Electrical| v(n, p) } }",
+        "Scaled(o, a, gnd) { f: law }",
+        "Outer(o, a) { g: |p: Electrical, n: Electrical| k * v(p, n) }",
+    ] {
+        let source = format!(
+            "{items}module Top() {{ k: f64 = 2.0; wide: bool = true; signal a: Electrical; signal o: Electrical;\n\
+             let law = |p: Electrical, n: Electrical| k * v(p, n); let d = {placed}; }}\n"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        let top = ir.top().body();
+        let k = top.params().iter().find(|param| param.name == "k").expect("`k` is a param of `Top`");
+        assert!(!k.structural, "{placed}: a captured param stays settable");
+    }
+}

@@ -94,6 +94,8 @@ impl FunctionLowering<'_, '_, '_> {
     /// The argument `value`, folded under the substitution.
     fn fold_argument(&mut self, value: &GenericValue, file: FileId, span: Span) -> Option<ConcreteValue> {
         match value {
+            // a closure or a function the instance was given for its own parameter, passed on (`Inner(a) { f: f }`)
+            GenericValue::Type(CheckedType::Param(parameter)) if let Some(held @ (GenericValue::Function(_) | GenericValue::Closure(_))) = self.state.constants.substitution().get(*parameter).cloned() => self.fold_argument(&held, file, span),
             GenericValue::Type(ty) => {
                 let ty = self.state.constants.substitution().apply(ty);
                 if ty.has_param() {

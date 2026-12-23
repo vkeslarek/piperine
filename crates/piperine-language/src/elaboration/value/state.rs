@@ -5,9 +5,10 @@ use crate::elaboration::analog::node_choice::ChosenOperand;
 use crate::elaboration::analog::selectors::ExitStandalone;
 use std::collections::BTreeMap;
 
-use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, TypeConstant, ValueType};
 
 use crate::elaboration::constants::Bindings;
+use crate::elaboration::structure::callables::ClosureEnvironment;
 use super::control::ValueLoopFrame;
 use super::exits::Divergences;
 use super::returns::{FunctionResult, InlineExit};
@@ -180,6 +181,11 @@ pub(in crate::elaboration) struct ValueScope {
     /// The argument being lowered as the payload of the `Option` input of an intrinsic (`optional_inputs.rs`): the value written,
     /// never the `Some` the checker lifted it into (§3.2.3). `None` elsewhere.
     pub(in crate::elaboration) payload: Option<BodyExpressionId>,
+    /// What the function values the params hold captured and the run reads (`structure/callables.rs`); in the body of one of them,
+    /// what that one captured.
+    pub(in crate::elaboration) environment: ClosureEnvironment,
+    /// The number of the function value each name holds that the closure being lowered captured (`callable_params.rs`).
+    pub(in crate::elaboration) callables: BTreeMap<DeclarationId, TypeConstant>,
 }
 
 impl ValueScope {
@@ -221,6 +227,8 @@ impl ValueScope {
             named: NamedValues::default(),
             shared_lets: None,
             payload: None,
+            environment: ClosureEnvironment::default(),
+            callables: BTreeMap::new(),
         }
     }
 }

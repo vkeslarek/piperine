@@ -869,9 +869,13 @@ impl StructureLowering<'_, '_, '_> {
                 }
                 // a template value (`cell: A { r: l }`, `cell: sized(l)`, `cell: if sel { A {} } else { K }`) is a const expression over
                 // params (§8.4.6): every param it reads is structural, as for the head of a placement through a template
+                // a closure captures by value: only what chooses which closure it is fixes structure (§8.1.19, `callables.rs`)
                 if self.is_template_param(given) {
                     let mut read = Vec::new();
-                    self.collect_choice_params(field.value, &mut read, &mut Vec::new());
+                    match self.typed(field.value) {
+                        Some(crate::types::CheckedType::Fn(..)) => self.collect_callable_params(field.value, &mut read, &mut Vec::new()),
+                        _ => self.collect_choice_params(field.value, &mut read, &mut Vec::new()),
+                    }
                     out.extend(read.into_iter().map(|param| (child, param)));
                     continue;
                 }

@@ -231,6 +231,8 @@ impl StructureLowering<'_, '_, '_> {
                 param_specs.push(spec);
             }
         }
+        // what the closures the params hold captured is given by the placement, after both (`callables.rs`)
+        param_specs.extend(self.lower_environment_params(&mut scope, module));
         self.values().reserve_let_slots(&mut scope, module);
         self.lower_nodes(module);
         self.lower_nested_demands(&scope, module);

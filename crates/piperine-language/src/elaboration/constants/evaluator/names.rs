@@ -83,7 +83,7 @@ impl ConstEval<'_, '_> {
                 Some(tree) => Ok(self.adopt(&tree)),
                 None => Err(ConstFault::without_row(expr, "a composite param in a const expression")),
             },
-            Some(value) => Ok(value),
+            Some(value) => Ok(self.passed_callable(decl, value)),
             // a probe reads an unbound param as an unknown, and reports it (`presence.rs`)
             None if self.probing() => Ok(self.unknown_from(ConstFault::UnboundParam { expression: expr, param: decl })),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),

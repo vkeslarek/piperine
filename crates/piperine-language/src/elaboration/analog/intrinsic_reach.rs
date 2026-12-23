@@ -13,6 +13,7 @@ use piperine_ir::ExpressionId as LoweredExpr;
 
 use super::AnalogLowering;
 use crate::elaboration::elaborator::{ElaboratorScope, IntrinsicReach};
+use crate::elaboration::structure::callables::CallableBody;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
 
 /// What a call of a value runs, when it reaches an intrinsic.
@@ -44,6 +45,17 @@ impl AnalogLowering<'_, '_, '_> {
                 }
                 BodyExpressionKind::Path(path) => {
                     let Some(PomResolution::Declaration(named)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
+                    // a param holds the closure or the function its placement bound (`callable_params.rs`)
+                    let held = self.bound_callable(scope, named).map(|callable| callable.body.clone());
+                    if let Some(CallableBody::Closure { site, .. }) = held {
+                        bound_as = Some(named);
+                        current = site;
+                        continue;
+                    }
+                    if let Some(CallableBody::Function { function, .. }) = held {
+                        let reach = self.function_reach(function);
+                        return (reach.any() && !self.state.design.declaration_data(function).generics_span.is_some()).then_some((IntrinsicCallable::Function(function), reach));
+                    }
                     if matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Fn(_)) {
                         let reach = self.function_reach(named);
                         return reach.any().then_some((IntrinsicCallable::Function(named), reach));

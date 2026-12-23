@@ -99,7 +99,7 @@ impl ConstEval<'_, '_> {
             return *kept;
         }
         let function = match self.functions[index as usize].clone() {
-            FnValue::Closure { params, body, captured, made } => FnValue::Closure { params, body, made, captured: captured.into_iter().map(|(name, value)| (name, places.moved(value))).collect() },
+            FnValue::Closure { site, params, body, captured, made } => FnValue::Closure { site, params, body, made, captured: captured.into_iter().map(|(name, value)| (name, places.moved(value))).collect() },
             named => named,
         };
         let kept = self.kept.push_function(function);

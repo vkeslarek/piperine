@@ -816,6 +816,24 @@ let m1 = nch(0.13u, 2u)(d, g, s, b);                                       // li
 ```
 
 ```rust
+/// A device takes an expression as a closure param, and calls it with the probes of its own ports.
+pub module Scaled<F: Fn(Electrical, Electrical) -> f64>(p: Electrical, n: Electrical, control: Electrical) {
+    law: F;
+}
+analog<F> for Scaled<F> { i(p, n) +> law(control, gnd); }
+```
+
+```rust,fragment
+let s = Scaled(a, b, c) { law: |x, y| 2.0 * v(x, y) };   // in a parent's body
+```
+
+A port list names carriers only (§8.1.4), so an expression enters a device as a param of closure type. The device calls
+it in its `analog` block with its own ports. The closure's parameters are carriers, and a probe of a parameter is not
+content ([§3](part_i_values.md#3-functions) rule 7), so the closure is a legal param value whose content stage is
+`param`; the call is `continuous`. A closure that probes a node it captured or reads `now()` is `E0321`, and one that reads
+`temperature()` is `E0323`; the device passes such values as arguments. A closure body places nothing (`E0350`).
+
+```rust
 /// A module with a result is a template that satisfies `Fn` by its port list (§8.4.5): the device's call places it.
 pub module integral(nets: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
     gain: f64 = 1k;

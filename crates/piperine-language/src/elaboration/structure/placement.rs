@@ -62,6 +62,17 @@ struct Parent<'a> {
     nets: &'a [IrNetId],
     /// The values of its params, which its children's param values may read.
     bindings: &'a Bindings,
+    /// The value of each param of its body, in order: what a function value it passes on to a child captured is among them.
+    params: &'a [TypeConstant],
+}
+
+impl Placing {
+    /// The values of what the function values the instance is given captured, its params from the index `first` on (`callables.rs`).
+    fn environment(&self, first: usize) -> Vec<TypeConstant> {
+        let mut captured: Vec<(u32, TypeConstant)> = self.given.iter().filter(|(index, _, _)| *index as usize >= first).map(|(index, value, _)| (*index, *value)).collect();
+        captured.sort_by_key(|(index, _)| *index);
+        captured.into_iter().map(|(_, value)| value).collect()
+    }
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -86,7 +97,8 @@ impl StructureLowering<'_, '_, '_> {
     /// [`StructureLowering::place`] on the stack it runs on.
     fn place_instance(&mut self, placing: Placing, stack: &mut Vec<BodyKey>) -> Option<Placed> {
         let param_plans = self.plans_of(placing.module, placing.instance.as_ref())?.clone();
-        let (params, bindings) = self.bind_params(&placing, &param_plans)?;
+        let (mut params, bindings) = self.bind_params(&placing, &param_plans)?;
+        params.extend(placing.environment(param_plans.len()));
         // a module that places itself with the params it was placed with never ends; with others it is a recursion by
         // generation that the params bring to an end (§8.2.7), bounded by the depth of D7
         let key = self.body_key(placing.module, placing.instance.as_ref(), &bindings)?;
@@ -128,9 +140,9 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.merge_instance_nodes(&plan, &nodes);
         let nets = self.nets(&placing, &plan, declared_by);
-        let origins = self.param_origins(&placing, param_plans.len());
+        let origins = self.param_origins(&placing, params.len());
         let alias_path = placing.alias.map(|alias| crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, alias)));
-        let instance = self.state.builder.instance(InstanceSpec { path: placing.path.clone(), name: placing.name, body: plan.body, parent: placing.parent, nodes: nodes.clone(), params, origin: placing.origin });
+        let instance = self.state.builder.instance(InstanceSpec { path: placing.path.clone(), name: placing.name, body: plan.body, parent: placing.parent, nodes: nodes.clone(), params: params.clone(), origin: placing.origin });
         if let Err(error) = self.state.builder.set_param_origins(instance, origins) {
             self.internal_error(&error.to_string());
         }
@@ -155,7 +167,7 @@ impl StructureLowering<'_, '_, '_> {
             self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.carrier as usize], plan: resolved.clone(), value: carrier.value_type.clone(), driven: driven.clone(), host_port });
         }
         stack.push(key);
-        let reached = self.place_children(&plan, instance, &placing.path, &bindings, (&nodes, &nets), stack);
+        let reached = self.place_children(&plan, instance, &placing.path, (&params, &bindings), (&nodes, &nets), stack);
         stack.pop();
         // a carrier this instance reaches into a child is that child's net: the parent that reaches it in turn binds to it (§8.2.8)
         let mut nets = nets;
@@ -169,10 +181,10 @@ impl StructureLowering<'_, '_, '_> {
     /// every node this body reaches into a child (`Th(c0.sn)`, `bank.c0.sn`) is a node already, made with the body's own, so a
     /// child connects to it whether the child that owns it is placed before or after, or is the child itself (§8.3.5: a cycle of
     /// node connections holds an unknown, the node).
-    fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, bindings: &Bindings, (nodes, nets): (&[NodeRef], &[IrNetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, IrNetId)> {
+    fn place_children(&mut self, plan: &ModulePlan, instance: InstanceId, path: &str, (params, bindings): (&[TypeConstant], &Bindings), (nodes, nets): (&[NodeRef], &[IrNetId]), stack: &mut Vec<BodyKey>) -> Vec<(u32, IrNetId)> {
         let mut reached = Vec::new();
         for (index, child) in plan.children.iter().enumerate() {
-            let parent = Parent { instance, path, nodes, nets, bindings };
+            let parent = Parent { instance, path, nodes, nets, bindings, params };
             if let Some(placed) = self.place_child(child, &parent, stack) {
                 reached.extend(self.bind_reaches(plan, path, index as u32, instance, &placed, nodes));
             }
@@ -302,6 +314,9 @@ impl StructureLowering<'_, '_, '_> {
                 },
             };
             given.push((*index, value, *expr));
+        }
+        for (index, own, read) in &child.passed {
+            given.push((*index, *parent.params.get(*own as usize)?, *read));
         }
         let placing = Placing {
             module: child.module,

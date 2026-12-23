@@ -39,17 +39,17 @@ pub(super) enum FnValue {
     Named(DeclarationId),
     /// A generic `fn` item at the arguments the check recorded where its name is written, `site`.
     Instance { function: DeclarationId, site: BodyExpressionId },
-    /// A closure: the patterns of its parameters, its body, and what it captured, the functions its locals held among them.
-    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant>, made: Arc<MadeIn> },
+    /// A closure: where it is written, the patterns of its parameters, its body, and what it captured, the functions its locals held among them.
+    Closure { site: BodyExpressionId, params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant>, made: Arc<MadeIn> },
 }
 
 /// What a closure reads of the place it was written besides its captured locals (§1.5.14): the generic arguments of the
 /// instance that wrote it and the params bound there, which are the ones its body reads wherever it is called.
 pub(super) struct MadeIn {
     /// The generic arguments of the instance.
-    substitution: crate::types::Substitution,
+    pub(super) substitution: crate::types::Substitution,
     /// The params and const parameters bound there.
-    bindings: Bindings,
+    pub(super) bindings: Bindings,
 }
 
 /// One argument of a call: its value, a function value as any other.
@@ -544,12 +544,14 @@ impl<'d, 't> ConstEval<'d, 't> {
     pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<FnValue> {
         let expr = self.peel(expr);
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr), made: self.made_here(bindings) }),
+            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { site: expr, params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr), made: self.made_here(bindings) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
                     DeclarationKind::Fn(_) if self.types.instantiation(expr).is_some() => Some(FnValue::Instance { function: decl, site: expr }),
                     DeclarationKind::Fn(_) => Some(FnValue::Named(decl)),
                     DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => self.locals.get(&decl).and_then(|value| self.held_function(*value)),
+                    // a param bound to a function value holds its number (`callable_values.rs`)
+                    DeclarationKind::Param(_) => bindings.get(decl).and_then(|number| self.function_of_callable(number)),
                     _ => None,
                 },
                 _ => None,
@@ -584,7 +586,7 @@ impl<'d, 't> ConstEval<'d, 't> {
                 self.leave_instance(outer);
                 result
             }
-            FnValue::Closure { params, body, captured, made } => {
+            FnValue::Closure { params, body, captured, made, .. } => {
                 self.enter(expr)?;
                 let mark = self.arena_mark();
                 let outer = std::mem::replace(&mut self.locals, captured);

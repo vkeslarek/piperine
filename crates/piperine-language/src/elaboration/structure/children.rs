@@ -36,6 +36,9 @@ pub(in crate::elaboration) struct ChildPlan {
     /// The param values written, as (index in the child's params, the value when it folds alone,
     /// the value's expression): one that reads the parent's params is evaluated per instance.
     pub(in crate::elaboration) given: Vec<(u32, Option<TypeConstant>, BodyExpressionId)>,
+    /// What a function value the parent passes on captured (`callables.rs`), as (index in the child's params, index in the parent's,
+    /// the read of the captured name): each instance of the child takes the value its parent holds.
+    pub(in crate::elaboration) passed: Vec<(u32, u32, BodyExpressionId)>,
     /// The call expression of the placement.
     pub(in crate::elaboration) call: BodyExpressionId,
     /// The loop variables of the generation the placement is written in, each the iteration's constant: what a value of `given`
@@ -293,6 +296,7 @@ impl StructureLowering<'_, '_, '_> {
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
         }
+        let passed = self.lower_given_environment(scope, file, (module, index), &key_values, &mut given)?;
         let (_, body) = self.request_body(module, instance.as_ref(), &key_values)?;
         let params = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
         let origin = self.state.locator.origin(file, node.span);
@@ -306,7 +310,7 @@ impl StructureLowering<'_, '_, '_> {
         if windows.iter().any(Option::is_some) {
             self.state.digital.structure.child_windows.push((index, windows));
         }
-        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, call, unrolled: scope.values.unrolled.clone() }))
+        Some((child, ChildPlan { name, module, instance, body, terminals, carriers, given, passed, call, unrolled: scope.values.unrolled.clone() }))
     }
 
     /// Whether the call class `class` places `module` itself, or a module-valued parameter (a placement through a template value).
@@ -528,7 +532,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The value `expr` gives the param at `index` of the placement `child`: folded over `bindings` when it reads no param of the
     /// parent; one that does is lowered over the parent's params and kept beside the child as a `ChildValue::Expression`.
     /// `None` after a diagnostic.
-    fn lower_given_value(&mut self, scope: &ElaboratorScope, file: FileId, child: u32, (index, expr): (u32, BodyExpressionId), bindings: &Bindings) -> Option<(u32, Option<TypeConstant>, BodyExpressionId)> {
+    pub(super) fn lower_given_value(&mut self, scope: &ElaboratorScope, file: FileId, child: u32, (index, expr): (u32, BodyExpressionId), bindings: &Bindings) -> Option<(u32, Option<TypeConstant>, BodyExpressionId)> {
         match self.fold_param_value(expr, bindings) {
             Ok(value) => Some((index, Some(value), expr)),
             // A value over the parent's params (`{ r: r_top }`, `{ l }`): the authored child

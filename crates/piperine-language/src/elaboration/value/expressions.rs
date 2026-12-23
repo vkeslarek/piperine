@@ -15,6 +15,7 @@ use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
+use crate::elaboration::structure::callables::EnvironmentKey;
 use crate::refusal::forms::{AnalogForm, StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
@@ -744,6 +745,8 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
+            // a param that holds a closure or a function (`callable_params.rs`)
+            (_, None) if let Some(holder) = self.called_callable(scope, expr) => self.lower_callable_call(scope, expr, holder, args, origin),
             (_, None) if (scope.digital.no_locals || scope.values.expand_closure_calls) && let Some(expanded) = self.expand_closure_call(scope, expr, args) => expanded,
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),
             // a callee that is an expression whose value is a function (`(|y: f64| y * 2.0)(x)`, `doubler()(x)`, `(twice)(x)`)
@@ -1140,6 +1143,20 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// The const parameter `decl` read at `expr`: the constant of its argument in the instance being lowered.
+    fn lower_generic_parameter(&mut self, scope: &ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let value = match self.state.constants.substitution().get(decl) {
+            Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Value(value))) => TypeConstant::Integer(*value),
+            Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Bool(flag))) => TypeConstant::Bool(*flag),
+            _ => {
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse(scope.values.file, span, ValueForm::GenericParameterReadAsValue);
+                return None;
+            }
+        };
+        Some(self.constant_expression(value, ty, origin))
+    }
+
     /// A name: a `const` (folded), a param of the body (a read), a local.
     fn lower_path(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
@@ -1167,7 +1184,12 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse(scope.values.file, node.span, ValueForm::BuiltInNameUsedAsValue);
             return None;
         };
+        // a name the closure being lowered captured: a value of its environment, or the constant it was bound with (`callable_params.rs`)
+        if let Some(read) = scope.values.environment.get(&EnvironmentKey::direct(decl)).cloned() {
+            return Some(self.environment_expression(read, origin));
+        }
         match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Param(_) | DeclarationKind::Port(_) if let Some(value) = scope.values.unrolled.get(decl) => Some(self.constant_expression(value, ty, origin)),
             DeclarationKind::Const(_) => self.lower_constant(scope, decl, expr, ty, origin),
             // A unit variant is a value of its enum (§1.3.5).
             DeclarationKind::Variant(_) => match (EnumLayout::variant_tag(self.state.design, decl), &ty) {
@@ -1181,14 +1203,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.lower_carrier_path(scope, decl, expr, ty, origin),
             DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.lower_binding_path(scope, decl, expr, ty, origin),
             // a const parameter read in the body of an instance is the constant of its argument (T33, GN-02)
-            DeclarationKind::GenericParam(_) => match self.state.constants.substitution().get(decl) {
-                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Value(value))) => Some(self.constant_expression(piperine_ir::TypeConstant::Integer(*value), ty, origin)),
-                Some(crate::types::GenericValue::Const(crate::types::ConstTerm::Bool(flag))) => Some(self.constant_expression(piperine_ir::TypeConstant::Bool(*flag), ty, origin)),
-                _ => {
-                    self.refuse(scope.values.file, node.span, ValueForm::GenericParameterReadAsValue);
-                    None
-                }
-            },
+            DeclarationKind::GenericParam(_) => self.lower_generic_parameter(scope, decl, expr, ty, origin),
             DeclarationKind::Fn(_) => self.lower_function_value(scope, (expr, decl), ty, origin),
             DeclarationKind::Struct(_) => self.lower_unit_struct(ty, origin),
             _ => {

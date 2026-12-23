@@ -7,7 +7,7 @@ use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::structure::templates::{TemplateValue, Templates};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, PomResolution};
-use crate::types::{ConstTerm, GenericValue};
+use crate::types::{CheckedType, ConstTerm, GenericValue};
 
 impl ConstEval<'_, '_> {
     /// The templates folded so far.
@@ -27,7 +27,12 @@ impl ConstEval<'_, '_> {
         let mut folded = Vec::new();
         for field in fields {
             let PomResolution::Declaration(param) = field.resolution else { continue };
-            let value = self.fold(field.value, bindings)?;
+            let mut value = self.fold(field.value, bindings)?;
+            // a closure or a function a param holds is its number, as `StructureLowering::fold_param_value` holds it
+            if matches!(self.types.value_type(field.value), Some(CheckedType::Fn(..))) {
+                value = self.callable_constant(field.value, value)?;
+            }
+            self.known_callable(param, value)?;
             let mut tree = self.export(value);
             // a bare `T` bound to an `Option<T>` param is `Some` of it (§3.2.3), as `StructureLowering::fold_param_value` holds it
             if self.types.implicit_some(field.value) {

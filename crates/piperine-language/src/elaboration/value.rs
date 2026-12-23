@@ -1,6 +1,7 @@
 //! Lowering of value code (§1.5, §3): [`ValueLowering`] and the state it keeps.
 
 mod aggregate;
+mod callable_params;
 mod closures;
 pub(super) mod compound;
 mod control;
