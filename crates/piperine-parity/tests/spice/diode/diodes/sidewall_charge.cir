@@ -5,6 +5,6 @@ D1 out 0 dm
 D2 out 0 dsw
 .model dm D is=1e-14 m=0.33
 .model dsw D is=2e-14 rs=1 cjo=4p vj=1 m=0.33
-.options interp
-.tran 0.1n 100n 0 0.1n
+.options interp reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 0.1n 100n 0 1p
 .end

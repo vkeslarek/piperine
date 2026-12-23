@@ -3,6 +3,6 @@ V1 vin 0 PULSE(0 2 1u 0.1u 0.1u 20u 50u)
 R1 vin out 10
 D1 out 0 tj dm thermal
 .model dm D is=1e-14 rs=1 rth0=200 cth0=1e-7
-.options interp
-.tran 0.1u 50u 0 0.1u
+.options interp reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 0.1u 50u 0 1n
 .end

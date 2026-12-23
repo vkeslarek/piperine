@@ -3,6 +3,6 @@ V1 in 0 PULSE(0 1 1n 0.1n 0.1n 1u 2u)
 U1 in out 0 um l=1m n=4
 Rload out 0 1k
 .model um urc rperl=1e5 cperl=1e-8 isperl=1e-9 rsperl=5
-.options interp
-.tran 1n 2u 0 1n
+.options interp reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 1n 2u 0 0.05n
 .end
