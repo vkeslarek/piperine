@@ -14,6 +14,7 @@
 //! - [`compile_timing`]: how long each stage of an open took: load, check, elaborate, plan, print, build, library, bind.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
+//! - [`fourier`]: the harmonics and the distortion of one signal over its last period.
 //! - [`record`]: an `emit` record, its decoding, and where a session hands it.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
@@ -35,6 +36,7 @@
 pub mod composite;
 mod csv_table;
 pub mod failure;
+pub mod fourier;
 pub mod fusion;
 mod held;
 mod pins;
@@ -70,6 +72,8 @@ pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
 pub use failure::Failure;
+pub use fourier::{Fourier, FourierTable, Harmonic};
+pub use request::FourierRequest;
 pub use held::ApiHeld;
 pub use piperine_language::types::LogicPattern;
 pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
