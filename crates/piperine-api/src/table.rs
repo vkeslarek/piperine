@@ -1,6 +1,8 @@
 //! `Table`: the result of an analysis as named columns and rows of typed cells. A discrete net is decoded by its carrier type from the bytes the solver holds: the
 //! value little-endian at its field's offset and nothing else (`CarrierLayout`, contract D3).
 
+mod harmonics;
+
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
