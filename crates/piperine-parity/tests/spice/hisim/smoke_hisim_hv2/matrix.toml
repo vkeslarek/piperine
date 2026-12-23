@@ -18,14 +18,14 @@ quantities = ["i(v1)", "i(v3)", "i(v4)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the temperature node as a fifth terminal, self-heating on (coselfheat = 1, powrat = 0.5, qaSpec dcSw_she): the drain and bulk supply currents"
+condition = "nmos, the temperature node as a fifth terminal, self-heating on (coselfheat = 1, powrat = 0.5, qaSpec dcSw_she): the drain and bulk supply currents; at rest here (powrat)"
 analysis = "op"
 case = "nmos_self_heating"
 quantities = ["i(v1)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the substrate and the temperature node as the fifth and sixth terminals (cosubnode = 1, coselfheat = 1, powrat = 0.5): the drain and bulk supply currents"
+condition = "nmos, the substrate and the temperature node as the fifth and sixth terminals (cosubnode = 1, coselfheat = 1, powrat = 0.5): the drain and bulk supply currents; at rest here (powrat)"
 analysis = "op"
 case = "nmos_substrate_self_heating"
 quantities = ["i(v1)", "i(v3)", "i(v4)"]
@@ -46,14 +46,14 @@ quantities = ["i(v1)", "i(v3)", "i(v4)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the temperature node as a fifth terminal, self-heating on (coselfheat = 1, powrat = 0.5, qaSpec dcSw_she): the drain and bulk supply currents"
+condition = "pmos, the temperature node as a fifth terminal, self-heating on (coselfheat = 1, powrat = 0.5, qaSpec dcSw_she): the drain and bulk supply currents; at rest here (powrat)"
 analysis = "op"
 case = "pmos_self_heating"
 quantities = ["i(v1)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the substrate and the temperature node as the fifth and sixth terminals (cosubnode = 1, coselfheat = 1, powrat = 0.5): the drain and bulk supply currents"
+condition = "pmos, the substrate and the temperature node as the fifth and sixth terminals (cosubnode = 1, coselfheat = 1, powrat = 0.5): the drain and bulk supply currents; at rest here (powrat)"
 analysis = "op"
 case = "pmos_substrate_self_heating"
 quantities = ["i(v1)", "i(v3)", "i(v4)"]

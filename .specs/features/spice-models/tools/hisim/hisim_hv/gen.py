@@ -19,11 +19,12 @@ def transient_options(reltol, vntol='1e-9', abstol='1e-12'):
     """The tolerances of a transient deck. ngspice's own (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave it up to tens of times the
     bound from its own limit at the corners of a pulse; each deck takes the tightest at which ngspice ends the run."""
     return f'.options reltol={reltol} abstol={abstol} vntol={vntol}'
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))]
 from params import read, modules
 from card import card
 from values import VALUES
 import qa
+from claims import Claims
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
 NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'))  # ngspice-47's source tree, read only
 
@@ -882,9 +883,10 @@ def main():
                      2: 'One value lies outside the range ngspice checks, which warns and uses it as given (hsmhv2set.c 1571): `gdl` 0.1 in drain_leakage_conductance, whose range ends at 2.2e-7, where it moves 0.04 of the bound.'}[GEN])
     head += wrapped('The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them. The case initial_conditions compares them.')
     head.append('')
+    claims = Claims(f'hisim/hisim_hv{GEN}')
     for name, cond, analysis, q, c in rows:
         qs = ', '.join(f'"{x}"' for x in q)
-        head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
+        head += ['[[cell]]', f'condition = "{claims.condition(name, cond)}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
     for cond, analysis, reason in REFUSED:
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason.format("" if GEN == 1 else "2", BIN_SELECTION[GEN])}"', '']
     for cond, analysis, reason in qa_notes:
