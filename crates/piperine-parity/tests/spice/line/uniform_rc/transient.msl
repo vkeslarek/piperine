@@ -4,9 +4,9 @@ use std::spice::passive::Resistor;
 use std::spice::source::{VoltageSource, pulse};
 
 module Transient() {
-    signal r#in: Electrical;
+    signal input: Electrical;
     signal r#out: Electrical;
-    let v1 = VoltageSource(r#in, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.1n, tf: 0.1n, pw: Some(1u), per: Some(2u) } };
-    let u1 = UniformRcLine(r#in, r#out, gnd) { l: 1m, n: Some(8), rperl: 1e5, cperl: 1e-8 };
+    let v1 = VoltageSource(input, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.1n, tf: 0.1n, pw: Some(1u), per: Some(2u) } };
+    let u1 = UniformRcLine(input, r#out, gnd) { l: 1m, n: Some(8), rperl: 1e5, cperl: 1e-8 };
     let rload = Resistor(r#out, gnd) { r: 1k };
 }

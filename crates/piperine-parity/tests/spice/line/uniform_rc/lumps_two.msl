@@ -4,9 +4,9 @@ use std::spice::passive::Resistor;
 use std::spice::source::VoltageSource;
 
 module LumpsTwo() {
-    signal r#in: Electrical;
+    signal input: Electrical;
     signal r#out: Electrical;
-    let v1 = VoltageSource(r#in, gnd) { dc: Some(5.0) };
-    let u1 = UniformRcLine(r#in, r#out, gnd) { l: 1m, n: Some(2), rperl: 2e5, cperl: 1e-6 };
+    let v1 = VoltageSource(input, gnd) { dc: Some(5.0) };
+    let u1 = UniformRcLine(input, r#out, gnd) { l: 1m, n: Some(2), rperl: 2e5, cperl: 1e-6 };
     let rload = Resistor(r#out, gnd) { r: 1k };
 }

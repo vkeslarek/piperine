@@ -5,11 +5,11 @@ use std::spice::bipolar::{Bjt, BjtPolarity};
 
 module BjtMirror() {
     signal vcc: Electrical;
-    signal r#ref: Electrical;
+    signal reference: Electrical;
     signal r#out: Electrical;
     let vcc_source = Source { dc: 5.0 }(vcc, gnd);
-    let rref = Resistor { r: 4.7k }(vcc, r#ref);
+    let rref = Resistor { r: 4.7k }(vcc, reference);
     let rload = Resistor { r: 4.7k }(vcc, r#out);
-    let q1 = Bjt { is: 1e-16, bf: 100.0, nf: 1.0, br: 1.0, nr: 1.0 }(r#ref, r#ref, gnd, gnd);
-    let q2 = Bjt { is: 1e-16, bf: 100.0, nf: 1.0, br: 1.0, nr: 1.0 }(r#out, r#ref, gnd, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, nf: 1.0, br: 1.0, nr: 1.0 }(reference, reference, gnd, gnd);
+    let q2 = Bjt { is: 1e-16, bf: 100.0, nf: 1.0, br: 1.0, nr: 1.0 }(r#out, reference, gnd, gnd);
 }

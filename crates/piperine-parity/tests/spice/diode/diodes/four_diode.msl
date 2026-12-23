@@ -4,9 +4,9 @@ use std::spice::passive::Resistor;
 use std::spice::source::{VoltageSource, sine};
 
 module FourDiode() {
-    signal r#in: Electrical;
+    signal input: Electrical;
     signal r#out: Electrical;
-    let v1 = VoltageSource(r#in, gnd) { waveform: sine { vo: 0.3, va: 0.3, freq: 1e6 } };
-    let r1 = Resistor(r#in, r#out) { r: 1000.0 };
+    let v1 = VoltageSource(input, gnd) { waveform: sine { vo: 0.3, va: 0.3, freq: 1e6 } };
+    let r1 = Resistor(input, r#out) { r: 1000.0 };
     let d1 = Diode(r#out, gnd) { is: 1e-14 };
 }
