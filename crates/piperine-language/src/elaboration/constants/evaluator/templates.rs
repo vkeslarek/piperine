@@ -24,6 +24,7 @@ impl ConstEval<'_, '_> {
     /// it names and the value of each param its block binds, interned. The literal is a value of the elaboration, so every
     /// param value folds here; a template folded this way and one the placement folds are the same number.
     pub(in crate::elaboration) fn template_literal(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.hold_template_lengths(fields, bindings);
         let mut folded = Vec::new();
         for field in fields {
             let PomResolution::Declaration(param) = field.resolution else { continue };

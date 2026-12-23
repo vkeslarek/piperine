@@ -151,6 +151,8 @@ impl StructureLowering<'_, '_, '_> {
     /// `None` after a diagnostic (`E0319` for a key param with neither).
     pub(super) fn child_key_values(&mut self, scope: &ElaboratorScope, (module, instance): (DeclarationId, Option<&FunctionInstance>), (fields, arguments): (&[BodyFieldInitializer], &[crate::pom::BodyArgument]), file: FileId, span: crate::msl::Span) -> Option<Bindings> {
         let mut values = Bindings::new();
+        let substitution = self.placed_substitution(instance);
+        self.hold_wanted_lengths((fields, arguments), None, &substitution, &scope.values.keys.overlaid(&scope.values.unrolled));
         let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
         for key in self.state.structure.keys.of(module).to_vec() {
             // a value input that fixes structure is given by the argument at its port (`hoist.rs`)
@@ -172,6 +174,11 @@ impl StructureLowering<'_, '_, '_> {
             self.bind_param(&mut values, key, value);
         }
         Some(values)
+    }
+
+    /// The generic arguments of a module placed as `instance`: those of the body that places it when it is not generic.
+    fn placed_substitution(&self, instance: Option<&FunctionInstance>) -> Substitution {
+        instance.map_or_else(|| self.state.constants.substitution().clone(), |instance| self.instance_substitution(instance.item, &instance.arguments))
     }
 
     /// The value key param `key` of `module` takes at a placement: `written`, else the default, folded over the key params
@@ -305,13 +312,15 @@ impl StructureLowering<'_, '_, '_> {
         let (bound, ok) = self.bind_child_ports(scope, &name, &ports, args);
         let PortBindings { terminals, carriers, windows } = bound;
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
+        let caller = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        let substitution = self.placed_substitution(instance.as_ref());
+        self.hold_wanted_lengths((&fields, args), through.as_ref(), &substitution, &caller);
         let (mut given, key_values) = self.child_given_and_keys(scope, (module, instance.as_ref()), (through, (&fields, args), ok), index, (file, node.span))?;
         given.extend(self.lower_given_inputs(scope, file, module, index, args)?);
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
         }
         let values: Vec<BodyExpressionId> = fields.iter().map(|field| field.value).chain(args.iter().map(|argument| argument.value)).collect();
-        let caller = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let mut lengths = self.state.constants.given_lengths(&values, &caller);
         lengths.extend(template_lengths);
         if !self.functions().given_lengths_agree((module, instance.as_ref()), &key_values, &lengths) {

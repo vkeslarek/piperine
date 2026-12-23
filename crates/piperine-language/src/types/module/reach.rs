@@ -268,14 +268,9 @@ impl ModuleTyping<'_, '_> {
         // two reads of one instance are one length, as two lengths written alike are (§1.2.3)
         let instance = self.generics().canonical_length(receiver);
         let read = declared.read_through(instance);
-        let noted = std::cell::RefCell::new(Vec::new());
-        read.reading_terms(&|term| {
-            noted.borrow_mut().extend(term.placed_terms());
-            None
-        });
         if let Some(module) = self.state.generics.module() {
             let known = self.state.result.placed_terms.entry(module).or_default();
-            for placed in noted.into_inner() {
+            for placed in read.placed_terms() {
                 if !known.contains(&placed) {
                     known.push(placed);
                 }

@@ -32,7 +32,7 @@ mod faults;
 
 pub use bindings::Bindings;
 pub(in crate::elaboration) use bindings::{HeldConstant, PlacedLength, PlacedLengths};
-pub(in crate::elaboration) use evaluator::GivenLength;
+pub(in crate::elaboration) use evaluator::{GivenLength, GivenParams};
 pub use evaluator::{CompositeKind, ConstEval, ConstTree, GivenInput, ProbedTag};
 pub(in crate::elaboration) use evaluator::operator_plan::{EqualityPlan, OperatorImplementation};
 pub use faults::{ConstFault, FaultExit};

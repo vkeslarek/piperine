@@ -33,7 +33,7 @@ mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
 pub use presence::{GivenInput, ProbedTag};
-pub(in crate::elaboration) use given_lengths::GivenLength;
+pub(in crate::elaboration) use given_lengths::{GivenLength, GivenParams};
 
 use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;

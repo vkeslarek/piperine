@@ -323,3 +323,25 @@ fn a_module_that_places_itself_keeps_its_params_apart_from_those_it_gives() {
     let found = ModuleElaboration::refused(&module("n: 1, t: head::<{ n }>([1.0, 2.0])"), "Top");
     assert!(found.contains(&("E0180".to_string(), "mismatched types in `M`: an array of 3 elements is expected, found one of 2".to_string())), "{found:?}");
 }
+
+#[test]
+fn a_const_argument_is_inferred_from_the_length_a_param_declares() {
+    // §1.5 and P5.2 with §8.1.2: the expected type of `t` fixes the `N` of `make`, over the `n` this placement gives, written before or
+    // after `t`, by default, or by a template; the `N` a call writes is compared with it
+    let make = "fn make<const N: usize>() -> [f64; N] { [2.0; N] }\n";
+    for items in [
+        "module Top() { signal a: Electrical; let c = C(a) { n: 3, t: CALL }; }",
+        "module Top() { signal a: Electrical; let c = C(a) { t: CALL, n: 3 }; }",
+        "module Top() { m: usize = 2; signal a: Electrical; let c = C(a) { n: m + 1, t: CALL }; }",
+        "module Top() { cell: C = C { n: 3, t: CALL }; signal a: Electrical; let x = cell(a); }",
+        "module B(p: Electrical) { cell: C; let x = cell(p); }\nmodule Top() { signal a: Electrical; let b = B(a) { cell: C { n: 3, t: CALL } }; }",
+        "module E(p: Electrical) { n: usize = 3; t: [f64; n]; }\nanalog for E { i(p) +> t[0]; }\nmodule Top() { signal a: Electrical; let e = E(a) { t: CALL }; }",
+    ] {
+        let module = if items.starts_with("module E") { "E" } else { "C" };
+        GivenArray::holds(&format!("{make}{items}"), "CALL", ("make()", "make::<2>()"), module);
+    }
+    // the array the call gives has the three elements, in the instance
+    let ir = ModuleElaboration::run(&GivenArray::source(&format!("{make}module Top() {{ signal a: Electrical; let c = C(a) {{ n: 3, t: make() }}; }}")), "Top").expect("three elements");
+    let Some(piperine_ir::TypeConstant::Aggregate(held)) = ir.instance_at("Top.c").and_then(|child| child.param(1).copied()) else { panic!("`t` is an array") };
+    assert_eq!(ir.aggregate(held).parts.len(), 3);
+}
