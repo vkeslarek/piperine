@@ -16,23 +16,23 @@ use crate::refusal::forms::AnalogForm;
 
 /// What one statement of the block reads, writes and adds to, as the flow sums see it.
 #[derive(Default)]
-struct StatementFacts {
+pub(super) struct StatementFacts {
     /// The locals the statement reads, flow sums apart.
-    reads: BTreeSet<u32>,
+    pub(super) reads: BTreeSet<u32>,
     /// The locals the statement writes, flow sums apart.
-    writes: BTreeSet<u32>,
+    pub(super) writes: BTreeSet<u32>,
     /// The flow sums the statement reads.
-    flow_reads: BTreeSet<u32>,
+    pub(super) flow_reads: BTreeSet<u32>,
     /// The flow sums the statement adds to.
-    adds: BTreeSet<u32>,
+    pub(super) adds: BTreeSet<u32>,
     /// Whether the statement has an effect whose order is observable (a `trace`, an `emit`, a commit).
-    effects: bool,
+    pub(super) effects: bool,
     /// Whether the statement reads a flow sum and adds to it afterwards on one path of its own.
     cycle: bool,
 }
 
 /// The walk of one statement over the locals it touches, in evaluation order; the two arms of an `if` are two paths.
-struct FactsWalk<'a> {
+pub(super) struct FactsWalk<'a> {
     /// The builder that holds the lowered code.
     builder: &'a IrBuilder,
     /// The sites of the body: a read of what one computes depends on its inputs.
@@ -47,7 +47,7 @@ struct FactsWalk<'a> {
 
 impl FactsWalk<'_> {
     /// The facts of the statement `id`.
-    fn of(state: &ElaborationState<'_, '_>, flows: &[u32], id: LoweredStmt) -> StatementFacts {
+    pub(super) fn of(state: &ElaborationState<'_, '_>, flows: &[u32], id: LoweredStmt) -> StatementFacts {
         let mut walk = FactsWalk { builder: &state.builder, sites: &state.digital.structure, flows, facts: StatementFacts::default(), path_reads: BTreeSet::new() };
         walk.statement(id);
         walk.facts
@@ -90,7 +90,7 @@ impl FactsWalk<'_> {
                 for operand in kind.operands() {
                     self.expression(operand);
                 }
-                for input in self.site_inputs(&kind) {
+                for input in Self::inputs_read_by(self.sites, &kind) {
                     self.expression(input);
                 }
                 for statement in kind.statements() {
@@ -100,13 +100,13 @@ impl FactsWalk<'_> {
         }
     }
 
-    /// The inputs of the site whose result `kind` reads. The result of `last_accepted` depends on no value of the solve (§14.15.3).
-    fn site_inputs(&self, kind: &Expression) -> Vec<LoweredExpr> {
+    /// The inputs of the site of `sites` whose result `kind` reads. The result of `last_accepted` depends on no value of the solve (§14.15.3).
+    pub(super) fn inputs_read_by(sites: &Structure, kind: &Expression) -> Vec<LoweredExpr> {
         match kind {
-            Expression::Derivative(site) => self.sites.derivatives.get(*site as usize).map(|site| vec![site.state]).unwrap_or_default(),
-            Expression::Delay(site) => self.sites.delays.get(*site as usize).map(|site| vec![site.input, site.time]).unwrap_or_default(),
-            Expression::Convolution(site) => self.sites.convolutions.get(*site as usize).map(|site| vec![site.input]).unwrap_or_default(),
-            Expression::Noise(site) => self.sites.noise_sources.get(*site as usize).map(|site| vec![site.density]).unwrap_or_default(),
+            Expression::Derivative(site) => sites.derivatives.get(*site as usize).map(|site| vec![site.state]).unwrap_or_default(),
+            Expression::Delay(site) => sites.delays.get(*site as usize).map(|site| vec![site.input, site.time]).unwrap_or_default(),
+            Expression::Convolution(site) => sites.convolutions.get(*site as usize).map(|site| vec![site.input]).unwrap_or_default(),
+            Expression::Noise(site) => sites.noise_sources.get(*site as usize).map(|site| vec![site.density]).unwrap_or_default(),
             _ => Vec::new(),
         }
     }

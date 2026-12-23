@@ -463,7 +463,7 @@ impl Elaboration<'_, '_> {
     }
 
     /// Whether `target`, the left side of a contribution, is the potential of its first node against the reference.
-    fn contributes_a_potential_alone(&self, target: BodyExpressionId) -> bool {
+    pub(super) fn contributes_a_potential_alone(&self, target: BodyExpressionId) -> bool {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(target).kind else { return false };
         let nodes = self.call_arguments(target);
         let to_ground = match nodes[..] {

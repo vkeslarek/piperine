@@ -5,6 +5,10 @@
 //! frame, under the child's params and on the child's nodes, so its partials are the reader's. In the reader's `analog` block it is
 //! lowered once for each child, ahead of the block's own statements, and read from the local that holds it; code that stands alone (a
 //! `ddt` state, a `ddx` value, an operating-point variable) and every other block read it in place.
+//!
+//! A signal the `let` reads is a node of the child, and the value the child contributes to it is what a derivative through it follows
+//! (§14.2.3). Where a `ddx` is involved the reader computes that value too: the contribution is kept in the part it lowers, as a value
+//! alone, and the signal is read there (`analog/signal_values.rs`).
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -63,6 +67,7 @@ impl StructureLowering<'_, '_, '_> {
         let wanted = self.analog_lets_read_of(site.block, site.binding);
         let design = self.state.design;
         let slice = self.state.structure.blocks.slice(design, site.block, &wanted);
+        let slice = self.through_signals(scope, frame, site.block, &wanted, slice);
         let entry = self.enter_frame(scope, frame);
         let mut child = self.child_block_scope(scope, frame, site.block);
         child.values.locals = std::mem::take(&mut scope.values.locals);
@@ -75,7 +80,7 @@ impl StructureLowering<'_, '_, '_> {
         child.values.named.open_root(child.values.locals.len());
         let sources = self.state.digital.structure.noise_sources.len();
         let lowered = self.values().lower_statements(&mut child, &statements);
-        scope.analog.prelude.append(&mut child.values.named.close());
+        let mut bound = child.values.named.close();
         let added_source = self.state.digital.structure.noise_sources.len() != sources;
         scope.values.locals = std::mem::take(&mut child.values.locals);
         std::mem::swap(&mut child.analog.limits, &mut scope.analog.limits);
@@ -83,6 +88,7 @@ impl StructureLowering<'_, '_, '_> {
         std::mem::swap(&mut child.analog.branches, &mut scope.analog.branches);
         std::mem::swap(&mut child.analog.reached_lets, &mut scope.analog.reached_lets);
         self.leave_frame(scope, entry);
+        self.note_signals_read(scope, &child, frame);
         if added_source {
             self.refuse_analog_let(scope, site, AnalogForm::AnalogLetPlacingModuleOrSource);
             return None;
@@ -93,7 +99,10 @@ impl StructureLowering<'_, '_, '_> {
             lowered.push(self.statement(piperine_ir::Statement::Expression(value)));
         }
         scope.analog.prelude.append(&mut child.analog.prelude);
-        scope.analog.prelude.append(&mut lowered);
+        // the body `let`s the part reads stand ahead of it (`bound_lets.rs`)
+        bound.append(&mut lowered);
+        let mut computed = self.analog().read_followed_signals(scope, bound, &child.analog.followed);
+        scope.analog.prelude.append(&mut computed);
         for binding in wanted {
             if let Some(local) = child.values.local_index.get(&binding) {
                 scope.analog.reached_lets.insert((frame, binding), *local);
@@ -108,6 +117,7 @@ impl StructureLowering<'_, '_, '_> {
     fn read_analog_let_in_place(&mut self, scope: &mut ElaboratorScope, frame: usize, site: AnalogLetSite, slice: Rc<AnalogSlice>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(site.block).kind else { return None };
         let statements = behavior.body.clone();
+        let slice = if scope.values.inline_lets { slice } else { self.through_signals(scope, frame, site.block, &BTreeSet::from([site.binding]), slice) };
         let entry = self.enter_frame(scope, frame);
         let mut child = self.child_block_scope(scope, frame, site.block);
         child.analog.slice = Some(slice);
@@ -125,12 +135,79 @@ impl StructureLowering<'_, '_, '_> {
             }
             Some((statements, _)) => child.values.local_index.get(&site.binding).copied().map(|local| {
                 let held = self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin);
+                let statements = self.analog().read_followed_signals(scope, statements, &child.analog.followed);
                 self.values().after_statements(statements, held)
             }),
             None => None,
         };
         self.leave_frame(scope, entry);
+        self.note_signals_read(scope, &child, frame);
         read
+    }
+
+    /// `slice`, the part of the block `block` of the frame `frame` that computes `targets`, with the contributions to the signals it reads
+    /// when a `ddx` of the child or of the reader may read through them. A signal whose value a reader cannot compute, or that is
+    /// not contributed at the top level of the block, is left the node it is.
+    fn through_signals(&mut self, scope: &ElaboratorScope, frame: usize, block: DeclarationId, targets: &BTreeSet<DeclarationId>, slice: Rc<AnalogSlice>) -> Rc<AnalogSlice> {
+        let (child, reader) = (self.state.structure.frames[frame].module, self.state.structure.frames[scope.values.frame].module);
+        let signals = self.analog().contributed_signals(child);
+        if signals.sources.is_empty() || !(self.analog().module_differentiates(child) || self.analog().module_differentiates(reader) || self.body_differentiates()) {
+            return slice;
+        }
+        let (mut slice, mut contributions, mut judged) = (slice, BTreeSet::new(), BTreeSet::new());
+        loop {
+            let read = self.signals_read_by(slice.kept_expressions());
+            let Some(signal) = read.into_iter().find(|signal| !judged.contains(signal) && signals.sources.contains_key(signal)) else { return slice };
+            judged.insert(signal);
+            let Some(source) = signals.sources[&signal].filter(|source| source.block == block) else { continue };
+            contributions.insert(source.statement);
+            let design = self.state.design;
+            let longer = self.state.structure.blocks.slice_with(design, block, targets, &contributions);
+            if self.unreadable_form(&longer).is_none() {
+                slice = longer;
+            } else {
+                contributions.remove(&source.statement);
+            }
+        }
+    }
+
+    /// Whether the code of the module the body is of reaches a `ddx`.
+    fn body_differentiates(&mut self) -> bool {
+        let module = self.state.structure.frames[0].module;
+        self.analog().module_differentiates(module)
+    }
+
+    /// The signals `expressions` name, themselves or through the body `let`s they read.
+    fn signals_read_by(&self, expressions: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
+        let design = self.state.design;
+        let (mut found, mut followed) = (BTreeSet::new(), BTreeSet::new());
+        let mut pending = expressions.to_vec();
+        while let Some(root) = pending.pop() {
+            let mut inside = Vec::new();
+            BodyWalk::new(design).descendants_depth_first(root, &mut inside);
+            for expression in inside {
+                let BodyExpressionKind::Path(path) = &design.expression_node(expression).kind else { continue };
+                let Some(PomResolution::Declaration(named)) = design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
+                match &design.declaration_data(named).kind {
+                    DeclarationKind::Signal(_) => {
+                        found.insert(named);
+                    }
+                    DeclarationKind::Binding(_) if followed.insert(named) => pending.extend(self.body_let_source(named)),
+                    _ => {}
+                }
+            }
+        }
+        found
+    }
+
+    /// Notes in `scope` the signals the slice lowered in `child`, in the frame `frame`, reads as nodes: a `ddx` that meets a probe of one
+    /// has no name for the value contributed to it.
+    fn note_signals_read(&mut self, scope: &mut ElaboratorScope, child: &ElaboratorScope, frame: usize) {
+        let module = self.state.structure.frames[frame].module;
+        let signals = self.analog().contributed_signals(module);
+        let nodes = self.analog().nodes_of_contributed(frame, &signals);
+        scope.analog.out_of_reach.extend(nodes);
+        scope.analog.out_of_reach.extend(&child.analog.out_of_reach);
     }
 
     /// A scope for the statements of the child's `analog` block `block`, in its frame `frame`: the child's params and keys, no name

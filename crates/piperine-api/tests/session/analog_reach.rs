@@ -374,3 +374,54 @@ fn sm29_a_function_the_read_let_calls_is_walked_for_a_source() {
     let refusal = Called::bench("fn excited(x: f64) -> f64 { x + ac_stim(1.0) }\n", "excited(1.0e-3 * v(a))").refusal();
     assert!(refusal.contains("places a module, a noise source or an `ac_stim`"), "{refusal}");
 }
+
+/// `Cell` is 1 kOhm and two signals: `v(w) = 1m·v(x)` over `v(x) = v(a)²`, so `gm = 2m·v(a)` and `second = 2m`.
+struct Cell;
+
+impl Cell {
+    /// The module, its reads of the signals before or after their contributions.
+    fn source(reads_first: bool) -> String {
+        let reads = "    let seen = v(w);\n    let gm = ddx(v(w), v(a));\n    let second = ddx(ddx(v(w), v(a)), v(a));\n";
+        let signals = "    v(w) +> 1.0e-3 * v(x);\n    v(x) +> v(a) * v(a);\n";
+        let (first, last) = if reads_first { (reads, signals) } else { (signals, reads) };
+        format!("pub module Cell(a: Electrical) {{\n    pub signal x: VSignal;\n    pub signal w: VSignal;\n}}\nanalog for Cell {{\n{first}{last}    i(a, gnd) +> 1.0e-3 * v(a);\n}}\n")
+    }
+
+    /// The bench of the module with `block` as the `analog` block of its parent.
+    fn bench(reads_first: bool, block: &str) -> Bench {
+        Bench::new(&Self::source(reads_first), "    let load = Cell(s);\n", block)
+    }
+}
+
+#[test]
+fn a_parent_that_reads_a_derivative_through_signals_changes_nothing() {
+    for reads_first in [false, true] {
+        let names = ["s", "Top.load.analog.gm", "Top.load.analog.second"];
+        let alone = Cell::bench(reads_first, "").operating_point(&names);
+        for (expected, value) in [5.0, 1.0e-2, 2.0e-3].into_iter().zip(&alone) {
+            Bench::assert_close("no reader", expected, *value);
+        }
+        // the reader keeps an unknown of each signal: the child's values stay, and the reader's are the same
+        let read = Cell::bench(reads_first, "    let seen = load.analog.gm;\n    let twice = load.analog.second;\n    i(s, gnd) +> 0.0 * v(load.x);\n");
+        let values = read.operating_point(&[&names[..], &["Top.seen", "Top.twice"]].concat());
+        for (expected, value) in [5.0, 1.0e-2, 2.0e-3, 1.0e-2, 2.0e-3].into_iter().zip(&values) {
+            Bench::assert_close("a reader", expected, *value);
+        }
+        // drawn, the derivative loads `s`: `(10 - s)/1k = 1m·s + 2m·s`, so `s = 2.5`
+        let drawn = Cell::bench(reads_first, "    i(s, gnd) +> load.analog.gm;\n").operating_point(&["s", "Top.load.analog.gm"]);
+        Bench::assert_close("drawn", 2.5, drawn[0]);
+        Bench::assert_close("drawn gm", 5.0e-3, drawn[1]);
+    }
+}
+
+#[test]
+fn a_derivative_of_a_read_follows_the_signals_of_the_child() {
+    // the reader differentiates `seen`, the value of `w`, itself: `2m·s` at `s = 5`
+    let bench = Cell::bench(false, "    let slope = ddx(load.analog.seen, v(s));\n    i(s, gnd) +> 0.0 * slope;\n");
+    let values = bench.operating_point(&["s", "Top.slope"]);
+    Bench::assert_close("s", 5.0, values[0]);
+    Bench::assert_close("slope", 1.0e-2, values[1]);
+    // a signal of the child the reader probes itself, beside a read of its `let`s: no name for the value contributed to it
+    let refusal = Cell::bench(false, "    let slope = ddx(load.analog.seen * v(load.w), v(s));\n    i(s, gnd) +> 0.0 * slope;\n").refusal();
+    assert!(refusal.contains("a `ddx` that reads a signal where the value contributed to the signal is not known"), "{refusal}");
+}

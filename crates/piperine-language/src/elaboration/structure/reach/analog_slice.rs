@@ -1,5 +1,5 @@
 //! The part of an `analog` block that computes some of its `let`s: what a parent's read of `inst.analog.name` lowers (part III
-//! §8.2.8). A contribution, a call for its effect and a `let` nothing wanted reads are left out, so the reader places no site the
+//! §8.2.8). A contribution, but one whose value a derivative follows (`signal_values.rs`), a call for its effect and a `let` nothing wanted reads are left out, so the reader places no site the
 //! value does not need; what is kept is lowered as written, under its own control flow.
 //!
 //! A slice is a work list run backwards over the block's [`BlockDependencies`]: a wanted binding wakes the statements that bind
@@ -25,9 +25,11 @@ pub(in crate::elaboration) struct AnalogSlice {
 }
 
 impl AnalogSlice {
-    /// The slice of the block `table` describes that computes the `let`s `targets` bind.
-    pub(in crate::elaboration) fn of(table: Rc<BlockDependencies>, targets: &BTreeSet<DeclarationId>) -> Self {
-        let mut work = SliceWork { table: &table, wanted: targets.clone(), pending: targets.iter().copied().collect(), reached: BTreeSet::new(), kept: BTreeSet::new() };
+    /// The slice of the block `table` describes that computes the `let`s `targets` bind and the values the contributions
+    /// `contributions`, at the top level of the block, give: the reader takes each value and contributes nothing.
+    pub(in crate::elaboration) fn of(table: Rc<BlockDependencies>, targets: &BTreeSet<DeclarationId>, contributions: &BTreeSet<BodyStatementId>) -> Self {
+        let contributions = contributions.iter().filter_map(|statement| table.place(*statement)).collect();
+        let mut work = SliceWork { table: &table, contributions, wanted: targets.clone(), pending: targets.iter().copied().collect(), reached: BTreeSet::new(), kept: BTreeSet::new() };
         work.run();
         let kept = work.kept;
         // the places are in the order of a walk of the block, so is this list
@@ -55,6 +57,8 @@ impl AnalogSlice {
 struct SliceWork<'t> {
     /// The def-use table of the block.
     table: &'t BlockDependencies,
+    /// The contributions whose values are wanted.
+    contributions: BTreeSet<usize>,
     /// The bindings the targets depend on, the targets included.
     wanted: BTreeSet<DeclarationId>,
     /// The wanted bindings whose statements are not woken yet.
@@ -69,6 +73,9 @@ impl SliceWork<'_> {
     /// Wakes statements until no wanted binding is left.
     fn run(&mut self) {
         let table = self.table;
+        for place in self.contributions.clone() {
+            self.keep(place);
+        }
         while let Some(binding) = self.pending.pop() {
             for place in table.defining_places(binding) {
                 if self.reached.insert(*place) && table.statement(*place).parent.is_none_or(|parent| self.kept.contains(&parent)) {
@@ -82,7 +89,7 @@ impl SliceWork<'_> {
     fn keep(&mut self, place: usize) {
         let table = self.table;
         let statement = table.statement(place);
-        if statement.effect || !self.kept.insert(place) {
+        if (statement.effect && !self.contributions.contains(&place)) || !self.kept.insert(place) {
             return;
         }
         for binding in &statement.reads {

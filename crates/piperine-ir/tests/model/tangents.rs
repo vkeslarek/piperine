@@ -7,7 +7,7 @@ use crate::machine::{Machine, Point, Value};
 use crate::tangent_pass::{Program, TangentPass};
 use piperine_ir::{
     BinaryOp, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, Local, MathFn,
-    ModelTypeKind, NotDifferentiable, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
+    ModelTypeKind, NotDifferentiable, NodeRef, NodeRole, BodyParam, Place, Projection, SignalValues, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
 };
 use piperine_ir_fixtures::devices::Devices;
 use piperine_ir_fixtures::operators::Operators;
@@ -165,7 +165,7 @@ impl Bench {
     pub(crate) fn resolved(builder: &mut IrBuilder, expression: ExpressionId, variable: Variable) -> Result<(ExpressionId, Vec<Local>), NotDifferentiable> {
         let value_type = builder.expression_type(expression).cloned().expect("the value is in the builder");
         let derivative = Writer::new(builder).add(Expression::Ddx { value: expression, variable }, value_type);
-        let code = Differentiation::of_value(builder, vec![], derivative)?;
+        let code = Differentiation::of_value(builder, vec![], derivative, SignalValues::default())?;
         Ok((derivative, code.locals))
     }
 

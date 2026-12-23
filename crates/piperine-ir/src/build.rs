@@ -659,6 +659,11 @@ impl IrBuilder {
         self.expressions.len()
     }
 
+    /// How many statements were added so far.
+    pub fn statement_count(&self) -> usize {
+        self.statements.len()
+    }
+
     /// The type of expression `id` added before; `None` for an id this builder never handed out.
     pub fn expression_type(&self, id: ExpressionId) -> Option<&ValueType> {
         self.expressions.get(id.index()).map(|e| &e.value_type)

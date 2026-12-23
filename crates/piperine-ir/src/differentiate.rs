@@ -34,6 +34,7 @@
 //! does not read the variable is the literal `0.0`.
 
 use std::fmt;
+use std::rc::Rc;
 
 mod block;
 mod dispatch;
@@ -45,11 +46,13 @@ mod need;
 mod point;
 mod remainder;
 mod shape;
+mod signals;
 mod statements;
 mod widening;
 mod written_calls;
 
 pub use block::TangentCode;
+pub use signals::SignalValues;
 use shape::{Tangent, TangentShape};
 use statements::TangentFrame;
 
@@ -64,7 +67,7 @@ use crate::real::IrReal;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Variable {
     /// The potential probe `v(plus, minus)`: the probe of the same ends is 1, the reversed
-    /// probe is −1, any other probe 0.
+    /// probe is −1, any other probe 0 but that of an explicit signal, which moves as the value contributed to it ([`SignalValues`]).
     /// `plus` and `minus` are the positive and negative terminals, respectively.
     Potential {
         /// Positive terminal of the probe.
@@ -112,6 +115,8 @@ pub struct Differentiation<'b> {
     frame: Option<TangentFrame>,
     /// Where a tangent had to be written that cannot be: that of a value that may hold a value of its own type.
     unwritable: Option<IrOrigin>,
+    /// The explicit signals the code reads the unknown of; none in a function, which probes no node.
+    signals: Rc<SignalValues>,
 }
 
 impl<'b> Differentiation<'b> {
@@ -145,7 +150,7 @@ impl<'b> Differentiation<'b> {
         }
         match kind {
             Expression::Real(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::Default(_) | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
-            Expression::Probe { plus, minus } => Ok(self.probe(plus, minus, &origin)),
+            Expression::Probe { plus, minus } => self.probe(plus, minus, &origin),
             Expression::Flow { branch } => Ok(match self.variable {
                 Variable::Flow { branch: wanted } if wanted == branch => Tangent::Of(self.one(&origin)),
                 _ => Tangent::Zero,
@@ -320,12 +325,13 @@ impl<'b> Differentiation<'b> {
         Ok(Tangent::Of(self.add_expression(Expression::If { condition, then, otherwise }, value_type.clone(), origin)))
     }
 
-    /// The probe rule: 1 for the variable's own probe, −1 for its reverse, 0 otherwise.
-    fn probe(&mut self, plus: Terminal, minus: Terminal, origin: &IrOrigin) -> Tangent {
+    /// The probe rule: 1 for the variable's own probe, −1 for its reverse, and for any other what the value contributed to an explicit
+    /// signal gives (`signals`), 0 where neither end is one.
+    fn probe(&mut self, plus: Terminal, minus: Terminal, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         match self.variable {
-            Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) => Tangent::Of(self.one(origin)),
-            Variable::Potential { plus: p, minus: m } if (plus, minus) == (m, p) => Tangent::Of(self.constant(-1.0, origin)),
-            _ => Tangent::Zero,
+            Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) => Ok(Tangent::Of(self.one(origin))),
+            Variable::Potential { plus: p, minus: m } if (plus, minus) == (m, p) => Ok(Tangent::Of(self.constant(-1.0, origin))),
+            _ => self.signal_tangent(plus, minus, origin),
         }
     }
 

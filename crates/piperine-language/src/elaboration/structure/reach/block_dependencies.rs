@@ -91,7 +91,12 @@ impl BlockTables {
 
     /// The slice of `block` that computes the `let`s `targets` bind.
     pub(in crate::elaboration) fn slice(&mut self, design: &Design, block: DeclarationId, targets: &BTreeSet<DeclarationId>) -> Rc<AnalogSlice> {
-        let slice = AnalogSlice::of(self.table(design, block), targets);
+        self.slice_with(design, block, targets, &BTreeSet::new())
+    }
+
+    /// The slice of `block` that computes the `let`s `targets` bind and the values the contributions `contributions` give.
+    pub(in crate::elaboration) fn slice_with(&mut self, design: &Design, block: DeclarationId, targets: &BTreeSet<DeclarationId>, contributions: &BTreeSet<BodyStatementId>) -> Rc<AnalogSlice> {
+        let slice = AnalogSlice::of(self.table(design, block), targets, contributions);
         self.steps += slice.steps();
         Rc::new(slice)
     }

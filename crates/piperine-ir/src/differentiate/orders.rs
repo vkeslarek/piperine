@@ -11,6 +11,7 @@ use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{Expression, IrOrigin, Statement};
 
+use super::SignalValues;
 use super::shape::TangentShape;
 
 /// What a value was made from: the highest order of a `ddx` in it, and the `ddx` of the source it reads the result of.
@@ -58,6 +59,8 @@ pub(crate) struct OrderAbove {
 pub(crate) struct Orders<'b> {
     /// The builder that holds the code.
     builder: &'b IrBuilder,
+    /// The explicit signals the code reads the unknown of.
+    signals: &'b SignalValues,
     /// The highest order taken.
     highest: u32,
     /// What the locals hold where the walk stands.
@@ -76,8 +79,8 @@ pub(crate) struct Orders<'b> {
 
 impl<'b> Orders<'b> {
     /// The first `ddx` of `statements`, then of `last`, that forms a derivative of an order above `highest`.
-    pub(crate) fn above(builder: &'b IrBuilder, statements: &[StatementId], last: Option<ExpressionId>, highest: u32) -> Option<OrderAbove> {
-        let mut walk = Orders { builder, highest, held: Held::new(), loops: Vec::new(), returns: Vec::new(), sources: BTreeMap::new(), copies: Vec::new(), found: None };
+    pub(crate) fn above(builder: &'b IrBuilder, signals: &'b SignalValues, statements: &[StatementId], last: Option<ExpressionId>, highest: u32) -> Option<OrderAbove> {
+        let mut walk = Orders { builder, signals, highest, held: Held::new(), loops: Vec::new(), returns: Vec::new(), sources: BTreeMap::new(), copies: Vec::new(), found: None };
         walk.statements(statements);
         if let Some(last) = last {
             walk.value(last);
@@ -142,6 +145,14 @@ impl<'b> Orders<'b> {
         let Some(data) = self.builder.expression_data(expression) else { return Made::default() };
         let made = match &data.kind {
             Expression::Local(local) => self.held.get(local).cloned().unwrap_or_default(),
+            // the potential of an explicit signal is the value contributed to it
+            Expression::Probe { plus, minus } => {
+                let mut made = Made::default();
+                for local in self.signals.locals_of([*plus, *minus]) {
+                    made.join(self.held.get(&local).cloned().unwrap_or_default());
+                }
+                made
+            }
             Expression::Ddx { value, .. } => {
                 let made = self.value(*value);
                 self.derivative(expression, made, &data.origin)

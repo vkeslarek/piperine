@@ -3,7 +3,7 @@
 
 use crate::tangent_pass::{Program, TangentPass};
 use crate::tangents::Writer;
-use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, IrBuilder, IrOrigin, Local, NotDifferentiable, StatementId, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, IrBuilder, IrOrigin, Local, NotDifferentiable, SignalValues, StatementId, ValueMethod, ValueType};
 
 /// The blocks whose order rises.
 struct Orders;
@@ -81,7 +81,7 @@ impl Orders {
         let statements: Vec<StatementId> = program.statements.into_iter().chain([Writer::new(&mut b).bind(program.locals.len() as u32, program.value)]).collect();
         let locals = program.locals.into_iter().chain([Local { name: "result".into(), value_type: ValueType::F64, mutable: false }]).collect();
         let given = b.expression_count();
-        let refused = Differentiation::of_block(&mut b, locals, &statements).expect_err("the order is refused");
+        let refused = Differentiation::of_block(&mut b, locals, &statements, SignalValues::default()).expect_err("the order is refused");
         assert_eq!(b.expression_count(), given, "nothing is built before the refusal");
         assert_eq!(refused.form, Differentiation::ORDER_ABOVE_HIGHEST);
         refused

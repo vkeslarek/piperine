@@ -35,6 +35,10 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(lowered) = self.lower_explicit_definition(scope, out, lhs) {
             return lowered;
         }
+        // a parent that reads a `let` of the block takes the value and contributes nothing (`signal_values.rs`)
+        if scope.analog.slice.is_some() {
+            return self.hold_signal_value(scope, out, lhs, rhs);
+        }
         let Some((role, plus, minus)) = self.contribution_target(scope, lhs) else { return false };
         if plus == minus {
             let at = self.state.design.expression_node(lhs).span;
@@ -91,7 +95,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The quantity and the terminals the left side names: `i(a, b)`, `v(a)`, `flow(a, b)`.
-    fn contribution_target(&mut self, scope: &ElaboratorScope, lhs: BodyExpressionId) -> Option<(QuantityRole, Terminal, Terminal)> {
+    pub(super) fn contribution_target(&mut self, scope: &ElaboratorScope, lhs: BodyExpressionId) -> Option<(QuantityRole, Terminal, Terminal)> {
         let node = self.state.design.expression_node(lhs).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else {
             self.refuse(scope.values.file, node.span, AnalogForm::ContributionTargetThatIsNotProbe);
