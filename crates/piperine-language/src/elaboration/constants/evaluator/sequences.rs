@@ -33,7 +33,12 @@ impl ConstEval<'_, '_> {
         }
         let ty = self.typed(low).ok_or_else(|| ConstFault::internal(low, "a bound of a range the checker gave no type"))?;
         let values = self.wide_values(low, &ty, (first, last), inclusive)?;
-        Ok(values.map_or_else(|| CountedRange::TooMany("more than 2^24".to_string()), CountedRange::Values))
+        let Some(values) = values else {
+            let distance = self.integer_of(&ty, last).zip(self.integer_of(&ty, first)).and_then(|(last, first)| last.wrapping_sub(&first).to_i128());
+            let count = distance.filter(|distance| *distance > 0).map(|distance| distance.saturating_add(i128::from(inclusive)));
+            return Ok(CountedRange::TooMany(count.map_or_else(|| "past 2^64".to_string(), |count| count.to_string())));
+        };
+        Ok(CountedRange::Values(values))
     }
 
     /// The elements of the iterator, array or range `value` is, in order. A range without both
@@ -69,14 +74,17 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::mistyped(expr, "a range whose bounds are not integers"));
         };
         let one = DynamicInteger::from_i128(width, signed, 1);
+        // the value 2^24 places past the first, unless the type has no such value
+        let limit = first.wrapping_add(&DynamicInteger::from_i128(width, signed, MOST_ITERATIONS as i128));
+        let past = limit.compare(&last);
+        if limit.compare(&first) == Ordering::Greater && (past == Ordering::Less || (past == Ordering::Equal && inclusive)) {
+            return Ok(None);
+        }
         let (mut next, mut values) = (first, Vec::new());
         loop {
             let order = next.compare(&last);
             if order == Ordering::Greater || (order == Ordering::Equal && !inclusive) {
                 return Ok(Some(values));
-            }
-            if values.len() == MOST_ITERATIONS {
-                return Ok(None);
             }
             values.push(self.integer_constant(&next));
             if order == Ordering::Equal {

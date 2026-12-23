@@ -1311,3 +1311,18 @@ fn a_guard_that_assigns_the_scrutinee_leaves_the_later_tests_what_it_was() {
     // the second arm binds 1 while `w` is 5: 1 + 50; the literal `1` still matches after `w = 2`; a guard that holds binds 4, not 9
     FixesReadings::assert_rows(&["guard_assigns.msl"], &[51.0, 3.0, 4.0]);
 }
+
+#[test]
+fn a_loop_of_the_run_counts_integers_wider_than_64_bits() {
+    // §1.8.9: 1, 2, 3 as digits; an empty range and 5; 1 and 3 past a `continue`; -2, -1, 0 as 1, 2, 3 and a `break` at 1; the sum of
+    // a `map`; the two last values of `u128`
+    FixesReadings::assert_rows(&["wide_loops.msl"], &[123.0, 5.0, 13.0, 123.0, 6.0, 2.0]);
+}
+
+#[test]
+fn a_loop_that_unrolls_goes_over_a_range_wider_than_64_bits() {
+    // 1 + 2 + 3 A into 1 ohm; the element at 0 takes 1 A and the one at 2 takes 3 A
+    for (node, value) in [("a1", 6.0), ("a2", 1.0), ("a3", 3.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_unrolled_loop.msl", "Bench", node));
+    }
+}

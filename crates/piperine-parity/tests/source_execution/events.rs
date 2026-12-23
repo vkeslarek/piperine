@@ -518,3 +518,10 @@ fn an_inner_choice_of_an_event_function_is_read_only_under_the_outer_one() {
     assert_eq!(run.instants(SideAnalysisKind::Transient, "matched"), [20 * NS, 30 * NS], "a `match` in a `match`");
     assert_eq!(run.instants(SideAnalysisKind::Transient, "later"), [10 * NS, 20 * NS, 30 * NS], "under a choice made in the body");
 }
+
+#[test]
+fn an_event_function_runs_a_loop_over_a_range_wider_than_64_bits() {
+    // §1.8.9 with §13 rule 7: the second pass returns `c.rise()`, 10 ns and 30 ns; a loop that ran no pass would give the fall, 20 ns
+    let run = Scenario::of("event_functions.msl", "SteppedBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "stepped"), [10 * NS, 30 * NS]);
+}

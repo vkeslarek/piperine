@@ -85,3 +85,23 @@ module NestedBench() {
     let count = Count(n, o);
     let nested = Nested(clk, n, o);
 }
+
+/// The loop counts integers of 128 bits and returns the rise at the second.
+pub fn stepped(c: Bit) -> Event {
+    let base = 1u128 << 100;
+    for step in (1u128 << 100)..((1u128 << 100) + 3u128) { if step == base + 1u128 { return c.rise(); } }
+    c.fall()
+}
+
+/// The reaction of the wide loop.
+module Stepped(in clk: Bit) {}
+digital for Stepped {
+    on stepped(clk) { emit("stepped", t: now()); }
+}
+
+/// The clock and the reaction over the wide loop.
+module SteppedBench() {
+    signal clk: Bit;
+    let clock = Clock(clk);
+    let stepped_clock = Stepped(clk);
+}

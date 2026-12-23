@@ -744,3 +744,13 @@ fn a_selector_that_reads_params_through_a_let_fixes_the_kind() {
         }
     }
 }
+
+#[test]
+fn an_unrolled_loop_over_a_range_wider_than_64_bits_names_its_count_past_the_bound() {
+    // §1 rule 11: 2^30 iterations are more than 2^24, whatever the type of the bounds
+    for (range, count) in [("0u128..(1u128 << 30)", "1073741824"), ("0u128..=(1u128 << 30)", "1073741825"), ("0..(1 << 30)", "1073741824")] {
+        let (codes, _, message) = Device::refusal(&format!("for k in {range} {{ i(p, n) +> 0.0; }}"));
+        assert_eq!(codes, ["E0104"], "{range}");
+        assert!(message.contains(count), "{range}: {message}");
+    }
+}

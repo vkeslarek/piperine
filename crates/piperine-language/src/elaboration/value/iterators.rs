@@ -396,17 +396,38 @@ impl ValueLowering<'_, '_, '_> {
         self.emit(Expression::Block { statements, value: Some(value) }, value_type, origin.clone())
     }
 
+    /// `span`, a length of an integer type wider than 64 bits, or 2^63 when it is more: no loop runs that many times (§1 rule 11), so
+    /// either ends one alike, and the cast to `usize` keeps it.
+    fn capped_length(&mut self, scope: &mut ElaboratorScope, span: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+        let ty = self.type_of(span);
+        // held where the range is not empty: the difference of the bounds of an empty one may have no value
+        let mut statements = Vec::new();
+        let held = self.hold(scope, &mut statements, "span", span);
+        let (compared, kept) = (self.read(scope, held, origin), self.read(scope, held, origin));
+        let (limit, most) = (self.emit(Expression::Integer(1 << 63), ty.clone(), origin.clone()), self.emit(Expression::Integer(1 << 63), ty.clone(), origin.clone()));
+        let past = self.emit(Expression::Binary { operator: BinaryOp::GreaterThan, left: compared, right: limit }, ValueType::Bool, origin.clone());
+        let capped = self.emit(Expression::If { condition: past, then: most, otherwise: kept }, ty, origin.clone());
+        self.after(statements, capped, origin)
+    }
+
     /// The number of integers of the range of `element` whose bounds are held in `bounds`, a
     /// `usize` held in a local (H.6 rule 3): nothing when the bound is not above the first value.
     fn range_length(&mut self, scope: &mut ElaboratorScope, prelude: &mut Vec<LoweredStmt>, bounds: (u32, u32), element: &ValueType, inclusive: bool, origin: &IrOrigin) -> LoweredExpr {
         let usize_ty = ValueType::UnsignedInteger(64);
-        let wide = if matches!(element, ValueType::Integer(_)) { ValueType::Integer(64) } else { usize_ty.clone() };
+        let wide = if element.is_wide_integer() {
+            element.clone()
+        } else if matches!(element, ValueType::Integer(_)) {
+            ValueType::Integer(64)
+        } else {
+            usize_ty.clone()
+        };
         let (low, high) = (self.read(scope, bounds.0, origin), self.read(scope, bounds.1, origin));
         let test = if inclusive { BinaryOp::GreaterEqual } else { BinaryOp::GreaterThan };
         let nonempty = self.emit(Expression::Binary { operator: test, left: high, right: low }, ValueType::Bool, origin.clone());
         let (high, low) = (self.read(scope, bounds.1, origin), self.read(scope, bounds.0, origin));
         let (high, low) = (self.emit(Expression::Cast { expression: high, to: wide.clone() }, wide.clone(), origin.clone()), self.emit(Expression::Cast { expression: low, to: wide.clone() }, wide.clone(), origin.clone()));
         let span = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: high, right: low }, wide.clone(), origin.clone());
+        let span = if element.is_wide_integer() { self.capped_length(scope, span, origin) } else { span };
         let mut count = self.emit(Expression::Cast { expression: span, to: usize_ty.clone() }, usize_ty.clone(), origin.clone());
         if inclusive {
             let one = self.emit(Expression::Integer(1), usize_ty.clone(), origin.clone());

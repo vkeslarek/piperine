@@ -19,10 +19,10 @@ use super::FunctionLowering;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::analog::symbolic::{SymbolicDecision, SymbolicFlow, SymbolicPass, SymbolicSelector, SymbolicStep, SymbolicTarget};
-use crate::elaboration::analog::unroll::{DEPTH, TRIPS};
+use crate::elaboration::analog::unroll::DEPTH;
 use crate::elaboration::digital::event_values::EventSourceBinding;
 use crate::elaboration::digital::events::Disjunct;
-use crate::elaboration::constants::HeldConstant;
+use crate::elaboration::constants::{CountedRange, HeldConstant};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::msl::{Diagnostic, Span};
@@ -32,7 +32,10 @@ use crate::types::CheckedType;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, UnaryOp, ValueType};
 
 /// The most passes of a loop that only computes which are run one by one when it does not fold: past it the loop is lowered.
-const PASSES: i128 = 64;
+const PASSES: usize = 64;
+
+/// The most passes of a loop that are run at elaboration (§1 rule 11).
+const MOST_PASSES: usize = 1 << 24;
 
 /// What a step does to the run: the disjuncts of the event, or the next step.
 type EventFlow = SymbolicFlow<Vec<Disjunct>>;
@@ -443,14 +446,14 @@ impl FunctionLowering<'_, '_, '_> {
                 BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::Break(_) | BodyExpressionKind::Continue
             )
         });
-        !chooses && self.folded_range(scope, *iter).is_some_and(|(first, end)| end - first <= PASSES)
+        !chooses && self.folded_range(scope, *iter).is_some_and(|range| matches!(range, CountedRange::Values(values) if values.len() <= PASSES))
     }
 
-    /// The first number and the end (exclusive) of the range `iter`, when both its bounds fold.
-    fn folded_range(&mut self, scope: &ElaboratorScope, iter: BodyExpressionId) -> Option<(i128, i128)> {
+    /// The integers of the range `iter`, when both its bounds fold.
+    fn folded_range(&mut self, scope: &ElaboratorScope, iter: BodyExpressionId) -> Option<CountedRange> {
         let BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } = self.state.design.expression_node(self.named_place(scope, iter)).kind else { return None };
-        let (TypeConstant::Integer(first), TypeConstant::Integer(last)) = (self.analog().fold_scalar(scope, low)?, self.analog().fold_scalar(scope, high)?) else { return None };
-        Some((first, if inclusive { last.checked_add(1)? } else { last }))
+        let bounds = (self.analog().fold_scalar(scope, low)?, self.analog().fold_scalar(scope, high)?);
+        self.state.constants.counted_range(low, bounds, inclusive).ok()
     }
 
     /// The first pass of the loop `looped`. A `for` goes over a range that folds or over an array, whose length is constant; any other
@@ -458,24 +461,29 @@ impl FunctionLowering<'_, '_, '_> {
     fn first_pass(&mut self, scope: &ElaboratorScope, looped: BodyExpressionId) -> Option<SymbolicPass> {
         let node = self.state.design.expression_node(looped);
         let BodyExpressionKind::For { iter, .. } = &node.kind else {
-            return Some(SymbolicPass { looped, position: 0, end: None, sequence: None, tested: false });
+            return Some(SymbolicPass { looped, position: 0, end: None, counted: None, sequence: None, tested: false });
         };
         let (iter, span) = (*iter, node.span);
-        let (first, end, sequence) = if let Some((first, end)) = self.folded_range(scope, iter) {
-            (first, end, None)
-        } else if let Some(CheckedType::Array(_, length)) = self.typed(iter)
-            && let Some(count) = length.fixed()
-        {
-            (0, i128::from(count), Some(EventSourceBinding::here(scope, iter)))
-        } else {
-            self.analog().not_constant(scope, span, "this `for` goes over neither a range whose bounds are constant nor an array");
-            return None;
+        let (end, counted, sequence) = match self.folded_range(scope, iter) {
+            Some(CountedRange::Values(values)) => (Some(values.len()), Some(values.into()), None),
+            Some(CountedRange::TooMany(_)) => (None, None, None),
+            None => {
+                let Some(CheckedType::Array(_, length)) = self.typed(iter) else { return self.unknown_passes(scope, span) };
+                let Some(count) = length.fixed() else { return self.unknown_passes(scope, span) };
+                (usize::try_from(count).ok(), None, Some(EventSourceBinding::here(scope, iter)))
+            }
         };
-        if end.saturating_sub(first) > TRIPS {
+        let Some(end) = end.filter(|end| *end <= MOST_PASSES) else {
             self.report_too_many(scope, span);
             return None;
-        }
-        Some(SymbolicPass { looped, position: first, end: Some(end), sequence, tested: false })
+        };
+        Some(SymbolicPass { looped, position: 0, end: Some(end), counted, sequence, tested: false })
+    }
+
+    /// `E0416`: the `for` at `span` has no constant count of passes.
+    fn unknown_passes(&mut self, scope: &ElaboratorScope, span: Span) -> Option<SymbolicPass> {
+        self.analog().not_constant(scope, span, "this `for` goes over neither a range whose bounds are constant nor an array");
+        None
     }
 
     /// `E0104`: the loop at `span` runs past the most passes a loop is run for at elaboration (§1 rule 11).
@@ -498,7 +506,7 @@ impl FunctionLowering<'_, '_, '_> {
                 self.analog().bind_pass(scope, *pattern, &pass)?;
                 self.push_pass(steps, pass, body);
             }
-            BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } if pass.position >= TRIPS => {
+            BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } if pass.position >= MOST_PASSES => {
                 self.report_too_many(scope, node.span);
                 return None;
             }

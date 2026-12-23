@@ -62,6 +62,11 @@ impl Bindings {
         self.trees.insert(param, tree);
     }
 
+    /// Each name bound, with its constant.
+    pub(in crate::elaboration) fn constants(&self) -> impl Iterator<Item = (DeclarationId, TypeConstant)> + '_ {
+        self.values.iter().map(|(name, value)| (*name, *value))
+    }
+
     /// The integer value of each param bound to one, by param.
     pub fn integers(&self) -> Vec<(DeclarationId, i128)> {
         self.values.iter().filter_map(|(param, value)| match value {
