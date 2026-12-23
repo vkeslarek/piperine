@@ -16,6 +16,7 @@
 //! - [`table`]: the result of an analysis as columns of typed cells.
 //! - [`record`]: an `emit` record and its decoding.
 //! - [`run_sink`]: what a host lends a run to observe it.
+//! - [`host_value`]: a value a host gives a param or a port, of any kind.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
 //! - [`settings`]: the compiler settings a host reads from its environment.
@@ -38,6 +39,7 @@ mod csv_table;
 pub mod failure;
 pub mod fusion;
 mod held;
+pub mod host_value;
 mod pins;
 pub mod prelude;
 pub mod metadata;
@@ -73,6 +75,7 @@ pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
 pub use failure::Failure;
 pub use held::Held;
+pub use host_value::HostValue;
 pub use piperine_language::types::LogicPattern;
 pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
 pub use plot::Plot;

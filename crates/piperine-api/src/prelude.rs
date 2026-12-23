@@ -1,6 +1,7 @@
 //! The names a host imports with `use piperine_api::prelude::*`.
 
 pub use crate::failure::Failure;
+pub use crate::host_value::HostValue;
 pub use crate::request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use crate::project::{Checked, Project};
 pub use crate::session::{SessionBuilt, Session};
