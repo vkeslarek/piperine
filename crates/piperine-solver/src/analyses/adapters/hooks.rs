@@ -6,13 +6,16 @@ use std::rc::Rc;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use crate::circuit::bind::BindBound;
-use crate::protocol::{AnalogSide, DigitalSide, EventNetId, HostContext, Protocol, SideObservation, Sink, SinkInterest, StepObserver, StepView, Waiter};
+use crate::protocol::{AnalogSide, DigitalSide, EventNetId, HostContext, Protocol, RecordGradient, SideObservation, Sink, SinkInterest, StepObserver, StepView, Waiter};
 
 /// The host's one sink where the solver keeps it, behind a cell every run of the solver writes through.
 /// The sink's own lifetime is not part of the trait, so what an analysis borrows may be shorter than it.
 pub(crate) trait SinkCell {
     /// Hands the sink an observation.
     fn observe(&self, o: &SideObservation);
+
+    /// Hands the sink a derivative of a record.
+    fn record_gradient(&self, record: &SideObservation, gradient: RecordGradient<'_>);
 
     /// What the sink reads.
     fn interest(&self) -> SinkInterest;
@@ -21,6 +24,10 @@ pub(crate) trait SinkCell {
 impl SinkCell for RefCell<Box<dyn Sink + '_>> {
     fn observe(&self, o: &SideObservation) {
         self.borrow_mut().observe(o);
+    }
+
+    fn record_gradient(&self, record: &SideObservation, gradient: RecordGradient<'_>) {
+        self.borrow_mut().record_gradient(record, gradient);
     }
 
     fn interest(&self) -> SinkInterest {
@@ -36,6 +43,12 @@ impl SinkCell for AtStartSink<'_> {
     fn observe(&self, o: &SideObservation) {
         if o.time == 0.0 {
             self.0.observe(o);
+        }
+    }
+
+    fn record_gradient(&self, record: &SideObservation, gradient: RecordGradient<'_>) {
+        if record.time == 0.0 {
+            self.0.record_gradient(record, gradient);
         }
     }
 
@@ -62,6 +75,10 @@ struct SharedSink<'s>(&'s dyn SinkCell);
 impl Sink for SharedSink<'_> {
     fn observe(&mut self, o: &SideObservation) {
         self.0.observe(o);
+    }
+
+    fn record_gradient(&mut self, record: &SideObservation, gradient: RecordGradient<'_>) {
+        self.0.record_gradient(record, gradient);
     }
 
     fn interest(&self) -> SinkInterest {

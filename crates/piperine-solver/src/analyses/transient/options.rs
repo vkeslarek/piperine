@@ -1,5 +1,6 @@
 //! The options of a transient: its time span, its step bounds, what it records and keeps.
 
+use crate::analyses::gradient::GradientRequest;
 use crate::protocol::CancelFlags;
 
 /// What a transient keeps of the steps it takes.
@@ -130,6 +131,10 @@ pub struct TransientAnalysisOptions {
     /// The host's flags that stop the run: read after each accepted step, and once one is set the run ends there with
     /// `AnalogError::Cancelled`. `None` reads nothing.
     pub cancel: Option<CancelFlags>,
+
+    /// The derivatives carried beside the values: each accepted step gives them with its `StepView`, each record with
+    /// `Sink::record_gradient`. `None` (the default) computes none.
+    pub gradients: Option<GradientRequest>,
 }
 
 impl TransientAnalysisOptions {
@@ -177,12 +182,19 @@ impl TransientAnalysisOptions {
             reentry: Reentry::EveryStep,
             exact_stop: None,
             cancel: None,
+            gradients: None,
         }
     }
 
     /// Stop the run after the first accepted step at which a flag of `flags` is set.
     pub fn with_cancel(mut self, flags: impl Into<CancelFlags>) -> Self {
         self.cancel = Some(flags.into());
+        self
+    }
+
+    /// Carry the derivatives `request` names.
+    pub fn with_gradients(mut self, request: GradientRequest) -> Self {
+        self.gradients = Some(request);
         self
     }
 

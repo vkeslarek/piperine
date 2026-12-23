@@ -1402,12 +1402,14 @@ gone
 good
 got
 gradient
+gradients
 grammar
 grandchild
 graph
 graphical
 graphs
 grazes
+grazing
 greater
 greatest
 green

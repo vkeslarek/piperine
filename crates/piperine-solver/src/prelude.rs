@@ -27,6 +27,7 @@ pub use crate::analyses::tf::TransferFunctionAnalysisOptions;
 pub use crate::analyses::transfer_input::TransferInput;
 pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
 pub use crate::analyses::dc::DcSolver;
+pub use crate::analyses::gradient::{ForwardSensitivity, GradientParam, GradientRequest, ObservedReal, ParamTangent};
 pub use crate::analyses::pz::{PoleZeroOptions, PoleZeroSolver};
 pub use crate::analyses::finite_difference_sensitivity::{SensitivityAnalysisOptions, SensitivityResult};
 pub use crate::analyses::adjoint::{AdjointOptions, AdjointResult, AdjointSolver};
@@ -41,7 +42,7 @@ pub use crate::analyses::AnalysisContext;
 pub use crate::circuit::ground::GroundName;
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
 pub use crate::analyses::Solver;
-pub use crate::protocol::{CancelFlags, HostPlace, NetId, SetOutcome, SideObservation, Sink, StepObserver, StepView};
+pub use crate::protocol::{CancelFlags, GradientView, HostPlace, MissingGradient, NetId, RecordGradient, SetOutcome, SideObservation, Sink, StepObserver, StepView};
 pub use piperine_analog_solver::crossing::CrossDirection;
 pub use piperine_digital_solver::landing::TimePointRule;
 

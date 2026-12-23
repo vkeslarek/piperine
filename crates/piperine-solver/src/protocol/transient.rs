@@ -27,6 +27,7 @@
 pub(super) mod host;
 pub(super) mod host_run;
 mod instant_stage;
+pub(super) mod motion;
 mod operating_point;
 mod parts;
 mod retake;

@@ -9,6 +9,7 @@
 //! the next flush whatever their time and whatever the sink's interest. With no
 //! sink nothing is kept.
 
+use super::gradient::RecordGradient;
 use super::sides::{InstantDelivery, SideAnalysisKind, SideObservation, SideObservations, Tick};
 
 /// What a sink reads of the observations. A sink that says nothing reads everything, and then nothing is filtered;
@@ -47,6 +48,10 @@ impl SinkInterest {
 pub trait Sink {
     /// Receives an observation once the protocol delivers it.
     fn observe(&mut self, o: &SideObservation);
+
+    /// Receives a derivative of `record`, right after the record itself: one call per param and real of the record, in a run asked
+    /// for gradients. A sink that reads none takes them and does nothing.
+    fn record_gradient(&mut self, _record: &SideObservation, _gradient: RecordGradient<'_>) {}
 
     /// What the sink reads; by default everything. Asked once, when the sink is set, before the run.
     fn interest(&self) -> SinkInterest {

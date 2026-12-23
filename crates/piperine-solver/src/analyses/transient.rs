@@ -152,6 +152,9 @@ impl<'a> TransientSolver<'a> {
             ));
         }
         Self::validate_probe_selection(circuit, &options.probe_selection)?;
+        if let Some(request) = &options.gradients {
+            crate::analyses::gradient::ForwardSensitivity::new(request.clone())?;
+        }
         for asked in &options.record_terms {
             circuit.abi.analog.term_index(&asked.instance, &asked.term)?;
         }

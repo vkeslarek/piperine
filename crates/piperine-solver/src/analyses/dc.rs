@@ -6,6 +6,7 @@ use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironm
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
+use crate::analyses::gradient::{ForwardSensitivity, GradientRequest};
 use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::tolerances::Policy;
 use crate::circuit::instance::CircuitInstance;
@@ -14,7 +15,7 @@ use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
-use crate::protocol::{StepObserver, StepView, Tick};
+use crate::protocol::{GradientView, StepObserver, StepView, Tick};
 
 use ndarray::ArrayView1;
 use std::cell::RefCell;
@@ -296,6 +297,8 @@ pub struct DcSolver<'a> {
     /// The tick of the transient's last instant the operating point is solved at, and who sees it solved; `None` for
     /// one that starts from initial values or follows a sweep point.
     instant: Option<(Tick, &'a dyn PointObserver)>,
+    /// The derivatives carried beside the solution; `None` in an operating point asked for none.
+    gradients: Option<ForwardSensitivity>,
 }
 
 impl<'a> DcSolver<'a> {
@@ -385,6 +388,7 @@ impl<'a> DcSolver<'a> {
             after_point: false,
             previous_point: None,
             instant: None,
+            gradients: None,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
@@ -509,6 +513,18 @@ impl<'a> DcSolver<'a> {
                 None
             }
         }
+    }
+
+    /// Carries the derivatives `request` names through the solve, read after it with [`gradients`](Self::gradients); a point of
+    /// a sweep takes the request with its own values.
+    pub fn with_gradients(mut self, request: GradientRequest) -> crate::circuit::result::Result<Self> {
+        self.gradients = Some(ForwardSensitivity::new(request)?);
+        Ok(self)
+    }
+
+    /// The derivatives of the solved point; `None` when none was asked.
+    pub fn gradients(&self) -> Option<&GradientView> {
+        self.gradients.as_ref().map(ForwardSensitivity::point)
     }
 
     /// Whether the model wrote `finish` in the last solve.

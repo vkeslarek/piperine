@@ -258,8 +258,8 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
-- [ ] the signatures are design's
-- [ ] a request in a run before T19 fails by name
+- [x] the signatures are design's
+- [x] a request in a run before T19 fails by name
 
 **Tests**: the existing suites, unmoved
 **Gate**: none: no cargo in phase 1; compiled in T35

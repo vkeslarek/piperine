@@ -264,15 +264,40 @@ impl EngineDigital {
 }
 
 // piperine-solver, src/analyses/gradient.rs
-pub struct GradientRequest { pub params: Vec<ParamRequest> }
-pub enum MissingGradient { Grazing { cross: String, time: f64 }, EventAppears { event: String } }
-pub struct GradientView<'a> { /* .. */ }
-impl GradientView<'_> {
-    pub fn unknown(&self, param: usize, index: usize) -> Result<f64, &MissingGradient>;   // at the point's fixed time
-    pub fn net(&self, param: usize, net: NetId, leaf: u32) -> Result<f64, &MissingGradient>;
+pub struct ParamTangent { pub label: String, pub param: String, pub leaf: u32, pub value: f64 }
+pub struct GradientParam { pub name: String, pub value: f64, pub moves: Vec<ParamTangent> }        // itself by 1, and each param derived from it
+pub enum ObservedReal { Flow(FlowTerm), Variable { instance: String, name: String, leaf: u32 }, Net { net: NetId, leaf: u32 } }
+pub struct GradientRequest { pub params: Vec<GradientParam>, pub observed: Vec<ObservedReal> }
+pub struct ForwardSensitivity { /* .. */ }
+impl ForwardSensitivity {
+    pub fn new(request: GradientRequest) -> Result<ForwardSensitivity>;      // fails by name until T19
+    pub fn request(&self) -> &GradientRequest;
+    pub fn point(&self) -> &GradientView;
 }
-impl StepView<'_> { pub fn gradients(&self) -> Option<&GradientView<'_>>; }
-pub trait Sink { fn record_gradient(&mut self, _record: u64, _param: usize, _leaf: u32, _value: Result<f64, &MissingGradient>) {} /* the rest as today */ }
+impl DcSolver<'_> { pub fn with_gradients(self, request: GradientRequest) -> Result<Self>; pub fn gradients(&self) -> Option<&GradientView>; }
+// TransientAnalysisOptions { gradients: Option<GradientRequest> }, with_gradients(request)
+
+// piperine-solver, src/protocol/gradient.rs, src/protocol/{step,sink}.rs
+pub enum MissingGradient { Grazing { cross: String, time: f64 }, EventAppears { event: String } }
+pub struct GradientView { /* .. */ }                                          // every derivative at the point's fixed time; None: not carried
+impl GradientView {
+    pub fn new(unknowns: Vec<Vec<Result<f64, u32>>>, observed: Vec<Vec<Result<f64, u32>>>, missing: Vec<MissingGradient>) -> GradientView;
+    pub fn unknown(&self, param: usize, index: usize) -> Option<Result<f64, &MissingGradient>>;
+    pub fn observed(&self, param: usize, position: usize) -> Option<Result<f64, &MissingGradient>>;   // position in the request's list
+}
+pub struct RecordGradient<'a> { pub param: usize, pub leaf: u32, pub value: Result<f64, &'a MissingGradient> }
+impl StepView<'_> { pub fn gradients(&self) -> Option<&GradientView>; }
+pub trait Sink { fn record_gradient(&mut self, _record: &SideObservation, _gradient: RecordGradient<'_>) {} /* the rest as today */ }
+
+// piperine-solver, src/protocol/transient/motion.rs
+pub(crate) enum MovedEnd<'a> { Event(&'a [Result<f64, u32>]), Fixed, Controlled { backward_euler: bool } }
+pub(crate) struct EventMotion { /* dt/dp of the last accepted point, by param */ }
+impl EventMotion {
+    pub(crate) fn still(params: usize) -> EventMotion;
+    pub(crate) fn after(&self, end: MovedEnd<'_>) -> EventMotion;
+    pub(crate) fn times(&self) -> &[Result<f64, u32>];
+    pub(crate) fn at_fixed_time(&self, param: usize, moving: f64, rate: f64) -> Result<f64, u32>;
+}
 
 // piperine-api, src/gradients.rs and src/request.rs (the approved API, B5)
 pub struct Gradients { pub entries: Vec<GradientEntry>, pub signal_columns: Vec<String> }
@@ -301,13 +326,16 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D2 | `ReadTangents` is one table by discrete slot, of reals named by their byte; a leaf is a byte everywhere, on both sides | the slots of params and carriers are one space, a composite value holds several reals, and ABI §7.4 names a partial by its byte |
 | D3 | `StageTangent` and `PointTangent` carry the solution and the environment, and the stage is walked again: `ForwardSensitivity` sets the assembly aside (`AnalysisMark`, of `host-iii`), puts back the mark from before the step, assembles, differentiates and pushes each stage, and puts the assembly back | after an acceptance the rings of charges have moved: the trapezoidal stage reads a row the ring no longer has |
 | D4 | new: `keep_accepted_tangent`, `start_tangent`, `HistoryTangents::still` | delays, convolutions and `last_accepted` record at an acceptance, not at a stage; a run starts from tangents; the time direction starts from none |
-| D5 | new: `observed_tangent`, and `flow` and `variable` of `GradientView` | `i(r1)` and an operating-point variable are printed, and neither is an unknown |
+| D5 | new: `observed_tangent`; the request lists the flows, variables and nets the host prints (`ObservedReal`), and `GradientView::observed` gives them by position | `i(r1)`, an operating-point variable and a net are printed and none is an unknown; what no one prints is not computed; the view is plain numbers, because the protocol may name no item of a sub-solver |
 | D6 | new: `equations_reading` | the owner has to know which equations a missing carrier reaches |
 | D7 | `crossing_motion` takes the point and the slope before it (`CrossingSlope`); in a circuit with a watch the time direction is solved in every step | a curvature takes two slopes, and `E0808` is judged at every accepted point |
 | D8 | `SampleTangents` is a value the owner gives before each instant, not a trait; the cause of a missing tangent travels in it (`TangentCause`), and `DigitalCause` is gone | nothing carried the trait to an instant, and a trait with one implementor needs a reason to exist |
 | D9 | `carry_tangents(&mut self)` with a result, and `drop_tangents`, in place of `with_tangents(self)` | an `IRREVERSIBLE` reaction is refused there, and the engine lives inside a bound circuit |
 | D10 | `CarrierTangents::new` takes `ParamSeeds`: the nets that move with each param, derived params included | the sub-solver, and the owner too, know nothing of `DerivePlan` |
-| D11 | a record is named by its place (`RecordPlace`), not by a count | a sink reads some streams only, so two counts of the same run differ |
+| D11 | a record is named by its place (`RecordPlace`), not by a count; `Sink::record_gradient` is given the record, right after `observe` of it | a sink reads some streams only, so two counts of the same run differ |
+| D12 | `GradientParam` gives each param's name, value and every real that moves with it (`moves`); `ParamRequest` stays as it is | only the host knows how params derive (`DerivePlan`); this is also what repairs GRD-17, one table for the param and what follows from it |
+| D13 | the three points of entry take the request differently: `DcSolver::with_gradients` for `op` and each point of `dc`, `TransientAnalysisOptions::gradients` for a transient, a live one too | those are the places each already takes its options |
+| D14 | `StepView::gradients` and the readers return `None` for what a run was not asked to carry | the host reports it by name; it is never read as 0 |
 
 ## The run
 

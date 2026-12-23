@@ -7,6 +7,7 @@
 //! view is by reference: a time, the analog solution and a reader of the discrete nets, nothing
 //! allocated per step and nothing of probes, grids or tables.
 
+use super::gradient::GradientView;
 use super::sides::{AnalogSide, DigitalSide, NetId};
 
 /// What a host receives for each accepted step.
@@ -92,6 +93,7 @@ pub struct StepView<'a> {
     variables: &'a dyn VariableRead,
     terms: &'a dyn TermRead,
     microstep: u32,
+    gradients: Option<&'a GradientView>,
 }
 
 impl<'a> StepView<'a> {
@@ -112,12 +114,17 @@ impl<'a> StepView<'a> {
 
     /// Borrows the analog solution and discrete nets at an accepted time.
     pub(crate) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
-        StepView { time, solution, nets, variables: &NoVariables, terms: &NoVariables, microstep: 0 }
+        StepView { time, solution, nets, variables: &NoVariables, terms: &NoVariables, microstep: 0, gradients: None }
     }
 
     /// The same view, of an instant whose last microstep is `microstep`.
     pub(crate) fn with_microstep(self, microstep: u32) -> StepView<'a> {
         StepView { microstep, ..self }
+    }
+
+    /// The derivatives of the step with respect to the params the run was asked for; `None` in a run asked for none.
+    pub fn gradients(&self) -> Option<&GradientView> {
+        self.gradients
     }
 
     /// The last microstep of the instant of the step.
