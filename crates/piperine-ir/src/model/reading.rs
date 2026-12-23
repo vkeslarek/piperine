@@ -7,7 +7,7 @@ mod fault_reach;
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, UnlistedObservable, 
-    CarrierWindow, EmptyArray, NodeArray,
+    CarrierWindow, ElementNames, EmptyArray, NodeArray,
     BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
     IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
@@ -516,6 +516,11 @@ impl<'a> Body<'a> {
     /// The arrays declared with no element: no carrier and no node stand for them.
     pub fn empty_arrays(&self) -> &'a [EmptyArray] {
         &self.data().empty_arrays
+    }
+
+    /// How the elements of the array of carriers `name` are named, when its element `k` is not `name[k]`.
+    pub fn element_names(&self, name: &str) -> Option<&'a ElementNames> {
+        self.data().element_names.iter().find(|names| names.name == name)
     }
 
     /// The arrays of nodes: each names consecutive entries of the body's nodes.

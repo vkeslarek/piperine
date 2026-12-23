@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::pom::{DeclarationId, ElementNaming};
+use crate::pom::{DeclarationId, DeclarationKind, ElementNaming, GenerationData};
 
 use super::CarrierTyping;
 use super::element_target::Element;
@@ -129,6 +129,17 @@ impl ElementCoverage {
             .collect();
         Some(runs.join(", "))
     }
+
+    /// The elements no drive names, each run by its first and last element, named by `naming` with the subscripts `subscripts`
+    /// gives a stored element; `None` when every element has its drive.
+    pub(crate) fn unnamed_elements(&self, naming: &ElementNaming, subscripts: impl Fn(u64) -> String) -> Option<String> {
+        if self.is_complete() {
+            return None;
+        }
+        let name = |element: u64| naming.name(&subscripts(element));
+        let runs: Vec<String> = self.gaps().into_iter().map(|(first, end)| if end - first == 1 { name(first) } else { format!("{} to {}", name(first), name(end - 1)) }).collect();
+        Some(runs.join(", "))
+    }
 }
 
 impl CarrierTyping<'_, '_> {
@@ -141,9 +152,36 @@ impl CarrierTyping<'_, '_> {
         self.state.result.deferred_coverage.overlaps.extend(unfolded);
     }
 
+    /// The coverage of the carrier `decl` of type `held` with no drive yet. An array whose elements a generation `if` inside a
+    /// `for` declares holds those of the iterations that take the arm (§8.2.7), which only the elaborator knows.
+    pub(in crate::types) fn coverage_of(&self, decl: DeclarationId, held: &CheckedType) -> ElementCoverage {
+        let mut coverage = ElementCoverage::of(held);
+        if self.may_have_gap(decl) {
+            coverage.cover(Element::Unfolded);
+        }
+        coverage
+    }
+
+    /// Whether the declaration `decl` is written in a generation `if` that is inside a generation `for`.
+    fn may_have_gap(&self, decl: DeclarationId) -> bool {
+        let mut in_arm = false;
+        let mut at = self.state.design.declaration_data(decl).parent;
+        while let Some(current) = at {
+            let data = self.state.design.declaration_data(current);
+            match &data.kind {
+                DeclarationKind::Generation(GenerationData::If { .. }) => in_arm = true,
+                DeclarationKind::Generation(GenerationData::For { .. }) if in_arm => return true,
+                DeclarationKind::Module(_) => return false,
+                _ => {}
+            }
+            at = data.parent;
+        }
+        false
+    }
+
     /// The elements of `decl` (of type `held`) an undelayed definition names.
     pub(super) fn undelayed_coverage(&self, decl: DeclarationId, held: &CheckedType) -> ElementCoverage {
-        let mut coverage = ElementCoverage::of(held);
+        let mut coverage = self.coverage_of(decl, held);
         if self.state.carriers.book.undelayed.contains(&decl) {
             coverage.cover(Element::Whole);
         }

@@ -47,8 +47,15 @@ impl DigitalLowering<'_, '_, '_> {
             return reached;
         }
         let (root, steps) = self.place_steps(place);
-        if self.root_declaration(scope, root).is_some_and(|d| self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&d))) {
-            self.element_of_empty_array(scope.values.file, self.state.design.expression_node(place).span);
+        if let Some(decl) = self.root_declaration(scope, root).filter(|decl| self.state.structure.frames.get(scope.values.frame).is_some_and(|frame| frame.empty_arrays.contains(decl))) {
+            let indexes: Vec<BodyExpressionId> = steps
+                .iter()
+                .map_while(|step| match step {
+                    ElementCommitStep::Index(index) => Some(*index),
+                    ElementCommitStep::Field { .. } => None,
+                })
+                .collect();
+            self.element_of_empty_array(scope, decl, &indexes, self.state.design.expression_node(place).span);
             return None;
         }
         let carrier = self.drive_target(scope, root)?;
@@ -76,6 +83,7 @@ impl DigitalLowering<'_, '_, '_> {
                 match steps.next() {
                     Some(ElementCommitStep::Index(index)) => indexes.push(index),
                     _ => {
+                        self.whole_array(scope.values.frame, decl, scope.values.file, span)?;
                         self.refuse(scope.values.file, span, DigitalForm::CommitOrDefinitionOfWholeArrayOf);
                         return None;
                     }

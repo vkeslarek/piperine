@@ -180,6 +180,10 @@ impl ConstEval<'_, '_> {
     /// `a[i]` and `a[i..j]` over an array: an index out of range is a panic naming the expression
     /// (§1 rule 11, §1.5.25);
     pub(super) fn index_value(&mut self, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // one element of a `let` written in generation is the value of its iteration (`generated.rs`)
+        if let Some(element) = self.generated_element(expr, bindings) {
+            return element;
+        }
         let whole = self.fold(base, bindings)?;
         let (_, elements) = self.parts_of(expr, whole, "an index into a value")?;
         let index_node = self.design.expression_node(index).kind.clone();

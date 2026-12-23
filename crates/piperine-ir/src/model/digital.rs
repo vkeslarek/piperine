@@ -51,6 +51,61 @@ pub struct EmptyArray {
     pub origin: IrOrigin,
 }
 
+/// How the elements of an array of carriers are named, for an array whose element `k` is not `name[k]`: one of several levels
+/// (`g[1][0]`), or one a generation made with a gap (`q[3]` where iteration 1 elaborated none, §8.2.7). The body stores the
+/// elements one after another; this record is what a host reads their names by.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ElementNames {
+    /// The array's name, the name of its carrier.
+    pub name: String,
+    /// The length of each level, outermost first.
+    pub lengths: Vec<u64>,
+    /// The places the stored elements have in the array of `lengths`, row-major and ascending, one per element of the carrier;
+    /// `None` when every place has its element.
+    pub held: Option<Vec<u64>>,
+    /// The array's source origin.
+    pub origin: IrOrigin,
+}
+
+impl ElementNames {
+    /// The number of places of the array: the product of its lengths.
+    pub fn places(&self) -> u64 {
+        self.lengths.iter().product()
+    }
+
+    /// The indexes that name the stored element `stored`, outermost first; `None` past the last element.
+    pub fn indexes(&self, stored: u64) -> Option<Vec<u64>> {
+        let place = match &self.held {
+            Some(held) => *held.get(usize::try_from(stored).ok()?)?,
+            None => stored,
+        };
+        if place >= self.places() {
+            return None;
+        }
+        let mut rest = place;
+        let mut below = self.places();
+        let mut indexes = Vec::with_capacity(self.lengths.len());
+        for length in &self.lengths {
+            below /= length;
+            indexes.push(rest / below);
+            rest %= below;
+        }
+        Some(indexes)
+    }
+
+    /// The stored element the indexes `indexes` name, one per level; `None` for a place the array has not or holds nothing at.
+    pub fn stored(&self, indexes: &[u64]) -> Option<u64> {
+        if indexes.len() != self.lengths.len() || indexes.iter().zip(&self.lengths).any(|(index, length)| index >= length) {
+            return None;
+        }
+        let place = indexes.iter().zip(&self.lengths).fold(0u64, |place, (index, length)| place * length + index);
+        match &self.held {
+            Some(held) => held.binary_search(&place).ok().and_then(|stored| u64::try_from(stored).ok()),
+            None => Some(place),
+        }
+    }
+}
+
 /// The part of an array of carriers a child's port is given: a run of `length` elements from `first`, or one
 /// element as a scalar when `length` is `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

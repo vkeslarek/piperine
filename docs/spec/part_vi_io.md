@@ -223,7 +223,8 @@ A **path** is the hierarchical name of an item of the elaborated design:
    with no `let` is anonymous (rule 3).
 2. An item made by a generation `for` is indexed: `cells[3][5]`, one index per enclosing
    loop, outermost first (Appendix F.3). Generated items of one name form an array (§8.2.7), and
-   a gap left by a pruned arm is read as `E0342`.
+   a gap left by a pruned arm is read as `E0342`. The host names an element by the
+   indexes of its iteration, lists the elements that exist, and refuses the name of a gap (`E0801`).
 3. An instance with no `let` of its own is **anonymous**. It has a path component
    `<module>#[<k>]`, which the host reads and no source can write (`#` cannot occur in an
    identifier).

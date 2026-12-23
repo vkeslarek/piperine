@@ -1329,10 +1329,6 @@ pub enum StructureForm {
     IndexThatIsNotInteger,
     /// an integer or number-width initial value
     IntegerOrNumberWidthInitialValue,
-    /// an item declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps)
-    ItemDeclaredInGenerationIfThatNot,
-    /// a `let` declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps), read as an array
-    LetDeclaredInGenerationIfThatNot,
     /// a `let` in a param value
     LetInParamValue,
     /// a `let` of a child whose type is not known
@@ -1385,8 +1381,6 @@ impl StructureForm {
         StructureForm::GenericArgumentThatIsStillParameter,
         StructureForm::IndexThatIsNotInteger,
         StructureForm::IntegerOrNumberWidthInitialValue,
-        StructureForm::ItemDeclaredInGenerationIfThatNot,
-        StructureForm::LetDeclaredInGenerationIfThatNot,
         StructureForm::LetInParamValue,
         StructureForm::LetOfChildWhoseTypeIsNot,
         StructureForm::LetWrittenInGenerationReadAsNo,
@@ -1425,8 +1419,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::GenericArgumentThatIsStillParameter), text: "a generic argument that is still a parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::IndexThatIsNotInteger), text: "an index that is not an integer", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::IntegerOrNumberWidthInitialValue), text: "an integer or number-width initial value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ItemDeclaredInGenerationIfThatNot), text: "an item declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps)", owner: RefusalOwner::Gap("L76") },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::LetDeclaredInGenerationIfThatNot), text: "a `let` declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps), read as an array", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::LetInParamValue), text: "a `let` in a param value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::LetOfChildWhoseTypeIsNot), text: "a `let` of a child whose type is not known", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::LetWrittenInGenerationReadAsNo), text: "a `let` written in generation read as no array", owner: RefusalOwner::Unswept },

@@ -31,6 +31,8 @@ pub(in crate::elaboration) struct Structure {
     pub(super) node_arrays: Vec<piperine_ir::NodeArray>,
     /// The arrays of no element the body declares (`carrier_arrays.rs`).
     pub(in crate::elaboration) empty_arrays: Vec<piperine_ir::EmptyArray>,
+    /// How a host names the elements of the arrays of carriers whose element `k` is not `name[k]` (`generated_arrays.rs`).
+    pub(in crate::elaboration) element_names: Vec<piperine_ir::ElementNames>,
     /// The hoisted frames that add a node or an `analog` statement to the body (`BodyData::hoisted`).
     pub(in crate::elaboration) hoisted: Vec<Hoisted>,
     pub(in crate::elaboration) carriers: Vec<Carrier>,
@@ -217,6 +219,7 @@ impl DigitalLowering<'_, '_, '_> {
         // a bundle port or signal stands for its fields: each leaf is a carrier or a node, the bundle itself neither (`bundles.rs`)
         let children = self.state.design.module_items(&children);
         let discrete = |this: &Self, c: &DeclarationId| this.state.types.carrier(*c).is_some() && this.state.types.node_array(*c).is_none();
+        let never: Vec<DeclarationId> = self.structure().unelaborated_signals().into_iter().filter(|c| discrete(self, c)).collect();
         let ports = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && discrete(self, c));
         let signals = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && discrete(self, c));
         for decl in ports.chain(signals).collect::<Vec<_>>() {
@@ -225,13 +228,13 @@ impl DigitalLowering<'_, '_, '_> {
                 self.give_initial_value(frame, decl, held);
                 continue;
             }
-            self.structure().generated_items_complete(decl);
             if self.is_empty_array(frame, decl) {
                 self.state.structure.frames[frame].empty_arrays.insert(decl);
                 self.record_empty_array(frame, decl);
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
                 let index = self.add_carrier(carrier);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
+                self.record_element_names(frame, decl, index);
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {
                     self.state.digital.structure.port_carriers += 1;
                 }
@@ -242,6 +245,13 @@ impl DigitalLowering<'_, '_, '_> {
                 if let Some(nature) = resolved_nature {
                     self.state.digital.structure.resolved_carriers.push((index, decl, nature));
                 }
+            }
+        }
+        // a generated array no iteration made an element of holds none: an empty one when its range has no iteration
+        for decl in never {
+            self.state.structure.frames[frame].empty_arrays.insert(decl);
+            if self.structure().generated_places(decl, frame).is_some_and(|places| places.held().is_none()) {
+                self.record_empty_array(frame, decl);
             }
         }
     }
@@ -311,8 +321,6 @@ impl DigitalLowering<'_, '_, '_> {
             true => Some(self.carrier_array_shape(decl, frame)?.0),
             false => None,
         };
-        // a generated carrier refused for its gaps keeps no initial value: the refusal is the one diagnostic
-        let init = init.filter(|_| !self.state.structure.generated.refused.contains(&decl));
         let init = match init {
             // a carrier declared in generation: its initial value is one element's, folded for each iteration (§8.2.23)
             Some(expr) if self.state.structure.generated.of(decl).is_some() => {
@@ -495,6 +503,10 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for array in std::mem::take(&mut structure.empty_arrays) {
             let built = self.state.builder.empty_array(body, array);
+            self.built(built);
+        }
+        for names in std::mem::take(&mut structure.element_names) {
+            let built = self.state.builder.element_names(body, names);
             self.built(built);
         }
         for drive in std::mem::take(&mut structure.drives) {

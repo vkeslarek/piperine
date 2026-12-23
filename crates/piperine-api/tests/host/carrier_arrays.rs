@@ -206,3 +206,68 @@ fn an_internal_net_is_no_name_a_probe_can_print() {
         }
     }
 }
+
+/// A design with generated arrays: `q` lacks the iterations 1 and 3, `g` is nested and whole, `n` is an array of nodes that lacks
+/// iteration 1; `at` is 1 from the first edge on.
+const GAPPED: &str = "module Load(a: Electrical) { }\nanalog for Load { i(a, gnd) +> v(a, gnd) / 1000.0 - 1m; }\n\
+module Top() {\n    signal clk: Bit;\n    let osc = Osc(clk) { f: 1G };\n    signal at: Bit<u8> = 0;\n\
+    for k in 0..4 { if k % 2 == 0 { signal q: Bit<u8> = (k as u8) + 10; } }\n\
+    for i in 0..2 { for j in 0..2 { signal g: Bit<u8> = (i * 2 + j) as u8; } }\n\
+    for k in 0..3 { if k != 1 { signal n: Electrical; let load = Load(n); } }\n}\n\
+digital for Top { on clk.rise() { at <- 1; } }\n";
+
+impl Run {
+    /// The table of the transient, 20 ns long, of the `Top` of `source` over `print`.
+    fn table_of_source(source: &str, print: &[&str]) -> Result<Table, Failure> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("gapped.msl");
+        std::fs::write(&file, format!("pub module Osc(out clk: Bit = false) {{ f: f64 = 200M where f > 0.0; }}\ndigital for Osc {{ on clk.changed() {{ clk <- !clk after 0.5 / f; }} }}\n{source}")).expect("write the model");
+        let project = ApiProject::file(&file)?;
+        let overrides = RequestOverrides {
+            analysis: Some("transient".into()),
+            top: Some("Top".into()),
+            stop: Some(2e-8),
+            print_step: Some(5e-9),
+            max_step: Some(1e-9),
+            print: print.iter().map(|p| p.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides)?;
+        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(Rc::new(RefCell::new(Ignore)))
+    }
+}
+
+#[test]
+fn a_generated_array_with_a_gap_is_named_by_its_iterations() {
+    // GEN-01 (§8.2.7, §21 rule 2): `Top.q[2]` is the element of iteration 2 (its initial value 12), whatever place it is stored
+    // at; the name of the array lists the elements there are, and so does that of an array of nodes (1 mA in 1 kOhm: 1 V)
+    let table = Run::table_of_source(GAPPED, &["Top.q[2]", "Top.q", "Top.n", "Top.g[1][0]", "Top.g"]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[1..], ["Top.q[2]", "Top.q[0]", "Top.q[2]", "Top.n[0]", "Top.n[2]", "Top.g[1][0]", "Top.g"].map(String::from));
+    let row = Run::last(&table);
+    assert_eq!(row[1..4], [12, 10, 12].map(TableCell::Integer));
+    assert!(matches!(row[5], TableCell::Real(volts) if (volts - 1.0).abs() < 1e-9), "n[2] is 1 mA * 1 kOhm: {:?}", row[5]);
+    assert_eq!(row[6], TableCell::Integer(2), "g[1][0] is 1 * 2 + 0");
+    let TableCell::Composite(whole) = &row[7] else { panic!("the whole array is one composite cell: {:?}", row[7]) };
+    assert_eq!(whole.leaf("[1][1]"), Some(TableCell::Integer(3)), "a nested array prints nested");
+}
+
+#[test]
+fn an_absent_element_of_a_generated_array_is_no_name() {
+    // §21 rule 2: a gap has no name; the refusal names the elements there are
+    for (entry, elements) in [("Top.q[1]", "[0], [2]"), ("Top.q[4]", "[0], [2]"), ("Top.n[1]", "[0], [2]")] {
+        match Run::table_of_source(GAPPED, &[entry]) {
+            Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(entry) && message.contains(elements), "{message}"),
+            other => panic!("{entry} is refused: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_index_of_the_run_that_meets_a_gap_ends_the_run() {
+    // GEN-01 AC 3 (§8.2.7): `z = q[at]` is 10 while `at` is 0; the first edge makes it 1, the iteration with no element: E0105
+    let reading = GAPPED.replace("signal at: Bit<u8> = 0;", "signal at: Bit<u8> = 0;\n    signal z: Bit<u8>;\n    z = q[at];");
+    match Run::table_of_source(&reading, &["Top.z"]) {
+        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("the generated array `q` has no element at that index"), "{message}"),
+        other => panic!("the run fails: {other:?}"),
+    }
+}

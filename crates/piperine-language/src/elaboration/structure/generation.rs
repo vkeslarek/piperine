@@ -6,19 +6,21 @@
 //!
 //! Every item a generation holds is lowered: a placement is one child per iteration (`name[k]`), a node or a carrier an array
 //! of one element per iteration, a definition one drive per iteration, a hoisted placement one frame per iteration, and a
-//! `let` read outside its loops the array of its values. A name read inside its loops is the iteration's element. An item
-//! of an `if` that only some iterations of a `for` elaborate would make an array with gaps: refused by name (`P0001`).
+//! `let` read outside its loops the array of its values. A name read inside its loops is the iteration's element. An array
+//! holds the elements that were elaborated: one an `if` leaves out of some iterations is a gap (`generated_arrays.rs`).
 
 use super::StructureLowering;
+use super::generated_arrays::{AbsentElement, GeneratedPlaces};
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::constants::{Bindings, ConstFault};
 use crate::evaluation::{EvaluationEnvironment, Evaluator};
+use crate::elaboration::digital::carrier_arrays::ArrayShape;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::StructureForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationElseNode, GenerationData, BodyPatternKind};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationElseNode, GenerationData, BodyPatternKind, PomResolution};
 
 /// The most iterations one generation `for` unrolls into.
 const TRIPS: i128 = 1 << 24;
@@ -45,9 +47,8 @@ impl Iteration {
 pub(in crate::elaboration) struct GeneratedItems {
     /// The iterations of each item written in generation; none for an item of an arm that was not elaborated.
     iterations: BTreeMap<DeclarationId, Vec<Iteration>>,
-    /// The items refused for a gap in their array (`generated_items_complete`), so each is reported once and is the one
-    /// diagnostic of its carrier.
-    pub(in crate::elaboration) refused: BTreeSet<DeclarationId>,
+    /// The places of the array each item is, for those asked for (`generated_arrays.rs`).
+    pub(super) places: BTreeMap<DeclarationId, GeneratedPlaces>,
     /// Every item met outside a generation or inside one, with its iteration, in the order the generation unrolls them: source
     /// order, a `for` iteration by iteration (§12.1.2).
     sequence: Vec<(DeclarationId, Iteration)>,
@@ -65,6 +66,11 @@ impl GeneratedItems {
     /// once, with no loop variable; an item inside generation once for each iteration that elaborates it.
     pub(in crate::elaboration) fn unrolled(&self) -> &[(DeclarationId, Iteration)] {
         &self.sequence
+    }
+
+    /// The items no iteration and no arm elaborated, in declaration order.
+    pub(super) fn never_elaborated(&self) -> impl Iterator<Item = DeclarationId> + '_ {
+        self.iterations.iter().filter(|(_, iterations)| iterations.is_empty()).map(|(item, _)| *item)
     }
 
     /// The items elaborated at least once, in declaration order.
@@ -286,46 +292,129 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether the item `decl` written in generation has an element for every iteration of the `for`s around it: an arm
-    /// some iterations skip would leave a gap in its array, which this elaboration refuses, once, by name (`P0001`). An item
-    /// outside generation, or in an `if` outside every `for`, has no gap.
-    pub(in crate::elaboration) fn generated_items_complete(&mut self, decl: DeclarationId) -> bool {
-        let Some(elaborated) = self.state.structure.generated.of(decl).map(Vec::len) else { return true };
-        let loops = self.generation_loops(decl).len();
-        let typed = self.state.constants.typed_carrier(decl).or_else(|| self.state.constants.typed_node_array(decl));
-        let frame = self.state.structure.generated.frame;
-        let Some(shape) = typed.and_then(|ty| self.digital().shape_in(&ty, frame)) else { return true };
-        let trips: u64 = shape.dims.iter().take(loops).product();
-        if loops == 0 || elaborated as u64 == trips {
-            return true;
-        }
-        if self.state.structure.generated.refused.insert(decl) {
-            let data = self.state.design.declaration_data(decl).clone();
-            self.refuse(data.file, data.span, StructureForm::ItemDeclaredInGenerationIfThatNot);
-        }
-        false
-    }
-
     /// A read at `expr` of the `let` binding `binding` written in generation: inside the loops that declare it, the value of
     /// the iteration being lowered; outside some of them, the array of the values of their iterations, nested once for each,
-    /// of the type `ty` the read has (§8.2.23). `E0342` for a `let` of an arm that was not elaborated. `None` after a
-    /// diagnostic.
+    /// of the type `ty` the read has (§8.2.23). `E0342` for a `let` of an arm that was not elaborated, and for an array with a
+    /// gap, which has no value as a whole. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_generated_let(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, binding: DeclarationId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        self.lower_generated_let_below(scope, expr, binding, &[], ty, origin)
+    }
+
+    /// [`Self::lower_generated_let`] of the element, or the part of the array, the ordinals `indexes` name of the levels the read
+    /// is not inside.
+    fn lower_generated_let_below(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, binding: DeclarationId, indexes: &[u64], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
         let value = self.body_let_value(binding)?;
+        let span = self.state.design.expression_node(expr).span;
         let iterations = self.state.structure.generated.of(item)?.clone();
-        if iterations.is_empty() && self.generation_loops(item).is_empty() {
-            self.refer_outside_generation(scope.values.file, self.state.design.expression_node(expr).span, binding, None);
+        let loops = self.generation_loops(item);
+        if iterations.is_empty() && loops.is_empty() {
+            self.refer_outside_generation(scope.values.file, span, binding, None);
             return None;
         }
-        let loops = self.generation_loops(item);
-        let fixed: Vec<u32> = self.implicit_ordinals(item, &scope.digital.ordinals).into_iter().map(|ordinal| ordinal as u32).collect();
+        let mut fixed = self.implicit_ordinals(item, &scope.digital.ordinals);
+        fixed.extend(indexes);
+        self.check_let_run(scope, span, binding, &fixed)?;
+        let fixed: Vec<u32> = fixed.into_iter().map(|ordinal| ordinal as u32).collect();
         let reached: Vec<Iteration> = iterations.into_iter().filter(|iteration| GeneratedLevels::new(&loops, iteration).starts_with(&fixed)).collect();
         self.generated_let_level(scope, &GeneratedLet { expression: expr, value, loops: &loops, origin: &origin }, fixed.len(), &reached, ty)
     }
 
+    /// `E0342` at `span` when an element of the array the `let` binding `binding` is, below the ordinals `fixed`, does not exist.
+    fn check_let_run(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, binding: DeclarationId, fixed: &[u64]) -> Option<()> {
+        let item = self.state.design.declaration_data(binding).parent?;
+        let frame = self.state.structure.generated.frame;
+        let Some(places) = self.generated_places(item, frame) else { return Some(()) };
+        let shape = ArrayShape { dims: places.trips().to_vec(), generated: Some(places.clone()) };
+        match shape.run(fixed) {
+            Ok(_) => Some(()),
+            Err(absent) => {
+                self.report_absent_element(scope.values.file, span, &places.naming(binding), &absent);
+                None
+            }
+        }
+    }
+
+    /// The element `expr` reads of a `let` written in generation, outside loops of its own: `c[1]`, `c[i][j]`. `None` when `expr`
+    /// is no such read, or reads a `let` whose iterations all declare it at an index the run computes, which the array of the
+    /// values answers; `Some(None)` after a diagnostic.
+    pub(in crate::elaboration) fn generated_let_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
+        let (binding, indexes) = self.indexed_let(expr)?;
+        let item = self.state.design.declaration_data(binding).parent?;
+        let frame = self.state.structure.generated.frame;
+        let places = self.generated_places(item, frame)?;
+        let fixed = self.implicit_ordinals(item, &scope.digital.ordinals);
+        if fixed.len() + indexes.len() > places.levels() {
+            return None;
+        }
+        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        let folded: Option<Vec<u64>> = indexes
+            .iter()
+            .map(|index| match self.state.constants.value(*index, &bindings) {
+                Ok(TypeConstant::Integer(at)) => u64::try_from(at).ok(),
+                _ => None,
+            })
+            .collect();
+        let ty = self.typed(expr).and_then(|ty| self.values().value_type(&ty))?;
+        match folded {
+            Some(folded) => Some(self.lower_generated_let_below(scope, expr, binding, &folded, ty, origin.clone())),
+            None if places.held().is_none() => None,
+            None => Some(self.gapped_let_element(scope, expr, (binding, &indexes), &places.naming(binding), ty, origin)),
+        }
+    }
+
+    /// The `let` written in generation whose array the chain of indexes `expr` reads, with the indexes from the outermost in.
+    fn indexed_let(&self, expr: BodyExpressionId) -> Option<(DeclarationId, Vec<BodyExpressionId>)> {
+        let mut at = self.peel_parentheses(expr);
+        let mut indexes = Vec::new();
+        while let BodyExpressionKind::Index { expression, index } = self.state.design.expression_node(at).kind {
+            if matches!(self.state.design.expression_node(index).kind, BodyExpressionKind::Range { .. }) {
+                return None;
+            }
+            indexes.push(index);
+            at = self.peel_parentheses(expression);
+        }
+        indexes.reverse();
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(at).kind else { return None };
+        let PomResolution::Declaration(binding) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        self.body_let_value(binding)?;
+        self.state.structure.generated.of(self.state.design.declaration_data(binding).parent?)?;
+        Some((binding, indexes))
+    }
+
+    /// The element of the `let` `binding`, an array of `places` with a gap, at the indexes `indexes` the run computes: the values
+    /// that exist, read at the place the map gives. A part of the array (fewer indexes than levels) has no value: `E0342`.
+    fn gapped_let_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, (binding, indexes): (DeclarationId, &[BodyExpressionId]), places: &GeneratedPlaces, ty: ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let item = self.state.design.declaration_data(binding).parent?;
+        let value = self.body_let_value(binding)?;
+        let loops = self.generation_loops(item);
+        let mut lowered = Vec::with_capacity(loops.len());
+        for ordinal in self.implicit_ordinals(item, &scope.digital.ordinals) {
+            lowered.push(self.emit(Expression::Integer(i128::from(ordinal)), ValueType::UnsignedInteger(64), origin.clone()));
+        }
+        for index in indexes {
+            lowered.push(self.values().lower_expression(scope, *index)?);
+        }
+        if lowered.len() < loops.len() {
+            let absent = ArrayShape { dims: places.trips().to_vec(), generated: Some(places.clone()) }.run(&[]).err();
+            let absent = absent.unwrap_or(AbsentElement::NotElaborated { ordinals: Vec::new(), named: false });
+            self.report_absent_element(scope.values.file, self.state.design.expression_node(expr).span, places, &absent);
+            return None;
+        }
+        let iterations = self.state.structure.generated.of(item)?.clone();
+        let mut parts = Vec::with_capacity(iterations.len());
+        for iteration in &iterations {
+            parts.push(self.generated_let_level(scope, &GeneratedLet { expression: expr, value, loops: &loops, origin }, loops.len(), std::slice::from_ref(iteration), ty.clone())?);
+        }
+        let count = parts.len() as u64;
+        let array = self.emit(Expression::Array(parts), ValueType::Array(Box::new(ty.clone()), count), origin.clone());
+        let place = self.digital().run_time_place(places, &lowered, origin);
+        Some(self.emit(Expression::Index { expression: array, index: place }, ty, origin.clone()))
+    }
+
     /// The values of the `let` `value` over the iterations `reached`, from the level `level` of the generation `for`s
-    /// `loops` on: one value at the innermost level, else the array of the values below each ordinal of this level.
+    /// `loops` on: one value at the innermost level, else the array of the values below each ordinal of this level. Every
+    /// iteration below the level exists (`check_let_run`).
     fn generated_let_level(&mut self, scope: &mut ElaboratorScope, site: &GeneratedLet<'_>, level: usize, reached: &[Iteration], ty: ValueType) -> Option<LoweredExpr> {
         let GeneratedLet { expression: expr, value, loops, origin } = *site;
         if level == loops.len() {
@@ -338,16 +427,11 @@ impl StructureLowering<'_, '_, '_> {
             (scope.values.unrolled, scope.digital.ordinals) = outer;
             return lowered;
         }
-        let ValueType::Array(element, length) = &ty else {
+        let ValueType::Array(element, _) = &ty else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, StructureForm::LetWrittenInGenerationReadAsNo);
             return None;
         };
         let ordinals: BTreeSet<u32> = reached.iter().filter_map(|iteration| GeneratedLevels::new(loops, iteration).at(level)).collect();
-        // an arm some iterations skip leaves a gap: the array the type names has an element the generation never made
-        if ordinals.len() as u64 != *length || ordinals.iter().enumerate().any(|(position, ordinal)| position as u32 != *ordinal) {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, StructureForm::LetDeclaredInGenerationIfThatNot);
-            return None;
-        }
         let mut parts = Vec::with_capacity(ordinals.len());
         for ordinal in ordinals {
             let below: Vec<Iteration> = reached.iter().filter(|iteration| GeneratedLevels::new(loops, iteration).at(level) == Some(ordinal)).cloned().collect();

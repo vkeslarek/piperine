@@ -392,7 +392,7 @@ impl DigitalLowering<'_, '_, '_> {
             && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
             && let Some(index) = self.structure().frame_carrier(scope.values.frame, decl)
         {
-            return Some(index);
+            return self.whole_array(scope.values.frame, decl, scope.values.file, node.span).map(|()| index);
         }
         self.refuse(scope.values.file, node.span, AnalogForm::ReceiverThatIsNotCarrierOfThis);
         None

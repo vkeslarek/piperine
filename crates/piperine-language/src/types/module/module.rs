@@ -12,7 +12,6 @@ use crate::types::check::TypeCheckContext;
 use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
-use crate::types::carrier::coverage::ElementCoverage;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
@@ -697,7 +696,7 @@ impl ModuleTyping<'_, '_> {
                 continue;
             }
             let Some(held) = self.state.result.carriers.get(decl).cloned() else { continue };
-            let mut coverage = ElementCoverage::of(&held);
+            let mut coverage = self.carriers().coverage_of(*decl, &held);
             for element in handed_of.get(decl).into_iter().flatten() {
                 coverage.cover(*element);
             }

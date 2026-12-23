@@ -11,6 +11,7 @@ use piperine_ir::{AggregateData, TypeConstant, NodeArray, ValueType};
 
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::structure::generated_arrays::GeneratedPlaces;
 use crate::refusal::forms::DigitalForm;
 use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
 use crate::types::{Length, CheckedType};
@@ -24,29 +25,58 @@ pub(super) enum LengthFault {
     Negative(i128),
 }
 
-/// The shape of a declared array: its lengths from the outermost level in, and the number of elements they make.
+/// The shape of a declared array: its lengths from the outermost level in, and the elements it holds. An array the source writes
+/// holds one at each place; one a generation made holds those its iterations elaborated (`generated_arrays.rs`), stored one after
+/// another in the order of their places.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::elaboration) struct ArrayShape {
     /// One length per nesting level, outermost first.
     pub(in crate::elaboration) dims: Vec<u64>,
+    /// The places of the outer levels, for the ones a generation makes.
+    pub(in crate::elaboration) generated: Option<GeneratedPlaces>,
 }
 
 impl ArrayShape {
-    /// The number of elements: the product of the lengths.
-    pub(in crate::elaboration) fn count(&self) -> u64 {
-        self.dims.iter().product()
+    /// The shape of an array of the lengths `dims` that holds an element at every place.
+    pub(in crate::elaboration) fn dense(dims: Vec<u64>) -> ArrayShape {
+        ArrayShape { dims, generated: None }
     }
 
-    /// The text of element `flat`: `[1][0]` for element 2 of a `[2][2]` array.
-    pub(in crate::elaboration) fn subscripts(&self, flat: u64) -> String {
-        let mut rest = flat;
-        let mut parts = Vec::new();
-        for (level, _) in self.dims.iter().enumerate() {
+    /// The number of generated elements and the number of elements each holds.
+    fn parts(&self) -> (u64, u64) {
+        match &self.generated {
+            Some(places) => (places.stored(), self.dims[places.levels()..].iter().product()),
+            None => (1, self.dims.iter().product()),
+        }
+    }
+
+    /// The number of elements the array holds.
+    pub(in crate::elaboration) fn count(&self) -> u64 {
+        let (generated, inner) = self.parts();
+        generated * inner
+    }
+
+    /// The subscripts of the stored element `stored`: `[1][0]` for element 2 of a `[2][2]` array, `[3]` for element 2 of a
+    /// generated array whose iteration 1 declared none.
+    pub(in crate::elaboration) fn subscripts(&self, stored: u64) -> String {
+        let (_, inner) = self.parts();
+        let place = match &self.generated {
+            Some(places) => places.place_of(stored / inner) * inner + stored % inner,
+            None => stored,
+        };
+        let mut rest = place;
+        let mut indexes = Vec::with_capacity(self.dims.len());
+        for level in 0..self.dims.len() {
             let below: u64 = self.dims[level + 1..].iter().product();
-            parts.push(format!("[{}]", rest / below));
+            indexes.push(rest / below);
             rest %= below;
         }
-        parts.concat()
+        ArrayShape::subscript_text(&indexes)
+    }
+
+    /// `[1][0]` for the indexes 1 and 0.
+    pub(in crate::elaboration) fn subscript_text(indexes: &[u64]) -> String {
+        indexes.iter().map(|index| format!("[{index}]")).collect()
     }
 }
 
@@ -55,7 +85,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// zero is legal): it has no element, so the body gets no carrier for it.
     pub(in crate::elaboration) fn is_empty_array(&mut self, frame: usize, decl: DeclarationId) -> bool {
         let Some(array) = self.state.constants.typed_carrier_array(decl) else { return false };
-        self.shape_in(&array, frame).is_some_and(|shape| shape.count() == 0)
+        self.shape_in(&array, frame, decl).is_some_and(|shape| shape.count() == 0)
     }
 
     /// Keeps the name of the array `decl` of no element in the body's record, under the prefix of its `frame` (a hoisted
@@ -66,25 +96,44 @@ impl DigitalLowering<'_, '_, '_> {
         self.elaboration.state.digital.structure.empty_arrays.push(piperine_ir::EmptyArray { name, origin: self.state.locator.declaration(decl) });
     }
 
-    /// `E0104` for an element of the empty array `decl`: no index is in range of a length of 0 (§1 rule 11).
-    pub(super) fn element_of_empty_array(&mut self, file: crate::pom::FileId, span: crate::msl::Span) {
-        let message = "the element is out of range for an array of 0 carriers (§1 rule 11)".to_string();
-        self.report(file, crate::msl::Diagnostic::new("E0104", message, span, "index out of range"));
+    /// Keeps how a host names the elements of the array of carriers `decl` of `frame`, the carrier `carrier` of the body, when its
+    /// element `k` is not `name[k]`: one of several levels, or one a generation made with a gap.
+    pub(super) fn record_element_names(&mut self, frame: usize, decl: DeclarationId, carrier: u32) {
+        let Some(array) = self.state.constants.typed_carrier_array(decl) else { return };
+        let Some(shape) = self.shape_in(&array, frame, decl) else { return };
+        let held = &self.state.digital.structure.carriers[carrier as usize];
+        if let Some(names) = shape.element_names(&held.name, held.origin.clone()) {
+            self.elaboration.state.digital.structure.element_names.push(names);
+        }
     }
 
-    /// The shape of the array type `ty` of a declaration of `frame`: a length that reads a param is folded over the
+    /// The shape of the array type `ty` of the declaration `decl` of `frame`: a length that reads a param is folded over the
     /// frame's params (§8.1.2, QC2). `None` when a length does not fold.
-    pub(in crate::elaboration) fn shape_in(&mut self, ty: &CheckedType, frame: usize) -> Option<ArrayShape> {
+    pub(in crate::elaboration) fn shape_in(&mut self, ty: &CheckedType, frame: usize, decl: DeclarationId) -> Option<ArrayShape> {
+        self.shape_of_declaration(ty, frame, decl).ok()
+    }
+
+    /// The shape of the array type `ty` of the declaration `decl` of `frame`: the levels the generation around `decl` makes with
+    /// the places its iterations elaborated, then the levels its own type writes.
+    fn shape_of_declaration(&mut self, ty: &CheckedType, frame: usize, decl: DeclarationId) -> Result<ArrayShape, LengthFault> {
         let bindings = self.frame_bindings(frame);
-        self.shape_over(ty, &bindings).ok()
+        let Some(places) = self.structure().generated_places(decl, frame) else { return self.shape_over(ty, &bindings) };
+        let mut inner = ty;
+        for _ in 0..places.levels() {
+            if let CheckedType::Array(element, _) = inner {
+                inner = element;
+            }
+        }
+        let mut dims = places.trips().to_vec();
+        dims.extend(self.shape_over(inner, &bindings)?.dims);
+        Ok(ArrayShape { dims, generated: Some(places) })
     }
 
     /// The shape of the array type `ty` of the declaration `decl` in `frame`, or the diagnostic of why it has none:
     /// `E0104` for a length that folds to a negative number (§1.2.3 makes a length known and not negative, so a
     /// panic of the const expression the length is, §1 rule 11), `P0001` naming `what` for one that does not fold.
     pub(in crate::elaboration) fn declared_shape(&mut self, ty: &CheckedType, frame: usize, decl: DeclarationId, what: &str) -> Option<ArrayShape> {
-        let bindings = self.frame_bindings(frame);
-        let fault = match self.shape_over(ty, &bindings) {
+        let fault = match self.shape_of_declaration(ty, frame, decl) {
             Ok(shape) => return Some(shape),
             Err(fault) => fault,
         };
@@ -126,7 +175,7 @@ impl DigitalLowering<'_, '_, '_> {
             });
             at = element;
         }
-        Ok(ArrayShape { dims })
+        Ok(ArrayShape::dense(dims))
     }
 
     /// `E0313` when the array `argument` handed to the array port `port` of a placement is not of the port's shape,
@@ -196,7 +245,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(super) fn generated_array_initial_value(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType) -> Option<TypeConstant> {
         let iterations = self.state.structure.generated.of(decl)?.clone();
         let loops = self.generation_loops(decl).len();
-        let inner = ArrayShape { dims: shape.dims[loops.min(shape.dims.len())..].to_vec() };
+        let inner = ArrayShape::dense(shape.dims[loops.min(shape.dims.len())..].to_vec());
         let mut parts = Vec::with_capacity(shape.count() as usize);
         for iteration in &iterations {
             let bindings = self.structure().iteration_bindings(Some(iteration));

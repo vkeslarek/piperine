@@ -11,7 +11,7 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ObservableNames, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+use crate::model::{ObservableNames, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray, 
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
@@ -258,6 +258,7 @@ impl IrBuilder {
             carriers: Vec::new(),
             node_arrays: Vec::new(),
             empty_arrays: Vec::new(),
+            element_names: Vec::new(),
             child_windows: Vec::new(),
             drives: Vec::new(),
             events: Vec::new(),
@@ -349,6 +350,12 @@ impl IrBuilder {
     /// Records the array `array` of `body` declared with no element: no carrier and no node stand for it.
     pub fn empty_array(&mut self, body: BodyId, array: EmptyArray) -> Result<(), BuildError> {
         self.body_data(body)?.empty_arrays.push(array);
+        Ok(())
+    }
+
+    /// Records how the elements of an array of carriers of `body` are named, when its element `k` is not `name[k]`.
+    pub fn element_names(&mut self, body: BodyId, names: ElementNames) -> Result<(), BuildError> {
+        self.body_data(body)?.element_names.push(names);
         Ok(())
     }
 

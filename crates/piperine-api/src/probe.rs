@@ -218,9 +218,15 @@ impl Probe {
             }
             // the net of a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
             if let Some(net) = ir.net_at(&path).filter(|net| !Probe::is_internal(net)) {
+                if let Some(names) = Probe::gapped(&net) {
+                    return Err(Probe::nothing(entry, &format!("a generated array with a gap is read by its elements, and it has {}", Probe::elements_text(names))));
+                }
                 return Ok(Probe::of_net(ir, &Probe::net_type(&net), path, None));
             }
             if let Some((net, leaf)) = Probe::leaf_of(ir, &path).filter(|(net, _)| !Probe::is_internal(net)) {
+                if let Some(names) = Probe::gapped(&net) {
+                    return Probe::gapped_element(ir, entry, &net, names, &leaf);
+                }
                 let ty = Probe::net_type(&net);
                 // an element past the end of the array, a field the value has not: no net, node or param has that path
                 if CellShape::of(ir, &ty).is_some_and(|shape| !shape.can_hold_leaf(&leaf)) {
@@ -266,6 +272,9 @@ impl Probe {
                 }
             }
         }
+        if let Some(why) = Probe::absent_node(ir, top, entry) {
+            return Err(Probe::nothing(entry, &why));
+        }
         Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
@@ -287,6 +296,72 @@ impl Probe {
         Some(format!("{base}.{field}{subscripts}{tail}"))
     }
 
+    /// Why `entry` names no node when it is an array of nodes with subscripts none of its nodes has: the elements there are.
+    fn absent_node(ir: &Ir, top: &str, entry: &str) -> Option<String> {
+        const LISTED: usize = 8;
+        for path in [entry.to_string(), format!("{top}.{entry}")] {
+            let Some(base) = path.ends_with(']').then(|| path.rsplit_once('.')).flatten().and_then(|(instance, name)| Some((instance, name.split_once('[')?.0))) else { continue };
+            let Some(found) = ir.instance_at(base.0) else { continue };
+            let Some(array) = found.body().node_arrays().iter().find(|array| array.name == base.1) else { continue };
+            let nodes = found.body().nodes().iter().skip(array.first as usize).take(array.count as usize);
+            let held: Vec<&str> = nodes.filter_map(|node| node.name.strip_prefix(base.1)).collect();
+            let more = if held.len() > LISTED { format!(" and {} more", held.len() - LISTED) } else { String::new() };
+            return Some(format!("the array of nodes `{}.{}` has the elements {}{more}", base.0, base.1, held[..held.len().min(LISTED)].join(", ")));
+        }
+        None
+    }
+
+    /// The names of the elements of the net `net` when it is an array of carriers a generation made with a gap (Part III §8.2.7).
+    fn gapped<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<&'ir piperine_ir::ElementNames> {
+        let (declared, carrier) = Probe::declaration(net)?;
+        declared.body().element_names(&carrier.name).filter(|names| names.held.is_some())
+    }
+
+    /// The probe of the leaf `leaf` of the net `net`, a generated array whose elements are named by `names`: the iteration's
+    /// indexes, then what follows inside the element. `E0801` naming the elements there are for one there is not.
+    fn gapped_element(ir: &Ir, entry: &str, net: &piperine_ir::NetHandle<'_>, names: &piperine_ir::ElementNames, leaf: &str) -> Result<Probe, Failure> {
+        let mut rest = leaf;
+        let mut indexes = Vec::with_capacity(names.lengths.len());
+        while indexes.len() < names.lengths.len()
+            && let Some((index, after)) = rest.strip_prefix('[').and_then(|open| open.split_once(']'))
+        {
+            let Ok(index) = index.parse::<u64>() else { break };
+            indexes.push(index);
+            rest = after;
+        }
+        let Some(stored) = names.stored(&indexes) else {
+            return Err(Probe::nothing(entry, &format!("the generated array `{}` has {}", net.path(), Probe::elements_text(names))));
+        };
+        let ty = Probe::net_type(net);
+        let held = format!("[{stored}]{rest}");
+        if CellShape::of(ir, &ty).is_some_and(|shape| !shape.can_hold_leaf(&held)) {
+            return Err(Probe::nothing(entry, &format!("the value of `{}` has no leaf `{leaf}`", net.path())));
+        }
+        let written = if leaf.starts_with('[') { format!("{}{leaf}", net.path()) } else { format!("{}.{leaf}", net.path()) };
+        Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(held)).written_as(written))
+    }
+
+    /// The elements `names` names, as a refusal lists them: `the elements [0], [2]`, the first eight of a longer list.
+    fn elements_text(names: &piperine_ir::ElementNames) -> String {
+        const LISTED: usize = 8;
+        let count = names.held.as_ref().map_or(0, Vec::len);
+        let listed: Vec<String> = Probe::subscripts(names).take(LISTED).collect();
+        let more = if count > LISTED { format!(" and {} more", count - LISTED) } else { String::new() };
+        format!("the elements {}{more}", listed.join(", "))
+    }
+
+    /// The subscripts of every element `names` names, in order: `[0]`, `[2]`, or `[1][0]` for a nested array.
+    fn subscripts(names: &piperine_ir::ElementNames) -> impl Iterator<Item = String> + '_ {
+        (0..names.held.as_ref().map_or(0, |held| held.len() as u64)).filter_map(|stored| names.indexes(stored)).map(|indexes| indexes.iter().map(|index| format!("[{index}]")).collect())
+    }
+
+    /// The instance that declares the net `net` and the carrier it is there.
+    fn declaration<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<(piperine_ir::InstanceHandle<'ir>, &'ir piperine_ir::Carrier)> {
+        let declared = net.declared_by();
+        let at = (0..declared.body().carriers().len()).find(|c| declared.net(*c).is_some_and(|n| n.path() == net.path()))?;
+        Some((declared, &declared.body().carriers()[at]))
+    }
+
     /// This probe with its column named `written`: a node's path, a net leaf's written name; any other probe as it is.
     fn written_as(self, written: String) -> Probe {
         match self {
@@ -297,7 +372,7 @@ impl Probe {
     }
 
     /// The probes `entry` names: one, or for the name of an array of nodes (`Top.bl`) one per node, `Top.bl[0]` to
-    /// `Top.bl[K-1]`, each its own column.
+    /// `Top.bl[K-1]`, each its own column; a generated array of carriers with a gap one per element it has.
     pub fn resolve_all(ir: &Ir, top: &str, entry: &str) -> Result<Vec<Probe>, Failure> {
         for path in [entry.to_string(), format!("{top}.{entry}")] {
             // the name may hold dots of its own (a hoisted placement's array is `p.none` in the body of `Top`), so every
@@ -309,7 +384,13 @@ impl Probe {
                     return Ok(vec![Probe::Empty { path }]);
                 }
                 if let Some(array) = found.body().node_arrays().iter().find(|a| a.name == name) {
-                    return (0..array.count).map(|k| Probe::resolve(ir, top, &format!("{path}[{k}]"))).collect();
+                    // `path[k]`, or `path[r][c]` for a nested array: the subscripts the element's own name ends with
+                    let elements = found.body().nodes().iter().skip(array.first as usize).take(array.count as usize);
+                    return elements.filter_map(|node| node.name.strip_prefix(name)).map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
+                }
+                // a generated array with a gap has no value as a whole: one column for each element there is
+                if let Some(names) = found.body().element_names(name).filter(|names| names.held.is_some()) {
+                    return Probe::subscripts(names).map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
                 }
             }
         }
@@ -324,13 +405,15 @@ impl Probe {
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
-    /// them, every element in order (`Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
+    /// them, every element in order (`Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf), one level inside another for a
+    /// nested array (`Top.grid[1][0]`). The elements of an array with a gap stand one after another.
     fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
-        let declared = net.declared_by();
-        let count = declared.body().carriers().iter().enumerate().find(|(c, _)| declared.net(*c).is_some_and(|n| n.path() == net.path())).and_then(|(_, carrier)| carrier.count);
-        match count {
-            Some(count) => ValueType::Array(Box::new(net.value_type().clone()), count),
-            None => net.value_type().clone(),
+        let element = net.value_type().clone();
+        let Some((declared, carrier)) = Probe::declaration(net) else { return element };
+        let Some(count) = carrier.count else { return element };
+        match declared.body().element_names(&carrier.name).filter(|names| names.held.is_none()) {
+            Some(names) => names.lengths.iter().rev().fold(element, |inner, length| ValueType::Array(Box::new(inner), *length)),
+            None => ValueType::Array(Box::new(element), count),
         }
     }
 
@@ -383,7 +466,10 @@ impl Probe {
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal).map(|c| (&c.origin, c.name.as_str())));
         declared.retain(|(_, name)| !InstancePathComponent::is_anonymous_in(name));
         declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.column));
-        declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
+        declared
+            .into_iter()
+            .flat_map(|(_, name)| Probe::resolve_all(ir, top, name).unwrap_or_default())
+            .collect()
     }
 
     /// The probe of the `str` param `param` of `instance` at `path`: the text it was bound to.

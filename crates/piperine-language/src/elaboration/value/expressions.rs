@@ -555,7 +555,9 @@ impl ValueLowering<'_, '_, '_> {
                 _ => None,
             };
         }
-        match (self.structure().frame_carrier(scope.values.frame, decl), self.structure().input_of(scope, decl)) {
+        let carrier = self.structure().frame_carrier(scope.values.frame, decl);
+        self.digital().whole_array(scope.values.frame, decl, scope.values.file, span)?;
+        match (carrier, self.structure().input_of(scope, decl)) {
             (Some(index), _) if scope.analog.in_analog_block && self.state.digital.structure.carriers[index as usize].count.is_some() => Some(self.digital().elements_of_array(scope, index, DigitalElementPart::Value, origin)),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.

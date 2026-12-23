@@ -111,11 +111,11 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(array) = self.state.constants.typed_carrier_array(decl) else { return ElementLookup::No };
         let span = self.state.design.expression_node(expr).span;
         if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
-            self.element_of_empty_array(scope.values.file, span);
+            self.element_of_empty_array(scope, decl, &indexes, span);
             return ElementLookup::Failed;
         }
         let Some(carrier) = self.structure().frame_carrier(scope.values.frame, decl) else { return ElementLookup::No };
-        let Some(shape) = self.shape_in(&array, scope.values.frame) else {
+        let Some(shape) = self.shape_in(&array, scope.values.frame, decl) else {
             self.refuse(scope.values.file, span, DigitalForm::ElementOfArrayWhoseLengthIsNot);
             return ElementLookup::Failed;
         };
@@ -141,9 +141,9 @@ impl DigitalLowering<'_, '_, '_> {
         self.implicit_ordinals(decl, &scope.digital.ordinals)
     }
 
-    /// The flat element of the array carrier `carrier` named by `(fixed, indexes)`, one per level: the levels generation
+    /// The stored element of the array carrier `carrier` named by `(fixed, indexes)`, one per level: the levels generation
     /// fixes, then the written indexes. The index expression and the element when every index folds. `None` after a
-    /// diagnostic (`E0104` for a constant past the end).
+    /// diagnostic (`stored_run`).
     pub(super) fn flat_element(&mut self, scope: &mut ElaboratorScope, carrier: u32, shape: &ArrayShape, (fixed, indexes): (&[u64], &[BodyExpressionId]), span: crate::msl::Span) -> Option<ElementRef> {
         let origin = self.state.locator.origin(scope.values.file, span);
         let mut lowered = Vec::with_capacity(fixed.len() + indexes.len());
@@ -163,36 +163,54 @@ impl DigitalLowering<'_, '_, '_> {
             }
         }
         let constants: Vec<Option<u64>> = lowered.iter().map(|e| self.constant_index(*e)).collect();
-        for (constant, length) in constants.iter().zip(&shape.dims) {
-            if let Some(at) = constant.filter(|at| at >= length) {
-                let message = format!("the element {at} is out of range for an array of {length} carriers (§1 rule 11)");
-                self.report(scope.values.file, Diagnostic::new("E0104", message, span, "index out of range"));
-                return None;
-            }
+        if let Some(known) = constants.iter().copied().collect::<Option<Vec<u64>>>() {
+            let (stored, _) = self.stored_run(scope.values.file, span, shape, &known, " carriers")?;
+            let index = match lowered[..] {
+                [only] if known[0] == stored => only,
+                _ => self.emit(Expression::Integer(i128::from(stored)), ValueType::UnsignedInteger(64), origin),
+            };
+            return Some(ElementRef { carrier, index, constant: Some(stored) });
         }
-        if let [only] = lowered[..] {
-            return Some(ElementRef { carrier, index: only, constant: constants[0] });
+        // a level whose index is known is judged here, the others by the run
+        for (level, constant) in constants.iter().enumerate() {
+            let Some(at) = constant.filter(|at| *at >= shape.dims[level]) else { continue };
+            // the levels before it are in range: only this one is reported
+            let mut up_to: Vec<u64> = vec![0; level];
+            up_to.push(at);
+            self.stored_run(scope.values.file, span, shape, &up_to, " carriers");
+            return None;
         }
-        if constants.iter().all(Option::is_some) {
-            let flat = constants.iter().zip(&shape.dims).fold(0, |flat, (at, length)| flat * length + at.unwrap_or(0));
-            let index = self.emit(Expression::Integer(i128::from(flat)), ValueType::UnsignedInteger(64), origin);
-            return Some(ElementRef { carrier, index, constant: Some(flat) });
+        let index = self.run_time_element(shape, &lowered, &origin);
+        Some(ElementRef { carrier, index, constant: None })
+    }
+
+    /// The stored element of an array of `shape` at the indexes `lowered`, one per level, some of which only the run
+    /// knows: `r * C + c` over the levels, in 64 bits, the levels a generation made with a gap through
+    /// their table (`run_time_place`). The one index of an array of one level is itself the element.
+    fn run_time_element(&mut self, shape: &ArrayShape, lowered: &[LoweredExpr], origin: &IrOrigin) -> LoweredExpr {
+        let mapped = shape.generated.clone().filter(|places| places.held().is_some());
+        let (start, mut flat) = match &mapped {
+            Some(places) => (places.levels(), Some(self.run_time_place(places, &lowered[..places.levels()], origin))),
+            None => (0, None),
+        };
+        if let ([only], None) = (lowered, flat) {
+            return *only;
         }
-        // `r * C + c` over the levels, in 64 bits
         let wide = ValueType::UnsignedInteger(64);
-        let mut flat: Option<LoweredExpr> = None;
-        for (index, length) in lowered.iter().zip(&shape.dims) {
-            let level = self.emit(Expression::Cast { expression: *index, to: wide.clone() }, wide.clone(), origin.clone());
+        for level in start..lowered.len() {
+            let length = shape.dims[level];
+            let at = self.emit(Expression::Cast { expression: lowered[level], to: wide.clone() }, wide.clone(), origin.clone());
             flat = Some(match flat {
-                None => level,
+                None => at,
                 Some(before) => {
-                    let stride = self.emit(Expression::Integer(i128::from(*length)), wide.clone(), origin.clone());
+                    let stride = self.emit(Expression::Integer(i128::from(length)), wide.clone(), origin.clone());
                     let scaled = self.emit(Expression::Binary { operator: BinaryOp::Mul, left: before, right: stride }, wide.clone(), origin.clone());
-                    self.emit(Expression::Binary { operator: BinaryOp::Add, left: scaled, right: level }, wide.clone(), origin.clone())
+                    self.emit(Expression::Binary { operator: BinaryOp::Add, left: scaled, right: at }, wide.clone(), origin.clone())
                 }
             });
         }
-        Some(ElementRef { carrier, index: flat?, constant: None })
+        // an array has at least one level
+        flat.unwrap_or_else(|| self.emit(Expression::Integer(0), wide, origin.clone()))
     }
 
     /// The value of a lowered index when it is a constant.
@@ -319,34 +337,36 @@ impl DigitalLowering<'_, '_, '_> {
 }
 
 impl DigitalLowering<'_, '_, '_> {
-    /// The run of flat elements the first `indexes.len()` levels of an array of `shape` name, `(first, length)`: each index
+    /// The run of stored elements the first `indexes.len()` levels of an array of `shape` name, `(first, length)`: each index
     /// folded over the frame's constants and the loop variables of `scope` (§8.2.23). `None` after a diagnostic: an index
-    /// that does not fold is `E0188` naming it (QC4), one past the end `E0104` (§1 rule 11).
-    pub(in crate::elaboration) fn element_run(&mut self, scope: &ElaboratorScope, shape: &ArrayShape, indexes: &[BodyExpressionId]) -> Option<(u64, u64)> {
+    /// that does not fold is `E0188` naming it (QC4), one that names no element that of `stored_run`.
+    pub(in crate::elaboration) fn element_run(&mut self, scope: &ElaboratorScope, shape: &ArrayShape, indexes: &[BodyExpressionId], whole: crate::msl::Span) -> Option<(u64, u64)> {
         if indexes.len() > shape.dims.len() {
             return None;
         }
+        let known = self.folded_indexes(scope, indexes, None, "the element of a connection")?;
+        let span = indexes.last().map_or(whole, |index| self.state.design.expression_node(*index).span);
+        self.stored_run(scope.values.file, span, shape, &known, "")
+    }
+
+    /// The constants of `indexes`, over the frame's constants and the loop variables of `scope`. `None` after `E0188` for the
+    /// first that has none, which names as `what` that index, or the whole expression at `whole`.
+    fn folded_indexes(&mut self, scope: &ElaboratorScope, indexes: &[BodyExpressionId], whole: Option<crate::msl::Span>, what: &str) -> Option<Vec<u64>> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        let mut flat = 0u64;
-        for (index, length) in indexes.iter().zip(&shape.dims) {
-            let span = self.state.design.expression_node(*index).span;
+        let mut known = Vec::with_capacity(indexes.len());
+        for index in indexes {
             let folded = match self.state.constants.value(*index, &bindings) {
                 Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
                 _ => None,
             };
             let Some(at) = folded else {
-                self.not_folded(scope, span, "the element of a connection");
+                let span = whole.unwrap_or(self.state.design.expression_node(*index).span);
+                self.not_folded(scope, span, what);
                 return None;
             };
-            if at >= *length {
-                let message = format!("the element {at} is out of range for an array of {length} (§1 rule 11)");
-                self.report(scope.values.file, Diagnostic::new("E0104", message, span, "index out of range"));
-                return None;
-            }
-            flat = flat * length + at;
+            known.push(at);
         }
-        let below: u64 = shape.dims[indexes.len()..].iter().product();
-        Some((flat * below, below))
+        Some(known)
     }
 
     /// The nodes the argument `arg` names in an array of nodes: the terminals of the whole array, of a sub-array `g[r]` of a
@@ -385,6 +405,13 @@ impl DigitalLowering<'_, '_, '_> {
             // a node of an arm that was not elaborated (§8.2.24)
             if self.state.structure.generated.of(decl).is_some_and(Vec::is_empty) {
                 let span = self.state.design.expression_node(arg).span;
+                if let Some(places) = self.structure().generated_places(decl, frame) {
+                    let none = ArrayShape { dims: places.trips().to_vec(), generated: Some(places) };
+                    let known = self.folded_indexes(scope, &indexes[..indexes.len().min(none.dims.len())], None, "the index of an array of nodes")?;
+                    self.stored_run(scope.values.file, span, &none, &known, " nodes")?;
+                    // a range of no iteration makes the array of no node
+                    return Some(Some((Vec::new(), false)));
+                }
                 self.elaboration.structure().refer_outside_generation(scope.values.file, span, decl, None);
                 return None;
             }
@@ -400,47 +427,20 @@ impl DigitalLowering<'_, '_, '_> {
                 first
             }
         };
-        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         // inside the generation `for`s that declare the array, the name is the iteration's element (§8.2.23)
-        let implicit = self.implicit_ordinals(decl, &scope.digital.ordinals);
-        let generated = self.state.structure.generated.of(decl).is_some();
-        let mut flat = 0u64;
-        let mut levels = implicit.len();
-        for (ordinal, length) in implicit.iter().zip(&shape.dims) {
-            flat = flat * length + ordinal;
-        }
-        if indexes.len() + implicit.len() > shape.dims.len() {
+        let mut named = if frame == scope.values.frame { self.implicit_ordinals(decl, &scope.digital.ordinals) } else { Vec::new() };
+        if indexes.len() + named.len() > shape.dims.len() {
             self.refuse(scope.values.file, span, DigitalForm::IndexOfArrayOfNodesPastIts);
             return None;
         }
-        for (index, length) in indexes.iter().zip(&shape.dims[implicit.len()..]) {
-            let folded = match self.state.constants.value(*index, &bindings) {
-                Ok(piperine_ir::TypeConstant::Integer(at)) => u64::try_from(at).ok(),
-                _ => None,
-            };
-            let Some(at) = folded else {
-                self.not_folded(scope, self.state.design.expression_node(*index).span, "the index of an array of nodes");
-                return None;
-            };
-            if at >= *length {
-                if generated {
-                    self.structure().refer_outside_generation(scope.values.file, span, decl, Some((at, *length)));
-                } else {
-                    let message = format!("the element {at} is out of range for an array of {length} nodes (§1 rule 11)");
-                    self.report(scope.values.file, Diagnostic::new("E0104", message, span, "index out of range"));
-                }
-                return None;
-            }
-            flat = flat * length + at;
-            levels += 1;
-        }
-        let below: u64 = shape.dims[levels..].iter().product();
-        let start = (flat * below) as usize;
+        named.extend(self.folded_indexes(scope, &indexes, None, "the index of an array of nodes")?);
+        let (start, below) = self.stored_run(scope.values.file, span, &shape, &named, " nodes")?;
+        let start = start as usize;
         let terminals = match connected {
             Some(elements) => elements[start..start + below as usize].to_vec(),
             None => (0..below as u32).map(|k| piperine_ir::Terminal::Node(first + start as u32 + k)).collect(),
         };
-        Some(Some((terminals, levels == shape.dims.len())))
+        Some(Some((terminals, named.len() == shape.dims.len())))
     }
 
     /// The node `bl[k]` of an array of nodes names (`g[r][c]` of a nested one): its terminal. `Some(None)` when `arg` is no
@@ -497,11 +497,11 @@ impl DigitalLowering<'_, '_, '_> {
         let array = self.state.constants.typed_carrier_array(decl)?;
         let span = self.state.design.expression_node(arg).span;
         if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
-            self.element_of_empty_array(scope.values.file, span);
+            self.element_of_empty_array(scope, decl, &indexes, span);
             return Some(None);
         }
         let carrier = self.structure().frame_carrier(scope.values.frame, decl)?;
-        let shape = self.shape_in(&array, scope.values.frame)?;
+        let shape = self.shape_in(&array, scope.values.frame, decl)?;
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = self.generated_carrier_levels(scope, at);
         let levels = generated.len() + indexes.len();
@@ -510,20 +510,14 @@ impl DigitalLowering<'_, '_, '_> {
             return Some(None);
         }
         if levels == 0 {
-            return Some(Some((carrier, None)));
+            // a generated array with a gap has no value as a whole (§8.2.7)
+            return Some(self.whole_array(scope.values.frame, decl, scope.values.file, span).map(|()| (carrier, None)));
         }
-        let prefix = ArrayShape { dims: shape.dims[..levels].to_vec() };
-        let mut inner_scope = ElaboratorScope::sub_scope(scope);
-        let Some(found) = self.flat_element(&mut inner_scope, carrier, &prefix, (&generated, &indexes), span) else { return Some(None) };
-        let Some(first) = found.constant else {
-            self.not_folded(scope, span, "the element of a connection");
-            return Some(None);
-        };
-        let below: u64 = shape.dims[levels..].iter().product();
-        let window = match levels == shape.dims.len() {
-            true => piperine_ir::CarrierWindow { first, length: None },
-            false => piperine_ir::CarrierWindow { first: first * below, length: Some(below) },
-        };
+        let mut named = generated;
+        let Some(known) = self.folded_indexes(scope, &indexes, Some(span), "the element of a connection") else { return Some(None) };
+        named.extend(known);
+        let Some((first, length)) = self.stored_run(scope.values.file, span, &shape, &named, " carriers") else { return Some(None) };
+        let window = piperine_ir::CarrierWindow { first, length: (levels < shape.dims.len()).then_some(length) };
         Some(Some((carrier, Some(window))))
     }
 }

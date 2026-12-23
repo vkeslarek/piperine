@@ -1,5 +1,6 @@
 //! Names in a const expression: a path read as a param, a `const` item, a `let` of the body or a variant, and the trait items it reaches (§3.9).
 
+use super::generated::GeneratedRead;
 use super::{Bindings, ConstEval, ConstFault, ConstTree};
 use piperine_ir::TypeConstant;
 use crate::refusal::forms::{ValueForm};
@@ -127,6 +128,11 @@ impl ConstEval<'_, '_> {
     /// that reads a carrier, a probe, the environment or the result of an instance has no constant
     /// value: the fault names the `let`. A `let` that reads itself is one too.
     pub(super) fn body_let(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.body_let_element(expr, decl, &[], bindings)
+    }
+
+    /// [`Self::body_let`] of the element `indexes` name of a `let` written in generation (`generated.rs`); no index reads the whole.
+    pub(super) fn body_let_element(&mut self, expr: BodyExpressionId, decl: DeclarationId, indexes: &[i128], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let Some(value) = Self::body_let_value(self.design, decl) else {
             return Err(ConstFault::Dynamic { expression: expr, what: "a name with no value yet".to_string() });
         };
@@ -134,16 +140,17 @@ impl ConstEval<'_, '_> {
         if self.open_lets.contains(&decl) {
             return Err(ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads itself") });
         }
+        let read = self.let_read(decl, indexes, bindings);
         if self.let_depth == 0 {
             self.let_values.clear();
-        } else if let Some(known) = self.let_values.get(&decl) {
+        } else if let Some(known) = self.let_values.get(&read) {
             return Ok(*known);
         }
         self.open_lets.push(decl);
         self.let_depth += 1;
         let outer = std::mem::take(&mut self.locals);
         // a `let` written in generation: the iteration's value, or the array of them outside its loops (`generated.rs`)
-        let result = self.generated_let(expr, decl, value, bindings);
+        let result = self.generated_let(&GeneratedRead { expression: expr, binding: decl, value, indexes }, bindings);
         self.locals = outer;
         self.let_depth -= 1;
         self.open_lets.pop();
@@ -151,7 +158,7 @@ impl ConstEval<'_, '_> {
         if let Ok(found) = &result
             && self.composite_of(*found).is_none()
         {
-            self.let_values.insert(decl, *found);
+            self.let_values.insert(read, *found);
         }
         result.map_err(|fault| match fault {
             ConstFault::Dynamic { what, .. } => ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads {what}") },

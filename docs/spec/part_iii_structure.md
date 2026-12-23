@@ -400,7 +400,8 @@ expression" survive only as a reading of that order: a **discrete expression** i
   instances beyond the limit of Appendix C.2 is `E0341`. **Generated arrays**: an item declared under a generation `for` is an array
   keyed by iteration (`for k in 0..3 { pub signal q: Bit; }` declares `q[0..3]`), and the parent reaches `m.q[1]`; an inner `if` that
   elaborates the item for some iterations only leaves **gaps**: the array holds an element for those iterations alone. An index known
-  at elaboration that names a gap or lies outside the array is `E0342`; an index known only in the run is a panic of the run, `E0105`.
+  at elaboration that names a gap or lies outside the array is `E0342`; an index known only in the run is a panic of the run, `E0105`. An array with
+  a gap has no value as a whole: read whole, or handed whole to a port or a function, it is `E0342` naming its first absent element.
 - **§8.2.23** An item declared in a generation `for` makes an array, one element per iteration in
   iteration order, indexed from 0. Nested `for`s nest the array. Inside the loop body the name
   denotes the current iteration's element.
@@ -429,6 +430,9 @@ expression" survive only as a reading of that order: a **discrete expression** i
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.
+
+> **Resolution.** §8.2.7: a value of an array type holds every element of the type, and a gap has none to give, so a gapped
+> array is used by its elements. *(PARA REVISAO: `spec-closure` T324, ruled by the coordinator.)*
 
 > **Resolution.** §8.2.24 keeps every name visible in the whole body, as for other items, and moves
 > the existence check to elaboration, where the condition's value is known.
@@ -507,7 +511,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | `E0339` | a loop through a one-driver carrier (§8.2.3) | elaboration |
 | `E0340` | a generation range or condition is not `const` (§8.2.7) | elaboration |
 | `E0341` | a nesting of instances beyond the instance-depth limit of Appendix C.2 (§8.2.7) | elaboration |
-| `E0342` | a reference to an item whose generation arm was not elaborated (§8.2.24), a gap of a generated array, or an index outside one known at elaboration (§8.2.7) | elaboration |
+| `E0342` | a reference to an item whose generation arm was not elaborated (§8.2.24), a gap of a generated array, a use of one with a gap as a whole, or an index outside one known at elaboration (§8.2.7) | elaboration |
 | `E0343` | `inst.name` or a path `a.b[i].c` names an item that is not `pub` (§8.2.8); a path that names no item is `E0161` (§3.4) | elaboration |
 | §3 rule 12 | a recursion whose body makes structure (places, contributes, declares) and whose depth is not `const` (`E0126`, §8.2.7) | elaboration |
 | §5.2 | a definition target this module may not drive (§8.2.10): a second drive of a one-driver carrier (`E0220`), any other target (`E0222`); a carrier with both a definition and commits in one module (`E0221`) | elaboration |

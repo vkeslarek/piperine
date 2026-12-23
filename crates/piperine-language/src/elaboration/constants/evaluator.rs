@@ -54,7 +54,7 @@ pub struct ConstEval<'d, 't> {
     open_lets: Vec<DeclarationId>,
     /// The values of the module-body `let`s the outermost read of one evaluated so far: within that read every `let`
     /// of a chain is evaluated once.
-    let_values: BTreeMap<DeclarationId, TypeConstant>,
+    let_values: BTreeMap<generated::LetRead, TypeConstant>,
     /// How deep the reads of module-body `let`s nest.
     let_depth: u32,
     /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).

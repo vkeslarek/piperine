@@ -274,6 +274,10 @@ impl ValueLowering<'_, '_, '_> {
             ElementLookup::Failed => return None,
             ElementLookup::No => {}
         }
+        // one element of a `let` written in generation is the value of its iteration, never read through the array
+        if let Some(element) = self.structure().generated_let_element(scope, expr, &origin) {
+            return element;
+        }
         let whole = self.lower_expression(scope, base)?;
         let ValueType::Array(element, length) = self.type_of(whole) else {
             self.refuse(scope.values.file, span, ValueForm::IndexOfValueThatIsNotArray);

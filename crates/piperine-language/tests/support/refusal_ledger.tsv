@@ -314,8 +314,6 @@ Structure	GenerationForWhoseVariableIsNotName	generation (L76)	implemented; a ga
 Structure	GenericArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
 Structure	IndexThatIsNotInteger	generation (L76)	implemented; a gap read E0342	7
 Structure	IntegerOrNumberWidthInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	ItemDeclaredInGenerationIfThatNot	templates	implemented	7
-Structure	LetDeclaredInGenerationIfThatNot	templates	implemented	7
 Structure	LetInParamValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	LetOfChildWhoseTypeIsNot	templates	implemented	7
 Structure	LetWrittenInGenerationReadAsNo	templates	implemented	7

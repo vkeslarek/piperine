@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, ElementNames, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,6 +32,9 @@ pub struct BodyData {
     /// The arrays declared with no element, each by its name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) empty_arrays: Vec<EmptyArray>,
+    /// The names of the elements of each array of carriers whose element `k` is not `name[k]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) element_names: Vec<ElementNames>,
     /// The window of an array of carriers each child's port is given, parallel to `child_carriers`: `None` for a port
     /// bound whole or to a scalar carrier.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

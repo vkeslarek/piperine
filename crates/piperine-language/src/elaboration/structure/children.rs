@@ -572,16 +572,16 @@ impl StructureLowering<'_, '_, '_> {
             && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&place.declaration)).copied()
         {
             if place.elements.is_empty() {
-                return Some((index, None));
+                return self.digital().whole_array(scope.values.frame, place.declaration, scope.values.file, node.span).map(|()| (index, None));
             }
             return self.digital().carrier_window(scope, arg).flatten();
         }
         if !generated
             && let BodyExpressionKind::Path(path) = &node.kind
             && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
-            && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&decl))
+            && let Some(index) = self.state.structure.frames.get(scope.values.frame).and_then(|f| f.carriers.get(&decl)).copied()
         {
-            return Some((*index, None));
+            return self.digital().whole_array(scope.values.frame, decl, scope.values.file, node.span).map(|()| (index, None));
         }
         // an element `x[k]` or a sub-array `g[r]` of an array of carriers: the carrier and its window
         if (generated || matches!(node.kind, BodyExpressionKind::Index { .. }))

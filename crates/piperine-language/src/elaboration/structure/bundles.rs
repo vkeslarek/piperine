@@ -10,6 +10,7 @@ use piperine_ir::{CarrierWindow, ExpressionId as LoweredExpr, IrOrigin, Terminal
 use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::msl::Span;
 use crate::refusal::forms::DigitalForm;
 use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass};
 
@@ -105,22 +106,22 @@ impl StructureLowering<'_, '_, '_> {
     /// The nodes the leaf `from` of a bundle of the frame gives at the element its place names: its node, every node of an
     /// array-of-nodes field, or those of the element of an array of bundles (`lanes[k]` of `lanes.p: [Electrical; N]`), one
     /// terminal each, in order. `None` after a diagnostic.
-    fn leaf_node_run(&mut self, scope: &ElaboratorScope, from: &BundlePlace) -> Option<Vec<Terminal>> {
+    fn leaf_node_run(&mut self, scope: &ElaboratorScope, from: &BundlePlace, span: Span) -> Option<Vec<Terminal>> {
         let terminal = self.frame_node(scope.values.frame, from.declaration)?;
         let Some(shape) = self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.node_shapes.get(&from.declaration)).cloned() else { return Some(vec![terminal]) };
         let Terminal::Node(first) = terminal else { return None };
-        let (offset, length) = self.digital().element_run(scope, &shape, &from.elements)?;
+        let (offset, length) = self.digital().element_run(scope, &shape, &from.elements, span)?;
         Some((0..length as u32).map(|k| Terminal::Node(first + offset as u32 + k)).collect())
     }
 
     /// The window of the array carrier of the leaf `from` its element indexes name: the whole leaf with none, one element when
     /// they name every level, the run below them otherwise. `None` after a diagnostic.
-    fn leaf_window(&mut self, scope: &ElaboratorScope, from: &BundlePlace) -> Option<Option<CarrierWindow>> {
+    fn leaf_window(&mut self, scope: &ElaboratorScope, from: &BundlePlace, span: Span) -> Option<Option<CarrierWindow>> {
         if from.elements.is_empty() {
-            return Some(None);
+            return self.digital().whole_array(scope.values.frame, from.declaration, scope.values.file, span).map(|()| None);
         }
         let (shape, _) = self.digital().carrier_array_shape(from.declaration, scope.values.frame)?;
-        let (first, length) = self.digital().element_run(scope, &shape, &from.elements)?;
+        let (first, length) = self.digital().element_run(scope, &shape, &from.elements, span)?;
         Some(Some(CarrierWindow { first, length: (from.elements.len() < shape.dims.len()).then_some(length) }))
     }
 
@@ -154,7 +155,7 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.types.node_array(port).is_some() {
             let nodes = match &source {
                 LeafSource::Expression(expr) => self.digital().node_array_terminals(scope, *expr),
-                LeafSource::Leaf(from) => self.leaf_node_run(scope, from),
+                LeafSource::Leaf(from) => self.leaf_node_run(scope, from, span),
             };
             let Some(nodes) = nodes else { return false };
             bound.terminals.extend(nodes);
@@ -168,7 +169,7 @@ impl StructureLowering<'_, '_, '_> {
             let terminal = match &source {
                 LeafSource::Expression(expr) => self.analog().lower_terminal(scope, *expr),
                 // a node field, or the node of the element of an array of bundles the argument names
-                LeafSource::Leaf(from) => self.leaf_node_run(scope, from).and_then(|nodes| nodes.first().copied()),
+                LeafSource::Leaf(from) => self.leaf_node_run(scope, from, span).and_then(|nodes| nodes.first().copied()),
             };
             let Some(terminal) = terminal else {
                 self.refuse(scope.values.file, span, DigitalForm::FieldOfBundleThatIsNoNode);
@@ -181,7 +182,7 @@ impl StructureLowering<'_, '_, '_> {
             LeafSource::Expression(expr) => self.lower_carrier_argument(scope, instance, port, *expr),
             // the carrier of the leaf, or the window of it the element of an array of bundles names (struct of arrays)
             LeafSource::Leaf(from) => match self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.carriers.get(&from.declaration)).copied() {
-                Some(index) => self.leaf_window(scope, from).map(|window| (index, window)),
+                Some(index) => self.leaf_window(scope, from, span).map(|window| (index, window)),
                 None => None,
             },
         };

@@ -347,6 +347,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.state.structure.frames[from].generated = std::mem::take(&mut self.state.structure.generated);
         self.state.structure.generated = std::mem::take(&mut self.state.structure.frames[to].generated);
+        self.state.structure.generated.frame = to;
     }
 
     /// Lowers code of `frame` from here on: `scope` reads its names and the types read its params. The state of the
@@ -384,7 +385,6 @@ impl StructureLowering<'_, '_, '_> {
         let signals = children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Signal(_)) && node(c));
         for (decl, role) in ports.map(|d| (d, NodeRole::Port)).chain(signals.map(|d| (d, NodeRole::Signal))).collect::<Vec<_>>() {
             if self.state.types.node_array(decl).is_some() {
-                self.generated_items_complete(decl);
                 if let Some((shape, first)) = self.digital().add_node_array(decl, role, "", 0) {
                     self.state.structure.frames[0].nodes.insert(decl, first);
                     self.state.structure.frames[0].node_shapes.insert(decl, shape);
