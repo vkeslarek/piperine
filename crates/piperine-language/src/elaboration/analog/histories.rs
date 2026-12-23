@@ -116,6 +116,22 @@ impl AnalogLowering<'_, '_, '_> {
         self.state.builder.potential_tolerance(nature).filter(|tolerance| tolerance.get() > 0.0 && tolerance.get() != Self::SESSION_CHARGE_TOLERANCE)
     }
 
+    /// The `etol` of the `cross` `call` that is given none (§17.3 rule 2): the `ABSTOL` of the potential of the nature its nodes
+    /// share, whichever of them the run chooses. `None` for the session's `vntol`, where the nature declares its default.
+    pub(in crate::elaboration) fn crossing_tolerance(&mut self, call: BodyExpressionId) -> Option<LoweredExpr> {
+        let nature = self.carriers_of(call).into_iter().find_map(|carrier| match self.typed(carrier) {
+            Some(CheckedType::Node(nature)) => Some(nature),
+            _ => None,
+        })?;
+        let nature = self.nature(nature)?;
+        let tolerance = self.state.builder.potential_tolerance(nature).filter(|tolerance| tolerance.get() > 0.0 && tolerance.get() != Self::SESSION_POTENTIAL_TOLERANCE)?;
+        let origin = self.expression_origin(call);
+        Some(self.tolerance_constant(tolerance, origin))
+    }
+
+    /// The default of the session's `vntol` (§17.1), which a nature that declares it leaves to the option.
+    const SESSION_POTENTIAL_TOLERANCE: f64 = 1e-6;
+
     /// The default of the session's `chgtol` (§17.2.1), which a nature that declares it leaves to the option.
     const SESSION_CHARGE_TOLERANCE: f64 = 1e-14;
 

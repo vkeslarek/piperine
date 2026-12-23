@@ -19,7 +19,6 @@ spec-closure	C323	run lang-msl names no test errors::ref09_ac1_item_stands_where
 spec-closure	C324	run lang-refusals names no test ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner
 spec-closure	C325	run lang-refusals names no test ref10_ac2_pin_guard_count_owner_rows_stay_four
 spec-closure	C326	run lang-refusals names no test ref10_ac3_phase_empties_row_table_same_commits_delete
-spec-closure	C346	run solver-transient names no test crossing_rules::core05_ac1_cross_e_has_no_etol_default_abstol
 spec-closure	C358	run book names no test inventory_guard::text03_ac1_feature_merges_book_state_cd_121_cd
 spec-closure	C360	run parity-values names no test reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than
 spec-closure	C361	run parity-twins names no test corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl

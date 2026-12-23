@@ -304,7 +304,10 @@ impl DigitalLowering<'_, '_, '_> {
                 // what it watches is the potential of the branch, the defining expression of an explicit node (§13 rule 12)
                 let watched = self.without_locals(scope, expr, |this, scope| this.analog().called_branch_potential(scope, expr))?;
                 let ttol = self.tolerance(scope, ttol)?;
-                let etol = self.tolerance(scope, etol)?;
+                let etol = match self.tolerance(scope, etol)? {
+                    Some(given) => Some(given),
+                    None => self.analog().crossing_tolerance(expr),
+                };
                 Some(vec![Disjunct { source: EventSource::Cross { expression: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
             _ if self.state.types.core_item(expr) == Some(LanguageItem::At) => {
@@ -408,7 +411,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The `ttol` or `etol` argument `arg` of `cross`, lowered as an optional input (`optional_inputs.rs`): `Some(None)` for one
-    /// left out or given `None` (the watch keeps the solver's default), `Some(Some(value))` for the value the checker let stand
+    /// left out or given `None` (the default tolerance of §17.3 rule 2), `Some(Some(value))` for the value the checker let stand
     /// (row 17), `None` after a diagnostic.
     fn tolerance(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>) -> Option<Option<LoweredExpr>> {
         let lowered = self.values().optional_input(scope, arg, OptionalInputRead::EventArgument)?;
