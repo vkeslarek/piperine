@@ -369,7 +369,7 @@ Each model has a matrix: rows are conditions, columns are analyses. A cell is on
 
 A twin is small: one device, its sources, at most a load. The existing fixtures of `tests/e2e/twins/` (66 netlists, 24 with an MSL twin today) are kept, and their hand-written `devices.msl` is replaced by `std::spice` once the models it holds have landed (phases 1 and 4).
 
-**The cells as written (2026-12-23).** 6,205 cells: 6,046 have a twin, 159 a reason. `cells.md` counts them per matrix and lists the 159 by the group of their reason; 42 of them wait for something that has since arrived and are open.
+**The cells as written (2026-12-23).** 6,450 cells: 6,320 have a twin, 130 a reason. `cells.md` counts them per matrix and lists the 130 by the group of their reason.
 
 ### 6.3 Layout and generation
 
