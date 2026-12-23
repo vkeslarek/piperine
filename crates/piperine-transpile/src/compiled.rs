@@ -42,7 +42,10 @@ pub struct CompiledReport {
     pub warnings: String,
 }
 
-/// A design compiled, cached and loaded.
+/// A design compiled, cached and loaded. It is `Send + Sync`, by its fields alone: it is never written after `bind`, and what
+/// it holds of its library is shared references to what any thread may read (ABI §12.4) and the derive function, pure
+/// code. So several threads may each build a circuit of one compiled design, on instances of their own (ABI §12.2,
+/// §12.6).
 #[derive(Debug)]
 pub struct Compiled {
     pub(crate) ir: Arc<Ir>,
