@@ -11,6 +11,22 @@ use crate::analyses::noise::NoiseKind;
 
 pub use piperine_analog_solver::error::Result;
 
+/// A flow term a host asks an analysis for: the instance path and the term's name.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FlowTerm {
+    /// The path of the instance.
+    pub instance: String,
+    /// The name of the term in the instance's shape.
+    pub term: String,
+}
+
+impl FlowTerm {
+    /// The name a result gives the flow: `i(<instance>)`.
+    pub fn label(&self) -> String {
+        format!("i({})", self.instance)
+    }
+}
+
 /// Per-analysis convergence + performance diagnostics. Accumulated during
 /// the solve; returned on the result type. Always-on (counter increments
 /// are negligible); `Default::default()` zeroes everything for analyses
@@ -548,12 +564,25 @@ pub struct AcAnalysisStep {
     /// Frequency of this small-signal solution in hertz.
     pub frequency: f64,
     values: HashMap<Arc<AnalogVariable>, Complex<f64>>,
+    /// The phasors of the flow terms the sweep was asked for (`AcSolver::with_terms`).
+    term_phasors: HashMap<FlowTerm, Complex<f64>>,
 }
 
 impl AcAnalysisStep {
     /// Records complex analog values at the given frequency.
     pub fn new(frequency: f64, values: HashMap<Arc<AnalogVariable>, Complex<f64>>) -> Self {
-        Self { frequency, values }
+        Self { frequency, values, term_phasors: HashMap::new() }
+    }
+
+    /// This step with the phasors of the flow terms the sweep was asked for.
+    pub fn with_term_phasors(mut self, term_phasors: HashMap<FlowTerm, Complex<f64>>) -> Self {
+        self.term_phasors = term_phasors;
+        self
+    }
+
+    /// The phasor of a flow term; `None` for a term the sweep was not asked for.
+    pub fn term_phasor(&self, term: &FlowTerm) -> Option<Complex<f64>> {
+        self.term_phasors.get(term).copied()
     }
 
     /// The small-signal value of an analog variable, if present.

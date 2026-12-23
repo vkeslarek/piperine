@@ -14,6 +14,7 @@ use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
+use crate::circuit::result::FlowTerm;
 use crate::prelude::{AcAnalysisResult, AcAnalysisStep};
 
 use num_complex::Complex;
@@ -124,17 +125,37 @@ impl AcSystem<'_> {
     /// assembly. No reaction runs and no pin changes during a sweep.
     fn assemble_device(&mut self) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, Complex<f64>>>> {
         let op = Self::operating_vector(self.circuit, &self.dc_point);
-        let amb = SolveEnvironment {
+        let amb = self.ambient();
+        let bound = &mut self.circuit.abi;
+        let (mut matrix, rhs) = bound.analog.assemble_ac(&op, amb)?;
+        matrix.extend(rhs);
+        Ok(matrix)
+    }
+
+    /// The coordinates of a solve at the system's frequency (ABI §7.1).
+    fn ambient(&self) -> SolveEnvironment {
+        SolveEnvironment {
             time: 0.0,
             frequency: self.frequency,
             is_static: false,
             gmin: self.context.tolerances.gmin,
             source_scale: 1.0,
-        };
-        let bound = &mut self.circuit.abi;
-        let (mut matrix, rhs) = bound.analog.assemble_ac(&op, amb)?;
-        matrix.extend(rhs);
-        Ok(matrix)
+        }
+    }
+
+    /// The phasor of each of `terms` at the system's frequency, where the unknowns have the phasors `solution`. A
+    /// circuit asked for no term evaluates nothing.
+    fn term_phasors(&mut self, terms: &[FlowTerm], solution: &[Complex<f64>]) -> crate::circuit::result::Result<HashMap<FlowTerm, Complex<f64>>> {
+        if terms.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let operating_point = Self::operating_vector(self.circuit, &self.dc_point);
+        let ambient = self.ambient();
+        let analog = &mut self.circuit.abi.analog;
+        terms
+            .iter()
+            .map(|asked| Ok((asked.clone(), analog.term_phasor(&operating_point, ambient, &asked.instance, &asked.term, solution)?)))
+            .collect()
     }
 }
 
@@ -149,6 +170,8 @@ pub struct AcSolver<'a> {
         NewtonRaphsonSolver<AnalogReference, Complex<f64>>,
     /// Convergence tunables (MD-04); AC is linear, so only `max_iter` matters.
     pub policy: piperine_analog_solver::tolerances::Policy,
+    /// The flow terms each step of the sweep gives the phasor of.
+    terms: Vec<FlowTerm>,
 }
 
 impl<'a> AcSolver<'a> {
@@ -200,7 +223,14 @@ impl<'a> AcSolver<'a> {
             Err(error) => return Err(system.circuit.name_error(error)),
         };
 
-        Ok(Self { system, solver, policy: piperine_analog_solver::tolerances::Policy::default() })
+        Ok(Self { system, solver, policy: piperine_analog_solver::tolerances::Policy::default(), terms: Vec::new() })
+    }
+
+    /// The flow terms whose phasor each step of the sweep gives (`AcAnalysisStep::term_phasor`), in place of those
+    /// asked before. A term the circuit does not have fails the sweep naming it.
+    pub fn with_terms(mut self, terms: Vec<FlowTerm>) -> Self {
+        self.terms = terms;
+        self
     }
 
     /// Performs AC frequency sweep analysis.
@@ -244,7 +274,8 @@ impl<'a> AcSolver<'a> {
                     values.insert(reference.variable().clone(), solution[idx]);
                 }
             }
-            data.push(AcAnalysisStep::new(f_hz, values));
+            let phasors = self.system.term_phasors(&self.terms, &solution.to_vec())?;
+            data.push(AcAnalysisStep::new(f_hz, values).with_term_phasors(phasors));
         }
 
         let result = AcAnalysisResult::new(data);

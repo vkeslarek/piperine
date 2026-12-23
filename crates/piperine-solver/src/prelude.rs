@@ -51,7 +51,7 @@ pub use piperine_analog_solver::convergence::{
 
 // ── Results ────────────────────────────────────────────────────────────────
 pub use crate::circuit::result::{
-    AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, NoiseAnalysisResult, NoiseContribution,
+    AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, FlowTerm, NoiseAnalysisResult, NoiseContribution,
     PoleZeroResult, SpResult, TransferFunctionAnalysisResult, TransferType, TransientAnalysisResult, TransientStep, DigitalNets,
 };
 
