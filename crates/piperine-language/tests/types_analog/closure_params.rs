@@ -10,7 +10,7 @@ impl ClosureDevice {
     /// The source with the device over nodes, `closure` bound at its placement.
     fn over_nodes(closure: &str) -> String {
         format!(
-            "module Dev<F: Fn(Electrical, Electrical) -> f64>(o: Electrical, a: Electrical, b: Electrical) {{ f: F; }}\nanalog for Dev {{ v(o) +> f(a, b); }}\n\
+            "module Dev<F: Fn(Electrical, Electrical) -> f64>(o: Electrical, a: Electrical, b: Electrical) {{ f: F; }}\nanalog<F> for Dev<F> {{ v(o) +> f(a, b); }}\n\
              module Top() {{ k: f64 = 2.0; signal o: Electrical; signal a: Electrical; signal b: Electrical; let d = Dev(o, a, b) {{ f: {closure} }}; }}\n"
         )
     }

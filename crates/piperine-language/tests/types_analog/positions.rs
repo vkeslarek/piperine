@@ -906,7 +906,7 @@ mod function_value_positions {
         // and a local `const` inside a closure inside a `const`
         let src = "fn later() -> f64 { now() }\nconst K: f64 = later() + { let g = || { const J: f64 = later(); J }; 0.0 };\nmodule Top() { }";
         let (codes, _, _) = PositionSource::model_refused(src);
-        assert_eq!(codes, ["E0188", "P0001", "E0188"], "the outer read, the refused item in a block, and the inner read the outer skip no longer hides");
+        assert_eq!(codes, ["E0188", "E0188"], "the outer read, and the inner read in the item of a block the outer skip no longer hides");
     }
 }
 

@@ -899,7 +899,7 @@ fn every_pattern_of_the_grammar_gives_its_value() {
     // + 16 (unit struct) = 50
     let items = "struct U; struct P { a: u8, b: u8 } struct W(u8, u8);\n\
         fn f(n: u8, s: str, p: P, w: W, a: [u8; 4], u: U) -> u8 {\n\
-        match n { 3 => 1, _ => 0 } + match s { \"on\" => 2, _ => 0 } + match n { 0..=2 => 0, 3..=5 => 4, _ => 0 }\n\
+        (match n { 3 => 1, _ => 0 }) + match s { \"on\" => 2, _ => 0 } + match n { 0..=2 => 0, 3..=5 => 4, _ => 0 }\n\
         + match n { 1 | 3 => 8, _ => 0 } + match n { x @ 2..=9 => x, _ => 0 } + match p { P { a: 1, b } => b, _ => 0 }\n\
         + match w { W(x, 2) => x, _ => 0 } + match a { [first, .., last] => first + last } + match u { U => 16 } }";
     let params = "p: u8 = f(3, \"on\", P { a: 1, b: 5 }, W(6, 2), [1, 2, 3, 4], U);";

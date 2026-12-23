@@ -11,17 +11,17 @@ use super::element_commits::PlaceTarget;
 use crate::elaboration::structure::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::DigitalForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, PomResolution};
 
 impl DigitalLowering<'_, '_, '_> {
     /// The definitions of the module of the active frame, in source order, as drives of the body; read in `scope`. A definition written in
     /// generation is one drive per iteration that elaborates it, its loop variables the iteration's constants (§8.2.23).
-    pub(in crate::elaboration) fn lower_definitions(&mut self, scope: &ElaboratorScope) {
+    pub(in crate::elaboration) fn lower_definitions(&mut self, body: &mut ElaboratorScope) {
         let items: Vec<(DeclarationId, Iteration)> = self.state.structure.generated.unrolled().to_vec();
         for (child, iteration) in items {
             let data = self.state.design.declaration_data(child).clone();
             let DeclarationKind::Definition(definition) = &data.kind else { continue };
-            let mut iteration_scope = ElaboratorScope::sub_scope(scope);
+            let mut iteration_scope = ElaboratorScope::sub_scope(body);
             for (variable, value) in &iteration.values {
                 iteration_scope.values.unrolled.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
             }
@@ -40,7 +40,10 @@ impl DigitalLowering<'_, '_, '_> {
             }
             let origin = self.state.locator.declaration(child);
             self.record_drive_site(&target, DriveWay::Definition, scope.values.file, self.state.design.expression_node(definition.place).span);
-            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) {
+            iteration_scope.values.locals = std::mem::take(&mut body.values.locals);
+            let lowered = self.lower_drive_value(&mut iteration_scope, definition.value, definition.after);
+            body.values.locals = std::mem::take(&mut iteration_scope.values.locals);
+            if let Some((value, after)) = lowered {
                 self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value, after, origin, element: target.constant, path: target.path });
             }
         }
@@ -74,13 +77,29 @@ impl DigitalLowering<'_, '_, '_> {
         None
     }
 
-    /// The value and the delay of a drive, each lowered in a scope of its own: a drive has no
-    /// local (the IR's `Drive` holds expressions only), so a `match` reads its scrutinee at each
-    /// test and a `let` inside one is `P0001`.
-    pub(in crate::elaboration) fn lower_drive_value(&mut self, scope: &ElaboratorScope, value: BodyExpressionId, after: Option<BodyExpressionId>) -> Option<(LoweredExpr, Option<LoweredExpr>)> {
+    /// Whether the source of `expression` holds a `let` statement or a loop.
+    fn binds_locals(&self, expression: BodyExpressionId) -> bool {
+        let walk = crate::pom::BodyWalk::new(self.state.design);
+        let mut expressions = vec![expression];
+        walk.descendants_depth_first(expression, &mut expressions);
+        let binds = |block: &crate::pom::BlockNode| block.statements.iter().any(|statement| matches!(self.state.design.statement_node(*statement).kind, BodyStatementKind::Let { .. }));
+        expressions.iter().any(|expression| match &self.state.design.expression_node(*expression).kind {
+            BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } => true,
+            BodyExpressionKind::Block(block) => binds(block),
+            BodyExpressionKind::If { then, .. } => binds(then),
+            _ => false,
+        })
+    }
+
+    /// The value and the delay of a drive, each lowered in a scope of its own. A drive is an expression of the body, so
+    /// the `let`s and loops written in it bind locals of the body's table, in the block that holds them.
+    pub(in crate::elaboration) fn lower_drive_value(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, after: Option<BodyExpressionId>) -> Option<(LoweredExpr, Option<LoweredExpr>)> {
         let mut sub = ElaboratorScope::sub_scope(scope);
         sub.values.position = crate::types::PositionRow::numbered(12);
-        sub.digital.no_locals = true;
+        // only a `let` or a loop written in the drive binds: without one, a name a pattern binds reads its scrutinee where it
+        // is read, and the drive holds no local
+        sub.digital.no_locals = !self.binds_locals(value) && !after.is_some_and(|after| self.binds_locals(after));
+        sub.values.locals = std::mem::take(&mut scope.values.locals);
         let origin = self.expression_origin(value);
         let lowered = self.values().lower_rooted(&mut sub, origin, |values, sub| values.lower_expression(sub, value));
         let delay = match after {
@@ -90,11 +109,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             None => None,
         };
-        if !sub.values.locals.is_empty() {
-            let span = self.state.design.expression_node(value).span;
-            self.refuse(scope.values.file, span, DigitalForm::LetInsideDefinition);
-            return None;
-        }
+        scope.values.locals = std::mem::take(&mut sub.values.locals);
         if lowered.is_none() && self.state.diagnostics.is_empty() {
             let span = self.state.design.expression_node(value).span;
             self.refuse_silent_failure(scope.values.file, span, DigitalForm::DriveValue);
@@ -109,7 +124,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// An expression at the `in` carrier port `port` of the placement named `instance`: the
     /// signal carrier `<instance>.<port>` of the parent and its undelayed drive. The carrier's
     /// index, or `None` after a diagnostic.
-    pub(in crate::elaboration) fn anonymous_definition(&mut self, scope: &ElaboratorScope, instance: &str, port: DeclarationId, value: BodyExpressionId) -> Option<u32> {
+    pub(in crate::elaboration) fn anonymous_definition(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, value: BodyExpressionId) -> Option<u32> {
         let ty = self.carried_type(port)?;
         let port_name = self.state.design.declaration_data(port).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let origin = self.expression_origin(value);

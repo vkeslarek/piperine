@@ -72,10 +72,9 @@ impl RefusedForm {
             BodyStatementKind::Let { else_: Some(_), .. } => ValueForm::LetElse.into(),
             BodyStatementKind::Let { .. } => ValueForm::LetStatement.into(),
             BodyStatementKind::Expression { .. } => ValueForm::ExpressionStatement.into(),
-            BodyStatementKind::Item(_) => ValueForm::ItemInsideBlock.into(),
             BodyStatementKind::Contribution { .. } => ValueForm::Contribution.into(),
             BodyStatementKind::Commit { .. } => ValueForm::Commit.into(),
-            BodyStatementKind::Empty => ValueForm::EmptyStatement.into(),
+            BodyStatementKind::Empty | BodyStatementKind::Item(_) => ValueForm::EmptyStatement.into(),
             BodyStatementKind::Signal(_) => ValueForm::SignalStatement.into(),
             BodyStatementKind::Reaction(_) => ItemForm::OnReaction.into(),
         }

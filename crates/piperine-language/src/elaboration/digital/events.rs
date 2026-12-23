@@ -282,25 +282,21 @@ impl DigitalLowering<'_, '_, '_> {
             _ => {
                 let before = scope.values.locals.len();
                 let lowered = self.values().lower_expression(scope, expr)?;
-                let span = self.state.design.expression_node(expr).span;
-                self.add_conjunct(scope, lowered, before, span, d)
+                self.add_conjunct(scope, lowered, before, d);
+                Some(())
             }
         }
     }
 
-    /// The lowered `bool` `conjunct` joins the guard of `d`: the continuous part when it reads a probe or a local, the
-    /// discrete part otherwise. `locals` is how many locals the scope held before `conjunct` was lowered, and a `let`
-    /// it added to the discrete part is refused. `None` after a diagnostic.
-    pub(in crate::elaboration) fn add_conjunct(&mut self, scope: &mut ElaboratorScope, conjunct: LoweredExpr, locals: usize, span: crate::msl::Span, d: &mut Disjunct) -> Option<()> {
-        if self.continuous(conjunct) || self.reads_local(conjunct) {
+    /// The lowered `bool` `conjunct` joins the guard of `d`: the continuous part when it reads a probe or binds or reads a
+    /// local, which live in the body where that part is tested, the discrete part otherwise. `locals` is how many locals the
+    /// scope held before `conjunct` was lowered.
+    pub(in crate::elaboration) fn add_conjunct(&mut self, scope: &ElaboratorScope, conjunct: LoweredExpr, locals: usize, d: &mut Disjunct) {
+        if self.continuous(conjunct) || scope.values.locals.len() > locals || self.reads_local(conjunct) {
             d.continuous.push(conjunct);
-        } else if scope.values.locals.len() > locals {
-            self.refuse(scope.values.file, span, AnalogForm::LetInDiscretePartOfGuard);
-            return None;
         } else {
             d.discrete.push(conjunct);
         }
-        Some(())
     }
 
     /// Whether the lowered expression `expr` reads a local of the body being lowered: a conjunct that

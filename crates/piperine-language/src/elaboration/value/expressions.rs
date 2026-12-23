@@ -946,7 +946,8 @@ impl ValueLowering<'_, '_, '_> {
                 Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
                 None => ok = false,
             },
-            BodyStatementKind::Empty => {}
+            // an item of a block is a declaration, used where its name is (§1.5): the statement itself runs nothing
+            BodyStatementKind::Empty | BodyStatementKind::Item(_) => {}
             BodyStatementKind::Contribution { left: lhs, right: rhs } => ok &= self.analog().lower_contribution(scope, out, *lhs, *rhs, node.span),
             BodyStatementKind::Commit { place, value, after } => ok &= self.digital().lower_commit(scope, out, *place, *value, *after),
             _ => {

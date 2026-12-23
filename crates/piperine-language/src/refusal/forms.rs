@@ -173,8 +173,6 @@ pub enum ValueForm {
     IntegerType,
     /// `is_empty` of a range with a missing bound
     IsEmptyOfRangeWithMissingBound,
-    /// item inside a block
-    ItemInsideBlock,
     /// an item of a child placed in generation, read without naming its iteration: index every loop
     ItemOfChildPlacedInGenerationRead,
     /// an iterator consumer with other arguments than the row takes
@@ -479,7 +477,6 @@ impl ValueForm {
         ValueForm::InsideTupleType,
         ValueForm::IntegerType,
         ValueForm::IsEmptyOfRangeWithMissingBound,
-        ValueForm::ItemInsideBlock,
         ValueForm::ItemOfChildPlacedInGenerationRead,
         ValueForm::IteratorConsumerWithOtherArgumentsThanRow,
         ValueForm::IteratorMethodOutsideAppendix,
@@ -675,7 +672,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::InsideTupleType), text: "a `{}` inside a tuple type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IntegerType), text: "integer type `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IsEmptyOfRangeWithMissingBound), text: "`is_empty` of a range with a missing bound", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ItemInsideBlock), text: "item inside a block", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ItemOfChildPlacedInGenerationRead), text: "an item of a child placed in generation, read without naming its iteration: index every loop", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorConsumerWithOtherArgumentsThanRow), text: "an iterator consumer with other arguments than the row takes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorMethodOutsideAppendix), text: "an iterator method outside Appendix H.7", owner: RefusalOwner::Unswept },
@@ -971,8 +967,6 @@ pub enum AnalogForm {
     InsideOptionMethod,
     /// a `let` in the argument of an event
     LetInArgumentOfEvent,
-    /// a `let` in the discrete part of a guard
-    LetInDiscretePartOfGuard,
     /// a `let` in the guard of a head split per disjunct
     LetInGuardOfHeadSplitPer,
     /// a `let` of a pattern that is no name in {}
@@ -1052,7 +1046,6 @@ impl AnalogForm {
         AnalogForm::IndexOfValueThatIsNoArray,
         AnalogForm::InsideOptionMethod,
         AnalogForm::LetInArgumentOfEvent,
-        AnalogForm::LetInDiscretePartOfGuard,
         AnalogForm::LetInGuardOfHeadSplitPer,
         AnalogForm::LetOfPatternThatIsNoName,
         AnalogForm::LevelCastToTypeThatHasNo,
@@ -1112,7 +1105,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::IndexOfValueThatIsNoArray), text: "an index of a value that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::InsideOptionMethod), text: "a `{}` inside an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInArgumentOfEvent), text: "a `let` in the argument of an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInDiscretePartOfGuard), text: "a `let` in the discrete part of a guard", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInGuardOfHeadSplitPer), text: "a `let` in the guard of a head split per disjunct", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetOfPatternThatIsNoName), text: "a `let` of a pattern that is no name in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },
@@ -1189,8 +1181,6 @@ pub enum DigitalForm {
     InitialValueOfArrayOfNodesThat,
     /// an initial value of a nested array of carriers other than `[x; K]`
     InitialValueOfNestedArrayOfCarriers,
-    /// a `let` inside a definition
-    LetInsideDefinition,
     /// `{}` of a const argument
     OfConstArgument,
     /// a part of a nested array of carriers as a value: name an element
@@ -1230,7 +1220,6 @@ impl DigitalForm {
         DigitalForm::InitialValueOfArrayOfNodesOther,
         DigitalForm::InitialValueOfArrayOfNodesThat,
         DigitalForm::InitialValueOfNestedArrayOfCarriers,
-        DigitalForm::LetInsideDefinition,
         DigitalForm::OfConstArgument,
         DigitalForm::PartOfNestedArrayOfCarriersAs,
         DigitalForm::TargetThatIsNotCarrierOfThis,
@@ -1262,7 +1251,6 @@ impl DigitalForm {
         RefusalRow { form: RefusedForm::Digital(DigitalForm::InitialValueOfArrayOfNodesOther), text: "an initial value of an array of nodes other than `[x; K]` or `[a, b, c]`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::InitialValueOfArrayOfNodesThat), text: "an initial value of an array of nodes that is not an `f64`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::InitialValueOfNestedArrayOfCarriers), text: "an initial value of a nested array of carriers other than `[x; K]`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::LetInsideDefinition), text: "a `let` inside a definition", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::OfConstArgument), text: "`{}` of a const argument", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::PartOfNestedArrayOfCarriersAs), text: "a part of a nested array of carriers as a value: name an element", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::TargetThatIsNotCarrierOfThis), text: "a target that is not a carrier of this module", owner: RefusalOwner::Unswept },

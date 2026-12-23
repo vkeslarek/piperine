@@ -273,8 +273,8 @@ impl FunctionLowering<'_, '_, '_> {
             let origin = self.expression_origin(cond);
             lowered = self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: lowered }, ValueType::Bool, origin);
         }
-        let span = self.state.design.expression_node(cond).span;
-        self.digital().add_conjunct(scope, lowered, locals, span, disjunct)
+        self.digital().add_conjunct(scope, lowered, locals, disjunct);
+        Some(())
     }
 
     /// `match scrutinee { arms }` that yields the event. A scrutinee that folds takes its arm. One decided at the instant
@@ -315,9 +315,8 @@ impl FunctionLowering<'_, '_, '_> {
             let earlier: Vec<_> = arms[..position].iter().map(ArmSelector::of).collect();
             for mut disjunct in found? {
                 let tests = self.values().standalone_arm_tests(scope, scrutinee, &earlier, (!last).then(|| ArmSelector::of(arm)))?;
-                let span = self.state.design.expression_node(arm.body).span;
                 for test in tests {
-                    self.digital().add_conjunct(scope, test, scope.values.locals.len(), span, &mut disjunct)?;
+                    self.digital().add_conjunct(scope, test, scope.values.locals.len(), &mut disjunct);
                 }
                 all.push(disjunct);
             }

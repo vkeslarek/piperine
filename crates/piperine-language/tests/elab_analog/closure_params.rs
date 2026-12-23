@@ -9,7 +9,7 @@ struct ClosureDevice;
 impl ClosureDevice {
     fn source(of: &str, closure: &str) -> String {
         format!(
-            "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electrical) {{ f: F; }}\nanalog for Dev {{ i(o) +> {of}; }}\n\
+            "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electrical) {{ f: F; }}\nanalog<F> for Dev<F> {{ i(o) +> {of}; }}\n\
              module Load(p: Electrical) {{}}\nanalog for Load {{ i(p) +> v(p); }}\n\
              module Top() {{ k: f64 = 2.0; signal c: Electrical; signal o: Electrical; let d = Dev(o, c) {{ f: {closure} }}; let r = Load(o); }}\n"
         )

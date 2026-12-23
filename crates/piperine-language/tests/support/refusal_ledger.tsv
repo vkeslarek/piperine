@@ -83,7 +83,6 @@ Value	InsideTuple	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6
 Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
 Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented (T302)	6
-Value	ItemInsideBlock	items in odd positions	implemented	6
 Value	ItemOfChildPlacedInGenerationRead	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -242,7 +241,6 @@ Analog	GuardedLimitWhoseInputBindsLocal	"binds a local" inputs	implemented	6
 Analog	IndexOfValueThatIsNoArray	unnamed by any sub-family (design D-1)	E0180 (T303)	6
 Analog	InsideOptionMethod	"binds a local" inputs	implemented	6
 Analog	LetInArgumentOfEvent	"binds a local" inputs	implemented	6
-Analog	LetInDiscretePartOfGuard	"binds a local" inputs	implemented	6
 Analog	LetInGuardOfHeadSplitPer	"binds a local" inputs	implemented	6
 Analog	LetOfPatternThatIsNoName	"binds a local" inputs	implemented	6
 Analog	LevelCastToTypeThatHasNo	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
@@ -286,7 +284,6 @@ Digital	IndexOfArrayOfNodesPastIts	LetInsideDefinition, DriveValue, Field*, Elem
 Digital	InitialValueOfArrayOfNodesOther	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	InitialValueOfArrayOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	InitialValueOfNestedArrayOfCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	LetInsideDefinition	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
 Digital	OfConstArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Digital	PartOfNestedArrayOfCarriersAs	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222 (T343)	8

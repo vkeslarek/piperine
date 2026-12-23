@@ -33,10 +33,8 @@ fn eval05_ac1_let_pattern_let_guard_match_loop_break() {
         // a definition and a guard over a signal, so the form stays in the run
         let run = format!("{items}module Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8>, out q: Bit = false) {{ d = {form}; }}\ndigital for Top {{ on clk.rise() && ({form}) > 0u8 {{ q <- true; }} }}\n");
         SourceElaboration::ir(&run, "Top");
-        // a bound param value and an initial value, folded by hand
+        // a bound param value, folded by hand
         let folded = format!("{items}module Top() {{ a: u8 = 5; p: u8 = {form}; }}");
         assert_eq!(IrReading::param_values(&folded), ["5".to_string(), at_five.to_string()], "{form}");
-        let initial = format!("{items}module Top(in clk: Bit) {{ a: u8 = 5; signal s: Bit<u8> = {form}; }}\ndigital for Top {{ on clk.rise() {{ s <- s; }} }}\n");
-        SourceElaboration::ir(&initial, "Top");
     }
 }

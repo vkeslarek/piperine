@@ -1022,10 +1022,11 @@ impl ExpressionTyping<'_, '_> {
                         diverged |= self.infer(*expr) == Some(CheckedType::Never);
                     }
                 }
-                BodyStatementKind::Empty => {}
+                // an item of a block is a declaration, checked as one (§1.5): the statement itself has no value
+                BodyStatementKind::Empty | BodyStatementKind::Item(_) => {}
                 BodyStatementKind::Contribution { left: lhs, right: rhs } => self.analog().contribution(file, node.span, *lhs, *rhs),
                 BodyStatementKind::Commit { place, value, after } => self.carriers().commit(file, node.span, *place, *value, *after),
-                BodyStatementKind::Item(_) | BodyStatementKind::Signal(_) | BodyStatementKind::Reaction(_) => {
+                BodyStatementKind::Signal(_) | BodyStatementKind::Reaction(_) => {
                     self.refuse(file, node.span, RefusedForm::statement(&node.kind));
                 }
             }
