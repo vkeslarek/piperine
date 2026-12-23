@@ -263,10 +263,12 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(selection) = scope.values.reference_selection.as_mut() else { return };
         let mut open = vec![root];
         while let Some(at) = open.pop() {
-            if !selection.positions.insert(at) {
+            let kind = &self.state.design.expression_node(at).kind;
+            // an arm that returns gives the choice no value: what it returns is a position of its own (`note_returned_references`)
+            if matches!(kind, BodyExpressionKind::Return(_)) || !selection.positions.insert(at) {
                 continue;
             }
-            match &self.state.design.expression_node(at).kind {
+            match kind {
                 BodyExpressionKind::Parenthesized(inner) => open.push(*inner),
                 BodyExpressionKind::If { then, else_, .. } => open.extend(self.block_value(then).into_iter().chain(*else_)),
                 BodyExpressionKind::Match { arms, .. } => open.extend(arms.iter().map(|arm| arm.body)),

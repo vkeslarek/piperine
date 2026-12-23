@@ -68,6 +68,14 @@ impl StageInference<'_, '_> {
         }
     }
 
+    /// Whether `part` is the name of a function that the call of kind `kind` calls, in a body read for its content: what the call
+    /// reads is decided by the handles it is given (`call_of`), never by what the function would read in the run.
+    pub(super) fn names_what_the_call_reads(&self, kind: &BodyExpressionKind, part: BodyExpressionId) -> bool {
+        matches!(kind, BodyExpressionKind::Call { callee, .. } if *callee == part)
+            && self.table.environments.captured(self.current).is_some()
+            && self.named(part).is_some_and(|name| matches!(self.design.declaration_data(name).kind, DeclarationKind::Fn(_)))
+    }
+
     /// Whether `expr` is a call that is given a captured handle, met while a body is read for its content.
     pub(super) fn gives_a_captured_handle(&self, expr: BodyExpressionId) -> bool {
         self.handles_given(expr) == Some(HandleSource::Captured)
