@@ -40,6 +40,13 @@ anonymous instance (T311).
 | no test | refused-after: `alias D = ddt {};` | T322 | No test, listing or `.msl` file writes an alias of a core primitive (`grep "alias .* = (ddt\|delay\|limit\|noise\|convolve\|cross\|at)"`) |
 | `source_behavior/behavioral_sources.rs` (`sm19_ac4_environment_time_temper_hertz_match_ngspice`) | behaves-otherwise: `temper` of a behavioural source is the run's temperature | T481 | New pin against ngspice; no test of the head read `temper` at a run temperature |
 | the twins of `piperine-parity` that read a named `let` of a device of `std::spice` at `m` other than 1 | behaves-otherwise: a device that implements `InstanceMultiplicity` reports its `let`s per copy | 7c, after T479 | The expected column is divided by `m`; node potentials and port flows do not move |
+| `elab_structure/generation.rs` (the array with gaps) | legal by a rule already in the spec (§8.2.23) | T324 | `P0001` "a generated array with gaps" becomes the array; the read of an absent element is `E0342` |
+| `host/carrier_arrays.rs` (new test) | behaves-otherwise: an index past an inner level | T790 | `g[r][c]` with `c` past the row ends the run (`E0105`) |
+| `elab_structure/nested_reach.rs` (the L94 and L96 messages, `missing` and `hidden`), `pom/classify.rs`, `commands/info.rs`, `piperine-python` `test_metadata.py` | behaves-otherwise: the code of a diagnostic; the reads of L94 and L96 are legal by §8.2.8 | T325 | `P0001` becomes the value; a missing item is `E0161`, not `E0343`; `info` lists the `pub` items and the sites after the aliases |
+| `elab_structure/templates.rs` (the index past an array of templates) | the text of a diagnostic, its code unmoved | T326 | "the index 2 is out of range for an array of 2 elements" |
+| `tests/book/welcome.rs`, `tests/book/compiler.rs`, one row of `tests/book/inventory.tsv` | behaves-otherwise: the code of a diagnostic | T326 | The Book's example of `P0001`, a param of type `fn(f64) -> f64`, is `E0180` by §8.1.15: the example is an `extern module` now |
+| `elab_structure/structure_forms.rs` (new) | legal after: a generation `for` over an array and a param that holds a `str` or a module in a part | T326 | New pin of the 32 rows of the `Structure` family |
+| `spice/multiplicity.rs` (5 cells to 7) | no row: no program moves | T791 | Two cells of the current source at `m = 3`, `ac` and `noise` |
 
 ### Sub-phase 7d
 
@@ -72,3 +79,14 @@ The lane of 7d reads each.
 2. After 7a and 7b: the failing set of the same command is contained in the first table above, each test re-pinned. A failing test
    that no row names stops the phase (COMPAT-01 AC 3).
 3. The column of the default table of `run` (T318): the CLI tests that print a design with an anonymous instance.
+4. After 7c: the same, against the table of 7c. Not run yet: the lane that wrote 7c compiles nothing. The runs are `lang-elab-structure`,
+   `lang-elab-digital`, `lang-elab-values`, `lang-elab-analog`, `lang-pom`, `lang-msl`, `lang-types-modules`, `lang-types-generics`,
+   `lang-types-values`, `lang-spec`, `lang-refusals`, `lang-std`, `ir-model`, `transpile-print`, `api-host`, `api-session`, `api-params`,
+   `api-analyses`, `cli-commands`, `book`, `guards-suite`, `guards-documentation`, `parity-behavior`, `parity-values`, `parity-twins`, the
+   target `source_structure` of `piperine-parity` and `pytest` of the installed `piperine-python`.
+
+## The refusal rows of the phase
+
+`unswept_count.txt` is 290: 336 at the end of the first round of 7c, one row less by T324, 13 by
+T325 and 32 by T326. Of the family `Structure` two
+rows stay, neither of phase 7: `AnalogLetThroughTemplate` (GAPS L116) and `PortDefaultValue` (8a and 8b).
