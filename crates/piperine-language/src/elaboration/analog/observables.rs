@@ -165,7 +165,7 @@ impl AnalogLowering<'_, '_, '_> {
         // a variable stands in the body: a local its value binds (the parameter of a closure literal) is one of the body's
         standalone.values.locals = std::mem::take(&mut scope.values.locals);
         let reported = self.state.diagnostics.len();
-        let lowered = self.values().lower_rooted(&mut standalone, read_at, lower);
+        let lowered = self.values().lower_from_root(&mut standalone, read_at, lower);
         scope.values.locals = std::mem::take(&mut standalone.values.locals);
         *shared = standalone.values.shared_lets.take().unwrap_or_default();
         let Some(expression) = lowered else {
