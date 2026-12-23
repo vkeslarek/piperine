@@ -28,12 +28,28 @@ fn elab13_ac1_closure_probes_own_parameters_bound_param_accept() {
 
 #[test]
 fn elab13_ac2_closure_probes_captured_node_e0321_now_e0323() {
+    // `now()` is of stage `solve`, so it is the row's own `E0321`; `E0323` is the code of an `analysis`-stage read (Appendix B.2.1, row 8)
     assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes("|p: Electrical, n: Electrical| v(a, n)")), ["E0321"]);
-    assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes("|p: Electrical, n: Electrical| v(p, n) + now()")), ["E0323"]);
+    assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes("|p: Electrical, n: Electrical| v(p, n) + now()")), ["E0321"]);
+}
+
+#[test]
+fn a_captured_node_read_through_a_function_or_a_closure_is_content() {
+    let items = "fn sense(p: Electrical, n: Electrical) -> f64 { v(p, n) }\n";
+    for (closure, codes) in [
+        ("|p: Electrical, n: Electrical| k * sense(p, n)", Vec::new()),
+        ("sense", Vec::new()),
+        ("|p: Electrical, n: Electrical| sense(p, a)", vec!["E0321"]),
+        ("|p: Electrical, n: Electrical| { let inner = |q: Electrical| v(q); inner(p) }", Vec::new()),
+        ("|p: Electrical, n: Electrical| { let inner = |q: Electrical| v(q); inner(a) }", vec!["E0321"]),
+        ("|p: Electrical, n: Electrical| { let q = p; v(q, n) }", Vec::new()),
+    ] {
+        assert_eq!(ClosureDevice::codes(&format!("{items}{}", ClosureDevice::over_nodes(closure))), codes, "{closure}");
+    }
 }
 
 #[test]
 fn elab12_ac4_bound_closure_probes_captured_node_reads_now() {
     assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes("|p: Electrical, n: Electrical| v(b)")), ["E0321"]);
-    assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes("|p: Electrical, n: Electrical| temperature()")), ["E0323"]);
+    assert_eq!(ClosureDevice::codes(&ClosureDevice::over_nodes("|p: Electrical, n: Electrical| temperature().unwrap_or(1.0)")), ["E0323"]);
 }

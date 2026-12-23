@@ -770,6 +770,7 @@ impl ExpressionTyping<'_, '_> {
             let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
                 // §1.6.11: a closure parameter takes an irrefutable pattern
                 self.patterns().irrefutable_pattern(file, param.pattern, ty, "a closure parameter");
+                self.note_closure_handles(param.pattern);
                 continue;
             };
             if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
@@ -780,6 +781,7 @@ impl ExpressionTyping<'_, '_> {
             }
             let ty = self.resolved(ty);
             self.state.result.locals.insert(*binding, ty);
+            self.note_closure_handles(param.pattern);
         }
         let written = self.written_closure_type(*ret, result);
         if let (Some(result), Some((annotation, written))) = (result, &written)
@@ -809,6 +811,16 @@ impl ExpressionTyping<'_, '_> {
         let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
         self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone()), Capture::of_closure(captures)));
         Some(found)
+    }
+
+    /// Records each name the closure parameter `pattern` binds to a node or a carrier as a handle, as a function's parameter is
+    /// (§3 rule 7).
+    fn note_closure_handles(&mut self, pattern: crate::pom::PatternId) {
+        for binding in self.state.design.pattern_bindings(pattern) {
+            if let Some(ty) = self.state.result.locals.get(&binding).cloned() {
+                self.modules().note_handle(binding, &ty);
+            }
+        }
     }
 
     /// The result type of a closure whose body gave `body`, settled from its exit `frame` (`settle_result`), with each `?` the

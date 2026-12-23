@@ -1068,10 +1068,13 @@ that position.
   reaction such a function is `E0450` at the call. A body form excluded by this rule is `E0121`, never `E0404`. The placement matrix is T1
   ([Appendix B.2.1](appendix_b_grammar.md#b21-positions)).
 - **§3 rule 7.** A parameter of a nature or bundle type is a **reference** (P2.1), bound at elaboration to the carrier or
-  bundle it names. A function reads a carrier only through such a parameter; it reads its value (P2.8), probes it, passes it,
+  bundle it names; a closure parameter likewise. A function or a closure reads a carrier it is given only through such a parameter; it reads its value (P2.8), probes it, passes it,
   projects it and calls carrier methods on it (P1.5), and it **MUST NOT** hand it back as a value of an `Repr` type: a
   reference is never carried or committed (`E0112`, P2.9). The word *handle* stands for a reference in this sense in older
-  texts.
+  texts. **A read through a parameter is not content** (P2.6). A probe or a carrier read whose handle is a parameter of the
+  closure has the stage of that parameter, so it is `const` in the content stage of the closure and takes the stage of the
+  argument at each call: `|a: Electrical, b: Electrical| k * v(a, b)` has content stage `param`, and its call in `analog` with
+  two nodes is `continuous`; `|x: f64| x * v(a)`, which captures the node `a`, has content stage `continuous`.
 - **§3 rule 8.** `where expr` on a function is a boolean const expression over its const
   generics and associated consts. It is checked when the function is instantiated. Trait
   bounds are written in `generics`.
