@@ -18,7 +18,7 @@ pub(super) struct ParentCheck<'a, 'f> {
 }
 
 /// What a walk of the code has met.
-struct Placed {
+struct PlacedNodes {
     /// Whether each expression was met.
     expressions: Vec<bool>,
     /// Whether each statement was met.
@@ -31,7 +31,7 @@ impl ParentCheck<'_, '_> {
     /// Reports each expression and each statement with a second parent, once per place after the first.
     pub(super) fn run(mut self) {
         let ir = self.reader.ir;
-        let mut placed = Placed { expressions: vec![false; ir.expressions.len()], statements: vec![false; ir.statements.len()], pending: Vec::new() };
+        let mut placed = PlacedNodes { expressions: vec![false; ir.expressions.len()], statements: vec![false; ir.statements.len()], pending: Vec::new() };
         for body in &ir.bodies {
             let item = format!("body {}", body.name);
             for statement in Self::root_statements(body) {
@@ -90,7 +90,7 @@ impl ParentCheck<'_, '_> {
     }
 
     /// Walks what the pending expressions hold, until none is left.
-    fn walk(&mut self, placed: &mut Placed, item: &str) {
+    fn walk(&mut self, placed: &mut PlacedNodes, item: &str) {
         let ir = self.reader.ir;
         while let Some(expression) = placed.pending.pop() {
             let Some(data) = ir.expressions.get(expression.index()) else { continue };
@@ -104,7 +104,7 @@ impl ParentCheck<'_, '_> {
     }
 
     /// Places `expression`: reported when it stands somewhere already.
-    fn expression(&mut self, placed: &mut Placed, item: &str, expression: ExpressionId) {
+    fn expression(&mut self, placed: &mut PlacedNodes, item: &str, expression: ExpressionId) {
         let Some(met) = placed.expressions.get_mut(expression.index()) else { return };
         if std::mem::replace(met, true) {
             let origin = self.reader.expression_origin(expression);
@@ -115,7 +115,7 @@ impl ParentCheck<'_, '_> {
     }
 
     /// Places `statement` and the expressions it evaluates: reported when it stands somewhere already.
-    fn statement(&mut self, placed: &mut Placed, item: &str, statement: StatementId) {
+    fn statement(&mut self, placed: &mut PlacedNodes, item: &str, statement: StatementId) {
         let Some(met) = placed.statements.get_mut(statement.index()) else { return };
         let data = &self.reader.ir.statements[statement.index()];
         if std::mem::replace(met, true) {

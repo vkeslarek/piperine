@@ -2,9 +2,9 @@
 
 pub(crate) mod carrier_uses;
 pub(crate) mod dependencies;
-mod fault_reach;
+pub(crate) mod fault_reach;
 
-pub use fault_reach::FaultFree;
+pub use crate::build::fault_free::FaultFree;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};

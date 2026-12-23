@@ -20,10 +20,10 @@ use crate::ids::{ExpressionId, StatementId};
 use crate::model::{Expression, IrOrigin, Local, Projection, Statement, ValueType};
 
 use super::block::Written;
-use super::need::Need;
+use super::need::TangentNeed;
 use super::point::HeldAtPoint;
 use super::shape::{Part, Tangent, TangentShape};
-use super::widening::{LoopExit, PairLocal, Widening};
+use super::widening::{LoopResult, PairLocal, Widening};
 use super::{Differentiation, NotDifferentiable};
 
 /// What a frame writes tangent statements for.
@@ -166,7 +166,7 @@ pub(crate) struct TangentFrame {
     /// The statements written so far into the innermost statement list.
     pub(crate) written: Vec<StatementId>,
     /// What each enclosing loop, innermost last, breaks with.
-    pub(crate) loops: Vec<LoopExit>,
+    pub(crate) loops: Vec<LoopResult>,
     /// The loops each closure body written where it is called runs in (`closure_exit`), by the loop expression: a `return` of the
     /// closure breaks out of it.
     pub(crate) exit_loops: BTreeSet<ExpressionId>,
@@ -183,7 +183,7 @@ pub(crate) struct TangentFrame {
     /// How many pieces of code around the point were made by the walk or copied for it: every statement of them gets a tangent.
     pub(crate) unread: usize,
     /// What the `ddx` of the block read.
-    need: Need,
+    need: TangentNeed,
     /// The locals the code binds by a `let`.
     bound: BTreeSet<u32>,
     /// The value of a `let` of each of them, and of each temporary of this walk.
@@ -220,7 +220,7 @@ impl TangentFrame {
 
     /// The frame of the `analog` block itself, for one walk of `statements` and of `last` against a variable: `need` says what its
     /// `ddx` read, and `written` what the walks before it wrote against the variable.
-    pub(crate) fn of_body(builder: &IrBuilder, locals: Vec<Local>, statements: &[StatementId], last: Option<ExpressionId>, need: Need, mut written: Written, pairs: BTreeMap<u32, PairLocal>) -> Self {
+    pub(crate) fn of_body(builder: &IrBuilder, locals: Vec<Local>, statements: &[StatementId], last: Option<ExpressionId>, need: TangentNeed, mut written: Written, pairs: BTreeMap<u32, PairLocal>) -> Self {
         let mut frame = Self::scanned(builder, FrameKind::Body, locals, statements, last);
         frame.need = need;
         frame.pairs = pairs;
@@ -281,7 +281,7 @@ impl TangentFrame {
         // a closure's params and the locals its body binds are bound again by every call
         held.extend(scan.per_call.keys().copied());
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: Need::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeMap::new(), deferred_parts: BTreeSet::new(), widened: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: TangentNeed::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeMap::new(), deferred_parts: BTreeSet::new(), widened: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
     }
 
     /// Adds what the code `body` says of the locals from `first` on, which the walk just added for it.

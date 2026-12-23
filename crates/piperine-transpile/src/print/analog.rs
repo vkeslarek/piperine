@@ -344,18 +344,15 @@ impl<'a> AnalogPrinter<'a> {
         let mut sources = BTreeSet::new();
         for e in exprs {
             self.reads(*e, mode, &mut needed, &mut sources);
+            needed.extend(self.ir.written_locals(*e));
         }
         for id in block[..before.min(block.len())].iter().rev() {
             let stmt = self.ir.statement(*id);
-            let keep = match stmt {
-                Statement::Let { local, .. } => needed.contains(local) || roots(*id),
-                // an assignment is kept for the later reads of the local it writes (§1.5.12); its
-                // operands, and for a compound one the local itself, feed the earlier statements
-                Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
-                // a loop, an `if` or a block that assigns a local kept later is kept as one
-                Statement::Expression(written) => self.ir.written_locals(*written).iter().any(|local| needed.contains(local)) || roots(*id),
-                _ => roots(*id),
-            };
+            // a `let` is kept for the later reads of its local; an assignment, or any statement that assigns in a block, a loop
+            // or an `if` of its value, for those of a local it writes (§1.5.12), and is kept as one
+            let written = self.ir.locals_written_by(stmt);
+            let bound = matches!(stmt, Statement::Let { local, .. } if needed.contains(local));
+            let keep = bound || written.iter().any(|local| needed.contains(local)) || roots(*id);
             if !keep {
                 continue;
             }
@@ -363,21 +360,11 @@ impl<'a> AnalogPrinter<'a> {
                 self.reads(e, mode, &mut needed, &mut sources);
             }
             // a kept statement writes every local it assigns, read later or not: each one's `let` is kept with it
-            needed.extend(self.written_by(stmt));
+            needed.extend(written);
             kept.push(*id);
         }
         kept.reverse();
         Slice { statements: kept, sources }
-    }
-
-    /// The locals a top-level statement assigns that it does not declare itself: the place of an assignment, and every
-    /// local a loop, an `if` or a block writes.
-    fn written_by(&self, statement: &Statement) -> Vec<u32> {
-        match statement {
-            Statement::Assign { place, .. } => vec![place.local],
-            Statement::Expression(written) => self.ir.written_locals(*written),
-            _ => Vec::new(),
-        }
     }
 
     /// The locals and the reads `e` uses in `mode`.

@@ -305,7 +305,7 @@ impl RefusalLedger {
     /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
     /// Plus the one of a function that holds a site used as a value (GAPS L113) and the four a parent's read of a child's
     /// `analog` `let` is refused by (GAPS L116), which their owners empty.
-    /// Less the fourteen T776, T291 and T757 emptied when a site input became a local of the block and a differentiated call a statement
+    /// Less the fourteen that went when a site input became a local of the block and a differentiated call a statement
     /// of it, plus the one they added: a `ddx` in a closure held as a value that reads a local around it.
     fn family_sums() -> [(&'static str, usize); 7] {
         [("Value", 189), ("Analog", 51), ("Structure", 36), ("Digital", 27), ("Pattern", 18), ("Item", 23), ("EventFunction", 11)]

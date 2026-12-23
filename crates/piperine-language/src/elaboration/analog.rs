@@ -21,6 +21,7 @@ pub(crate) mod probe_choices;
 pub(super) mod observables;
 mod noise;
 mod partial;
+mod placement_inputs;
 pub(super) mod selectors;
 mod session;
 pub(super) mod signal_flow;

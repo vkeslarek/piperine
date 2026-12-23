@@ -11,7 +11,7 @@ use crate::model::{Expression, Ir, Statement, ValueType};
 
 /// Where the search reads the nodes: a finished design, or one still being built. A node that is not there is `None`, and code
 /// that reaches it is taken to fault.
-trait FaultNodes {
+pub(crate) trait FaultNodes {
     /// The form of the expression `id`.
     fn form(&self, id: ExpressionId) -> Option<&Expression>;
     /// The type of the expression `id`.
@@ -58,16 +58,8 @@ impl FaultNodes for IrBuilder {
     }
 }
 
-/// The expressions of a design being built that were found to raise no fault: a later search over the same nodes reads each
-/// of them once.
-#[derive(Debug, Default)]
-pub struct FaultFree {
-    /// The expressions, the bodies of the functions they call among them.
-    known: BTreeSet<ExpressionId>,
-}
-
 /// The forms of a statement still to be looked at for a fault.
-struct FaultSearch<'a, N: FaultNodes> {
+pub(crate) struct FaultSearch<'a, N: FaultNodes> {
     /// The nodes searched.
     nodes: &'a N,
     /// The expressions an earlier search found to raise no fault.
@@ -82,7 +74,17 @@ struct FaultSearch<'a, N: FaultNodes> {
     seen: BTreeSet<ExpressionId>,
 }
 
-impl<N: FaultNodes> FaultSearch<'_, N> {
+impl<'a, N: FaultNodes> FaultSearch<'a, N> {
+    /// The search of code to be moved, `statements` and `expressions` of `nodes`, where the expressions `known` raise no fault.
+    pub(crate) fn of_moved_code(nodes: &'a N, known: &'a BTreeSet<ExpressionId>, statements: Vec<StatementId>, expressions: Vec<ExpressionId>) -> Self {
+        FaultSearch { nodes, known, whole: false, statements, expressions, seen: BTreeSet::new() }
+    }
+
+    /// The expressions read when none can fault; `None` when what was found holds a fault.
+    pub(crate) fn clean(mut self) -> Option<BTreeSet<ExpressionId>> {
+        (!self.found()).then_some(self.seen)
+    }
+
     /// Whether what was found holds a fault, in itself or under it.
     fn found(&mut self) -> bool {
         loop {
@@ -175,30 +177,6 @@ impl Ir {
             return false;
         }
         FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: vec![statement], expressions: Vec::new(), seen: BTreeSet::new() }.found()
-    }
-}
-
-impl IrBuilder {
-    /// Whether computing `expression` can fault, in itself, under it or in a function it calls. A function the builder does not
-    /// hold yet is taken to fault. What is found to raise none is added to `free`.
-    pub fn expression_can_fault(&self, free: &mut FaultFree, expression: ExpressionId) -> bool {
-        self.fault_from(free, Vec::new(), vec![expression])
-    }
-
-    /// [`IrBuilder::expression_can_fault`] for the statement `statement`.
-    pub fn statement_can_fault(&self, free: &mut FaultFree, statement: StatementId) -> bool {
-        self.fault_from(free, vec![statement], Vec::new())
-    }
-
-    /// Whether the search that starts from `statements` and `expressions` finds a fault.
-    fn fault_from(&self, free: &mut FaultFree, statements: Vec<StatementId>, expressions: Vec<ExpressionId>) -> bool {
-        let mut search = FaultSearch { nodes: self, known: &free.known, whole: false, statements, expressions, seen: BTreeSet::new() };
-        if search.found() {
-            return true;
-        }
-        let seen = search.seen;
-        free.known.extend(seen);
-        false
     }
 }
 

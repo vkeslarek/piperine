@@ -311,12 +311,11 @@ impl<'a> DependencyWalk<'a> {
     /// flows into each of them is what the walk joined there, path by path and arm by arm; the statement's other reads are
     /// read by the function that computes them, never a partial.
     fn reach_writes(&mut self, statement: StatementId, evaluated: Sources) {
-        let written: Vec<u32> = match &self.ir.statements[statement.index()] {
-            Statement::Let { local, .. } => vec![*local],
-            Statement::Assign { place, .. } => vec![place.local],
-            Statement::Expression(expression) => self.ir.written_locals(*expression),
-            _ => Vec::new(),
-        };
+        let statement = &self.ir.statements[statement.index()];
+        let mut written = self.ir.locals_written_by(statement);
+        if let Statement::Let { local, .. } = statement {
+            written.push(*local);
+        }
         for local in written {
             let Some(Some(mut value)) = self.scope().locals.get(local as usize).cloned() else { continue };
             value.sources.run_with(&evaluated);

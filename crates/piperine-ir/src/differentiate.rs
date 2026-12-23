@@ -343,7 +343,7 @@ impl<'b> Differentiation<'b> {
             let value_type = frame.locals.get(tangent as usize).map_or(ValueType::F64, |l| l.value_type.clone());
             return Ok(Tangent::Of(self.add_expression(Expression::Local(tangent), value_type, origin)));
         }
-        self.unheld_tangent(local, origin)
+        self.tangent_not_held(local, origin)
     }
 
     /// The tangent of a `ddx` read as a value (§14.2.3, "The unit"). Partial derivatives commute, so that of a `ddx` against

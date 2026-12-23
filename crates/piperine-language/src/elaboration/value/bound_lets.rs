@@ -120,6 +120,11 @@ impl NamedValues {
         read.iter().map(declared_in).max().unwrap_or(0)
     }
 
+    /// Whether `local` was declared in a block inside the outermost one.
+    pub(in crate::elaboration) fn is_below_the_top(&self, local: u32) -> bool {
+        self.blocks.get(1).is_some_and(|block| block.first_local <= local)
+    }
+
     /// Binds `key` in the block at `position`.
     fn bind(&mut self, position: usize, key: LetKey, held: HeldLet, statement: LoweredStmt) {
         let Some(block) = self.blocks.get_mut(position) else { return };
