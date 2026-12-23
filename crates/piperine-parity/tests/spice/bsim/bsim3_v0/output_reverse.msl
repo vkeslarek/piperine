@@ -13,6 +13,6 @@ module OutputReverse() {
     signal b: Electrical;
     let v1 = Source { dc: 1.8 }(g, gnd);
     let v2 = Source { dc: 0.0 }(d, gnd);
-    let v3 = Source { dc: -0.5 }(b, gnd);
+    let v3 = Source { dc: -2.5 }(b, gnd);
     let m1 = Card { l: 1e-6, w: 1e-5, ad: 2e-11, as_: 2.2e-11, pd: 2.4e-5, ps: 2.5e-5, nrd: 2.0, nrs: 1.5 }(d, g, gnd, b);
 }

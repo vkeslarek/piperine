@@ -1,4 +1,4 @@
-* rsh at zero: the drain and source nodes are the terminals; the areas at zero take the least saturation current
+* no series resistance (the default sheet value): the drain and source nodes are the terminals; the areas at zero take the least saturation current
 V1 g 0 DC 1.5
 V2 d 0 DC 0.0
 V3 b 0 DC 0.0

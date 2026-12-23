@@ -124,6 +124,6 @@ module ReverseMode() {
     signal g: Electrical;
     let vd = Source { dc: 0.0 }(d, gnd);
     let vg = Source { dc: 2.0 }(g, gnd);
-    let vb = Source { dc: -0.5 }(b, gnd);
+    let vb = Source { dc: -2.5 }(b, gnd);
     let m1 = Card { l: 1e-6, w: 5e-6, ad: Some(5e-12), as_: Some(5e-12), pd: Some(1.2e-5), ps: Some(1.2e-5) }(d, g, gnd, b);
 }

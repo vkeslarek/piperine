@@ -1,4 +1,4 @@
-* the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 0.0
+* the small-signal response in saturation with the charges of capmod 2 partitioned 40 to 60
 VDD dd 0 DC 3.0
 RD dd d 5000 noisy=0
 VIN gin 0 DC 1.2 AC 1

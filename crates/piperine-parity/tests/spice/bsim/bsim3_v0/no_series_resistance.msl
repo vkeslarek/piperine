@@ -1,4 +1,4 @@
-//! Twin of `no_series_resistance.cir`: rsh at zero: the drain and source nodes are the terminals; the areas at zero take the least saturation current.
+//! Twin of `no_series_resistance.cir`: no series resistance (the default sheet value): the drain and source nodes are the terminals; the areas at zero take the least saturation current.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3V0;

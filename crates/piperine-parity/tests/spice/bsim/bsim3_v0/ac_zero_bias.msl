@@ -1,4 +1,4 @@
-//! Twin of `ac_zero_bias.cir`: the bulk junctions and the channel at exactly zero bias: the drain driven in AC through 10 kOhm, the source to ground through 10 kOhm, gate and bulk at 0 V, rsh at zero; the junction charges are 0 there and their capacitances czb + czbsw (b3v0ld.c 1434-1437, 1473-1476).
+//! Twin of `ac_zero_bias.cir`: the bulk junctions at exactly zero bias: the drain driven in AC through 10 kOhm, the source to ground through 10 kOhm, bulk at 0 V, the gate at -1.5 V (without a channel charge, whose split between drain and source has no value at vds = 0), rsh at zero; the junction charges are 0 there and their capacitances czb + czbsw (b3v0ld.c 1434-1437, 1473-1476).
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3V0;
@@ -16,7 +16,7 @@ module AcZeroBias() {
     let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
     let r1 = Resistor { r: 10000.0 }(vin, d);
     let r2 = Resistor { r: 10000.0 }(s, gnd);
-    let v2 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: -1.5 }(g, gnd);
     let v3 = Source { dc: 0.0 }(b, gnd);
     let m1 = Card { l: 1e-6, w: 1e-5, ad: 2e-11, as_: 2.2e-11, pd: 2.4e-5, ps: 2.5e-5, nrd: 2.0, nrs: 1.5 }(d, g, s, b);
 }

@@ -1,4 +1,4 @@
-* k1 and k2 computed from the doping profile: gamma1, gamma2, vbx, vbm, xt and nsub given
+* k1 and k2 computed from the doping profile: gamma1, gamma2, vbx and vbm given
 VD d 0 DC 0.1
 VG g 0 DC 0.0
 VB b 0 DC -1.0

@@ -1,4 +1,4 @@
-* the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned by xpart 0.0: the relaxation of the channel charge through gtau and its 0.4/0.6 split
+* the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned 40 to 60: the relaxation of the channel charge through gtau and its 0.4/0.6 split
 VDD dd 0 DC 3.0
 RD dd d 5000 noisy=0
 VIN gin 0 DC 1.2 AC 1

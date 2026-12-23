@@ -1,4 +1,4 @@
-* the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned by xpart 0.0, elm binned by length, width and area
+* the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned 40 to 60, elm binned by length, width and area
 VDD dd 0 DC 3.0
 RD dd d 5000 noisy=0
 VIN gin 0 DC 1.2 AC 1

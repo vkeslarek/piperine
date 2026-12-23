@@ -1,4 +1,4 @@
-//! Twin of `doping_profile.cir`: k1 and k2 computed from the doping profile: gamma1, gamma2, vbx, vbm, xt and nsub given.
+//! Twin of `doping_profile.cir`: k1 and k2 computed from the doping profile: gamma1, gamma2, vbx and vbm given.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3V1;

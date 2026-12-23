@@ -134,7 +134,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "k1 and k2 computed from the doping profile: gamma1, gamma2, vbx, vbm, xt and nsub given"
+condition = "k1 and k2 computed from the doping profile: gamma1, gamma2, vbx and vbm given"
 analysis = "dc"
 case = "doping_profile"
 quantities = ["i(vd)"]
@@ -314,14 +314,14 @@ quantities = ["v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the small-signal response in saturation with the charges of capmod 0 partitioned by xpart 0.0: the magnitude"
+condition = "the small-signal response in saturation with the charges of capmod 0 partitioned 40 to 60: the magnitude"
 analysis = "ac"
 case = "charges_capmod_zero_forty_sixty"
 quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the small-signal response in saturation with the charges of capmod 0 partitioned by xpart 0.0: the phase"
+condition = "the small-signal response in saturation with the charges of capmod 0 partitioned 40 to 60: the phase"
 analysis = "ac"
 case = "charges_capmod_zero_forty_sixty"
 quantities = ["v(d)"]
@@ -384,14 +384,14 @@ quantities = ["v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 0.0: the magnitude"
+condition = "the small-signal response in saturation with the charges of capmod 1 partitioned 40 to 60: the magnitude"
 analysis = "ac"
 case = "charges_capmod_one_forty_sixty"
 quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 0.0: the phase"
+condition = "the small-signal response in saturation with the charges of capmod 1 partitioned 40 to 60: the phase"
 analysis = "ac"
 case = "charges_capmod_one_forty_sixty"
 quantities = ["v(d)"]
@@ -454,14 +454,14 @@ quantities = ["v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 0.0: the magnitude"
+condition = "the small-signal response in saturation with the charges of capmod 2 partitioned 40 to 60: the magnitude"
 analysis = "ac"
 case = "charges_capmod_two_forty_sixty"
 quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 0.0: the phase"
+condition = "the small-signal response in saturation with the charges of capmod 2 partitioned 40 to 60: the phase"
 analysis = "ac"
 case = "charges_capmod_two_forty_sixty"
 quantities = ["v(d)"]
@@ -636,28 +636,28 @@ quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned by xpart 0.0: the relaxation of the channel charge through gtau and its 0.4/0.6 split: the magnitude"
+condition = "the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned 40 to 60: the relaxation of the channel charge through gtau and its 0.4/0.6 split: the magnitude"
 analysis = "ac"
 case = "nqs_capmod_one"
 quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned by xpart 0.0: the relaxation of the channel charge through gtau and its 0.4/0.6 split: the phase"
+condition = "the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned 40 to 60: the relaxation of the channel charge through gtau and its 0.4/0.6 split: the phase"
 analysis = "ac"
 case = "nqs_capmod_one"
 quantities = ["v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned by xpart 0.0, elm binned by length, width and area: the magnitude"
+condition = "the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned 40 to 60, elm binned by length, width and area: the magnitude"
 analysis = "ac"
 case = "nqs_capmod_two"
 quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned by xpart 0.0, elm binned by length, width and area: the phase"
+condition = "the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned 40 to 60, elm binned by length, width and area: the phase"
 analysis = "ac"
 case = "nqs_capmod_two"
 quantities = ["v(d)"]

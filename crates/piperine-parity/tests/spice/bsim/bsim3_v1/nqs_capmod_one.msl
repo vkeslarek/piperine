@@ -1,4 +1,4 @@
-//! Twin of `nqs_capmod_one.cir`: the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned by xpart 0.0: the relaxation of the channel charge through gtau and its 0.4/0.6 split.
+//! Twin of `nqs_capmod_one.cir`: the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned 40 to 60: the relaxation of the channel charge through gtau and its 0.4/0.6 split.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3V1;

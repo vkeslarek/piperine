@@ -1,4 +1,4 @@
-//! Twin of `charges_capmod_one_forty_sixty.cir`: the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 0.0.
+//! Twin of `charges_capmod_one_forty_sixty.cir`: the small-signal response in saturation with the charges of capmod 1 partitioned 40 to 60.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3V1;

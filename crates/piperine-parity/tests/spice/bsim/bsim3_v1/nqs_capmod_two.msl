@@ -1,4 +1,4 @@
-//! Twin of `nqs_capmod_two.cir`: the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned by xpart 0.0, elm binned by length, width and area. ngspice reads any nqsmod but 0 as on (b3v1ld.c 1811), and the module does.
+//! Twin of `nqs_capmod_two.cir`: the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned 40 to 60, elm binned by length, width and area. ngspice reads any nqsmod but 0 as on (b3v1ld.c 1811), and the module does.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3V1;
