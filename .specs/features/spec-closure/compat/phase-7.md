@@ -38,6 +38,7 @@ anonymous instance (T311).
 | `types_modules/modules.rs` (317), `types_generics/templates.rs` (132), `elab_structure/alias.rs` (134), `spec_structure/codes.rs` (`this_features_codes_are_all_raised` lists `E0361`) | legal after: a template value takes a block (§8.4.4) | T321 | `E0361` is retired: the placements are accepted, the row leaves the list |
 | `types_generics/traits.rs` (549 to 570) | legal after: `impl Tr for Alias` (§8.6.11) | T322 | `E0382` at the head of an `impl` goes; the other type positions keep it |
 | no test | refused-after: `alias D = ddt {};` | T322 | No test, listing or `.msl` file writes an alias of a core primitive (`grep "alias .* = (ddt\|delay\|limit\|noise\|convolve\|cross\|at)"`) |
+| `source_behavior/behavioral_sources.rs` (`sm19_ac4_environment_time_temper_hertz_match_ngspice`) | behaves-otherwise: `temper` of a behavioural source is the run's temperature | T481 | New pin against ngspice; no test of the head read `temper` at a run temperature |
 | the twins of `piperine-parity` that read a named `let` of a device of `std::spice` at `m` other than 1 | behaves-otherwise: a device that implements `InstanceMultiplicity` reports its `let`s per copy | 7c, after T479 | The expected column is divided by `m`; node potentials and port flows do not move |
 
 ### Sub-phase 7d
