@@ -5,7 +5,7 @@ removed	6c		`None`, `[]` and float literals typed from later uses; sparse or neg
 refused-after	4d	crates/piperine-language/tests/pom/resolve.rs::name05_ac2_item_any_kind_port_signal_let_param	A port, a signal, a `let` or a param named `gnd` (probes `g4`, `g5`, `g7`); the author renames it (`vss`, `gnd_pin`)
 refused-after	4d	crates/piperine-language/tests/pom/resolve.rs::name05_ac2_item_any_kind_port_signal_let_param	A function parameter, a closure parameter, a loop variable or a pattern binding named `gnd` (probes `g3`, `g7`)
 refused-after	4f	crates/piperine-language/tests/types_values/calls.rs::call01_ac7_named_argument_given_function_value_fn_pointer	A named argument in a call of a closure (`f(x: n)`, the name ignored today)
-refused-after	7c		`alias D = ddt {};`
+refused-after	7c	crates/piperine-language/tests/types_modules/alias.rs::call05_ac5_target_alias_intrinsic_module_function_type_nature	`alias D = ddt {};`
 refused-after	5b	crates/piperine-language/tests/types_analog/positions.rs::pos04_ac2_module_placed_reaction_body_body_fn_method	A `fn` that places a module: `fn acc(x: f64) -> f64 { idt(x) }` called in an `analog` block
 refused-after	5b	crates/piperine-language/tests/types_analog/positions.rs::pos03_ac1_definition_anonymous_definition_delay_after_later_than	A continuous definition: `y = idt(1.0) > 0.5 after 1n;`
 refused-after	5c	crates/piperine-language/tests/types_analog/convolve.rs::elab05_ac3_lag_k_v_given_second_integral_convolve	Forms that pass today's constancy check of `delay` and `convolve` without being shown constant
