@@ -7,7 +7,7 @@ pub mod instant;
 
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::fused::FusedPasses;
-use crate::host_watch::EngineHostStop;
+use crate::host_watch::{EngineHostStop, HostWaits};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
 use crate::passing::PassingValues;
@@ -111,6 +111,8 @@ struct EnginePosition {
     suspended: Option<(DigitalTick, u32)>,
     /// What the analog-read nets passed through in the instant it was taken in.
     passing: PassingValues,
+    /// The instant suspended by a wait of the host's that fired in its settle phase.
+    settle_ran: Option<DigitalTick>,
     /// The settle commits held when it was taken: a restore brings them back, so a rejected step
     /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
     settle_commits: SettleCommits,
@@ -129,6 +131,7 @@ impl EnginePosition {
             running: engine.running,
             suspended: engine.suspended,
             passing: engine.passing.clone(),
+            settle_ran: engine.settle_ran,
             settle_commits: engine.settle_commits.clone(),
             passes: engine.plan.passes.clone(),
         }
@@ -143,6 +146,7 @@ impl EnginePosition {
         engine.running = self.running;
         engine.suspended = self.suspended;
         engine.passing = self.passing.clone();
+        engine.settle_ran = self.settle_ran;
         engine.settle_commits = self.settle_commits.clone();
         engine.plan.passes = self.passes.clone();
     }
@@ -222,6 +226,10 @@ pub struct EngineDigital {
     pub(crate) waited: Vec<DigitalNetId>,
     /// An instant suspended for the host's waiters: its tick and the microstep it continues at.
     pub(crate) suspended: Option<(DigitalTick, u32)>,
+    /// What a host that pauses the run waits for: nothing in a run no host pauses.
+    pub(crate) host_waits: HostWaits,
+    /// The instant whose settle phase ran before a wait of the host's suspended it: resumed, it does not run it again.
+    pub(crate) settle_ran: Option<DigitalTick>,
     /// What the analog-read nets have passed through in the instant being run, over all its parts:
     /// a suspension for the host's waiters keeps it, a new instant starts it again, and a `reopen`
     /// starts it again from the values the nets hold (the owner has read the instant so far).
@@ -271,6 +279,8 @@ impl EngineDigital {
             running: false,
             waited: Vec::new(),
             suspended: None,
+            host_waits: HostWaits::default(),
+            settle_ran: None,
             passing: PassingValues::default(),
             last_run: None,
             continuation: (0.0, 1.0),
@@ -325,6 +335,7 @@ impl EngineDigital {
         self.call = 0;
         self.running = true;
         self.suspended = None;
+        self.settle_ran = None;
         self.opened_by_settle = None;
         for (i, net) in self.plan.nets.iter().enumerate() {
             // An array net's initial commit changes every element in its microstep without writing one (part IV
@@ -371,10 +382,14 @@ impl EngineDigital {
         Ok(())
     }
 
-    /// The tick of the next thing to run: the earliest queued commit, or the current tick while
-    /// functions still wait for their first evaluation.
+    /// The tick of the next thing to run: the earliest queued commit or the time the host waits for, or the current tick
+    /// while functions still wait for their first evaluation.
     pub fn next_due(&self) -> Option<DigitalTick> {
         let queued = self.queue.next_due().map(|(t, _)| t);
+        let queued = match self.host_waits.stop_after(self.now) {
+            Some(stop) => Some(queued.map_or(stop, |t| t.min(stop))),
+            None => queued,
+        };
         match (queued, !self.dirty.is_empty()) {
             (Some(t), true) => Some(t.min(self.now)),
             (Some(t), false) => Some(t),
@@ -385,11 +400,12 @@ impl EngineDigital {
 
     /// Whether the instant `at` would do nothing: no commit is due at or before `at`, no instant
     /// is suspended for the host, no function waits to run and no pin is bound to `SETTLE`, whose
-    /// phase would run reactions at a time point. A step that ends at such a tick may skip the
+    /// phase would run reactions at a time point; and the host does not wait for `at`. A step that ends at such a tick may skip the
     /// instant and [`pass_instant`](Self::pass_instant) instead.
     pub fn is_idle_at(&self, at: DigitalTick) -> bool {
         self.suspended.is_none()
             && self.dirty.is_empty()
+            && !self.host_waits.stops_at(at)
             && self.plan.analysis().settle_nets().is_empty()
             && self.queue.next_due().is_none_or(|(due, _)| due > at)
     }

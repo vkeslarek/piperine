@@ -491,6 +491,14 @@ impl Queue {
             .map(|(_, _, kind)| kind)
     }
 
+    /// Whether a reaction committed to `net`, or to its `element` (any of them, for `None`), at the instant `made`, and
+    /// the commit is still pending.
+    pub fn holds_made_at(&self, net: DigitalNetId, element: Option<u64>, made: Instant) -> bool {
+        let made_then = |&(_, _, slot): &Placed| self.slots[slot as usize].as_ref().is_some_and(|pending| pending.made == made && pending.writer != QueueWriter::Host);
+        self.by_target.of((net, element)).iter().any(made_then)
+            || (element.is_none() && self.by_target.elements.range((net, 0)..=(net, u64::MAX)).any(|(_, placed)| placed.iter().any(made_then)))
+    }
+
     /// The number of pending commits.
     pub fn len(&self) -> usize {
         self.by_due.iter().map(|list| list.entries.len()).sum()

@@ -320,6 +320,28 @@ impl Store {
         }
     }
 
+    /// Whether `net` (some element of it, for an array net), or its `element`, changed in this microstep, or an event net
+    /// fired in it. False for a `QUIET` net of one carrier, which keeps no stamp.
+    pub fn changed_at(&self, net: DigitalNetId, element: Option<u64>) -> bool {
+        match (element, self.array(net)) {
+            (Some(element), _) => self.element_changed(net, element),
+            (None, Some(array)) => array.any_changed(self.step),
+            (None, None) => self.changed(net),
+        }
+    }
+
+    /// Whether `net`, or its `element`, holds exactly `bytes`: for the whole of an array net, its elements one after
+    /// another.
+    pub fn holds(&self, net: DigitalNetId, element: Option<u64>, bytes: &[u8]) -> bool {
+        match (element, self.array(net)) {
+            (None, Some(array)) => {
+                let size = array.size().max(1) as usize;
+                bytes.len() as u64 == array.count() * size as u64 && bytes.chunks(size).enumerate().all(|(element, bytes)| array.value(element as u64) == bytes)
+            }
+            _ => self.value_at(net, element) == bytes,
+        }
+    }
+
     /// The bytes the writers of `net`, or of its `element`, last gave it: those under a force of the host, or the value.
     /// What a write of a part of the place is laid over.
     pub fn written(&self, net: DigitalNetId, element: Option<u64>) -> &[u8] {
