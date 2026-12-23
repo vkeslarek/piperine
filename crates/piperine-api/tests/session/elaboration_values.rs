@@ -122,3 +122,24 @@ fn a_range_assigned_or_reading_an_assigned_local_holds_its_own_value() {
     let wanted = [("assigned", 6.0), ("captured", 106.0), ("matched", 3.0), ("empty", 10.0)];
     assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
 }
+
+#[test]
+fn a_filtered_sequence_is_numbered_by_one_walk() {
+    // T884 (H.7 rule 4). `n` is 4. `other`: 1, 2, 3 with the 1, 3, 5 that pass, 1 + 6 + 15 = 22. `both`: 0, 2, 4 with 1, 3, 5, 0 + 6 + 20 =
+    // 26, where the second ends. `first`: 1, 3, 5 with 10, 20, 30, numbered 0, 1, 2: 1 * 3 * 20 + 2 * 5 * 30 = 360. `known`: 6 and 8 of the
+    // array, gathered in one: 0 * 6 + 1 * 8 = 8. `blocks`: the 150 even numbers below 300, more than two arrays of 64: the sum of
+    // 2 * k * k for k below 150, 2 * (149 * 150 * 299 / 6) = 2227550. `zipped`: 1, 3, 5 with 0, 2, 4 given by position, 0 + 6 + 20 = 26
+    let design = "fn numbered(a: u32) -> Iterator<(usize, u32)> { [a + 1, 6, 7, 8].iter().filter(|x| x % 2 == 0).enumerate() }\n\
+                  fn evens(n: u32) -> Iterator<(usize, u32)> { (0u32..n).filter(|x| x % 2 == 0).enumerate() }\n\
+                  fn pairs(n: u32) -> Iterator<(u32, u32)> { (0u32..n).filter(|x| x % 2 == 1).zip((0u32..n).filter(|x| x % 2 == 0)) }\n\
+                  module Top() { signal n: Bit<u32> = 4; signal o: [Bit<u32>; 6] = [0; 6]; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let t = 0u32; for (x, y) in (1u32..n).zip((0u32..9).filter(|y| y % 2 == 1)) { t += x * y; } o[0] <- t;\n\
+                  o[1] <- (0u32..10).filter(|x| x % 2 == 0).zip((0u32..6).filter(|y| y % 2 == 1)).fold(0u32, |a, (x, y)| a + x * y);\n\
+                  o[2] <- (0u32..6).filter(|x| x % 2 == 1).zip([10u32, 20, 30, 40]).enumerate().fold(0u32, |a, (k, (x, y))| a + (k as u32) * x * y);\n\
+                  o[3] <- numbered(n).fold(0u32, |a, (k, x)| a + (k as u32) * x); o[4] <- evens(75 * n).fold(0u32, |a, (k, x)| a + (k as u32) * x);\n\
+                  o[5] <- pairs(n + 2).fold(0u32, |a, (x, y)| a + x * y); }\n\
+                  on at(1500n) { emit(\"r\", other: o[0] as f64, both: o[1] as f64, first: o[2] as f64, known: o[3] as f64, blocks: o[4] as f64, zipped: o[5] as f64); }\n}\n";
+    let wanted = [("other", 22.0), ("both", 26.0), ("first", 360.0), ("known", 8.0), ("blocks", 2227550.0), ("zipped", 26.0)];
+    assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
+}

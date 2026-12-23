@@ -9,6 +9,7 @@ pub(super) mod environment;
 mod exits;
 pub(super) mod expressions;
 pub(super) mod files;
+mod filtered_sequences;
 mod imported;
 mod intrinsics;
 mod iterators;

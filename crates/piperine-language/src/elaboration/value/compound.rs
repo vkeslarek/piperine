@@ -251,7 +251,8 @@ impl ValueLowering<'_, '_, '_> {
             ValueType::Unit => Expression::Unit,
             // `+0.0` of every other float format: its bits are all zero
             ValueType::F32 | ValueType::F16 | ValueType::F128 => Expression::FloatBits(0),
-            ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Expression::Integer(0),
+            // the zero of a text is the empty one, index 0 of the design's table
+            ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::Text => Expression::Integer(0),
             // the zero of an aggregate is the aggregate of zeros; that of an enum is its first variant
             ValueType::Tuple(parts) => Expression::Tuple(parts.iter().map(|part| self.zero(part, origin.clone())).collect::<Option<_>>()?),
             ValueType::Array(element, count) => Expression::ArrayRepeat { element: self.zero(element, origin.clone())?, count: *count },

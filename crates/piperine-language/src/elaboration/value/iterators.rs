@@ -6,7 +6,9 @@
 //! value (`sequence_values.rs`). The elements of the source (an
 //! array's, or `a + j` of a range) are read by position `j`; `map`, `enumerate`, `zip` and `rev`
 //! are functions of the position, and `filter` is a guard the rest of the loop body sits under, so
-//! the closures run once per element, in the order of the sequence. A `for` over an array reads
+//! the closures run once per element, in the order of the sequence (H.7 rule 4). What needs the number
+//! of an element a `filter` let pass, `enumerate` and `zip`, keeps a counter beside the one loop, or
+//! takes the elements from where the loop gathered them (`filtered_sequences.rs`). A `for` over an array reads
 //! the elements by value (§1.8.9). `first`, `last` and `get` give an `Option` (H.5 rule 4 and 5).
 //!
 //! A chain is read where it is used: a `let` of a chain written there binds no value, the name
@@ -65,7 +67,7 @@ pub(in crate::elaboration) struct Sequence {
 }
 
 /// The source of a sequence, evaluated once before its loop.
-enum IteratorBound {
+pub(super) enum IteratorBound {
     /// The array held in this local.
     Array {
         /// The local holding the array.
@@ -87,6 +89,14 @@ enum IteratorBound {
         /// The type of an element.
         element: ValueType,
     },
+    /// The elements that passed a `filter`, gathered once: the function held in this local gives each by its number
+    /// (`filtered_sequences.rs`).
+    Gathered {
+        /// The local holding the function.
+        reader: u32,
+        /// The type of an element.
+        element: ValueType,
+    },
 }
 
 /// One adaptor with what it needs from before the loop.
@@ -98,25 +108,36 @@ pub(super) enum IteratorStage {
     /// `enumerate()`: the counter local when a `filter` came before it (the index counts the
     /// elements that pass), else the position itself.
     Enumerate(Option<u32>),
-    /// `zip(other)`.
-    Zip(Box<Prepared>),
+    /// `zip(other)`, and how the element of `other` that joins an element is found.
+    Zip(Box<Prepared>, ZippedReading),
     /// `rev()` over this many positions.
     Rev(LoweredExpr),
-    /// The elements a `filter` let pass, numbered from 0: position `j` is the `j`-th of these many positions whose guards
-    /// hold. It makes the positions the elements again, for a stage that reads an element by its number.
-    Passing(LoweredExpr),
+}
+
+/// Where the element of the other sequence of a `zip` is read.
+#[derive(Clone, Copy)]
+pub(super) enum ZippedReading {
+    /// At the position itself: every position of both sequences holds an element.
+    AtPosition,
+    /// At the number of the elements that passed before, counted in this local: a `filter` left out some of the first
+    /// sequence.
+    AtCount(u32),
+    /// From this position on, kept in a local: a `filter` left out some of the other sequence, whose next element is looked for.
+    Next(u32),
 }
 
 /// A sequence with its source evaluated: ready to be read by position.
 pub(super) struct Prepared {
     /// The source.
-    bound: IteratorBound,
+    pub(super) bound: IteratorBound,
     /// The adaptors, first to last.
     pub(super) stages: Vec<IteratorStage>,
     /// The number of positions, a `usize` that is a constant or a local read.
     pub(super) length: LoweredExpr,
+    /// The most positions there can be, when elaboration knows it.
+    pub(super) most: Option<u64>,
     /// Whether a `filter` is among the stages: the positions are then not the elements.
-    filtered: bool,
+    pub(super) filtered: bool,
 }
 
 /// The statements of a loop body being built and the guards the later ones sit under.
@@ -126,7 +147,7 @@ pub(super) struct LoopBody {
     /// Each `filter` condition and the number of statements before it.
     pub(super) guards: Vec<(usize, LoweredExpr)>,
     /// Where the sequence stands: the span the locals of the body are bound at.
-    span: Span,
+    pub(super) span: Span,
 }
 
 impl LoopBody {
@@ -224,9 +245,6 @@ impl ValueLowering<'_, '_, '_> {
     /// range bounds once, the counters, the number of positions. `None` after a diagnostic.
     pub(super) fn prepare(&mut self, scope: &mut ElaboratorScope, (sequence, reading): (&Sequence, SequenceReading), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<Prepared> {
         let mut prepared = self.prepare_source(scope, &sequence.source, prelude, origin, at)?;
-        // `zip` and `rev` read what comes before them by its number
-        let by_number = sequence.adaptors.iter().any(|adaptor| matches!(adaptor, Adaptor::Zip(_) | Adaptor::Rev));
-        let reading = if by_number { SequenceReading::ByPosition } else { reading };
         for adaptor in &sequence.adaptors {
             match adaptor {
                 Adaptor::Map(closure) => prepared.stages.push(IteratorStage::Map(*closure)),
@@ -234,26 +252,16 @@ impl ValueLowering<'_, '_, '_> {
                     prepared.filtered = true;
                     prepared.stages.push(IteratorStage::Filter(*closure));
                 }
-                Adaptor::Enumerate if prepared.filtered && reading == SequenceReading::InOrder => {
-                    let zero = self.count_of(0, origin);
-                    let counter = self.hold_mutable(scope, prelude, "count", zero, at);
-                    prepared.stages.push(IteratorStage::Enumerate(Some(counter)));
-                }
                 Adaptor::Enumerate => {
-                    self.number_passing(scope, &mut prepared, prelude, origin, at)?;
-                    prepared.stages.push(IteratorStage::Enumerate(None));
+                    let counter = self.element_counter(scope, (&mut prepared, reading), prelude, origin, at)?;
+                    prepared.stages.push(IteratorStage::Enumerate(counter));
                 }
                 Adaptor::Zip(other) => {
-                    let mut other = self.prepare(scope, (other.as_ref(), SequenceReading::ByPosition), prelude, origin, at)?;
-                    self.number_passing(scope, &mut prepared, prelude, origin, at)?;
-                    self.number_passing(scope, &mut other, prelude, origin, at)?;
-                    prepared.length = self.shorter(scope, prelude, prepared.length, other.length, origin, at);
-                    prepared.stages.push(IteratorStage::Zip(Box::new(other)));
+                    let other = self.prepare(scope, (other.as_ref(), reading), prelude, origin, at)?;
+                    self.zip_with(scope, (&mut prepared, other, reading), prelude, origin, at)?;
                 }
-                Adaptor::Rev => {
-                    self.number_passing(scope, &mut prepared, prelude, origin, at)?;
-                    prepared.stages.push(IteratorStage::Rev(prepared.length));
-                }
+                // only a sequence that holds an element at every position runs backwards (H.7 rule 3)
+                Adaptor::Rev => prepared.stages.push(IteratorStage::Rev(prepared.length)),
             }
         }
         Some(prepared)
@@ -261,7 +269,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The source `source` evaluated into `prelude`, with no adaptor yet. `None` after a diagnostic.
     fn prepare_source(&mut self, scope: &mut ElaboratorScope, source: &IteratorSource, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<Prepared> {
-        let (bound, length, filtered) = match source {
+        let (bound, length, most, filtered) = match source {
             IteratorSource::Array(array) => {
                 let value = self.lower_expression(scope, *array)?;
                 let ValueType::Array(element, count) = self.type_of(value) else {
@@ -269,7 +277,7 @@ impl ValueLowering<'_, '_, '_> {
                     return None;
                 };
                 let local = self.hold(scope, prelude, "array", value, at);
-                (IteratorBound::Array { local, element: *element }, self.count_of(count, origin), false)
+                (IteratorBound::Array { local, element: *element }, self.count_of(count, origin), Some(count), false)
             }
             IteratorSource::Range { low: lo, high: hi, inclusive } => {
                 let (low, high) = (self.lower_expression(scope, *lo)?, self.lower_expression(scope, *hi)?);
@@ -278,9 +286,10 @@ impl ValueLowering<'_, '_, '_> {
                     self.elaboration.refuse(scope.values.file, self.state.design.expression_node(*lo).span, ValueForm::RangeOfAnythingButIntegers);
                     return None;
                 }
+                let most = self.known_count(low, high, *inclusive);
                 let (low_local, high_local) = (self.hold(scope, prelude, "low", low, at), self.hold(scope, prelude, "high", high, at));
                 let length = self.range_length(scope, prelude, (low_local, high_local), &element, *inclusive, origin, at);
-                (IteratorBound::Range { low: low_local, element }, length, false)
+                (IteratorBound::Range { low: low_local, element }, length, most, false)
             }
             IteratorSource::RangeValue(range) => {
                 let range = self.held_range(scope, *range, prelude, origin, at)?;
@@ -288,64 +297,20 @@ impl ValueLowering<'_, '_, '_> {
                 let element = scope.values.locals[low as usize].value_type.clone();
                 let below = self.range_length(scope, prelude, (low, high), &element, false, origin, at);
                 let length = self.closed_length(scope, prelude, ((low, high), range.inclusive, below), origin, at);
-                (IteratorBound::Range { low, element }, length, false)
+                (IteratorBound::Range { low, element }, length, None, false)
             }
             IteratorSource::IteratorValue(iterator) => {
                 let held = self.held_iterator(scope, *iterator, prelude, origin, at)?;
                 // only what H.7 rule 3 lets run backwards is known to hold an element at every position
                 let filtered = !matches!(self.typed(*iterator), Some(CheckedType::Iterator { reversible: true, .. }));
-                (IteratorBound::Iterator { function: held.function, element: held.element }, held.length, filtered)
+                (IteratorBound::Iterator { function: held.function, element: held.element }, held.length, None, filtered)
             }
         };
-        Some(Prepared { bound, stages: Vec::new(), length, filtered })
-    }
-
-    /// Makes each position of `prepared` an element: where a `filter` may have left some out, the elements that pass are
-    /// counted in `prelude` and [`IteratorStage::Passing`] numbers them. `None` after a diagnostic.
-    fn number_passing(&mut self, scope: &mut ElaboratorScope, prepared: &mut Prepared, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<()> {
-        if !prepared.filtered {
-            return Some(());
-        }
-        let zero = self.count_of(0, origin);
-        let passing = self.hold_mutable(scope, prelude, "passing", zero, at);
-        let position = self.position_local(scope);
-        let j = self.read(scope, position, origin);
-        let mut body = LoopBody::at(at);
-        self.element(scope, prepared, prepared.stages.len(), j, &mut body, origin)?;
-        let one = self.count_of(1, origin);
-        body.statements.push(self.statement(Statement::Assign { place: Place { local: passing, path: Vec::new() }, operator: Some(BinaryOp::Add), value: one }));
-        let guarded = self.guarded(body, origin);
-        prelude.push(self.position_loop(position, prepared.length, guarded, origin));
-        prepared.stages.push(IteratorStage::Passing(prepared.length));
-        let counted = self.read(scope, passing, origin);
-        let length = self.hold(scope, prelude, "len", counted, at);
-        prepared.length = self.read(scope, length, origin);
-        prepared.filtered = false;
-        Some(())
-    }
-
-    /// The position of the `j`-th element of `prepared` after its first `upto` stages, over `positions` positions, some of which
-    /// a `filter` left out: a loop added to `body` that stops at it. `None` after a diagnostic.
-    fn passing_position(&mut self, scope: &mut ElaboratorScope, (prepared, upto): (&Prepared, usize), positions: LoweredExpr, j: LoweredExpr, body: &mut LoopBody, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let zero = self.count_of(0, origin);
-        let found = self.hold_mutable(scope, &mut body.statements, "found", zero, body.span);
-        let before = self.hold_mutable(scope, &mut body.statements, "before", j, body.span);
-        let position = self.position_local(scope);
-        let at = self.read(scope, position, origin);
-        let mut search = LoopBody::at(body.span);
-        self.element(scope, prepared, upto, at, &mut search, origin)?;
-        let (left, zero) = (self.read(scope, before, origin), self.count_of(0, origin));
-        let reached = self.emit(Expression::Binary { operator: BinaryOp::Eq, left, right: zero }, ValueType::Bool, origin.clone());
-        self.settle_and_leave(&mut search, reached, (found, at), origin);
-        let one = self.count_of(1, origin);
-        search.statements.push(self.statement(Statement::Assign { place: Place { local: before, path: Vec::new() }, operator: Some(BinaryOp::Sub), value: one }));
-        let guarded = self.guarded(search, origin);
-        body.statements.push(self.position_loop(position, positions, guarded, origin));
-        Some(self.read(scope, found, origin))
+        Some(Prepared { bound, stages: Vec::new(), length, most, filtered })
     }
 
     /// The `usize` constant `count`.
-    fn count_of(&mut self, count: u64, origin: &IrOrigin) -> LoweredExpr {
+    pub(super) fn count_of(&mut self, count: u64, origin: &IrOrigin) -> LoweredExpr {
         self.emit(Expression::Integer(i128::from(count)), ValueType::UnsignedInteger(64), origin.clone())
     }
 
@@ -405,7 +370,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The smaller of two position counts, held in a local.
-    fn shorter(&mut self, scope: &mut ElaboratorScope, prelude: &mut Vec<LoweredStmt>, a: LoweredExpr, b: LoweredExpr, origin: &IrOrigin, at: Span) -> LoweredExpr {
+    pub(super) fn shorter(&mut self, scope: &mut ElaboratorScope, prelude: &mut Vec<LoweredStmt>, a: LoweredExpr, b: LoweredExpr, origin: &IrOrigin, at: Span) -> LoweredExpr {
         let cond = self.emit(Expression::Binary { operator: BinaryOp::LessThan, left: a, right: b }, ValueType::Bool, origin.clone());
         let smaller = self.emit(Expression::If { condition: cond, then: a, otherwise: b }, ValueType::UnsignedInteger(64), origin.clone());
         let local = self.hold(scope, prelude, "len", smaller, at);
@@ -433,22 +398,26 @@ impl ValueLowering<'_, '_, '_> {
             IteratorStage::Enumerate(counter) => {
                 let inner = self.element(scope, prepared, upto - 1, j, body, origin)?;
                 let index = match counter {
-                    Some(counter) => {
-                        let current = self.read(scope, *counter, origin);
-                        let taken = self.hold(scope, &mut body.statements, "index", current, body.span);
-                        let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
-                        body.statements.push(self.statement(Statement::Assign { place: Place { local: *counter, path: Vec::new() }, operator: Some(BinaryOp::Add), value: one }));
-                        self.read(scope, taken, origin)
-                    }
+                    Some(counter) => self.take_number(scope, *counter, body, origin),
                     None => j,
                 };
                 let pair_ty = ValueType::Tuple(vec![ValueType::UnsignedInteger(64), self.type_of(inner)]);
                 let pair = self.emit(Expression::Tuple(vec![index, inner]), pair_ty, origin.clone());
                 self.bind_element(scope, body, "pair", pair, origin)
             }
-            IteratorStage::Zip(other) => {
+            IteratorStage::Zip(other, zipped) => {
+                if let ZippedReading::AtCount(counter) = zipped {
+                    self.leave_at_end(scope, *counter, other, body, origin);
+                }
                 let first = self.element(scope, prepared, upto - 1, j, body, origin)?;
-                let second = self.element(scope, other, other.stages.len(), j, body, origin)?;
+                let second = match zipped {
+                    ZippedReading::AtPosition => self.element(scope, other, other.stages.len(), j, body, origin)?,
+                    ZippedReading::AtCount(counter) => {
+                        let number = self.take_number(scope, *counter, body, origin);
+                        self.element(scope, other, other.stages.len(), number, body, origin)?
+                    }
+                    ZippedReading::Next(position) => self.next_element(scope, other, *position, body, origin)?,
+                };
                 let pair_ty = ValueType::Tuple(vec![self.type_of(first), self.type_of(second)]);
                 let pair = self.emit(Expression::Tuple(vec![first, second]), pair_ty, origin.clone());
                 self.bind_element(scope, body, "pair", pair, origin)
@@ -458,10 +427,6 @@ impl ValueLowering<'_, '_, '_> {
                 let last = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: *length, right: one }, ValueType::UnsignedInteger(64), origin.clone());
                 let from_end = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: last, right: j }, ValueType::UnsignedInteger(64), origin.clone());
                 self.element(scope, prepared, upto - 1, from_end, body, origin)
-            }
-            IteratorStage::Passing(positions) => {
-                let found = self.passing_position(scope, (prepared, upto - 1), *positions, j, body, origin)?;
-                self.element(scope, prepared, upto - 1, found, body, origin)
             }
         }
     }
@@ -481,6 +446,10 @@ impl ValueLowering<'_, '_, '_> {
             IteratorBound::Iterator { function, element } => {
                 let span = body.span;
                 (self.called_element(scope, (*function, element), j, body, (origin, span)), element.clone())
+            }
+            IteratorBound::Gathered { reader, element } => {
+                let callee = self.read(scope, *reader, origin);
+                (self.emit(Expression::CallValue { callee, arguments: vec![j] }, element.clone(), origin.clone()), element.clone())
             }
         };
         let local = self.hold(scope, &mut body.statements, "item", read, body.span);
@@ -572,11 +541,16 @@ impl ValueLowering<'_, '_, '_> {
         stmts
     }
 
-    /// The counting loop of `counter` over `length` positions with `body` (already guarded), as one statement.
-    fn position_loop(&mut self, counter: u32, length: LoweredExpr, body: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredStmt {
-        let low = self.count_of(0, origin);
-        let looped = self.emit(Expression::ForRange { local: counter, low, high: length, inclusive: false, reverse: false, body }, ValueType::Unit, origin.clone());
+    /// The counting loop of `counter` from `low` below `high` with `body` (already guarded), as one statement.
+    pub(super) fn position_loop(&mut self, counter: u32, (low, high): (LoweredExpr, LoweredExpr), body: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredStmt {
+        let looped = self.emit(Expression::ForRange { local: counter, low, high, inclusive: false, reverse: false, body }, ValueType::Unit, origin.clone());
         self.statement(Statement::Expression(looped))
+    }
+
+    /// The loop of `counter` over every position of `prepared` with `body` (already guarded), as one statement.
+    pub(super) fn loop_over(&mut self, prepared: &Prepared, counter: u32, body: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredStmt {
+        let first = self.count_of(0, origin);
+        self.position_loop(counter, (first, prepared.length), body, origin)
     }
 
     /// A fresh loop counter local.
@@ -601,7 +575,7 @@ impl ValueLowering<'_, '_, '_> {
         let user = self.lower_loop_body(scope, body)?;
         loop_body.statements.extend(user);
         let guarded = self.guarded(loop_body, &origin);
-        stmts.push(self.position_loop(counter, prepared.length, guarded, &origin));
+        stmts.push(self.loop_over(&prepared, counter, guarded, &origin));
         Some(self.emit(Expression::Block { statements: stmts, value: None }, ValueType::Unit, origin))
     }
 
@@ -723,7 +697,7 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         let guarded = self.guarded(body, &origin);
-        stmts.push(self.position_loop(counter, prepared.length, guarded, &origin));
+        stmts.push(self.loop_over(&prepared, counter, guarded, &origin));
         let result = self.read(scope, accumulator, &origin);
         let result_ty = self.type_of(result);
         Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
@@ -732,12 +706,23 @@ impl ValueLowering<'_, '_, '_> {
     /// `if decided { local = value; break }`: the rest of the elements are not visited (H.7 rule 10).
     fn settle_and_leave(&mut self, body: &mut LoopBody, decided: LoweredExpr, (local, value): (u32, LoweredExpr), origin: &IrOrigin) {
         let assign = self.statement(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value });
-        let leave = self.emit_exit(Expression::Break(None), origin.clone());
-        let leave = self.statement(Statement::Expression(leave));
-        let then = self.emit(Expression::Block { statements: vec![assign, leave], value: None }, ValueType::Unit, origin.clone());
+        self.leave_when(body, decided, vec![assign], origin);
+    }
+
+    /// `if decided { first; break }`: the loop `body` is of ends there, after `first`.
+    pub(super) fn leave_when(&mut self, body: &mut LoopBody, decided: LoweredExpr, first: Vec<LoweredStmt>, origin: &IrOrigin) {
+        let mut statements = first;
+        statements.push(self.leave_loop(origin));
+        let then = self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone());
         let otherwise = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let whole = self.emit(Expression::If { condition: decided, then, otherwise }, ValueType::Unit, origin.clone());
         body.statements.push(self.statement(Statement::Expression(whole)));
+    }
+
+    /// `break`, as one statement.
+    pub(super) fn leave_loop(&mut self, origin: &IrOrigin) -> LoweredStmt {
+        let leave = self.emit_exit(Expression::Break(None), origin.clone());
+        self.statement(Statement::Expression(leave))
     }
 
     /// `r.contains(x)` of a range (H.6 rule 1): each bound the range has is tested.

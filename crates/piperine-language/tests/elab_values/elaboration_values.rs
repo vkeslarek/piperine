@@ -340,3 +340,17 @@ fn elab06_ac1_bundle_array_carriers_template_str_range_iterator() {
     let items = "fn span(n: u8) -> Range<u8> { 0u8..n } fn odd(n: u8) -> Iterator<u8> { (0u8..n).filter(|x| x % 2 == 1) }";
     assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = span(3).sum() * 10 + odd(5).sum();")), vec!["34".to_string()]);
 }
+
+#[test]
+fn a_filter_closure_stands_once_where_what_passes_is_numbered() {
+    // T884, H.7 rule 4: a closure runs once per element, so its body is written in one loop only: read by a consumer, where both
+    // sides of a `zip` are filtered, and held as a value, where what passes is gathered (one array of the source's 4, blocks of 64)
+    let items = "fn read(n: u32) -> u32 { (0u32..n).filter(|x| x % 7 == 1).zip((0u32..n).filter(|y| y % 5 == 2)).fold(0u32, |a, (x, y)| a + x * y) }\n\
+        fn known(a: u32) -> Iterator<(usize, u32)> { [a, 2, 3, 4].iter().filter(|x| x % 7 == 1).enumerate() }\n\
+        fn unknown(n: u32) -> Iterator<(usize, u32)> { (0u32..n).filter(|x| x % 7 == 1).enumerate() }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- (read(q as u32) + known(q as u32).count() as u32 + unknown(q as u32).count() as u32) as u8;"), "Top");
+    let (read, known, unknown) = (IrReading::function_text(&ir, "read"), IrReading::function_text(&ir, "known"), IrReading::function_text(&ir, "unknown"));
+    assert_eq!((read.matches("% 7u32").count(), read.matches("% 5u32").count()), (1, 1), "{read}");
+    assert_eq!((known.matches("% 7u32").count(), known.contains("% 64u64")), (1, false), "{known}");
+    assert_eq!((unknown.matches("% 7u32").count(), unknown.contains("% 64u64")), (1, true), "{unknown}");
+}

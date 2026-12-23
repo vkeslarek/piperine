@@ -36,7 +36,13 @@ impl ExpressionPrinter<'_> {
                 if !matches!(self.ir.expression_type(e), ValueType::Array(..)) {
                     return Err(self.unsupported(e, "an array expression that is not typed as an array"));
                 }
-                atom(format!("[{}; {count}]", self.expression(*element)?))
+                let part = self.expression(*element)?;
+                // a function value is shared, not copied, so an array of them clones the one
+                if TypeItems::holds_shared(self.ir, self.ir.expression_type(*element)) {
+                    let one = Text::generated("element");
+                    return atom(format!("{{ let {one} = {part}; std::array::from_fn::<_, {count}, _>(|_| {one}.clone()) }}"));
+                }
+                atom(format!("[{part}; {count}]"))
             }
             Expression::StructOf { value_type: ty, fields } => self.struct_expression(e, *ty, fields),
             Expression::VariantOf { value_type: ty, variant, fields } => self.variant_expression(e, *ty, *variant, fields),

@@ -8,7 +8,9 @@
 //!   under its flag only.
 //! - `Iterator<T>` is the tuple `(length, at)`: the number of positions, and the function that gives what stands at a position,
 //!   `(true, element)`, or `(false, zero)` where a `filter` left the element out. `at` captures by value the sources, evaluated once
-//!   where the iterator is made, and what the closures of its adaptors read; no closure runs before a position is asked (H.7 rule 4).
+//!   where the iterator is made, and what the closures of its adaptors read. A closure runs when a position is asked (H.7 rule 4);
+//!   the ones before an `enumerate` or a `zip` of filtered elements run once where the iterator is made, which gathers what passes
+//!   (`filtered_sequences.rs`): no closure has an effect, so when one runs shows nowhere but in how often it does.
 
 use super::iterators::{LoopBody, SequenceReading};
 use super::ValueLowering;

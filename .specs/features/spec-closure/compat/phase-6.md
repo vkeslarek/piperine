@@ -200,4 +200,7 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
   of a chain that reads a local assigned after it read the later value; it reads the value at the `let` (§1.4.6). `rev` of an iterator an
   `if` or a `match` gives is `E0180` (H.7 rule 3), and so is `..` where `Range<T>` over an integer type is written, as `1..` already was.
   `is_empty` of a range value without a bound is false (PARA REVISAO: H.6 rule 2 is silent; written in place it stays `P0001`, owner T302).
+- T884: `zip` of a filtered sequence was `P0001` before T882, which searched for each element from the start; each side is walked once,
+  as H.7 rule 4 says. An iterator held as a value whose chain numbers filtered elements (`enumerate` or `zip` after a `filter`) gathers
+  them where it is made: the closures before that point run there, once each, not when a consumer asks.
 - T883 (not written): a bundle bound by a `let`, returned or chosen is still `E0264`, against §7 rule 9.
