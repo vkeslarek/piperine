@@ -103,6 +103,9 @@ pub(in crate::elaboration) struct AnalogScope {
     /// Code that reads the `limit` sites of the `analog` block (the value a `let` holds after an assignment): a `limit` call
     /// the block lowered is its node, one it did not is its argument.
     pub(in crate::elaboration) read_limit_sites: bool,
+    /// The input and the seed of a guarded `limit`, which stand alone: a `limit` call the block already lowered (the one
+    /// a `let` they read binds) is its node, one they write themselves makes its site.
+    pub(in crate::elaboration) read_made_sites: bool,
     /// Code a core primitive evaluates at a converged solution (a `noise` density, a `delay` input): a `limit` there is
     /// its argument, since limiting changes no iterate that has stopped moving (§14.7.4).
     pub(in crate::elaboration) at_solution: bool,

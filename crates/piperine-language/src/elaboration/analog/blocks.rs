@@ -289,6 +289,12 @@ impl AnalogLowering<'_, '_, '_> {
         if !self.core_site_allowed(scope, span, "limit") {
             return None;
         }
+        // the result of a `limit` is one named value (§14.7.2a): read again where code stands alone, it is its site
+        if scope.analog.read_made_sites
+            && let Some(node) = scope.analog.limit_calls.get(&expr).copied()
+        {
+            return self.limit_site_read(scope, node, expr);
+        }
         // read at a converged solution, `limit(x, f, seed)` is `x`: the limited iterate is the unlimited one
         if scope.analog.at_solution {
             return self.values().lower_expression(scope, *args.first()?);
@@ -339,6 +345,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(_) => {
                 // `f` is a closure whose parameters are locals of the body: it stays where it is.
                 let mut standalone = Self::standalone_scope(scope);
+                standalone.analog.read_made_sites = true;
                 let x = self.values().lower_expression(&mut standalone, *args.first()?);
                 let f = self.values().lower_expression(scope, *args.get(1)?);
                 let seed = match args.get(2) {

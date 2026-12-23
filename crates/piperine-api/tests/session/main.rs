@@ -6,6 +6,7 @@ mod bound_dispatch;
 mod deferred_where;
 mod event_arguments;
 mod fusion;
+mod guarded_limits;
 mod metadata;
 mod natures;
 mod option_unwrap;
