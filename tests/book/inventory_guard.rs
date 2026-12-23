@@ -267,6 +267,14 @@ fn every_table_row_of_the_book_is_whole() {
 }
 
 #[test]
+fn no_listing_calls_expect() {
+    // CHK-01 AC 6: `Option::expect` left the library, so no `msl` block calls it. The `.expect(` of the Rust blocks is the
+    // method of Rust's own `Result` and `Option`, which stays.
+    let calls: Vec<String> = Book::read().blocks().iter().filter(|block| block.language() == "msl" && block.text().contains(".expect(")).map(|block| block.id().to_string()).collect();
+    assert_eq!(calls, Vec::<String>::new(), "`msl` blocks that call `Option::expect`");
+}
+
+#[test]
 fn a_marked_file_joins_its_blocks() {
     // RE-02 AC 4: `clipper.msl` is the two blocks the Book marks with it, joined in order, each
     // followed by a newline
