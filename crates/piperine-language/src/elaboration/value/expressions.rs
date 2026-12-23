@@ -153,7 +153,12 @@ impl ValueLowering<'_, '_, '_> {
         let ty = match self.typed(expr) {
             _ if chosen.is_some() => chosen,
             Some(CheckedType::Never) => Some(ValueType::Unit),
-            other => other.and_then(|t| self.computed_value_type(&t)),
+            // an instance of a generic type that only a module's parameters name (`A<N>` under `M<2>`) is entered in the
+            // IR's types where its first value is read
+            other => other.and_then(|t| {
+                self.register_instances(&t);
+                self.computed_value_type(&t)
+            }),
         };
         let Some(ty) = ty else {
             self.refuse(file, node.span, ValueForm::ExpressionTypeCheckerGaveNoValueType);
@@ -598,11 +603,7 @@ impl ValueLowering<'_, '_, '_> {
             None if scope.reads_lets_as_values() && scope.analog.differentiated && !scope.analog.at_solution && scope.analog.limit_results.contains_key(&decl) => self.analog().bound_limit_result(scope, decl),
             None if scope.reads_lets_as_values() && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
             None if (scope.reads_lets_as_values() || scope.values.inline_lets || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => {
-                let source = scope.values.let_sources[&decl];
-                let entered = scope.enter_environment_of(decl);
-                let lowered = self.lower_expression(scope, source);
-                scope.restore_environment(entered);
-                lowered
+                self.read_let_source(scope, decl, origin)
             }
             None => {
                 self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
@@ -822,7 +823,10 @@ impl ValueLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(binding);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (file, span) = (data.file, data.span);
-        let Some(ty) = self.typed_local(binding).and_then(|t| self.computed_value_type(&t)) else {
+        let Some(ty) = self.typed_local(binding).and_then(|t| {
+            self.register_instances(&t);
+            self.computed_value_type(&t)
+        }) else {
             self.refuse(file, span, ValueForm::NameWhoseTypeIsNotValueType);
             return None;
         };

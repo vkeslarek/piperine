@@ -177,7 +177,11 @@ impl<'a> TypeCheck<'a> {
     fn analog_binary(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) {
         let (operands, result) = match op {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => (Some(ValueType::F64), ValueType::F64),
-            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual => (Some(ValueType::F64), ValueType::Bool),
+            // two `str`s are ordered by their characters (§1.2.9), two `f64`s by their values
+            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual => {
+                let text = matches!(self.reader.type_of(lhs), Some(ValueType::Text));
+                (Some(if text { ValueType::Text } else { ValueType::F64 }), ValueType::Bool)
+            }
             BinaryOp::And | BinaryOp::Or => (Some(ValueType::Bool), ValueType::Bool),
             BinaryOp::Eq | BinaryOp::Ne => (None, ValueType::Bool),
             // Taken by the digital operators.

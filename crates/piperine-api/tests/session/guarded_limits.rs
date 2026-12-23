@@ -15,23 +15,23 @@ struct GuardedLimits;
 
 impl GuardedLimits {
     /// The reverse arm that limits `raw_gs - gd` through a closure that negates the limiter (`vdmos`).
-    const CLOSURE: &'static str = "let gd = limit(raw_gd, damp, 0.0); let ds = limit(raw_gs - gd, |new, old| -damp(-new, -old), 0.0); (gd + ds, ds)";
+    const CLOSURE: &'static str = "let gd = limit(raw_gd, |new, old| damp(new, old), 0.0); let ds = limit(raw_gs - gd, |new, old| -damp(-new, -old), 0.0); (gd + ds, ds)";
 
     /// The reverse arm that negates the limited `gd - raw_gs` (`hisim_hv1`, `soi3`).
-    const NEGATED: &'static str = "let gd = limit(raw_gd, damp, 0.0); let ds = -limit(gd - raw_gs, damp, 0.0); (gd + ds, ds)";
+    const NEGATED: &'static str = "let gd = limit(raw_gd, |new, old| damp(new, old), 0.0); let ds = -limit(gd - raw_gs, |new, old| damp(new, old), 0.0); (gd + ds, ds)";
 
     /// The `analog` block of a form whose reverse arm is `reverse`, its voltages `let`s of the arm.
     fn bound(reverse: &str) -> String {
         format!(
-            "let (gs, ds) = if raw_ds >= 0.0 {{ let gs = limit(raw_gs, damp, 0.0); let ds = limit(gs - raw_gd, damp, 0.0); (gs, ds) }} else {{ {reverse} }};"
+            "let (gs, ds) = if raw_ds >= 0.0 {{ let gs = limit(raw_gs, |new, old| damp(new, old), 0.0); let ds = limit(gs - raw_gd, |new, old| damp(new, old), 0.0); (gs, ds) }} else {{ {reverse} }};"
         )
     }
 
     /// The `analog` block whose voltages are assigned in the arms (`hisim_hv2`).
     fn assigned() -> String {
         "let gs = 0.0; let ds = 0.0;\n\
-         if raw_ds >= 0.0 { gs = limit(raw_gs, damp, 0.0); ds = limit(gs - raw_gd, damp, 0.0); } \
-         else { let gd = limit(raw_gd, damp, 0.0); ds = -limit(-(raw_gs - gd), damp, 0.0); gs = ds + gd; }"
+         if raw_ds >= 0.0 { gs = limit(raw_gs, |new, old| damp(new, old), 0.0); ds = limit(gs - raw_gd, |new, old| damp(new, old), 0.0); } \
+         else { let gd = limit(raw_gd, |new, old| damp(new, old), 0.0); ds = -limit(-(raw_gs - gd), |new, old| damp(new, old), 0.0); gs = ds + gd; }"
             .to_string()
     }
 
@@ -102,4 +102,10 @@ fn a_guarded_limit_reads_an_earlier_limit_and_is_negated() {
 #[test]
 fn a_guarded_limit_reads_an_earlier_limit_assigned_in_its_arm() {
     GuardedLimits::assert_converges(&GuardedLimits::assigned());
+}
+
+#[test]
+fn a_named_function_limits_as_the_closure_that_calls_it() {
+    // T763, §14.7.1: `f` is a function or a closure; here each `limit` of the guarded arms names `damp`
+    GuardedLimits::assert_converges(&GuardedLimits::bound(GuardedLimits::NEGATED).replace("|new, old| damp(new, old)", "damp"));
 }
