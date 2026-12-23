@@ -29,6 +29,7 @@ use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
 mod force;
 mod fourier_window;
 mod frequency;
+mod host_write;
 mod last_instant;
 mod link_failure;
 pub(crate) mod live;
@@ -65,7 +66,7 @@ use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
 use crate::held::Held;
 use crate::host_value::HostValue;
-use crate::host::{HostAction, TimedChange, TimedSet};
+use crate::host::{ScheduledAction, TimedChange, TimedSet};
 use crate::metadata::{DeclaredAlias, Metadata};
 use crate::leaf_input::LeafInput;
 use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
@@ -128,10 +129,12 @@ pub struct Session {
     /// The params a `sens` run differentiates by, resolved against the design, in the order given.
     with_respect_to: Vec<ParamPath>,
     /// The host's drives due after the start of the transient, in the order given.
-    pub(crate) actions: Vec<HostAction>,
+    pub(crate) actions: Vec<ScheduledAction>,
     /// The `set`s the host scheduled after the start, as given: their changes are derived in time
     /// order, against the table as of each one's time, when a call adds one and when the run starts.
     pub(crate) timed_sets: Vec<TimedSet>,
+    /// What the running transient was given for them: a param's last write at each time.
+    pub(crate) timed_sent: Vec<TimedChange>,
     /// The node ports of the top the host has given a source (§23.1 rule 1).
     pub(crate) sources: NodeSources,
     /// The value of every param of every instance, which a `set` keeps with what derives from it.
@@ -368,6 +371,12 @@ impl Session {
     /// Writes the `some` and `value` leaves of the `Option` param `path` names (`text` is what the host gave): both on a copy of
     /// the table, so the param changes once, whole.
     fn write_option(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaves: &[(&'static str, LeafInput); 2], text: &str) -> Result<(), Failure> {
+        let bytes = Session::option_bytes(table, path, leaves)?;
+        Session::write_composite(table, derive, circuit, path, &path.label(), bytes, text)
+    }
+
+    /// The whole value of the `Option` param `path` with its `some` and `value` leaves written.
+    fn option_bytes(table: &Params, path: &ParamPath, leaves: &[(&'static str, LeafInput); 2]) -> Result<Vec<u8>, Failure> {
         let mut working = table.clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
@@ -375,7 +384,27 @@ impl Session {
             working.apply_leaf(&change);
             bytes = change.bytes;
         }
-        Session::write_composite(table, derive, circuit, path, &path.label(), bytes, text)
+        Ok(bytes)
+    }
+
+    /// What `value`, given to the whole param `path`, changes in `table`, with nothing written: what a timed `set` schedules.
+    pub(crate) fn changes_of(table: &Params, derive: &dyn Derive, ir: &Ir, path: &ParamPath, value: &HostValue) -> Result<Vec<Changed>, Failure> {
+        let (instance, param) = (&path.instance, &path.param);
+        if let HostValue::Real(real) = value {
+            return table.changes(instance, param, *real, derive);
+        }
+        let text = value.shown();
+        let read = ParamText::read(ir, path, &text)?;
+        if let Some(leaves) = read.leaves() {
+            return table.changes_composite(instance, param, Session::option_bytes(table, path, &leaves)?, &text, derive);
+        }
+        match read {
+            ParamText::Exact { bytes } => table.changes_exact(instance, param, bytes, &text, derive),
+            ParamText::Pattern { bytes } => table.changes_composite(instance, param, bytes, &text, derive),
+            ParamText::Whole(ParamScalar::Integer(integer)) if ParamScalar::Integer(integer).exact_real().is_none() => table.changes_integer(instance, param, integer, derive),
+            ParamText::Whole(scalar) => table.changes(instance, param, scalar.exact_real().unwrap_or(f64::NAN), derive),
+            ParamText::Option { .. } => Err(Failure::Host { code: "E0802", message: format!("`{}` has no leaf to write", path.label()) }),
+        }
     }
 
     /// Writes `value`, a point of a sweep, to the param `path` names: a real param holds it, an `Option` param holds `Some` of
@@ -499,7 +528,7 @@ impl Session {
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(ir, &params, &texts, compiled, &mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
-        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), step_stamps: None, compile_timing, table_rows: None })
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), step_stamps: None, compile_timing, table_rows: None })
     }
 
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.
@@ -951,11 +980,8 @@ impl Session {
     /// host's changes due in it are derived first, then the runner of the analysis's family runs.
     fn analysis<'k>(&'k mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery<'k>>) -> Result<Table, Failure> {
         let design = self.design.ir().clone();
-        let derive = self.design.compiled();
-        let changes = Session::timed_changes(&self.params, derive, &circuit, &self.timed_sets)?;
+        let (timed, changes) = self.whole_run_actions(&circuit)?;
         let held = self.held_params(&circuit, &changes)?;
-        let mut timed = std::mem::take(&mut self.actions);
-        timed.extend(changes.iter().filter(|c| c.written).map(TimedChange::action));
         let analysis = self.spec.analysis.clone();
         let run = AnalysisRun { session: self, circuit, delivery, design, held, timed };
         match analysis {
@@ -1182,17 +1208,17 @@ mod tests {
     }
 
     #[test]
-    fn set_at_refuses_a_structural_param_after_the_start_before_the_run() {
+    fn set_refuses_a_structural_param_after_the_start_before_the_run() {
         // HII-13 AC 3 (§23.1 rule 7, F12): a set of a structural param at 0.5 us is E0803 naming
         // it, given before the run starts, and the session still runs; the same set at 0 is refused
         // too (F1): the body was elaborated with the old value, so the write would run its variant
         let (_dir, mut session) = StructuralSession::structural_session();
-        match session.set_at("m.short", 0.0, 5e-7) {
+        match session.set("m.short", HostValue::Real(0.0), At::Time(5e-7)) {
             Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("Top.m.short"), "{message}"),
             other => panic!("E0803, found {other:?}"),
         }
         assert!(session.circuit().is_some(), "the refusal ran no analysis");
-        match session.set_at("m.short", 0.0, 0.0) {
+        match session.set("m.short", HostValue::Real(0.0), At::Start) {
             Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("Top.m.short"), "{message}"),
             other => panic!("E0803, found {other:?}"),
         }
