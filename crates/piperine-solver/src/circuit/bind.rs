@@ -402,7 +402,7 @@ impl BindBound {
     pub(crate) fn accepted(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(AcceptedSolution, f64)> {
         let acc = self.analog.accept(x, amb)?;
         let fired = acc.fired.iter().map(|(i, p)| self.names.event_net(*i, *p)).collect::<Result<Vec<EventNetId>>>()?;
-        Ok((AcceptedSolution { fired, samples: self.analog.samples(x) }, acc.cap))
+        Ok((AcceptedSolution { fired, samples: self.analog.samples(x), host_crossings: Vec::new() }, acc.cap))
     }
 
     /// The trace records of the assembly, as the sink reads them.
@@ -530,12 +530,12 @@ impl BindBound {
                 let entry = map.entry(id.clone()).or_insert(*v);
                 *entry = entry.min(*v);
             }
-            tol.node_vntol_overrides = std::rc::Rc::new(map);
+            tol.node_vntol_overrides = std::sync::Arc::new(map);
         }
         if !self.branch_abstol.is_empty() {
             let mut map = (*tol.branch_abstol_overrides).clone();
             map.extend(self.branch_abstol.iter().map(|(id, v)| (id.clone(), *v)));
-            tol.branch_abstol_overrides = std::rc::Rc::new(map);
+            tol.branch_abstol_overrides = std::sync::Arc::new(map);
         }
     }
 }

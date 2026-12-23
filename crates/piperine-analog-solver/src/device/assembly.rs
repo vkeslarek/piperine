@@ -33,8 +33,11 @@ pub struct SolveEnvironment {
     pub time: f64,
     /// The sweep point's frequency, else 0.
     pub frequency: f64,
-    /// An equilibrium solve.
+    /// What a device reads as `STATIC`: true at an equilibrium, and at the solves the host makes of a held point.
     pub is_static: bool,
+    /// The solve is an equilibrium: the solver keeps no history of time from it. It differs from `is_static` only where
+    /// the devices must read `STATIC` and the solver must not treat the solve as an equilibrium, or the reverse.
+    pub equilibrium: bool,
     /// The continuation variables; at rest (the session `gmin`, 1.0) in the
     /// last solve of a sequence.
     pub gmin: f64,
@@ -469,7 +472,7 @@ impl Assembly {
                 }
                 if t.operator == TermOperator::Convolution {
                     let v = Limits::new(inst).linear(t, st).value;
-                    st.convolution[ti].accept(amb.time, v, amb.is_static, self.jump_read, slots.compaction_of(t, self.compaction));
+                    st.convolution[ti].accept(amb.time, v, amb.equilibrium, self.jump_read, slots.compaction_of(t, self.compaction));
                 }
                 if t.operator == TermOperator::LastAccepted {
                     let v = Limits::new(inst).linear(t, st).value;

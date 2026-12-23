@@ -10,10 +10,12 @@
 //!
 //! One file per responsibility: `options` (what a run asks for), `system` (the stage's nonlinear
 //! system and the UIC clamps), `scheduled_sets` (the host's timed writes), `step_control` (the
-//! step, its error test and the next step's size), `attempt` (the analog side the protocol calls);
+//! step, its error test and the next step's size), `attempt` (the analog side the protocol calls),
+//! `live` (a run that lives between two calls of its host);
 //! this file holds the solver, its setup and `solve`'s stages.
 
 mod attempt;
+mod live;
 mod options;
 mod scheduled_sets;
 mod step_control;
@@ -21,6 +23,8 @@ mod stop;
 mod system;
 
 pub(crate) use attempt::{DeviceMark, DeviceRun};
+pub(crate) use live::RunParts;
+pub use live::{ActAt, HostHands, HostWait, LiveAction, LiveInstant, LiveOptions, LiveReason, LiveStop, LiveTransient, Until};
 pub use options::{ExactStop, Keep, Reentry, TransientAnalysisOptions};
 pub use stop::StopTick;
 pub use scheduled_sets::ScheduledSet;
@@ -260,7 +264,7 @@ impl<'a> TransientSolver<'a> {
     fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::circuit::result::Result<()> {
         self.solver.push_initial_conditions(ivs);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() };
         let bound = &mut self.system.circuit.abi;
         bound.analog.push_stage(&x, amb)?;
         Ok(())

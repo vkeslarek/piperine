@@ -115,6 +115,7 @@ impl<'a> AdjointSolver<'a> {
             time: 0.0,
             frequency: 0.0,
             is_static: true,
+            equilibrium: true,
             gmin: ctx.tolerances.gmin,
             source_scale: 1.0,
         };

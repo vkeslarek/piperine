@@ -213,6 +213,7 @@ impl<'a> TransferFunctionSolver<'a> {
             time: 0.0,
             frequency: 0.0,
             is_static: true,
+            equilibrium: true,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };

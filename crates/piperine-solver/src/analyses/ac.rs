@@ -138,6 +138,7 @@ impl AcSystem<'_> {
             time: 0.0,
             frequency: self.frequency,
             is_static: false,
+            equilibrium: false,
             gmin: self.context.tolerances.gmin,
             source_scale: 1.0,
         }

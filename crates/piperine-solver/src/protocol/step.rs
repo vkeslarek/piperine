@@ -96,7 +96,7 @@ pub struct StepView<'a> {
 impl<'a> StepView<'a> {
     /// The call both sites make: the observer, if any, sees the sides at `time` (the owner's).
     pub(super) fn observe<D: DigitalSide, A: AnalogSide>(
-        observer: &mut Option<Box<dyn StepObserver>>,
+        observer: &mut Option<Box<dyn StepObserver + '_>>,
         time: f64,
         discrete: &D,
         analog: &A,

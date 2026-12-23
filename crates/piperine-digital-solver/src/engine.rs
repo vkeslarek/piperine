@@ -7,6 +7,7 @@ pub mod instant;
 
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::fused::FusedPasses;
+use crate::host_watch::EngineHostStop;
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
 use crate::passing::PassingValues;
@@ -93,6 +94,8 @@ pub struct EngineOutcome {
     /// passed through, or at its value after the instant. The settle phase has not run then, even
     /// under `EngineMode::settle`: it follows that solve. Empty otherwise, and always in an equilibrium.
     pub passing: Vec<(DigitalNetId, Vec<u8>)>,
+    /// The instant suspended for a wait of the host's (`EngineDigital::watch_host`), as it does for `host_events`.
+    pub host_stop: Option<EngineHostStop>,
 }
 
 /// What a checkpoint and a mark both keep beside the store and the queue: the dirty steps, the count of observations,
@@ -264,6 +267,11 @@ impl EngineDigital {
             settled: SettledNets::default(),
             reached: ReachedNets::default(),
         }
+    }
+
+    /// The last microstep of the last instant entered: 0 for one passed over, and for one a look-ahead ran.
+    pub fn last_microstep(&self) -> u32 {
+        self.last_run.filter(|(tick, _)| *tick == self.now).map_or(0, |(_, last)| last)
     }
 
     /// The rule that decides which scheduled instants a look-ahead lands on.

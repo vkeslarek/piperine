@@ -80,6 +80,32 @@ pub enum Ended {
     StopTime,
     /// A reaction returned `FINISH`; the analysis ended after the instant at this time.
     Finish(f64),
+    /// It paused for the host, and goes on from there (`Protocol::advance_until`).
+    Paused(PausedAt),
+}
+
+/// Where a run paused for the host, and why.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PausedAt {
+    /// The time of the instant, seconds.
+    pub time: f64,
+    /// Its tick.
+    pub tick: Tick,
+    /// The last microstep run.
+    pub microstep: u32,
+    /// Why it paused.
+    pub reason: PauseReason,
+}
+
+/// Why a run paused for the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PauseReason {
+    /// The wait of this index fired: the lowest of the ones that fired there.
+    Wait(u32),
+    /// The stop the host gave was reached, its instant whole.
+    Stop,
+    /// The host's cancel flag is set.
+    Cancelled,
 }
 
 /// The owner's protocol over a discrete and an analog side.
@@ -107,7 +133,7 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     /// Host waiters by event net (ABI Annex D).
     pub(super) waiters: Vec<(EventNetId, Waiter)>,
     /// The host's observer of accepted steps.
-    pub(super) observer: Option<Box<dyn StepObserver>>,
+    pub(super) observer: Option<Box<dyn StepObserver + 's>>,
     /// The host's flag that ends a transient after an accepted step.
     cancel: Option<Arc<AtomicBool>>,
     /// A settle commit was delivered to the analog side: the step that arrives at the next time
@@ -190,7 +216,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
 
     /// Hands every accepted step of a transient to `observer`, after the sink has the
     /// observations up to its time.
-    pub fn with_step_observer(mut self, observer: Box<dyn StepObserver>) -> Protocol<'s, D, A> {
+    pub fn with_step_observer(mut self, observer: Box<dyn StepObserver + 's>) -> Protocol<'s, D, A> {
         self.observer = Some(observer);
         self
     }

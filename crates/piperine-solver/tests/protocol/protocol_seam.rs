@@ -50,7 +50,7 @@ fn the_stubs_replay_their_script_and_record_calls() {
     d.shadows.borrow_mut().push_back(ShadowOutcome::Refused { check: "r > 0".into() });
     a.proposals.push_back(3.0);
     a.attempts.push_back(AttemptOutcome::Rejected);
-    a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(4)], samples: vec![0.5] });
+    a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(4)], samples: vec![0.5], ..AcceptedSolution::default() });
 
     let mode = InstantMode { is_static: false, settle: true };
     assert_eq!(d.advance(10, &mut ScriptedDelivery::default()).unwrap(), AdvanceOutcome::Landing { tick: 7, cause: SideLandingCause::AnalogReadChanged });
@@ -65,7 +65,7 @@ fn the_stubs_replay_their_script_and_record_calls() {
     assert_eq!(a.propose(3.0, 5.0, None), 5.0, "an exhausted script proposes the stop time");
     assert_eq!(a.attempt(3.0, false).unwrap(), AttemptOutcome::Rejected);
     assert_eq!(a.attempt(3.0, false).unwrap(), AttemptOutcome::Converged);
-    assert_eq!(a.accept().unwrap(), AcceptedSolution { fired: vec![EventNetId(4)], samples: vec![0.5] });
+    assert_eq!(a.accept().unwrap(), AcceptedSolution { fired: vec![EventNetId(4)], samples: vec![0.5], ..AcceptedSolution::default() });
     let am = a.mark();
     a.restore(&am);
 
