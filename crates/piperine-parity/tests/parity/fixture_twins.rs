@@ -73,6 +73,10 @@ impl FixtureTwin {
         FixtureTwin { fixture: "disto_diode", family: "diode", model: "tests/fixture_twins/disto_diode.msl", reading: Reading::PrintedAc { node: "out", frequency: 1e6 } },
         FixtureTwin { fixture: "homotopy_bias", family: "homotopy", model: "tests/fixture_twins/homotopy_bias.msl", reading: Reading::OperatingPoint(&["a", "e", "h"]) },
         FixtureTwin { fixture: "homotopy_sink", family: "homotopy", model: "tests/fixture_twins/homotopy_sink.msl", reading: Reading::OperatingPoint(&["a", "e", "h"]) },
+        FixtureTwin { fixture: "jfet_bias", family: "jfet", model: "tests/spice/jfet/jfet/jfet_bias.msl", reading: Reading::OperatingPoint(&["d"]) },
+        FixtureTwin { fixture: "jfet_id_vds", family: "jfet", model: "tests/spice/jfet/jfet/jfet_id_vds.msl", reading: Reading::Sweep { swept: "vd", measured: "vd", rows: 26 } },
+        FixtureTwin { fixture: "noise_jfet", family: "jfet", model: "tests/fixture_twins/noise_jfet.msl", reading: Reading::Noise { node: "d", rows: 21 } },
+        FixtureTwin { fixture: "noise_jfet_nlev3", family: "jfet", model: "tests/fixture_twins/noise_jfet_nlev3.msl", reading: Reading::Noise { node: "d", rows: 21 } },
     ];
 
     /// The twin's file.
