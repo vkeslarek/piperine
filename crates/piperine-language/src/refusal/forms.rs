@@ -635,20 +635,14 @@ pub enum AnalogForm {
     AnalogLetReadingBranchFlow,
     /// `analysis` of something other than a variant of `Analysis`
     AnalysisOfSomethingOtherThanAnAnalysisVariant,
-    /// an assignment to something that is no name of {}
-    AssignmentToSomethingThatIsNoName,
     /// a `bound_step` inside a closure or an `Option` method
     BoundStepInsideClosureOrOptionMethod,
     /// a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value
     SiteFunctionUsedAsValue,
-    /// a `break`, a `continue` or a nested `while` in a loop of {}
-    BreakContinueOrNestedWhileInLoop,
     /// this call as an event
     CallAsEvent,
     /// commit `<-` outside a reaction body
     CommitOutsideReactionBody,
-    /// a compound assignment through an operator of a type, in {}
-    CompoundAssignmentThroughOperatorOfTypeIn,
     /// contribution outside an `analog` block
     ContributionOutsideAnalogBlock,
     /// a contribution target that is not a probe
@@ -657,8 +651,6 @@ pub enum AnalogForm {
     ContributionToProbeOfMoreThanTwo,
     /// core primitive `{}`
     CorePrimitive,
-    /// an `else` that is no block or `if` in {}
-    ElseThatIsNoBlockOrIf,
     /// `encode` on a value whose level count is not known where it is lowered
     EncodeOnValueWhoseLevelCountIs,
     /// an event that is not an event read
@@ -667,14 +659,6 @@ pub enum AnalogForm {
     FieldOfElementOfArrayOfBundles,
     /// a trace that reads the flow of a branch that a later trace's statement adds to
     FlowContributionMovesAheadOfEffect,
-    /// a `for` of more than 4096 iterations in {}
-    ForOfMoreThanIterationsIn,
-    /// a `for` that is not over a range with both bounds, in {}
-    ForThatIsNotOverRangeWith,
-    /// a `for` whose bounds do not fold to constants, in {}
-    ForWhoseBoundsDoNotFoldTo,
-    /// a `for` whose variable is no name, in {}
-    ForWhoseVariableIsNoNameIn,
     /// this form of an event
     FormOfEvent,
     /// a function of §22.1 called with the wrong number of arguments
@@ -689,10 +673,6 @@ pub enum AnalogForm {
     DdxInClosureValueThatCapturesLocal,
     /// a `let` in the argument of an event
     LetInArgumentOfEvent,
-    /// a `let` in the guard of a head split per disjunct
-    LetInGuardOfHeadSplitPer,
-    /// a `let` of a pattern that is no name in {}
-    LetOfPatternThatIsNoName,
     /// a level cast to a type that has no value type in the IR
     LevelCastToTypeThatHasNo,
     /// a `logic` call whose type is not a `Logic<N>` of known width
@@ -736,26 +716,18 @@ impl AnalogForm {
         AnalogForm::AnalogLetPlacingModuleOrSource,
         AnalogForm::AnalogLetReadingBranchFlow,
         AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant,
-        AnalogForm::AssignmentToSomethingThatIsNoName,
         AnalogForm::BoundStepInsideClosureOrOptionMethod,
         AnalogForm::SiteFunctionUsedAsValue,
-        AnalogForm::BreakContinueOrNestedWhileInLoop,
         AnalogForm::CallAsEvent,
         AnalogForm::CommitOutsideReactionBody,
-        AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn,
         AnalogForm::ContributionOutsideAnalogBlock,
         AnalogForm::ContributionTargetThatIsNotProbe,
         AnalogForm::ContributionToProbeOfMoreThanTwo,
         AnalogForm::CorePrimitive,
-        AnalogForm::ElseThatIsNoBlockOrIf,
         AnalogForm::EncodeOnValueWhoseLevelCountIs,
         AnalogForm::EventThatIsNotEventRead,
         AnalogForm::FieldOfElementOfArrayOfBundles,
         AnalogForm::FlowContributionMovesAheadOfEffect,
-        AnalogForm::ForOfMoreThanIterationsIn,
-        AnalogForm::ForThatIsNotOverRangeWith,
-        AnalogForm::ForWhoseBoundsDoNotFoldTo,
-        AnalogForm::ForWhoseVariableIsNoNameIn,
         AnalogForm::FormOfEvent,
         AnalogForm::FunctionOfCalledWithWrongNumberOf,
         AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt,
@@ -763,8 +735,6 @@ impl AnalogForm {
         AnalogForm::InsideOptionMethod,
         AnalogForm::DdxInClosureValueThatCapturesLocal,
         AnalogForm::LetInArgumentOfEvent,
-        AnalogForm::LetInGuardOfHeadSplitPer,
-        AnalogForm::LetOfPatternThatIsNoName,
         AnalogForm::LevelCastToTypeThatHasNo,
         AnalogForm::LogicCallWhoseTypeIsNotLogic,
         AnalogForm::MatchesBitsSubjectThatIsNotLogic,
@@ -790,26 +760,18 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetPlacingModuleOrSource), text: "a parent's read of the `analog` `let` `{}`, whose value places a module, a noise source or an `ac_stim`, which the reader would place a second time", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetReadingBranchFlow), text: "a parent's read of the `analog` `let` `{}`, whose value reads a branch flow or `inflow()`, which in the reader is the flow of the reader's own branch", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant), text: "`analysis` of something other than a variant of `Analysis`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::AssignmentToSomethingThatIsNoName), text: "an assignment to something that is no name of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CommitOutsideReactionBody), text: "commit `<-` outside a reaction body", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn), text: "a compound assignment through an operator of a type, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionOutsideAnalogBlock), text: "contribution outside an `analog` block", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionTargetThatIsNotProbe), text: "a contribution target that is not a probe", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionToProbeOfMoreThanTwo), text: "a contribution to a probe of more than two nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CorePrimitive), text: "core primitive `{}`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ElseThatIsNoBlockOrIf), text: "an `else` that is no block or `if` in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EncodeOnValueWhoseLevelCountIs), text: "`encode` on a value whose level count is not known where it is lowered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::EventThatIsNotEventRead), text: "an event that is not an event read", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FieldOfElementOfArrayOfBundles), text: "a field of an element of an array of bundles that is no node", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowContributionMovesAheadOfEffect), text: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it", owner: RefusalOwner::Gap("L107") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ForOfMoreThanIterationsIn), text: "a `for` of more than 4096 iterations in {}", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ForThatIsNotOverRangeWith), text: "a `for` that is not over a range with both bounds, in {}", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ForWhoseBoundsDoNotFoldTo), text: "a `for` whose bounds do not fold to constants, in {}", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ForWhoseVariableIsNoNameIn), text: "a `for` whose variable is no name, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FormOfEvent), text: "this form of an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FunctionOfCalledWithWrongNumberOf), text: "a function of §22.1 called with the wrong number of arguments", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt), text: "a generated node outside the generation that declares it, without an index", owner: RefusalOwner::Unswept },
@@ -817,8 +779,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::InsideOptionMethod), text: "a `{}` inside an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxInClosureValueThatCapturesLocal), text: "a `ddx` in a closure held as a value that reads a local of the code around it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInArgumentOfEvent), text: "a `let` in the argument of an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInGuardOfHeadSplitPer), text: "a `let` in the guard of a head split per disjunct", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::LetOfPatternThatIsNoName), text: "a `let` of a pattern that is no name in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicCallWhoseTypeIsNotLogic), text: "a `logic` call whose type is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::MatchesBitsSubjectThatIsNotLogic), text: "a `matches_bits` subject that is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },
@@ -995,67 +955,5 @@ impl ItemForm {
 impl From<ItemForm> for RefusedForm {
     fn from(form: ItemForm) -> RefusedForm {
         RefusedForm::Item(form)
-    }
-}
-
-/// The eventfunction forms the front end refuses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EventFunctionForm {
-    /// a call whose arguments the type checker did not bind, as an event
-    CallWhoseArgumentsTypeCheckerDidNot,
-    /// a function that returns an `Event` and has no body
-    FunctionThatReturnsEventAndHasNo,
-    /// a function that returns an `Event` that does not end in its event
-    FunctionThatReturnsEventThatDoesNot,
-    /// a function that returns an `Event` with an empty body
-    FunctionThatReturnsEventWithEmptyBody,
-    /// an `if let` in a function that returns an `Event`
-    IfLetInFunctionThatReturnsEvent,
-    /// a method that returns an `Event` that no impl gives for this type
-    MethodThatReturnsEventThatNoImpl,
-    /// a statement that is no `let`, assignment, `if`, `match` or `for` before the event of a function that returns an `Event`
-    StatementThatIsNoLetAssignmentIf,
-    /// a statement that is no `let` of a name before the event of a function that returns an `Event`
-    StatementThatIsNoLetOfNameBefore,
-    /// a `while`, `loop`, `break`, `continue` or `return` with no value in a function that returns an `Event`
-    WhileLoopBreakContinueOrReturnWith,
-}
-
-impl EventFunctionForm {
-    /// Every form of the family, in declaration order.
-    pub const ALL: &[EventFunctionForm] = &[
-        EventFunctionForm::CallWhoseArgumentsTypeCheckerDidNot,
-        EventFunctionForm::FunctionThatReturnsEventAndHasNo,
-        EventFunctionForm::FunctionThatReturnsEventThatDoesNot,
-        EventFunctionForm::FunctionThatReturnsEventWithEmptyBody,
-        EventFunctionForm::IfLetInFunctionThatReturnsEvent,
-        EventFunctionForm::MethodThatReturnsEventThatNoImpl,
-        EventFunctionForm::StatementThatIsNoLetAssignmentIf,
-        EventFunctionForm::StatementThatIsNoLetOfNameBefore,
-        EventFunctionForm::WhileLoopBreakContinueOrReturnWith,
-    ];
-
-    /// The rows of the family, one per form in declaration order.
-    const ROWS: &[RefusalRow] = &[
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::CallWhoseArgumentsTypeCheckerDidNot), text: "a call whose arguments the type checker did not bind, as an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::FunctionThatReturnsEventAndHasNo), text: "a function that returns an `Event` and has no body", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::FunctionThatReturnsEventThatDoesNot), text: "a function that returns an `Event` that does not end in its event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::FunctionThatReturnsEventWithEmptyBody), text: "a function that returns an `Event` with an empty body", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::IfLetInFunctionThatReturnsEvent), text: "an `if let` in a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::MethodThatReturnsEventThatNoImpl), text: "a method that returns an `Event` that no impl gives for this type", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::StatementThatIsNoLetAssignmentIf), text: "a statement that is no `let`, assignment, `if`, `match` or `for` before the event of a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::StatementThatIsNoLetOfNameBefore), text: "a statement that is no `let` of a name before the event of a function that returns an `Event`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::WhileLoopBreakContinueOrReturnWith), text: "a `while`, `loop`, `break`, `continue` or `return` with no value in a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
-    ];
-
-    /// The row of the form: its words and its owner.
-    pub fn row(self) -> &'static RefusalRow {
-        &Self::ROWS[self as usize]
-    }
-}
-
-impl From<EventFunctionForm> for RefusedForm {
-    fn from(form: EventFunctionForm) -> RefusedForm {
-        RefusedForm::EventFunction(form)
     }
 }

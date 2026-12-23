@@ -98,3 +98,22 @@ impl GivenExpression {
         format!("{} with {}", design.expression(self.expression).text(), given.join(", "))
     }
 }
+
+impl ConstTerm {
+    /// The params of modules the term reads, those of the arguments it is given included.
+    pub fn module_params(&self, design: &Design) -> Vec<DeclarationId> {
+        let walk = BodyWalk::new(design);
+        let (mut params, mut open) = (Vec::new(), self.expressions());
+        while let Some(expression) = open.pop() {
+            let kind = &design.expression_node(expression).kind;
+            if let BodyExpressionKind::Path(path) = kind
+                && let Some(PomResolution::Declaration(read)) = design.path_node(*path).segments.last().map(|segment| segment.resolution)
+                && matches!(design.declaration_data(read).kind, DeclarationKind::Param(_))
+            {
+                params.push(read);
+            }
+            open.extend(walk.expression_children(kind));
+        }
+        params
+    }
+}

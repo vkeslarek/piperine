@@ -113,6 +113,21 @@ fn an_instance_whose_array_is_past_the_limit_is_e0104() {
     assert!(carriers.iter().any(|d| d.diagnostic.code == "E0104" && d.diagnostic.message.contains("an array of 4294967297 elements")), "{:?}", SourceElaboration::codes(&carriers));
 }
 
+#[test]
+fn an_array_of_more_nodes_than_32_bits_number_is_e0104() {
+    // Appendix C.2.1: an array holds 2^32 elements, and a body numbers its nodes in 32 bits, so 2^32 nodes have one too many; the
+    // count is the product of the lengths, and an array of carriers of the same length is one carrier
+    for (declared, reported) in [("[Electrical; n]", "an array of 4294967296 nodes after 0 others"), ("[[Electrical; 65536]; 65536]", "an array of 4294967296 nodes after 0 others")] {
+        let found = SourceElaboration::run(&format!("module Top() {{ n: u64 = 4294967296; signal s: {declared}; }}"), "Top").expect_err("more nodes than the body numbers");
+        assert_eq!(SourceElaboration::codes(&found), ["E0104"], "{declared}");
+        assert!(found[0].diagnostic.message.contains(reported), "{}", found[0].diagnostic.message);
+    }
+    SourceElaboration::ir("module Top() { signal s: [[Bit; 65536]; 65536] = [[false; 65536]; 65536]; }", "Top");
+    // a carrier array whose own count is past 64 bits
+    let found = SourceElaboration::run("module Top() { signal s: [[Bit; 4294967296]; 4294967296] = [[false; 4294967296]; 4294967296]; }", "Top").expect_err("more elements than 64 bits count");
+    assert_eq!(SourceElaboration::codes(&found), ["E0104"]);
+}
+
 /// The IR functions of a design: their names and the instances they record.
 struct IrFunctions;
 

@@ -444,6 +444,11 @@ impl StructureLowering<'_, '_, '_> {
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
         }
+        let values: Vec<BodyExpressionId> = given.iter().map(|(_, _, value)| *value).chain(args.iter().map(|argument| argument.value)).collect();
+        let caller = self.frame_bindings(scope.values.frame);
+        if !self.functions().given_lengths_agree((module, instance.as_ref()), (&caller, &key_values), &values) {
+            return None;
+        }
         let multipliers = self.child_multipliers(scope)?;
         let passed = self.lower_given_environment(scope, (module, index), &multipliers, &key_values, &mut given)?;
         let above: Vec<Multiplier> = multipliers.iter().map(|(multiplier, _)| multiplier.clone()).collect();

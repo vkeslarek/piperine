@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_language::msl::Span;
-use piperine_language::refusal::forms::{AnalogForm, EventFunctionForm, ItemForm, StructureForm, ValueForm};
+use piperine_language::refusal::forms::{AnalogForm, ItemForm, StructureForm, ValueForm};
 use piperine_language::refusal::{Refusal, RefusalOwner, RefusalRow, RefusedForm};
 
 /// The sources of this crate, read as text.
@@ -68,7 +68,6 @@ impl RefusalTable {
         entries.extend(AnalogForm::ALL.iter().map(|form| (RefusedForm::Analog(*form), form.row())));
         entries.extend(StructureForm::ALL.iter().map(|form| (RefusedForm::Structure(*form), form.row())));
         entries.extend(ItemForm::ALL.iter().map(|form| (RefusedForm::Item(*form), form.row())));
-        entries.extend(EventFunctionForm::ALL.iter().map(|form| (RefusedForm::EventFunction(*form), form.row())));
         entries
     }
 
@@ -312,10 +311,11 @@ impl RefusalLedger {
     /// of a bundle signal's initial value and the read of a whole array of carriers: each form of phase 8 runs or has the code of its rule.
     /// Less the rows that went when a site input became a local of the block and a differentiated call a statement of it (T776, T291
     /// and T757), plus the one they added: a `ddx` in a closure held as a value that reads a local around it. Less the whole `Pattern`
-    /// family, which T271 emptied, and the `match` with a guard or a binding pattern in an `Event` function (T278). Less the width that
-    /// is no integer literal, which is a const expression like any other.
-    fn family_sums() -> [(&'static str, usize); 5] {
-        [("Value", 148), ("Analog", 50), ("Structure", 1), ("Item", 23), ("EventFunction", 9)]
+    /// family, which T271 emptied. Less the nineteen T278 emptied: the whole `EventFunction` family, the nine forms of a body run at
+    /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
+    /// expression like any other.
+    fn family_sums() -> [(&'static str, usize); 4] {
+        [("Value", 148), ("Analog", 40), ("Structure", 1), ("Item", 23)]
     }
 }
 
@@ -332,7 +332,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 231, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 212, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -344,7 +344,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 231, "the five sums add up to 231 = 148 + 50 + 1 + 23 + 9; the table had 510 rows");
+    assert_eq!(total, 212, "the four sums add up to 212 = 148 + 40 + 1 + 23; the table had 510 rows");
 }
 
 /// The sixteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow`, `ThatIsNotConstantOrParam`,

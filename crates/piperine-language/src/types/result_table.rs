@@ -77,6 +77,10 @@ pub struct Types<'d> {
     pub(super) enum_tags: BTreeMap<DeclarationId, super::EnumTag>,
     pub(super) written: BTreeMap<BodyTypeId, CheckedType>,
     pub(super) obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
+    /// What each module owes in every body it is lowered to: the lengths over its params.
+    pub(super) body_obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
+    /// The lengths each value given to a param or a port of a module owes where the module is placed, by the value.
+    pub(super) given_obligations: BTreeMap<BodyExpressionId, Vec<super::Obligation>>,
     /// The parameters of the functions of the check that are handles, and the `let`s that are bound references (`references.rs`).
     pub(super) handles: std::collections::BTreeSet<DeclarationId>,
     /// The `impl Resolve` each value written to a resolved carrier picked: by the value expression (`nature.rs`).
@@ -288,6 +292,8 @@ impl<'d> Types<'d> {
             enum_tags: BTreeMap::new(),
             written: BTreeMap::new(),
             obligations: BTreeMap::new(),
+            body_obligations: BTreeMap::new(),
+            given_obligations: BTreeMap::new(),
             handles: BTreeSet::new(),
             drive_impls: BTreeMap::new(),
             carrier_drive_impls: BTreeMap::new(),
@@ -722,6 +728,16 @@ impl<'d> Types<'d> {
     /// `where`, the lengths it could only accept and its const expressions (Q1 (c)).
     pub fn obligations(&self, item: DeclarationId) -> &[super::Obligation] {
         self.obligations.get(&item).map_or(&[], Vec::as_slice)
+    }
+
+    /// What `module` defers to each body it is lowered to: the lengths that read its params (§8.1.2).
+    pub fn body_obligations(&self, module: DeclarationId) -> &[super::Obligation] {
+        self.body_obligations.get(&module).map_or(&[], Vec::as_slice)
+    }
+
+    /// What `value`, given to a param or a port of a module, defers to the placement: the lengths wanted over that module's params.
+    pub fn given_obligations(&self, value: BodyExpressionId) -> &[super::Obligation] {
+        self.given_obligations.get(&value).map_or(&[], Vec::as_slice)
     }
 
     /// The instantiation a type node of the reachable set writes when it is a use of a generic

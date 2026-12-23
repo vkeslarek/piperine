@@ -176,7 +176,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The integer const arguments of the instance being lowered by parameter, and the key params of the body being lowered: what an
     /// expression read from another generic item folds over, once it is given its arguments.
-    fn enclosing_values(&self) -> BTreeMap<DeclarationId, u128> {
+    pub(super) fn enclosing_values(&self) -> BTreeMap<DeclarationId, u128> {
         let generic = self.state.constants.substitution().entries().filter_map(|(parameter, value)| match value {
             GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
             _ => None,
@@ -186,7 +186,7 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// The integer each parameter of the substitution stands for: a const argument, and the level count of a type argument.
-    fn substituted_values(&self) -> BTreeMap<DeclarationId, u128> {
+    pub(super) fn substituted_values(&self) -> BTreeMap<DeclarationId, u128> {
         self.state.constants.substitution().entries().filter_map(|(parameter, value)| match value {
             GenericValue::Const(ConstTerm::Value(number)) => u128::try_from(*number).ok().map(|number| (parameter, number)),
             GenericValue::Type(ty) => self.level_count(ty).map(|levels| (parameter, u128::from(levels))),
@@ -196,7 +196,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The integer const arguments of `instance` by parameter, and the level count of each type argument: what an array
     /// length folds over.
-    fn instance_values(&self, instance: &FunctionInstance) -> BTreeMap<DeclarationId, u128> {
+    pub(super) fn instance_values(&self, instance: &FunctionInstance) -> BTreeMap<DeclarationId, u128> {
         let signature = GenericSignature::of(self.state.design, instance.item);
         signature
             .parameters()
@@ -260,26 +260,9 @@ impl FunctionLowering<'_, '_, '_> {
                         holds = false;
                     }
                 },
-                Obligation::SameLength { file, span, expected, found, under } => {
-                    let wanted_values = self.values_under(&under, &values);
-                    // a length given its arguments reads them in the definition, whatever the callee's params stand for
-                    let wanted_values = if matches!(expected, Length::Generic(ConstTerm::Given(_))) { &values } else { &wanted_values };
-                    if [&expected, &found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, &values)) {
-                        self.report(file, Diagnostic::new("E0104", format!("an array length in `{name}` does not fold: it underflows, overflows or divides by zero for these arguments"), span, "panics"));
-                        holds = false;
-                        continue;
-                    }
-                    let (wanted, given) = (self.fold_length(instance, &expected, wanted_values), self.fold_length(instance, &found, &values));
-                    if let (Some(wanted), Some(given)) = (wanted, given)
-                        && wanted != given
-                    {
-                        self.report(file, Diagnostic::new("E0180", format!("mismatched types in `{name}`: an array of {wanted} elements is expected, found one of {given}"), span, "array lengths that differ"));
-                        holds = false;
-                    }
-                }
-                Obligation::Constant { expression: expr, file, span, under } => {
-                    if self.state.types.fold_with(expr, self.values_under(&under, &values)).is_none() {
-                        self.report(file, Diagnostic::new("E0104", format!("a const expression of `{name}` does not fold: it underflows, overflows or divides by zero for these arguments"), span, "panics"));
+                Obligation::SameLength { .. } | Obligation::Constant { .. } => {
+                    if let Some((file, fault)) = self.length_fault(&name, &obligation, &values) {
+                        self.report(file, fault);
                         holds = false;
                     }
                 }
@@ -290,7 +273,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// `values` with the const params of the callee or the placed module added, from what the call or the placement gives them
     /// (`under`) read over the instance's own `values` (`Obligation::SameLength`).
-    fn values_under(&self, under: &[(DeclarationId, ConstTerm)], values: &BTreeMap<DeclarationId, u128>) -> BTreeMap<DeclarationId, u128> {
+    pub(super) fn values_under(&self, under: &[(DeclarationId, ConstTerm)], values: &BTreeMap<DeclarationId, u128>) -> BTreeMap<DeclarationId, u128> {
         let mut merged = values.clone();
         for (parameter, term) in under {
             let value = match term {
@@ -323,6 +306,39 @@ impl FunctionLowering<'_, '_, '_> {
         }
     }
 
+    /// Why the lengths `obligation` compares, or the const expression it folds, do not hold in `name` when its parameters have
+    /// `values`: `E0180` for two lengths that differ, `E0104` for one that does not fold.
+    pub(super) fn length_fault(&self, name: &str, obligation: &Obligation, values: &BTreeMap<DeclarationId, u128>) -> Option<(FileId, Diagnostic)> {
+        match obligation {
+            Obligation::Where { .. } => None,
+            Obligation::SameLength { file, span, expected, found, under } => {
+                if [expected, found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, values)) {
+                    let message = format!("an array length in `{name}` does not fold: it underflows, overflows or divides by zero for these arguments");
+                    return Some((*file, Diagnostic::new("E0104", message, *span, "panics")));
+                }
+                // a length given its arguments reads them in the definition, whatever the callee's params stand for
+                let wanted = match expected {
+                    Length::Generic(ConstTerm::Given(_)) => self.length_value(expected, values),
+                    _ => self.length_value(expected, &self.values_under(under, values)),
+                };
+                let (wanted, given) = (wanted?, self.length_value(found, values)?);
+                (wanted != given).then(|| (*file, Self::lengths_differ(name, wanted, given, *span)))
+            }
+            Obligation::Constant { expression, file, span, under } => {
+                if self.state.types.fold_with(*expression, self.values_under(under, values)).is_some() {
+                    return None;
+                }
+                let message = format!("a const expression of `{name}` does not fold: it underflows, overflows or divides by zero for these arguments");
+                Some((*file, Diagnostic::new("E0104", message, *span, "panics")))
+            }
+        }
+    }
+
+    /// `E0180` for an array of `given` elements where `name` wants one of `wanted`.
+    pub(super) fn lengths_differ(name: &str, wanted: i128, given: i128, span: Span) -> Diagnostic {
+        Diagnostic::new("E0180", format!("mismatched types in `{name}`: an array of {wanted} elements is expected, found one of {given}"), span, "array lengths that differ")
+    }
+
     /// Whether `length` was read from another generic item and has no value for what it is given: no other length can equal it.
     /// One given a param of a module has its value in the body lowered for that param, not here.
     fn is_length_given_what_does_not_fold(&self, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> bool {
@@ -330,25 +346,12 @@ impl FunctionLowering<'_, '_, '_> {
         self.number_of(term, values).is_none() && !given.reads_module_param(self.state.design)
     }
 
-    /// The number of elements `length` stands for when the const parameters have `values`, `None` when it does not fold.
-    fn fold_length(&mut self, instance: &FunctionInstance, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
+    /// The number of elements `length` stands for when the const parameters have `values`, a type parameter its level count (§2);
+    /// `None` when it does not fold.
+    pub(super) fn length_value(&self, length: &Length, values: &BTreeMap<DeclarationId, u128>) -> Option<i128> {
         match length {
             Length::Fixed(count) => Some(i128::from(*count)),
-            Length::Generic(ConstTerm::Value(count)) => Some(*count),
-            Length::Generic(ConstTerm::Expression(expr)) => self.state.types.fold_with(*expr, values.clone()).and_then(|count| i128::try_from(count).ok()),
-            Length::Generic(ConstTerm::Param(parameter)) => values.get(parameter).and_then(|count| i128::try_from(*count).ok()),
-            // `T::WIDTH` of the argument the instance gives the parameter `T` (§2)
-            Length::Generic(ConstTerm::Width(parameter)) => {
-                let signature = GenericSignature::of(self.state.design, instance.item);
-                let argument = signature.parameters().iter().zip(&instance.arguments).find_map(|(candidate, argument)| (candidate.declaration == *parameter).then_some(argument))?;
-                match argument {
-                    ConcreteValue::Type(given) => self.level_count(given).map(i128::from),
-                    _ => None,
-                }
-            }
-            Length::Generic(given @ ConstTerm::Given(_)) => self.number_of(given, values),
-            Length::Generic(ConstTerm::Bool(_) | ConstTerm::Inferred(_)) => None,
+            Length::Generic(term) => self.number_of(term, values),
         }
     }
-
 }

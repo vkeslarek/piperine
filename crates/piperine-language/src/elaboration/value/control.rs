@@ -7,6 +7,7 @@
 use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
 use crate::elaboration::analog::AnalogLowering;
+use crate::elaboration::analog::expansion::Environment;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -70,6 +71,38 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         }
         Some(self.emit(Expression::Block { statements: stmts, value: None }, ValueType::Unit, origin))
+    }
+
+    /// What each name `statement` assigns holds once it ran, in code whose names are values (`analog/symbolic.rs`): a block that binds
+    /// each name to a local holding its value, runs the statement over them and gives the local. `None` after a diagnostic.
+    pub(in crate::elaboration) fn values_after(&mut self, scope: &mut ElaboratorScope, statement: BodyExpressionId) -> Option<Vec<(DeclarationId, LoweredExpr)>> {
+        let origin = self.expression_origin(statement);
+        let mut names = self.state.constants.written_in(statement);
+        names.sort_unstable();
+        names.dedup();
+        names.retain(|name| scope.analog.values.contains_key(name));
+        let before = Environment::of(scope);
+        let (mut statements, mut locals) = (Vec::new(), Vec::with_capacity(names.len()));
+        for name in names {
+            let Some(value) = scope.analog.values.remove(&name) else { continue };
+            let value = self.own_copy(value);
+            let local = self.hold_mutable(scope, &mut statements, "name", value);
+            scope.values.local_index.insert(name, local);
+            scope.values.unrolled.unbind(name);
+            locals.push((name, local));
+        }
+        let ran = self.lower_from_root(scope, |values, scope| values.lower_expression(scope, statement));
+        before.restore(scope);
+        let ran = ran?;
+        statements.push(self.statement(Statement::Expression(ran)));
+        let mut after = Vec::with_capacity(locals.len());
+        for (name, local) in locals {
+            // each name runs the code apart from the others, so each has a copy of its own
+            let code = if after.is_empty() { statements.clone() } else { self.run_again(&statements) };
+            let value = self.read(scope, local, &origin);
+            after.push((name, self.after_statements(code, value)));
+        }
+        Some(after)
     }
 
     /// The IR local an assignment's target names: a `let mut` or deferred local.

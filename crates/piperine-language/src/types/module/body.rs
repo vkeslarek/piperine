@@ -65,8 +65,11 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn module(&mut self, decl: DeclarationId) {
         let generic_item = self.state.design.declaration_data(decl).generics_span.map(|_| decl);
         let outer = self.state.generics.replace_generic_item(generic_item);
+        let (outer_module, outer_given) = (self.state.generics.replace_module(Some(decl)), self.state.generics.replace_given(None));
         self.module_of(decl);
         self.instance_multiplicity(decl);
+        self.state.generics.replace_given(outer_given);
+        self.state.generics.replace_module(outer_module);
         self.state.generics.replace_generic_item(outer);
     }
 

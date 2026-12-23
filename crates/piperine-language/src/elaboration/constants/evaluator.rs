@@ -124,7 +124,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// Runs `evaluation` as one required evaluation: the steps it takes are counted from zero, unless it is nested in another,
     /// whose steps it shares (Appendix C.2).
-    fn required<T>(&mut self, evaluation: impl FnOnce(&mut Self) -> T) -> T {
+    pub(super) fn required<T>(&mut self, evaluation: impl FnOnce(&mut Self) -> T) -> T {
         self.steps.open();
         let result = evaluation(self);
         self.steps.close();

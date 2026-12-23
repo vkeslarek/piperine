@@ -467,14 +467,15 @@ impl StructureLowering<'_, '_, '_> {
         let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let prefix = self.state.structure.frames[frame].prefix.clone();
         let first = self.state.digital.structure.nodes.len() as u32;
+        let Some(count) = self.digital().node_slots(decl, &shape, first) else { return false };
         self.ask_for_item(frame, decl);
-        for flat in 0..shape.count() {
-            let element = format!("{name}{}", shape.subscripts(flat));
+        for flat in 0..count {
+            let element = format!("{name}{}", shape.subscripts(u64::from(flat)));
             let origin = self.state.locator.declaration(decl);
             let spec = BodyNode { name: format!("{prefix}{element}"), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
             let plan = NodePlan { name: format!("{prefix}{element}"), role: NodeRole::Reached, nature, initial_value: None, origin };
             self.state.digital.structure.nodes.push((spec, plan));
-            self.state.digital.structure.reaches.push(ReachedSlot { child, kind: ReachedKind::Node, slot: first + flat as u32, name: format!("{below}{element}") });
+            self.state.digital.structure.reaches.push(ReachedSlot { child, kind: ReachedKind::Node, slot: first + flat, name: format!("{below}{element}") });
         }
         self.state.structure.frames[frame].nodes.insert(decl, Terminal::Node(first));
         self.state.structure.frames[frame].node_shapes.insert(decl, shape);

@@ -395,6 +395,15 @@ impl CheckedType {
                 pairs
             }
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.iter().zip(wanted).flat_map(|(found, wanted)| found.deferred_lengths(wanted)).collect(),
+            (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) => found.deferred_lengths(wanted),
+            (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => found.iter().zip(wanted).flat_map(|(found, wanted)| found.deferred_lengths(wanted)).chain(found_result.deferred_lengths(wanted_result)).collect(),
+            // the type arguments of one generic item: `Option<[f64; N]>` where `Option<[f64; 2]>` is wanted
+            (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
+                found.arguments.iter().zip(&wanted.arguments).flat_map(|pair| match pair {
+                    (GenericValue::Type(found), GenericValue::Type(wanted)) => found.deferred_lengths(wanted),
+                    _ => Vec::new(),
+                }).collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -614,6 +623,14 @@ impl Length {
             Some(ConstTerm::Value(count)) => u64::try_from(count).map_or_else(|_| self.clone(), Length::Fixed),
             Some(replaced) => Length::Generic(replaced),
             None => self.clone(),
+        }
+    }
+
+    /// The const term of a length built from const parameters, `None` for a number.
+    pub fn term(&self) -> Option<&ConstTerm> {
+        match self {
+            Length::Fixed(_) => None,
+            Length::Generic(term) => Some(term),
         }
     }
 

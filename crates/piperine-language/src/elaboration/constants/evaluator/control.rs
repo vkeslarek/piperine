@@ -298,13 +298,44 @@ impl<'d, 't> ConstEval<'d, 't> {
             .collect()
     }
 
+    /// What the locals `statement` assigns hold after it ran as a statement over `bindings`, in a scope of its own: a loop, an
+    /// assignment, an `if`. A local it did not come to assign is left out.
+    pub(in crate::elaboration) fn assigned_by(&mut self, statement: BodyExpressionId, bindings: &Bindings) -> Result<Vec<(DeclarationId, TypeConstant)>, ConstFault> {
+        let mut written = self.written_in(statement);
+        written.sort_unstable();
+        written.dedup();
+        let outer = std::mem::take(&mut self.locals);
+        for name in &written {
+            if let Some(value) = bindings.get(*name) {
+                self.locals.insert(*name, value);
+            }
+        }
+        let outcome = self.required(|this| this.exec(statement, bindings).map(|_| ()));
+        let after = std::mem::replace(&mut self.locals, outer);
+        self.leaving = None;
+        outcome.map(|()| written.into_iter().filter_map(|name| after.get(&name).map(|value| (name, *value))).collect())
+    }
+
+    /// The names `pattern` binds and what they hold when it matches the value of `subject` over `bindings`; `None` when it does not
+    /// match.
+    pub(in crate::elaboration) fn matched_names(&mut self, pattern: PatternId, subject: BodyExpressionId, bindings: &Bindings) -> Result<Option<Vec<(DeclarationId, TypeConstant)>>, ConstFault> {
+        let outer = std::mem::take(&mut self.locals);
+        let matched = self.required(|this| {
+            let value = this.fold(subject, bindings)?;
+            this.matches(pattern, value, subject, bindings)
+        });
+        let bound = std::mem::replace(&mut self.locals, outer);
+        self.leaving = None;
+        matched.map(|matches| matches.then(|| bound.into_iter().collect()))
+    }
+
     /// The locals the statement `stmt` assigns, anywhere in it.
     pub(super) fn written_by(&self, stmt: BodyStatementId) -> Vec<DeclarationId> {
         crate::pom::BodyWalk::new(self.design).statement_children(stmt).into_iter().flat_map(|child| self.written_in(child)).collect()
     }
 
     /// The locals `expr` assigns, anywhere in it.
-    pub(super) fn written_in(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
+    pub(in crate::elaboration) fn written_in(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
         let mut exprs = Vec::new();
         crate::pom::BodyWalk::new(self.design).descendants_depth_first(expr, &mut exprs);
         exprs

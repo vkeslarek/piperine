@@ -34,8 +34,8 @@ use crate::types::{Callee, Substitution};
 
 /// The most iterations one loop is unrolled into, and the deepest call an expansion follows
 /// (Q5, §1 rule 11).
-pub(super) const TRIPS: i128 = 1 << 24;
-pub(super) const DEPTH: usize = 1024;
+pub(in crate::elaboration) const TRIPS: i128 = 1 << 24;
+pub(in crate::elaboration) const DEPTH: usize = 1024;
 
 /// One recursive call being expanded: the function, and how many decisions that did not fold the
 /// code sat under when its expansion began.
@@ -213,7 +213,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `E0416`, the one code of §11 rule 12: the body of the loop at `span` adds structure and `why` its trip count is not
     /// constant.
-    fn not_constant(&mut self, scope: &ElaboratorScope, span: Span, why: &str) {
+    pub(in crate::elaboration) fn not_constant(&mut self, scope: &ElaboratorScope, span: Span, why: &str) {
         let message = format!("a loop whose body adds structure must have a constant trip count: {why} (§11 rule 12, §8.3.4)");
         self.report(scope.values.file, Diagnostic::new("E0416", message, span, "not a constant trip count"));
     }

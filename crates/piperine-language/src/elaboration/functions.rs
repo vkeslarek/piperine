@@ -2,8 +2,10 @@
 
 mod call_graph;
 mod declarations;
+mod event_runs;
 mod events;
 pub(super) mod instances;
+mod module_lengths;
 mod reference_arguments;
 pub(super) mod state;
 pub(super) mod variants;
