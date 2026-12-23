@@ -172,6 +172,10 @@ pub extern "intrinsic" module at(
 #[stage(discrete)]
 pub extern "intrinsic" fn settle() -> Event;
 
+/// The panic of §1 rule 11: the path that runs fails with `msg` (`E0104` at elaboration, `E0105` in a run). It never
+/// returns, so its result is any `T` the position expects.
+pub extern "intrinsic" fn panic<T>(msg: str) -> T;
+
 /// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).

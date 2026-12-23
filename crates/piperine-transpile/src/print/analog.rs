@@ -289,7 +289,7 @@ impl<'a> AnalogPrinter<'a> {
         for id in block[..before.min(block.len())].iter().rev() {
             let stmt = self.ir.statement(*id);
             let keep = match stmt {
-                Statement::Let { local, .. } => needed.contains(local),
+                Statement::Let { local, .. } => needed.contains(local) || roots(*id),
                 // an assignment is kept for the later reads of the local it writes (§1.5.12); its
                 // operands, and for a compound one the local itself, feed the earlier statements
                 Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
@@ -365,7 +365,7 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
                 Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
+                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
@@ -570,6 +570,8 @@ impl<'a> AnalogPrinter<'a> {
         let mut holders = ContributionSums::holders(self.body);
         // a trace is kept as a contribution is: it writes what the block's conditions let it
         holders.extend(TracePrinter::holders(self.body));
+        // and a statement that holds a `panic`, a `let` no one reads included: it runs for that effect (§1 rule 11)
+        holders.extend(self.body.analog().unwrap_or(&[]).iter().copied().filter(|id| self.ir.holds_panic(*id)));
         let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
         let delays = self.site_inputs()?;

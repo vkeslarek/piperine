@@ -69,4 +69,6 @@ pub enum DependencyTarget {
     Trace(u32),
     /// The value of an observable `let` of the body (`Body::observables`), at the end of the `analog` block.
     Observable(u32),
+    /// What the statements of the `analog` block that hold a `panic` read (`Ir::holds_panic`).
+    Panic,
 }

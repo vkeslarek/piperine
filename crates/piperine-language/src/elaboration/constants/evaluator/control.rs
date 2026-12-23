@@ -654,6 +654,13 @@ impl<'d, 't> ConstEval<'d, 't> {
         if let (Some(Callee::Method(_) | Callee::Bound { .. }), Some((receiver, rest))) = (self.types.callee(expr), args.split_first()) {
             return self.method(expr, *receiver, rest, bindings);
         }
+        // `panic` on a path that runs at elaboration is the `E0104` of that path, with the text it names (§1 rule 11)
+        if let Some(Callee::Core(LanguageItem::Panic)) = self.types.callee(expr)
+            && let Some(message) = args.first()
+        {
+            let (_, text) = self.text_of_expression(*message, bindings)?;
+            return Err(ConstFault::Panic { expression: expr, what: text.to_string() });
+        }
         let function = self.called_function(expr, bindings)?;
         let arguments = self.bound_arguments(expr, args, bindings)?;
         let outer = self.enter_instance(expr);

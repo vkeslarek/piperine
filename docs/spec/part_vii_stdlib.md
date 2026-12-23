@@ -58,6 +58,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `cross` | §22.8.1 | a body only the simulator has (§14) |
 | `at` | §22.8.1 | a body only the simulator has (§14) |
 | `settle` | §22.8.1 | a value only the simulator has (§14) |
+| `panic` | §22.8.1 | the failure of the path that runs (§1 rule 11): no MSL text ends a path |
 | `ddx` | §22.8.3 | a value only the simulator has (§14) |
 | `ac_stim` | §22.8.3 | a value only the simulator has (§14) |
 | `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
@@ -168,6 +169,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
 | `cross`, `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
 | `settle` | `fn`, result `Event` | §22.8.1 | §13, §14.9 |
+| `panic` | `fn` | §22.8.1 | §1 rule 11 |
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
@@ -2585,6 +2587,7 @@ The core primitives of §14 are declared in `std::core`, file `core.msl`, and re
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
 6. A trait of `std` may carry `#[stage(S)]`: a read of a carrier whose nature implements the trait is of stage `S` (the latest, when several of its traits carry one, a supertrait included). `Discrete` is `#[stage(discrete)]`, so a read of a discrete carrier is `discrete`; the compiler names no nature and no carrier for it. The methods `changed`, `prev` and `others` are `discrete` over a discrete receiver, and `inflow` is `continuous`, each by its own declaration; the receiver is an input with no limit (rule 1), so `lines[k].changed()` with `k` read from `now()` is `solve`.
+7. `panic` carries no `#[stage]` and has no effect: it may stand wherever an expression may, a `fn`, a closure, an `analog` block, a reaction and a const context included, and its stage is that of its argument. Its parameter `T` is written by no parameter, so the call never gives a value: it fits whatever type its position expects, as `return` does (§1.5.16), and a branch that ends in it needs no value. The message is a `str` of any stage: a text the run chooses is the text the fault names. A body runs a statement that holds a `panic` whether or not anything reads what the statement computes.
 
 #### 22.8.1 `std::core`
 
@@ -2756,6 +2759,10 @@ pub extern "intrinsic" module at(
 /// The event of the settle phase: fires once per time point, after the instant has gone quiet (§13 rule 17, §14.9).
 #[stage(discrete)]
 pub extern "intrinsic" fn settle() -> Event;
+
+/// The panic of §1 rule 11: the path that runs fails with `msg` (`E0104` at elaboration, `E0105` in a run). It never
+/// returns, so its result is any `T` the position expects.
+pub extern "intrinsic" fn panic<T>(msg: str) -> T;
 
 /// `x as UInt<M>` for `x: UInt<N>` (an integer type to an integer type, §1.4.5).
 impl<const N: usize, const M: usize> As<UInt<M>> for UInt<N> {

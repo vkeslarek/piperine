@@ -81,6 +81,7 @@ impl<'a> DependencyWalk<'a> {
             last_accepted_inputs,
             noise_densities,
             traces: walk.traces,
+            panics: walk.panics.flattened(),
             observables,
         }
     }
@@ -116,6 +117,7 @@ impl<'a> DependencyWalk<'a> {
             written: super::StatementWrites::default(),
             caps: Vec::new(),
             traces: vec![Sources::default(); data.traces.len()],
+            panics: Sources::default(),
             held: std::collections::HashMap::new(),
             enclosing: Vec::new(),
             frames: Vec::new(),
@@ -238,6 +240,9 @@ impl<'a> DependencyWalk<'a> {
                 self.written = super::StatementWrites::default();
                 self.run(Task::Statement(statement));
                 let evaluated = self.evaluated.take().unwrap_or_default();
+                if self.ir.holds_panic(statement) {
+                    self.panics.join(&evaluated);
+                }
                 self.reach_writes(statement, evaluated);
             }
         }

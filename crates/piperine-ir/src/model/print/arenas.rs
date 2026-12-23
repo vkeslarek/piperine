@@ -265,6 +265,7 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::Break(value) => format!("break {}", opt(value)),
             Expression::Continue => "continue".to_string(),
+            Expression::Panic { message } => format!("panic {}", e(message)),
             Expression::Return(value) => format!("return {}", opt(value)),
             Expression::FunctionRef(function) => format!("function_ref fn {}", function.0),
             Expression::CallValue { callee, arguments: args } => format!("call_value {} ({})", e(callee), ids(args)),

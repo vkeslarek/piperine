@@ -600,7 +600,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::LevelCast { expression: expr, .. } => out.push(*expr),
             Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
             Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
-            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
+            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
             Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
             Expression::Block { statements: stmts, value } => {
                 for s in stmts {
@@ -897,6 +897,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
+            Expression::Panic { message } => self.panic_with(*message),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),
@@ -1088,6 +1089,23 @@ impl<'a> ExpressionPrinter<'a> {
                 return Err(self.unsupported(e, &format!("the operator {op:?} on a real in analog code")));
             }
         })
+    }
+
+    /// `panic(message)`: the fault of the run naming the text `message` holds, spelled in place when it is one text,
+    /// else read from the design's text table by the value `message` computes.
+    fn panic_with(&self, message: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+        let written = match self.ir.expression(message) {
+            Expression::Integer(index) => u32::try_from(*index).ok().and_then(|index| self.ir.text(index)),
+            _ => None,
+        };
+        let text = match written {
+            Some(written) => format!("{written:?}.to_string()"),
+            None => {
+                let texts: Vec<String> = (0..self.ir.texts().len().max(1)).filter_map(|index| u32::try_from(index).ok()).filter_map(|index| self.ir.text(index)).map(|text| format!("{text:?}")).collect();
+                format!("[{}][{}.get() as usize].to_string()", texts.join(", "), self.piece(message)?.at(Precedence::Atom))
+            }
+        };
+        Ok(ExpressionPiece::new(format!("runtime::Panic::raise({text})"), Precedence::Atom))
     }
 
     /// `lhs op rhs`, each operand parenthesized as the operator's strength asks.

@@ -2,6 +2,7 @@
 
 pub(crate) mod carrier_uses;
 pub(crate) mod dependencies;
+mod panic_reach;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};

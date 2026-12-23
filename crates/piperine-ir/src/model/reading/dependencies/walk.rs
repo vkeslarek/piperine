@@ -147,6 +147,8 @@ pub(super) struct DependencyWalk<'a> {
     caps: Vec<Sources>,
     /// What each trace site writes, by site.
     traces: Vec<Sources>,
+    /// What the statements of the `analog` block that hold a `panic` read.
+    panics: Sources,
     /// The condition of each `if` whose arms are being walked, by the `if`'s expression id.
     held: HashMap<ExpressionId, SourceValue>,
     /// The conditions of the arms enclosing the statement being walked, outermost first: what a

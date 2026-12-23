@@ -292,6 +292,11 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.end_placement();
         let (design, bound) = (self.state.design, bound?);
         ConstArguments::note(&mut self.state.positions, design, function, &bound);
+        // a result of a type parameter no parameter writes is a value the function never gives (`panic<T>`): its type is
+        // `!`, which fits whatever the position expects (§1.5.16)
+        if matches!(result, CheckedType::Param(_)) && !params.contains(&result) {
+            return Some(CheckedType::Never);
+        }
         Some(result)
     }
 

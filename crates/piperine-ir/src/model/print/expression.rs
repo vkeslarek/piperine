@@ -443,6 +443,7 @@ impl<'a> IrPrinter<'a> {
                 }
             }
             Expression::Continue => next.push(text("continue".into())),
+            Expression::Panic { message } => next.extend([text("panic(".into()), PrintPiece::Expression(*message), text(")".into())]),
             Expression::Return(value) => {
                 next.push(text("return".into()));
                 if let Some(value) = value {
@@ -549,7 +550,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Same { .. } | Expression::LevelCast { .. } => None,
             Expression::While { .. } | Expression::ForRange { .. } => Some(ValueType::Unit),
             // A diverging form fits any type, and a loop is typed by its breaks: both write theirs.
-            Expression::Loop { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) => None,
+            Expression::Loop { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::Panic { .. } => None,
             Expression::FunctionRef(function) => ir.functions.get(function.index()).map(|f| ValueType::Fn(f.params.iter().map(|p| p.value_type.clone()).collect(), Box::new(f.return_type.clone()))),
             Expression::CallValue { callee, .. } => match value_type(callee)? {
                 ValueType::Fn(_, return_type) => Some(*return_type),

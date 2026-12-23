@@ -165,6 +165,26 @@ impl BoundDispatchDesign {
         }
     }
 
+    /// The design whose `Body` runs `statement` in its `analog` block before it drives 1 V.
+    fn stating(items: &str, statement: &str) -> String {
+        format!(
+            "{items}\npub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ {statement} v(p, n) +> 1.0; }}\n\
+             module Top() {{\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n}}\n"
+        )
+    }
+
+    /// Asserts that `analysis` of `design` fails as a run does, `E0105`, its message naming `text`.
+    fn assert_run_fails_naming(design: &str, analysis: &str, text: &str) {
+        let failure = Self::failure(design, analysis);
+        let (codes, message) = match &failure {
+            Failure::Diagnostics { found, .. } => (found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), found.iter().map(|d| d.diagnostic.message.to_string()).collect::<String>()),
+            Failure::Host { code, message, .. } => (vec![code.to_string()], message.to_string()),
+            other => panic!("`{design}` failed as {other}"),
+        };
+        assert_eq!(codes, ["E0105"], "{design}: {failure}");
+        assert!(message.contains(text), "the fault names {text}: {message}");
+    }
+
     /// Asserts that `expression` is `wanted` in an analog body (`b`) and in a digital body (`r`), with `items` written before the
     /// modules and after them; `a` is 0 V.
     fn assert_in_the_bodies(items: &str, expression: &str, wanted: f64) {
@@ -1278,4 +1298,19 @@ fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
         let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["E0126"], "{found:?}");
     }
+}
+
+/// T754, §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
+/// and in a digital body from a called function, in a statement of an `analog` block that nothing else reads (the condition
+/// probes the node, so the run evaluates it) and in a reaction; a path the condition does not select runs on.
+#[test]
+fn a_panic_fails_the_run_from_every_body() {
+    let items = "fn boom(x: f64) -> f64 { if x > 0.0 { panic(\"boom\") } else { x } }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "boom(1.0)", "boom");
+    BoundDispatchDesign::assert_in_every_position(items, "boom(-1.0)", -1.0);
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating("", "if v(p, n) > -1.0 { panic(\"unread statement\"); }"), "op", "unread statement");
+    let called = "fn check(x: f64) { if x > -1.0 { panic(\"checked\"); } }";
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(called, "check(v(p, n));"), "op", "checked");
+    let reaction = "module Top() {}\ndigital for Top { on at(1u) { panic(\"in a reaction\"); } }\n";
+    BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
 }

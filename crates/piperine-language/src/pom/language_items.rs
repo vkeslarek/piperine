@@ -219,6 +219,8 @@ pub enum LanguageItem {
     At,
     /// `std::core::settle`, the event of the settle phase (§13 rule 17, §14.9).
     Settle,
+    /// `core::panic`: the failure of the path that runs (§1 rule 11).
+    Panic,
     /// `std::core::structure`, the namespace of the core modules placed where instances go (§14.5 to §14.8, §8.3.4).
     CoreStructure,
     /// `std::core::structure::ddt`, the time derivative (§14.5).
@@ -520,7 +522,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 249] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 250] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -622,6 +624,7 @@ impl LanguageItem {
         (LanguageItem::Cross, "core::cross", ItemShape::Module),
         (LanguageItem::At, "core::at", ItemShape::Module),
         (LanguageItem::Settle, "core::settle", ItemShape::Function),
+        (LanguageItem::Panic, "core::panic", ItemShape::Function),
         (LanguageItem::CoreStructure, "core::structure", ItemShape::Namespace),
         (LanguageItem::Ddt, "core::structure::ddt", ItemShape::Module),
         (LanguageItem::Delay, "core::structure::delay", ItemShape::Module),
@@ -839,6 +842,7 @@ impl LanguageItem {
                 | LanguageItem::AcStim
                 | LanguageItem::BoundStep
                 | LanguageItem::Settle
+                | LanguageItem::Panic
         )
     }
 

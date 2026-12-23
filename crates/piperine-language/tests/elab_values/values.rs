@@ -611,6 +611,45 @@ fn expect_with_a_message_elaboration_cannot_read_is_p0001() {
 }
 
 #[test]
+fn a_panic_fits_the_type_its_position_expects() {
+    // T754, §1 rule 11: `panic` gives no value, so a branch of an `if`, an arm of a `match` and a whole body that end in it
+    // check, and each is one IR form of the type of its position (§1.5.16), its message the text of the design's table.
+    let items = "fn a(c: bool) -> u8 { if c { 1 } else { panic(\"low\") } }\nfn b(o: Option<u8>) -> u8 { match o { Some(x) => x, None => panic(\"none\") } }\nfn d() -> u8 { panic(\"always\") }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["a(true)", "b(Some(1))", "d()"]), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let read = Read { ir: &ir };
+    for (name, text) in [("a", "low"), ("b", "none"), ("d", "always")] {
+        let panics: Vec<(ValueType, Option<String>)> = read
+            .reach_through_calls(read.body_of(name))
+            .into_iter()
+            .filter_map(|e| match ir.expression(e) {
+                Expression::Panic { message } => {
+                    let written = match ir.expression(*message) {
+                        Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")).map(str::to_string),
+                        _ => None,
+                    };
+                    Some((ir.expression_type(e).clone(), written))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(panics, [(ValueType::UnsignedInteger(8), Some(text.to_string()))], "`{name}`:\n{}", read.function_text(name));
+    }
+}
+
+#[test]
+fn a_panic_on_a_path_that_runs_at_elaboration_is_e0104_with_its_text() {
+    // T754, §1 rule 11: the path a const expression takes runs at elaboration, so its panic is `E0104` naming the text; the
+    // path it does not take does not run.
+    let items = "fn pick(c: bool) -> u8 { if c { 1 } else { panic(\"no such case\") } }\nconst K: u8 = pick(false);\nfn f() -> u8 { K }";
+    let err = SourceElaboration::run(&ElaborationForms::reaching(&items, &["f()"]), "Top").expect_err("a panic in a const");
+    assert_eq!(SourceElaboration::codes(&err), ["E0104"], "{items}");
+    assert!(err[0].diagnostic.message.contains("no such case"), "{}", err[0].diagnostic.message);
+    let taken = items.replace("pick(false)", "pick(true)");
+    SourceElaboration::ir(&ElaborationForms::reaching(&taken, &["f()"]), "Top");
+}
+
+#[test]
 fn option_rows_lower_on_the_pair() {
     // CAT-03, as H.4 and C148 amend it (T250; the name is the one msl-fixes cites): an `Option` is the arena enum `std`
     // declares, and its rows run their MSL bodies, each a `match` over the variant. `unwrap` and `expect` are the IR's

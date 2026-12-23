@@ -53,6 +53,11 @@ impl ValueLowering<'_, '_, '_> {
         lowered
     }
 
+    /// `panic(message)`: it diverges as an exit does, so its position types it.
+    pub(in crate::elaboration) fn emit_panic(&mut self, message: LoweredExpr, origin: piperine_ir::IrOrigin) -> LoweredExpr {
+        self.emit_exit(Expression::Panic { message }, origin)
+    }
+
     /// Remembers that `expr` diverges and was made of `exit`.
     pub(super) fn note_exit(&mut self, expr: LoweredExpr, exit: Expression) {
         self.state.values.divergences.expressions.insert(expr.index(), Divergence::Exit(exit));
