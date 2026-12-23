@@ -1305,3 +1305,9 @@ fn the_operands_of_get_and_contains_are_evaluated_once_in_their_order() {
     // 0..=5 before the argument leaves `n` 0; a value below `7` still counts 1; `a.get` reads 2 of the old array and 7 of the new
     FixesReadings::assert_rows(&["operands_once.msl"], &[12.0, 1.0, 100.0, 1.0, 9.0]);
 }
+
+#[test]
+fn a_guard_that_assigns_the_scrutinee_leaves_the_later_tests_what_it_was() {
+    // the second arm binds 1 while `w` is 5: 1 + 50; the literal `1` still matches after `w = 2`; a guard that holds binds 4, not 9
+    FixesReadings::assert_rows(&["guard_assigns.msl"], &[51.0, 3.0, 4.0]);
+}

@@ -848,7 +848,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether evaluating `operand` assigns a local.
-    fn assigns(&self, operand: BodyExpressionId) -> bool {
+    pub(super) fn assigns(&self, operand: BodyExpressionId) -> bool {
         !self.state.constants.written_in(operand).is_empty()
     }
 

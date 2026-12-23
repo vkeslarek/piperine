@@ -1,0 +1,37 @@
+// A `match` evaluates its scrutinee once: a guard that assigns the local it reads changes neither the later tests nor the name an arm
+// binds. Rows `a<k>` and nets `lv<k>`.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// the second arm binds what `w` was, 1, and `w` is 5: 1 + 50
+fn row1() -> f64 { let w = 1.0; let x = match w { a if { w = 5.0; false } => a, b => b }; x + 10.0 * w }
+// the literal is tested against 1, not 2
+fn row2() -> f64 { let w = 1; match w { _ if { w = 2; false } => 0.0, 1 => 3.0, _ => 7.0 } }
+// an arm whose guard holds binds the value before the assignment too
+fn row3() -> f64 { let w = 4.0; match w { a if { w = 9.0; true } => a, b => b } }
+fn pick(which: u8) -> f64 { if which == 1 { row1() } else if which == 2 { row2() } else { row3() } }
+module P(p: Electrical) { which: u8 = 1; level: f64 = pick(which); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> pick(which); }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- pick(which); } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+}
