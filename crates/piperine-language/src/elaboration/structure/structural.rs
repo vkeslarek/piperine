@@ -625,7 +625,7 @@ impl StructureLowering<'_, '_, '_> {
                 DeclarationKind::Port(_) if StructuralParamReads::new(self.state.design, self.state.types).is_value_input(decl) => found.push(decl),
                 DeclarationKind::Let(_) | DeclarationKind::Binding(_) if !seen.contains(&decl) => {
                     seen.push(decl);
-                    if let Some(value) = self.body_let_value(decl) {
+                    if let Some(value) = self.body_let_source(decl) {
                         self.collect_value_params(value, found, seen);
                     }
                 }

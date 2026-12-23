@@ -527,14 +527,11 @@ impl ValueLowering<'_, '_, '_> {
                 Some(self.emit(Expression::Local(*index), ty, origin))
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
-            None if self.body_let_value(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
+            None if self.body_let_source(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
             // A function or a closure that reaches a site is called, never read (`intrinsic_reach.rs`)
             None if scope.values.let_sources.get(&decl).copied().or_else(|| self.body_let_value(decl)).is_some_and(|source| self.analog().holds_site_callable(scope, source)) => self.refuse_site_value(scope, span),
             // A module-body `let`: bound once by the root that reads it (Appendix C.1.1, `bound_lets.rs`, `hoist.rs`).
-            None if self.body_let_value(decl).is_some() => {
-                let value = self.body_let_value(decl)?;
-                self.lower_named_value(scope, decl, value, origin)
-            }
+            None if self.body_let_source(decl).is_some() => self.lower_body_binding(scope, decl, origin),
             // a closure that differentiates stands for its source, read among the names it was bound among
             None if scope.values.callables.contains_key(&decl) => {
                 let source = scope.values.let_sources.get(&decl).copied()?;

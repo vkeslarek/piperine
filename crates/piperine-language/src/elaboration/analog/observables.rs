@@ -103,25 +103,25 @@ impl AnalogLowering<'_, '_, '_> {
                 unlisted.push((name, placement, origin));
                 continue;
             }
-            if let Some(expression) = self.observable_value(solution, &name, (child, value), &checked) {
+            if let Some(expression) = self.observable_value(solution, &name, child, &checked) {
                 listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
             }
         }
         (listed, unlisted)
     }
 
-    /// The value of the body `let` `binding`, named `name`, written `value` and checked as `checked` (a type with `Repr`): a read of the
+    /// The value of the body `let` `binding`, named `name` and checked as `checked` (a type with `Repr`): a read of the
     /// local that holds it, or its value where no local does; `None` after a diagnostic, never silently. A type with `Repr` has a stored
     /// value type and lowers to an IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken
     /// invariant, `P0004`; a lowering that gives no value has reported why, and one that has not is `P0004` too.
-    fn observable_value(&mut self, solution: &mut ElaboratorScope, name: &str, (binding, value): (DeclarationId, BodyExpressionId), checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
+    fn observable_value(&mut self, solution: &mut ElaboratorScope, name: &str, binding: DeclarationId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
         if self.value_type(checked).is_none() {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
         }
         let reported = self.state.diagnostics.len();
         let origin = self.state.locator.declaration(binding);
-        let Some(expression) = self.values().lower_named_value(solution, binding, value, origin) else {
+        let Some(expression) = self.values().lower_body_binding(solution, binding, origin) else {
             if self.state.diagnostics.len() == reported {
                 self.internal_error(&format!("the body `let` `{name}` lowered to no value and reported nothing"));
             }
@@ -173,11 +173,11 @@ impl AnalogLowering<'_, '_, '_> {
         written || self.state.types.derives(declaration, LanguageItem::Repr)
     }
 
-    /// The value of `child` when it is a `let` written at the top level of its module and not generated. A `let` bound to a
+    /// What `child` is computed from when it is a `let` written at the top level of its module and not generated. A `let` bound to a
     /// placement of a module with a result (`let l = Load(d);`) is one: its value places that module, so `placement_in` names it
     /// unlisted, and the host's path to it is refused by name (L104), as `let viaload = 2.0 * Load(d);` is.
     fn listed_body_let(&mut self, child: DeclarationId) -> Option<crate::pom::BodyExpressionId> {
-        let value = self.body_let_value(child)?;
+        let value = self.body_let_source(child)?;
         let parent = self.state.design.declaration_data(child).parent?;
         let DeclarationKind::Let(_) = &self.state.design.declaration_data(parent).kind else { return None };
         let generated = self.state.design.declaration_data(parent).parent.is_some_and(|owner| self.state.structure.generated.of(owner).is_some());

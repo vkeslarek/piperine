@@ -193,7 +193,7 @@ impl StructureLowering<'_, '_, '_> {
                     BodyExpressionKind::Path(path) => {
                         let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
                         self.walk_function(binding, &mut walked, &mut pending);
-                        if let Some(value) = self.body_let_value(binding).filter(|_| !self.is_placement_binding(binding))
+                        if let Some(value) = self.body_let_source(binding).filter(|_| !self.is_placement_binding(binding))
                             && walked.insert(binding)
                         {
                             pending.push(value);

@@ -22,8 +22,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Statement, StatementId as LoweredStmt, ValueType};
 
+use crate::elaboration::constants::ConstEval;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::ValueLowering;
+use crate::elaboration::value::patterns::PatternSubject;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 
 /// A body `let` as a root reads it: the frame its value is read in and its name.
@@ -168,6 +170,24 @@ impl ValueLowering<'_, '_, '_> {
         block
     }
 
+    /// A read of the module-body `let` name `binding`: of the value it names, or of the part its pattern takes out of a whole, which is
+    /// bound once for every name of the pattern (§8.2.13). `None` after a diagnostic, and for a name of no body `let`.
+    pub(in crate::elaboration) fn lower_body_binding(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(value) = self.body_let_value(binding) {
+            return self.lower_named_value(scope, binding, value, origin);
+        }
+        let taken = ConstEval::taken_from(self.state.design, binding)?;
+        let whole = self.lower_named_value(scope, taken.item, taken.whole, origin)?;
+        self.part_taken(scope, binding, whole)
+    }
+
+    /// What the module-body `let` name `binding` is of `value`, the lowered [`ConstEval::body_let_source`] of it.
+    pub(in crate::elaboration) fn part_taken(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, value: LoweredExpr) -> Option<LoweredExpr> {
+        let Some(taken) = ConstEval::taken_from(self.state.design, binding) else { return Some(value) };
+        let parts = self.test_pattern(scope, &PatternSubject::Value(value), taken.pattern)?;
+        parts.bindings.into_iter().find_map(|(bound, part)| (bound == binding).then_some(part))
+    }
+
     /// A read of the module-body `let` `binding`, whose expression is `value`: the local that holds it, bound here when no open
     /// block holds it yet.
     pub(in crate::elaboration) fn lower_named_value(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, value: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
@@ -209,7 +229,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The `let` `key` bound to `lowered` by a new local in the block at `position`.
     fn hold_body_let(&mut self, scope: &mut ElaboratorScope, key: LetKey, position: usize, lowered: LoweredExpr) -> HeldLet {
-        let name = self.state.design.declaration_data(key.1).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let name = self.state.design.declaration_data(key.1).name.as_ref().map_or_else(|| "parts$".to_string(), |name| name.text.clone());
         let local = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name, value_type: self.type_of(lowered), mutable: false });
         scope.values.local_initializers.insert(local, lowered);

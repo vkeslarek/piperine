@@ -108,9 +108,11 @@ impl StructureLowering<'_, '_, '_> {
             },
             DeclarationKind::Binding(_) if let Some(block) = self.state.design.analog_let_block(item) => self.lower_analog_let(scope, frame, AnalogLetSite { expression: expr, block, binding: item }, ty, origin),
             _ => {
-                let value = self.body_let_value(item)?;
                 let entry = self.enter_frame(scope, frame);
-                let lowered = self.lower_body_let(scope, value);
+                let lowered = match self.body_let_value(item) {
+                    Some(value) => self.lower_body_let(scope, value),
+                    None => self.values().lower_body_binding(scope, item, origin),
+                };
                 self.leave_frame(scope, entry);
                 lowered
             }
@@ -663,7 +665,7 @@ impl StructureLowering<'_, '_, '_> {
             match &self.state.design.declaration_data(*item).kind {
                 DeclarationKind::Param(_) => found.push((module, *item)),
                 DeclarationKind::Binding(_) => {
-                    if let Some(params) = self.body_let_value(*item).or_else(|| self.state.design.analog_let_initializer(*item)).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
+                    if let Some(params) = self.body_let_source(*item).or_else(|| self.state.design.analog_let_initializer(*item)).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
                         found.extend(params.into_iter().map(|p| (module, p)));
                     }
                 }

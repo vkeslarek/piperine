@@ -75,7 +75,7 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(block) = design.analog_let_block(binding) {
             return self.state.structure.blocks.slice_of_let(design, block, binding).kept_expressions().to_vec();
         }
-        self.body_let_value(binding).into_iter().collect()
+        self.body_let_source(binding).into_iter().collect()
     }
 
     /// The param or binding the path `expression` names.

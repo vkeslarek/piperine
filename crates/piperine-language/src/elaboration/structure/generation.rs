@@ -116,7 +116,9 @@ struct GenerationRange<'a> {
 struct GeneratedLet<'a> {
     /// The expression that reads the `let`.
     expression: BodyExpressionId,
-    /// The value the `let` is bound to.
+    /// The name read.
+    binding: DeclarationId,
+    /// The expression the name is computed from.
     value: BodyExpressionId,
     /// The generation `for`s around the `let`, outermost first.
     loops: &'a [DeclarationId],
@@ -312,7 +314,7 @@ impl StructureLowering<'_, '_, '_> {
     /// diagnostic.
     pub(in crate::elaboration) fn lower_generated_let(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, binding: DeclarationId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let item = self.state.design.declaration_data(binding).parent?;
-        let value = self.body_let_value(binding)?;
+        let value = self.body_let_source(binding)?;
         let iterations = self.state.structure.generated.of(item)?.clone();
         if iterations.is_empty() && self.generation_loops(item).is_empty() {
             self.refer_outside_generation(scope.values.file, self.state.design.expression_node(expr).span, binding, None);
@@ -321,20 +323,20 @@ impl StructureLowering<'_, '_, '_> {
         let loops = self.generation_loops(item);
         let fixed: Vec<u32> = self.implicit_ordinals(item, &scope.digital.ordinals).into_iter().map(|ordinal| ordinal as u32).collect();
         let reached: Vec<Iteration> = iterations.into_iter().filter(|iteration| GeneratedLevels::new(&loops, iteration).starts_with(&fixed)).collect();
-        self.generated_let_level(scope, &GeneratedLet { expression: expr, value, loops: &loops, origin: &origin }, fixed.len(), &reached, ty)
+        self.generated_let_level(scope, &GeneratedLet { expression: expr, binding, value, loops: &loops, origin: &origin }, fixed.len(), &reached, ty)
     }
 
     /// The values of the `let` `value` over the iterations `reached`, from the level `level` of the generation `for`s
     /// `loops` on: one value at the innermost level, else the array of the values below each ordinal of this level.
     fn generated_let_level(&mut self, scope: &mut ElaboratorScope, site: &GeneratedLet<'_>, level: usize, reached: &[Iteration], ty: ValueType) -> Option<LoweredExpr> {
-        let GeneratedLet { expression: expr, value, loops, origin } = *site;
+        let GeneratedLet { expression: expr, binding, value, loops, origin } = *site;
         if level == loops.len() {
             let iteration = reached.first()?;
             let outer = (scope.values.unrolled.clone(), std::mem::replace(&mut scope.digital.ordinals, iteration.ordinals.clone()));
             for (variable, constant) in &iteration.values {
                 scope.values.unrolled.bind(*variable, TypeConstant::Integer(*constant));
             }
-            let lowered = self.lower_body_let(scope, value);
+            let lowered = self.lower_body_let(scope, value).and_then(|whole| self.values().part_taken(scope, binding, whole));
             (scope.values.unrolled, scope.digital.ordinals) = outer;
             return lowered;
         }
