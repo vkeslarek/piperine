@@ -2,7 +2,7 @@
 //! one instant apply in, and transport removal.
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_digital_solver::queue::{Pending, Queue, QueueWriter};
+use piperine_digital_solver::queue::{Pending, PendingKind, Queue, QueueWriter};
 use piperine_digital_solver::tick::DigitalTick;
 
 const N: DigitalNetId = DigitalNetId(0);
@@ -237,6 +237,7 @@ impl QueueEntries {
     /// `statement` of reaction 0 of instance 0, made at (`made`, 0), due at (`due`, 0).
     fn commit(statement: u32, offset: u32, v: u8, made: i64, due: i64) -> Pending {
         Pending {
+            kind: PendingKind::Commit,
             net: N,
             element: None,
             offset,

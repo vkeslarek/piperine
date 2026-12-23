@@ -13,7 +13,7 @@ use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, Watch
 use crate::passing::PassingValues;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
-use crate::queue::{Pending, Queue, QueueMark, QueueWriter};
+use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter};
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
 use crate::store::{Store, StoreMark};
@@ -183,6 +183,20 @@ impl EngineCheckpoint {
     }
 }
 
+/// What the host asks of a net: a commit, a force or a release.
+pub(crate) struct HostEntry<'b> {
+    /// Which of them.
+    pub(crate) kind: PendingKind,
+    /// The net.
+    pub(crate) net: DigitalNetId,
+    /// The element of an array net; `None` for a net of one carrier.
+    pub(crate) element: Option<u64>,
+    /// The first byte written.
+    pub(crate) offset: u32,
+    /// The bytes; none for a release and for a firing.
+    pub(crate) bytes: &'b [u8],
+}
+
 /// The discrete engine over a bound plan.
 #[derive(Debug)]
 pub struct EngineDigital {
@@ -330,6 +344,7 @@ impl EngineDigital {
             self.call += 1;
             self.store.expect_initial(DigitalNetId(i as u32));
             let pending = Pending {
+                kind: PendingKind::Commit,
                 net: DigitalNetId(i as u32),
                 element: None,
                 offset: 0,
@@ -417,23 +432,47 @@ impl EngineDigital {
                 reason: "the element or its bytes lie outside the array net",
             });
         }
+        self.push_host(HostEntry { kind: PendingKind::Commit, net, element: Some(element), offset, bytes }, at)
+    }
+
+    /// Queues `entry` of the host's, due at microstep 0 of `at`, or, while the instant `at` is suspended, at the
+    /// microstep it continues at. Entries due at one instant apply in the order the host made them, whichever
+    /// suspension it made them in.
+    /// Refused inside a microstep a fused unit already ran ahead of, in an instant suspended before its end: the unit
+    /// would not see it.
+    pub(crate) fn push_host(&mut self, entry: HostEntry<'_>, at: DigitalTick) -> Result<(), DigitalError> {
+        let due = self.host_due(at);
+        let ended = self.last_run.is_some_and(|(tick, _)| tick == at);
+        if due.1 > 0 && !ended && self.plan.passes.reaches(due.1) {
+            return Err(DigitalError::HostWrite {
+                net: self.plan.nets[entry.net.0 as usize].name.clone(),
+                reason: "a fused unit already ran past the microstep the instant is suspended at; to act there, run the design unfused (the host's `RequestOptions::fusion` set to members)",
+            });
+        }
         self.call += 1;
         let pending = Pending {
-            net,
-            element: Some(element),
-            offset,
-            bytes: self.queue.spare_bytes().copy(bytes),
+            kind: entry.kind,
+            net: entry.net,
+            element: entry.element,
+            offset: entry.offset,
+            bytes: self.queue.spare_bytes().copy(entry.bytes),
             writer: QueueWriter::Host,
             statement: 0,
-            made: (self.now, 0),
+            made: self.host_due(self.now),
             call: self.call,
-            due: match self.suspended {
-                Some((tick, microstep)) if tick == at => (at, microstep),
-                _ => (at, 0),
-            },
+            due,
         };
         self.queue.push(pending, false);
         Ok(())
+    }
+
+    /// The instant what the host does at tick `at` is due at: microstep 0, or the microstep a suspended instant
+    /// continues at.
+    pub(crate) fn host_due(&self, at: DigitalTick) -> Instant {
+        match self.suspended {
+            Some((tick, microstep)) if tick == at => (at, microstep),
+            _ => (at, 0),
+        }
     }
 
     /// The bytes of `element` of array net `net` now.
@@ -468,23 +507,7 @@ impl EngineDigital {
         if spec.structural && self.running {
             return Err(DigitalError::HostWrite { net: spec.name.clone(), reason: "a STRUCTURAL pin cannot change during a run" });
         }
-        self.call += 1;
-        let pending = Pending {
-            net,
-            element: None,
-            offset,
-            bytes: self.queue.spare_bytes().copy(bytes),
-            writer: QueueWriter::Host,
-            statement: 0,
-            made: (self.now, 0),
-            call: self.call,
-            due: match self.suspended {
-                Some((tick, microstep)) if tick == at => (at, microstep),
-                _ => (at, 0),
-            },
-        };
-        self.queue.push(pending, false);
-        Ok(())
+        self.push_host(HostEntry { kind: PendingKind::Commit, net, element: None, offset, bytes }, at)
     }
 
     /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`

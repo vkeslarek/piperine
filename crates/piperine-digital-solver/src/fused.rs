@@ -607,6 +607,12 @@ impl FusedPasses {
         self.latest_due = self.latest_due.max(through + 1);
     }
 
+    /// Whether a unit already ran its pass of `microstep`, or a later one, in an earlier call: what is committed there
+    /// from outside is no longer read by it.
+    pub(crate) fn reaches(&self, microstep: u32) -> bool {
+        self.covered.iter().any(|&(_, through)| microstep <= through)
+    }
+
     /// Holds `observation` until its microstep.
     pub(crate) fn hold(&mut self, observation: HeldObservation) {
         self.held.push(observation);

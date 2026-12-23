@@ -326,9 +326,14 @@ impl Store {
         self.under_force(net, element).unwrap_or_else(|| self.value_at(net, element))
     }
 
+    /// Whether the host forces any net.
+    pub fn is_forcing(&self) -> bool {
+        !self.forces.is_empty()
+    }
+
     /// The bytes under the force on `net`, or on its `element`; `None` when it is not forced.
     pub fn under_force(&self, net: DigitalNetId, element: Option<u64>) -> Option<&[u8]> {
-        if self.forces.is_empty() { None } else { self.forces.under((net, element)) }
+        if self.is_forcing() { self.forces.under((net, element)) } else { None }
     }
 
     /// Lays a force of the host over `net`, or over its `element`, with `under` the bytes its writers last gave it: from
@@ -409,7 +414,7 @@ impl Store {
     /// and stamps the current microstep. A write of a forced net goes under the force and is no change.
     /// Panics when the range leaves the net.
     pub fn write(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8]) -> bool {
-        if !self.forces.is_empty() && self.forces.write((net, None), offset, bytes) {
+        if self.is_forcing() && self.forces.write((net, None), offset, bytes) {
             return false;
         }
         let step = self.step;
@@ -523,7 +528,7 @@ impl Store {
     /// afterwards. The net's own stamp records that some element changed. A write of a forced element goes under the
     /// force and is no change. Panics when the range leaves the element or the element is not below the array's `count`.
     pub fn write_element(&mut self, net: DigitalNetId, element: u64, offset: u32, bytes: &[u8]) -> bool {
-        if !self.forces.is_empty() && self.forces.write((net, Some(element)), offset, bytes) {
+        if self.is_forcing() && self.forces.write((net, Some(element)), offset, bytes) {
             return false;
         }
         let step = self.step;

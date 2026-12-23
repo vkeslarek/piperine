@@ -5,12 +5,13 @@
 //! microstep, up to the session's bound.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::engine::{EngineDigital, EngineHorizon, EngineMode, EngineOutcome};
 use crate::landing::{DigitalLandingCause, LandingTest};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::passing::PassingValues;
-use crate::queue::{Instant, QueueWriter};
+use crate::queue::{Instant, Pending, PendingKind, QueueWriter};
 use crate::run::{InstantEnvironment, FunctionRun, Phase, ReactionRun};
 use crate::tick::DigitalTick;
 use crate::error::DigitalError;
@@ -212,6 +213,8 @@ impl EngineDigital {
     /// commits to one discrete net settle over its value, the later one winning each byte, and
     /// the net is written once (§12.1.1, §12.1.2): `CHANGED`, `PREVIOUS` and the one `Change`
     /// observed compare the settled value with the value before the microstep (§8.2.3, §12.1.18).
+    /// A force or a release of the host's follows the commits (`apply_forces`): the commits to a forced net settle under
+    /// the force.
     /// Leaves each written net in `self.settled`, in the order of its first commit; the bytes of each applied commit go
     /// back to the queue's spares.
     fn apply_due(&mut self, here: Instant) {
@@ -220,7 +223,13 @@ impl EngineDigital {
         self.settle_slots.begin(self.plan.nets.len());
         let mut due = std::mem::take(&mut self.due_commits);
         self.queue.take_due_into(here, &mut due);
+        // empty, and allocating nothing, but at an instant the host forces or releases a net
+        let mut forces: Vec<Pending> = Vec::new();
         for p in due.drain(..) {
+            if p.kind != PendingKind::Commit {
+                forces.push(p);
+                continue;
+            }
             if self.plan.nets[p.net.0 as usize].kind == DigitalNetKind::Event {
                 self.function_run().fire_net(p.net, here);
                 self.queue.spare_bytes().give_back(p.bytes);
@@ -229,11 +238,7 @@ impl EngineDigital {
             let at = match self.settle_slots.find(p.net, p.element) {
                 Some(i) => i,
                 None => {
-                    let value = match p.element {
-                        Some(element) => self.store.element_value(p.net, element),
-                        None => self.store.value(p.net),
-                    };
-                    let slot = settled.open(p.net, p.element, value);
+                    let slot = settled.open(p.net, p.element, self.store.written(p.net, p.element));
                     self.settle_slots.give(p.net, p.element, slot);
                     slot
                 }
@@ -245,6 +250,7 @@ impl EngineDigital {
             self.queue.spare_bytes().give_back(p.bytes);
         }
         self.due_commits = due;
+        self.hold_forced(&forces);
         for s in settled.as_mut_slice() {
             s.changed = match s.element {
                 Some(element) => self.function_run().write_element(s.net, element, 0, &s.bytes, here),
@@ -252,6 +258,38 @@ impl EngineDigital {
             };
         }
         self.settled = settled;
+        self.apply_forces(forces, here);
+    }
+
+    /// Before the commits of a microstep are written: each net `forces` is about to force takes them under the force, so
+    /// that the microstep changes it once, from the value it had to the forced one.
+    fn hold_forced(&mut self, forces: &[Pending]) {
+        for p in forces.iter().filter(|p| p.kind == PendingKind::Force) {
+            if self.store.under_force(p.net, p.element).is_none() {
+                let value = self.store.value_at(p.net, p.element).to_vec();
+                self.store.lay_force(p.net, p.element, value);
+            }
+        }
+    }
+
+    /// Applies the forces and the releases of the microstep `here`, after its commits, and observes each that takes
+    /// effect. Of several on one net the last the host made decides, so the net changes once.
+    fn apply_forces(&mut self, forces: Vec<Pending>, here: Instant) {
+        for (position, p) in forces.iter().enumerate() {
+            let last = !forces[position + 1..].iter().any(|later| (later.net, later.element) == (p.net, p.element));
+            let names = Arc::clone(self.plan.observation_names());
+            if p.kind == PendingKind::Force {
+                if last {
+                    self.function_run().force(p.net, p.element, &p.bytes, here);
+                }
+                self.observation.observe_force(&names, p.net, p.element, here, &p.bytes);
+            } else if !last || self.function_run().release(p.net, p.element, here) {
+                self.observation.observe_release(&names, p.net, p.element, here);
+            }
+        }
+        for p in forces {
+            self.queue.spare_bytes().give_back(p.bytes);
+        }
     }
 
     /// `HORIZON`: the last tick before the earliest pending commit and before `limit`, never
@@ -441,9 +479,15 @@ impl EngineDigital {
         ambient
     }
 
-    /// Whether a commit to a net that is not QUIET is due at `next`: the instant runs another microstep.
+    /// Whether a commit to a net that is not QUIET, a force or a release is due at `next`: the instant runs another
+    /// microstep.
     fn live_at(&self, next: (DigitalTick, u32)) -> bool {
-        self.queue.due_at(next).any(|p| !self.plan.nets[p.net.0 as usize].is_quiet())
+        self.queue.due_at(next).any(|p| self.keeps_alive(p))
+    }
+
+    /// Whether `pending` keeps the instant it is due in running.
+    fn keeps_alive(&self, pending: &Pending) -> bool {
+        !self.plan.nets[pending.net.0 as usize].is_quiet() || pending.kind != PendingKind::Commit
     }
 
     /// The instant suspended for the host's waiters (ABI Annex D): it resumes at the microstep `resume`, and what it
@@ -524,7 +568,7 @@ impl EngineDigital {
     /// The `E0501` of an instant at `at` that is still not quiet at the microstep `next`: the nets due there.
     fn not_quiet(&self, at: DigitalTick, next: (DigitalTick, u32)) -> DigitalError {
         let mut nets: Vec<String> = Vec::new();
-        for due in self.queue.due_at(next).filter(|p| !self.plan.nets[p.net.0 as usize].is_quiet()) {
+        for due in self.queue.due_at(next).filter(|p| self.keeps_alive(p)) {
             // a unit's `registers` commit is due to change the member nets of the mask bits it sets
             match self.plan.fused.members_due(&self.plan.nets, due.net, due.offset, &due.bytes) {
                 Some(members) => nets.extend(members.into_iter().map(str::to_string)),
