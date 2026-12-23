@@ -6000,9 +6000,10 @@ analog for Hisim2 {
     let ivbs = if normal_mode { vbs } else { vbd };
     // the NQS history of hsm2eval.c PART-5 (lines 7008-7098): the NQS charges of the last accepted point and the time
     // step. The charges stand on the nodes `inversion_relaxation` and `bulk_relaxation`, so their past is read there (a
-    // `let` of an `analog` block cannot read itself, §14.15.3). ngspice relaxes the first step from its MODEINITTRAN copy
-    // of the operating point's charges, which is what
-    // the operating point leaves here: there the NQS charges are the quasi-static ones.
+    // `let` of an `analog` block cannot read itself, §14.15.3). The past of ngspice's first step is `CKTstate1`, which
+    // `dctran.c` copies from the state the operating point's last load stored under MODEINITFIX (7839-7843); MODEINITTRAN
+    // (7014-7023) only starts the first iterate at the quasi-static charges. What the operating point leaves here is the
+    // same: there the NQS charges are the quasi-static ones.
     let nqs_step = match last_accepted(now()) {
         Some(time) => Some(now() - time),
         None => None,
