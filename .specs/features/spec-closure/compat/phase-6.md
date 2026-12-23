@@ -183,3 +183,15 @@ Behaves-otherwise: `o.some`, `o.value` of a table are now `o` (`None` or `Some`)
 an `Option`'s, is `E0802`. Re-pinned: `piperine-cli/tests/commands/run.rs` (`an_option_cell_prints_none_or_the_value`),
 `piperine-api/src/table.rs` (the absent cell), `piperine-python/tests/test_table.py`, `test_csv.py`, `test_dataframes.py`. Both
 rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
+
+## Lane sc-6-write-a (T280 findings F2 and F3, T582, T659)
+
+- T280, refused-after: a call of an `Event` function that places a `cross` or an `at`, read in a reaction body, and a `cross` or an
+  `at` that is an operand there (`x || cross(..)`) are `E0350`, where they were accepted; a bad tolerance of a `cross` no reaction
+  watches is `E0510`; a `cross` in an `analog` loop with no trip count is `E0416`. Accepted-after: a call of such a function in an
+  `analog` block, which was `E0441`.
+- T582: a `P0001` for a value the checker gave no value type, or a name of such a type, reads "a type that has no value in the IR".
+- T659, accepted-after: a recursion that emits or takes a `str` runs in a reaction, under a `ddx` and at any depth in `analog`,
+  where it was `E0126`; one with no end stops the run at the depth limit (`E0105`), where it was `E0126` (PARA REVISAO). Re-pinned:
+  `bound_dispatch::a_recursion_that_emits_in_analog_is_unrolled_or_e0126`, which keeps the name its task gives. `E0126` stays for a
+  recursion through a handle, a session parameter, a site or a named variadic, and for a closure of a recursion that emits.
