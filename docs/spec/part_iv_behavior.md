@@ -952,7 +952,7 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
 | §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 19; P2.6) | elaboration |
-| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer or through a `ddt`, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the `ddt` and the order)* | elaboration |
+| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer or through a `ddt`, or through a signal of an instance whose value reads a branch flow or places a module, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the `ddt`, the signal and the order)* | elaboration |
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body, an `at` included (`E0350`) | elaboration |
@@ -1013,7 +1013,12 @@ entering the module at its port `p`.
   `f64`, so `ddx(e, x)` is `E0451`.
 - **§14.2.3** **`ddx` is the forward tangent of the residual.** One rule replaces the list of forms.
   - *The leaves.* A probe of the same branch contributes 1, the reversed branch −1; a probe of an explicit node (§6 rule 19) moves as
-    the value contributed to it, whether or not the solver holds an unknown for it; any other probe, a value of the environment
+    the value contributed to it, whether or not the solver holds an unknown for it and wherever the code of the module stands: in an
+    `analog` block, a body `let`, a reaction or a closure. A module that reads a `let` of an instance (`inst.analog.name`) follows the
+    signals that `let` reads in the same way; what it reads of a signal of the instance itself (`v(inst.w)`) is a result of that instance,
+    a leaf that moves with itself alone. A value contributed to a signal of an instance that reads the flow of a branch of the instance,
+    or places a module, is computed by the instance alone, and a `ddx` of another module through it is `E0459`. Where the value is made from
+    a flow the statement of the `ddx` contributes to, neither comes first: `E0353` (§11 rule 1). *(PARA REVISÃO)* Any other probe, a value of the environment
     (`now()`, a param, a carrier read) and the result of any other instance are constant; `limit` is transparent (§18 rule 3);
     the flow of a branch that has no potential contribution is a probe like any other, contributing 1 against itself; a value fixed
     during the solve (stage `solve` or earlier, `last_accepted(x)` included) has the tangent 0. A `delay` by zero is its operand and

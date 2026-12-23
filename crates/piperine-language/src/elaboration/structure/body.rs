@@ -161,6 +161,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut scope = ElaboratorScope::new(data.file);
         scope.values.keys = keys.clone();
         self.state.digital.structure = Structure::default();
+        self.state.analog.probe_readers.clear();
         self.state.structure.frames = vec![CarrierFrame::root(module)];
         self.state.structure.deferred_conditions.clear();
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();

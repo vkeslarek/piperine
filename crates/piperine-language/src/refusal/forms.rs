@@ -66,8 +66,6 @@ pub enum AnalogForm {
     AnalogLetReadingBranchFlow,
     /// a trace that reads the flow of a branch that a later trace's statement adds to
     FlowContributionMovesAheadOfEffect,
-    /// a `ddx` that reads a signal where the value contributed to the signal is not known
-    DdxThroughSignalOutOfReach,
 }
 
 impl AnalogForm {
@@ -77,7 +75,6 @@ impl AnalogForm {
         AnalogForm::AnalogLetPlacingModuleOrSource,
         AnalogForm::AnalogLetReadingBranchFlow,
         AnalogForm::FlowContributionMovesAheadOfEffect,
-        AnalogForm::DdxThroughSignalOutOfReach,
     ];
 
     /// The rows of the family, one per form in declaration order.
@@ -86,7 +83,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetPlacingModuleOrSource), text: "a parent's read of the `analog` `let` `{}`, whose value places a module, a noise source or an `ac_stim`, which the reader would place a second time", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetReadingBranchFlow), text: "a parent's read of the `analog` `let` `{}`, whose value reads a branch flow or `inflow()`, which in the reader is the flow of the reader's own branch", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowContributionMovesAheadOfEffect), text: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it", owner: RefusalOwner::Gap("L107") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxThroughSignalOutOfReach), text: "a `ddx` that reads a signal where the value contributed to the signal is not known", owner: RefusalOwner::Gap("L118") },
     ];
 
     /// The row of the form: its words and its owner.

@@ -7,7 +7,6 @@ Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
 Value	OptionalNodeHeldByFunction	types	refused by name, GAPS L119 (an optional node parameter read in the body of a function)	6
 Value	ReferenceOfUnknownCarriers	elaboration values	implemented (T279)	6
 Analog	FlowContributionMovesAheadOfEffect	flow of a branch with no potential contribution	stays refused by name, owner L107: a read in a trace that must follow an add made in a later trace	outside
-Analog	DdxThroughSignalOutOfReach	under ddx and recursion	refused by name, GAPS L118 (a `ddx` that reads a signal where the value contributed to it is not known)	6
 Analog	AnalogLetBindingLocalReadAlone	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Analog	AnalogLetPlacingModuleOrSource	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Analog	AnalogLetReadingBranchFlow	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6

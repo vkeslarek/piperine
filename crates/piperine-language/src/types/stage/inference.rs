@@ -487,6 +487,9 @@ impl<'a, 'd> StageInference<'a, 'd> {
         // a function value given a handle that is no parameter reads what that handle carries (`parameter_reads.rs`)
         let as_run = self.gives_a_captured_handle(expr);
         for part in BodyWalk::new(design).expression_children(kind) {
+            if self.names_what_the_call_reads(kind, part) {
+                continue;
+            }
             let mut part_staged = self.staged(part);
             if as_run {
                 part_staged.held = self.staged_as_run(part).held;
@@ -527,21 +530,13 @@ impl<'a, 'd> StageInference<'a, 'd> {
             FunctionFlow::Kept(step) => gives.held = self.kept(part, &part_staged.held, step),
             FunctionFlow::Taken(step) => gives.held = self.taken(part, &part_staged.held, &[step]),
             FunctionFlow::Called => {
-                // what a call of a function by its name reads is decided once, with the arguments it gives (`call_contract`)
-                if !self.names_a_function(part) {
-                    gives = gives.latest(self.calling(part, &part_staged.held, Some(PartPaths::WHOLE)));
-                }
+                gives = gives.latest(self.calling(part, &part_staged.held, Some(PartPaths::WHOLE)));
                 gives.held = self.taken(part, &part_staged.held, &[PartStep::Result]);
             }
             FunctionFlow::Given => gives = gives.latest(self.calling(part, &part_staged.held, None)),
             FunctionFlow::Dropped => {}
         }
         gives
-    }
-
-    /// Whether `callee` is the name of a function item, not of a value that holds one.
-    fn names_a_function(&self, callee: BodyExpressionId) -> bool {
-        self.named(callee).is_some_and(|declaration| matches!(self.design.declaration_data(declaration).kind, DeclarationKind::Fn(_)))
     }
 
     /// The function value a closure is, whose body `body` has the stage `body_staged`: its call reads and emits what the

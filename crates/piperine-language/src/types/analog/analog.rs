@@ -187,12 +187,13 @@ impl AnalogTyping<'_, '_> {
 
     /// Whether the placement `expr` of the core module `module` stands where none goes, once recorded for the judge (`E0350`,
     /// rows 22 and 24 of T1). `at`, whose result is an `Event`, is placed where a module is (§13 rule 10), and in an
-    /// event position too, where the event is judged as any `Event` (`E0441`). A core module whose stage says it is structure is
+    /// event position too, where the event is judged as any `Event` (`E0441`); the body of a function places one only when its result
+    /// is an `Event`. A core module whose stage says it is structure is
     /// recorded, and its arguments are typed all the same: what its stage exceeds is the position's own row (`E0450`, row 22).
     pub(in crate::types) fn core_module_is_misplaced(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument]) -> bool {
         let context = self.state.values.context();
         let gives_event = self.modules().placement_type(module) == Some(CheckedType::Event);
-        if gives_event && self.state.values.event_slot() != Some(expr) {
+        if gives_event && (self.state.values.event_slot() != Some(expr) || self.state.values.in_body_that_gives_no_event()) {
             // the expression may be typed again outside that context, where it is already a position the judge reports
             if MisplacedPlacement::note(&mut self.state.positions, context, expr) {
                 for arg in args {

@@ -103,7 +103,17 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(value) = self.lower_explicit_potential(scope, plus, minus, &origin) {
             return value;
         }
-        Some(self.emit(Expression::Probe { plus, minus }, ty, origin))
+        Some(self.probe_from(scope, plus, minus, ty, origin))
+    }
+
+    /// A probe of the potential between `plus` and `minus`, neither an explicit node, read by the module of the frame `scope` stands in
+    /// (`instance_results.rs`).
+    pub(super) fn probe_from(&mut self, scope: &ElaboratorScope, plus: Terminal, minus: Terminal, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
+        let probe = self.emit(Expression::Probe { plus, minus }, ty, origin);
+        if self.state.structure.frames.len() > 1 {
+            self.state.analog.probe_readers.insert(probe, scope.values.frame);
+        }
+        probe
     }
 
     /// `i(a, b)` read as a value: the flow of the branch `(a, b)` the module gives a potential
@@ -314,13 +324,13 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// An `ac_stim` read as a value: its node where the call stands. It needs no enable, since a term in an arm not taken does
     /// not read the stimulus. Read outside an `analog` block, which is at the accepted solution, a stimulus is its large-signal
-    /// value, 0 (§14.3.1).
+    /// value, 0 (§14.3.1); so it is in a copy of the code of a signal (`reach/signal_copies.rs`).
     fn lower_stimulus(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         if !self.core_site_allowed(scope, span, "ac_stim") {
             return None;
         }
-        if !scope.analog.in_analog_block {
+        if !scope.analog.in_analog_block || self.state.analog.copies_a_signal {
             return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin));
         }
         let [magnitude, rest @ ..] = args else { return None };
@@ -364,8 +374,8 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(false);
         }
         let [arg] = &args[..] else { return Some(false) };
-        // the value the host reads caps no step
-        if !scope.analog.in_analog_block {
+        // the value the host reads caps no step, nor does a copy of the code of a signal
+        if !scope.analog.in_analog_block || self.state.analog.copies_a_signal {
             return Some(true);
         }
         let Some(value) = self.values().lower_expression(scope, arg.value) else { return Some(false) };

@@ -19,8 +19,11 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem, PomResoluti
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `noise` call read as a value: `Expr::Noise(k)`. The source is made the first time the call
-    /// is read in the frame; `None` after a diagnostic.
+    /// is read in the frame; a copy of the code of a signal makes none and reads 0, as every solve does. `None` after a diagnostic.
     pub(super) fn lower_noise(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.state.analog.copies_a_signal {
+            return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin));
+        }
         if let Some(source) = self.state.structure.frames[scope.values.frame].noise_sources.get(&call).copied() {
             return Some(self.emit(Expression::Noise(source), ValueType::F64, origin));
         }
