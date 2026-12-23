@@ -10,11 +10,9 @@ fn row1() -> f64 { make::<3>() }
 // returned, then called in another instance: 5 * 10 + 2 = 52
 fn adder<const N: usize>() -> fn(f64) -> f64 { |x: f64| x * 10.0 + N as f64 }
 fn row2() -> f64 { call::<5>(adder::<2>()) }
-// the same parameter name in both instances of one `fn`: 100 * 3 + 4 = 304
-fn twice<const N: usize>(f: fn(f64) -> f64, deeper: bool) -> f64 {
-    if deeper { twice::<4>(|x: f64| x + 100.0 * N as f64, false) } else { f(N as f64) }
-}
-fn row3() -> f64 { twice::<3>(|x: f64| x, true) }
+// a closure of one `fn` called in another, each with its own `N`: 4 * 10 + 3 = 43 by the parameter, 100 * 4 = 400 by its own
+fn both<const N: usize>(f: fn(f64) -> f64) -> f64 { let own = |x: f64| x + 100.0 * N as f64; f(N as f64) + own(0.0) }
+fn row3() -> f64 { both::<4>(adder::<3>()) }
 module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { row1() } else if which == 2 { row2() } else { row3() }; }
 analog for P { v(p, gnd) +> level; }
 module B(p: Electrical) { which: u8 = 1; }

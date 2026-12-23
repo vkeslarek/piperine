@@ -61,6 +61,8 @@ impl ConstEval<'_, '_> {
             _ => None,
         };
         element(expr).or_else(|| match &self.design.expression_node(expr).kind {
+            // the range of a `for` has its bounds' type alone
+            BodyExpressionKind::Range { low: Some(bound), .. } | BodyExpressionKind::Range { high: Some(bound), .. } => self.typed(*bound),
             BodyExpressionKind::MethodCall { receiver, .. } => element(*receiver),
             BodyExpressionKind::Call { arguments, .. } => element(arguments.first()?.value),
             _ => None,
