@@ -8,5 +8,5 @@ module GateLeakage() {
     signal g: Electrical;
     let v1 = Source { dc: 0.5 }(d, gnd);
     let v2 = Source { dc: 0.0 }(g, gnd);
-    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, ggr: 200.0, del: 0.1, phib: Some(1e-19), astar: 30000.0, n: 1.2, ag: 0.5, rg: 10.0, l: 1e-06, w: 2e-05 }(d, g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, ggr: 200.0, del: 0.1, phib: 0.6, astar: 30000.0, n: 1.2, ag: 0.5, rg: 10.0, l: 1e-06, w: 2e-05 }(d, g, gnd);
 }

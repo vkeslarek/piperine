@@ -355,8 +355,8 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     tf: Option<f64>;
     /// Drain-source capacitance [F].
     cds: f64 = 0.0;
-    /// Height of the gate barrier [J]; left out, 0.5 q.
-    phib: Option<f64>;
+    /// Height of the gate barrier [eV].
+    phib: f64 = 0.5;
     /// Heating of the electrons by the drain voltage [K/V^2].
     talpha: f64 = 1200.0;
     /// Knee exponent of the electron temperature.
@@ -446,7 +446,7 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
             0.8e5
         },
     );
-    let barrier = phib.unwrap_or(0.5 * CHARGE);
+    let barrier = CHARGE * phib;
     let second_ideality = eta2.unwrap_or(2.0);
     let second_depth = d2.unwrap_or(0.2e-6);
     let two_layers = eta2.is_some() && d2.is_some();

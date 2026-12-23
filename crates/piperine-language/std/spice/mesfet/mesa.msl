@@ -445,9 +445,9 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     rdi: f64 = 0.0;
     /// Intrinsic source resistance of the channel [Ω] (ngspice's table calls it the drain's).
     rsi: f64 = 0.0;
-    /// Effective Schottky barrier height at room temperature [J]; left out, half an electron volt.
-    phib: Option<f64>;
-    /// Temperature coefficient of the barrier height [J/K].
+    /// Effective Schottky barrier height at room temperature [eV].
+    phib: f64 = 0.5;
+    /// Temperature coefficient of the barrier height [eV/K].
     phib1: f64 = 0.0;
     /// Effective Richardson constant [A/(m^2 K^2)].
     astar: f64 = 40000.0;
@@ -580,7 +580,7 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     let delta_squared = delta * delta;
     let source_thermal_voltage = thermal_voltage(source_kelvin);
     let mobility = mobility_at_temperature(mu, mu1, mu2, tmu + CELSIUS_TO_KELVIN, xtm0, xtm1, xtm2, source_kelvin);
-    let barrier = phib.unwrap_or(0.5 * CHARGE) - phib1 * source_rise;
+    let barrier = CHARGE * (phib - phib1 * source_rise);
     let threshold = vto - tvto * source_rise;
     let maximum_current = CHARGE * nmax * vs * w;
     let channel_conductance = match level {

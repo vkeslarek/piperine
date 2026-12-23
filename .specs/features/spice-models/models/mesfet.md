@@ -104,7 +104,7 @@ Read-only quantities (22; each becomes an operating-point variable of the same n
 | `rf` | `rf` | real | `0` | default | Gate-drain ohmic resistance |
 | `rdi` | `rdi` | real | `0` | default | Intrinsic source ohmic resistance |
 | `rsi` | `rsi` | real | `0` | default | Intrinsic drain ohmic resistance |
-| `phib` | `phib` | real | `0.5*CHARGE` | computed default | Effective Schottky barrier height at room temperature |
+| `phib` | `phib` | real | `0.5` (eV) | default | Effective Schottky barrier height at room temperature |
 | `phib1` | `phib1` | real | `0` | default |  |
 | `astar` | `astar` | real | `4.0e4` | default | Effective Richardson constant |
 | `ggr` | `ggr` | real | `40` | default | Reverse diode conductance |
@@ -236,7 +236,7 @@ Read-only quantities (21; each becomes an operating-point variable of the same n
 | `fgds` | `fgds` | real | `0` | default |  |
 | `tf` | `tf` | real | `<temperature of the run>` | computed default |  |
 | `cds` | `cds` | real | `0` | default |  |
-| `phib` | `phib` | real | `0.5*CHARGE` | computed default |  |
+| `phib` | `phib` | real | `0.5` (eV) | default |  |
 | `talpha` | `talpha` | real | `1200` | default |  |
 | `mt1` | `mt1` | real | `3.5` | default |  |
 | `mt2` | `mt2` | real | `9.9` | default |  |

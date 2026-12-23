@@ -59,8 +59,8 @@ ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal M
 | `rf` | `rf` | `f64 = 0.0` | Ω | Gate-drain ohmic resistance. | default | none |
 | `rdi` | `rdi` | `f64 = 0.0` | Ω | Intrinsic drain resistance of the channel: ngspice's table calls it the source's (`mesa.c` 60), but `mesatemp.c` 111 scales it with the drain temperature `td` and `mesaload.c` 478 reads it as `RD`. | default | none |
 | `rsi` | `rsi` | `f64 = 0.0` | Ω | Intrinsic source resistance of the channel: ngspice's table calls it the drain's (`mesa.c` 61), but `mesatemp.c` 117 scales it with the source temperature `ts` and `mesaload.c` 477 reads it as `RS`. | default | none |
-| `phib` | `phib` | `Option<f64>` | J | Effective Schottky barrier height at room temperature. | computed (`mesasetup.c`: `0.5*CHARGE`) | none |
-| `phib1` | `phib1` | `f64 = 0.0` | J/K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `phib` | `phib` | `f64 = 0.5` | eV | Effective Schottky barrier height at room temperature; a given value is read in electron volts (`mesamparam.c` 65 multiplies it by the charge). | default (set by `mesasetup.c`: `0.5*CHARGE`) | none |
+| `phib1` | `phib1` | `f64 = 0.0` | eV/K | No description in ngspice's parameter table: the fall of the barrier per kelvin above the nominal temperature (`mesatemp.c` 60), read in electron volts (`mesamparam.c` 69). | default | none |
 | `astar` | `astar` | `f64 = 40000.0` | A/(m^2 K^2) | Effective Richardson constant. | default | none |
 | `ggr` | `ggr` | `f64 = 40.0` | S/m^2 | Reverse diode conductance per gate area: `ggr l w exp(xchi (ts - tnom))` (`mesatemp.c` 96). | default | none |
 | `del` | `del` | `f64 = 0.04` | — | No description in ngspice's parameter table: the decay of the reverse diode conductance, `exp(-vgs del / vt)` with `vt` the thermal voltage, a pure number (`mesaload.c` 293). | default | none |
@@ -167,7 +167,7 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=5` (`hfet1/`). The Cappy HFE
 | `fgds` | `fgds` | `f64 = 0.0` | Hz | No description in ngspice's parameter table: the frequency of the transition of `gds`, scaled by `exp(T / tf)` (`hfettemp.c` 90, `hfetacl.c` 46). | default | none |
 | `tf` | `tf` | `Option<f64>` | °C | No description in ngspice's parameter table: the temperature scale of `delf` and `fgds`, `exp(T / tf)` (`hfettemp.c` 89); a temperature, not a time; a given value is read in °C (`hfetmpar.c` 182 adds 273.15). | computed (`hfetsetup.c` 165: the run's temperature) | none |
 | `cds` | `cds` | `f64 = 0.0` | F | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
-| `phib` | `phib` | `Option<f64>` | J | No description in ngspice's parameter table; the quantity the load function reads under this name. | computed (`hfetsetup.c`: `0.5*CHARGE`) | none |
+| `phib` | `phib` | `f64 = 0.5` | eV | No description in ngspice's parameter table: the height of the gate barrier, read in electron volts (`hfetmpar.c` 190 multiplies it by the charge). | default (set by `hfetsetup.c`: `0.5*CHARGE`) | none |
 | `talpha` | `talpha` | `f64 = 1200.0` | K/V^2 | No description in ngspice's parameter table: the heating of the electrons by the drain voltage, `T + talpha vdse^2 / d` (`hfetload.c` 704). | default | none |
 | `mt1` | `mt1` | `f64 = 3.5` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `mt2` | `mt2` | `f64 = 9.9` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
@@ -258,7 +258,7 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=6` (`hfet2/`). The HFET with
 
 ## Decisions taken
 
-1. **A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose "given" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): the `phib` of `Mesa` and `Hfet1` is `0.5 q` by the setup, and `tf` is the temperature of the run, so neither is a constant; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.
+1. **A real whose default is a constant and whose given-ness the setup does not read is `f64 = default`** (design 3.4 rule 1). **A real whose "given" flag the setup reads, whose default ngspice computes, or that has no default is `Option<f64>`** (rules 2 to 4): the `tf` of `Hfet1` is the temperature of the run, so not a constant; the model task narrows an `Option` to `f64` where the read changes no value, and writes that in its notes.
 2. **Selectors and counts are `i32`**, with the range the model accepts written by the model task as a `where` (design 3.3); flags are `bool`.
 3. **`polarity`** is the enum of ngspice's type keywords, default the first (the n-type); ngspice has no default, the model card always names one (spec 22.13 rule 9).
 4. **`tnom`** is `f64 = 27.0` degrees Celsius, ngspice's built-in nominal temperature (design 3.4 rule 6); `temp` and `dtemp` are as in the passive page (design 3.7 rule 1); `m` is `Option<f64>`, left out `multiplicity()`, else 1 (rule 4).

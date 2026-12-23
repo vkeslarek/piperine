@@ -2,6 +2,6 @@
 V1 d 0 DC 0.5
 V2 g 0 DC 0.0
 Z1 d g 0 mm l=1u w=20u
-.model mm nmf level=2 ggr=200 del=0.1 phib=1.0e-19 astar=3e4 n=1.2 ag=0.5 rg=10
+.model mm nmf level=2 ggr=200 del=0.1 phib=0.6 astar=3e4 n=1.2 ag=0.5 rg=10
 .dc v2 -3.0 0.6 0.05
 .end
