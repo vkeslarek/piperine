@@ -10,7 +10,7 @@ use super::super::Design;
 use super::super::ids::{DeclarationId, FileId, BodyTypeId};
 use super::super::resolution::{NatureKind, PortKind, PomResolution};
 use super::privilege::StdPrivilege;
-use super::super::language_items::PrimitiveType;
+use super::super::language_items::{LanguageItem, PrimitiveType};
 use crate::msl::{Diagnostic, Span};
 
 /// The structural checks over declarations alone, for one design.
@@ -204,6 +204,26 @@ impl<'design> BundleShape<'design> {
             self.check_nature_argument(data.file, ty, out);
         }
         self.check_value_position(decl, out);
+        self.check_carried_value(decl, out);
+    }
+
+    /// §7 rule 9: a bundle has no value, so it is no value type of a discrete nature (`impl Discrete<Stream> for N`).
+    fn check_carried_value(&self, decl: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
+        let data = self.design.declaration_data(decl);
+        let DeclarationKind::Impl(implementation) = &data.kind else { return };
+        let Some(last) = implementation.trait_.and_then(|path| self.design.path_node(path).segments.last()) else { return };
+        let discrete = self.design.language_items().declaration(LanguageItem::DiscreteCapability);
+        if !matches!(last.resolution, PomResolution::Declaration(d) if Some(d) == discrete) {
+            return;
+        }
+        let Some(GenericArgumentsNode::Angle { arguments, .. }) = &last.arguments else { return };
+        for argument in arguments {
+            let GenericArgumentNode::Type(carried) = argument else { continue };
+            if self.shape_of(*carried) == TypeShape::Bundle {
+                let message = "a bundle is not a value, so it is no value type of a nature (§7 rule 9)";
+                out.push((data.file, Diagnostic::new("E0264", message, self.design.type_node(*carried).span, "a bundle used as a value")));
+            }
+        }
     }
 
     /// What `ty` is made of.

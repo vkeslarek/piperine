@@ -22,7 +22,7 @@ fn diag02_ac2_form_spec_forbids_written_report_spec_s() {
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{src}: {found:?}");
     }
     // a bundle as the value type of a nature is refused with the code of a bundle used as a value
-    let design = PomSource::with_core("struct Inner { out a: bool }\nnature N2;\nimpl Discrete<Inner> for N2 {}\nmodule Top() { }\n");
+    let design = PomSource::with_core("nature B2;\nimpl Discrete<bool> for B2 {}\nstruct Inner { out a: B2 }\nnature N2;\nimpl Discrete<Inner> for N2 {}\nmodule Top(in p: N2) { }\n");
     let codes = PomSource::codes(&design);
     assert!(codes.iter().any(|code| code == "E0264") && codes.iter().all(|code| code != "P0001"), "{codes:?}");
 }
