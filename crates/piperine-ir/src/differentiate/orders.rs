@@ -153,6 +153,7 @@ impl<'b> Orders<'b> {
                 }
                 made
             }
+            Expression::Derivative(_) | Expression::Delay(_) => self.signals.moves_with(&data.kind).map(|read| self.value(read)).unwrap_or_default(),
             Expression::Ddx { value, .. } => {
                 let made = self.value(*value);
                 self.derivative(expression, made, &data.origin)

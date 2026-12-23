@@ -369,8 +369,12 @@ impl Table {
     }
 
     /// The summary lines a noise run prints after its rows: `onoise_total`, and `inoise_total`
-    /// with an input, each as a name and a value.
+    /// with an input, each as a name and a value. A run that a `finish` ended at its operating point swept no frequency
+    /// (§19 rule 5), so it has no band and no total.
     pub fn summary(report: &NoiseReport) -> Vec<(String, f64)> {
+        if report.frequencies.is_empty() {
+            return Vec::new();
+        }
         let mut lines = vec![("onoise_total".to_string(), report.output_total)];
         if let Some(total) = report.input_total {
             lines.push(("inoise_total".to_string(), total));

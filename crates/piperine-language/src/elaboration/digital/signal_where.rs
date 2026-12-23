@@ -1,10 +1,13 @@
 //! The `where` of a signal in the body (part II §5.1.11): every commit and every definition of the carrier is guarded by
-//! it, a fault of the run (`E0231`) when it is false, and a false initial value is `E0231` at elaboration.
+//! it, a fault of the run (`E0231`) when it is false. A false initial value is `E0231` at elaboration, over the params each
+//! instance has (`structure/initial_values.rs`), and in the run when a host wrote one since.
 
-use piperine_ir::{CommitTarget, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, TypeConstant, ValueType};
+use piperine_ir::{Carrier, CarrierRole, CommitTarget, DigitalReaction, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, TypeConstant, ValueType};
 
 use super::DigitalLowering;
+use crate::elaboration::constants::ConstFault;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::structure::frame_params::FrameParams;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind};
 
@@ -18,6 +21,27 @@ pub(super) struct SignalCommit {
     pub(super) after: Option<LoweredExpr>,
     /// The part of the carrier written, `None` for all of it.
     pub(super) target: Option<CommitTarget>,
+}
+
+/// The `where` of a signal with an initial value, as each instance of the body is judged by it.
+#[derive(Clone)]
+pub(in crate::elaboration) struct InitialCondition {
+    /// The frame of the module that declares the signal.
+    pub(in crate::elaboration) frame: usize,
+    /// The signal.
+    pub(in crate::elaboration) signal: DeclarationId,
+    /// Its `where`, as written.
+    pub(in crate::elaboration) condition: BodyExpressionId,
+    /// The carrier of the body the signal is.
+    pub(in crate::elaboration) carrier: u32,
+    /// The name the body holds it by: after the place of the operator that declares it, if one does.
+    pub(in crate::elaboration) name: String,
+    /// The value it starts at.
+    pub(in crate::elaboration) initial: TypeConstant,
+    /// Whether the `where` reads a param the body does not fix, so the run judges it too.
+    judged_at_start: bool,
+    /// The params of the operators the signal is declared in, outermost first; empty for one of the body's own module.
+    pub(in crate::elaboration) operators: Vec<FrameParams>,
 }
 
 impl DigitalLowering<'_, '_, '_> {
@@ -35,19 +59,26 @@ impl DigitalLowering<'_, '_, '_> {
             return None;
         }
         let mut statements = Vec::new();
-        let value = self.held(scope, &mut statements, "where.value", value, origin);
-        // what the condition's lowering leaves to run before it (the locals of a loop) runs after the value is held
-        let outer = std::mem::take(&mut scope.values.pending);
-        let holds = self.signal_where_holds(scope, (signal, condition), value);
-        statements.append(&mut std::mem::replace(&mut scope.values.pending, outer));
-        let holds = holds?;
-        let fault = self.signal_where_fault(carrier, ("the commit of the reaction", origin), value, &ValueType::Unit);
-        let then = self.emit(Expression::Block { statements: Vec::new(), value: None }, ValueType::Unit, origin.clone());
-        let guard = self.emit(Expression::If { condition: holds, then, otherwise: fault }, ValueType::Unit, origin.clone());
-        statements.push(self.statement(Statement::Expression(guard)));
+        let value = self.where_guard(scope, &mut statements, (signal, condition), (carrier, value), ("the commit of the reaction", origin))?;
         statements.push(self.statement(Statement::Commit { carrier, value, after, target }));
         let block = self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin.clone());
         Some(self.statement(Statement::Expression(block)))
+    }
+
+    /// Adds to `statements` what holds `value`, written to `carrier` at `place`, once and faults when the `where` `condition` of
+    /// `signal` is false for it: the value held. `None` after a diagnostic.
+    fn where_guard(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, judge: (DeclarationId, BodyExpressionId), (carrier, value): (u32, LoweredExpr), (what, origin): (&str, &IrOrigin)) -> Option<LoweredExpr> {
+        let value = self.held(scope, statements, "where.value", value, origin);
+        // what the condition's lowering leaves to run before it (the locals of a loop) runs after the value is held
+        let outer = std::mem::take(&mut scope.values.pending);
+        let holds = self.signal_where_holds(scope, judge, value);
+        statements.append(&mut std::mem::replace(&mut scope.values.pending, outer));
+        let holds = holds?;
+        let fault = self.signal_where_fault(carrier, (what, origin), value, &ValueType::Unit);
+        let then = self.emit(Expression::Block { statements: Vec::new(), value: None }, ValueType::Unit, origin.clone());
+        let guard = self.emit(Expression::If { condition: holds, then, otherwise: fault }, ValueType::Unit, origin.clone());
+        statements.push(self.statement(Statement::Expression(guard)));
+        Some(value)
     }
 
     /// The value of a definition of `carrier`: `value` itself, or, for a signal with a `where`, `value` where the `where`
@@ -93,28 +124,45 @@ impl DigitalLowering<'_, '_, '_> {
         self.values().emit_panic(message, Some(value), ty, origin.clone())
     }
 
-    /// `E0231` when the initial value the signal `signal` of the frame `frame` starts at fails its `where`, judged over the
-    /// params the frame has, each at its default where the body does not fix it (D-8).
-    pub(super) fn check_signal_initial_value(&mut self, frame: usize, signal: DeclarationId, initial: Option<TypeConstant>) {
-        let data = self.state.design.declaration_data(signal).clone();
-        let DeclarationKind::Signal(declared) = &data.kind else { return };
+    /// Keeps the `where` of the signal `signal` of the frame `frame`, the carrier `carrier` that starts at `initial`, for the
+    /// placement to judge over the params each instance has, and for the run when it reads a param the body does not fix, which
+    /// a host may write after the elaboration.
+    pub(super) fn keep_initial_condition(&mut self, frame: usize, signal: DeclarationId, carrier: u32, initial: Option<TypeConstant>) {
+        let DeclarationKind::Signal(declared) = &self.state.design.declaration_data(signal).kind else { return };
         let (Some(condition), Some(initial)) = (declared.where_, initial) else { return };
-        let fixed = self.frame_bindings(frame);
-        let mut bindings = self.structure().default_bindings(frame).overlaid(&fixed);
-        bindings.bind(signal, initial);
+        let mut fixed = self.frame_bindings(frame);
+        self.bind_param(&mut fixed, signal, initial);
         let substitution = self.state.structure.frames[frame].substitution.clone();
         let outer = self.state.constants.set_substitution(substitution);
-        let judged = self.state.constants.value(condition, &bindings);
+        let judged = self.state.constants.value(condition, &fixed);
         self.state.constants.set_substitution(outer);
-        match judged {
-            Ok(TypeConstant::Bool(false)) => {
-                let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-                let message = format!("the initial value {initial} of the signal `{}{name}` fails its `where` (§5.1.11)", self.state.structure.frames[frame].prefix);
-                let span = self.state.design.expression_node(condition).span;
-                self.report(data.file, Diagnostic::new("E0231", message, span, "`where` is false for the initial value"));
-            }
-            Ok(_) => {}
-            Err(fault) => self.const_fault(&fault, "the `where` of a signal"),
+        let judged_at_start = matches!(judged, Err(ConstFault::UnboundParam { .. }));
+        let name = self.state.digital.structure.carriers[carrier as usize].name.clone();
+        self.state.digital.structure.initial_conditions.push(InitialCondition { frame, signal, condition, carrier, name, initial, judged_at_start, operators: Vec::new() });
+    }
+
+    /// The reaction that judges, as an analysis starts, the initial value of each signal whose `where` reads a param a host may
+    /// have written since the elaboration: the initial value is the commit at `(0, 0)` (§5.2 rule 5), checked like any (§5.1.11).
+    pub(in crate::elaboration) fn judge_initial_values_at_start(&mut self, scope: &ElaboratorScope) {
+        let conditions: Vec<InitialCondition> = self.state.digital.structure.initial_conditions.iter().filter(|condition| condition.judged_at_start).cloned().collect();
+        let Some(first) = conditions.first() else { return };
+        let origin = self.state.locator.declaration(first.signal);
+        // the event of `init()`: a carrier that is true from the start on changes at (0, 0)
+        let start = self.add_carrier(Carrier { name: "signals$start".to_string(), value_type: ValueType::Bool, role: CarrierRole::Internal, initial_value: Some(TypeConstant::Bool(true)), origin: origin.clone(), count: None });
+        let event = self.add_event(EventSource::Changed(start), &[], origin.clone());
+        let mut body = ElaboratorScope::sub_scope(scope);
+        body.digital.in_reaction = true;
+        body.values.named.open_root(0);
+        let mut statements = Vec::new();
+        for condition in conditions {
+            let origin = self.state.locator.declaration(condition.signal);
+            let ty = self.state.digital.structure.carriers[condition.carrier as usize].value_type.clone();
+            let value = self.values().constant_expression(condition.initial, ty, origin.clone());
+            let entry = self.structure().enter_frame(&mut body, condition.frame);
+            self.where_guard(&mut body, &mut statements, (condition.signal, condition.condition), (condition.carrier, value), ("the initial value", &origin));
+            self.structure().leave_frame(&mut body, entry);
         }
+        body.values.named.close();
+        self.state.digital.structure.reactions.push(DigitalReaction { on: vec![event], statements, locals: body.values.locals, origin });
     }
 }

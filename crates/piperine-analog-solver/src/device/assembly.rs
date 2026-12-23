@@ -380,6 +380,11 @@ impl Assembly {
         }
     }
 
+    /// The bytes discrete slot `slot` holds. Panics when there is no such slot.
+    pub fn discrete(&self, slot: u32) -> &[u8] {
+        &self.slots[slot as usize]
+    }
+
     /// Evaluates, at iterate `x`, every analog function a Newton solve needs
     /// (those writing terms or limits) whose read bytes changed since its
     /// last call: the functions writing limits first, then, with each

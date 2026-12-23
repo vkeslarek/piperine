@@ -319,7 +319,7 @@ impl<'a> DcSolver<'a> {
     /// comes back after it, whatever the outcome.
     pub fn solve(&mut self) -> crate::circuit::result::Result<DcAnalysisResult> {
         use crate::analyses::adapters::{DigitalSolverAdapter, EquilibriumSide};
-        use crate::protocol::{Protocol, ProtocolOptions};
+        use crate::protocol::{Ended, Protocol, ProtocolOptions};
         self.solver.reset_iteration_counter();
         self.newton_calls = 0;
         let more_points = self.more_points;
@@ -334,7 +334,7 @@ impl<'a> DcSolver<'a> {
         let after_point = self.after_point;
         let mut side = DigitalSolverAdapter::new(digital, bound, analyses)?;
         if after_point {
-            side = side.continuing(changes)?;
+            side = side.continuing(bound, changes)?;
         }
         let hooks = self.host.clone();
         let nets = hooks.nets(bound);
@@ -352,7 +352,7 @@ impl<'a> DcSolver<'a> {
         let solution = analog.solution;
         let bound = &mut self.system.circuit.abi;
         bound.digital = side.into_digital();
-        ran.map_err(|error| self.system.circuit.name_error(error))?;
+        let ended = ran.map_err(|error| self.system.circuit.name_error(error))?;
         // A design with no continuous pin runs its instants with no solve.
         let mut values = HashMap::new();
         if let Some(solution) = solution {
@@ -362,7 +362,7 @@ impl<'a> DcSolver<'a> {
                 }
             }
         }
-        let mut result = DcAnalysisResult::new(values);
+        let mut result = DcAnalysisResult::new(values).ended_by_finish(matches!(ended, Ended::Finish(_)));
         result.stats.newton_iterations = self.solver.total_iterations();
         result.stats.converged = true;
         result.stats.homotopy_strategy = self.homotopy_strategy.map(str::to_string);

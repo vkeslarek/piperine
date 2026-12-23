@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_language::msl::Span;
-use piperine_language::refusal::forms::{AnalogForm, ItemForm, StructureForm, ValueForm};
+use piperine_language::refusal::forms::{AnalogForm, StructureForm, ValueForm};
 use piperine_language::refusal::{Refusal, RefusalOwner, RefusalRow, RefusedForm};
 
 /// The sources of this crate, read as text.
@@ -67,7 +67,6 @@ impl RefusalTable {
         entries.extend(ValueForm::ALL.iter().map(|form| (RefusedForm::Value(*form), form.row())));
         entries.extend(AnalogForm::ALL.iter().map(|form| (RefusedForm::Analog(*form), form.row())));
         entries.extend(StructureForm::ALL.iter().map(|form| (RefusedForm::Structure(*form), form.row())));
-        entries.extend(ItemForm::ALL.iter().map(|form| (RefusedForm::Item(*form), form.row())));
         entries
     }
 
@@ -315,8 +314,10 @@ impl RefusalLedger {
     /// family, which T271 emptied. Less the nineteen T278 emptied: the whole `EventFunction` family, the nine forms of a body run at
     /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
     /// expression like any other.
-    fn family_sums() -> [(&'static str, usize); 4] {
-        [("Value", 148), ("Analog", 41), ("Structure", 1), ("Item", 23)]
+    /// Less the whole `Item` family (an item the grammar does not place is a parse error, `E0383`, `E0121`, `E0303` or `E0404`), the
+    /// seven forms of a statement the checker types or the parser refuses, and the seventeen operators, which are trait calls.
+    fn family_sums() -> [(&'static str, usize); 3] {
+        [("Value", 124), ("Analog", 41), ("Structure", 1)]
     }
 }
 
@@ -333,7 +334,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 213, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 166, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -345,7 +346,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 213, "the four sums add up to 213 = 148 + 41 + 1 + 23; the table had 510 rows");
+    assert_eq!(total, 166, "the three sums add up to 166 = 124 + 41 + 1; the table had 510 rows");
 }
 
 /// The sixteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow`, `ThatIsNotConstantOrParam`,

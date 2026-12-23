@@ -1151,7 +1151,8 @@ impl ExpressionTyping<'_, '_> {
                 BodyStatementKind::Contribution { left: lhs, right: rhs } => self.analog().contribution(file, node.span, *lhs, *rhs),
                 BodyStatementKind::Commit { place, value, after } => self.carriers().commit(file, node.span, *place, *value, *after),
                 BodyStatementKind::Signal(_) | BodyStatementKind::Reaction(_) => {
-                    self.refuse(file, node.span, RefusedForm::statement(&node.kind));
+                    // `E0404` and `E0121` of the parser, before any check
+                    self.broken_invariant(file, node.span, "a `signal` or an `on` stands in a block");
                 }
             }
             diverged |= !matches!(node.kind, BodyStatementKind::Expression { .. }) && BodyWalk::new(self.state.design).statement_always_leaves(*stmt);

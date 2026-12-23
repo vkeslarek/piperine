@@ -238,7 +238,9 @@ impl<'a> NoiseSolver<'a> {
     /// - Output noise PSD at each frequency (V²/Hz)
     /// - Integrated RMS noise voltage (V)
     pub fn solve(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
-        let frequencies = self.options.sweep_options.generate_frequencies();
+        // a `finish` at the operating point ends the analysis there: no sweep is performed (§19 rule 5)
+        let frequencies = if self.dc_point.is_finished() { Vec::new() } else { self.options.sweep_options.generate_frequencies() };
+        let referred = self.options.input_source_name.is_some();
         let mut out_noise_sq = Vec::with_capacity(frequencies.len());
         let mut psd_map: HashMap<(String, String), (NoiseKind, Vec<f64>)> = HashMap::new();
         // |H_in|² at each frequency, with an input: the power gain from it to the output.
@@ -257,7 +259,7 @@ impl<'a> NoiseSolver<'a> {
                 Self::record(&mut psd_map, (element, source), kind, val, i, frequencies.len());
             }
             out_noise_sq.push(step_density);
-            if self.options.input_source_name.is_some() {
+            if referred {
                 input_gain_squared.push(self.input_gain_squared(f, &adjoint_sol)?);
             }
             for (_, entry) in psd_map.iter_mut() {
@@ -275,9 +277,9 @@ impl<'a> NoiseSolver<'a> {
             frequencies,
             integrated_noise,
             output_total: output_power.sqrt(),
-            input_noise_squared: (!input_gain_squared.is_empty())
+            input_noise_squared: referred
                 .then(|| out_noise_sq.iter().zip(&input_gain_squared).map(|(n, gain)| n / gain).collect()),
-            input_total: (!input_gain_squared.is_empty()).then(|| input_power.sqrt()),
+            input_total: referred.then(|| input_power.sqrt()),
             out_noise_squared: out_noise_sq,
             contributions,
         })

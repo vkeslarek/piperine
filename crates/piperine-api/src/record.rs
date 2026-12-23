@@ -297,7 +297,9 @@ impl Streams {
     }
 
     /// As `decode`, into `record`, whose room it reuses: decoding a record with no composite or variant field
-    /// allocates nothing once `record` has grown. `record` is left as it was when `o` is no record.
+    /// allocates nothing once `record` has grown. `None` when `o` is no record, or one of a stream the run does not keep;
+    /// a `fatal` is delivered whatever streams the run names, as a warning is (§22.6.2 rule 3): a filter chooses what is
+    /// shown, never whether the run failed.
     pub(crate) fn decode_into(&self, o: &SideObservation, record: &mut Record) -> Option<Result<(), Failure>> {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
             return self.trace(o, *iteration, bytes).map(|decoded| decoded.map(|trace| *record = trace));
@@ -307,11 +309,15 @@ impl Streams {
             return Some(Ok(()));
         }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
-        if self.kept.as_ref().is_some_and(|kept| !kept.contains(&o.path)) {
+        let filtered = self.kept.as_ref().is_some_and(|kept| !kept.contains(&o.path));
+        if filtered && !self.pins.get(&o.path).is_some_and(|(_, stream, _)| ReservedStream::Simulation.is(&stream.name)) {
             return None;
         }
         let decoded = self.record_into(o, *site, bytes, record);
         record.analysis = Some(o.analysis);
+        if filtered && decoded.is_ok() && !record.holds(ReservedField::Failed.name()) {
+            return None;
+        }
         Some(decoded)
     }
 

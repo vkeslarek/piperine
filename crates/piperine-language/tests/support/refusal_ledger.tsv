@@ -32,19 +32,15 @@ Value	CalleeWhoseFunctionValueHasNoFunction	control flow and let forms	implement
 Value	Closure	syntax kinds not typed here	unreachable, deleted	6
 Value	ClosureParameterThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	Commit	syntax kinds not typed here	unreachable, deleted	6
 Value	ComparisonOfValuesThatAreNeitherFloatBoolNorInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	ConstWithoutValueIn	syntax kinds not typed here	unreachable, deleted	6
 Value	Continue	syntax kinds not typed here	unreachable, deleted	6
-Value	Contribution	syntax kinds not typed here	unreachable, deleted	6
 Value	DeferredLetOfTypeWithNoZero	control flow and let forms	implemented; break/continue/return outside its target E0185 (T298)	6
 Value	DeferredLetWhosePatternIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	EmptyStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	EnumWhoseTagHasMoreThan64Levels	types	unimplemented; L110	6
 Value	CastToWidthWrittenAsExpression	types	unimplemented; L115 (T753)	6
 Value	SumThroughWrittenAdd	iterators	unimplemented; L114 (T753)	6
-Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
 Value	FieldAccess	syntax kinds not typed here	unreachable, deleted	6
@@ -69,9 +65,7 @@ Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
 Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	LengthOrBoundThatIsNotInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
-Value	LetElse	syntax kinds not typed here	unreachable, deleted	6
 Value	LetPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	LetStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	Literal	syntax kinds not typed here	unreachable, deleted	6
 Value	LiteralExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	Loop	syntax kinds not typed here	unreachable, deleted	6
@@ -88,23 +82,6 @@ Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161 (T
 Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	6
-Value	OperatorAdd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorBitAnd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorBitOr	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorBitXor	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorDivide	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorGreater	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorGreaterOrEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorLess	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorLessOrEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorLogicalAnd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorLogicalOr	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorMultiply	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorNotEqual	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorShiftLeft	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorShiftRight	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
-Value	OperatorSubtract	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	6
 Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
 Value	ParenthesizedExpression	syntax kinds not typed here	unreachable, deleted	6
@@ -118,7 +95,6 @@ Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	
 Value	Return	syntax kinds not typed here	unreachable, deleted	6
 Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	SelfParameter	syntax kinds not typed here	unreachable, deleted	6
-Value	SignalStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	SimparamNameThatIsNotTextLiteral	types	implemented or the code of the type rule	6
 Value	Statement	syntax kinds not typed here	unreachable, deleted	6
 Value	StructExpression	syntax kinds not typed here	unreachable, deleted	6
@@ -190,26 +166,3 @@ Analog	AnalogLetBindingLocalReadAlone	node and probe arguments	refused by name, 
 Analog	AnalogLetPlacingModuleOrSource	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Analog	AnalogLetReadingBranchFlow	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Structure	AnalogLetThroughTemplate	templates	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
-Item	BehaviorBlock	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	ConstItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	Definition	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	EnumItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	EnumVariant	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	Field	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	FnItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	FunctionParameter	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	GenerationForIf	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	GenericParameter	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	ImplItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	MalformedItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	ModItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	ModuleBodyLet	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	ModuleItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	ModuleParam	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	ModulePort	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	NatureItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	OnReaction	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	SignalItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	StructItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	TraitItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
-Item	UseItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
