@@ -187,24 +187,6 @@ Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318 (T302)	6
 Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
 Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, deleted	6
 Value	ZipOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Pattern	ArrayPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	AsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	BindingPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	LetWithPatternAndNoValue	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	LiteralPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	NameAsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	OrPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PathPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	Pattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PatternNamingSomethingThatIsNoStruct	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PatternWithFieldsOverValueThatIs	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	RangePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	RestPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	StructPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	ThisPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	TuplePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	TupleStructPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	WildcardPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Analog	AnalysisOfSomethingOtherThanAnAnalysisVariant	event forms	implemented	6
 Analog	AssignmentToSomethingThatIsNoName	"binds a local" inputs	implemented	6
 Analog	BoundStepInsideClosureOrOptionMethod	"binds a local" inputs	implemented	6

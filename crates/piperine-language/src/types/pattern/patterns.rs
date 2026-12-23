@@ -5,7 +5,6 @@
 //! An identifier pattern that resolves to a unit variant or a constant is a path and binds
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
-use crate::refusal::forms::PatternForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOperator};
@@ -86,7 +85,10 @@ impl PatternTyping<'_, '_> {
             BodyPatternKind::Struct { path, fields, rest } => self.struct_pattern(file, node.owner, node.span, *path, fields, *rest, scrut),
             BodyPatternKind::Array(pats) => self.array_pattern(file, node.span, pats, scrut),
             other => {
-                self.refuse_with(file, node.span, PatternForm::AsPattern, [RefusedForm::pattern_name(other).to_string()]);
+                // `..` stands in an array, a tuple or a struct pattern, and `@` binds a name no item has
+                let what = if matches!(other, BodyPatternKind::Rest) { "`..` outside an array, a tuple or a struct pattern" } else { "`@` after a name an item already has" };
+                let expected = scrut.name(self.state.design);
+                self.coded(file, "E0180", node.span, format!("mismatched types: expected `{expected}`, found {what}"), "not a pattern of this type");
                 None
             }
         }
@@ -113,7 +115,7 @@ impl PatternTyping<'_, '_> {
     pub(in crate::types) fn let_pattern(&mut self, file: FileId, pat: PatternId, ty: Option<crate::pom::BodyTypeId>, init: Option<BodyExpressionId>, else_: Option<&BlockNode>) {
         let span = self.state.design.pattern_node(pat).span;
         let Some(init) = init else {
-            self.refuse(file, span, PatternForm::LetWithPatternAndNoValue);
+            self.coded(file, "E0183", span, "a `let` of a pattern takes a value: only a name is declared without one (§1.7.5)".to_string(), "no value to match");
             return;
         };
         let annotated = ty.map(|t| self.expressions().lower_type(t));
@@ -302,12 +304,15 @@ impl PatternTyping<'_, '_> {
                 }
                 DeclarationKind::Struct(_) => self.unit_struct_pattern(file, span, d, scrut),
                 other => {
-                    self.refuse_with(file, span, PatternForm::AsPattern, [RefusedForm::declaration_name(&other).to_string()]);
+                    let expected = scrut.name(self.state.design);
+                    let what = RefusedForm::declaration_name(&other);
+                    self.coded(file, "E0180", span, format!("mismatched types: expected `{expected}`, found the name of a {what}"), "not a pattern of this type");
                     None
                 }
             },
             _ => {
-                self.refuse(file, span, PatternForm::NameAsPattern);
+                let expected = scrut.name(self.state.design);
+                self.coded(file, "E0180", span, format!("mismatched types: expected `{expected}`, found a built-in name"), "not a pattern of this type");
                 None
             }
         }

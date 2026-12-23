@@ -18,8 +18,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOr
 use super::compound::EnumLayout;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::PatternForm;
-use crate::msl::Span;
+use crate::msl::{Diagnostic, Span};
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId};
 
 /// The scrutinee of a `match`, as each test reads it.
@@ -81,7 +80,7 @@ impl ValueLowering<'_, '_, '_> {
                     ValueType::Enum(_) => self.test_variant_pattern(scope, subject, pat, &base, origin),
                     ValueType::Tuple(_) | ValueType::Struct(_) => self.test_aggregate_pattern(scope, subject, pat, &base, origin),
                     _ => {
-                        self.refuse(scope.values.file, node.span, PatternForm::PatternWithFieldsOverValueThatIs);
+                        self.report(scope.values.file, Diagnostic::new("E0180", "mismatched types: a pattern with fields over a value that has none".to_string(), node.span, "not a pattern of this type"));
                         None
                     }
                 }
@@ -111,7 +110,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyPatternKind::Identifier { resolution: res @ (PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground), sub: None, .. } => self.test_named_value(scope, subject, *res, origin),
             _ => {
-                self.refuse(scope.values.file, node.span, PatternForm::ThisPattern);
+                self.report(scope.values.file, Diagnostic::new("E0180", "mismatched types: a pattern that tests no value of this type".to_string(), node.span, "not a pattern of this type"));
                 None
             }
         }
