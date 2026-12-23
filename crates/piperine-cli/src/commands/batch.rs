@@ -190,22 +190,37 @@ impl BatchCommand<'_> {
         Ok(if passed { CliExit::Done } else { CliExit::Failed })
     }
 
-    /// The end of a Monte Carlo run at every point of a sweep: each point's report under its values.
+    /// The end of a Monte Carlo run at every point of a sweep: each point's report under its values, or why it has none.
     fn swept_monte_carlo(&self, reports: &[SweptReport], printer: &BatchPrinter, out: &Out) -> Result<CliExit, CommandRunStop> {
-        let each: Vec<&MonteCarloReport> = reports.iter().map(|swept| &swept.report).collect();
-        let passed = !self.judge || each.iter().all(|report| report.passed());
-        let mut text = if self.judge { self.draws_verdict(&each) + &printer.held_text() } else { String::new() };
+        let mut text = if self.judge { self.swept_verdict(reports) + &printer.held_text() } else { String::new() };
+        let mut analysis_failed = false;
         for swept in reports {
             text.push_str(&BatchLines::swept_point(&swept.values));
             text.push('\n');
-            if !self.judge {
-                text.push_str(&Self::laid_out(&swept.report.table())?);
+            match &swept.report {
+                Ok(report) => {
+                    if !self.judge {
+                        text.push_str(&Self::laid_out(&report.table())?);
+                    }
+                    text.push_str(&Self::yield_of(report, printer));
+                    text.push('\n');
+                }
+                Err(failure) => {
+                    analysis_failed |= !BatchPrinter::is_refused_by_where(failure);
+                    text.push_str(&failure.report());
+                }
             }
-            text.push_str(&Self::yield_of(&swept.report, printer));
-            text.push('\n');
         }
         Self::print(out, &text)?;
-        Ok(if passed { CliExit::Done } else { CliExit::Failed })
+        let failed = if self.judge { !reports.iter().all(SweptReport::passed) } else { analysis_failed };
+        Ok(if failed { CliExit::Failed } else { CliExit::Done })
+    }
+
+    /// The `PASS` or `FAIL` line of a swept Monte Carlo run: a point with no report fails it, as a draw that does not pass does.
+    fn swept_verdict(&self, reports: &[SweptReport]) -> String {
+        let ran: Vec<&MonteCarloReport> = reports.iter().filter_map(|swept| swept.report.as_ref().ok()).collect();
+        let missing = reports.len() - ran.len();
+        if missing == 0 { self.draws_verdict(&ran) } else { format!("FAIL {} ({missing} of {} points did not run)\n", self.spec.name, reports.len()) }
     }
 
     /// The end of an optimization: the best candidate and why the search stopped. Every candidate it gives meets the
