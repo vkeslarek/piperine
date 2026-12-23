@@ -1193,3 +1193,13 @@ fn a_generic_function_is_held_as_a_function_value() {
     let committed = FixesReadings::first_commit("generic_function_value.msl", "DigitalBench", "DigitalBench.lv");
     assert_eq!(committed, vec![(NS, CarrierBytes::real(25.0))], "the reaction commits the same value at the first rising edge");
 }
+
+#[test]
+fn the_width_of_an_option_of_a_repr_enum_is_read_through_a_bound() {
+    // T582 (§2 rules 2 to 6): the tag bit of `Option` and the three bits of `E`
+    for node in ["a", "b"] {
+        let found = FixesReadings::node_op("option_widths.msl", "OptionWidthBench", node);
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("option width", &format!("v({node})"), Coordinate::OperatingPoint), 4.0, found);
+    }
+    assert_eq!(FixesReadings::first_commit("option_widths.msl", "OptionWidthBench", "OptionWidthBench.hit"), [(2_500_000, vec![4])]);
+}
