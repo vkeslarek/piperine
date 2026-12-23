@@ -361,7 +361,12 @@ impl GenericsSolver<'_, '_> {
         if let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expr).kind {
             self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
         }
-        self.learn_from_expected(&mut inference, expr, result);
+        if self.substitute(inference.found(), result).has_param() {
+            self.learn_from_expected(&mut inference, expr, result);
+        } else {
+            // the written argument decides alone; a position that wants another type reports it once, where it stands
+            self.state.values.take_expected_call_type(expr);
+        }
         let ty = self.substitute(inference.found(), result);
         Some(if ty.has_param() { CheckedType::Never } else { ty })
     }
