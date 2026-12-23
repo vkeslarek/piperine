@@ -16,3 +16,24 @@ CD-126	cli	Such a port starts at its = value, else at the value a host program g
 CD-127	solver	A step that lands on a scheduled event is tested like any other.
 CD-127	solver	The step that reads a jump has no slope from before it to compare with, so it is tested with a first-order estimate.
 CD-127	solver	Only a step taken again at the same instant is exempt.
+CD-128	simulation	The rule of the language is about what can happen, and is decided from the structure of the design before the run: a time is a time point when a reaction that runs in it can probe a voltage, or can change a carrier that an analog model reads.
+CD-128	simulation	It runs the instant ahead, and lands on it only when a carrier that an analog model reads really changed, or when a reaction that ran reads a voltage.
+CD-128	simulation	A reaction on settle() could tell, since it runs once per time point, and so could a host program that waits or probes at that time: with one of those the solver lands on every time point the rule gives.
+CD-128	simulation	The solver runs those edges ahead and steps over them.
+CD-129	core-std	The previous value of a carrier, and what the other drivers put on it.
+CD-129	cli	A failing check, or one without the field pass, always prints.
+CD-129	cli	A curve breaks where the value is absent.
+CD-129	compiler	Digital and mixed-signal models also run from source: type checking and elaboration take definitions, carriers, events, reactions, commits, enums, match and Logic with its X and Z into the intermediate form, and a full buck converter runs with its loop closed.
+CD-130	core-std	Only a type with a Default, such as Logic or Option, may leave the value out.
+CD-131	packages	One name needs nothing at all: gnd, the reference node, the one name the language reserves.
+CD-131	packages	Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is an ordinary item of std that reaches you through the prelude.
+CD-132	types	An alias (chapter 7) names a configured module, not a type.
+CD-132	generics	There are no type aliases: an alias (chapter 7) names a configured module, not a type.
+CD-132	language	Some words are keywords only where they open something, and ordinary names anywhere else: analog and digital in front of for or <, where they open a behavior block; alias at the start of an item; and potential, flow and value as the fields of a nature.
+CD-132	language	A few more words are reserved although no construct uses them, among them mut, type, static, async and unsafe.
+CD-133	values	If you want the new value in the record, emit the expression you committed: count: count + 1.
+CD-133	values	A stream name (a literal or a const) and named fields: name: value.
+CD-133	values	if z != zone { emit(…) } prints only when the zone changes. zone on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes from: zone, to: z correct.
+CD-133	values	In Counter, move the emit line above the commit.
+CD-133	mixed	emit("loop", …) is the window into the loop: one record per period with the sample, the error and the duty just decided. duty: d prints the new value; duty: duty would print the old one.
+CD-134	values	It takes the name of a stream, a text known when the design is built (a literal or a const), and then any number of fields, each written name: value.

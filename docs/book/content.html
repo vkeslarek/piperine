@@ -507,12 +507,12 @@ vout ends at 0.9933 V</pre>
 <thead><tr><th>Group</th><th>Keywords</th></tr></thead>
 <tbody>
 <tr><td>hardware</td><td><code>module</code> <code>nature</code> <code>signal</code> <code>on</code> <code>in</code> <code>out</code> <code>flip</code> <code>after</code> <code>extern</code></td></tr>
-<tr><td>values and control</td><td><code>let</code> <code>mut</code> <code>const</code> <code>fn</code> <code>if</code> <code>else</code> <code>match</code> <code>for</code> <code>while</code> <code>loop</code> <code>break</code> <code>continue</code> <code>return</code> <code>as</code> <code>true</code> <code>false</code></td></tr>
+<tr><td>values and control</td><td><code>let</code> <code>const</code> <code>fn</code> <code>if</code> <code>else</code> <code>match</code> <code>for</code> <code>while</code> <code>loop</code> <code>break</code> <code>continue</code> <code>return</code> <code>as</code> <code>true</code> <code>false</code></td></tr>
 <tr><td>types</td><td><code>struct</code> <code>enum</code> <code>trait</code> <code>impl</code> <code>where</code> <code>Self</code> <code>self</code></td></tr>
 <tr><td>names and files</td><td><code>mod</code> <code>use</code> <code>pub</code> <code>crate</code> <code>super</code></td></tr>
 </tbody></table></div>
 
-<p><code>analog</code> and <code>digital</code> are keywords only in front of <code>for</code>, where they open a behavior block; anywhere else they are ordinary names. A few more words are reserved although no construct uses them, among them <code>type</code>, <code>static</code>, <code>async</code> and <code>unsafe</code>. Seven of the hardware keywords are common words in a circuit: <code>module</code>, <code>nature</code>, <code>signal</code>, <code>on</code>, <code>out</code>, <code>flip</code> and <code>after</code>. When a design needs one of them as a name, for example a port called <code>out</code>, write it as <code>r#out</code>.</p>
+<p>Some words are keywords only where they open something, and ordinary names anywhere else: <code>analog</code> and <code>digital</code> in front of <code>for</code> or <code>&lt;</code>, where they open a behavior block; <code>alias</code> at the start of an item; and <code>potential</code>, <code>flow</code> and <code>value</code> as the fields of a <code>nature</code>. A few more words are reserved although no construct uses them, among them <code>mut</code>, <code>type</code>, <code>static</code>, <code>async</code> and <code>unsafe</code>. Seven of the hardware keywords are common words in a circuit: <code>module</code>, <code>nature</code>, <code>signal</code>, <code>on</code>, <code>out</code>, <code>flip</code> and <code>after</code>. When a design needs one of them as a name, for example a port called <code>out</code>, write it as <code>r#out</code>.</p>
 
 <h3>Literals</h3>
 
@@ -1165,7 +1165,7 @@ fn reads_high(f: Family, v: f64, vdd: f64) -> bool { v > f.switches_at(vdd) }</p
 <tr><td><code>macro_rules!</code>, <code>println!</code>, <code>format!</code></td><td>There is no <code>!</code> form. Output is the function <code>emit</code> and a file's text is the function <code>include_str</code> (E0901).</td></tr>
 <tr><td>Default values in a function signature; two functions of one name</td><td>Trailing <code>Option&lt;T&gt;</code> parameters, which may be left out or named.</td></tr>
 <tr><td>A default value for a number (<code>u8::default()</code>); a register that starts at zero because nobody said otherwise</td><td>The first value, written. A value that may be absent is an <code>Option</code>; one that may be undetermined is a <code>Logic</code> (chapter 5).</td></tr>
-<tr><td>Type aliases</td><td>The type, written out.</td></tr>
+<tr><td>Type aliases</td><td>The type, written out. An <code>alias</code> (chapter 7) names a configured module, not a type.</td></tr>
 <tr><td>Visibility levels between private and public</td><td><code>pub</code> or nothing.</td></tr>
 </tbody></table></div>
 
@@ -1525,7 +1525,7 @@ fn clean(v: f64) -> f64 { corrected(v, remove_offset) }</pre>
   <tr><td>E0101</td><td><code>fn over(r: &amp;dyn Receiver) -&gt; f64</code></td><td>No value picks its type during the run. Use a generic parameter, or an enum of the kinds you have.</td></tr>
   <tr><td>E0900</td><td><code>&lt;Family as Receiver&gt;::LEVELS</code></td><td>An item of a trait is reached through the type: <code>Family::LEVELS</code>.</td></tr>
   <tr><td>E0905</td><td><code>fn first&lt;'a&gt;(xs: &amp;'a [f64]) -&gt; f64</code></td><td>There are no lifetimes, because nothing is lent: a table is passed as a value. Write <code>fn first&lt;const N: usize&gt;(xs: [f64; N]) -&gt; f64</code>.</td></tr>
-  <tr><td>E0903</td><td><code>type Volts = f64;</code></td><td>There are no type aliases: an <code>alias</code> (&sect;8.6) names a module with its params bound, never a type. For a distinct type write a struct, <code>struct Volts(f64);</code>, or use the type itself.</td></tr>
+  <tr><td>E0903</td><td><code>type Volts = f64;</code></td><td>There are no type aliases: an <code>alias</code> (chapter 7) names a configured module, not a type. For a distinct type write a struct, <code>struct Volts(f64);</code>, or use the type itself.</td></tr>
   </tbody></table></div>
 </div>
 
@@ -1596,7 +1596,7 @@ module Blinky() {
 
 <h3><code>emit</code>: how a model reports</h3>
 
-<p><code>emit</code> is the output function of the language. It takes the name of a <strong>stream</strong>, a string literal, and then any number of <strong>fields</strong>, each written <code>name: value</code>. Every time it runs, it writes one <strong>record</strong> to that stream. The line <code>emit("edge", t: now(), count: count);</code> writes one record at each rising edge. The first three records of a transient look like this, laid out as a table for reading:</p>
+<p><code>emit</code> is the output function of the language. It takes the name of a <strong>stream</strong>, a text known when the design is built (a literal or a <code>const</code>), and then any number of <strong>fields</strong>, each written <code>name: value</code>. Every time it runs, it writes one <strong>record</strong> to that stream. The line <code>emit("edge", t: now(), count: count);</code> writes one record at each rising edge. The first three records of a transient look like this, laid out as a table for reading:</p>
 
 <pre data-lang="text">stream Blinky.ctr.edge
   instant        fields
@@ -1604,7 +1604,7 @@ module Blinky() {
   (1.5 µs, 0)    t = 1.5e-6   count = 1
   (2.5 µs, 0)    t = 2.5e-6   count = 2</pre>
 
-<p>Two things to notice. The stream is <code>Blinky.ctr.edge</code>: the name you wrote, under the path of the instance that wrote it, so two counters never mix their records. And the first record says <code>count = 0</code> although the line above it committed <code>count + 1</code>: a commit takes effect after the reaction, so the record shows the count <em>before</em> the edge. If you want the new value in the record, emit the expression you committed: <code>count = count + 1</code>.</p>
+<p>Two things to notice. The stream is <code>Blinky.ctr.edge</code>: the name you wrote, under the path of the instance that wrote it, so two counters never mix their records. And the first record says <code>count = 0</code> although the line above it committed <code>count + 1</code>: a commit takes effect after the reaction, so the record shows the count <em>before</em> the edge. If you want the new value in the record, emit the expression you committed: <code>count: count + 1</code>.</p>
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
@@ -1638,7 +1638,7 @@ time         Blinky.count
 <div class="table-wrap"><table>
 <thead><tr><th>Property</th><th>Rule</th></tr></thead>
 <tbody>
-<tr><td>What you write</td><td>A stream name (a string literal) and named fields: <code>name = value</code>.</td></tr>
+<tr><td>What you write</td><td>A stream name (a literal or a <code>const</code>) and named fields: <code>name: value</code>.</td></tr>
 <tr><td>Formatting</td><td>None in the model. A field keeps its type, and whoever reads the record formats it.</td></tr>
 <tr><td>Where it goes</td><td>To a named stream per instance, read by the host: the command line or your own program.</td></tr>
 <tr><td>What is attached</td><td>The instance path, the analysis and the instant, on every record.</td></tr>
@@ -1818,7 +1818,7 @@ module MonitorTop() {
 <ul>
 <li><strong><code>out zone: Bit&lt;Zone&gt; = Zone::Ok</code>.</strong> A <code>Bit&lt;T&gt;</code> carries any <code>Repr</code> type, so the output of the monitor is the enum itself, not an encoding you have to remember.</li>
 <li><strong><code>let z = zone_of(v(a), lo, hi);</code></strong> A <code>let</code> inside a reaction names a value for the rest of the body. The reaction probes <code>v(a)</code>, calls a pure function and gets a value.</li>
-<li><strong><code>if z != zone { emit(…) }</code></strong> prints only when the zone changes. <code>zone</code> on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes <code>from = zone, to = z</code> correct.</li>
+<li><strong><code>if z != zone { emit(…) }</code></strong> prints only when the zone changes. <code>zone</code> on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes <code>from: zone, to: z</code> correct.</li>
 <li><strong>A field can be an enum.</strong> Any value type is a field; the record keeps <code>Zone::Under</code> as that, not as a number.</li>
 </ul>
 
@@ -2108,7 +2108,7 @@ analog for SampleHold { v(vout) +> held; }</pre>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>In <code>Counter</code>, move the <code>emit</code> line above the commit. What changes in the stream? (Nothing: both lines read the values from before the edge.) Then add a field <code>half = count &gt;= 128</code> and predict the time of the first record where it is true. (The 129th rising edge, at 128.5&nbsp;µs.)</p>
+  <p>In <code>Counter</code>, move the <code>emit</code> line above the commit. What changes in the stream? (Nothing: both lines read the values from before the edge.) Then add a field <code>half: count &gt;= 128</code> and predict the time of the first record where it is true. (The 129th rising edge, at 128.5&nbsp;µs.)</p>
   <p>In <code>PeekTop</code>, replace <code>logic("1010")</code> with <code>logic("10xz")</code>. What does <code>same(a, a)</code> give? (True: each level holds the same state on both sides, even <code>x</code> and <code>z</code>.) And <code>a &amp; 0b1111u4</code>, written as a <code>Logic</code> pattern? (<code>10xx</code>: the 1 and the 0 are decided, the <code>x</code> and the <code>z</code> are not.)</p>
 </div>
 </section>
@@ -3974,7 +3974,7 @@ module Buck() {
 <li><strong><code>let err = vref - v(vout);</code></strong> is the analog-to-digital crossing: a probe inside a reaction. The tick is a scheduled time, so by the table above the probe reads the output as it was just before the tick. That is a sample-and-hold, written in one expression.</li>
 <li><strong><code>let d = (duty + ki * err).clamp(0.0, 0.9);</code></strong> is the integrator: the old duty plus a small step in the direction of the error, limited to a safe range. <code>duty</code> is a <code>Bit&lt;f64&gt;</code>: a real number that changes only at events.</li>
 <li><strong><code>hs <- true; hs <- false after d / fsw;</code></strong> is the pulse. Two commits from two statements: one raises the command at the next microstep, the other lowers it <code>d</code> periods later. This is the digital-to-analog crossing: <code>RSwitch</code> reads <code>hs</code> in its <code>analog</code> block, so each edge is a jump and the solver lands on it.</li>
-<li><strong><code>emit("loop", …)</code></strong> is the window into the loop: one record per period with the sample, the error and the duty just decided. <code>duty = d</code> prints the new value; <code>duty = duty</code> would print the old one.</li>
+<li><strong><code>emit("loop", …)</code></strong> is the window into the loop: one record per period with the sample, the error and the duty just decided. <code>duty: d</code> prints the new value; <code>duty: duty</code> would print the old one.</li>
 </ol>
 
 <p>Run a transient and the <code>loop</code> stream is the start-up of the converter, period by period:</p>
@@ -6241,7 +6241,8 @@ time         Divider.b
 
 <div class="callout">
   <p class="callout-label">What makes an instant a landing</p>
-  <p>An instant is a landing when it changes a carrier that an analog model reads, or when a reaction that runs in it <em>can</em> reach the analog side: it probes a voltage, or it commits without a delay to something an analog model depends on. The second half is decided from the structure of the design, before the run. It does not look at whether the value actually changes this time.</p>
+  <p>The rule of the language is about what <em>can</em> happen, and is decided from the structure of the design before the run: a time is a time point when a reaction that runs in it can probe a voltage, or can change a carrier that an analog model reads.</p>
+  <p>The solver looks at what does happen. It runs the instant ahead, and lands on it only when a carrier that an analog model reads really changed, or when a reaction that ran reads a voltage. It steps over the others, because no model can tell the difference. A reaction on <code>settle()</code> could tell, since it runs once per time point, and so could a host program that waits or probes at that time: with one of those the solver lands on every time point the rule gives.</p>
 </div>
 
 <h4>The other direction: digital reads analog</h4>
@@ -6455,7 +6456,7 @@ freq        mag(Divider.b)  phase(Divider.b)
 
 <h4>Why a fast clock makes a run slow</h4>
 
-<p>The cost of a transient is, to a good approximation, the number of steps. A purely analog circuit takes as many steps as its waveforms need. A mixed design takes at least one step per landing, and a clock can make every one of its edges a landing.</p>
+<p>The cost of a transient is, to a good approximation, the number of steps. A purely analog circuit takes as many steps as its waveforms need. A mixed design takes at least one step per landing, and a clock whose every edge changes or samples something analog makes every one of its edges a landing.</p>
 
 <figure class="fig" id="fig-clock">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 266" role="img" aria-labelledby="fig-clock-t">
@@ -6464,7 +6465,7 @@ freq        mag(Divider.b)  phase(Divider.b)
 <text x="20" y="80" class="mu sm">200&#8239;MHz</text>
 <polyline points="90.0,82.0 90.0,82.0 90.0,58.0 240.0,58.0 240.0,82.0 390.0,82.0 390.0,58.0 540.0,58.0 540.0,82.0 690.0,82.0" class="ln s-dig w2"/>
 <text x="20" y="144" class="t-ana hd">analog</text>
-<text x="20" y="160" class="mu sm">today</text>
+<text x="20" y="160" class="mu sm">touched</text>
 <line x1="90" y1="150" x2="690" y2="150" class="ln s-ana"/>
 <line x1="90" y1="52" x2="90" y2="162" class="ln s-dig da"/>
 <circle cx="90" cy="150" r="4.5" class="f-dig"/>
@@ -6486,28 +6487,29 @@ freq        mag(Divider.b)  phase(Divider.b)
 <circle cx="690" cy="150" r="4.5" class="f-dig"/>
 <text x="390" y="180" class="mu sm" text-anchor="middle">every edge is a landing; the step restarts short of what the curve needs after each one</text>
 <text x="20" y="216" class="t-ana hd">analog</text>
-<text x="20" y="232" class="mu sm">needs</text>
+<text x="20" y="232" class="mu sm">untouched</text>
 <line x1="90" y1="222" x2="690" y2="222" class="ln s-ana"/>
 <circle cx="90" cy="222" r="3" class="f-ana"/>
 <circle cx="342" cy="222" r="3" class="f-ana"/>
 <circle cx="690" cy="222" r="3" class="f-ana"/>
-<text x="390" y="252" class="mu sm" text-anchor="middle">between switching events the waveform is smooth: a few long steps would follow it</text>
+<text x="390" y="252" class="mu sm" text-anchor="middle">the edges move only digital state: a few long steps follow the smooth waveform</text>
 <text x="90" y="34" class="mu sm" text-anchor="middle">0&#8239;ns</text>
 <text x="240" y="34" class="mu sm" text-anchor="middle">2.5&#8239;ns</text>
 <text x="390" y="34" class="mu sm" text-anchor="middle">5&#8239;ns</text>
 <text x="540" y="34" class="mu sm" text-anchor="middle">7.5&#8239;ns</text>
 <text x="690" y="34" class="mu sm" text-anchor="middle">10&#8239;ns</text>
 </svg>
-<figcaption>Ten nanoseconds of a converter driven by a 200&#8239;MHz clock. Orange dots are steps that end on a clock edge because the edge is a landing; blue dots are the steps in between. The step count follows the clock, not the waveform.</figcaption>
+<figcaption>Ten nanoseconds under a 200&#8239;MHz clock, drawn twice. Above, every edge changes or samples something analog, so every edge is a landing (orange) with steps in between (blue): the step count follows the clock. Below, no edge does, and the step count follows the waveform.</figcaption>
 </figure>
 
-<p>The buck converter of chapter 15 is the worked case. It switches at 500&nbsp;kHz, so its analog waveforms have something to show every 2&nbsp;µs. But its controller runs on a 200&nbsp;MHz clock, and the reactions on that clock can reach the gate drivers, so today every clock edge is a landing: one every 2.5&nbsp;ns. Measured on the first 100&nbsp;µs of its <code>startup</code> run, that is about 40&nbsp;000 landings. Only a few hundred of those edges change anything the power stage reads. After each landing the step grows back by at most 1.5 times per step, and the next edge arrives before it has grown far. The run settles at roughly three steps per clock edge, about 128&nbsp;000 accepted steps per 100&nbsp;µs with an average step under a nanosecond, and never comes near its own <code>max_step</code> of 10&nbsp;ns.</p>
+<p>The buck converter of chapter 15 is the worked case. It switches at 500&nbsp;kHz, so its analog waveforms have something to show every 2&nbsp;µs. Its controller runs on a 200&nbsp;MHz clock, with an edge every 2.5&nbsp;ns, and the reactions on that clock can reach the gate drivers. On most edges they do not: a counter moves, and nothing the power stage reads has changed. The solver runs those edges ahead and steps over them. It lands on the edge that switches a gate and on the edge that makes the converter sample its output. After each landing the step grows back by at most 1.5 times per step, so what a run costs is set by how often the gates switch and the samples fall, and by its own <code>max_step</code> of 10&nbsp;ns.</p>
 
-<p>What you can do about it today, in order of effect:</p>
+<p>What you can do about it, in order of effect:</p>
 
 <ul>
-<li><strong>Clock only as fast as the question needs.</strong> The step count follows the clock rate, so a study of the loop's response is a candidate for a slower counter clock and a coarser PWM.</li>
-<li><strong>Keep fast digital logic away from analog readers.</strong> An instant that only moves digital state costs little: the digital side runs it while running ahead, and no analog step ends on it. It is the path from a reaction to a carrier that an analog model reads which makes its instants landings.</li>
+<li><strong>Clock only as fast as the question needs.</strong> Where the edges are landings the step count follows the clock rate, so a study of the loop's response is a candidate for a slower counter clock and a coarser PWM.</li>
+<li><strong>Keep fast digital logic away from analog readers.</strong> An instant that only moves digital state costs little: the digital side runs it while running ahead, and no analog step ends on it. What makes an instant a landing is a change of a carrier that an analog model reads, or a voltage read in a reaction, so sample once per period and not once per edge.</li>
+<li><strong>Write <code>on settle()</code> only where you need every point.</strong> One such reaction, in any module, makes the solver land on every clock edge whose reactions can reach the analog side, whether or not anything changed.</li>
 <li><strong>Prefer known times to crossings.</strong> An <code>at</code> or an <code>every</code> costs one landing. A <code>cross</code> costs the retakes that locate it.</li>
 <li><strong>Simulate the time you need.</strong> Step count is proportional to simulated time. A startup that takes milliseconds is thousands of switching periods whatever the solver does.</li>
 </ul>
@@ -6876,7 +6878,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 <tr><td>History functions</td><td><code>ddt</code>, <code>delay</code>, <code>convolve</code>, <code>last_accepted</code></td><td>What a node or a signal did before now: its time derivative, its value some time ago, its past weighed by a memory kernel, its value at the last accepted point. They take the node or the signal itself, never an expression.</td></tr>
 <tr><td>Core modules</td><td><code>noise</code>, <code>at</code></td><td>A noise source, and an event at a known time. You place them like any module. The other core primitives are functions, <code>cross</code> and <code>limit</code> among them: you call them on a node or a signal, and they place nothing.</td></tr>
 <tr><td>Events</td><td><code>settle</code>, <code>changed</code></td><td><code>settle</code> fires when a time point has nothing left to do; <code>s.changed()</code> fires when a carrier changes.</td></tr>
-<tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code>, <code>level</code></td><td>The previous value of a carrier, what the other drivers put on it, and the known flag of one level.</td></tr>
+<tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code></td><td>The previous value of a carrier, and what the other drivers put on it.</td></tr>
 </tbody></table></div>
 
 <p>The probes, the solver functions, the environment functions, the core modules and <code>settle</code> are written like any function or module: <code>std::core</code> declares each one with its signature, and the prelude brings them into every file. Only the simulator has their values and their bodies, so each is declared <code>extern "intrinsic"</code>; the part on <code>std::core</code> below lists them.</p>
@@ -6921,7 +6923,7 @@ digital for Tour { on clk.rise() { emit("seen", t: now()); } }</pre>
 
 <div class="table-wrap"><table>
 <tbody>
-<tr><td><code>Bit</code></td><td>The discrete carrier. <code>Bit</code> is a bit, <code>Bit&lt;u8&gt;</code> a byte, <code>Bit&lt;f64&gt;</code> a real-valued event stream; any of them starts at the value you write, or at its type's default.</td></tr>
+<tr><td><code>Bit</code></td><td>The discrete carrier. <code>Bit</code> is a bit, <code>Bit&lt;u8&gt;</code> a byte, <code>Bit&lt;f64&gt;</code> a real-valued event stream; each starts at the value you write. Only a type with a <code>Default</code>, such as <code>Logic</code> or <code>Option</code>, may leave the value out.</td></tr>
 <tr><td><code>Electrical</code></td><td>Voltage across, current through: it implements <code>Potential&lt;Voltage&gt;</code> and <code>Flow&lt;Current&gt;</code>.</td></tr>
 <tr><td><code>Thermal</code></td><td>Temperature and power: <code>Potential&lt;Temperature&gt;</code> and <code>Flow&lt;Power&gt;</code>.</td></tr>
 <tr><td><code>VSignal</code></td><td>A voltage-only nature, for signals that carry no current: <code>Potential&lt;Voltage&gt;</code> alone.</td></tr>
@@ -7855,7 +7857,7 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>The fields come in the order you wrote them. Lines appear in the order the records are written, never one from a later time before one from an earlier time, and all of them before the table. The two reserved streams, <code>sim</code> and <code>checks</code>, print like any other, with one exception: a <code>checks</code> record whose <code>pass</code> is true is not printed unless you give <code>--all-checks</code> (or <code>all_checks = true</code> in the run table), because a monitor that checks every clock edge would bury everything else. A failing check, or one whose <code>pass</code> is unknown, always prints. The instance shown is the one whose reaction made the call. A design with no <code>emit</code> prints no record line.</p>
+<p>The fields come in the order you wrote them. Lines appear in the order the records are written, never one from a later time before one from an earlier time, and all of them before the table. The two reserved streams, <code>sim</code> and <code>checks</code>, print like any other, with one exception: a <code>checks</code> record whose <code>pass</code> is true is not printed unless you give <code>--all-checks</code> (or <code>all_checks = true</code> in the run table), because a monitor that checks every clock edge would bury everything else. A failing check, or one without the field <code>pass</code>, always prints. The instance shown is the one whose reaction made the call. A design with no <code>emit</code> prints no record line.</p>
 
 <pre data-lang="sh">piperine run step --all-checks</pre>
 
@@ -7907,7 +7909,7 @@ time         Step.vin    Step.vout
 
 <ul>
 <li><strong><code>--csv file</code></strong> writes the table as CSV: a header row with the column names, cells separated by commas, numbers written as on the terminal. In place of the table the command prints <code>wrote &lt;file&gt; (&lt;n&gt; rows)</code>.</li>
-<li><strong><code>--plot file.svg</code></strong> writes one SVG picture and prints <code>wrote &lt;file&gt;</code> after the table. The horizontal axis is the time, the swept param or the frequency. Every printed real signal is a curve on one shared axis, with a legend; every digital signal is a step trace in a lane of its own below. An <code>ac</code> run gets two panels, magnitude in dB over phase in degrees, with a logarithmic frequency axis when the grid is <code>per_decade</code>. A curve breaks where a value is unknown. An operating point has nothing to plot.</li>
+<li><strong><code>--plot file.svg</code></strong> writes one SVG picture and prints <code>wrote &lt;file&gt;</code> after the table. The horizontal axis is the time, the swept param or the frequency. Every printed real signal is a curve on one shared axis, with a legend; every digital signal is a step trace in a lane of its own below. An <code>ac</code> run gets two panels, magnitude in dB over phase in degrees, with a logarithmic frequency axis when the grid is <code>per_decade</code>. A curve breaks where the value is absent. An operating point has nothing to plot.</li>
 <li><strong>Paths.</strong> A relative <code>csv</code> or <code>records</code> path is taken from the project directory, or from the directory you are in for a lone file. An existing file is replaced.</li>
 </ul>
 
@@ -12249,7 +12251,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>Built for analog circuits, and for digital and mixed-signal ones. Resistors, capacitors, voltage and current sources and a diode with junction limiting run end to end from source, under operating point, DC sweep, AC and transient, as compiled Rust, and every result is compared with ngspice. Digital and mixed-signal models also run from source: type checking and elaboration take definitions, carriers, events, reactions, commits, enums, <code>match</code> and unknown values into the intermediate form, and a full buck converter runs with its loop closed. The <code>piperine</code> command line drives all of it: <code>piperine run</code> takes a project or a lone file from source to results in one command (chapter 15).</p>
+  <p>Built for analog circuits, and for digital and mixed-signal ones. Resistors, capacitors, voltage and current sources and a diode with junction limiting run end to end from source, under operating point, DC sweep, AC and transient, as compiled Rust, and every result is compared with ngspice. Digital and mixed-signal models also run from source: type checking and elaboration take definitions, carriers, events, reactions, commits, enums, <code>match</code> and <code>Logic</code> with its X and Z into the intermediate form, and a full buck converter runs with its loop closed. The <code>piperine</code> command line drives all of it: <code>piperine run</code> takes a project or a lone file from source to results in one command (chapter 15).</p>
 </div>
 
 <h3>The stages</h3>
