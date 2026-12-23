@@ -205,7 +205,7 @@ impl EngineDigital {
     /// The net keeps the bytes whatever its writers give it, until a release; a second force replaces the bytes.
     ///
     /// Refused by name, and nothing changes: a place that is no discrete net or element of an array net, bytes that are
-    /// not the whole of it, a param, a record stream, and any net of a plan that holds a fused unit.
+    /// not the whole of it, a param, a record stream, and, in a plan that holds a fused unit, any net on a pin of an instance.
     pub fn host_force(&mut self, net: DigitalNetId, element: Option<u64>, bytes: &[u8], at: DigitalTick) -> Result<(), DigitalError> {
         self.check_force(net, element, bytes.len())?;
         self.push_host(HostEntry { kind: PendingKind::Force, net, element, offset: 0, bytes }, at)
@@ -244,7 +244,7 @@ impl EngineDigital {
         let Some(spec) = self.plan.nets.get(net.0 as usize) else {
             return Err(DigitalError::HostWrite { net: format!("#{}", net.0), reason: "no such net" });
         };
-        let refused = if self.plan.holds_units() {
+        let refused = if self.plan.holds_units() && self.plan.is_on_a_pin(net) {
             "a net cannot be forced beside fused units; to force it, run the design unfused (the host's `RequestOptions::fusion` set to members)"
         } else if spec.kind == DigitalNetKind::Event {
             "an event net holds no value to force"

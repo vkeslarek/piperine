@@ -702,6 +702,13 @@ impl DigitalPlan {
         self.fused.holds_units()
     }
 
+    /// Whether a pin of some instance is on `net`, or `net` is a member's of a fused unit. The analog side alone reads one
+    /// that is neither.
+    pub fn is_on_a_pin(&self, net: DigitalNetId) -> bool {
+        let on_a_pin = |instance: &DigitalInstancePlan| instance.pins.discrete.iter().chain(&instance.pins.event).any(|binding| binding.net() == Some(net));
+        self.slice(net).is_some() || self.instances.iter().any(on_a_pin)
+    }
+
     /// The names an observation of this plan is named and ordered by.
     pub fn observation_names(&self) -> &Arc<ObservationNames> {
         &self.names

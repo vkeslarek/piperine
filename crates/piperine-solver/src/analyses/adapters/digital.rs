@@ -22,7 +22,7 @@ use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
 use crate::circuit::bind::{BindBound, NameMap};
-use crate::circuit::forceable::BoundForce;
+use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::protocol::{
     AdvanceOutcome, AnalogCopySlot, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
     SideHorizon, SideLandingCause, SideObservations, SinkInterest, Tick,
@@ -56,7 +56,7 @@ pub(crate) struct DigitalSolverAdapter {
     /// The net behind each slot.
     slot_nets: Vec<DigitalNetId>,
     /// The first net of the nodes the host may hold (`NameMap::forces`), the last nets of the plan; past every net when
-    /// there is none. A sink reads a change of one as a force or a release of its node.
+    /// there is none. A sink reads the force or the release of one as its node's, and no change of it.
     first_force_net: DigitalNetId,
     /// The elements `(first, length)` of its array net each slot holds; `None` for a whole net.
     slot_windows: Vec<Option<(u32, u32)>>,
@@ -97,6 +97,11 @@ impl DigitalSolverAdapter {
     pub(crate) fn digital_error(e: DigitalError) -> AnalogError {
         if let DigitalError::Unsettled { tick, drives, .. } = e {
             return AnalogError::Unsettled { domain: SolverDomain::Digital, tick, drives };
+        }
+        if let DigitalError::HostWrite { net, reason } = &e
+            && let Some(node) = ForceableNode::held_by(net)
+        {
+            return AnalogError::simple(SolverDomain::Digital, format!("node `{node}`: {reason}"));
         }
         AnalogError::simple(SolverDomain::Digital, e.to_string())
     }
@@ -295,6 +300,8 @@ impl DigitalSide for DigitalSolverAdapter {
             // A param bound before the run holds that value from the start: it is no change (§5.3.1).
             if self.digital.plan().nets[net.0 as usize].param {
                 self.digital.seed_param(*net, bytes);
+            } else if *net >= self.first_force_net {
+                self.digital.host_force(*net, None, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
             } else {
                 // a value the host gave before the run is the carrier's initial value (§5.3, D8)
                 self.digital.expect_initial(*net);
@@ -507,10 +514,7 @@ impl DigitalSide for DigitalSolverAdapter {
             }
             SinkInterest::Everything => WatchSet::everything(),
             SinkInterest::Selected { nets, streams, commits, .. } => {
-                // a force or a release of a node is observed whatever the sink selects
-                let forces = self.digital.plan().nets.iter().skip(self.first_force_net.0 as usize).map(|net| net.name.clone());
-                let nets: Vec<String> = nets.iter().cloned().chain(forces).collect();
-                WatchSet::selecting(self.digital.plan().observation_names(), &nets, streams, *commits)
+                WatchSet::selecting(self.digital.plan().observation_names(), nets, streams, *commits)
             }
         };
         self.digital.watch(watch);
@@ -521,11 +525,14 @@ impl DigitalSide for DigitalSolverAdapter {
         let names = Arc::clone(self.digital.plan().observation_names());
         let first_force_net = self.first_force_net;
         self.digital.drain_each(|plan, event| {
+            // the force or the release that made it is observed on its own
+            if matches!(&event, ObservedEvent::Change { net, .. } if *net >= first_force_net) {
+                return;
+            }
             let mut o = out.reused();
             let mut bytes = o.take_bytes();
             names.write_name(&event, &mut o.path);
             let (at, kind) = match event {
-                ObservedEvent::Change { net, at, bytes: changed, .. } if net >= first_force_net => (at.0, BoundForce::observed(&mut o.path, changed)),
                 ObservedEvent::Change { at, bytes: changed, .. } => {
                     bytes.extend_from_slice(changed);
                     (at.0, ObservationKind::Change { bytes })
@@ -541,11 +548,15 @@ impl DigitalSide for DigitalSolverAdapter {
                     bytes.extend_from_slice(recorded);
                     (at.0, ObservationKind::Record { site: Some((reaction, statement)), bytes })
                 }
-                ObservedEvent::Force { at, bytes: forced, .. } => {
-                    bytes.extend_from_slice(forced);
+                ObservedEvent::Force { net, at, bytes: forced, .. } => {
+                    BoundForce::rename(&mut o.path);
+                    bytes.extend_from_slice(if net >= first_force_net { BoundForce::voltage(forced) } else { forced });
                     (at.0, ObservationKind::Force { bytes })
                 }
-                ObservedEvent::Release { at, .. } => (at.0, ObservationKind::Release),
+                ObservedEvent::Release { at, .. } => {
+                    BoundForce::rename(&mut o.path);
+                    (at.0, ObservationKind::Release)
+                }
             };
             o.analysis = Default::default();
             o.time = at.0 as f64 * seconds_per_tick;

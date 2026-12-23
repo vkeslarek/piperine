@@ -268,7 +268,7 @@ The epoch (runs past 2^52 ticks) is told the new stop at the next `rebase`; `ext
 - a branch unknown `force(<node>)`;
 - a discrete net `$force:<node>` with the layout `{ value: f64, on: u8 }`, read by the analog side, zero at the start.
 
-The `Assembly` stamps one row pair per forced node in every analysis: `+i` in the node's equation, and `v(node) = value` when `on`, else `i = 0`. A force is a host commit of the net. The rest is what a commit of a net `analog` reads already does: it is a landing and a time point, it is delivered with `Restart::Integrator` (the step that reads it reads a jump), a rejected step takes it back. In the small-signal system the row is `v = 0` or `i = 0`.
+The `Assembly` stamps one row pair per forced node in every analysis: `+i` in the node's equation, and `v(node) = value` when `on`, else `i = 0`. A force is a force of the net by the host, as of any carrier, and a release its release: each action is recorded on its own, and a release is judged against the forces given for before it. The net is on no pin of an instance, so it is forced beside a fused unit too. The rest is what a commit of a net `analog` reads already does: it is a landing and a time point, it is delivered with `Restart::Integrator` (the step that reads it reads a jump), a rejected step takes it back. In the small-signal system the row is `v = 0` or `i = 0`.
 
 Two potential sources on one node make the matrix singular: `E0503` names `force(<node>)` through `NameMap::describe`. `i(...)`, `print` defaults, `piperine info` and a sink never list the net or the branch (names starting `$force:`).
 

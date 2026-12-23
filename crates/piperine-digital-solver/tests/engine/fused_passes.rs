@@ -11,6 +11,7 @@ use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::host_watch::{EngineHostStop, HostWatch, WatchCondition};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
+use piperine_digital_solver::net::DigitalNetSpec;
 use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
@@ -41,10 +42,15 @@ struct ChainOutcome {
 impl ChainRun {
     /// The chain at `c` on its nets, a unit of one member (itself) when `fused`.
     fn plan(fused: bool) -> DigitalPlan {
+        ChainRun::plan_beside(fused, Vec::new())
+    }
+
+    /// The same, with `nets` on no pin of an instance.
+    fn plan_beside(fused: bool, nets: Vec<DigitalNetSpec>) -> DigitalPlan {
         let pins = vec![("clk", "clk"), ("limit", "limit"), ("span", "span"), ("log", "c.log"), ("fault_at", "fault_at")];
         let placed: Vec<Placed<'_>> = vec![("c", PassChain::handle(), pins)];
         let units = |nets: &[_]| if fused { vec![(0, PassChain::table(nets, "c"))] } else { Vec::new() };
-        PlanBinding::bind_units(placed, Vec::new(), units, TickResolution::default()).expect("binds")
+        PlanBinding::bind_units(placed, nets, units, TickResolution::default()).expect("binds")
     }
 
     /// An engine over the chain, started, with `limit` and `span` written at tick 0.
@@ -209,6 +215,21 @@ fn a_host_commit_past_a_pass_that_ran_is_refused() {
     assert_eq!(resumed, whole, "the refusal changed nothing: the instant is the one that never stopped");
     engine.host_commit(limit, 0, &[2], DigitalTick(3)).expect("the instant is over: no pass of it is ahead");
     engine.host_commit(limit, 0, &[2], DigitalTick(4)).expect("a later instant");
+}
+
+#[test]
+fn a_net_on_no_pin_is_forced_beside_a_fused_unit() {
+    // the net of a node the host holds: the analog side alone reads it, so no pass of a unit can miss its force
+    let mut engine = EngineDigital::new(ChainRun::plan_beside(true, vec![DigitalNetSpec::discrete("held", 1, 1)]), DigitalLimits::default(), TimePointRule::Declared);
+    engine.start().expect("start");
+    ChainRun::instant(&mut engine, 0).expect("the instant of tick 0");
+    let held = PlanBinding::net_named(engine.plan(), "held");
+    engine.host_force(held, None, &[1], DigitalTick(1)).expect("no unit reads the net");
+    ChainRun::instant(&mut engine, 1).expect("the instant runs");
+    assert_eq!(engine.read(held), [1]);
+    engine.host_release(held, None, DigitalTick(2)).expect("it is forced");
+    ChainRun::instant(&mut engine, 2).expect("the instant runs");
+    assert_eq!(engine.read(held), [0]);
 }
 
 #[test]

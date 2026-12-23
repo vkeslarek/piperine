@@ -300,6 +300,55 @@ fn a_force_in_a_rejected_step_is_taken_back() {
     assert_eq!(forces, [("out", &ObservationKind::Force { bytes: level.to_le_bytes().to_vec() })]);
 }
 
+/// Each force and each release of a node is observed once, in the order the host gave them (AC 5): a force to the voltage
+/// the node already has, two forces of one instant, of which the last holds, and a force let go at its own instant.
+#[test]
+fn each_action_on_a_node_has_a_record() {
+    let (circuit, out) = NodeForce::low_pass();
+    let mut run = HeldRun::new(circuit);
+    run.hold(1.0, ActAt::Now);
+    run.hold(1.0, ActAt::Time(1.0e-3));
+    run.hold(1.0, ActAt::Time(2.0e-3));
+    run.hold(2.0, ActAt::Time(2.0e-3));
+    run.advance(Some(2.5e-3));
+    run.release(ActAt::Time(3.0e-3));
+    run.hold(0.5, ActAt::Time(3.5e-3));
+    run.release(ActAt::Time(3.5e-3));
+    run.advance(None);
+
+    let forced = |microseconds: i64, volts: f64| (microseconds, ObservationKind::Force { bytes: volts.to_le_bytes().to_vec() });
+    let released = |microseconds: i64| (microseconds, ObservationKind::Release);
+    let observed: Vec<(i64, ObservationKind)> = run.observed.borrow().iter().map(|o| ((o.time * 1.0e6).round() as i64, o.kind.clone())).collect();
+    let expected = [forced(0, 1.0), forced(1000, 1.0), forced(2000, 1.0), forced(2000, 2.0), released(3000), forced(3500, 0.5), released(3500)];
+    assert_eq!(observed, expected);
+    assert!(run.observed.borrow().iter().all(|o| o.path == "out"), "each is the node's");
+    for step in run.finish().iter().filter(|step| step.time() > 2.0e-3 && step.time() <= 3.0e-3) {
+        NodeForce::assert_close(step.get_node(&out).expect("a node of the circuit"), 2.0, "the last force of the instant holds");
+    }
+}
+
+/// A release is judged against the forces given for before it: one of a node that none holds by then is refused by the
+/// node's name (AC 6), and the run goes on as if it had not been asked.
+#[test]
+fn a_release_of_a_node_not_held_is_refused() {
+    let (circuit, out) = NodeForce::low_pass();
+    let mut run = HeldRun::new(circuit);
+    run.advance(Some(1.0e-3));
+    let refuse = |run: &mut HeldRun, at: ActAt| {
+        let refused = run.live.act(&LiveAction::ReleaseNode { node: "out".to_string() }, at).expect_err("nothing holds the node").to_string();
+        assert!(refused.contains("node `out`") && refused.contains("not forced"), "{refused}");
+    };
+    refuse(&mut run, ActAt::Now);
+    run.hold(0.0, ActAt::Time(2.0e-3));
+    refuse(&mut run, ActAt::Time(1.5e-3));
+    run.release(ActAt::Time(3.0e-3));
+    refuse(&mut run, ActAt::Time(3.5e-3));
+    run.advance(None);
+    assert_eq!(run.observed.borrow().iter().map(|o| &o.kind).collect::<Vec<_>>(), [&ObservationKind::Force { bytes: vec![0; 8] }, &ObservationKind::Release]);
+    let last = run.finish().final_step().expect("a step").get_node(&out).expect("a node of the circuit");
+    NodeForce::assert_close(last, NodeForce::charge(STOP - 3.0e-3), "v(out) at the stop");
+}
+
 /// A row that holds nothing changes no value of a transient: the low pass gives the voltage it gives without the row, and
 /// takes as many steps.
 #[test]

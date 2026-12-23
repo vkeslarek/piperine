@@ -16,6 +16,7 @@ use super::{DeviceMark, DeviceRun, HostCommits, PreparedRun, RunEnd, RunStart, T
 use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::{DigitalSolverAdapter, Settled, TransientSide};
 use crate::circuit::bind::{BindBound, ParamValue};
+use crate::circuit::forceable::ForceableNode;
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::{Result, TransientAnalysisResult};
 use crate::protocol::{
@@ -503,8 +504,8 @@ impl LiveTransient {
         (answer, RunParts { solver: tran.into_parts(), protocol, digital, device, settled })
     }
 
-    /// `act` before the first call. For the start, a param, a net and a held node are writes the circuit keeps, so they
-    /// survive its binding again; every other action is kept for the run, once it is known to be taken.
+    /// `act` before the first call. For the start, a param and a net are writes the circuit keeps, so they survive its
+    /// binding again; every other action is kept for the run, once it is known to be taken.
     fn act_before(&mut self, action: &LiveAction, at: ActAt) -> Result<SetOutcome> {
         let time = match at {
             ActAt::Now => None,
@@ -527,9 +528,6 @@ impl LiveTransient {
                 }
             }
             (LiveAction::Write { net, value }, _, None) => self.circuit.write_net(net, value.clone())?,
-            (LiveAction::ForceNode { node, .. } | LiveAction::ReleaseNode { node }, HostWork::Commit { net, bytes }, None) => {
-                self.circuit.abi.write_checked(node, DigitalNetId(net.0), bytes)?;
-            }
             (_, work, time) => {
                 let given = GivenAction::new(action.clone(), time, &self.circuit.abi)?;
                 LiveTransient::offer(&mut self.circuit.abi, &work, time.unwrap_or(self.options.start_time))?;
@@ -629,23 +627,17 @@ impl LiveAction {
             LiveAction::ForceNode { node, value } if !value.is_finite() => {
                 return Err(LiveTransient::refused(format!("node `{node}` cannot be held at {value} V")));
             }
-            LiveAction::ForceNode { node, value } => LiveAction::node_work(bound, node, Some(*value))?,
-            LiveAction::ReleaseNode { node } => LiveAction::node_work(bound, node, None)?,
+            LiveAction::ForceNode { node, value } => HostWork::Force { place: LiveAction::node_place(bound, node)?, bytes: ForceableNode::bytes(*value) },
+            LiveAction::ReleaseNode { node } => HostWork::Release { place: LiveAction::node_place(bound, node)? },
         })
     }
 
-    /// The write that holds `node` at the voltage `held`, or lets it go: to the net `$force:<node>`, the voltage in bytes
-    /// 0 to 7 and 1 in byte 8, all zero for no force.
-    fn node_work(bound: &BindBound, node: &str, held: Option<f64>) -> Result<HostWork> {
-        let net = bound.digital.plan().net_by_name(&format!("$force:{node}")).ok_or_else(|| {
+    /// The net whose force holds `node`: a node is forced and released as a net is, each action on its own.
+    fn node_place(bound: &BindBound, node: &str) -> Result<HostPlace> {
+        let net = bound.digital.plan().net_by_name(&ForceableNode::net_of(node)).ok_or_else(|| {
             LiveTransient::refused(format!("node `{node}` is not forceable: name it with `CircuitInstance::forceable` before the run"))
         })?;
-        let mut bytes = vec![0; 16];
-        if let Some(voltage) = held {
-            bytes[..8].copy_from_slice(&voltage.to_le_bytes());
-            bytes[8] = 1;
-        }
-        Ok(HostWork::Commit { net: NetId(net.0), bytes })
+        Ok(HostPlace { net: NetId(net.0), element: None })
     }
 }
 

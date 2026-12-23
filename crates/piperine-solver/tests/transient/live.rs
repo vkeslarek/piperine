@@ -271,6 +271,8 @@ fn a_force_refused_before_a_run_changes_nothing() {
     live.act(&LiveAction::Force { place: half, bytes: vec![0; 8] }, ActAt::Now).expect_err("a param is not forced");
     live.act(&LiveAction::Release { place: code }, ActAt::Now).expect_err("the net is not forced");
     live.act(&LiveAction::ForceNode { node: "top".to_string(), value: 0.0 }, ActAt::Now).expect_err("the node is not forceable");
+    let refused = live.act(&LiveAction::ReleaseNode { node: "held".to_string() }, ActAt::Now).expect_err("the node is not held").to_string();
+    assert!(refused.contains("node `held`") && refused.contains("not forced"), "{refused}");
     let stop = live.advance(&Until::default(), NoHands::lend()).expect("the run begins");
     assert_eq!(stop.reason, LiveReason::End);
 }
