@@ -12,6 +12,8 @@ use crate::analyses::dc::DcSolver;
 use crate::analyses::noise::NoiseSolver;
 use crate::analyses::tf::TransferFunctionSolver;
 use crate::analyses::transient::TransientSolver;
+use crate::circuit::forceable::ForceableNode;
+use crate::circuit::ground::GroundName;
 
 
 // ---------------------------------------------------------------------------
@@ -78,9 +80,12 @@ impl CircuitInstance {
     /// Every solved signal in the circuit — analog nodes and analog branch
     /// currents — as one unified `Net` list. A node given a name to
     /// `CircuitBuilder::node` is labelled `v(<name>)`. A design's discrete nets
-    /// are the bound plan's (`bound().names.nets`).
+    /// are the bound plan's (`bound().names.nets`). The row of a node named
+    /// [`forceable`](Self::forceable) is the host's, no signal of the circuit: it is not listed.
     pub fn nets(&self) -> Vec<crate::circuit::net::CircuitNet> {
         let mut nets = crate::circuit::net::CircuitNet::analog_nets(&self.netlist);
+        let forces = &self.abi.names.forces;
+        nets.retain(|net| !forces.iter().any(|force| net.analog_variable() == Some(force.current.variable())));
         for net in &mut nets {
             let named = self.node_names.iter().find(|(_, r)| net.analog_variable() == Some(r.variable()));
             if let Some((name, _)) = named {
@@ -205,9 +210,31 @@ impl CircuitInstance {
     }
 
     /// Gives the node named `node` (`CircuitBuilder::node`) a row of its own, through which a host holds it at a voltage
-    /// during a transient (`LiveAction::ForceNode`): the circuit is bound again with one unknown more, the last.
+    /// during a transient (`LiveAction::ForceNode`): the circuit is bound again with one unknown more, the last, and
+    /// what the host set and wrote before stays. Until the host forces the node the row is `i = 0`, apart from the rest
+    /// of the system. Called before a run; a node named twice has one row. `gnd` and a name that is no node are refused,
+    /// and nothing changes.
     pub fn forceable(&mut self, node: &str) -> crate::circuit::result::Result<()> {
-        Err(AnalogError::simple(SolverDomain::Device, format!("`{node}` cannot be made forceable yet: host-iii T14 writes it")))
+        if GroundName::names(node) {
+            return Err(AnalogError::simple(SolverDomain::Device, format!("`{node}` is the reference node: it cannot be forced")));
+        }
+        let Some(reference) = self.node(node).cloned() else {
+            return Err(AnalogError::simple(SolverDomain::Device, format!("`{node}` cannot be made forceable: no node has that name")));
+        };
+        if self.recipe.forceable.iter().any(|named| named.node == reference) {
+            return Ok(());
+        }
+        self.recipe.forceable.push(ForceableNode { name: node.to_string(), node: reference });
+        match self.rebind() {
+            Ok(earlier) => {
+                self.abi.take_writes(earlier);
+                Ok(())
+            }
+            Err(error) => {
+                self.recipe.forceable.pop();
+                Err(error)
+            }
+        }
     }
 
     /// Sets the run temperature: the `TEMPERATURE` global holds `t`
@@ -349,8 +376,8 @@ impl CircuitInstance {
     }
 
     /// Destroys every device instance and creates and binds them again from
-    /// the recipe, over the circuit's own nodes.
-    fn rebind(&mut self) -> crate::circuit::result::Result<()> {
+    /// the recipe, over the circuit's own nodes. Returns the binding it replaces.
+    fn rebind(&mut self) -> crate::circuit::result::Result<crate::circuit::bind::BindBound> {
         use piperine_analog_solver::netlist::AnalogVariable;
         let recipe = self.recipe.clone();
         // The nodes keep their indices: the builder allocated them before bind.
@@ -379,10 +406,10 @@ impl CircuitInstance {
             microsteps: recipe.microsteps,
             time_point_rule: recipe.time_point_rule,
             temperature: recipe.temperature,
+            forceable: recipe.forceable,
         })?;
         self.netlist = netlist;
-        self.abi = bound;
-        Ok(())
+        Ok(std::mem::replace(&mut self.abi, bound))
     }
 
     // ── Construction ─────────────────────────────────────────────────────────

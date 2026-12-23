@@ -200,6 +200,7 @@ impl CircuitBuilder {
             microsteps: self.microsteps,
             time_point_rule: self.time_point_rule,
             temperature,
+            forceable: Vec::new(),
         };
         let bound = Bind::run(BindInput {
             specs: recipe.specs.clone(),
@@ -211,6 +212,7 @@ impl CircuitBuilder {
             microsteps: recipe.microsteps,
             time_point_rule: recipe.time_point_rule,
             temperature: recipe.temperature,
+            forceable: recipe.forceable.clone(),
         })?;
         let ground = self.nodes.get("gnd").cloned();
         let mut node_names: Vec<(String, AnalogReference)> =

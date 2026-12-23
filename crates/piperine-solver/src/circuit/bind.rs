@@ -19,8 +19,9 @@ use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, LinkageKind, T
 use piperine_abi::shape::view::ShapeView;
 
 use crate::circuit::bind_pins::{BindPin, BindPinTable, BindShapePins};
+use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::circuit::fused::{FusedDevice, FusedStateNets, SliceLayout};
-use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInstance, AnalogPlan, Assembly};
+use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInstance, AnalogPlan, Assembly, ForceRow};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
@@ -227,6 +228,8 @@ pub struct NameMap {
     pub slot_windows: Vec<Option<(u32, u32)>>,
     /// Discrete slot of the analog copy of the window `(first, length)` of an array net.
     pub window_slots: HashMap<(DigitalNetId, u32, u32), u32>,
+    /// The nodes the host may hold at a voltage: their unknowns and their nets are the last of the design.
+    pub forces: Vec<BoundForce>,
 }
 
 impl NameMap {
@@ -307,11 +310,20 @@ impl NameMap {
 const NAMED_UNKNOWNS: usize = 8;
 
 impl NameMap {
+    /// Whether `reference` is the unknown of a node the host may hold, which is no signal of the circuit.
+    pub(crate) fn is_force(&self, reference: &AnalogReference) -> bool {
+        self.forces.iter().any(|force| force.current == *reference)
+    }
+
     /// The unknown `unknown` by what the author wrote: a node by every pin
     /// bound to it (an instance once, its pins joined by `+`), a flow by the
-    /// instance and the private pin that carries it. `None` when no pin is
-    /// bound to that unknown.
+    /// instance and the private pin that carries it; the row of a node the
+    /// host may hold is `force(<node>)`. `None` when no pin is bound to that
+    /// unknown.
     pub fn describe(&self, unknown: usize) -> Option<String> {
+        if let Some(force) = self.forces.iter().find(|force| force.current.index() == Some(unknown)) {
+            return Some(force.node.label());
+        }
         let mut nodes: Vec<(&str, Vec<&str>)> = Vec::new();
         for (instance, sites) in self.pins.iter().enumerate() {
             for (pin, site) in sites.iter() {
@@ -395,9 +407,28 @@ pub(crate) struct Recipe {
     pub microsteps: usize,
     pub time_point_rule: TimePointRule,
     pub temperature: f64,
+    /// The nodes the host may hold at a voltage, in the order it named them.
+    pub forceable: Vec<ForceableNode>,
 }
 
 impl BindBound {
+    /// Takes over what the host wrote and the run's temperature from `earlier`, a binding of the same instances whose
+    /// nets have the same ids: the writes stay the host's initial writes, and the analog copy and the idle engine hold
+    /// them at once, as when they were made.
+    pub(crate) fn take_writes(&mut self, earlier: BindBound) {
+        let BindBound { host_writes, temperature, .. } = earlier;
+        for (net, bytes) in temperature.iter().chain(&host_writes) {
+            if let Some(slot) = self.names.slots.get(net) {
+                self.analog.set_discrete(*slot, bytes);
+            }
+            if self.digital.plan().nets[net.0 as usize].param {
+                self.digital.seed_param(*net, bytes);
+            }
+        }
+        self.host_writes = host_writes;
+        self.temperature = temperature;
+    }
+
     /// An accepted solution of the assembly, as the discrete side reads it.
     pub(crate) fn accepted(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(AcceptedSolution, f64)> {
         let acc = self.analog.accept(x, amb)?;
@@ -555,6 +586,8 @@ pub(crate) struct BindInput<'a> {
     pub microsteps: usize,
     pub time_point_rule: TimePointRule,
     pub temperature: f64,
+    /// The nodes the host may hold at a voltage.
+    pub forceable: Vec<ForceableNode>,
 }
 
 /// The analysis a global pin's linkage names.
@@ -833,6 +866,8 @@ pub(crate) struct Bind<'a> {
     params: HashMap<(String, String), DigitalNetId>,
     /// The analysis-kind globals some pin reads: the linkage, its net and the bytes that mean "this analysis runs".
     analyses: Vec<(LinkageKind, DigitalNetId, Vec<u8>)>,
+    /// The nodes the host may hold at a voltage.
+    forceable: Vec<ForceableNode>,
 }
 
 impl Bind<'_> {
@@ -843,7 +878,7 @@ impl Bind<'_> {
 
     /// Binds `input` to its two plans.
     pub(crate) fn run(input: BindInput<'_>) -> Result<BindBound> {
-        let BindInput { specs, arrays, shared, session, netlist, resolution, microsteps, time_point_rule, temperature } = input;
+        let BindInput { specs, arrays, shared, session, netlist, resolution, microsteps, time_point_rule, temperature, forceable } = input;
         let mut shared_by_name: HashMap<String, ParamValue> = HashMap::new();
         for (name, seed) in shared {
             if shared_by_name.insert(name.clone(), seed).is_some() {
@@ -863,6 +898,7 @@ impl Bind<'_> {
             branch_abstol: HashMap::new(),
             params: HashMap::new(),
             analyses: Vec::new(),
+            forceable,
         };
         let mut paths = std::collections::HashSet::new();
         let mut instances: Vec<InstanceBinding> = Vec::with_capacity(specs.len());
@@ -1191,6 +1227,20 @@ impl Bind<'_> {
         Ok(sample_of)
     }
 
+    /// The unknown, the net and the analog slot of each node the host may hold, added after every one of the instances'
+    /// so that none of theirs moves, and the rows the assembly stamps for them.
+    fn force_rows(&mut self, names: &mut NameMap) -> Vec<ForceRow> {
+        let mut rows = Vec::with_capacity(self.forceable.len());
+        for node in std::mem::take(&mut self.forceable) {
+            let current = self.netlist.connect_branch(node.branch());
+            let net = DigitalNetId(self.nets.specs.len() as u32);
+            self.nets.specs.push(node.net());
+            rows.push(ForceRow::new(node.node.clone(), current.clone(), names.slot_of(net, None).0));
+            names.forces.push(BoundForce { node, current, net });
+        }
+        rows
+    }
+
     /// Builds the two plans of the bound `instances`, the analog copy's slots and seeds, and the engines over them.
     fn finish(mut self, instances: Vec<InstanceBinding>, microsteps: usize, time_point_rule: TimePointRule) -> Result<BindBound> {
         let mut names = NameMap::default();
@@ -1205,6 +1255,7 @@ impl Bind<'_> {
             analog_instances.push(analog);
             digital_instances.push(digital);
         }
+        let forces = self.force_rows(&mut names);
         self.nets.check_seeds()?;
         names.nets = self.nets.named.iter().map(|(k, v)| (k.clone(), DigitalNetId(*v as u32))).collect();
         names.params = self.params;
@@ -1221,7 +1272,7 @@ impl Bind<'_> {
                 names.slot_bytes(slot as u32, &spec.name, &spec.initial_value, spec.size).map(|bytes| (slot as u32, bytes))
             })
             .collect::<Result<_>>()?;
-        let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?;
+        let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?.with_forces(forces);
         let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution }, units)
             .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
         let constant: Vec<bool> = names.slot_nets.iter().map(|net| digital_plan.is_parameter_net(*net)).collect();
