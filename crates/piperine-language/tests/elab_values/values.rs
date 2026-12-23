@@ -872,3 +872,53 @@ fn eval01_ac3_a_wide_index_at_run_time_is_read_saturated_by_the_transpiler() {
     assert_eq!(rust[at..end].matches("runtime::ControlIndex::at(&").count(), 1, "one checked read:\n{}", &rust[at..end]);
     assert_eq!(rust[at..end].matches("runtime::IndexPosition::position(").count(), 1, "its index read saturated:\n{}", &rust[at..end]);
 }
+
+/// Designs over a chain of 40 module-body `let`s after `a0`, each reading the one before it twice: a walk per path is
+/// 2^40 reads, one per name is 40.
+struct LetChain;
+
+impl LetChain {
+    /// The links of the chain.
+    const LINKS: usize = 40;
+
+    /// The `let`s `a0 = first;`, `a1 = a0 + a0;` up to `a40`.
+    fn lets(first: &str) -> String {
+        let links: Vec<String> = (1..=Self::LINKS).map(|link| format!("let a{link} = a{previous} + a{previous};", previous = link - 1)).collect();
+        format!("let a0 = {first}; {}", links.join(" "))
+    }
+
+    /// `body` declared beside the chain in `Top`, with the `analog` block `analog` when it is not empty.
+    fn top(body: &str, analog: &str) -> String {
+        let lets = Self::lets("g");
+        let block = if analog.is_empty() { String::new() } else { format!("analog for Top {{ {analog} }}") };
+        format!("module Top() {{ signal a: Electrical; g: f64 = 1.0; {lets} {body} }}\n{block}")
+    }
+}
+
+#[test]
+fn a_chain_of_module_body_lets_is_read_once_per_name() {
+    // T759: a drive, a `ddt` state and a closure bind each name of the chain once in the value that reads it, and the
+    // operating-point variables of the chain place the same statements: the design is linear in the chain, at most 16
+    // expressions a link
+    let drive = LetChain::top("signal y: f64; y = a40;", "");
+    let state = LetChain::top("", "i(a, gnd) +> v(a) * ddt(a40 * v(a)) * 1.0e-12;");
+    let closure = LetChain::top("", "let scaled = |x: f64| x * a40; i(a, gnd) +> scaled(v(a));");
+    for source in [drive, state, closure] {
+        let ir = SourceElaboration::ir(&source, "Top");
+        let expressions = ir.expressions().count();
+        assert!(expressions <= 16 * LetChain::LINKS, "{expressions} expressions for {source}");
+    }
+}
+
+#[test]
+fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
+    // T759: the evaluator reads a chain once per name, so the condition is decided, with the exact value 2^40
+    let lets = LetChain::lets("1.0");
+    for (expected, children) in [("1099511627776.0", vec!["taken"]), ("1099511627775.0", vec![])] {
+        let source = format!("module Mark() {{ g: f64 = 1.0; }}\nmodule Top() {{ {lets} if a40 == {expected} {{ let taken = Mark(); }} }}");
+        let ir = SourceElaboration::ir(&source, "Top");
+        let top = ir.bodies().find(|body| body.name() == "Top").expect("a body Top");
+        let names: Vec<&str> = top.children().iter().map(|child| child.name.as_str()).collect();
+        assert_eq!(names, children, "{expected}");
+    }
+}

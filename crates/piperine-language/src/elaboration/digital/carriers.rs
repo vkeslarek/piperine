@@ -44,6 +44,10 @@ pub(in crate::elaboration) struct Structure {
     /// The carriers whose `others()` the body reads.
     pub(in crate::elaboration) others_read: BTreeSet<u32>,
     pub(in crate::elaboration) drives: Vec<Drive>,
+    /// The locals reserved for the module-body `let`s of a chain (`bound_lets.rs`).
+    pub(in crate::elaboration) let_slots: BTreeMap<DeclarationId, crate::elaboration::value::bound_lets::LetSlot>,
+    /// The statements that bind those locals in a root value, by local.
+    pub(in crate::elaboration) slot_bindings: BTreeMap<u32, crate::elaboration::value::bound_lets::SlotBinding>,
     /// The carriers of the body (with the window of an array of them) that children hold at an `out` port: the part
     /// of each the instance drives (`element_coverage.rs`).
     pub(in crate::elaboration) handed: Vec<(u32, Option<piperine_ir::CarrierWindow>)>,

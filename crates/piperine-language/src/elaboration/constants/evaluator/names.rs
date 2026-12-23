@@ -134,12 +134,25 @@ impl ConstEval<'_, '_> {
         if self.open_lets.contains(&decl) {
             return Err(ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads itself") });
         }
+        if self.let_depth == 0 {
+            self.let_values.clear();
+        } else if let Some(known) = self.let_values.get(&decl) {
+            return Ok(*known);
+        }
         self.open_lets.push(decl);
+        self.let_depth += 1;
         let outer = std::mem::take(&mut self.locals);
         // a `let` written in generation: the iteration's value, or the array of them outside its loops (`generated.rs`)
         let result = self.generated_let(expr, decl, value, bindings);
         self.locals = outer;
+        self.let_depth -= 1;
         self.open_lets.pop();
+        // a composite may belong to a region that ends inside the read: it is built again
+        if let Ok(found) = &result
+            && self.composite_of(*found).is_none()
+        {
+            self.let_values.insert(decl, *found);
+        }
         result.map_err(|fault| match fault {
             ConstFault::Dynamic { what, .. } => ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads {what}") },
             other => other,

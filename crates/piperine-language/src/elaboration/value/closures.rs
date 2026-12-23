@@ -32,7 +32,8 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         scope.analog.nesting += 1;
-        let lowered = self.lower_closure_body(scope, closure, body);
+        let read_at = self.expression_origin(body);
+        let lowered = self.lower_rooted(scope, read_at, |values, scope| values.lower_closure_body(scope, closure, body));
         scope.analog.nesting -= 1;
         for (decl, original) in copies {
             scope.values.local_index.insert(decl, original);

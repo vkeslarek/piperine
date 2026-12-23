@@ -323,11 +323,13 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The locals and the reads `e` uses in `mode`.
     pub(crate) fn reads(&self, e: ExpressionId, mode: PlanMode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<PlanSource>) {
+        // a local a block binds with a `let` is the block's own, no read of the code around it
+        let (mut read, mut bound) = (BTreeSet::new(), BTreeSet::new());
         let mut stack = vec![e];
         while let Some(e) = stack.pop() {
             match self.ir.expression(e) {
                 Expression::Local(i) => {
-                    locals.insert(*i);
+                    read.insert(*i);
                 }
                 Expression::Param(p) => {
                     sources.insert(PlanSource::Param(*p));
@@ -369,6 +371,9 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
+                        if let Statement::Let { local, .. } = self.ir.statement(*s) {
+                            bound.insert(*local);
+                        }
                         stack.extend(self.ir.statement(*s).operands());
                     }
                     stack.extend(value);
@@ -428,6 +433,7 @@ impl<'a> AnalogPrinter<'a> {
                 }
             }
         }
+        locals.extend(read.difference(&bound).copied());
     }
 
     /// The plan read of an environment read.
