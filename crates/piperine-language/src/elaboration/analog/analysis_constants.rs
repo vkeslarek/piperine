@@ -30,8 +30,8 @@ impl ConstantCode {
     /// Adds the body of `function`, once; `false` when the builder does not hold it.
     fn call(&mut self, builder: &IrBuilder, function: FunctionId) -> bool {
         if self.functions.insert(function) {
-            let Some(data) = builder.function_data(function) else { return false };
-            self.called.push(data.body);
+            let Some(body) = builder.function_code(function) else { return false };
+            self.called.push(body);
         }
         true
     }
