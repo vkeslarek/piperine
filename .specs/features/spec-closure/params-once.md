@@ -49,7 +49,7 @@ stand in one statement list (`let mut s = 0.0; for .. { s += .. }`).
 ## 3. Where the values live, who recomputes and when
 
 One private discrete pin per body instance, `prepared:values`, written by one function of the shape of the same name.
-The pin is a run of bytes, the values one after another, then the byte of the faults (§4).
+The pin is a run of bytes, the values one after another, then a mark for each fault (§4).
 Its reads are params and `GLOBAL` pins alone, so the function is in the **parameter cone** (ABI §9.3), which has the
 exact rule wanted, and already serves `check:<p>`, `ddt<k>.abstol` and `delay<k>.max`:
 
@@ -86,12 +86,11 @@ code uses. The functions of the parameter cone itself compute what they need.
 ## 4. Faults
 
 The function that computes the values **never faults because of a value**: it catches the panic of a step (`panic`,
-an index outside its array, a division by zero, a loop past its bound), marks the values that needed the step, and
-sets the last byte of the pin, "a fault is held". A step whose input is marked is marked with the same message.
+an index outside its array, a division by zero, a loop past its bound) and marks the values that needed the step, one
+bit a slot at the end of the pin. A step whose input is marked is marked with the same message.
 
-A function that reads the pin with that byte clear, the normal case, reads values and nothing else. With the byte set
-it computes the values again, in `f64`, to have the messages, and raises a value's message **where the value is
-read**. A prepared statement that can fault keeps its place in the function as a raise that does nothing without a
+A function that reads a value whose bit is clear reads the value and nothing else, whatever other faults the pin holds.
+Where it reads a marked one it computes the values again, in `f64`, to have the message, and raises it **there**. A prepared statement that can fault keeps its place in the function as a raise that does nothing without a
 fault. So:
 
 - a fault behind `if v(p) > 1.0 { .. }` that is never reached does not fail the run, as today;
@@ -105,8 +104,8 @@ other. The payload is the one read that raises nothing where it stands, for a pa
 together; `Ir::moved_statement_can_fault` follows the tests inside the code moved and takes a slot for a payload none of
 them holds for. `temperature().unwrap_or(300.0)` holds its test and takes none.
 
-The messages are not stored in the pin: a pin has a fixed size, and the second computation runs only in a run that
-holds a fault.
+The messages are not stored in the pin: a pin has a fixed size, and the second computation runs only where a fault
+is raised, which ends the evaluation.
 
 ## 5. Sensitivities
 

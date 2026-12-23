@@ -9,6 +9,7 @@
 //! - `demand`: what of the constant is read by code that is not, and so is worth storing.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use piperine_ir::{Body, ExpressionId, Ir, ModelTypeKind, StatementId, ValueType};
 
@@ -115,14 +116,20 @@ impl PreparedValues {
         &self.steps
     }
 
-    /// Whether computing the values can fault: the pin then ends in the byte that says whether a fault is held.
+    /// Whether computing the values can fault: the pin then ends in the marks of the faults it holds.
     pub fn can_fault(&self) -> bool {
         self.slots > 0
     }
 
-    /// The size of the pin in bytes: the values one after another, then the byte of the faults.
+    /// The size of the pin in bytes: the values one after another, then the marks of the faults.
     pub fn size(&self) -> u32 {
-        self.items.last().map_or(0, |item| item.offset + item.width) + u32::from(self.can_fault())
+        self.faults().end
+    }
+
+    /// The bytes of the pin that mark the faults it holds, one bit a slot, the first slot in the lowest bit of the last byte.
+    pub fn faults(&self) -> Range<u32> {
+        let values = self.items.last().map_or(0, |item| item.offset + item.width);
+        values..values + self.slots.div_ceil(8)
     }
 
     /// What the computation reads: params, session parameters and the `GLOBAL` pins of the temperature and the analysis.
@@ -131,7 +138,7 @@ impl PreparedValues {
     }
 
     /// `set`, the reads of a function of `mode`, with the pin when the function may read a prepared value, and with what the
-    /// computation reads when it can fault: a function that finds a fault held computes the values again, for its message.
+    /// computation reads when it can fault: a function that reads a value whose fault is held computes it again, for its message.
     pub(crate) fn read_by(&self, mode: PlanMode, mut set: ReadSet) -> ReadSet {
         if self.is_empty() || !mode.reads_prepared() {
             return set;

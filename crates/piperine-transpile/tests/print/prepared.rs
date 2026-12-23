@@ -72,8 +72,8 @@ fn a_param_only_chain_adds_no_line_to_the_generic_function() {
 
 #[test]
 fn a_step_that_can_fault_is_an_attempt_and_its_fault_is_raised_where_it_stood_and_where_it_is_read() {
-    // `g` may panic (slot 0), `h` reads it (slot 1) and the value stored is `h` (slot 2): the pin holds 8 bytes and the byte of
-    // the faults; the block raises slot 0 where `let g` stood and slot 2 where `h` is read
+    // `g` may panic (slot 0), `h` reads it (slot 1) and the value stored is `h` (slot 2): the pin holds 8 bytes and the byte
+    // that marks the faults; the block raises slot 0 where `let g` stood and slot 2 where `h` is read
     let ir = SourceElaboration::ir(
         "use std::core::panic;\nmodule D(p: Electrical) { r: f64 = 4.0; }\n\
          analog for D { let g = if r < 0.0 { panic(\"r is negative\") } else { r.sqrt() }; let h = g * 2.0; i(p, gnd) +> h * v(p); }\n\
@@ -81,10 +81,10 @@ fn a_step_that_can_fault_is_an_attempt_and_its_fault_is_raised_where_it_stood_an
         "Top",
     );
     let printed = PrintedBody::of(&ir, "D");
-    for expected in ["let fault0_ = step0_.fault();", "let item0_: runtime::Attempt<R> = runtime::Attempt::of(|| {", "runtime::PreparedFaults::of(vec![fault0_, fault1_, fault2_])", "out_[8] = u8::from(faults_.any());"] {
+    for expected in ["let fault0_ = step0_.fault();", "let item0_: runtime::Attempt<R> = runtime::Attempt::of(|| {", "runtime::PreparedFaults::of(vec![fault0_, fault1_, fault2_])", "faults_.mark(&mut out_[8..9]);"] {
         assert!(printed.prepared.contains(expected), "no `{expected}` in\n{}", printed.prepared);
     }
-    for expected in ["prepared_.raise(0);", "R::constant(prepared_.sound(2).at::<f64>(0))", ".with_faults(|| Self::prepared_block::<f64>(r).1);"] {
+    for expected in ["prepared_.raise(0);", "R::constant(prepared_.sound(2).at::<f64>(0))", "let prepared_faults_ = || Self::prepared_block::<f64>(r).1;", "prepared_pin_.with_faults(&prepared_faults_);"] {
         assert!(printed.terms.contains(expected), "no `{expected}` in\n{}", printed.terms);
     }
     assert!(!printed.terms.contains("r is negative"), "the message comes from the computation:\n{}", printed.terms);

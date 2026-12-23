@@ -2,9 +2,9 @@
 //! computing them raised.
 //!
 //! The function `prepared:values` computes the values in `f64` and writes them to one pin, one after another. It never
-//! faults for a value: a step that panics is caught (`Attempt`), and what needed it holds the same message. When a value holds
-//! a fault, the last byte of the pin is 1; a function that finds it so computes the values again for the messages, and raises
-//! each where its value is read.
+//! faults for a value: a step that panics is caught (`Attempt`), and what needed it holds the same message. The pin ends in one
+//! bit a slot, set when the slot holds a fault; a function that reads a value so marked computes the values again, for the
+//! message, and raises it there. A fault nothing reads costs a run nothing.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -60,40 +60,48 @@ impl PreparedFaults {
         PreparedFaults(messages)
     }
 
-    /// Whether some slot holds a fault.
-    pub fn any(&self) -> bool {
-        self.0.iter().any(Option::is_some)
-    }
-
-    /// Panics with the message of `slot` when it holds a fault.
-    fn raise(&self, slot: usize) {
-        if let Some(Some(message)) = self.0.get(slot) {
-            Panic::raise(message.clone());
+    /// Sets in `marks`, all clear, the bit of each slot that holds a fault.
+    pub fn mark(&self, marks: &mut [u8]) {
+        let bytes = marks.len();
+        for slot in (0..self.0.len()).filter(|slot| self.0[*slot].is_some()) {
+            let (byte, bit) = Self::place(bytes, slot);
+            marks[byte] |= bit;
         }
     }
-}
 
-/// The bytes of the pin of the prepared values, `N` of them, as a function read them, and the faults computing the values
-/// raised.
-#[derive(Clone, Debug)]
-pub struct PreparedPin<const N: usize> {
-    /// The bytes.
-    bytes: [u8; N],
-    /// The faults; none but in a function that found one held.
-    faults: PreparedFaults,
-}
-
-impl<const N: usize> PreparedPin<N> {
-    /// The pin of the bytes `pin`.
-    pub fn of(pin: &[u8]) -> PreparedPin<N> {
-        let mut bytes = [0u8; N];
-        bytes.copy_from_slice(&pin[..N]);
-        PreparedPin { bytes, faults: PreparedFaults::default() }
+    /// Where the mark of `slot` is in a run of `bytes` that ends in the marks: its byte and its bit in it, slot 0 in the lowest
+    /// bit of the last byte.
+    fn place(bytes: usize, slot: usize) -> (usize, u8) {
+        (bytes - 1 - slot / 8, 1 << (slot % 8))
     }
 
-    /// This pin with the faults `compute` finds, asked only when the last byte says that a fault is held.
-    pub fn with_faults(self, compute: impl FnOnce() -> PreparedFaults) -> PreparedPin<N> {
-        if self.bytes.last().is_some_and(|held| *held != 0) { PreparedPin { faults: compute(), ..self } } else { self }
+    /// The message of `slot`.
+    fn message(&self, slot: usize) -> Option<&String> {
+        self.0.get(slot)?.as_ref()
+    }
+}
+
+/// The bytes of the pin of the prepared values, `N` of them, as a function read them, and how to find the faults computing the
+/// values raised.
+#[derive(Clone, Copy)]
+pub struct PreparedPin<'f, const N: usize> {
+    /// The bytes.
+    bytes: [u8; N],
+    /// The computation that gives the faults, for a pin that may hold one.
+    faults: Option<&'f dyn Fn() -> PreparedFaults>,
+}
+
+impl<'f, const N: usize> PreparedPin<'f, N> {
+    /// The pin of the bytes `pin`.
+    pub fn of(pin: &[u8]) -> PreparedPin<'f, N> {
+        let mut bytes = [0u8; N];
+        bytes.copy_from_slice(&pin[..N]);
+        PreparedPin { bytes, faults: None }
+    }
+
+    /// This pin, whose faults `compute` gives: asked only where a value whose fault is held is read.
+    pub fn with_faults(self, compute: &'f dyn Fn() -> PreparedFaults) -> PreparedPin<'f, N> {
+        PreparedPin { faults: Some(compute), ..self }
     }
 
     /// The value of type `T` at byte `offset`.
@@ -102,14 +110,18 @@ impl<const N: usize> PreparedPin<N> {
     }
 
     /// This pin, for the read of a value whose fault is held in `slot`: a panic with its message when it holds one.
-    pub fn sound(&self, slot: usize) -> &PreparedPin<N> {
-        self.faults.raise(slot);
+    pub fn sound(&self, slot: usize) -> &PreparedPin<'f, N> {
+        self.raise(slot);
         self
     }
 
     /// Panics with the fault of `slot` when it holds one: where a statement that can fault stood.
     pub fn raise(&self, slot: usize) {
-        self.faults.raise(slot);
+        let (byte, bit) = PreparedFaults::place(N, slot);
+        if self.bytes[byte] & bit != 0 {
+            let message = self.faults.and_then(|compute| compute().message(slot).cloned());
+            Panic::raise(message.unwrap_or_else(|| "a value of the params faulted when it was computed and not when it was computed again".to_string()));
+        }
     }
 }
 
@@ -140,17 +152,26 @@ mod tests {
 
     #[test]
     fn a_value_is_read_from_its_bytes_and_a_fault_raised_where_its_slot_is_read() {
-        let mut bytes = [0u8; 10];
+        // two values of 8 bytes, 1 byte and the marks of ten slots in two; slots 1 and 9 hold a fault
+        let mut bytes = [0u8; 11];
         bytes[..8].copy_from_slice(&2.5f64.to_le_bytes());
         bytes[8] = 1;
-        let faults = || PreparedFaults::of(vec![None, Some("the loop ran too long".to_string())]);
-        let sound = PreparedPin::<10>::of(&bytes).with_faults(|| panic!("asked with no fault held"));
-        assert_eq!((sound.at::<f64>(0), sound.sound(1).at::<bool>(8)), (2.5, true));
-        bytes[9] = 1;
-        let held = PreparedPin::<10>::of(&bytes).with_faults(faults);
-        assert_eq!(held.sound(0).at::<f64>(0), 2.5);
-        assert_eq!(Raised::message(|| held.raise(1)), "the loop ran too long");
-        assert!(faults().any());
-        assert!(!PreparedFaults::of(vec![None]).any());
+        let mut messages = vec![None; 10];
+        messages[1] = Some("the loop ran too long".to_string());
+        messages[9] = Some("the index is out of range".to_string());
+        let faults = PreparedFaults::of(messages);
+        faults.mark(&mut bytes[9..]);
+        assert_eq!(bytes[9..], [0b10, 0b10]);
+        let asked = std::cell::Cell::new(0);
+        let compute = || {
+            asked.set(asked.get() + 1);
+            faults.clone()
+        };
+        let pin = PreparedPin::<11>::of(&bytes).with_faults(&compute);
+        assert_eq!((pin.at::<f64>(0), pin.sound(0).at::<f64>(0), pin.sound(8).at::<bool>(8)), (2.5, 2.5, true));
+        assert_eq!(asked.get(), 0, "a read of a sound value computes nothing again, though the pin holds two faults");
+        assert_eq!(Raised::message(|| pin.raise(1)), "the loop ran too long");
+        assert_eq!(Raised::message(|| assert!(pin.sound(9).at::<bool>(8))), "the index is out of range");
+        assert_eq!(asked.get(), 2, "the read of a value that faulted does, once each");
     }
 }

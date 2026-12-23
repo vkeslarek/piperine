@@ -7,8 +7,9 @@
 //!
 //! A step that can fault runs as a `runtime::Attempt`: the function does not fault, for the code that reads the value may not
 //! run. What such a step gives is an attempt too (`attempt<k>_` for local `k`), and a step that reads it opens it first, so the
-//! message goes with the value. `prepared_block` then returns the faults beside the values, and the last byte of the pin says
-//! whether there is one: a function that finds it set runs `prepared_block` again and raises each fault where its value is read.
+//! message goes with the value. `prepared_block` then returns the faults beside the values, and the pin ends in a mark for each
+//! slot that holds one: a function that reads a value so marked runs `prepared_block` again, for the message, and raises it there.
+//! One that reads no such value computes nothing again.
 //!
 //! A block of many lines is printed in runs (`analog/chunks.rs`), as a `terms` block is.
 
@@ -229,7 +230,7 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
     }
 
     /// The lines of `prepared_values` after its reads: the block run over `f64`, and each value written at its bytes. A value
-    /// that faulted leaves zeros, which no function reads: the last byte says that a fault is held.
+    /// that faulted leaves zeros, which no function reads: its slot is marked.
     fn write_lines(&self, arguments: &str) -> Vec<String> {
         let prepared = self.printer.plan.prepared();
         let bound = match (prepared.items().is_empty(), prepared.can_fault()) {
@@ -246,7 +247,8 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
             });
         }
         if prepared.can_fault() {
-            writes.push(format!("out_[{}] = u8::from(faults_.any());", prepared.size().saturating_sub(1)));
+            let marks = prepared.faults();
+            writes.push(format!("faults_.mark(&mut out_[{}..{}]);", marks.start, marks.end));
         }
         let writes: Vec<String> = writes.iter().map(|line| format!("    {line}")).collect();
         vec![format!("let {bound} = Self::prepared_block::<f64>({arguments});"), FrameAccess::write_bytes(0, &format!("{{\n{}\n}}", writes.join("\n"))), "Ok(())".to_string()]
@@ -259,14 +261,16 @@ impl AnalogPrinter<'_> {
         format!("runtime::PreparedPin<{}>", self.plan.prepared().size())
     }
 
-    /// The lines that bind read `i` of a function, the pin of the prepared values, from its lens `cx`: its bytes, with the faults
-    /// when it holds one. The reads the values are computed from are bound before it.
+    /// The lines that bind read `i` of a function, the pin of the prepared values, from its lens `cx`: its bytes, with
+    /// the computation that says the message of a fault it holds. The reads the values are computed from are bound before it.
     pub(crate) fn decode_prepared(&self, cx: &str, i: usize) -> String {
         let (name, held) = (ExpressionPrinter::prepared_name(), Text::generated("prepared_pin"));
         let mut lines = vec![format!("let {held} = {cx}.with_bytes(ReadPosition::at({i}), runtime::PreparedPin::<{}>::of)?;", self.plan.prepared().size())];
         if self.plan.prepared().can_fault() {
             let arguments: Vec<String> = self.plan.functions().iter().filter(|f| f.mode == PlanMode::Prepared).flat_map(|f| &f.reads).map(|source| self.read_name(*source)).collect();
-            lines.push(format!("let {held} = {held}.with_faults(|| Self::prepared_block::<f64>({}).1);", arguments.join(", ")));
+            let faults = Text::generated("prepared_faults");
+            lines.push(format!("let {faults} = || Self::prepared_block::<f64>({}).1;", arguments.join(", ")));
+            lines.push(format!("let {held} = {held}.with_faults(&{faults});"));
         }
         lines.push(format!("let {name} = &{held};"));
         lines.join("\n")
