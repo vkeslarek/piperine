@@ -1337,7 +1337,7 @@ class ParamsCheck:
         if awake := [f"{name}={given[name]} {how or f'moves {size:.3g}'}" for name, sizes in idle.items() for size, how in [max(sizes)] if size >= 1.0 and "selector" not in how]:
             return Verdict("fail", max(max(sizes)[0] for sizes in idle.values()), f"said to rest: {'; '.join(awake)}")
         self.named_in[case.matrix] |= set(moved)
-        self.held_in[case.matrix] |= {name for name in moved if any(row.covers(case.matrix, case.name, name) for row in AT_REST)}
+        self.held_in[case.matrix] |= {name for name in {**moved, **idle} if any(row.covers(case.matrix, case.name, name) for row in AT_REST)}
         self.held_in[case.matrix] |= {name for name, sizes in moved.items() if any(size >= 1.0 and "selector" not in how for size, how in sizes)}
         if not moved:
             return Verdict("n/a", note="no cell names a param the deck gives")
@@ -1373,21 +1373,19 @@ class ParamsCheck:
             return math.inf, f"is a selector, and moves {size:.2g} without it"
         return (other, f"moves {size:.2g} without it and {other:.3g} {'a fifth above' if given else 'at 1'}") if other > size else (size, f"moves {size:.2g}")
 
-    @staticmethod
-    def nowhere(checks):
-        """The params each matrix names that no cell of it holds and no row of `AT_REST` explains."""
-        return [(matrix, sorted(names - check.held_in[matrix])) for check in checks if isinstance(check, ParamsCheck) for matrix, names in check.named_in.items() if names - check.held_in[matrix]]
+    def held(self, matrix):
+        """The params the cells of the family of `matrix` hold or a row of `AT_REST` explains, its smoke matrix and its own together."""
+        return set().union(*(held for other, held in self.held_in.items() if Family.name(other) == Family.name(matrix)))
 
     @staticmethod
-    def restless(checks):
-        """The params conditions say rest that no cell of the family holds, in the matrices that are the family's own."""
-        found = []
+    def nowhere(checks):
+        """The params each matrix names, or says rest, that no cell of its family holds and no row of `AT_REST` explains: two lists of matrices."""
+        named, resting = [], []
         for check in checks:
-            for matrix, names in check.rest_in.items() if isinstance(check, ParamsCheck) else ():
-                held = set().union(*(held for other, held in check.held_in.items() if Family.name(other) == Family.name(matrix)))
-                if names - held:
-                    found.append((matrix, sorted(names - held)))
-        return found
+            if isinstance(check, ParamsCheck):
+                for found, names_in in ((named, check.named_in), (resting, check.rest_in)):
+                    found += [(matrix, sorted(left)) for matrix, names in names_in.items() if (left := names - check.held(matrix))]
+        return named, resting
 
     @staticmethod
     @functools.cache
@@ -1693,14 +1691,14 @@ class Audit:
             print(f"{matrix:28} {check:13}" + "".join(f"{counts[status]:10}" for status in self.STATUSES))
         names = {check.NAME for check in self.checks}
         idle = [row for row in EXPLANATIONS if row not in self.used and row.check in names and set() < {name for name in self.on_disk() if re.fullmatch(row.matrix, name)} <= set(self.matrices)] if not self.prefix else []
-        for matrix, named in ParamsCheck.nowhere(self.checks):
+        claimed, resting = ParamsCheck.nowhere(self.checks)
+        for matrix, named in claimed:
             print(f"named in {matrix} and held by no cell: {', '.join(named)}")
-        restless = ParamsCheck.restless(self.checks) if not self.prefix else []
-        for matrix, named in restless:
+        for matrix, named in resting:
             print(f"at rest in {matrix} and held by no cell of the family: {', '.join(named)}")
         for row in idle:
             print(f"explains nothing: {row.check} {row.matrix} {row.case}")
-        return sum(counts["fail"] for counts in self.totals.values()) + len(idle) + len(restless)
+        return sum(counts["fail"] for counts in self.totals.values()) + len(idle) + (0 if self.prefix else len(resting))
 
 
 class CommandLine:
