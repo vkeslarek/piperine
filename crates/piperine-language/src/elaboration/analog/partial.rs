@@ -63,7 +63,8 @@ impl AnalogLowering<'_, '_, '_> {
                 standalone.values.in_replay = true;
                 standalone.values.inline_lets = false;
             }
-            let expr = self.values().lower_expression(&mut standalone, value)?;
+            let read_at = self.expression_origin(value);
+            let expr = self.values().lower_standalone_value(&mut standalone, read_at, value)?;
             scope.adopt_standalone(&mut standalone);
             scope.values.locals = standalone.values.locals.clone();
                 self.differentiated(scope, expr, unknown, None, span, &origin)?

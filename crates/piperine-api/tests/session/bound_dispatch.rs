@@ -166,7 +166,7 @@ impl BoundDispatchDesign {
     }
 
     /// The design whose `Body` runs `statement` in its `analog` block before it drives 1 V.
-    fn stating(items: &str, statement: &str) -> String {
+    fn with_statement(items: &str, statement: &str) -> String {
         format!(
             "{items}\npub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ {statement} v(p, n) +> 1.0; }}\n\
              module Top() {{\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n}}\n"
@@ -1357,9 +1357,9 @@ fn a_panic_fails_the_run_from_every_body() {
     let items = "fn boom(x: f64) -> f64 { if x > 0.0 { panic(\"boom\") } else { x } }";
     BoundDispatchDesign::assert_panics_in_every_position(items, "boom(1.0)", "boom");
     BoundDispatchDesign::assert_in_every_position(items, "boom(-1.0)", -1.0);
-    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating("", "if v(p, n) > -1.0 { panic(\"unread statement\"); }"), "op", "unread statement");
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement("", "if v(p, n) > -1.0 { panic(\"unread statement\"); }"), "op", "unread statement");
     let called = "fn check(x: f64) { if x > -1.0 { panic(\"checked\"); } }";
-    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(called, "check(v(p, n));"), "op", "checked");
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(called, "check(v(p, n));"), "op", "checked");
     let reaction = "module Top() {}\ndigital for Top { on at(1u) { panic(\"in a reaction\"); } }\n";
     BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
 }
@@ -1378,7 +1378,7 @@ fn a_fault_no_contribution_reads_fails_the_run() {
         ("1u8 << (v(p, n) * 0.0 - 1.0) as i8;", "a shift by a negative amount"),
         ("quotient((v(p, n) * 0.0) as i32);", "integer division by zero"),
     ] {
-        BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, statement), "op", text);
+        BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(items, statement), "op", text);
     }
 }
 
@@ -1399,7 +1399,7 @@ fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
     }
     BoundDispatchDesign::assert_in_every_position(items, "read(1.0)", 11.0);
     BoundDispatchDesign::assert_in_every_position(items, "read(-1.0)", 22.0);
-    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, "panic(which(v(p, n)).name());"), "op", "above");
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(items, "panic(which(v(p, n)).name());"), "op", "above");
 }
 
 /// §1 rule 11: `panic` in every position a value stands in, as any generic function: with its turbofish, as an

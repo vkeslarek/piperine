@@ -29,12 +29,17 @@ impl AnalogLowering<'_, '_, '_> {
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
-        let density = self.values().lower_expression(&mut standalone, *density)?;
+        // the locals the density binds (the chains of `let`s it reads) take the ids after the table's own
+        standalone.values.locals = scope.values.locals.clone();
+        let (density, read_at) = (*density, self.expression_origin(*density));
+        let density = self.values().lower_standalone_value(&mut standalone, read_at, density)?;
         scope.adopt_standalone(&mut standalone);
-        if !standalone.values.locals.is_empty() {
+        // a local that no block of the density binds has nowhere to stand
+        if standalone.values.locals.len() != scope.values.locals.len() + standalone.values.named.block_bound() {
             self.refuse(scope.values.file, span, AnalogForm::ClosureOrOptionBindingInsideNoiseDensity);
             return None;
         }
+        scope.values.locals = standalone.values.locals;
         let group = self.noise_group(scope, rest.first().copied())?;
         let source = self.state.digital.structure.noise_sources.len() as u32;
         self.state.digital.structure.noise_sources.push(NoiseSource { name: format!("noise{source}"), group, density, origin: origin.clone() });

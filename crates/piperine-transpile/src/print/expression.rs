@@ -912,6 +912,15 @@ impl<'a> ExpressionPrinter<'a> {
         self.closure_text(e, false)
     }
 
+    /// The function `e` of a `limit` (§14.7.1): a closure as it is written, a named function as the closure that calls it.
+    pub(super) fn limiter(&self, e: ExpressionId) -> Result<String, TranspileError> {
+        let Expression::FunctionRef(function) = self.ir.expression(e) else {
+            return self.closure(e);
+        };
+        let call = self.call_text(*function, vec!["proposed".to_string(), "previous".to_string()]);
+        Ok(format!("move |proposed, previous| {call}"))
+    }
+
     /// The closure `e` with each parameter written with its Rust type, the checked type of its local:
     /// `move |a: A, b: B| body`. A closure value is cast to its function type (`typed_function_value`), and a
     /// cast gives Rust no expected signature to infer an untyped parameter from, so a body that calls a
