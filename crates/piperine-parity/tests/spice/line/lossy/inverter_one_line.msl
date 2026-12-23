@@ -1,0 +1,21 @@
+//! Twin of `inverter_one_line.cir`: the circuit of ngspice's ltra1_1_line deck, a MOS inverter driving the RLC line into a capacitor, with the pulse of the deck, to 22 ns.
+mod devices;
+use devices::*;
+use std::spice::line::{LineStepControl, LossyTransmissionLine};
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+use std::spice::passive::Capacitor;
+use std::spice::source::{VoltageSource, pulse};
+
+module InverterOneLine() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    let m5 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1.8e-05), l: Some(9e-07), vto: Some(0.8), kp: Some(4.8e-05), gamma: Some(0.3), phi: Some(0.55), lambda: 0.0, cgso: 0.0, cgdo: 0.0, cj: Some(0.0), cjsw: Some(0.0), tox: Some(1.8e-08), ld: 0.0 }(a, g, gnd, gnd);
+    let m6 = Mos1 { polarity: MosfetPolarity::Pmos, w: Some(3.6e-05), l: Some(1e-06), vto: Some(-0.8), kp: Some(2.1e-05), gamma: Some(0.45), phi: Some(0.61), lambda: 0.0, cgso: 0.0, cgdo: 0.0, cj: Some(0.0), cjsw: Some(0.0), tox: Some(1.8e-08), ld: 0.0 }(a, g, vdd, vdd);
+    let cn2 = Capacitor { c: 0.025398e-12 }(a, gnd);
+    let cn3 = Capacitor { c: 0.007398e-12 }(b, gnd);
+    let o1 = LossyTransmissionLine { rel: 1.0, r: 12.45, g: 0.0, l: 8.972e-9, c: 0.468e-12, len: 16.0, step_control: LineStepControl::StepLimit, compactrel: Some(1.0e-3), compactabs: Some(1.0e-14) }(a, gnd, b, gnd);
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let vs = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 15.9n, tr: 0.2n, tf: 0.2n, pw: Some(15.8n), per: Some(32n) } };
+}

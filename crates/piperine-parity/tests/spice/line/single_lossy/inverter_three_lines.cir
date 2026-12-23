@@ -1,0 +1,22 @@
+* the circuit of ngspice's txl2_3_line deck, two MOS inverters each driving a lossy line and a third line at the input, driven by a pulse of 2.36 V to 2.5 V with 8 ns edges, which keeps both stages between the rails
+M5 0 g a 0 mn0p9 w=18u l=0.9u
+M6 vdd g a vdd mp1p0 w=36u l=1.0u
+M1 0 b c 0 mn0p9 w=18u l=0.9u
+M2 vdd b c vdd mp1p0 w=36u l=1.0u
+CN2 a 0 0.025398e-12
+CN3 b 0 0.007398e-12
+CN4 c 0 0.025398e-12
+CN5 d 0 0.007398e-12
+CN6 e 0 0.007398e-12
+CN7 g 0 0.007398e-12
+Y1 a 0 b 0 ymod
+Y2 c 0 d 0 ymod
+Y3 e 0 g 0 ymod
+VSUPPLY vdd 0 DC 5.0
+VS g 0 PULSE(2.36 2.5 1n 8n 8n 8n 60n)
+.model mn0p9 nmos (level=1 vto=0.8 kp=48u gamma=0.3 phi=0.55 lambda=0.00 cgso=0 cgdo=0 cj=0 cjsw=0 tox=18000n ld=0.0)
+.model mp1p0 pmos (level=1 vto=-0.8 kp=21u gamma=0.45 phi=0.61 lambda=0.00 cgso=0 cgdo=0 cj=0 cjsw=0 tox=18000n ld=0.0)
+.model ymod txl R=12.45 L=8.972e-9 G=0 C=0.468e-12 length=16
+.options interp reltol=1e-6
+.tran 0.2n 26n 0 1p
+.end
