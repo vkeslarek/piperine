@@ -218,7 +218,7 @@ impl<'a> Body<'a> {
             DependencyTarget::ConvolutionResponse(i) => return convolution(i, 3),
             DependencyTarget::ConvolutionRelativeTolerance(i) => return convolution(i, 4),
             DependencyTarget::ConvolutionAbsoluteTolerance(i) => return convolution(i, 5),
-            DependencyTarget::Panic => return &dependencies.panics,
+            DependencyTarget::Fault => return &dependencies.faults,
             DependencyTarget::Flow(i) => (&dependencies.flow, i, "branch"),
             DependencyTarget::Charge(i) => (&dependencies.charge, i, "branch"),
             DependencyTarget::Limit(i) => (&dependencies.limits, i, "limit site"),

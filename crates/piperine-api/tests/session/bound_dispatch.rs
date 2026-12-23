@@ -1315,6 +1315,42 @@ fn a_panic_fails_the_run_from_every_body() {
     BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
 }
 
+/// T756, §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
+/// `unwrap` of `None`, an index out of range, an integer division by zero, a shift by a negative amount and a call of a
+/// function that divides. `v(p, n) * 0.0` keeps every operand a value of the run that is 0.
+#[test]
+fn a_fault_no_contribution_reads_fails_the_run() {
+    let items = "fn quotient(d: i32) -> i32 { 7 / d }";
+    for (statement, text) in [
+        ("let o = if v(p, n) > 5.0 { Some(1.0) } else { None }; o.unwrap();", "called `Option::unwrap()` on a `None` value"),
+        ("let xs = [1.0, 2.0]; xs[(v(p, n) * 0.0 + 5.0) as i32];", "the index 5 is out of range for a length of 2"),
+        ("let d = (v(p, n) * 0.0) as i32; 7 / d;", "integer division by zero"),
+        ("let d = (v(p, n) * 0.0) as i32; let unread = 7 % d;", "integer remainder by zero"),
+        ("1u8 << (v(p, n) * 0.0 - 1.0) as i8;", "a shift by a negative amount"),
+        ("quotient((v(p, n) * 0.0) as i32);", "integer division by zero"),
+    ] {
+        BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, statement), "op", text);
+    }
+}
+
+/// T756, §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
+/// `unwrap` of `None`, an index out of range, an integer division by zero, a shift by a negative amount and a call of a
+/// function that divides. `v(p, n) * 0.0` keeps every operand a value of the run that is 0.
+#[test]
+fn a_fault_no_contribution_reads_fails_the_run() {
+    let items = "fn quotient(d: i32) -> i32 { 7 / d }";
+    for (statement, text) in [
+        ("let o = if v(p, n) > 5.0 { Some(1.0) } else { None }; o.unwrap();", "called `Option::unwrap()` on a `None` value"),
+        ("let xs = [1.0, 2.0]; xs[(v(p, n) * 0.0 + 5.0) as i32];", "the index 5 is out of range for a length of 2"),
+        ("let d = (v(p, n) * 0.0) as i32; 7 / d;", "integer division by zero"),
+        ("let d = (v(p, n) * 0.0) as i32; let unread = 7 % d;", "integer remainder by zero"),
+        ("1u8 << (v(p, n) * 0.0 - 1.0) as i8;", "a shift by a negative amount"),
+        ("quotient((v(p, n) * 0.0) as i32);", "integer division by zero"),
+    ] {
+        BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, statement), "op", text);
+    }
+}
+
 /// T755, §1.2.9: a `str` a method chooses by a `match` over a value of the run is the text of a `panic`, of an `expect`, of
 /// a comparison and of an order, in an analog body, a called function and a reaction, never refused. `which(x)` is `Low`
 /// for `x < 0` and `High` otherwise, so `v(p, n)` (0 V at the first iterate, then 1 V) picks the arm in the run.

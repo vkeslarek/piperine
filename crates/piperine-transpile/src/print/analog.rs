@@ -570,8 +570,8 @@ impl<'a> AnalogPrinter<'a> {
         let mut holders = ContributionSums::holders(self.body);
         // a trace is kept as a contribution is: it writes what the block's conditions let it
         holders.extend(TracePrinter::holders(self.body));
-        // and a statement that holds a `panic`, a `let` no one reads included: it runs for that effect (§1 rule 11)
-        holders.extend(self.body.analog().unwrap_or(&[]).iter().copied().filter(|id| self.ir.holds_panic(*id)));
+        // and a statement that can fault, a `let` no one reads included: it runs for that effect (§1 rule 11)
+        holders.extend(self.body.analog().unwrap_or(&[]).iter().copied().filter(|id| self.ir.statement_can_fault(*id)));
         let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
         let delays = self.site_inputs()?;

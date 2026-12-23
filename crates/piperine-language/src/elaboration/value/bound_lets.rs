@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Statement, StatementId as LoweredStmt, ValueMethod, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::ValueLowering;
@@ -209,22 +209,17 @@ impl ValueLowering<'_, '_, '_> {
                 Expression::Local(local) => bound.contains(local),
                 Expression::Unary { .. } | Expression::If { .. } | Expression::Math { .. } | Expression::Same { .. } | Expression::Tuple(_) | Expression::Array(_) => true,
                 Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::IsVariant { .. } | Expression::Unwrap { .. } | Expression::Length(_) => true,
+                Expression::Binary { .. } | Expression::Method { .. } => true,
                 Expression::Block { statements, .. } => statements.is_empty(),
                 Expression::Cast { .. } => self.type_of(expr) == ValueType::F64,
-                Expression::Binary { operator, left, .. } => !matches!(operator, BinaryOp::Div | BinaryOp::Rem | BinaryOp::Shl | BinaryOp::Shr) || self.type_of(*left) == ValueType::F64,
-                Expression::Method { method, .. } => Self::method_evaluates_anywhere(*method),
                 _ => false,
             };
+            let left = match kind {
+                Expression::Binary { left, .. } => Some(self.type_of(*left)),
+                _ => None,
+            };
+            let own = own && !kind.can_fault_itself(&self.type_of(expr), left.as_ref());
             own && kind.operands().into_iter().all(|operand| self.evaluates_anywhere(operand, bound))
         })
-    }
-
-    /// Whether a method raises no fault for any receiver: a real's or an integer's that wraps or saturates. `clamp`
-    /// (crossed bounds), `rem_euclid` and `div_euclid` (by zero), `pow` and an integer's `abs` are taken to fault, as is any other.
-    fn method_evaluates_anywhere(method: ValueMethod) -> bool {
-        matches!(
-            method,
-            ValueMethod::Min | ValueMethod::Max | ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Fract | ValueMethod::Signum | ValueMethod::Sin | ValueMethod::Cos | ValueMethod::Tan | ValueMethod::Asin | ValueMethod::Acos | ValueMethod::Atan | ValueMethod::Sinh | ValueMethod::Cosh | ValueMethod::Tanh | ValueMethod::Powf | ValueMethod::Powi | ValueMethod::Hypot | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::Copysign | ValueMethod::MulAdd | ValueMethod::ToDegrees | ValueMethod::ToRadians | ValueMethod::Cbrt | ValueMethod::ExpM1 | ValueMethod::Ln1p
-        )
     }
 }
