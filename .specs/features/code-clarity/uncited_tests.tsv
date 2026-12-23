@@ -1050,3 +1050,7 @@ piperine-language	types_values	a_comparison_of_an_option_of_a_function_is_refuse
 piperine-parity	source_values	a_value_that_holds_a_function_value_runs	kept: values holding a function value and a self-wrapping closure compile and run
 piperine-parity	source_values	an_option_assigned_in_a_loop_has_its_derivative	kept: the derivative of an `Option` assigned in a run-time loop
 piperine-parity	source_behavior	a_ddx_through_a_closure_that_wraps_itself_is_the_slope_of_every_pass	kept: asserts the derivative through a closure chosen at run time that captures a value of its own group with a tangent; no other test differentiates a closure that wraps itself
+piperine-analog-solver	assembly	an_infinite_cross_watch_warns_and_never_fires	kept: an infinite watch value warns W0501 once, never fires and fails no solve
+piperine-language	msl	diag04_ac1_a_function_expanded_for_ddx_labels_the_call	kept: a diagnostic inside a function expanded for `ddx` labels the call in the user file
+piperine-language	msl	diag04_ac1_an_option_function_of_another_file_labels_the_call	kept: a diagnostic inside an inlined function of another file that returns an `Option` labels the call
+piperine-parity	source_values	a_cross_over_a_nan_of_known_values_warns_and_the_run_goes_on	kept: a `cross` over a NaN of known values warns and the run completes
