@@ -13820,7 +13820,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C332 (CORE-01 AC 5): `amended::core01_ac5_analysis_has_no_time_op_dc_operating` passes (`transpile-digital`)
+- [x] C332 (CORE-01 AC 5): `amended::core01_ac5_analysis_has_no_time_op_dc_operating` passes (`transpile-digital`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/digital/amended.rs`
 **Gate**: Build; Run transpile-digital
@@ -13920,7 +13920,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C340 (CORE-03 AC 3): `session::core03_ac3_where_run_key_ttol_dt_min_given` passes (`api-session`)
+- [x] C340 (CORE-03 AC 3): `session::core03_ac3_where_run_key_ttol_dt_min_given` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/session.rs`
 **Gate**: Build; Run api-session
@@ -13958,7 +13958,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C342 (CORE-04 AC 1): `validate::core04_ac1_device_declares_whole_array_discrete_pin_changed` passes (`abi-contract`)
+- [x] C342 (CORE-04 AC 1): `validate::core04_ac1_device_declares_whole_array_discrete_pin_changed` passes (`abi-contract`)
 
 **Tests**: unit: `crates/piperine-abi/tests/contract/validate.rs` (one device of `piperine-device-fixtures` per rule)
 **Gate**: Build; Run abi-contract
