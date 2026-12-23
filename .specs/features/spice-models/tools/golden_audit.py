@@ -1296,7 +1296,6 @@ AT_REST = [
     AtRest("soi/bsim4_soi", ".*", "toxp", "overwritten before it is read, by tox - dtoxcv or by the eot iteration (b4soitemp.c 1687, 1912)"),
     AtRest("soi/bsim4_soi", "[np]mos_instance_flags_op", "ic", "a .op ignores the initial conditions, as the condition says"),
     AtRest("soi/bsim3_soi_(fd|dd)", ".*", "[lwp]adice0", "the size block keeps the binned value and the charges read that of the card (b3soifdset.c 1000, b3soifdtemp.c 346; b3soiddset.c 997, b3soiddtemp.c 347)"),
-    AtRest("soi/bsim3_soi_(fd|dd)", ".*", "xdif", "the second name of xbjt (b3soifd.c, b3soidd.c 161), which the deck gives as well"),
     AtRest("soi/(smoke_)?bsim3_soi_fd", ".*", "[lwp]?(aii|bii|cii|dii|alpha[01]|beta0|agidl|bgidl|ngidl|edl|isbjt|istun|kbjt1|ndiode|ntun)|xbjt|xrec|xtun|nrb|tt|cjswg|mjswg|pbswg",
            "a term of the current or the charge of the body, which the load never puts in the circuit (b3soifdld.c 3131-3139)"),
     AtRest("soi/smoke_bsim3_soi_fd", "[np]mos_body_contact", "rbody|rbsh", "0, as the condition says: the ideal tie, the one ngspice solves (ledger B3SOIFD-8)"),
