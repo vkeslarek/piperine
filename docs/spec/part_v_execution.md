@@ -862,7 +862,8 @@ function over a carrier (§14.7); each site keeps its last value.
    seed is kept. A junction opens near its turn-on point (ngspice `MODEINITJCT`).
 3. `x̂_k` is the result of the call: it stands where the call stands, and a read of the branch's
    potential elsewhere in the expression is not limited. For differentiation `limit` is
-   transparent: `∂x̂/∂x = 1`.
+   transparent: `∂x̂/∂x = 1`. An `x` that reads other limits, through the value contributed to an explicit node (Part II §6
+   rule 19), is computed at their limited values of the same iteration, and its derivative goes through them.
 4. The right-hand side is corrected to linearize around `x̂_k` (OSDI `lim_rhs`).
 5. A site is **active** while its limited value differs from the potential beyond a
    tolerance. An active site vetoes convergence (§17.1.3). At convergence the model

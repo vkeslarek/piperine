@@ -47,7 +47,7 @@ impl<'a> Linear<'a> {
     }
 
     /// The partials as `(column, g)`: the direct ones in declaration order, then, for each
-    /// limit the value reads, the limit's own partials against the unknowns scaled by the
+    /// limit the value reads, the slopes of its unlimited input against the unknowns scaled by the
     /// value's partial against the limit.
     pub fn cols(&self) -> impl Iterator<Item = (&'a AnalogReference, f64)> + use<'a> {
         let weight = self.weight;
@@ -57,13 +57,12 @@ impl<'a> Linear<'a> {
             let direct = term.direct.iter().map(move |(p, column)| (column, weight * jac[*p]));
             let through = term.via.iter().flat_map(move |(p, held)| {
                 let limit = match held {
-                    HeldRead::Limit(limit) => Some(&instance.limits[*limit]),
+                    HeldRead::Limit(limit) => Some(*limit),
                     HeldRead::Source(_) => None,
                 };
-                let proposer = limit.and_then(|x| x.proposed.map(|(proposer, _)| (x, proposer)));
-                proposer.into_iter().flat_map(move |(x, proposer)| {
+                limit.into_iter().flat_map(move |limit| {
                     let g = jac[*p];
-                    x.partial.iter().map(move |(pp, column)| (column, weight * (g * state.functions[proposer].jacobian[*pp])))
+                    instance.limits[limit].columns.iter().zip(&state.limit_slopes[limit]).map(move |(column, slope)| (column, weight * (g * slope)))
                 })
             });
             direct.chain(through)

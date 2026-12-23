@@ -289,7 +289,7 @@ impl DerivativeClassification {
             HeldRead::Source(_) => None,
         });
         let mut columns: Vec<usize> =
-            term.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|limit| limit.partial.iter().map(|(_, c)| c))).filter_map(|c| c.index()).collect();
+            term.direct.iter().map(|(_, c)| c).chain(limits.flat_map(|limit| &limit.columns)).filter_map(|c| c.index()).collect();
         columns.sort_unstable();
         columns.dedup();
         columns

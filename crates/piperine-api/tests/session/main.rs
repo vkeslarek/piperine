@@ -17,6 +17,7 @@ mod fusion;
 mod generic_mcu;
 mod guarded_limits;
 mod let_chains;
+mod limit_chains;
 mod metadata;
 mod multiplicity;
 mod natures;
