@@ -5,7 +5,8 @@
 //! point of `dc`, a step of a transient, of the orbit of a periodic steady state, the operating point of `ac`. The bytes
 //! are the value laid out as a pin of its type holds it, decoded by that type: a scalar as `TableCell::decode` reads a
 //! carrier, a tuple, an array, a struct, an enum or an `Option` by its `CellShape`. A `let` of a nested block or of a type
-//! with no `Repr` is not listed, so its path names nothing (`E0801`, the fall-through of `Probe::resolve`).
+//! with no `Repr` is not listed, so its path names nothing (`E0801`, the fall-through of `Probe::resolve`). An explicit node
+//! (Part II §6 rule 19), which the solver holds no unknown for, is read the same way, under the path of its signal.
 
 use piperine_ir::{InstanceHandle, Ir, Observable, ObservableScope, UnlistedPlacement, ValueType};
 use piperine_plan::BodyPlan;
@@ -25,13 +26,22 @@ impl ObservablePath {
     /// (§21 rule 5). An observable the device library does not carry (one whose value reads an array carrier, which no
     /// analog function reads, ABI §7.3 condition 3) is refused by name, `P0001`, never an empty column.
     pub(crate) fn resolve(ir: &Ir, top: &str, entry: &str) -> Option<Result<Probe, Failure>> {
-        let (instance, name) = entry.rsplit_once('.')?;
+        let Some((instance, name)) = entry.rsplit_once('.') else {
+            // `q` alone is the explicit node `q` of the top, named as a node of the top is
+            return Self::explicit_nodes(ir, top).any(|name| name == entry).then(|| Self::listed(ir, top, entry, false)).flatten();
+        };
         let (paths, analog) = match instance.rsplit_once('.') {
             Some((owner, component)) if component == Observable::ANALOG_COMPONENT => (vec![owner.to_string(), format!("{top}.{owner}")], true),
             None if instance == Observable::ANALOG_COMPONENT => (vec![top.to_string()], true),
             _ => (vec![instance.to_string(), format!("{top}.{instance}")], false),
         };
         paths.into_iter().find_map(|path| Self::listed(ir, &path, name, analog))
+    }
+
+    /// The names of the explicit nodes the instance at `path` lists (Part II §6 rule 19).
+    pub(crate) fn explicit_nodes<'a>(ir: &'a Ir, path: &str) -> impl Iterator<Item = &'a str> {
+        let listed = ir.instance_at(path).map(|instance| instance.body().observables()).unwrap_or_default();
+        listed.iter().filter(|observable| observable.scope == ObservableScope::Signal).map(|observable| observable.name.as_str())
     }
 
     /// The probe of the observable `name` of the instance at `path`, read under `analog` when `analog` says so; `None` when the

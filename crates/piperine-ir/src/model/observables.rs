@@ -7,16 +7,18 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{BodyId, ExpressionId};
 use crate::model::{Ir, IrOrigin};
 
-/// Where a named `let` is written in its module.
+/// Where a named value is written in its module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ObservableScope {
     /// At the top level of the module body.
     Body,
     /// At the top level of an `analog` block of the module.
     Analog,
+    /// No `let`: an explicit node of the module (Part II §6 rule 19), a `signal` whose value is the expression contributed to it.
+    Signal,
 }
 
-/// A named `let` of a body, at the top level of the body or of its `analog` block, of a type with `Repr`.
+/// A named `let` of a body, at the top level of the body or of its `analog` block, of a type with `Repr`, or an explicit node.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Observable {
     /// The name of the `let`, the last component of the path the host names.
@@ -87,10 +89,10 @@ impl ObservableNames<'_> {
         match observable.scope {
             ObservableScope::Analog => {
                 let shadows_item = self.reserved.contains(&observable.name.as_str());
-                let shadows_body_let = self.listed.iter().any(|entry| entry.scope == ObservableScope::Body && entry.name == observable.name);
-                observable.shadowed = shadows_item || shadows_body_let;
+                let shadows_listed = self.listed.iter().any(|entry| entry.scope != ObservableScope::Analog && entry.name == observable.name);
+                observable.shadowed = shadows_item || shadows_listed;
             }
-            ObservableScope::Body => {
+            ObservableScope::Body | ObservableScope::Signal => {
                 for entry in self.listed.iter_mut().filter(|entry| entry.scope == ObservableScope::Analog && entry.name == observable.name) {
                     entry.shadowed = true;
                 }

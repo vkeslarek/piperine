@@ -29,7 +29,7 @@ pub(in crate::elaboration) enum Holding {
     Body,
     /// The expression reads a `let` of its `analog` block: the node reads as a `let` of the block, bound where it is contributed.
     Block {
-        /// Whether a local holds the value; without one the single read evaluates the expression.
+        /// Whether a local holds the value; without one the single read is the expression itself.
         local: bool,
     },
 }
@@ -95,9 +95,14 @@ impl ExplicitNodes {
         self.nodes.iter().find(|node| node.signal.declaration == declaration && node.signal.holding == Holding::Body).map(|node| node.signal.value)
     }
 
+    /// The explicit nodes of the body's own module that read as module-body `let`s do.
+    pub(in crate::elaboration) fn of_the_body(&self) -> Vec<ExplicitNode> {
+        self.nodes.iter().filter(|node| node.frame == 0 && node.signal.holding == Holding::Body).copied().collect()
+    }
+
     /// The values of the nodes of the body's own module that read as module-body `let`s do.
     pub(in crate::elaboration) fn body_values(&self) -> Vec<BodyExpressionId> {
-        self.nodes.iter().filter(|node| node.frame == 0 && node.signal.holding == Holding::Body).map(|node| node.signal.value).collect()
+        self.of_the_body().into_iter().map(|node| node.signal.value).collect()
     }
 }
 
@@ -607,17 +612,29 @@ impl AnalogLowering<'_, '_, '_> {
         let Holding::Block { local } = node.signal.holding else { return Some(true) };
         let ExplicitSignal { declaration, value, .. } = node.signal;
         self.values().bind_source(scope, declaration, value);
-        if !local {
-            return Some(true);
-        }
         // the local is numbered before those the value binds, as that of a `let` is
-        let name = self.state.design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let local = scope.values.locals.len() as u32;
-        scope.values.locals.push(Local { name, value_type: ValueType::F64, mutable: false });
+        let held = local.then(|| {
+            let name = self.state.design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+            scope.values.locals.push(Local { name, value_type: ValueType::F64, mutable: false });
+            scope.values.locals.len() as u32 - 1
+        });
         let Some(lowered) = self.values().lower_expression(scope, value) else { return Some(false) };
-        scope.values.local_index.insert(declaration, local);
-        scope.values.local_initializers.insert(local, lowered);
-        self.values().bind_let(scope, out, local, lowered, span);
+        let origin = self.state.locator.declaration(declaration);
+        let expression = match held {
+            Some(local) => {
+                scope.values.local_index.insert(declaration, local);
+                scope.values.local_initializers.insert(local, lowered);
+                self.values().bind_let(scope, out, local, lowered, span);
+                self.emit(Expression::Local(local), ValueType::F64, origin)
+            }
+            None => {
+                scope.values.node_values.insert(declaration, lowered);
+                lowered
+            }
+        };
+        if node.frame == 0 {
+            self.note_explicit_node(scope, node, expression);
+        }
         Some(true)
     }
 
@@ -655,14 +672,12 @@ impl AnalogLowering<'_, '_, '_> {
         let ExplicitSignal { declaration, value, holding, .. } = node.signal;
         let lowered = match holding {
             Holding::Body => self.values().lower_named_value(scope, declaration, value, origin),
-            Holding::Block { .. } => match scope.values.local_index.get(&declaration).copied() {
-                Some(local) => {
-                    let value_type = scope.values.locals[local as usize].value_type.clone();
-                    Some(self.emit(Expression::Local(local), value_type, origin))
-                }
-                None if scope.values.let_sources.contains_key(&declaration) => self.values().read_let_source(scope, declaration, origin),
+            Holding::Block { .. } => match (scope.values.local_index.get(&declaration).copied(), scope.values.node_values.get(&declaration).copied()) {
+                (Some(local), _) => Some(self.emit(Expression::Local(local), ValueType::F64, origin)),
+                (None, Some(held)) => Some(held),
+                (None, None) if scope.values.let_sources.contains_key(&declaration) => self.values().read_let_source(scope, declaration, origin),
                 // the search admits a read only after the contribution, in its block
-                None => {
+                (None, None) => {
                     self.internal_error("an explicit node held in its `analog` block is read where the block does not reach");
                     None
                 }

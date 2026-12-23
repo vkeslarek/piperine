@@ -146,6 +146,9 @@ pub(in crate::elaboration) struct ValueScope {
     /// The initializer of each local a plain `let` bound: a condition that reads the local reads
     /// what it holds (`selectors.rs`).
     pub(in crate::elaboration) local_initializers: BTreeMap<u32, LoweredExpr>,
+    /// The value of each explicit node held in the block being lowered that no local holds, lowered where it was contributed
+    /// (`explicit_nodes.rs`): it reads the locals of the block, so a scope with none reads the node's source.
+    pub(in crate::elaboration) node_values: BTreeMap<DeclarationId, LoweredExpr>,
     /// The value each local a statement bound was bound to (`bind_let`), until an assignment writes it: the tangent twin of a
     /// local with no source of its own to read again (a name a pattern bound, a local of a loop's replay) starts from the
     /// tangent of this value where the loop opens (`loop_tangents.rs`).
@@ -208,6 +211,7 @@ impl ValueScope {
             may_bind_locals: false,
             pattern_values: BTreeMap::new(),
             local_initializers: BTreeMap::new(),
+            node_values: BTreeMap::new(),
             bound_values: BTreeMap::new(),
             inline_lets: false,
             loops: Vec::new(),

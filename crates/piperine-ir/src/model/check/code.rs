@@ -56,7 +56,8 @@ impl TypeCheck<'_> {
     }
 
     /// The observables of a body: the expression of each is well formed where the host reads it (at the accepted
-    /// solution), has a type a `Repr` can hold, and an `analog` one reads one local of the body.
+    /// solution), has a type a `Repr` can hold, and an `analog` one reads one local of the body. The value of an explicit node reads
+    /// the locals of the `analog` block it is contributed in, as an `analog` one does.
     /// One walk serves every observable of a kind (an `analog` one, one of the body), so an expression two observables share
     /// is checked once.
     fn observables(&mut self, body: &BodyData) {
@@ -66,7 +67,7 @@ impl TypeCheck<'_> {
             let item = format!("body {} observable {}", body.name, observable.name);
             let Some(data) = ir.expressions.get(observable.expression.index()) else { continue };
             let analog = observable.scope == ObservableScope::Analog;
-            let reads_locals = analog && body.analog.is_some();
+            let reads_locals = observable.scope != ObservableScope::Body && body.analog.is_some();
             let walk = walks[usize::from(reads_locals)].get_or_insert_with(|| {
                 let mut owner = Owner::of_body(ir, body, reads_locals, item.clone());
                 owner.value_input = true;

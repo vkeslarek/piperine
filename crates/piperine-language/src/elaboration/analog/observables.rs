@@ -2,9 +2,11 @@
 //! the body or of an `analog` block, of a type with `Repr`, listed in the body's table with the
 //! expression that holds its value at the accepted solution. The IR table keeps one entry per name,
 //! with its last binding, and leaves out an `analog` `let` that shadows a param, a port, a signal or
-//! a body `let` (D-14).
+//! a body `let` (D-14). An explicit node (§6 rule 19), which the body has no node for, is listed with them under the name of its
+//! signal, so a host reads it as it reads any node.
 
 use super::AnalogLowering;
+use super::explicit_nodes::ExplicitNode;
 use piperine_ir::{BodyId, Expression, Observable, ObservableScope, UnlistedPlacement, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -35,6 +37,14 @@ impl AnalogLowering<'_, '_, '_> {
         let origin = self.state.locator.declaration(binding);
         let expression = self.emit(Expression::Local(local), value_type, origin.clone());
         scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false, shadowed: false });
+    }
+
+    /// Lists the explicit node `node` under the name of its signal, its potential held by `expression`.
+    pub(super) fn note_explicit_node(&mut self, scope: &mut ElaboratorScope, node: ExplicitNode, expression: piperine_ir::ExpressionId) {
+        let declaration = node.signal.declaration;
+        let Some(name) = self.state.design.declaration_data(declaration).name.as_ref().map(|name| name.text.clone()) else { return };
+        let origin = self.state.locator.declaration(declaration);
+        scope.analog.observables.push(Observable { name, scope: ObservableScope::Signal, expression, origin, observed: false, shadowed: false });
     }
 
     /// Whether a value of `value_type` has a `Repr`: a number, a `bool`, an integer, and an array, a tuple, an `Option`, a
@@ -81,6 +91,20 @@ impl AnalogLowering<'_, '_, '_> {
             }
             if let Some(expression) = self.observable_value(scope, &name, value, &checked, &mut shared) {
                 listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
+            }
+        }
+        // an explicit node is read by its name as the node it is written as (§6 rule 19); one held in its `analog` block was noted there
+        for node in self.state.digital.structure.explicit_nodes.of_the_body() {
+            let declaration = node.signal.declaration;
+            let expression = match self.bound_observable(scope, declaration, &CheckedType::F64) {
+                Some(bound) => Some(bound),
+                None => {
+                    let name = self.state.design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                    self.observable_value(scope, &name, node.signal.value, &CheckedType::F64, &mut shared)
+                }
+            };
+            if let Some(expression) = expression {
+                self.note_explicit_node(scope, node, expression);
             }
         }
         (listed, unlisted)

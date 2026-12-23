@@ -15,3 +15,10 @@ apart, which keeps its unknown, so no pin moves.
   value, contributed below the top level of the block or by an expression that places a module, a `limit` or a source, or over a
   `let` of the block and read before the contribution or outside the block). The value is the same; the draft named only the port
   of an instance compiled apart.
+
+**T489, the host reads an explicit node.** `Session` lists an explicit node with the named `let`s of its body
+(`ObservableScope::Signal`): `print` names it by its path, in full or relative to the top, and the default table of a run lists the
+top's in source order. Its column holds the value at the accepted solution, so in `ac` and `noise` it is the value of the operating
+point, as a named `let` is (§21 rule 5). `info` lists no signal and no unknown of the solve, before and after. An explicit node of a
+module inlined into its placer has no path (`E0801`), as every item of an inlined placement (GAPS L104). Pinned by
+`explicit_nodes::hist02_ac4_host_names_explicit_node_reads_value`.
