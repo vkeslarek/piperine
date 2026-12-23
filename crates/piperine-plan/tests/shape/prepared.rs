@@ -5,7 +5,7 @@
 use piperine_abi::raw::aspect;
 use piperine_ir::{Body, Expression, Ir, Statement, ValueType};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_plan::{BodyPlan, PlanMode, PlanTarget, PreparedCode, PreparedValues};
+use piperine_plan::{BodyPlan, PlanMode, PlanTarget, PreparedCode, PreparedTest, PreparedValues};
 
 /// The device `D` the tests plan, whose block is the text of the test.
 struct PreparedSource {
@@ -24,6 +24,9 @@ fn root(r: f64) -> f64? { if r > 0.0 { Some(r.sqrt()) } else { None } }
 enum Mode { Idle, Fixed(f64), Scaled(f64, f64) }
 fn mode(r: f64) -> Mode { if r > 9.0 { Mode::Scaled(r, 2.0) } else if r > 0.0 { Mode::Fixed(r) } else { Mode::Idle } }
 fn aged(r: f64) -> f64 { r * now() }
+fn paths(n: u32) -> f64 { if n < 2 { 1.0 } else { paths(n - 1) + paths(n - 2) } }
+fn summed(n: u32) -> f64 { let sum = 0.0; for k in 0..n { sum += (k as f64).sqrt(); } sum }
+fn through(r: f64) -> f64 { summed(r as u32) * 2.0 }
 ";
 
     /// The design whose device `D(p)`, of the params `r` and `l`, has the block `block`.
@@ -225,6 +228,52 @@ fn a_payload_read_out_of_its_test_holds_a_slot_and_one_read_under_it_does_not() 
         let plan = source.plan();
         assert_eq!((plan.prepared().items().len(), plan.prepared().can_fault()), (1, false), "{constant}: {:?}", plan.prepared());
     }
+}
+
+#[test]
+fn a_long_step_under_a_constant_test_carries_the_test() {
+    // the test is a stored `bool`, item 0, and the recursion, the loop and the call that reaches one run where it is as the source has it
+    for (block, outcome) in [
+        ("if r <= 20.0 { i(p) +> v(p) * paths(r as u32); } else { i(p) +> v(p); }", true),
+        ("if r > 20.0 { i(p) +> v(p); } else { i(p) +> v(p) * summed(r as u32); }", false),
+        ("if r <= 20.0 { i(p) +> v(p) * through(r); }", true),
+    ] {
+        let source = PreparedSource::new(block);
+        let plan = source.plan();
+        let values = plan.prepared();
+        assert_eq!(source.steps(values), ["value", "value"], "{block}");
+        assert_eq!(*source.ir.expression_type(values.items()[0].expression), ValueType::Bool, "{block}");
+        let (test, long) = (&values.steps()[0], &values.steps()[1]);
+        assert_eq!((test.slot, test.tests.len(), test.waits), (None, 0, false), "{block}");
+        assert_eq!((long.slot, long.tests.as_slice(), long.waits), (Some(0), &[PreparedTest { item: 0, outcome }][..], true), "{block}");
+        assert_eq!(values.size(), 10, "a byte, eight and the mark: {block}");
+    }
+}
+
+#[test]
+fn long_code_stays_in_the_function_where_no_constant_decides_that_it_runs() {
+    // a test of a potential, a loop the functions run, and an element read before it that may be past its end
+    PreparedSource::assert_none("if v(p) > 10.0 { i(p) +> v(p) * paths(r as u32); }");
+    PreparedSource::assert_none("if v(p) > 10.0 { let g = through(r); i(p) +> v(p) * g; }");
+    PreparedSource::assert_none("i(p) +> if v(p) > 10.0 && summed(r as u32) > 1.0 { 1.0 } else { 0.0 };");
+    PreparedSource::assert_none("for k in 0..2 { i(p) +> v(p) * summed(r as u32); }");
+    PreparedSource::assert_none("let w = [1.0, 2.0]; i(p) +> w[v(p) as usize]; i(p) +> v(p) * paths(r as u32);");
+    // straight-line code is computed ahead there, a fault of it held
+    let source = PreparedSource::new("if v(p) > 10.0 { let g = if r < 0.0 { panic(\"r is negative\") } else { r.sqrt() }; i(p) +> g * v(p); }");
+    let plan = source.plan();
+    assert_eq!(source.steps(plan.prepared()), ["g", "value"]);
+    assert!(plan.prepared().steps().iter().all(|step| step.tests.is_empty() && !step.stops && !step.waits && step.slot.is_some()), "{:?}", plan.prepared());
+}
+
+#[test]
+fn a_statement_that_faults_stops_the_long_step_after_it() {
+    let source = PreparedSource::new("if r > 64.0 { panic(\"r is too large\"); } let g = paths(r as u32); i(p) +> g * v(p);");
+    let plan = source.plan();
+    let values = plan.prepared();
+    assert_eq!(source.steps(values), ["", "g", "value"]);
+    assert_eq!(values.steps().iter().map(|step| (step.stops, step.waits)).collect::<Vec<_>>(), [(true, false), (false, true), (false, false)]);
+    let short = PreparedSource::new("if r > 64.0 { panic(\"r is too large\"); } let g = r.sqrt(); i(p) +> g * v(p);");
+    assert!(short.plan().prepared().steps().iter().all(|step| !step.stops && !step.waits), "nothing waits for the fault");
 }
 
 /// The names a plan's shape gives its functions and what they read.

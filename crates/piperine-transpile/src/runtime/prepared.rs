@@ -1,5 +1,5 @@
-//! `PreparedPin`, `PreparedFaults` and `Attempt`: the values a body computes once per change of its params, and the faults
-//! computing them raised.
+//! `PreparedPin`, `PreparedFaults`, `Attempt` and `PreparedStop`: the values a body computes once per change of its params, and
+//! the faults computing them raised.
 //!
 //! The function `prepared:values` computes the values in `f64` and writes them to one pin, one after another. It never
 //! faults for a value: a step that panics is caught (`Attempt`), and what needed it holds the same message. The pin ends in one
@@ -11,22 +11,51 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use super::control::Panic;
 use super::pin::Carried;
 
-/// What a step gave: its value, or the message of the panic it ended in.
+/// How a step ended that gave no value.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Attempt<T>(Result<T, String>);
+enum StepEnd {
+    /// It faulted, or a step before it did where the run of the block ends: the message.
+    Fault(String),
+    /// A test it stands under failed.
+    NotRun,
+}
+
+impl StepEnd {
+    /// What a read of the value the step did not give says. No function reads that of a step that did not run: it makes the same
+    /// tests.
+    fn message(&self) -> String {
+        match self {
+            StepEnd::Fault(message) => message.clone(),
+            StepEnd::NotRun => "a value of the params was read where a test it stands under fails".to_string(),
+        }
+    }
+}
+
+/// What a step gave: its value, or how it ended without one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attempt<T>(Result<T, StepEnd>);
 
 impl<T> Attempt<T> {
     /// What `step` gives. A panic of the model's own values (§1 rule 11) carries its text.
     pub fn of(step: impl FnOnce() -> T) -> Attempt<T> {
         Attempt(catch_unwind(AssertUnwindSafe(step)).map_err(|payload| match payload.downcast::<String>() {
-            Ok(message) => *message,
-            Err(payload) => payload.downcast_ref::<&str>().map_or_else(|| "a step of the values of the params failed".to_string(), |message| message.to_string()),
+            Ok(message) => StepEnd::Fault(*message),
+            Err(payload) => StepEnd::Fault(payload.downcast_ref::<&str>().map_or_else(|| "a step of the values of the params failed".to_string(), |message| message.to_string())),
         }))
     }
 
-    /// The message of the fault, if the step ended in one.
+    /// What `step` gives where `tests`, those of the params it stands under, hold; it does not run where they fail.
+    pub fn under(tests: impl FnOnce() -> bool, step: impl FnOnce() -> T) -> Attempt<T> {
+        match Attempt::of(tests).0 {
+            Ok(true) => Attempt::of(step),
+            Ok(false) => Attempt(Err(StepEnd::NotRun)),
+            Err(end) => Attempt(Err(end)),
+        }
+    }
+
+    /// What a read of the value says, if the step gave none.
     pub fn fault(&self) -> Option<String> {
-        self.0.as_ref().err().cloned()
+        self.0.as_ref().err().map(StepEnd::message)
     }
 }
 
@@ -35,7 +64,7 @@ impl<T: Clone> Attempt<T> {
     pub fn value(&self) -> T {
         match &self.0 {
             Ok(value) => value.clone(),
-            Err(message) => Panic::raise(message.clone()),
+            Err(end) => Panic::raise(end.message()),
         }
     }
 
@@ -46,7 +75,38 @@ impl<T: Clone> Attempt<T> {
 
     /// What `part` takes from the value, or the same fault.
     pub fn part<U>(&self, part: impl FnOnce(&T) -> U) -> Attempt<U> {
-        Attempt(self.0.as_ref().map(part).map_err(String::clone))
+        Attempt(self.0.as_ref().map(part).map_err(StepEnd::clone))
+    }
+}
+
+/// The fault the run of the block ends in, as far as the steps so far say: a step that may run long is not run after it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreparedStop(Option<String>);
+
+impl PreparedStop {
+    /// The start of a computation over params whose `where`s are `checks`: a run refuses params that fail one, so no step that may
+    /// run long runs on them.
+    pub fn of(checks: impl FnOnce() -> bool) -> PreparedStop {
+        match Attempt::of(checks).0 {
+            Ok(true) => PreparedStop(None),
+            Ok(false) => PreparedStop(Some("the params fail a `where`".to_string())),
+            Err(end) => PreparedStop(Some(end.message())),
+        }
+    }
+
+    /// Notes what the step `attempt` ended in: nothing after its fault runs.
+    pub fn after<T>(&mut self, attempt: &Attempt<T>) {
+        if let (None, Err(StepEnd::Fault(message))) = (&self.0, &attempt.0) {
+            self.0 = Some(message.clone());
+        }
+    }
+
+    /// What `step` gives where `tests` hold and no fault stopped the run before it; else that fault, the step not run.
+    pub fn attempt<T>(&self, tests: impl FnOnce() -> bool, step: impl FnOnce() -> T) -> Attempt<T> {
+        match &self.0 {
+            Some(message) => Attempt(Err(StepEnd::Fault(message.clone()))),
+            None => Attempt::under(tests, step),
+        }
     }
 }
 
@@ -127,7 +187,7 @@ impl<'f, const N: usize> PreparedPin<'f, N> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Attempt, Panic, PreparedFaults, PreparedPin};
+    use super::{Attempt, Panic, PreparedFaults, PreparedPin, PreparedStop};
 
     /// The text a caught panic carries.
     struct Raised;
@@ -148,6 +208,28 @@ mod tests {
         assert_eq!(reader.fault().as_deref(), Some("a.msl:1:2: the param is negative"));
         assert_eq!(reader.held(), None);
         assert_eq!(Attempt::of(|| 2.0).part(|value| value * 2.0).held(), Some(4.0));
+    }
+
+    #[test]
+    fn a_step_runs_where_its_tests_hold_and_no_fault_stopped_the_run_before_it() {
+        let runs = std::cell::Cell::new(0);
+        let step = || {
+            runs.set(runs.get() + 1);
+            2.0
+        };
+        let mut stop = PreparedStop::of(|| true);
+        assert_eq!((Attempt::under(|| true, step).held(), stop.attempt(|| true, step).held(), runs.get()), (Some(2.0), Some(2.0), 2));
+        let skipped = Attempt::under(|| false, step);
+        assert_eq!((skipped.held(), skipped.fault().is_some()), (None, true), "a read of what did not run faults");
+        stop.after(&skipped);
+        assert_eq!(stop, PreparedStop(None), "a step that did not run stops nothing");
+        let faulted: Attempt<bool> = Attempt::of(|| Panic::raise("n is too large".to_string()));
+        assert_eq!(Attempt::under(|| faulted.value(), step).fault().as_deref(), Some("n is too large"), "a test that faulted");
+        stop.after(&faulted);
+        stop.after(&Attempt::<f64>::of(|| Panic::raise("a later fault".to_string())));
+        assert_eq!(stop.attempt(|| true, step).fault().as_deref(), Some("n is too large"), "the first fault is the one of the run");
+        assert_eq!(PreparedStop::of(|| false).attempt(|| true, step).held(), None, "params a run refuses");
+        assert_eq!(runs.get(), 2, "none of these ran the step");
     }
 
     #[test]

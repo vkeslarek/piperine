@@ -6,21 +6,23 @@
 //! that compute them ([`PreparedStep`]). The `Ir` is as it was.
 //!
 //! - `constancy`: which locals and statements are constant between two changes of the params;
-//! - `demand`: what of the constant is read by code that is not, and so is worth storing.
+//! - `demand`: what of the constant is read by code that is not, and so is worth storing, and how its place comes to run;
+//! - `length`: which code may run long, and so is computed only where its place runs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use piperine_ir::{Body, ExpressionId, Ir, ModelTypeKind, StatementId, ValueType};
+use piperine_ir::{Body, DependencyTarget, ExpressionId, Ir, ModelTypeKind, StatementId, ValueType};
 
 use crate::pin::PinLayout;
 use crate::plan::{PlanMode, PlanSource, ReadSet};
 
 mod constancy;
 mod demand;
+mod length;
 
 use constancy::Constancy;
-use demand::{Demand, SourcePosition};
+use demand::{Demand, SourcePosition, StepConditions};
 
 /// One value the functions of a body read from its prepared pin.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,13 +46,22 @@ pub enum PreparedCode {
     Item(u32),
 }
 
+/// A constant test a step stands under: the value of an item, a `bool` an earlier step computes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreparedTest {
+    /// The item.
+    pub item: u32,
+    /// The value under which the step runs.
+    pub outcome: bool,
+}
+
 /// One step of the computation of the prepared values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreparedStep {
     /// What it runs.
     pub code: PreparedCode,
-    /// The slot its fault is held in: a step that can fault, or that reads a local a step that can fault writes. `None` for a
-    /// step that runs as it is.
+    /// The slot its fault is held in: a step that can fault, that may not run, or that reads a local such a step writes. `None`
+    /// for a step that runs as it is.
     pub slot: Option<u32>,
     /// The locals it reads or writes whose value an earlier step may have failed to give, in index order.
     pub attempted: Vec<u32>,
@@ -58,6 +69,12 @@ pub struct PreparedStep {
     pub written: Vec<u32>,
     /// The locals later steps read from it: the one it binds and those it writes, in index order.
     pub given: Vec<u32>,
+    /// The tests it runs under, the outermost first; none for straight-line code that cannot fault, which runs whatever they are.
+    pub tests: Vec<PreparedTest>,
+    /// Whether its fault ends the run of the block, for a later step that waits.
+    pub stops: bool,
+    /// Whether it may run long, and so runs only when the params pass their checks and no step before it that stops faulted.
+    pub waits: bool,
 }
 
 /// The values of one body that are computed once per change of its params.
@@ -75,14 +92,38 @@ pub struct PreparedValues {
     slots: u32,
     /// What the computation reads.
     reads: BTreeSet<PlanSource>,
+    /// The params whose `where` is judged before a step that waits runs, in index order; none when no step waits.
+    checks: Vec<u32>,
 }
 
 impl PreparedValues {
     /// The prepared values of `body`; none for a body that has nothing worth storing.
     pub(crate) fn of(body: Body<'_>) -> PreparedValues {
-        let constancy = Constancy::of(body);
-        let demand = Demand::of(body, &constancy);
-        PreparedLayout::new(body.ir(), &constancy, demand).values()
+        let mut constancy = Constancy::of(body);
+        let mut demand = Demand::of(body, &constancy);
+        // each pass takes at least one local out of the constant ones
+        while !demand.left().is_empty() {
+            constancy.leave(demand.left());
+            demand = Demand::of(body, &constancy);
+        }
+        PreparedLayout::new(body.ir(), &constancy, demand).values().judged(body)
+    }
+
+    /// These values with the checks of the params of `body`, when a step waits: a run refuses params that fail one before anything
+    /// reads them, so no such step may run on them.
+    fn judged(mut self, body: Body<'_>) -> PreparedValues {
+        if self.steps.iter().any(|step| step.waits) {
+            self.checks = (0u32..).zip(body.params()).filter(|(_, param)| param.check.is_some()).map(|(index, _)| index).collect();
+            for param in &self.checks {
+                self.reads.extend(ReadSet::target(body, DependencyTarget::Check(*param)).0);
+            }
+        }
+        self
+    }
+
+    /// The params whose `where` is judged before a step that waits runs.
+    pub fn checks(&self) -> &[u32] {
+        &self.checks
     }
 
     /// The bytes a value of type `ty` takes when it is stored; `None` for a type that is not: numbers and `bool`, and arrays,
@@ -189,6 +230,18 @@ struct PreparedLayout<'c, 'ir> {
     attempted: BTreeSet<u32>,
 }
 
+/// What a step runs reaches outside itself.
+struct StepReach {
+    /// The locals it reads or writes.
+    free: BTreeSet<u32>,
+    /// The locals bound before it that it writes.
+    written: BTreeSet<u32>,
+    /// The local it binds.
+    bound: Option<u32>,
+    /// How it runs.
+    conditions: StepConditions,
+}
+
 impl<'c, 'ir> PreparedLayout<'c, 'ir> {
     /// The layout of `demand`.
     fn new(ir: &'ir Ir, constancy: &'c Constancy<'ir>, demand: Demand) -> Self {
@@ -206,6 +259,9 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
             self.reads_of(code);
             self.values.steps.push(step);
         }
+        // only a step that waits asks whether one before it stopped
+        let last = self.values.steps.iter().rposition(|step| step.waits).unwrap_or(0);
+        self.values.steps.iter_mut().skip(last).for_each(|step| step.stops = false);
         for statement in self.demand.omitted() {
             let raised = self.ir.statement_can_fault(statement).then(|| slot_of.get(&statement).copied().flatten()).flatten();
             self.values.omitted.insert(statement, raised);
@@ -214,10 +270,10 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
         self.values
     }
 
-    /// What the computation runs, in source order: the statements the values need and those left out that can fault, then
+    /// What the computation runs, in source order: the statements the values need and those whose fault is to be known, then
     /// each value where it is first read.
     fn ordered(&self) -> Vec<PreparedCode> {
-        let mut needed: BTreeSet<StatementId> = self.demand.omitted().into_iter().filter(|statement| self.ir.statement_can_fault(*statement)).collect();
+        let mut needed: BTreeSet<StatementId> = self.demand.faulting(self.ir);
         let mut open: Vec<u32> = needed.iter().flat_map(|statement| self.constancy.statement(*statement).touched()).collect();
         open.extend(self.demand.items.iter().flat_map(|item| self.constancy.expression(item.expression).free.iter().copied()));
         let mut seen = BTreeSet::new();
@@ -237,22 +293,28 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
         placed.into_iter().map(|(_, code)| code).collect()
     }
 
-    /// The step that runs `code` after those laid out so far. It runs whatever the params are, out of the conditions its code
-    /// stands under, so what a condition kept from faulting may fault here: such a step holds a slot, whose fault only the code
-    /// that reads the value raises. The item it computes, if it is one, takes its bytes later (`place`).
-    fn step(&mut self, code: PreparedCode) -> PreparedStep {
-        let (free, written, bound, faults) = match code {
+    /// What `code` reaches, and how it runs.
+    fn reach(&self, code: PreparedCode) -> StepReach {
+        match code {
             PreparedCode::Statement(statement) => {
                 let reach = self.constancy.statement(statement);
-                (reach.free.clone(), reach.written.clone(), reach.binds, self.ir.moved_statement_can_fault(statement))
+                StepReach { free: reach.free.clone(), written: reach.written.clone(), bound: reach.binds, conditions: self.demand.conditions(statement).clone() }
             }
             PreparedCode::Item(index) => {
-                let expression = self.demand.items[index as usize].expression;
-                (self.constancy.expression(expression).free.clone(), BTreeSet::new(), None, self.ir.moved_expression_can_fault(expression))
+                let item = &self.demand.items[index as usize];
+                StepReach { free: self.constancy.expression(item.expression).free.clone(), written: BTreeSet::new(), bound: None, conditions: item.conditions.clone() }
             }
-        };
+        }
+    }
+
+    /// The step that runs `code` after those laid out so far. One that may run long runs only where its place would have run it.
+    /// Any other may run out of the conditions that are not constant its code stands under, so what such a condition kept from
+    /// faulting may fault here: the step holds a slot, whose fault only the code that reads the value raises. The item it computes,
+    /// if it is one, takes its bytes later (`place`).
+    fn step(&mut self, code: PreparedCode) -> PreparedStep {
+        let StepReach { free, written, bound, conditions } = self.reach(code);
         let attempted: Vec<u32> = free.intersection(&self.attempted).copied().collect();
-        let slot = (faults || !attempted.is_empty()).then(|| {
+        let slot = (conditions.faults || conditions.long || !attempted.is_empty()).then(|| {
             self.values.slots += 1;
             self.values.slots - 1
         });
@@ -263,7 +325,8 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
         if let PreparedCode::Item(index) = code {
             self.place(index, slot);
         }
-        PreparedStep { code, slot, attempted, written: written.into_iter().collect(), given: given.into_iter().collect() }
+        let tests = conditions.tests.iter().map(|(item, outcome)| PreparedTest { item: *item, outcome: *outcome }).collect();
+        PreparedStep { code, slot, attempted, written: written.into_iter().collect(), given: given.into_iter().collect(), tests, stops: conditions.stops, waits: conditions.long }
     }
 
     /// Gives item `index` the next bytes of the pin.

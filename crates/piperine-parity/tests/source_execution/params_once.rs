@@ -194,6 +194,67 @@ fn a_value_a_test_keeps_from_faulting_faults_no_run_that_does_not_reach_it() {
     reached.assert(&mut running);
 }
 
+/// Functions that a run of params past what they are for would never end: `paths(200)` makes about 2^138 calls and
+/// `exact(1000000)` 10^12 iterations, each loop under its bound.
+const LONG_FUNCTIONS: &str = "fn paths(n: u32) -> f64 { if n < 2 { 1.0 } else { paths(n - 1) + paths(n - 2) } }
+    fn exact(n: u32) -> f64 { let sum = 0.0; for j in 0..n { for k in 0..n { sum += 1.0 / ((j + k + 1) as f64); } } sum }";
+
+#[test]
+fn long_code_whose_place_is_not_reached_does_not_run() {
+    // each device guards a call that would never end by a test of a param or of the potential, 1 V at most, and the run ends at
+    // once with the conductance of the other arm; in the last one the test holds and `paths(4)` is 5
+    let row = DeviceRow {
+        items: LONG_FUNCTIONS,
+        params: "n: u32 = 200; many: u32 = 1000000; few: u32 = 4; r: f64 = 4.0;",
+        devices: &[
+            ("if n <= 20 { i(a, gnd) +> v(a) * paths(n); } else { i(a, gnd) +> v(a) * 1.0e-3; }", 1.0),
+            ("if many <= 64 { i(a, gnd) +> v(a) * exact(many); } else { i(a, gnd) +> v(a) * 2.0e-3; }", 2.0),
+            ("if v(a) > 10.0 { i(a, gnd) +> v(a) * paths(n); } i(a, gnd) +> v(a) * (1.5e-3 * r.sqrt());", 3.0),
+            ("if v(a) > 10.0 { let g = exact(many); i(a, gnd) +> v(a) * g; } i(a, gnd) +> v(a) * (2.0e-3 * r.sqrt());", 4.0),
+            ("if few <= 20 { i(a, gnd) +> v(a) * (1.0e-3 * paths(few)); } else { i(a, gnd) +> v(a); }", 5.0),
+        ],
+    };
+    row.assert(&mut row.running());
+}
+
+#[test]
+fn long_code_after_a_fault_or_a_refused_param_does_not_run() {
+    // the panic comes before the double sum of 10^12 terms, so its message comes at once; at n = 2 the sum is
+    // `1 + 1/2 + 1/2 + 1/3 = 7/3`, in mS
+    let bench = DeviceBench::new(&format!(
+        "use std::core::panic;
+        {LONG_FUNCTIONS}
+        module Device(a: Electrical) {{ n: u32 = 1000000; }}
+        analog for Device {{ if n > 64 {{ panic(\"n is too large\"); }} let g = exact(n); i(a, gnd) +> v(a) * g * 1.0e-3; }}"
+    ));
+    let mut running = bench.running();
+    let message = DeviceBench::operating_point(&mut running).expect_err("n is too large");
+    assert!(message.contains("n is too large"), "{message}");
+    running.circuit.set("Bench.d", "n", ParamValue::Integer(2)).expect("n = 2 is taken");
+    DeviceBench::assert_divider("v(o) at n = 2", 7.0 / 3.0 * 1e-3, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+
+    // a `where` refuses 200 before anything runs on it, and the param keeps its 10: `paths(10)` is 89
+    let bench = DeviceBench::new(&format!("{LONG_FUNCTIONS}\nmodule Device(a: Electrical) {{ n: u32 = 10 where n <= 20; }} analog for Device {{ i(a, gnd) +> v(a) * (1.0e-5 * paths(n)); }}"));
+    let mut running = bench.running();
+    assert!(running.circuit.set("Bench.d", "n", ParamValue::Integer(200)).is_err(), "200 fails the `where`");
+    DeviceBench::assert_divider("v(o) at n = 10", 89.0e-5, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+}
+
+#[test]
+fn a_value_an_analog_and_a_digital_function_read_is_one() {
+    // `g = 1 / r` is read by the block, from the pin, and by a drive, which computes it in place: the device conducts `g` twice
+    let bench = DeviceBench::new(
+        "module Device(a: Electrical) { r: f64 = 1000.0; let g = 1.0 / (r * r).sqrt(); signal level: Bit<f64>; level = g * 1000.0; }
+        analog for Device { i(a, gnd) +> v(a) * g + v(a) * level * 1.0e-3; }",
+    );
+    let mut running = bench.running();
+    assert!(DeviceBench::prepares(&running), "g is prepared");
+    for r in [1000.0, 250.0, 4000.0] {
+        DeviceBench::set(&mut running, "Bench.d", "r", r);
+        DeviceBench::assert_divider(&format!("v(o) at r = {r}"), 2.0 / r, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+    }
+}
+
 #[test]
 fn a_nan_operand_of_min_and_max_gives_the_other_prepared_or_not() {
     // H.2 rule 3: `(l - l) / (l - l)` is NaN. The first two blocks choose among params, in the computation; the others hold

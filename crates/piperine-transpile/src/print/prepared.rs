@@ -11,6 +11,10 @@
 //! slot that holds one: a function that reads a value so marked runs `prepared_block` again, for the message, and raises it there.
 //! One that reads no such value computes nothing again.
 //!
+//! A step the plan gives tests runs under them, each the value of an item. One that may run long (`PreparedStep::waits`) is asked
+//! of `stop_`, a `runtime::PreparedStop`, which holds the first fault the run of the block ends in, or that the params fail a
+//! `where`: the step does not run after either.
+//!
 //! A block of many lines is printed in runs (`analog/chunks.rs`), as a `terms` block is.
 
 use piperine_ir::ValueType;
@@ -134,16 +138,20 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
     /// Every step as its lines, in order.
     fn steps(&self) -> Result<PrintedSteps, TranspileError> {
         let mut printed = PrintedSteps { units: Vec::new(), names: StepNames::default() };
+        if self.printer.plan.prepared().steps().iter().any(|step| step.waits) {
+            printed.units.push(BlockUnit::Lines(vec![self.stop_line(&mut printed.names)?]));
+        }
         for step in self.printer.plan.prepared().steps() {
             let lines = match (step.slot, step.code) {
                 (None, PreparedCode::Statement(statement)) => {
                     self.name_plain(step, &mut printed.names)?;
                     vec![self.printer.direct.statement(statement)?]
                 }
-                (None, PreparedCode::Item(k)) => vec![self.item_line(k, None, &mut printed.names, None)?],
+                (None, PreparedCode::Item(k)) => vec![self.item_line(k, step, &mut printed.names)?],
                 (Some(slot), PreparedCode::Item(k)) => {
-                    let opened = self.opened(step)?;
-                    vec![self.item_line(k, Some(slot), &mut printed.names, Some(&opened))?, Self::fault_line(slot, &Self::item_name(k), &mut printed.names)]
+                    let mut lines = vec![self.item_line(k, step, &mut printed.names)?, Self::fault_line(slot, &Self::item_name(k), &mut printed.names)];
+                    lines.extend(Self::noted(step, &Self::item_name(k)));
+                    lines
                 }
                 (Some(slot), PreparedCode::Statement(_)) => self.attempted_statement(step, slot, &mut printed.names)?,
             };
@@ -161,19 +169,66 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         Ok(())
     }
 
-    /// The `let` of item `k`: its expression, or the attempt at it after `opened`, the values it reads.
-    fn item_line(&self, k: u32, slot: Option<u32>, names: &mut StepNames, opened: Option<&str>) -> Result<String, TranspileError> {
+    /// The variable that holds what stops the run.
+    fn stop_name() -> String {
+        Text::generated("stop")
+    }
+
+    /// The `let` of what stops the run, over the `where`s of the params.
+    fn stop_line(&self, names: &mut StepNames) -> Result<String, TranspileError> {
+        let printer = self.printer;
+        let mut checks = Vec::new();
+        for param in printer.plan.prepared().checks() {
+            let function = printer.plan.functions().iter().find(|function| function.mode == PlanMode::Check(*param));
+            let (Some(function), Some(param)) = (function, printer.body.params().get(*param as usize)) else {
+                return Err(printer.unsupported(&format!("the check of param {param}")));
+            };
+            checks.push(format!("Self::{}_check_block::<R>({})", param.name, printer.block_arguments(&Self::reads(function))));
+        }
+        let name = Self::stop_name();
+        names.add(name.clone(), "runtime::PreparedStop".to_string(), true);
+        Ok(format!("let mut {name} = runtime::PreparedStop::of(|| {});", Self::all_of(&checks)))
+    }
+
+    /// The condition that each of `conditions` holds, asked in order.
+    fn all_of(conditions: &[String]) -> String {
+        if conditions.is_empty() { "true".to_string() } else { conditions.join(" && ") }
+    }
+
+    /// The line that notes the fault of `step`, whose attempt is the variable `attempt`, when it stops the run.
+    fn noted(step: &PreparedStep, attempt: &str) -> Option<String> {
+        step.stops.then(|| format!("{}.after(&{attempt});", Self::stop_name()))
+    }
+
+    /// The attempt of `step` at `code`: at once, or where its tests hold and, for a step that waits, nothing stopped the run.
+    fn attempt(&self, step: &PreparedStep, code: &str) -> Result<String, TranspileError> {
+        if step.tests.is_empty() && !step.waits {
+            return Ok(format!("runtime::Attempt::of(|| {{ {code} }})"));
+        }
+        let mut tests = Vec::new();
+        for test in &step.tests {
+            let Some(item) = self.printer.plan.prepared().items().get(test.item as usize) else {
+                return Err(self.printer.unsupported(&format!("the prepared test {}", test.item)));
+            };
+            let held = if item.slot.is_some() { ".value()" } else { "" };
+            tests.push(format!("{}{}{held}", if test.outcome { "" } else { "!" }, Self::item_name(test.item)));
+        }
+        let from = if step.waits { format!("{}.attempt", Self::stop_name()) } else { "runtime::Attempt::under".to_string() };
+        Ok(format!("{from}(|| {}, || {{ {code} }})", Self::all_of(&tests)))
+    }
+
+    /// The `let` of item `k`, which `step` computes: its expression, or the attempt at it for a step that holds a slot.
+    fn item_line(&self, k: u32, step: &PreparedStep, names: &mut StepNames) -> Result<String, TranspileError> {
         let printer = self.printer;
         let Some(item) = printer.plan.prepared().items().get(k as usize) else {
             return Err(printer.unsupported(&format!("the prepared value {k}")));
         };
-        let (name, ty) = (Self::item_name(k), self.held_type(printer.ir.expression_type(item.expression), slot)?);
+        let (name, ty) = (Self::item_name(k), self.held_type(printer.ir.expression_type(item.expression), step.slot)?);
         let value = printer.direct.expression(item.expression)?;
-        names.add(name.clone(), ty.clone(), false);
-        Ok(match opened {
-            Some(opened) => format!("let {name}: {ty} = runtime::Attempt::of(|| {{ {opened}{value} }});"),
-            None => format!("let {name}: {ty} = {value};"),
-        })
+        // a later step may ask an attempt at a test, in another run
+        names.add_shared(name.clone(), ty.clone());
+        let value = if step.slot.is_some() { self.attempt(step, &format!("{}{value}", self.opened(step)?))? } else { value };
+        Ok(format!("let {name}: {ty} = {value};"))
     }
 
     /// The `let` that keeps the fault `attempt` ended in, that of slot `slot`.
@@ -194,9 +249,10 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         let types = given.iter().map(|(_, ty, _)| self.printer.direct.type_of(ty)).collect::<Result<Vec<_>, _>>()?;
         let attempt = Text::generated(&format!("step{slot}"));
         let mut lines = vec![
-            format!("let {attempt}: runtime::Attempt<{}> = runtime::Attempt::of(|| {{ {}{} {} }});", Self::tuple(&types), self.opened(step)?, self.printer.direct.statement(statement)?, Self::tuple(&outputs)),
+            format!("let {attempt}: runtime::Attempt<{}> = {};", Self::tuple(&types), self.attempt(step, &format!("{}{} {}", self.opened(step)?, self.printer.direct.statement(statement)?, Self::tuple(&outputs)))?),
             Self::fault_line(slot, &attempt, names),
         ];
+        lines.extend(Self::noted(step, &attempt));
         for (index, (local, ty)) in step.given.iter().zip(types).enumerate() {
             let name = Self::attempt_name(*local);
             lines.push(format!("let {name} = {attempt}.part(|given_| given_.{index}.clone());"));

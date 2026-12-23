@@ -89,3 +89,20 @@ fn a_step_that_can_fault_is_an_attempt_and_its_fault_is_raised_where_it_stood_an
     }
     assert!(!printed.terms.contains("r is negative"), "the message comes from the computation:\n{}", printed.terms);
 }
+
+#[test]
+fn a_long_step_runs_under_its_tests_and_after_no_fault() {
+    // slot 0 holds the panic, item 0 the test and item 1 the recursion, which asks the `where`, the panic and the test first
+    let ir = SourceElaboration::ir(
+        "use std::core::panic;\nfn paths(n: u32) -> f64 { if n < 2 { 1.0 } else { paths(n - 1) + paths(n - 2) } }\n\
+         module D(p: Electrical) { r: f64 = 4.0 where r > 0.0; n: u32 = 3; }\n\
+         analog for D { if r > 9.0 { panic(\"r is too large\"); } if n <= 20 { i(p, gnd) +> paths(n) * v(p); } }\n\
+         module Top() { signal a: Electrical; let d = D(a); }",
+        "Top",
+    );
+    let printed = PrintedBody::of(&ir, "D");
+    for expected in ["let mut stop_ = runtime::PreparedStop::of(|| Self::r_check_block::<R>(r));", "stop_.after(&step0_);", "let item1_: runtime::Attempt<R> = stop_.attempt(|| item0_, || {"] {
+        assert!(printed.prepared.contains(expected), "no `{expected}` in\n{}", printed.prepared);
+    }
+    assert!(printed.terms.contains("if prepared_.at::<bool>(0) {"), "the block asks the same test:\n{}", printed.terms);
+}

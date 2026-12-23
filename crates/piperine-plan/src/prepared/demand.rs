@@ -1,13 +1,20 @@
 //! [`Demand`]: which constant values the code that is not constant reads, and so are worth storing, and which constant statements
 //! that code still needs. A value is stored where the largest constant expression stands, when computing it, following its
 //! `let`s, is more than one operation; a cheaper one stays where it is, with the `let`s it reads.
+//!
+//! Code computed ahead must not run what its place would not have run, but for straight-line code of a bounded length
+//! ([`CodeLength`]), which costs nothing worth a rule. The walk therefore knows how each piece of code comes to run
+//! ([`Standing`]). Where constant tests alone decide, the step carries them ([`StepConditions`]). Where anything else does (a
+//! test that is not constant, the body of a loop the functions run, a `return` or a fault of code before it that they run), code
+//! that may run long is left to the functions ([`Demand::left`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Body, Expression, ExpressionId, Ir, StatementId};
+use piperine_ir::{BinaryOp, Body, Expression, ExpressionId, Ir, Statement, StatementId};
 
 use super::StorableType;
 use super::constancy::Constancy;
+use super::length::CodeLength;
 
 /// A place in the source order of a body: the path of indices from the block down, an outer one before those under it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,6 +36,39 @@ impl SourcePosition {
     }
 }
 
+/// How one step of the computation runs.
+#[derive(Clone, Debug, Default)]
+pub(super) struct StepConditions {
+    /// Whether it can fault out of its place.
+    pub(super) faults: bool,
+    /// Whether it may run long.
+    pub(super) long: bool,
+    /// Whether its fault is one of its place: no code after it runs.
+    pub(super) stops: bool,
+    /// The constant tests it stands under: the item of each, with the outcome under which the step runs.
+    pub(super) tests: Vec<(u32, bool)>,
+}
+
+/// A constant test some code stands under.
+#[derive(Clone, Debug)]
+struct StandingTest {
+    /// The test.
+    expression: ExpressionId,
+    /// The outcome under which the code runs.
+    outcome: bool,
+    /// Where the test is made.
+    position: SourcePosition,
+}
+
+/// How the place of a piece of code comes to run.
+#[derive(Clone, Debug, Default)]
+struct Standing {
+    /// The constant tests around it, the outermost first.
+    tests: Vec<StandingTest>,
+    /// Whether something that is not constant decides too.
+    varying: bool,
+}
+
 /// A constant value the functions read.
 #[derive(Clone, Debug)]
 pub(super) struct DemandedItem {
@@ -38,6 +78,8 @@ pub(super) struct DemandedItem {
     pub(super) width: u32,
     /// Where it is first read.
     pub(super) position: SourcePosition,
+    /// How the step that computes it runs.
+    pub(super) conditions: StepConditions,
 }
 
 /// The value a place names: a local, as its first `writes` writers left it, and a path of fields in it.
@@ -57,17 +99,24 @@ pub(super) struct Demand {
     pub(super) expressions: BTreeMap<ExpressionId, u32>,
     /// Where each statement that runs where it stands is.
     positions: BTreeMap<StatementId, SourcePosition>,
-    /// The constant statements among them.
-    constant: BTreeSet<StatementId>,
+    /// The constant statements among them, each with how the step that runs it runs.
+    constant: BTreeMap<StatementId, StepConditions>,
     /// The constant statements the functions still run.
     kept: BTreeSet<StatementId>,
+    /// The statements that read constants alone and may run long where a constant does not decide whether they run: the
+    /// functions run them, so nothing they give is constant.
+    left: Vec<StatementId>,
 }
 
 impl Demand {
     /// What the functions of `body` read of what `constancy` finds constant.
     pub(super) fn of(body: Body<'_>, constancy: &Constancy<'_>) -> Demand {
-        let mut walk = DemandWalk { ir: body.ir(), constancy, demand: Demand::default(), places: BTreeMap::new(), efforts: BTreeMap::new(), here: SourcePosition(vec![0]), read: Vec::new(), settled: BTreeSet::new() };
-        walk.list(constancy.block());
+        let mut walk = DemandWalk::new(body.ir(), constancy);
+        let (analog, observation) = constancy.block().split_at(body.analog().map_or(0, <[StatementId]>::len));
+        walk.list(analog);
+        // which function evaluates an observation or an input, and when, is no matter of the block
+        walk.standing.varying = true;
+        walk.list(observation);
         for input in constancy.inputs() {
             walk.input(*input);
         }
@@ -86,9 +135,35 @@ impl Demand {
         self.positions.get(&statement).is_some_and(|at| at < position)
     }
 
+    /// The statements to be taken for code that is not constant (`Constancy::leave`), after which the demand is another.
+    pub(super) fn left(&self) -> &[StatementId] {
+        &self.left
+    }
+
     /// The constant statements the functions leave out.
     pub(super) fn omitted(&self) -> Vec<StatementId> {
-        self.constant.difference(&self.kept).copied().collect()
+        self.constant().filter(|statement| !self.kept.contains(statement)).collect()
+    }
+
+    /// The constant statements.
+    fn constant(&self) -> impl Iterator<Item = StatementId> {
+        self.constant.keys().copied()
+    }
+
+    /// The constant statements whose fault the computation must know: those left out, whose fault is raised where they stood, and
+    /// those the functions keep before a step that may run long, which then does not run. The fault of a `let` whose value is an
+    /// item is the item's.
+    pub(super) fn faulting(&self, ir: &Ir) -> BTreeSet<StatementId> {
+        let long = self.constant.iter().filter(|(_, conditions)| conditions.long).map(|(statement, _)| self.position(*statement));
+        let last = long.chain(self.items.iter().filter(|item| item.conditions.long).map(|item| &item.position)).max();
+        let is_item = |statement: StatementId| matches!(ir.statement(statement), Statement::Let { initial_value, .. } if self.expressions.contains_key(initial_value));
+        let is_known = |statement: StatementId| !self.kept.contains(&statement) || (last.is_some_and(|last| self.position(statement) < last) && !is_item(statement));
+        self.constant().filter(|statement| ir.statement_can_fault(*statement) && is_known(*statement)).collect()
+    }
+
+    /// How the step that runs the constant `statement` runs.
+    pub(super) fn conditions(&self, statement: StatementId) -> &StepConditions {
+        &self.constant[&statement]
     }
 
     /// This demand with its items in source order.
@@ -102,6 +177,10 @@ impl Demand {
         self.items = order.iter().map(|old| self.items[*old].clone()).collect();
         for index in self.expressions.values_mut() {
             *index = rank[*index as usize];
+        }
+        let items = self.items.iter_mut().map(|item| &mut item.conditions);
+        for (test, _) in items.chain(self.constant.values_mut()).flat_map(|conditions| &mut conditions.tests) {
+            *test = rank[*test as usize];
         }
         self
     }
@@ -122,22 +201,107 @@ struct DemandWalk<'c, 'ir> {
     read: Vec<u32>,
     /// The locals looked at.
     settled: BTreeSet<u32>,
+    /// How long code may run.
+    lengths: CodeLength<'ir>,
+    /// How the code the walk is at comes to run.
+    standing: Standing,
+    /// How each constant statement comes to run.
+    standings: BTreeMap<StatementId, Standing>,
+    /// Whether code before the walk may have ended the run of the block, or left it, for a reason no step knows.
+    unsure: bool,
 }
 
 impl<'c, 'ir> DemandWalk<'c, 'ir> {
+    /// The passes a loop of literal bounds may have and still be sure to end: under the bound of a loop (§1 rule 11).
+    const FEW_PASSES: i128 = 1 << 24;
+    /// The bytes of a `bool`.
+    const TEST_WIDTH: u32 = 1;
+
+    /// A walk at the start of the block.
+    fn new(ir: &'ir Ir, constancy: &'c Constancy<'ir>) -> Self {
+        DemandWalk {
+            ir,
+            constancy,
+            demand: Demand::default(),
+            places: BTreeMap::new(),
+            efforts: BTreeMap::new(),
+            here: SourcePosition(vec![0]),
+            read: Vec::new(),
+            settled: BTreeSet::new(),
+            lengths: CodeLength::new(ir),
+            standing: Standing::default(),
+            standings: BTreeMap::new(),
+            unsure: false,
+        }
+    }
+
+    /// Whether constant tests alone, and faults of steps, decide that the code here runs.
+    fn is_sure(&self) -> bool {
+        !self.standing.varying && !self.unsure
+    }
+
     /// Walks the statements of a list: a constant one is noted, any other is run by the functions.
     fn list(&mut self, statements: &[StatementId]) {
         for statement in statements {
             let position = self.here.advance();
             self.demand.positions.insert(*statement, position);
             if self.constancy.is_constant_statement(*statement) {
-                self.demand.constant.insert(*statement);
-                continue;
+                let long = self.lengths.is_long_statement(*statement);
+                if !long || self.is_sure() {
+                    self.standings.insert(*statement, Standing { varying: !self.is_sure(), ..self.standing.clone() });
+                    let conditions = self.conditions(self.ir.moved_statement_can_fault(*statement), long);
+                    self.demand.constant.insert(*statement, conditions);
+                    continue;
+                }
+                // one that gives no local gives nothing to take back
+                let reach = self.constancy.statement(*statement);
+                if reach.binds.is_some() || !reach.written.is_empty() {
+                    self.demand.left.push(*statement);
+                }
             }
             for operand in self.ir.statement(*statement).operands() {
                 self.expression(operand);
             }
+            self.unsure |= self.ir.write_can_fault(*statement);
         }
+    }
+
+    /// How a step that stands here runs, one that can fault when `faults` and may run long when `long`. Straight-line code that
+    /// cannot fault runs whatever the tests are.
+    fn conditions(&mut self, faults: bool, long: bool) -> StepConditions {
+        let sure = self.is_sure();
+        self.unsure |= faults && !sure;
+        let tests = if sure && (faults || long) { self.tests() } else { Vec::new() };
+        StepConditions { faults, long, stops: faults && sure, tests }
+    }
+
+    /// The items of the tests around the walk, each stored for the steps under it to ask.
+    fn tests(&mut self) -> Vec<(u32, bool)> {
+        let mut found: Vec<(u32, bool)> = Vec::new();
+        for test in self.standing.tests.clone() {
+            let item = match self.demand.expressions.get(&test.expression) {
+                Some(item) => *item,
+                None => {
+                    let faults = self.ir.moved_expression_can_fault(test.expression);
+                    let tests = if faults { found.clone() } else { Vec::new() };
+                    self.store(test.expression, Self::TEST_WIDTH, test.position, |_| StepConditions { faults, long: false, stops: faults, tests })
+                }
+            };
+            found.push((item, test.outcome));
+        }
+        found
+    }
+
+    /// Walks `e`, which runs when `test`, made at `position`, is `outcome`.
+    fn under(&mut self, test: ExpressionId, position: &SourcePosition, outcome: bool, e: ExpressionId) {
+        let around = self.standing.clone();
+        if self.constancy.is_constant_value(test) {
+            self.standing.tests.push(StandingTest { expression: test, outcome, position: position.clone() });
+        } else {
+            self.standing.varying = true;
+        }
+        self.expression(e);
+        self.standing = around;
     }
 
     /// Walks `e`, evaluated where the block ends or before a statement of it. One that reads a local some statement writes is left as
@@ -159,10 +323,27 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
         if self.item(e) {
             return;
         }
+        self.parts(e);
+        self.unsure |= self.may_end(e);
+    }
+
+    /// Walks what runs under `e`, which the functions evaluate, in the order it runs.
+    fn parts(&mut self, e: ExpressionId) {
         let (ir, constancy) = (self.ir, self.constancy);
         let kind = ir.expression(e);
         match kind {
             Expression::Local(local) => self.read.push(*local),
+            Expression::If { condition, then, otherwise } => {
+                let position = self.here.advance();
+                self.expression(*condition);
+                self.under(*condition, &position, true, *then);
+                self.under(*condition, &position, false, *otherwise);
+            }
+            Expression::Binary { operator: operator @ (BinaryOp::And | BinaryOp::Or), left, right } => {
+                let position = self.here.advance();
+                self.expression(*left);
+                self.under(*left, &position, *operator == BinaryOp::And, *right);
+            }
             Expression::Closure { .. } => self.read.extend(&constancy.expression(e).free),
             Expression::Dispatch { value, arms } => {
                 self.expression(*value);
@@ -179,8 +360,28 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
                 for operand in kind.operands() {
                     self.expression(operand);
                 }
+                // a loop may run its body no time, or leave it anywhere
+                let around = self.standing.clone();
+                self.standing.varying |= !kind.statements().is_empty();
                 self.list(kind.statements());
+                self.standing = around;
             }
+        }
+    }
+
+    /// Whether the functions, once they have evaluated `e`, may not go on to the code after it: `e` can fault by itself, or returns. The
+    /// field of a variant stands under its test, and a loop of a few passes written in the source ends.
+    fn may_end(&self, e: ExpressionId) -> bool {
+        let ir = self.ir;
+        let kind = ir.expression(e);
+        match kind {
+            Expression::Return(_) => true,
+            Expression::VariantField { .. } => false,
+            Expression::ForRange { low, high, .. } => !matches!((ir.expression(*low), ir.expression(*high)), (Expression::Integer(low), Expression::Integer(high)) if high.saturating_sub(*low) < Self::FEW_PASSES),
+            Expression::Call { .. } => ir.expression_can_fault(e),
+            Expression::Dispatch { arms, .. } => arms.iter().any(|arm| ir.expression_can_fault(arm.body)),
+            Expression::Binary { left, .. } => kind.can_fault_itself(ir.expression_type(e), Some(ir.expression_type(*left))),
+            _ => kind.can_fault_itself(ir.expression_type(e), None),
         }
     }
 
@@ -196,18 +397,31 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
         if self.effort(e) < 2 {
             return false;
         }
+        let long = self.lengths.is_long(e);
+        if long && !self.is_sure() {
+            return false;
+        }
         let position = self.here.advance();
+        self.store(e, width, position, |walk| walk.conditions(walk.ir.moved_expression_can_fault(e), long));
+        true
+    }
+
+    /// The item expression `e`, of `width` bytes, reads its value from, evaluated at `position`: the one of the place it names, else
+    /// a new one that runs as `conditions` says. A read of a place runs nothing: how its value came to be is by the steps that gave
+    /// it.
+    fn store(&mut self, e: ExpressionId, width: u32, position: SourcePosition, conditions: impl FnOnce(&mut Self) -> StepConditions) -> u32 {
         let place = self.place(e, &position);
         let index = match place.as_ref().and_then(|place| self.places.get(place)) {
             Some(index) => *index,
             None => {
-                self.demand.items.push(DemandedItem { expression: e, width, position });
+                let conditions = if place.is_some() { StepConditions::default() } else { conditions(self) };
+                self.demand.items.push(DemandedItem { expression: e, width, position, conditions });
                 self.demand.items.len() as u32 - 1
             }
         };
         self.places.extend(place.map(|place| (place, index)));
         self.demand.expressions.insert(e, index);
-        true
+        index
     }
 
     /// The value the place `e` names when it is read at `position`; `None` for an expression that is no local nor a field of one.
@@ -243,6 +457,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
                 [binding] if constancy.statement(*binding).written.is_empty() => {
                     let named = PlaceValue { local, writes: 0, path: Vec::new() };
                     self.here = self.demand.position(*binding).inside();
+                    (self.standing, self.unsure) = (self.standings[binding].clone(), false);
                     for operand in self.ir.statement(*binding).operands() {
                         self.initial(operand, &named);
                     }

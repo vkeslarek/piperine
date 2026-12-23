@@ -42,7 +42,7 @@ pub use fusion::{
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
 pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;
-pub use prepared::{PreparedCode, PreparedItem, PreparedStep, PreparedValues};
+pub use prepared::{PreparedCode, PreparedItem, PreparedStep, PreparedTest, PreparedValues};
 pub use plan::{BodyPlan, DelayedPins, FunctionPlan, InterfaceDirection, InterfacePort, PlanMode, PlanPins, ResolvedPins, PlanSource, PlanTarget, PlanTerm};
 pub use resolved::DriveLayout;
 pub use widths::NumberLayout;

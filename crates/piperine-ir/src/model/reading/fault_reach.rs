@@ -180,6 +180,12 @@ impl Ir {
         FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: vec![statement], expressions: Vec::new(), seen: BTreeSet::new() }.found()
     }
 
+    /// Whether the write `statement` makes can fault, what it evaluates aside: an element of an array out of range, or a compound
+    /// division, remainder or shift.
+    pub fn write_can_fault(&self, statement: StatementId) -> bool {
+        FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: Vec::new(), expressions: Vec::new(), seen: BTreeSet::new() }.writes_can_fault(statement)
+    }
+
     /// Whether the evaluation of `expression` where it stands can fault, in itself, in what runs under it or in a function it
     /// calls.
     pub fn expression_can_fault(&self, expression: ExpressionId) -> bool {

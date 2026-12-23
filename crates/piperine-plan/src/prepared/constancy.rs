@@ -86,6 +86,8 @@ pub(super) struct Constancy<'ir> {
     bindings: BTreeMap<u32, Binding>,
     /// The locals whose value is constant.
     constant: BTreeSet<u32>,
+    /// The lists of statements that run where they stand (`lists_of`).
+    lists: Vec<Vec<StatementId>>,
 }
 
 impl<'ir> Constancy<'ir> {
@@ -103,6 +105,7 @@ impl<'ir> Constancy<'ir> {
             lets: BTreeMap::new(),
             bindings: BTreeMap::new(),
             constant: BTreeSet::new(),
+            lists: Vec::new(),
         };
         for statement in constancy.block.clone() {
             constancy.reach_statement(statement);
@@ -110,10 +113,22 @@ impl<'ir> Constancy<'ir> {
         for input in constancy.inputs.clone() {
             constancy.reach(input);
         }
-        let lists = constancy.lists();
-        constancy.bind(&lists);
-        constancy.settle(&lists);
+        constancy.lists = constancy.lists_of();
+        constancy.bind();
+        constancy.settle();
         constancy
+    }
+
+    /// Takes `statements` for code that is not constant: the functions run them where they stand, so no value read of a local one of
+    /// them binds or writes is constant either.
+    pub(super) fn leave(&mut self, statements: &[StatementId]) {
+        for statement in statements {
+            let reach = &self.statements[statement];
+            for local in reach.written.iter().copied().chain(reach.binds) {
+                self.constant.remove(&local);
+            }
+        }
+        self.shrink();
     }
 
     /// The expressions a function of the body evaluates outside the statements of its block. A site with locals of its own is left
@@ -280,7 +295,7 @@ impl<'ir> Constancy<'ir> {
 
     /// The lists of statements that run where they stand, the block first: none of a closure, nor of an arm of a dispatch, which is
     /// one.
-    fn lists(&self) -> Vec<Vec<StatementId>> {
+    fn lists_of(&self) -> Vec<Vec<StatementId>> {
         let mut lists = vec![self.block.clone()];
         let mut open: Vec<ExpressionId> = self.block.iter().flat_map(|statement| self.ir.statement(*statement).operands()).chain(self.inputs.iter().copied()).collect();
         let mut seen = BTreeSet::new();
@@ -304,8 +319,8 @@ impl<'ir> Constancy<'ir> {
 
     /// Records the binding of each local a statement of `lists` binds. A local bound by more than one `let` has none: which value a
     /// read of it takes is by where it stands.
-    fn bind(&mut self, lists: &[Vec<StatementId>]) {
-        for list in lists {
+    fn bind(&mut self) {
+        for list in &self.lists {
             for (index, statement) in list.iter().enumerate() {
                 let Some(local) = self.statements[statement].binds else { continue };
                 if self.lets.get(&local).is_some_and(|lets| lets.len() > 1) {
@@ -317,9 +332,8 @@ impl<'ir> Constancy<'ir> {
         }
     }
 
-    /// Finds the constant locals: every bound local at first, less each that code which is not constant binds or writes, until none
-    /// is taken out.
-    fn settle(&mut self, lists: &[Vec<StatementId>]) {
+    /// Finds the constant locals: every bound local at first, less each that code which is not constant binds or writes.
+    fn settle(&mut self) {
         self.constant = self.bindings.keys().copied().collect();
         // the value of a block writes after its statements: no statement of the list holds that write
         for e in self.expressions.keys() {
@@ -335,9 +349,14 @@ impl<'ir> Constancy<'ir> {
                 self.constant.remove(local);
             }
         }
+        self.shrink();
+    }
+
+    /// Takes out each constant local that code which is not constant binds or writes, until none is taken out.
+    fn shrink(&mut self) {
         loop {
             let before = self.constant.len();
-            for statement in lists.iter().flatten() {
+            for statement in self.lists.iter().flatten() {
                 let reach = &self.statements[statement];
                 if !reach.holds(&self.constant) {
                     for local in reach.written.iter().copied().chain(reach.binds) {

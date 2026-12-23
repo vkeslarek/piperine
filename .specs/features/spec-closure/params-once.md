@@ -20,6 +20,7 @@ the place (module body or block), nor a list of functions takes part.
 | `analysis(..)`: the ABI holds the kind for the whole analysis | the result of `ddt`, `idt`, `delay`, a filter, `last_accepted`, a `limit`, a stimulus or a noise source |
 | a session parameter (`simparam`) | `ddx`; a contribution, a `trace`, a record, a `bound_step` (their *arguments* may be prepared) |
 | a local whose every write is constant | a local written under a condition that is not constant |
+| straight-line code; code that may run long where constants decide that it runs (§4) | code that may run long where something else decides |
 
 A call reads what its body reads, so `f(r)` where `f` calls `temperature()` is prepared and where it calls `now()` is
 not. A random draw is no case of its own: `std` draws from a key, so `draw(seed)` over a param is constant, and one
@@ -97,7 +98,25 @@ fault. So:
 - a fault that is reached is raised by the same function (`terms`, `noise`), at the same evaluation, with the same
   message, which already names the place in the source.
 
-A step runs whatever the params are, out of the conditions its code stands under. So a step counts as one that can fault
+**What is computed ahead runs only where the source would have run it, unless it is straight-line code of a bounded
+length.** The bounds of a run hold one loop (2^24 iterations) and the depth of a recursion, not the work of nested loops
+nor the calls of a recursion that calls itself twice, so code of either kind computed where the source did not reach it
+could run practically for ever, with no fault to catch. `CodeLength` counts the operations of code by its form: a loop, a
+recursive call, a call of a function value, and any call that reaches one have no bound, and code of more than 65536
+operations counts as long too. For the code that stands
+
+- **under constant tests** (`if`, a pattern, the right of `&&` and `||`): a step that may run long, or that can fault,
+  carries the tests, each stored as a `bool` the function reads too, and does not run where one fails. The value it did
+  not give is marked, and no function reads it, for it makes the same tests;
+- **after a statement that can fault**: when that one faulted, a long step does not run, and holds the same message. Nor
+  does it run on params that fail a `where`: a write is judged after the parameter cone ran on it, so the long step asks
+  the `where`s first;
+- **where something else decides** (a test of a potential, the body of a loop the function runs, a `return`, or a fault of
+  code the function runs before it; an input of a site and an observable, which are evaluated outside the block): code
+  that may run long stays in the function, and nothing it gives is constant. Straight-line code there is computed ahead
+  as anywhere.
+
+Straight-line code can thus run out of the tests that are not constant. So a step counts as one that can fault
 when the code *moved* can: a read a test kept from faulting (an index under its bounds test, a division under its zero
 test, an `unwrap` under `is_some`, the payload of a variant under the test of the variant) is an attempt like any
 other. The payload is the one read that raises nothing where it stands, for a pattern makes the read and its test
