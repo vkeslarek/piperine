@@ -40,7 +40,7 @@ impl WiredRc {
     fn cancelled_at(tstab: f64, trip: f64) -> f64 {
         let flag = Arc::new(AtomicBool::new(false));
         circuit::TripWire::arm(Arc::clone(&flag), trip);
-        let context = AnalysisContext { cancel: Some(flag), ..AnalysisContext::default() };
+        let context = AnalysisContext { cancel: Some(flag.into()), ..AnalysisContext::default() };
         let mut circuit = Self::build();
         let options = PssAnalysisOptions::new(PERIOD).with_tstab(tstab);
         match circuit.pss(options, context).expect("pss").solve() {
@@ -65,7 +65,7 @@ fn smo19_a_pss_cancelled_in_its_shooting_ends_there() {
 #[test]
 fn smo19_a_pss_with_a_flag_never_set_is_the_same_orbit() {
     let orbit = |cancel: Option<Arc<AtomicBool>>| {
-        let context = AnalysisContext { cancel, ..AnalysisContext::default() };
+        let context = AnalysisContext { cancel: cancel.map(Into::into), ..AnalysisContext::default() };
         let mut circuit = WiredRc::build();
         let result = circuit.pss(PssAnalysisOptions::new(PERIOD), context).expect("pss").solve().expect("orbit");
         (result.stats.shoot_iterations, result.stats.residual.to_bits(), result.trace.len())
@@ -140,7 +140,7 @@ fn smo19_an_operating_point_cancelled_during_source_stepping_solves_no_more() {
     let flag = Arc::new(AtomicBool::new(false));
     let refused = Arc::new(Mutex::new(Vec::new()));
     let ramp = CancelledRamp { flag: Arc::clone(&flag), refused: Arc::clone(&refused) };
-    let context = AnalysisContext { cancel: Some(flag), ..AnalysisContext::default() };
+    let context = AnalysisContext { cancel: Some(flag.into()), ..AnalysisContext::default() };
     let mut dc = circuit.dc(context).expect("dc").with_plan(ConvergencePlan::new(vec![Box::new(ramp)]));
     let outcome = dc.solve().map(|_| ());
 

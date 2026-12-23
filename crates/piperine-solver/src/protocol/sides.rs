@@ -5,12 +5,10 @@
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
 //! thin adapter per side.
 
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-
 use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::Result;
 
+use super::cancel::CancelFlags;
 use super::sink::SinkInterest;
 
 /// A discrete instant's time in session ticks.
@@ -519,10 +517,10 @@ pub trait DigitalSide {
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
     /// ran and stays run the side calls `delivery.instant_finished`; an instant it rewinds is never delivered.
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome>;
-    /// The flag `advance` reads before each instant from now on: once it is set the next instant is a landing
+    /// The flags `advance` reads before each instant from now on: once one is set the next instant is a landing
     /// (`SideLandingCause::HostCancel`). `None` reads nothing. The owner gives it for a step with no analog unknown, which
     /// may hold the whole run.
-    fn heed_cancel(&mut self, flag: Option<Arc<AtomicBool>>);
+    fn heed_cancel(&mut self, flags: Option<CancelFlags>);
     /// Commits a firing of event pin `net` due at microstep 0 of `at` (C6).
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()>;
     /// Reopens the instant `at` that `run_instant` just ran to its end, so the next `run_instant(at)`

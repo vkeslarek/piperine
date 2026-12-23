@@ -8,12 +8,10 @@
 use std::cell::{Cell as StdCell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, HostCrossing, HostPlace, HostWork, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
+    AnalogCopySlot, CancelFlags, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, HostCrossing, HostPlace, HostWork, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
     ProposalBound, Restart, ShadowOutcome, Tick,
 };
 
@@ -270,7 +268,7 @@ impl DigitalSide for ScriptedDiscrete {
         self.record(Call::WatchHost(waits.clone()));
     }
     /// The script says where `advance` lands, so the flag is not read.
-    fn heed_cancel(&mut self, _flag: Option<Arc<AtomicBool>>) {}
+    fn heed_cancel(&mut self, _flags: Option<CancelFlags>) {}
     fn stop_first_microstep(&mut self, tick: Tick) {
         self.record(Call::StopFirstMicrostep(tick));
     }

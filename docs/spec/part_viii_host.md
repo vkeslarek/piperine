@@ -194,8 +194,11 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 - **W7.** When a wait fires in the settle phase, the phase is not run again on going on (PARA
   REVISAO).
 - **W8.** The host **MAY** ask a running transient to suspend without naming an instant. It is
-  suspended after the step it is taking, never inside an operating point; a design with no analog
-  unknown is suspended after the next instant that runs. An analysis at the transient's last instant
+  suspended after the step it is taking; a design with no analog
+  unknown is suspended after the next instant that runs. Asked inside the operating point the
+  transient begins with, that solve ends: nothing of the transient has happened, no record was
+  written, and it is as if it had never been run, with everything the host said before it kept
+  (PARA REVISAO). An analysis at the transient's last instant
   is ended by the same request (§16.4 rule 3), and the transient can still go on (PARA REVISAO).
 - **W9.** A failure ends the transient for good. A refused wait, stop or action is
   no failure. An action given before the run for a later time, which its `where` refuses only when
@@ -205,8 +208,8 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 
   | State | It takes |
   | --- | --- |
-  | **ready**: not run | host sources and subscriptions, the nodes to be forced, actions, a read of a param or of a carrier that has a value, the run |
-  | **suspended** at `(t, n)` | reads, actions at `(t, n + 1)` or at a later time, going on |
+  | **ready**: not run, or asked to suspend inside its operating point (W8) | host sources and subscriptions, the nodes to be forced, actions, a read of a param or of a carrier that has a value, the run |
+  | **suspended** at `(t, n)` | reads, actions at `(t, n + 1)` or at a later time, going on. No action when the model finished the run at that instant and the wait was told first (W3) |
   | **finished** at its last instant | reads, actions, a continuation, and an analysis there (§16.4) when no action is still due at the instant. After a `finish` record, no action and no continuation |
   | **failed** | nothing: the refusal names the failure |
 

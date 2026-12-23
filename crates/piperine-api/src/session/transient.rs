@@ -30,7 +30,7 @@ pub(super) struct TransientCall {
     /// The extern streams its waits name.
     pub(super) watched: ExternalRecords,
     /// The record streams of the design.
-    pub(super) streams: Streams,
+    pub(super) streams: Arc<Streams>,
     /// The design, which a fault names its model by.
     pub(super) design: Arc<Ir>,
     /// Whether a warning of the run fails it.
@@ -45,6 +45,8 @@ pub(super) enum CallEnd {
     Refused(Failure),
     /// The run failed, for good.
     Failed(Failure),
+    /// It was cancelled inside the operating point: the run never began.
+    NeverBegan,
 }
 
 /// One call, over.
@@ -114,7 +116,7 @@ impl Session {
         let mut external = ExternalDelivery::new(self.streams.external_read(), transient.digital_plan().resolution.seconds_per_tick);
         external.stop_at(stop);
         let state = SessionState::Suspended(Instant { time: transient.at().time, microstep: 0 });
-        Ok(LiveRun { transient, state, stop, stop_moved: false, finish: None, recorder, window, external, lines, held })
+        Ok(LiveRun { transient, state, stop, stop_moved: false, finish: None, recorder, window, external, lines, held, held_changed: false, before_set: None })
     }
 
     /// The steps a Fourier table of the request is computed from, of the printed analog signals among `columns`.
@@ -221,6 +223,9 @@ impl LiveRun {
             return Err(CallEnd::Failed(broken));
         }
         let stop = ended.map_err(|error| {
+            if matches!(error, AnalogError::Cancelled { .. }) && !self.transient.has_begun() {
+                return CallEnd::NeverBegan;
+            }
             let is_refusal = self.transient.failure().is_none();
             let failure = Failure::from_fault("transient", error, self.recorder.reached(), design);
             if is_refusal { CallEnd::Refused(failure) } else { CallEnd::Failed(failure) }

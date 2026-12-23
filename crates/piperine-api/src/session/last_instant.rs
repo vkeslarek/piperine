@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use piperine_solver::prelude::{CircuitInstance, FlowTerm, HostHands, InstantAnalysis, InstantResult, LiveTransient, ParamWrite, StepObserver, StepView, WriteRefusal};
 
+use super::live::RunStage;
 use super::{HostWrite, ParamPath, Session};
 use crate::failure::Failure;
-use crate::host::TimedSet;
 use crate::noise::{NoiseProbe, NoiseReport};
 use crate::params::Params;
 use crate::pins::PinPins;
@@ -136,12 +136,13 @@ impl Session {
     /// leaves out the others: all of them for `op` and `dc`, the nodes, flows and variables for `ac`, the variables for
     /// `noise`.
     ///
-    /// `P0010` for any other analysis, `P0012` unless the transient is finished. A circuit with co-simulated firmware takes
+    /// `P0010` for any other analysis, `P0012` unless the transient is finished and nothing is still due at its last instant, as an action
+    /// given there with `At::Now` is. A circuit with co-simulated firmware takes
     /// no `op` and no `dc`, and a structural param is not swept: each is refused with its reason.
     pub fn analyze_here(&mut self, analysis: RequestAnalysis, print: &[String], sink: &mut dyn RunSink) -> Result<Table, Failure> {
         self.admit(SessionCall::AnalyzeHere)?;
         let time = self.suspended()?.at().time;
-        let job = self.instant_job(&analysis, print, time)?;
+        let job = self.instant_job(&analysis, print)?;
         let design = self.design.ir().clone();
         let seconds_per_tick = self.suspended()?.digital_plan().resolution.seconds_per_tick;
         let broken_record = Rc::new(RefCell::new(None));
@@ -196,10 +197,10 @@ impl Session {
         Ok(probes)
     }
 
-    /// `request` as the solver takes it at the instant `time`; every name is resolved and every refusal of the request made
-    /// before the solver is called.
-    fn instant_job(&self, request: &RequestAnalysis, print: &[String], time: f64) -> Result<InstantJob, Failure> {
-        let table = self.params_at(time)?;
+    /// `request` as the solver takes it at the instant the run is at; every name is resolved and every refusal of the request
+    /// made before the solver is called.
+    fn instant_job(&self, request: &RequestAnalysis, print: &[String]) -> Result<InstantJob, Failure> {
+        let table = self.params_there().clone();
         let probes = self.instant_probes(request, print)?;
         Ok(match request {
             RequestAnalysis::Op => {
@@ -296,17 +297,12 @@ impl Session {
         }
     }
 
-    /// The table of params in force at `time`: the session's, with every timed `set` before it applied, in time order. A
-    /// `set` at `time` itself applies after the step to it, as in a row. A stop takes the sets that are due into the
-    /// session's table (`Session::take_due_sets`), so none is older than a `set` made where the run is suspended.
-    pub(crate) fn params_at(&self, time: f64) -> Result<Params, Failure> {
-        let mut due: Vec<&TimedSet> = self.timed_sets.iter().filter(|set| set.at < time).collect();
-        due.sort_by(|a, b| a.at.total_cmp(&b.at));
-        let mut table = self.params.clone();
-        for set in due {
-            let changes = Session::changes_of(&table, self.design.compiled(), self.ir(), &set.path, &set.value)?;
-            table.apply(&changes);
+    /// The table of params at the instant the session is at. A stop took the sets that were due by then into the session's
+    /// table (`Session::take_due_sets`), and one given where the run is suspended is of the microstep after it.
+    pub(crate) fn params_there(&self) -> &Params {
+        match &self.stage {
+            RunStage::Live(run) => run.before_set.as_ref().unwrap_or(&self.params),
+            RunStage::Ready | RunStage::Over | RunStage::Failed(_) => &self.params,
         }
-        Ok(table)
     }
 }

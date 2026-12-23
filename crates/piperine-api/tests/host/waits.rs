@@ -1,7 +1,7 @@
 //! Each wait of `run_until`, where it fires, and every refusal of one (T20).
 #![cfg(unix)]
 
-use piperine_api::{At, CrossDirection, Failure, HostValue, Instant, Project, RecordField, RequestOverrides, Session, SessionState, Stop, StopReason, Wait};
+use piperine_api::{At, CrossDirection, Failure, HostValue, Instant, Project, RecordField, RequestOverrides, Session, SessionState, Stop, StopReason, TableCell, Wait};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::ToleranceContract;
 use piperine_parity::sinks::Ignore;
@@ -30,6 +30,15 @@ module Top(in wires: Bit<Logic<4>> = logic(\"0000\"), out count: Bit<u8>) {
     let r1 = Resistor(a, out) { r: 1k };
     let c1 = Capacitor(out, gnd) { c: 1u };
 }
+";
+
+/// A bank whose cell `n` takes `100 + n` one microstep after the `n`-th rise of a 100 ns clock, at 50, 150 and 250 ns.
+const BANK: &str = "\
+module Osc(out clk: Bit = false) { f: f64 = 10M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Bank(in clk: Bit) { signal n: Bit<u8> = 1; signal cells: [Bit<u8>; 4] = [0; 4]; }
+digital for Bank { on clk.rise() { n <- n + 1; if n < 4 { cells[n] <- 100 + n; } } }
+module Top() { signal clk: Bit; let osc = Osc(clk); let bank = Bank(clk); }
 ";
 
 /// A counter and a step that reads its count: one fused domain, the clock left out.
@@ -113,6 +122,20 @@ fn equals_fires_when_the_carrier_takes_the_value() {
     Waits::assert_at(Waits::until(&mut session, three()).at, 2.5e-7, 1);
     let end = Waits::until(&mut session, three());
     assert_eq!(end.reason, StopReason::StopTime);
+}
+
+#[test]
+fn a_wait_on_an_element_fires_for_that_element_alone() {
+    // HIII-06, AC 20 and 21: the cells 1, 2 and 3 are written at 50, 150 and 250 ns; the initial value of a cell is a change
+    let mut session = Waits::session(BANK, 1e-6, 1e-7, RequestOverrides::default());
+    let third = || Wait::Change("bank.cells[3]".into());
+    assert_eq!(Waits::until(&mut session, third()).at.time, 0.0, "the initial value");
+    Waits::assert_at(Waits::until(&mut session, Wait::Equals("bank.cells[2]".into(), HostValue::Integer(102))).at, 1.5e-7, 1);
+    let first = session.run_until(&[Wait::Change("bank.cells[1]".into()), third()], None, &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    Waits::assert_at(first.at, 2.5e-7, 1);
+    assert_eq!(first.reason, StopReason::Wait { index: 1, record: None }, "cell 1 was written before");
+    assert_eq!(session.read("bank.cells[3]").unwrap_or_else(|f| panic!("{f}")), TableCell::Integer(103));
+    assert_eq!(Waits::until(&mut session, third()).reason, StopReason::StopTime);
 }
 
 #[test]

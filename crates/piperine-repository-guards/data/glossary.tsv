@@ -352,3 +352,33 @@ smo	a requirement of sweeps-montecarlo-optimization (SMO-01), the way the names 
 strm	a requirement of the record streams (STRM-01), the way the names of its checks cite it, as `sm` cites a need of spice-models
 thd	the total harmonic distortion, in percent (host-analyses)
 z	an impedance: `z0` is the characteristic impedance of a port (host-analyses)
+acnqs	the small-signal non-quasi-static model of BSIM, its card param `acnqsmod`
+bsim	the Berkeley short-channel IGFET models of ngspice: BSIM3, BSIM4 and their silicon-on-insulator relatives
+elm	the Elmore constant param of BSIM3, its card param `elm`
+gm	a transconductance, the derivative of a drain or collector current by its control voltage
+gummel	the Gummel-Poon bipolar transistor, by the name of its author
+hfet	a heterostructure field-effect transistor, the `hfet1` and `hfet2` models of ngspice
+hicum	the HICUM bipolar transistor models
+hisim	the HiSIM field-effect transistor models
+hist	a requirement of the history functions (HIST-01), the way the names of its checks cite it, as `sm` cites a need of spice-models
+hodges	the Shichman-Hodges field-effect transistor, by the name of its author
+hv	the high-voltage transistor of HiSIM, HiSIM_HV
+jfet	a junction field-effect transistor, the J device of ngspice
+l	an inductance per length of a line, as the card of ngspice names it
+ltra	the lossy transmission line of ngspice, its O device
+ltramisc	the file of ngspice that holds the kernels of the lossy line, `ltramisc.c`
+mesa	the MESA field-effect transistor model of ngspice
+mesfet	a metal-semiconductor field-effect transistor, the Z device of ngspice
+npn	a bipolar transistor with an n-type emitter and collector
+pade	a Pade approximation, a rational function that agrees with a series
+parker	the Parker-Skellern field-effect transistor, by the name of its author
+pmos	a p-channel field-effect transistor
+pnp	a bipolar transistor with a p-type emitter and collector
+rth	a thermal resistance, the card param `rth`
+shichman	the Shichman-Hodges field-effect transistor, by the name of its author
+skellern	the Parker-Skellern field-effect transistor, by the name of its author
+soi	silicon on insulator, the technology of the BSIM3SOI and BSIM4SOI transistors
+statz	the Statz field-effect transistor, by the name of its author
+tconst	the relaxation time constant of the non-quasi-static model of BSIM3, `tconst` in ngspice
+vbic	the VBIC bipolar transistor model
+vec	the type `Vec` of the standard library of Rust, in `to_vec`

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{At, HostValue, Project, Record, RequestOverrides, Session, SessionState, Table, TableCell};
+use piperine_api::{At, HostValue, Progress, Project, Record, RequestOverrides, RunSink, Session, SessionState, StopReason, Table, TableCell, Wait};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Kept;
@@ -11,6 +11,20 @@ use piperine_parity::sinks::Kept;
 /// The clock of Appendix D.2 with a jitter, so that a continuation that lost its generator would move an edge; each change
 /// of `clk` is one `edge` record.
 const CLOCK: &str = "module ClockGen(out clk: Bit = false) {\n    period: f64 where period > 0.0;\n    jitter: f64 = 0.0 where jitter < period / 10.0;\n    seed: u64 = 1;\n    signal rng: Bit<u64> = seed;\n}\ndigital for ClockGen {\n    on clk.changed() {\n        let (j, next) = normal(rng, 0.0, jitter);\n        rng <- next;\n        clk <- !clk after period / 2.0 + j;\n        emit(\"edge\", level: clk);\n    }\n}\nmodule Top() {\n    signal clk: Bit;\n    let source = ClockGen(clk) { period: 300n, jitter: 10n };\n}\n";
+
+/// A flag the settle phase raises once the host armed it, beside 1 us of RC: a commit of `on settle()` waits for the next time
+/// point.
+const SETTLED: &str = "pub module Source(p: Electrical, n: Electrical) {}\nanalog for Source { v(p, n) +> 1.0; }\npub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1k where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1n; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Top(in armed: Bit = false) {\n    signal late: Bit = false;\n    signal a: Electrical;\n    signal out: Electrical;\n    let v1 = Source(a, gnd);\n    let r1 = Resistor(a, out);\n    let c1 = Capacitor(out, gnd);\n}\ndigital for Top { on settle() { if armed && !late { late <- true; } } }\n";
+
+/// The time of each accepted step of a call.
+#[derive(Default)]
+struct Steps(Vec<f64>);
+
+impl RunSink for Steps {
+    fn progress(&mut self, progress: &Progress) {
+        self.0.push(progress.at.time);
+    }
+}
 
 /// The sessions of these tests.
 struct Continued;
@@ -23,13 +37,18 @@ impl Continued {
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
+    /// A session of the transient `overrides` ask of `design`.
+    fn of(design: &str, overrides: RequestOverrides) -> Session {
+        let dir = tempfile::tempdir().expect("a directory");
+        let file = dir.path().join("design.msl");
+        std::fs::write(&file, design).expect("the design is written");
+        Continued::session(&file, overrides)
+    }
+
     /// The clock to `stop`, printed every 50 ns.
     fn clock(stop: f64) -> Session {
-        let dir = tempfile::tempdir().expect("a directory");
-        let file = dir.path().join("clock.msl");
-        std::fs::write(&file, CLOCK).expect("the design is written");
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), print_step: Some(5e-8), print: vec!["clk".into()], ..RequestOverrides::default() };
-        Continued::session(&file, overrides)
+        Continued::of(CLOCK, overrides)
     }
 
     /// The twin `tran_rc.msl`.
@@ -86,8 +105,27 @@ fn a_continued_clock_has_the_edges_of_one_run() {
     assert!(edges_at_first_stop > 3 && records.0.len() > edges_at_first_stop + 6, "{} then {} records", edges_at_first_stop, records.0.len());
     assert_eq!(edges(&records.0), edges(&whole_records.0));
     assert_eq!(continued, whole);
-    assert_eq!(continued.rows[..first.rows.len()], first.rows[..], "the rows of the first part are kept as they were");
+    assert!(continued.rows.iter().take(first.rows.len()).eq(&first.rows), "the rows of the first part are kept as they were");
     assert!(matches!(session.state(), SessionState::Finished(at) if Continued::ticks(at.time) == Continued::ticks(3e-6)), "{:?}", session.state());
+}
+
+#[test]
+fn a_settle_commit_of_the_old_stop_lands_at_the_first_point_after_it() {
+    // HIII-10 AC 41 (§15 S6): the host arms the flag at the old stop, 1 us, so the settle phase of that very point commits
+    // `late`. It is not there at the stop; continued, it changes at microstep 0 of the first step the run accepts
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(1e-8), print: vec!["out".into()], ..RequestOverrides::default() };
+    let mut session = Continued::of(SETTLED, overrides);
+    session.drive("armed", HostValue::Bool(true), At::Time(1e-6)).unwrap_or_else(|failure| panic!("{failure}"));
+    let late = |session: &Session| session.read("late").unwrap_or_else(|failure| panic!("{failure}"));
+    session.run_until(&[], Some(1e-6), &mut Steps::default()).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(late(&session), TableCell::Bool(false), "the commit is of the next time point");
+    session.continue_to(2e-6).unwrap_or_else(|failure| panic!("{failure}"));
+    let mut steps = Steps::default();
+    let stop = session.run_until(&[Wait::Rise("late".into())], None, &mut steps).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!((stop.reason, stop.at.microstep), (StopReason::Wait { index: 0, record: None }, 0));
+    assert!(stop.at.time > 1e-6 && stop.at.time <= 1.01e-6 + 1e-15, "{:e} s is within one largest step of the old stop", stop.at.time);
+    assert!(steps.0.iter().all(|time| *time >= stop.at.time), "no step was accepted between the two: {:?}", steps.0);
+    assert_eq!(late(&session), TableCell::Bool(true));
 }
 
 #[test]

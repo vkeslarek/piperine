@@ -31,9 +31,6 @@ mod operating_point;
 mod parts;
 mod retake;
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use host::Waiter;
@@ -42,6 +39,7 @@ pub use host_run::ProtocolWaits;
 use instant_stage::StepInProgress;
 pub(crate) use parts::ProtocolParts;
 use retake::JumpRetake;
+use super::cancel::CancelFlags;
 use super::sides::{
     EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
@@ -142,7 +140,7 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     /// The host's observer of accepted steps.
     pub(super) observer: Option<Box<dyn StepObserver + 's>>,
     /// The host's flag that ends a transient after an accepted step.
-    cancel: Option<Arc<AtomicBool>>,
+    cancel: Option<CancelFlags>,
     /// A settle commit was delivered to the analog side: the step that arrives at the next time
     /// point reads a jump (is sized and tested by §15.2 rule 6), until one is accepted (§15 S3).
     pub(super) settle_delivered: bool,
@@ -223,10 +221,10 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         StepView::observe(&mut self.observer, time, &self.discrete, &self.analog);
     }
 
-    /// Ends a transient with `AnalogError::Cancelled` after the first accepted step at which `flag` is set; a run a
-    /// host pauses is paused there instead.
-    pub fn with_cancel(mut self, flag: Arc<AtomicBool>) -> Protocol<'s, D, A> {
-        self.cancel = Some(flag);
+    /// Ends a transient with `AnalogError::Cancelled` after the first accepted step at which a flag of `flags` is
+    /// set; a run a host pauses is paused there instead.
+    pub fn with_cancel(mut self, flags: impl Into<CancelFlags>) -> Protocol<'s, D, A> {
+        self.cancel = Some(flags.into());
         self
     }
 
@@ -506,7 +504,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// there and can go on, any other ends with `AnalogError::Cancelled`.
     fn refuse_cancelled(&self, time: f64) -> Result<Option<Ended>> {
         match &self.cancel {
-            Some(flag) if flag.load(Ordering::Relaxed) => match self.host {
+            Some(flags) if flags.is_set() => match self.host {
                 Some(_) => Ok(Some(Ended::Paused(self.paused_at(PauseReason::Cancelled)))),
                 None => Err(AnalogError::Cancelled { time }),
             },

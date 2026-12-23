@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use piperine_api::fusion::FusionOff;
 use piperine_api::{
     At, CancelToken, CsvTable, Failure, HostValue, NodeSource, Progress, Project, Record, RecordField, RequestAnalysis, RequestOverrides, RunSink, RunSpec, Session, SessionState, Stop, StopReason, Table, TableCell,
-    Wait,
+    Verdict, Wait,
 };
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
@@ -86,6 +86,12 @@ const RESTLESS: &str = "module Top(in level: Bit<u8> = 0) { signal x: Bit = fals
 
 /// A model that ends the run at 2 us.
 const FINISHING: &str = "module Top() { signal x: Bit = false; }\ndigital for Top { on at(2u) { finish(); } }\n";
+
+/// A check that fails at 1 us and one that passes at 3 us.
+const CHECKED: &str = "module Top() {}\ndigital for Top { on at(1u) { require(\"low\", false); } on at(3u) { require(\"high\", true); } }\n";
+
+/// A model that ends the run at its operating point, by a flag it raises there, beside a port the host drives.
+const FINISHING_AT_ONCE: &str = "module Top(in level: Bit<u8> = 0) { signal ready: Bit = false; }\ndigital for Top { on init() { ready <- true; } on ready.rise() { finish(); } }\n";
 
 /// The interface of the serial firmware of the fixtures, as a bundle.
 const MCU_IO: &str = "\
@@ -263,6 +269,15 @@ impl RunSink for CancelAtFirst {
     }
 }
 
+/// A sink that panics at the first record.
+struct PanicAtFirst;
+
+impl RunSink for PanicAtFirst {
+    fn record(&mut self, _: &Record) {
+        panic!("the sink's own");
+    }
+}
+
 /// A sink that watches the file at `path` grow while the run is under way.
 struct FileWatch {
     /// The file.
@@ -384,6 +399,54 @@ fn a_finish_record_ends_the_wait() {
 }
 
 #[test]
+fn a_verdict_lent_to_every_piece_judges_the_whole_run() {
+    let mut session = Pieces::open(CHECKED, RequestOverrides { analysis: Some("transient".into()), stop: Some(4e-6), ..RequestOverrides::default() }, |_| {});
+    let mut verdict = Verdict::new();
+    Pieces::until(&mut session, &[], Some(2e-6), &mut verdict);
+    assert_eq!((verdict.checks(), verdict.passed()), (1, false));
+    Pieces::until(&mut session, &[], None, &mut verdict);
+    assert_eq!((verdict.checks(), verdict.passed()), (2, false), "the check that passes later forgives nothing");
+    assert_eq!(verdict.requires(), [("low".to_string(), false), ("high".to_string(), true)]);
+    let [failed] = verdict.failed() else { panic!("one failed check, found {:?}", verdict.failed()) };
+    assert!(Pieces::is_at(failed.time, 1e-6), "{failed:?}");
+}
+
+#[test]
+fn a_panic_in_a_sink_ends_the_session() {
+    // the run was inside the call and did not come back: the panic is the host's to catch, and the session says so from then on
+    let mut session = Pieces::mixed(1e-6);
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.run(&mut PanicAtFirst).map(|_| ())));
+    assert_eq!(panicked.expect_err("the sink's panic").downcast_ref::<&str>(), Some(&"the sink's own"));
+    assert_eq!(session.state(), SessionState::Failed);
+    Pieces::assert_not_taken(Pieces::running_calls(&mut session), "did not come back");
+}
+
+#[test]
+fn an_action_after_a_finish_is_p0012_before_the_host_was_told_too() {
+    // HIII-16 AC 58 and §23.1 W3: the wait at time 0 is told before the `finish` of that instant. The run is over for the
+    // model, so no action is taken, and the next call gives the finish
+    let mut session = Pieces::open(FINISHING_AT_ONCE, Pieces::transient(1e-6, 1e-7, &["ready"]), |_| {});
+    let stop = Pieces::until(&mut session, &[Wait::Equals("ready".into(), HostValue::Bool(true))], None, &mut Ignore);
+    assert_eq!((&stop.reason, stop.at.time), (&StopReason::Wait { index: 0, record: None }, 0.0));
+    assert_eq!(session.state(), SessionState::Suspended(stop.at));
+    let actions = |session: &mut Session| {
+        vec![
+            ("set", session.set("level", HostValue::Integer(1), At::Now)),
+            ("drive", session.drive("level", HostValue::Integer(1), At::Now)),
+            ("drive", session.drive("level", HostValue::Integer(1), At::Time(5e-7))),
+            ("force", session.force("level", HostValue::Integer(1), At::Now)),
+            ("release", session.release("level", At::Now)),
+        ]
+    };
+    Pieces::assert_not_taken(actions(&mut session), "`finish`");
+    assert_eq!(session.read("level").unwrap_or_else(|f| panic!("{f}")), TableCell::Integer(0));
+    let end = Pieces::until(&mut session, &[], None, &mut Ignore);
+    assert!(matches!(&end.reason, StopReason::Finished { record } if record.time == 0.0), "{end:?}");
+    assert_eq!(session.state(), SessionState::Finished(end.at));
+    Pieces::assert_not_taken(actions(&mut session), "`finish`");
+}
+
+#[test]
 fn a_continued_run_keeps_its_queue_and_state() {
     // HIII-10 AC 38: the clock's next edge, 1.05 us, is in the queue at the first stop, and the counter is at 10
     let mut whole_records = Kept::default();
@@ -395,7 +458,7 @@ fn a_continued_run_keeps_its_queue_and_state() {
     session.continue_to(3e-6).unwrap_or_else(|f| panic!("{f}"));
     let continued = Pieces::run(&mut session, &mut records);
     assert_eq!(records.0, whole_records.0);
-    assert_eq!(continued.rows[..first.rows.len()], first.rows[..], "the rows of the first part are unchanged");
+    assert!(continued.rows.iter().take(first.rows.len()).eq(&first.rows), "the rows of the first part are unchanged");
     Pieces::assert_rows(&continued, &whole, 3);
     // the stop may move again before anything runs, and once more after
     for stop in [3.5e-6, 3.7e-6] {
@@ -412,14 +475,14 @@ fn a_run_shares_its_rows_and_a_continuation_leaves_them() {
     let mut records = Kept::default();
     let first = Pieces::run(&mut session, &mut records);
     assert!(!first.rows.is_empty());
-    assert!(std::ptr::eq(first.rows.as_ptr(), session.table().rows.as_ptr()), "a run in one piece holds its rows once");
+    assert!(std::ptr::eq(&first.rows[0], &session.table().rows[0]), "a run in one piece holds its rows once");
     let kept = first.rows.to_vec();
     session.continue_to(2e-6).unwrap_or_else(|f| panic!("{f}"));
     let continued = Pieces::run(&mut session, &mut records);
     assert_eq!(first.rows, kept, "the table already returned is as it was");
     assert!(continued.rows.len() > kept.len());
-    assert_eq!(continued.rows[..kept.len()], kept[..]);
-    assert!(std::ptr::eq(continued.rows.as_ptr(), session.table().rows.as_ptr()), "the longer table is held once too");
+    assert!(continued.rows.iter().take(kept.len()).eq(&kept));
+    assert!(std::ptr::eq(&continued.rows[0], &session.table().rows[0]), "the longer table is held once too");
 }
 
 #[test]
@@ -432,7 +495,7 @@ fn a_continued_run_is_not_static() {
     let start = Pieces::real(&first.rows.last().expect("a row")[3]);
     session.continue_to(3e-6).unwrap_or_else(|f| panic!("{f}"));
     let table = Pieces::run(&mut session, &mut records);
-    for row in &table.rows[first.rows.len()..] {
+    for row in table.rows.iter().skip(first.rows.len()) {
         let time = Pieces::real(&row[0]);
         let wanted = 1.0 - (1.0 - start) * (-(time - 1e-6) / TIME_CONSTANT).exp();
         ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("a continued run", "out", Coordinate::Time(time)), wanted, Pieces::real(&row[3]));
@@ -456,7 +519,7 @@ fn an_action_between_two_runs_is_a_commit() {
     let [heard] = heard.as_slice() else { panic!("one record, found {heard:?}") };
     assert!(Pieces::is_at(heard.time, 1.03e-6), "{heard:?}");
     assert_eq!(heard.fields, [("level".to_string(), RecordField::Integer(7))]);
-    assert_eq!(table.rows[..first.rows.len()], first.rows[..]);
+    assert!(table.rows.iter().take(first.rows.len()).eq(&first.rows));
     // seven time constants after the source went to 2 V
     let last = Pieces::real(&table.rows.last().expect("a row")[3]);
     assert!(last > 1.99 && last < 2.0, "{last}");
@@ -532,6 +595,50 @@ fn a_cancelled_run_goes_on_after_a_reset() {
     assert!(matches!(session.state(), SessionState::Suspended(_)), "{:?}", session.state());
     token.reset();
     Pieces::assert_rows(&Pieces::run(&mut session, &mut Ignore), &whole, 3);
+}
+
+#[test]
+fn a_cancel_inside_the_operating_point_leaves_a_session_that_never_ran() {
+    // HIII-17 AC 64: no solve of the operating point begins once the token is cancelled. Nothing ran then: the session is
+    // ready, with everything the host said, and what it gives in the end is what the run nobody cancelled gives, to the bit
+    let print = || Pieces::transient(1e-6, 5e-8, &["clk", "count", "out"]);
+    let say = |session: &mut Session| {
+        let said = [
+            session.set("r1.r", HostValue::Real(2e3), At::Start),
+            session.drive("level", HostValue::Integer(4), At::Start),
+            session.set("v1.dc", HostValue::Real(2.0), At::Time(5e-7)),
+            session.drive("level", HostValue::Integer(6), At::Time(3e-7)),
+            session.forceable("out"),
+            session.force("out", HostValue::Real(0.5), At::Time(4e-7)),
+            session.release("out", At::Time(6e-7)),
+        ];
+        assert!(said.iter().all(Result::is_ok), "{said:?}");
+    };
+    let (mut whole, mut wanted) = (Pieces::open(MIXED, print(), |_| {}), Kept::default());
+    say(&mut whole);
+    whole.drive("level", HostValue::Integer(8), At::Time(8e-7)).unwrap_or_else(|f| panic!("{f}"));
+    Pieces::until(&mut whole, &[], Some(7e-7), &mut wanted);
+    let whole = Pieces::run(&mut whole, &mut wanted);
+
+    let (token, mut records) = (CancelToken::new(), Kept::default());
+    let mut session = Pieces::open(MIXED, print(), |spec| spec.options.cancel = Some(token.clone()));
+    say(&mut session);
+    let fusion = session.outcome().fusion.clone();
+    token.cancel();
+    assert!(matches!(session.run(&mut records), Err(Failure::Cancelled)));
+    assert_eq!(session.state(), SessionState::Ready);
+    let stop = Pieces::until(&mut session, &[], Some(7e-7), &mut records);
+    assert_eq!((stop.reason, stop.at.time, stop.at.microstep), (StopReason::Cancelled, 0.0, 0));
+    assert_eq!(session.state(), SessionState::Ready);
+    assert!(session.table().rows.is_empty() && records.0.is_empty(), "nothing was observed");
+    assert_eq!(session.outcome().fusion, fusion, "a call that did not begin decides nothing of the fusion");
+    assert!(session.outcome().statistics.is_none());
+    session.drive("level", HostValue::Integer(8), At::Time(8e-7)).unwrap_or_else(|f| panic!("{f}"));
+
+    token.reset();
+    assert_eq!(Pieces::until(&mut session, &[], Some(7e-7), &mut records).reason, StopReason::StopTime);
+    assert_eq!(Pieces::run(&mut session, &mut records), whole);
+    assert_eq!(records.0, wanted.0);
 }
 
 #[test]

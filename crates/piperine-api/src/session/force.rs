@@ -5,6 +5,7 @@
 //! what was forced and released, by tick and in the order given, so a release that has nothing to let go of is refused.
 
 use piperine_ir::Ir;
+use piperine_plan::FusionChoice;
 use piperine_solver::prelude::{CircuitInstance, GroundName, ParamValue, ParamWrite, WriteRefusal};
 
 use super::Session;
@@ -124,23 +125,33 @@ impl Session {
         self.force_marks.iter().any(|mark| matches!(mark.target, ForceTarget::Carrier(_)))
     }
 
-    /// Gives `to`, this session's design bound another way, everything the host said on `from` before the run: the forceable
-    /// nodes, the params and the nets it wrote. The params are given from the session's table: a circuit that gained a forceable
-    /// node keeps the ones set before in its recipe, and no more among its writes.
-    pub(crate) fn given_again(&self, from: &CircuitInstance, to: &mut CircuitInstance) -> Result<(), Failure> {
+    /// The nets the host wrote on `circuit`, by name, each with its bytes, the ones that hold a param left out: those are the
+    /// session's table's.
+    pub(crate) fn written_nets(circuit: &CircuitInstance) -> Vec<(String, Vec<u8>)> {
+        let bound = circuit.bound();
+        let written = bound.host_writes.iter().filter(|(net, _)| !bound.names.params.values().any(|held| held == net));
+        written.map(|(net, bytes)| (bound.digital.plan().nets[net.0 as usize].name.clone(), bytes.clone())).collect()
+    }
+
+    /// The session's design bound again as `fusion` says, with everything the host said before the run: the forceable nodes, the
+    /// params, the values `written` of its nets and the nodeset. The params are given from the session's table: a circuit that
+    /// gained a forceable node keeps the ones set before in its recipe, and no more among its writes.
+    pub(crate) fn bound_again(&mut self, written: Vec<(String, Vec<u8>)>, fusion: FusionChoice) -> Result<CircuitInstance, Failure> {
+        let mut circuit = Session::circuit_of(&self.design, &self.spec().options, fusion)?;
+        self.given_again(written, &mut circuit)?;
+        self.seed_again(&circuit)?;
+        Ok(circuit)
+    }
+
+    /// Gives `to` the forceable nodes, the params of the session's table and the values `written` of its nets.
+    fn given_again(&self, written: Vec<(String, Vec<u8>)>, to: &mut CircuitInstance) -> Result<(), Failure> {
         let refused = |what: &str, error: String| Failure::Backend(format!("{what} cannot be given again to the circuit of an interactive run: {error}"));
         for node in &self.forceable_nodes {
             to.forceable(node).map_err(|error| refused(&format!("the forceable node `{node}`"), error.to_string()))?;
         }
         self.params_again(to)?;
-        let bound = from.bound();
-        for (net, bytes) in &bound.host_writes {
-            // the params are the table's, given above
-            if bound.names.params.values().any(|held| held == net) {
-                continue;
-            }
-            let name = bound.digital.plan().nets[net.0 as usize].name.clone();
-            to.write_net(&name, ParamValue::Bytes(bytes.clone())).map_err(|error| refused(&format!("the value of `{name}`"), error.to_string()))?;
+        for (name, bytes) in written {
+            to.write_net(&name, ParamValue::Bytes(bytes)).map_err(|error| refused(&format!("the value of `{name}`"), error.to_string()))?;
         }
         Ok(())
     }
@@ -201,8 +212,23 @@ impl Session {
     fn act_on(&mut self, target: ForceTarget, action: SessionAction, time: ActionTime, named: String, holds: bool) -> Result<(), Failure> {
         let tick = self.tick_of(time)?;
         self.act(action, time, named)?;
+        self.drop_past_marks(&target);
         self.force_marks.push(ForceMark { target, tick, holds });
         Ok(())
+    }
+
+    /// Forgets what was done to `target` before the last mark in effect now: no question is asked of a time already past, so a
+    /// host that forces and releases at every stop keeps no more than what is still to come.
+    fn drop_past_marks(&mut self, target: &ForceTarget) {
+        let now = self.transient().map_or(i64::MIN, |transient| transient.at().tick);
+        let is_past = |mark: &ForceMark| &mark.target == target && mark.tick <= now;
+        let last = self.force_marks.iter().enumerate().filter(|(_, mark)| is_past(mark)).max_by_key(|(_, mark)| mark.tick).map(|(place, _)| place);
+        let mut place = 0;
+        self.force_marks.retain(|mark| {
+            let is_kept = !is_past(mark) || Some(place) == last;
+            place += 1;
+            is_kept
+        });
     }
 
     /// Whether `target` is forced at `tick`, every force and release given for then or before done.

@@ -49,8 +49,8 @@ pub struct EngineAside {
     suspended: Option<(DigitalTick, u32)>,
     /// What the host that pauses the run waits for: its watches and the time.
     host_waits: HostWaits,
-    /// The flag the look-ahead reads before each instant.
-    cancel: Option<Arc<AtomicBool>>,
+    /// The flags the look-ahead reads before each instant.
+    cancel: Option<Arc<[Arc<AtomicBool>]>>,
     /// The instant whose settle phase ran before a wait suspended it.
     settle_ran: Option<DigitalTick>,
     /// What the nets passed through in the last instant.

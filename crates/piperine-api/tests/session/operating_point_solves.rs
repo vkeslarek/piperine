@@ -77,7 +77,7 @@ fn sm28_ac3_the_operating_point_of_a_transient_is_one_and_its_steps_are_not() {
     let table = OperatingPointRun::table(RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), ..RequestOverrides::default() });
     assert!(table.rows.len() > 1, "{table:?}");
     assert_eq!(OperatingPointRun::values(&table.rows[0]), [TableCell::Real(0.0), TableCell::Real(1.0), TableCell::Real(0.0)], "{:?}", table.rows[0]);
-    for row in &table.rows[1..] {
+    for row in table.rows.iter().skip(1) {
         assert_eq!(OperatingPointRun::values(row), [TableCell::Real(0.0), TableCell::Real(0.0), TableCell::Real(0.0)], "{row:?}");
     }
 }

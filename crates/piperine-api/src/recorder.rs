@@ -24,7 +24,7 @@ use crate::probe::{Column, Probe};
 use crate::run_control::{Instant, Progress};
 use crate::run_sink::{RunSink, LentSink};
 use crate::session::observables::ObservablePath;
-use crate::table::{TableCell, Table};
+use crate::table::{TableCell, TableRows, Table};
 use crate::table_file::TableFile;
 
 /// What a closure reads for one column of one step: its cell, `None` when the step holds no
@@ -246,7 +246,7 @@ impl Recorder {
 
     /// A change at `time` reaches every row already made whose time plus the slack is not before
     /// it: the row shows the net as the last instant within rounding of it left it.
-    fn reach_pending(rows: &mut [Vec<TableCell>], dropped: usize, pending: &[(usize, f64)], slack: f64, column: usize, time: f64, cell: &TableCell) {
+    fn reach_pending(rows: &mut TableRows, dropped: usize, pending: &[(usize, f64)], slack: f64, column: usize, time: f64, cell: &TableCell) {
         for &(row, at) in pending {
             if time <= at + slack {
                 rows[row - dropped][column + 1] = cell.clone();
@@ -338,7 +338,7 @@ impl Recorder {
             return;
         }
         let settled = self.pending.first().map_or_else(|| self.made(), |(row, _)| *row);
-        for row in &self.table.rows[self.handed - self.dropped..settled - self.dropped] {
+        for row in self.table.rows.range(self.handed - self.dropped..settled - self.dropped) {
             sink.row(row);
         }
         self.handed = settled;
@@ -348,7 +348,7 @@ impl Recorder {
         }
         if self.file.is_some() {
             // written and handed: nothing reads them again
-            self.table.rows.drain(..settled - self.dropped);
+            self.table.rows.drop_first(settled - self.dropped);
             self.dropped = settled;
         }
     }

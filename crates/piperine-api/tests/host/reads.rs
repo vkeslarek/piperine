@@ -21,17 +21,30 @@ module Top(in level: Bit<u8> = 0) {\n signal a: Electrical;\n signal out: Electr
  let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, out) { r: 1k };\n let c1 = Capacitor(out, gnd);\n\
  let osc = Clock(clk);\n let ctr = Counter(clk, count);\n}\n";
 
+/// A stage whose param no device holds, only the resistor inside it does.
+const STAGE: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\n\
+analog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+pub module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\n\
+analog for Source { v(p, n) +> dc; }\n\
+module Stage(p: Electrical, n: Electrical) { r: f64 = 1k; let inner = Resistor(p, n) { r: r }; }\n\
+module Top() {\n signal a: Electrical;\n let v1 = Source(a, gnd);\n let stage = Stage(a, gnd);\n}\n";
+
 /// The sessions of the tests.
 struct ReadBench;
 
 impl ReadBench {
     /// A transient of `DESIGN` to 2 us that prints `out` and `count`.
     fn open() -> Session {
+        ReadBench::open_printing(DESIGN, &["out", "count"])
+    }
+
+    /// A transient of `design` to 2 us that prints `print`.
+    fn open_printing(design: &str, print: &[&str]) -> Session {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
-        std::fs::write(&file, DESIGN).expect("write");
+        std::fs::write(&file, design).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), max_step: Some(1e-8), print: vec!["out".into(), "count".into()], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), max_step: Some(1e-8), print: print.iter().map(|path| path.to_string()).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -97,4 +110,27 @@ fn a_read_before_the_run_gives_params_and_carriers() {
     assert_eq!(ReadBench::read(&session, "level"), TableCell::Integer(3));
     assert_eq!(ReadBench::refusal(&session, "out"), "P0012");
     assert_eq!(ReadBench::refusal(&session, "i(r1)"), "P0012");
+}
+
+#[test]
+fn a_set_where_the_run_is_suspended_shows_after_the_instant_it_makes() {
+    // HIII-08 AC 32: a read is of the instant `(t, n)`, and a `set` there is due at `(t, n + 1)`: the same for the param a
+    // device holds and for the one of the stage around it, which no net holds, printed or not
+    for print in [&["a"][..], &["a", "stage.r"][..]] {
+        let mut session = ReadBench::open_printing(STAGE, print);
+        session.set("stage.r", HostValue::Real(2e3), At::Time(5e-7)).unwrap_or_else(|f| panic!("{f}"));
+        let both = |session: &Session| (ReadBench::read(session, "stage.r"), ReadBench::read(session, "stage.inner.r"));
+        let resistance = |value: f64| (TableCell::Real(value), TableCell::Real(value));
+        session.run_until(&[], Some(1e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(both(&session), resistance(2e3), "the timed set was done on the way");
+        for value in [3e3, 4e3] {
+            session.set("stage.r", HostValue::Real(value), At::Now).unwrap_or_else(|f| panic!("{f}"));
+            assert_eq!(both(&session), resistance(2e3), "nothing happened since the stop");
+        }
+        session.run_until(&[], Some(1.5e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(both(&session), resistance(4e3));
+        // 1 V over 4 kOhm
+        let TableCell::Real(current) = ReadBench::read(&session, "i(stage.inner)") else { panic!("a real") };
+        ToleranceContract::DC_CURRENT.assert(&Point::new("stage", "i(stage.inner)", Coordinate::Time(1.5e-6)), 2.5e-4, current);
+    }
 }

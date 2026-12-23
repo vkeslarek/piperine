@@ -114,6 +114,7 @@ amount
 amperes
 ampersand
 amplifier
+amplifies
 an
 analog
 analyses
@@ -258,6 +259,7 @@ becomes
 before
 began
 begin
+begun
 behave
 behavior
 behaviors
@@ -274,6 +276,7 @@ better
 between
 beyond
 bias
+biased
 bidirectionals
 big
 bigger
@@ -449,6 +452,7 @@ chapter
 chapters
 char
 character
+characteristics
 characters
 charge
 charged
@@ -745,6 +749,7 @@ cubic
 current
 currents
 cursor
+curvature
 curve
 curved
 custom
@@ -831,6 +836,7 @@ dependencies
 dependency
 dependencys
 depends
+depleted
 depth
 depths
 derivable
@@ -891,6 +897,7 @@ differential
 differentiate
 differentiated
 differentiates
+differentiating
 differentiation
 differentiator
 differently
@@ -937,6 +944,7 @@ display
 displays
 disputed
 distinct
+distortionless
 distribution
 dithered
 dithers
@@ -1004,6 +1012,7 @@ duty
 dwell
 dyadic
 dynamic
+dynamically
 each
 earlier
 earliest
@@ -1014,6 +1023,7 @@ edit
 edited
 effect
 effects
+eigenvalue
 eigenvalues
 eight
 either
@@ -1028,6 +1038,7 @@ element
 elementary
 elements
 eleven
+elmore
 else
 elsewhere
 embeddable
@@ -1036,6 +1047,7 @@ emission
 emit
 emits
 emitted
+emitter
 emitting
 emptied
 empty
@@ -1058,6 +1070,7 @@ engines
 ensure
 enter
 entered
+enters
 entries
 entry
 enumerate
@@ -1100,6 +1113,7 @@ exactly
 exacts
 example
 examples
+exceeded
 exceeds
 except
 exception
@@ -1182,6 +1196,7 @@ fallthrough
 false
 families
 family
+far
 fast
 faster
 fastest
@@ -1216,6 +1231,7 @@ field
 fields
 fifteen
 fifths
+fifty
 figure
 file
 files
@@ -1232,6 +1248,7 @@ finds
 fine
 fingerprint
 finish
+finishing
 finished
 finisher
 finishes
@@ -1244,6 +1261,7 @@ firings
 first
 fit
 fits
+fitted
 fitting
 five
 fix
@@ -1274,6 +1292,7 @@ flowed
 flows
 flush
 flushed
+flux
 fold
 folded
 folder
@@ -1348,6 +1367,7 @@ gaps
 gate
 gated
 gates
+gather
 gathered
 gave
 generalized
@@ -1438,7 +1458,9 @@ heads
 heap
 heard
 heat
+heating
 heats
+heavier
 heavy
 heed
 height
@@ -1512,6 +1534,7 @@ ignored
 ignores
 ill
 image
+images
 imaginary
 immutable
 impedance
@@ -1543,6 +1566,7 @@ incomplete
 incorrectly
 increase
 increasing
+increments
 indent
 indented
 independent
@@ -1608,6 +1632,7 @@ integrates
 integrating
 integration
 integrator
+intended
 interactive
 interface
 interlock
@@ -1623,6 +1648,7 @@ interpolation
 interpreted
 interpreter
 interpreters
+interrupt
 interrupted
 interval
 intervals
@@ -1636,6 +1662,7 @@ invariant
 invariants
 inventory
 inverse
+inversion
 invert
 inverter
 inverts
@@ -1717,6 +1744,7 @@ ladder
 ladders
 lag
 lagged
+lags
 laid
 lambda
 land
@@ -1752,6 +1780,7 @@ leaf
 leafs
 leak
 leaked
+leaky
 learn
 least
 leave
@@ -1763,6 +1792,7 @@ legal
 legend
 lend
 length
+lengthens
 lengths
 lens
 lent
@@ -1779,6 +1809,7 @@ lexical
 libraries
 library
 librarys
+licence
 lies
 life
 lifecycle
@@ -1802,6 +1833,7 @@ linearizes
 linearly
 lines
 link
+linkages
 linked
 linker
 links
@@ -1854,7 +1886,9 @@ looper
 looping
 loops
 looser
+loss
 lossless
+lossy
 lost
 loud
 louder
@@ -1982,6 +2016,7 @@ misuses
 mix
 mixed
 mixing
+mobility
 mode
 modes
 model
@@ -2039,6 +2074,7 @@ navigate
 navigation
 near
 nearest
+nearly
 need
 needed
 needs
@@ -2179,6 +2215,7 @@ original
 origin
 origins
 orthogonal
+oscillates
 oscillating
 oscillator
 other
@@ -2213,6 +2250,7 @@ owners
 ownership
 owning
 owns
+oxide
 pack
 package
 packages
@@ -2230,6 +2268,7 @@ panels
 panic
 panicked
 panics
+parabola
 parabolas
 paragraph
 parallel
@@ -2249,6 +2288,7 @@ parser
 parses
 part
 partial
+partially
 partials
 partition
 parts
@@ -2272,6 +2312,7 @@ peek
 peel
 peeled
 penalty
+pencil
 pending
 per
 percent
@@ -2314,6 +2355,7 @@ placer
 places
 placing
 plain
+plainly
 plan
 plane
 planes
@@ -2495,6 +2537,7 @@ ranked
 ranks
 raphson
 rate
+rates
 rather
 ratio
 rational
@@ -2616,6 +2659,7 @@ rejects
 relabel
 relative
 relax
+relaxation
 relaxes
 relaxing
 relay
@@ -2651,6 +2695,7 @@ replace
 replaced
 replacement
 replaces
+replacing
 replanned
 replay
 replays
@@ -2684,6 +2729,7 @@ reshape
 resident
 residual
 residue
+residues
 resistance
 resistances
 resistor
@@ -2704,6 +2750,7 @@ rest
 restamp
 restart
 restarts
+resting
 restore
 restored
 restores
@@ -2752,6 +2799,7 @@ rewritten
 rig
 right
 ring
+rings
 ripple
 rise
 risen
@@ -2789,6 +2837,7 @@ runtime
 rust
 rusts
 s
+safe
 said
 same
 sample
@@ -2805,6 +2854,7 @@ saturates
 saturating
 save
 saved
+saves
 saw
 sawtooth
 say
@@ -2983,6 +3033,7 @@ slack
 slash
 slew
 slice
+sliced
 slices
 slope
 slot
@@ -2991,6 +3042,7 @@ slow
 small
 smaller
 smallest
+smoke
 snake
 snap
 snaps
@@ -3139,6 +3191,7 @@ subset
 substitute
 substituted
 substitution
+substrate
 subtract
 succeed
 succeeds
@@ -3259,8 +3312,10 @@ there
 thermal
 these
 they
+thickness
 third
 thirteen
+thirty
 this
 those
 thousand
@@ -3307,6 +3362,7 @@ tolerances
 tone
 tones
 too
+tool
 toolchain
 top
 tops
@@ -3339,6 +3395,7 @@ transforms
 transient
 transistor
 transients
+transit
 transition
 transitions
 transmission
@@ -3828,3 +3885,4 @@ clauses
 quantize
 precedes
 detach
+zipped

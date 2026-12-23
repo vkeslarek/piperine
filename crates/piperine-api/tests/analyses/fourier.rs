@@ -136,7 +136,7 @@ fn a_column_that_is_not_real_or_a_short_table_is_p0010() {
 
     // the first 181 rows: 0.9 periods
     let mut short = Synthesized::over(&Synthesized::grid_times(1), Synthesized::three_tones);
-    short.rows.truncate(181);
+    short.rows = short.rows.into_iter().take(181).collect();
     let (code, message) = Synthesized::refusal(&short, "v");
     assert_eq!(code, "P0010");
     assert!(message.contains("9e-4 s") && message.contains("1e-3 s"), "{message}");

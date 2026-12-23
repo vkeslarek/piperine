@@ -119,8 +119,6 @@ pub struct TransientSolver<'a> {
     /// Whether the assembly's terms were last evaluated at the last accepted solution: not so at the start of a run
     /// re-entered from a captured step, whose terms hold the last evaluation of an earlier run.
     terms_evaluated: bool,
-    /// Whether a host pauses the run (`LiveTransient`): a cancel then never interrupts a solve.
-    pauses: bool,
     /// The host's sink and waiters, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
 }
@@ -195,7 +193,6 @@ impl<'a> TransientSolver<'a> {
             net_writes: Vec::new(),
             reentry_state: None,
             terms_evaluated: false,
-            pauses: false,
             host: Default::default(),
         })
     }
@@ -208,7 +205,7 @@ impl<'a> TransientSolver<'a> {
     }
 
     /// The flag that stops this run: the options' own, or else the context's.
-    fn cancel_flag(&self) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+    fn cancel_flag(&self) -> Option<crate::protocol::CancelFlags> {
         self.options.cancel.clone().or_else(|| self.system.context.cancel.clone())
     }
 

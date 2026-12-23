@@ -10,6 +10,8 @@
 //! the host sets a param of a running transient, and what changed is given to the run again: of two
 //! writes of one param at one time the last given wins.
 
+use std::sync::Arc;
+
 use piperine_ir::{CarrierRole, ValueType};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, ParamWrite, SetOutcome};
@@ -240,7 +242,7 @@ impl Session {
     /// change: a param no net holds is read from there.
     pub(crate) fn hand_actions(&mut self, transient: &mut LiveTransient) -> Result<Vec<TimedChange>, Failure> {
         let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &*transient, &self.timed_sets)?;
-        for scheduled in std::mem::take(&mut self.actions) {
+        for scheduled in &self.actions {
             let action = scheduled.action.live(transient.digital_plan())?;
             Session::given(transient, &action, scheduled.at, &scheduled.named)?;
         }
@@ -268,6 +270,9 @@ impl Session {
         let Some(transient) = self.transient() else { return Ok(()) };
         let (now, resolution) = (transient.at().tick, transient.digital_plan().resolution);
         let is_due = |at: f64| resolution.tick_of(at).is_ok_and(|tick| tick.0 <= now);
+        if !self.timed_sets.iter().any(|set| is_due(set.at)) {
+            return Ok(());
+        }
         let (mut due, later): (Vec<TimedSet>, Vec<TimedSet>) = self.timed_sets.iter().cloned().partition(|set| is_due(set.at));
         due.sort_by(|a, b| a.at.total_cmp(&b.at));
         let mut table = self.params.clone();
@@ -293,7 +298,7 @@ impl Session {
     }
 
     /// A `set` at the next microstep of a suspended transient: checked whole first, with the later sets derived from the values
-    /// it leaves, then written.
+    /// it leaves, then written. The instant the run is at keeps the values it has (`Session::params_there`).
     fn set_next(&mut self, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
         self.take_due_sets()?;
         let design = self.design.clone();
@@ -301,7 +306,9 @@ impl Session {
         let mut table = self.params.clone();
         HostWrite::one(&mut table, design.compiled(), &mut CheckedPins(&run.transient), |write| Session::give_value(write, design.ir(), target, value))?;
         Session::timed_changes(&table, design.compiled(), design.ir(), &run.transient, &self.timed_sets)?;
+        let there = self.params.clone();
         HostWrite::one(&mut self.params, design.compiled(), &mut run.transient, |write| Session::give_value(write, design.ir(), target, value))?;
+        run.before_set.get_or_insert(there);
         self.schedule(table, self.timed_sets.clone())
     }
 
@@ -317,6 +324,7 @@ impl Session {
         let changes = Session::timed_changes(&table, design.compiled(), design.ir(), pins, &sets)?;
         if let RunStage::Live(run) = &mut self.stage {
             self.timed_sent = Session::send(&mut run.transient, &changes, &self.timed_sent, &table)?;
+            run.held_changed = true;
         }
         self.timed_sets = sets;
         self.params = table;
@@ -388,7 +396,7 @@ impl Session {
             other => other,
         })?;
         let entries: Vec<String> = streams.iter().map(|s| s.to_string()).collect();
-        self.streams.keep(&entries)
+        Arc::make_mut(&mut self.streams).keep(&entries)
     }
 
     /// Reports that the session has already run and another must be opened.

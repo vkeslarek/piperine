@@ -19,7 +19,7 @@ use crate::held::Held;
 use crate::session::ParamPath;
 use crate::session::observables::ObservablePath;
 
-pub use rows::TableRows;
+pub use rows::{TableRows, TableRowsIterator};
 
 /// One value of a table.
 #[derive(Debug, Clone, PartialEq)]

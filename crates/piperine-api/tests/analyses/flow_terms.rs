@@ -278,7 +278,7 @@ fn i_of_a_branch_of_a_flow_and_a_charge_is_their_sum_in_a_transient() {
     assert_eq!(table.columns, ["time", "i(Top.x)"]);
     assert!(table.rows.len() > 2);
     assert_eq!(FlowRun::real(&table.rows[0][1]), 0.0);
-    for row in &table.rows[1..] {
+    for row in table.rows.iter().skip(1) {
         let wanted = ParallelRun::CONDUCTANCE * 1.0e6 * FlowRun::real(&row[0]) + ParallelRun::CAPACITANCE * 1.0e6;
         FlowRun::holds(ToleranceContract::DC_CURRENT, "i(x)", wanted, FlowRun::real(&row[1]));
     }

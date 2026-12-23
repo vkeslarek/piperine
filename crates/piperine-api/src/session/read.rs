@@ -16,7 +16,8 @@ use crate::table::TableCell;
 
 impl Session {
     /// The value of `path`, any entry a run prints (a carrier, a param, a node, `i(<instance>)`), at the instant the session
-    /// is at, as the cell a column of it holds. Before the run a param or a carrier has a value and a node has none
+    /// is at, as the cell a column of it holds. What the host said there with `At::Now` is of the next microstep: it shows once
+    /// the run went on. Before the run a param or a carrier has a value and a node has none
     /// (`P0012`). A `let` the run does not print is computed by no one: `E0801`, saying to print it.
     pub fn read(&self, path: &str) -> Result<TableCell, Failure> {
         self.admit(SessionCall::Read)?;
@@ -60,13 +61,13 @@ impl Session {
     /// The value of `probe` at the instant of `transient`.
     fn read_instant(&self, transient: &LiveTransient, probe: &Probe) -> Result<TableCell, Failure> {
         let view = transient.view();
-        let table = self.params_at(view.time())?;
+        let table = self.params_there();
         let plan = transient.digital_plan();
-        let held = self.held_in(std::slice::from_ref(probe), &table, plan, &[])?;
+        let held = self.held_in(std::slice::from_ref(probe), table, plan, &[])?;
         // a param of a number width no device pin holds has no net and no `f64`: the table holds its bytes
         if let Probe::Param { path, .. } = probe
             && plan.net_by_name(path).is_none()
-            && let Some(cell) = self.table_param(&table, probe)
+            && let Some(cell) = self.table_param(table, probe)
         {
             return cell;
         }

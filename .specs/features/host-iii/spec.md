@@ -284,7 +284,7 @@ A Rust host schedules drives and param sets before a run and then waits for the 
 
 62. WHEN a row of a transient's table is settled THEN the system SHALL hand it to the sink, so that the rows the sink received are the rows of the table, in order (HIII-17)
 63. WHEN a step of a transient is accepted THEN the system SHALL hand the sink the instant, the stop and the count of steps (HIII-17)
-64. WHEN the run's `CancelToken` is cancelled THEN the system SHALL suspend the transient after the step being taken and return the reason `Cancelled`; a later `run_until` SHALL go on once the token is reset (HIII-17)
+64. WHEN the run's `CancelToken` is cancelled THEN the system SHALL suspend the transient after the step being taken and return the reason `Cancelled`; a later `run_until` SHALL go on once the token is reset. IF the cancel is seen inside the operating point the transient begins with THEN the system SHALL end that solve, return `Cancelled` and leave the session `Ready` with everything the host said kept, so that the next call begins again (HIII-17)
 65. The system SHALL let a `Session` be moved to another thread, suspended or not (HIII-19)
 
 **Independent Test**: a run cancelled from a second thread, resumed, gives the discrete values of one never cancelled.

@@ -294,7 +294,7 @@ fn a_failed_analysis_restores_too() {
 #[test]
 fn a_cancelled_analysis_restores_too() {
     let flag = Arc::new(AtomicBool::new(false));
-    let context = AnalysisContext { cancel: Some(Arc::clone(&flag)), ..AnalysisContext::default() };
+    let context = AnalysisContext { cancel: Some(Arc::clone(&flag).into()), ..AnalysisContext::default() };
     let mut run = InstantBench::over(InstantBench::clocked_circuit(), PAUSE, context);
     run.advance(None);
     let (at, before) = (run.live.at(), run.bytes());

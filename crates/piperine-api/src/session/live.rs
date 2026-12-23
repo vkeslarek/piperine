@@ -9,6 +9,7 @@ use super::transient::{CallEnd, TransientCall};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
 use crate::held::Held;
+use crate::params::Params;
 use crate::record::Record;
 use crate::record_file::RecordLines;
 use crate::recorder::Recorder;
@@ -53,6 +54,30 @@ pub(crate) struct LiveRun {
     pub(super) lines: Option<RecordLines>,
     /// The printed params no net holds, whose changes the columns of `recorder` read.
     pub(super) held: Vec<Held>,
+    /// The host set a param since `held` was last brought up to date.
+    pub(super) held_changed: bool,
+    /// The params as they are at the instant, once a `set` given there made the session's table that of the next microstep;
+    /// `None` while the two are the same.
+    pub(crate) before_set: Option<Params>,
+}
+
+impl LiveRun {
+    /// What a refusal by state needs of the run. A wait told before the `finish` of the same instant leaves a run suspended
+    /// that the model finished, while one inside an instant still going on has its record and no end yet. A param `set` at the last instant is due there whether or not a net holds it.
+    fn past(&self) -> RunPast {
+        RunPast {
+            is_transient: true,
+            stop_moved: self.stop_moved,
+            finish: self.finish.as_ref().filter(|_| self.is_over_for_the_model()).and_then(|record| record.time),
+            still_due: !self.transient.is_instant_over() || self.before_set.is_some(),
+            failure: None,
+        }
+    }
+
+    /// Whether a `finish` of the model ended the run, told to the host or not.
+    fn is_over_for_the_model(&self) -> bool {
+        matches!(self.state, SessionState::Finished(_)) || self.transient.is_finished()
+    }
 }
 
 impl Session {
@@ -69,7 +94,7 @@ impl Session {
     /// Refuses `call` when the session's state does not take it (`SessionState::refuse`); changes nothing.
     pub(crate) fn admit(&self, call: SessionCall) -> Result<(), Failure> {
         let past = match &self.stage {
-            RunStage::Live(run) => RunPast { is_transient: true, stop_moved: run.stop_moved, finish: run.finish.as_ref().and_then(|record| record.time), failure: None },
+            RunStage::Live(run) => run.past(),
             RunStage::Failed(failure) => RunPast { failure: Some(failure.to_string()), ..RunPast::default() },
             RunStage::Ready | RunStage::Over => RunPast::default(),
         };
@@ -116,7 +141,8 @@ impl Session {
     /// microstep the first given is reported. A call with neither a wait nor a stop is `run`.
     ///
     /// A run that starts with a wait, a stop or the force of a carrier is not fused, and its fusion report says so. A run its
-    /// `CancelToken` stopped is suspended, and goes on once the token is reset.
+    /// `CancelToken` stopped is suspended, and goes on once the token is reset. One stopped inside its operating point has not
+    /// begun: the session is `Ready`, with everything the host said kept, and the next call begins again.
     ///
     /// `P0010` for a wait or a stop on an analysis that is no transient, `P0012` in a state that does not run, `P0014` for a wait
     /// on the discrete side of a run that started fused, `E0801`, `E0802` and `E0806` for a wait that fits nothing of the design
@@ -193,7 +219,9 @@ impl Session {
         };
         let stamps = report.stamps;
         let ended = self.keep(report.run, report.end, report.file_rows);
-        if let Some(spent) = stamps.timing(entered, std::time::Instant::now()) {
+        if !matches!(self.stage, RunStage::Ready)
+            && let Some(spent) = stamps.timing(entered, std::time::Instant::now())
+        {
             let before = self.outcome.timing;
             self.outcome.timing = Some(before.map_or(spent, |before| before.with_call(spent)));
         }
@@ -243,13 +271,20 @@ impl Session {
         }
     }
 
-    /// The params no net holds, printed by a run that goes on: from here on they have the values of now and the later sets'.
-    fn revise_held(&self) -> Result<(), Failure> {
-        let RunStage::Live(run) = &self.stage else { return Ok(()) };
+    /// The params no net holds, printed by a run that goes on: from here on they have the values of now and the later sets'. A
+    /// call before which the host set nothing derives nothing again.
+    fn revise_held(&mut self) -> Result<(), Failure> {
+        let run = match &self.stage {
+            RunStage::Live(run) if run.held_changed => run,
+            _ => return Ok(()),
+        };
         let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &run.transient, &self.timed_sets)?;
         let now = self.held_params(run.transient.digital_plan(), &changes)?;
         let time = run.transient.at().time;
         run.held.iter().zip(&now).for_each(|(held, now)| held.revise(now, time));
+        if let RunStage::Live(run) = &mut self.stage {
+            run.held_changed = false;
+        }
         Ok(())
     }
 
@@ -264,10 +299,17 @@ impl Session {
                 self.stage = RunStage::Live(Box::new(run));
                 return Err(refusal);
             }
+            CallEnd::NeverBegan => {
+                let at = Instant { time: run.transient.at().time, microstep: 0 };
+                self.never_ran(run).map_err(|failure| self.failed(failure))?;
+                return Ok(Stop { at, reason: StopReason::Cancelled });
+            }
             CallEnd::Failed(failure) => Err(failure),
             CallEnd::Stopped(stop) if matches!(run.state, SessionState::Finished(_)) => self.finish_run(&mut run, file_rows).map(|()| stop),
             CallEnd::Stopped(stop) => Ok(stop),
         };
+        // what was set where the run was before the call is done
+        run.before_set = None;
         match ended {
             Ok(stop) => {
                 self.stage = RunStage::Live(Box::new(run));
