@@ -361,6 +361,14 @@ module DdxThroughMixedElements(a: Electrical, o: Electrical) { signal q: [VSigna
 analog for DdxThroughMixedElements { v(q[0]) +> 0.5 * v(q[0]) + v(a, gnd); v(q[1]) +> 2.0 * v(a, gnd); v(o, gnd) +> ddx(v(q[0]) * v(q[1]), v(a, gnd)); }
 module BenchDdxThroughMixedElements() { signal a: Electrical; signal o: Electrical; let m = DdxThroughMixedElements(a, o); }
 analog for BenchDdxThroughMixedElements { v(a, gnd) +> 1.5; }
+module FlowsHeldInConstantFor(a: Electrical, o: Electrical) { signal n: [Electrical; 2]; }
+analog for FlowsHeldInConstantFor { for j in 0..2 { v(a, n[j]) +> 0.0; i(n[j], gnd) +> v(n[j], gnd) * 1m * (j as f64 + 1.0); } let s = 0.0; for k in 0..2 { s += i(a, n[k]); } v(o, gnd) +> s * 1k; }
+module BenchFlowsHeldInConstantFor() { signal a: Electrical; signal o: Electrical; let m = FlowsHeldInConstantFor(a, o); }
+analog for BenchFlowsHeldInConstantFor { v(a, gnd) +> 0.7; }
+module FlowsSummedInConstantFor(a: Electrical, o: Electrical) { signal n: [Electrical; 2]; }
+analog for FlowsSummedInConstantFor { for j in 0..2 { v(a, n[j]) +> 0.0; i(n[j], gnd) +> v(n[j], gnd) * 1m * (j as f64 + 1.0); } let s = 0.0; for k in 0..2 { s += i(n[k], gnd); } v(o, gnd) +> s * 1k; }
+module BenchFlowsSummedInConstantFor() { signal a: Electrical; signal o: Electrical; let m = FlowsSummedInConstantFor(a, o); }
+analog for BenchFlowsSummedInConstantFor { v(a, gnd) +> 0.7; }
 
 module PatternStructDdx(a: Electrical, o: Electrical) {}
 analog for PatternStructDdx { let Pair { a: qa, b: qb } = Pair { a: v(a, gnd), b: 2.0 }; v(o, gnd) +> ddx(qa * qb, v(a, gnd)); }

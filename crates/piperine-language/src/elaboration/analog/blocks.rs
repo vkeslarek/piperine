@@ -182,19 +182,13 @@ impl AnalogLowering<'_, '_, '_> {
             }
             for stmt in crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body) {
                 let BodyStatementKind::Contribution { left: lhs, .. } = self.state.design.statement_node(stmt).kind.clone() else { continue };
-                let BodyExpressionKind::Call { callee, arguments: args, .. } = self.state.design.expression_node(lhs).kind.clone() else { continue };
-                let potential = self.quantity_role(callee) == Some(crate::pom::ProbeRole::Potential);
-                if !potential {
+                let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(lhs).kind.clone() else { continue };
+                if self.quantity_role(callee) != Some(crate::pom::ProbeRole::Potential) {
                     continue;
                 }
-                let ends: Option<Vec<Terminal>> = args.iter().map(|a| self.lower_terminal(scope, a.value)).collect();
-                let (p, m) = match ends.as_deref() {
-                    Some([p]) => (*p, Terminal::Ground),
-                    Some([p, m]) => (*p, *m),
-                    _ => continue,
-                };
-                if (p, m) == (plus, minus) || (p, m) == (minus, plus) {
-                    return Some((p, m));
+                let written = self.branches_named(scope, lhs).into_iter().find(|ends| *ends == (plus, minus) || *ends == (minus, plus));
+                if written.is_some() {
+                    return written;
                 }
             }
         }

@@ -220,6 +220,13 @@ fn a_ddx_through_an_element_of_an_array_of_signals_is_the_one_through_a_signal()
 }
 
 #[test]
+fn a_flow_read_at_a_loop_variable_is_that_of_each_iteration() {
+    // §11 rule 12: `n[j]` stands at `x` = 0.7 V through a source of 0 V from `a` and draws `(j + 1) x` mA, 0.7 and 1.4; the two currents
+    // read in another loop, of the sources (unknowns of the solve) and of the two loads (sums of contributions), make 2.1 mA, times 1 kohm
+    BoundLocals::assert_all(&[("BenchFlowsHeldInConstantFor", 2.1), ("BenchFlowsSummedInConstantFor", 2.1)]);
+}
+
+#[test]
 fn a_ddx_reads_a_name_a_pattern_binds_as_the_part_it_was_bound_to_and_what_assignments_left() {
     // `Pair { a: qa, b: qb } = Pair { a: x, b: 2 }`: ddx(qa qb) = 2; after `qa = qa x`, ddx(2 x^2) = 4x = 2.8; summed twice in a
     // runtime loop, r = ddx(2 x^2) + ddx(4 x^2) = 2.8 + 5.6 = 8.4; `(p, q) = (x^2, 3)`: ddx(3 x^2) = 4.2; a match arm `(p, q)` of

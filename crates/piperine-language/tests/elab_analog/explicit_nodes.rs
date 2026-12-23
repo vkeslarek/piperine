@@ -140,3 +140,28 @@ fn an_array_given_whole_to_an_instance_compiled_apart_keeps_its_unknowns() {
                   module Top() { signal a: Electrical; signal o: Electrical; let m = M(a, o); }";
     assert_eq!(Signals::nodes(&SourceElaboration::ir(source, "Top")), ["a", "o", "q[0]", "q[1]"]);
 }
+
+#[test]
+fn the_waves_of_a_coupled_line_add_no_unknown() {
+    // the shape of a coupled line: the wave of each mode at each end is a sum the block accumulates over the potentials and the currents
+    // of every line, contributed to an element of a nested array and read by a `delay` at the other end
+    let source = "module M(near: [Electrical; 2], far: [Electrical; 2]) { signal near_end: [Electrical; 2]; signal far_end: [Electrical; 2]; signal wave: [[Tracked; 2]; 2]; }\n\
+                  analog for M {\n\
+                  for m in 0..2 { v(near[m], near_end[m]) +> 0.0; v(far[m], far_end[m]) +> 0.0; }\n\
+                  let sum = [[0.0; 2]; 2];\n\
+                  for m in 0..2 { for k in 0..2 {\n\
+                  sum[0][m] += 0.5 * (v(near[k]) + 50.0 * i(near[k], near_end[k]));\n\
+                  sum[1][m] += 0.5 * (v(far[k]) + 50.0 * i(far[k], far_end[k]));\n\
+                  } }\n\
+                  for end in 0..2 { for m in 0..2 { potential(wave[end][m]) +> sum[end][m]; } }\n\
+                  for m in 0..2 { i(near_end[m]) +> (v(near_end[m]) - delay(wave[1][m], 1n)) / 50.0; i(far_end[m]) +> (v(far_end[m]) - delay(wave[0][m], 1n)) / 50.0; }\n\
+                  }\n\
+                  module Top() { signal n: [Electrical; 2]; signal f: [Electrical; 2]; let m = M(n, f); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert_eq!(Signals::nodes(&ir), ["near[0]", "near[1]", "far[0]", "far[1]", "near_end[0]", "near_end[1]", "far_end[0]", "far_end[1]"], "none of the 4 waves is a node");
+    let printed = ir.print_structural();
+    for site in ["delay0", "delay1", "delay2", "delay3"] {
+        assert!(printed.contains(&format!("\"{site}\"")), "{site}: {printed}");
+    }
+    assert!(!printed.contains("\"delay4\""), "one delay for each wave: {printed}");
+}

@@ -138,3 +138,7 @@ rule 19 as a signal is, each apart. A body with `signal q: [Charge; N]` contribu
 (`bound_locals::a_ddx_through_an_element_of_an_array_of_signals_is_the_one_through_a_signal`). That is the one value that changes, and only
 between sub-phase 7d's own commits: `main` has no array of signals under these functions. An element that reads itself, or an array another
 instance reads, keeps its unknowns.
+
+**T801, a flow read at a loop variable.** `for k in 0..N { s += i(near[k], end[k]); }` outside a contribution was `E0188` (the branches a
+module reads were gathered before the loop was unrolled); it is legal after, one branch for each iteration
+(`bound_locals::a_flow_read_at_a_loop_variable_is_that_of_each_iteration`). A program refused before is accepted; no accepted program moves.

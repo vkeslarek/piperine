@@ -4,6 +4,7 @@
 //! (`flow_order.rs`), so the read sees the sum of every contribution wherever it stands.
 
 use super::AnalogLowering;
+use super::loop_passes::LoopPass;
 use super::state::{FlowRead, FlowSum, FlowTerm};
 use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
@@ -154,15 +155,9 @@ impl AnalogLowering<'_, '_, '_> {
             let mut inside = vec![root];
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(root, &mut inside);
             for expression in inside {
-                let BodyExpressionKind::Call { callee, arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-                if self.quantity_role(callee) != Some(ProbeRole::Flow) {
-                    continue;
-                }
-                let terminals: Option<Vec<Terminal>> = arguments.iter().map(|argument| self.lower_terminal(scope, argument.value)).collect();
-                match terminals.as_deref() {
-                    Some([plus]) => found.push((*plus, Terminal::Ground)),
-                    Some([plus, minus]) => found.push((*plus, *minus)),
-                    _ => {}
+                let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
+                if self.quantity_role(callee) == Some(ProbeRole::Flow) {
+                    found.extend(self.branches_named(scope, expression));
                 }
             }
         }
@@ -312,18 +307,43 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let mut found = Vec::new();
         for expression in self.module_expressions(module) {
-            let BodyExpressionKind::Call { callee, arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
-            if written.contains(&expression) || self.quantity_role(callee) != Some(ProbeRole::Flow) {
-                continue;
-            }
-            let terminals: Option<Vec<Terminal>> = arguments.iter().map(|argument| self.lower_terminal(scope, argument.value)).collect();
-            match terminals.as_deref() {
-                Some([plus]) => found.push((*plus, Terminal::Ground)),
-                Some([plus, minus]) => found.push((*plus, *minus)),
-                _ => {}
+            let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
+            if !written.contains(&expression) && self.quantity_role(callee) == Some(ProbeRole::Flow) {
+                found.extend(self.branches_named(scope, expression));
             }
         }
         found
+    }
+
+    /// The branches the probe `probe` names: one, or, where an argument reads a variable of a loop around the probe that `scope` does
+    /// not stand in, one for each iteration (§11 rule 12). A node an iteration names and does not have is left to the lowering of the
+    /// probe there, which reports it unless the code of that iteration is dropped.
+    pub(super) fn branches_named(&mut self, scope: &ElaboratorScope, probe: BodyExpressionId) -> Vec<(Terminal, Terminal)> {
+        let arguments = self.call_arguments(probe);
+        let named: Vec<DeclarationId> = arguments.iter().flat_map(|argument| self.expressions_in(*argument)).filter_map(|inside| self.declaration_of_path(inside)).collect();
+        let over_a_loop = self.ranges_around(probe).iter().any(|around| around.variable.is_some_and(|variable| named.contains(&variable)));
+        let outer = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        let passes = if over_a_loop { self.passes_around(probe, &LoopPass::default(), &outer) } else { None };
+        let Some(passes) = passes else { return self.branch_named(scope, &arguments).into_iter().collect() };
+        let mut within = Self::standalone_scope(scope);
+        let reported = self.state.diagnostics.len();
+        let mut found = Vec::new();
+        for pass in passes {
+            within.values.unrolled = pass.over(&scope.values.unrolled);
+            found.extend(self.branch_named(&within, &arguments));
+        }
+        self.state.diagnostics.truncate(reported);
+        found
+    }
+
+    /// The branch between the nodes the arguments `arguments` of a probe name in `scope`; `None` after a diagnostic.
+    fn branch_named(&mut self, scope: &ElaboratorScope, arguments: &[BodyExpressionId]) -> Option<(Terminal, Terminal)> {
+        let terminals: Option<Vec<Terminal>> = arguments.iter().map(|argument| self.lower_terminal(scope, *argument)).collect();
+        match terminals?[..] {
+            [plus] => Some((plus, Terminal::Ground)),
+            [plus, minus] => Some((plus, minus)),
+            _ => None,
+        }
     }
 
     /// The statement that adds the `addends` of a flow contribution to the branch `(plus, minus)` to the local of its
