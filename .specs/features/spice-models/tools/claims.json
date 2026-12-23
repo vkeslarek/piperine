@@ -1,0 +1,10 @@
+{
+ "hisim/hisim2": {},
+ "hisim/hisim_hv1": {},
+ "hisim/hisim_hv2": {},
+ "soi/soi3": {},
+ "soi/bsim3_soi_pd": {},
+ "soi/bsim3_soi_fd": {},
+ "soi/bsim3_soi_dd": {},
+ "soi/bsim4_soi": {}
+}
