@@ -147,14 +147,14 @@ enum Answer {
 }
 
 /// Counts by name.
-type NamedCounts = HashMap<&'static str, u64>;
+pub(crate) type NamedCounts = HashMap<&'static str, u64>;
 
 /// The sections of an outcome as the facade reads them: the noise report, and the protocol's and the analog side's counts.
-type OutcomeSections = (Option<NativeNoiseReport>, Option<(NamedCounts, NamedCounts)>);
+pub(crate) type OutcomeSections = (Option<NativeNoiseReport>, Option<(NamedCounts, NamedCounts)>);
 
 /// The counts of one transient as owned numbers, by name: the protocol's count of its steps and the
 /// analog side's count of its attempts.
-struct StatisticsSnapshot {
+pub(crate) struct StatisticsSnapshot {
     /// The protocol's counts: accepted steps, instants run, steps retaken, zero-width solves.
     steps: NamedCounts,
     /// The analog side's counts: iterations, accepted and rejected attempts and their causes, jump steps.
@@ -162,6 +162,13 @@ struct StatisticsSnapshot {
 }
 
 impl StatisticsSnapshot {
+    /// The sections of `outcome`, of a session's run or of a point of a batch: its noise report, and the counts of its
+    /// transient as `(protocol counts, analog counts)`.
+    pub(crate) fn sections(outcome: &RunOutcome) -> OutcomeSections {
+        let counts = outcome.statistics.as_ref().map(StatisticsSnapshot::of).map(|snapshot| (snapshot.steps, snapshot.analog));
+        (outcome.noise.clone().map(|report| NativeNoiseReport { report }), counts)
+    }
+
     /// The counts of `statistics`.
     fn of(statistics: &TransientStatistics) -> StatisticsSnapshot {
         let steps = statistics.steps();
@@ -509,10 +516,7 @@ impl NativeSession {
         let state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
         match NativeSession::wait(py, commands, Command::Outcome)? {
-            Answer::Outcome(Ok(outcome)) => {
-                let counts = outcome.statistics.as_ref().map(StatisticsSnapshot::of).map(|snapshot| (snapshot.steps, snapshot.analog));
-                Ok((outcome.noise.map(|report| NativeNoiseReport { report }), counts))
-            }
+            Answer::Outcome(Ok(outcome)) => Ok(StatisticsSnapshot::sections(&outcome)),
             Answer::Outcome(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
             _ => Err(FailureMap::state(py, "the session worker gave no outcome reply")),
         }

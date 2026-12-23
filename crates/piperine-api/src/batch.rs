@@ -88,6 +88,11 @@ pub struct MonteCarlo {
     pub constraints: Vec<String>,
 }
 
+impl MonteCarlo {
+    /// The seed of a run whose request gives none.
+    pub const DEFAULT_SEED: u64 = 0;
+}
+
 /// A param a Monte Carlo run draws, and from what.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vary {
@@ -156,6 +161,16 @@ pub struct Optimize {
     pub objective: Objective,
     /// The bound on the iterations of the whole search.
     pub max_iterations: u32,
+}
+
+impl Optimize {
+    /// The iterations a search has for each varied param when nothing says how many.
+    const ITERATIONS_PER_PARAM: u32 = 200;
+
+    /// The bound on the iterations of a search of `params` params whose request gives no `max_iterations`.
+    pub fn default_iterations(params: usize) -> u32 {
+        Optimize::ITERATIONS_PER_PARAM.saturating_mul(u32::try_from(params).unwrap_or(u32::MAX))
+    }
 }
 
 /// How the margins of several objectives make one score.

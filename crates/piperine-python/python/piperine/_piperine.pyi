@@ -95,6 +95,18 @@ class _CancelToken:
     @property
     def cancelled(self) -> bool: ...
 
+class _PointResult:
+    """The native mirror of what one point of a batch gives."""
+
+    @property
+    def table(self) -> _Table: ...
+    @property
+    def outcome(self) -> tuple[_NoiseReport | None, tuple[dict[str, int], dict[str, int]] | None]: ...
+    @property
+    def verdict(self) -> _Verdict: ...
+    @property
+    def records(self) -> list[_Record]: ...
+
 class _Draw:
     """The native mirror of one draw of a Monte Carlo run."""
 
@@ -161,7 +173,7 @@ class _Project:
         arguments: dict[str, Any],
         on_point: Callable[..., object] | None = None,
         keywords: dict[str, Any] | None = None,
-    ) -> _MonteCarloReport: ...
+    ) -> _MonteCarloReport | list[tuple[dict[str, Any], _MonteCarloReport | Exception]]: ...
     def optimize(
         self,
         run: str | None,

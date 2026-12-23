@@ -16,7 +16,10 @@ from dataclasses import dataclass
 
 from . import _piperine
 from .errors import Failure
+from .record import Record
+from .session import Outcome
 from .table import Table
+from .verdict import Verdict
 
 
 class Axis:
@@ -82,20 +85,29 @@ uniform = Distribution.uniform
 
 @dataclass(frozen=True)
 class PointResult:
-    """What one point of a batch gives: the table of its run."""
+    """What one point of a batch gives: its run's table, what it gave beside it, its verdict and its records in order."""
 
     table: Table
+    outcome: Outcome
+    verdict: Verdict
+    records: tuple[Record, ...]
+
+    @classmethod
+    def _from_native(cls, native: _piperine._PointResult) -> PointResult:
+        """Wrap the native mirror of one point."""
+        records = tuple(Record._from_native(record) for record in native.records)
+        return cls(Table(native.table), Outcome._from_native(native.outcome), Verdict._from_native(native.verdict), records)
 
 
 class _PointCallback:
-    """The host's ``on_point`` with each native table wrapped as a :class:`PointResult`."""
+    """The host's ``on_point`` with each native result wrapped as a :class:`PointResult`."""
 
     def __init__(self, callback: Callable[[int, dict[str, object], object], object]) -> None:
         self._callback = callback
 
     def __call__(self, index: int, values: dict[str, object], outcome: object) -> None:
         if not isinstance(outcome, Failure):
-            outcome = PointResult(Table(outcome))
+            outcome = PointResult._from_native(outcome)
         self._callback(index, values, outcome)
 
 
@@ -147,6 +159,25 @@ class MonteCarloReport:
 
 
 @dataclass(frozen=True)
+class SweptReport:
+    """The Monte Carlo run at one point of a sweep: the point's values, and its report or the failure it has in its place."""
+
+    values: dict[str, object]
+    report: MonteCarloReport | Failure
+
+    @property
+    def passed(self) -> bool:
+        """Whether the point has a report and it passed."""
+        return isinstance(self.report, MonteCarloReport) and self.report.passed
+
+    @classmethod
+    def _from_native(cls, native: tuple[dict[str, object], object]) -> SweptReport:
+        """Wrap the native ``(values, report)`` of one point; its failure is the exception itself."""
+        values, report = native
+        return cls(values, report if isinstance(report, Failure) else MonteCarloReport(report))
+
+
+@dataclass(frozen=True)
 class OptimizeReport:
     """What an optimization gives: the best candidate, its margins, the candidates judged and why the search ended."""
 
@@ -161,4 +192,4 @@ class OptimizeReport:
         return cls(dict(native.best), dict(native.margins), native.candidates, native.stopped)
 
 
-__all__ = ["Axis", "Distribution", "Draw", "MonteCarloReport", "OptimizeReport", "PointResult", "normal", "uniform"]
+__all__ = ["Axis", "Distribution", "Draw", "MonteCarloReport", "OptimizeReport", "PointResult", "SweptReport", "normal", "uniform"]

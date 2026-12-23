@@ -93,6 +93,7 @@ mod binding {
         crate::design::NativeCompiledDesign::register(module)?;
         crate::design::NativeCancelToken::register(module)?;
         crate::session::NativeSession::register(module)?;
+        crate::batch::NativePointResult::register(module)?;
         crate::batch::NativeDraw::register(module)?;
         crate::batch::NativeMonteCarloReport::register(module)?;
         crate::batch::NativeOptimizeReport::register(module)?;

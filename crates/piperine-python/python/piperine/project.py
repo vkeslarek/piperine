@@ -13,7 +13,7 @@ from os import PathLike
 from pathlib import Path
 
 from . import _piperine
-from .batch import Axis, Distribution, MonteCarloReport, OptimizeReport, _PointCallback
+from .batch import Axis, Distribution, MonteCarloReport, OptimizeReport, SweptReport, _PointCallback
 from .built import Built
 from .table import Table
 
@@ -122,15 +122,22 @@ class Project:
         seed: int | None = None,
         vary: Mapping[str, Distribution] | None = None,
         constraints: Sequence[str] | None = None,
+        axes: Sequence[Axis] | None = None,
         jobs: int | None = None,
         on_point: Callable[[int, dict[str, object], object], object] | None = None,
         **overrides: object,
-    ) -> MonteCarloReport:
-        """A Monte Carlo run of ``run``: ``draws`` points, each with every param of ``vary`` drawn from ``seed``."""
+    ) -> MonteCarloReport | list[SweptReport]:
+        """A Monte Carlo run of ``run``: ``draws`` points, each with every param of ``vary`` drawn from ``seed``.
+
+        Over ``axes``, or the run's ``sweeps`` key, it runs at every point of the grid with the same seed and gives one
+        :class:`SweptReport` for each, in order. A point that fails has its exception as its ``report``: it is not raised.
+        """
         given = None if vary is None else [(param, Project._distribution(value)) for param, value in vary.items()]
         names = None if constraints is None else list(constraints)
-        arguments = Project._arguments(draws=draws, seed=seed, vary=given, constraints=names, jobs=jobs)
-        return MonteCarloReport(self._native.monte_carlo(run, arguments, Project._callback(on_point), overrides))
+        grid = None if axes is None else [Project._axis(axis) for axis in axes]
+        arguments = Project._arguments(draws=draws, seed=seed, vary=given, constraints=names, axes=grid, jobs=jobs)
+        native = self._native.monte_carlo(run, arguments, Project._callback(on_point), overrides)
+        return [SweptReport._from_native(point) for point in native] if isinstance(native, list) else MonteCarloReport(native)
 
     def optimize(
         self,

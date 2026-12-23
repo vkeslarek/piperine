@@ -59,6 +59,7 @@ FACADE_CLASSES = (
     "Axis",
     "PointResult",
     "Draw",
+    "SweptReport",
     "MonteCarloReport",
     "OptimizeReport",
 )
@@ -79,6 +80,7 @@ NATIVE_CLASSES = {
     "_NoiseReport": "NoiseReport",
     "_CompiledDesign": "CompiledDesign",
     "_CancelToken": "CancelToken",
+    "_PointResult": "PointResult",
     "_Draw": "Draw",
     "_MonteCarloReport": "MonteCarloReport",
     "_OptimizeReport": "OptimizeReport",
@@ -145,7 +147,7 @@ SIGNATURE_ADAPTATIONS = {
     "Sweep::run": ({"design", "spec", "options", "sink"}, ("run", "axes", "jobs", "on_point", "overrides"), "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink"),
     "MonteCarlo::run": (
         {"design", "spec", "options", "sink"},
-        ("run", "draws", "seed", "vary", "constraints", "jobs", "on_point", "overrides"),
+        ("run", "draws", "seed", "vary", "constraints", "axes", "jobs", "on_point", "overrides"),
         "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink",
     ),
     "Optimize::run": (

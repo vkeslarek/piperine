@@ -13,19 +13,19 @@ use std::thread;
 use piperine_api::{
     Batch, BatchOptions, BatchReport, BatchSink, CancelToken, CheckVerdict, Combine, CompiledDesign, Distribution, DrawOutcome, DrawScope, Failure,
     HostValue, Method, MonteCarlo, MonteCarloReport, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Project, RunSpec, Settings,
-    Spread, Sweep, SweepAxis, Table, Vary,
+    Spread, Sweep, SweepAxis, SweptReport, Table, Vary,
 };
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict, PyString, PyTuple};
+use pyo3::types::{PyBool, PyDict, PyList, PyString, PyTuple};
 
 use crate::failure::{FailureMap, MappedFailure};
+use crate::record::{NativeRecord, NativeRecords};
 use crate::request::KeywordOverrides;
+use crate::session::{OutcomeSections, StatisticsSnapshot};
 use crate::signal_wait::SignalWait;
 use crate::table::NativeTable;
 use crate::value::PythonValue;
-
-/// The iterations an optimization may take for each varied param, when nothing says how many.
-const ITERATIONS_PER_PARAM: u32 = 200;
+use crate::verdict::NativeVerdict;
 
 /// The arguments of one batch method, by name: the facade gives only the ones that are not `None`.
 struct BatchArguments<'py> {
@@ -166,7 +166,7 @@ enum BatchMessage {
         index: u32,
         /// The value of each param the point sets.
         values: Vec<(String, HostValue)>,
-        /// The table of its run, or why it has none.
+        /// What its run gave, or why it has none.
         result: Result<PointResult, MappedFailure>,
     },
     /// The batch returned.
@@ -246,16 +246,21 @@ impl<'py> PyBatch<'py> {
         }
     }
 
-    /// The report of a Monte Carlo run of the run's `mc` and `vary` keys, the arguments over them.
-    pub(crate) fn monte_carlo(mut self) -> PyResult<NativeMonteCarloReport> {
+    /// The report of a Monte Carlo run of the run's `mc` and `vary` keys, the arguments over them; over `axes` or the run's
+    /// `sweeps` key, a list of one `(values, report)` for each point of the grid, in order.
+    pub(crate) fn monte_carlo(mut self) -> PyResult<Py<PyAny>> {
         let py = self.arguments.given.py();
+        if let Some(axes) = self.arguments.axes()? {
+            self.spec.sweep = Some(Sweep { axes });
+        }
         self.spec.monte_carlo = self.drawn()?;
         match self.batch()? {
-            Some(batch @ Batch::MonteCarlo(_)) => match self.run(&batch)? {
-                BatchReport::MonteCarlo(report) => Ok(NativeMonteCarloReport::of(&report)),
+            Some(batch @ (Batch::MonteCarlo(_) | Batch::SweptMonteCarlo { .. })) => match self.run(&batch)? {
+                BatchReport::MonteCarlo(report) => Ok(Py::new(py, NativeMonteCarloReport::of(&report))?.into_any()),
+                BatchReport::SweptMonteCarlo(points) => PyBatch::swept(py, &points),
                 _ => Err(PyBatch::other_report(py)),
             },
-            Some(_) => Err(PyBatch::refused(py, format!("run `{}` asks more than a Monte Carlo run: `monte_carlo` gives one report", self.spec.name))),
+            Some(_) => Err(PyBatch::refused(py, format!("run `{}` asks an optimization: `optimize` runs it", self.spec.name))),
             None => Err(PyBatch::refused(py, format!("run `{}` asks no Monte Carlo run: give `draws=` and `vary=`, or the `mc` and `vary` keys", self.spec.name))),
         }
     }
@@ -274,6 +279,29 @@ impl<'py> PyBatch<'py> {
         }
     }
 
+    /// The points of a swept Monte Carlo run as `(values, report)`, in order; a point with no report has the exception of its
+    /// failure in its place, which is not raised.
+    fn swept(py: Python<'_>, points: &[SweptReport]) -> PyResult<Py<PyAny>> {
+        let given = PyList::empty(py);
+        for point in points {
+            let report = match &point.report {
+                Ok(report) => Py::new(py, NativeMonteCarloReport::of(report))?.into_any(),
+                Err(failure) => FailureMap::create(py, &MappedFailure::of(failure))?,
+            };
+            given.append((PyBatch::named_values(py, &point.values)?, report))?;
+        }
+        Ok(given.unbind().into_any())
+    }
+
+    /// The value of each param a point sets, by full path.
+    fn named_values<'v>(py: Python<'v>, values: &[(String, HostValue)]) -> PyResult<Bound<'v, PyDict>> {
+        let given = PyDict::new(py);
+        for (path, value) in values {
+            given.set_item(path, PythonValue::of_cell(py, &value.cell())?)?;
+        }
+        Ok(given)
+    }
+
     /// The Monte Carlo run the request has, the arguments laid over it; the run of the key alone when no argument is given.
     fn drawn(&self) -> PyResult<Option<MonteCarlo>> {
         let py = self.arguments.given.py();
@@ -284,7 +312,7 @@ impl<'py> PyBatch<'py> {
         if draws.is_none() && seed.is_none() && vary.is_none() && constraints.is_none() {
             return Ok(self.spec.monte_carlo.clone());
         }
-        let mut run = self.spec.monte_carlo.clone().unwrap_or(MonteCarlo { draws: 0, seed: 0, vary: Vec::new(), constraints: Vec::new() });
+        let mut run = self.spec.monte_carlo.clone().unwrap_or(MonteCarlo { draws: 0, seed: MonteCarlo::DEFAULT_SEED, vary: Vec::new(), constraints: Vec::new() });
         run.draws = draws.unwrap_or(run.draws);
         run.seed = seed.unwrap_or(run.seed);
         run.vary = vary.unwrap_or(run.vary);
@@ -296,7 +324,7 @@ impl<'py> PyBatch<'py> {
     }
 
     /// The optimization the request has, the arguments laid over it. With no key and no `max_iterations`, the bound is
-    /// [`ITERATIONS_PER_PARAM`] for each varied param, as the key's default is.
+    /// the key's own default, [`Optimize::default_iterations`].
     fn searched(&self) -> PyResult<Option<Optimize>> {
         let py = self.arguments.given.py();
         let vary = self.arguments.read::<Vec<String>>("vary", "a list of param paths")?;
@@ -330,8 +358,7 @@ impl<'py> PyBatch<'py> {
         search.objective = objective.unwrap_or(search.objective);
         search.max_iterations = max_iterations.unwrap_or(search.max_iterations);
         if search.max_iterations == 0 {
-            let params = u32::try_from(search.vary.len()).unwrap_or(u32::MAX);
-            search.max_iterations = ITERATIONS_PER_PARAM.saturating_mul(params);
+            search.max_iterations = Optimize::default_iterations(search.vary.len());
         }
         Ok(Some(search))
     }
@@ -388,7 +415,7 @@ impl<'py> PyBatch<'py> {
         ran.map_err(|failure| FailureMap::raised(py, &failure))
     }
 
-    /// Hands a point to the callback: its index, its values and the table of a point that ran, else the exception of its
+    /// Hands a point to the callback: its index, its values and what the run of a point gave, else the exception of its
     /// failure. After the first exception nothing more is handed over; an exception of the callback is such a one.
     fn deliver(&self, py: Python<'_>, wait: &mut SignalWait, index: u32, values: &[(String, HostValue)], result: Result<PointResult, MappedFailure>) {
         wait.read_signals(py);
@@ -403,12 +430,9 @@ impl<'py> PyBatch<'py> {
 
     /// Calls `on_point(index, values, outcome)`.
     fn call(py: Python<'_>, callback: &Py<PyAny>, index: u32, values: &[(String, HostValue)], result: Result<PointResult, MappedFailure>) -> PyResult<()> {
-        let given = PyDict::new(py);
-        for (path, value) in values {
-            given.set_item(path, PythonValue::of_cell(py, &value.cell())?)?;
-        }
+        let given = PyBatch::named_values(py, values)?;
         let outcome = match result {
-            Ok(point) => Py::new(py, NativeTable { table: point.table })?.into_any(),
+            Ok(point) => Py::new(py, NativePointResult { point })?.into_any(),
             Err(failure) => FailureMap::create(py, &failure)?,
         };
         callback.call1(py, (index, given, outcome))?;
@@ -423,6 +447,47 @@ impl<'py> PyBatch<'py> {
     /// The error of a batch whose report is of another kind, which the Rust host does not give.
     fn other_report(py: Python<'_>) -> PyErr {
         FailureMap::raised(py, &Failure::Backend("the batch gave a report of another kind".to_string()))
+    }
+}
+
+/// The native mirror of what one point of a batch gives.
+#[pyclass(module = "piperine._piperine", name = "_PointResult")]
+pub(crate) struct NativePointResult {
+    /// The Rust result.
+    point: PointResult,
+}
+
+impl NativePointResult {
+    /// Registers the result class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativePointResult>()
+    }
+}
+
+#[pymethods]
+impl NativePointResult {
+    /// The table of the point's run.
+    #[getter]
+    fn table(&self) -> NativeTable {
+        NativeTable { table: self.point.table.clone() }
+    }
+
+    /// What the run gave beside its table, as `_Session.outcome` gives it.
+    #[getter]
+    fn outcome(&self) -> OutcomeSections {
+        StatisticsSnapshot::sections(&self.point.outcome)
+    }
+
+    /// The verdict of the run.
+    #[getter]
+    fn verdict(&self) -> NativeVerdict {
+        NativeVerdict { verdict: self.point.verdict.clone() }
+    }
+
+    /// The records of the run, in delivery order.
+    #[getter]
+    fn records(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeRecord>>> {
+        NativeRecords::of(py, &self.point.records)
     }
 }
 

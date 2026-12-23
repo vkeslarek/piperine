@@ -120,6 +120,43 @@ def test_a_draw_carries_its_judgement(repository: Path) -> None:
     assert table["Divider.r1.r"].tolist()[0] == FIRST_DRAW["Divider.r1.r"]
 
 
+def test_a_point_carries_its_outcome_verdict_and_records(repository: Path) -> None:
+    points: list[piperine.PointResult] = []
+    Bench.open(repository, "divider").sweep(
+        axes=[piperine.Axis.values("r1.r", [2e3])],
+        print=["out"],
+        on_point=lambda index, values, outcome: points.append(outcome),
+        **Bench.DIVIDER,
+    )
+    alone = Bench.open(repository, "divider").session(params={"r1.r": 2e3}, print=["out"], **Bench.DIVIDER)
+    alone.run()
+    (point,) = points
+    assert point.verdict == alone.verdict() and point.verdict.targets, "the point is its request run alone"
+    assert list(point.records) == alone.records and point.records
+    assert point.outcome.statistics == alone.outcome.statistics
+    assert point.outcome.statistics is not None and point.outcome.noise is None
+
+
+def test_a_swept_monte_carlo_run_keeps_a_failed_point_in_its_place(repository: Path) -> None:
+    seen: list[tuple[int, dict[str, object]]] = []
+    points = Bench.drawn(
+        repository,
+        draws=3,
+        vary={"r2.r": piperine.normal(rel=0.01)},
+        axes=[piperine.Axis.values("r1.r", [-1.0, 1e3])],
+        on_point=lambda index, values, outcome: seen.append((index, values)),
+    )
+    assert [type(point) for point in points] == [piperine.SweptReport] * 2
+    assert [point.values for point in points] == [{"Divider.r1.r": -1.0}, {"Divider.r1.r": 1e3}]
+    failed, ran = points
+    assert isinstance(failed.report, piperine.HostError) and failed.report.code == "E0802", "held, not raised"
+    assert failed.passed is False
+    assert isinstance(ran.report, piperine.MonteCarloReport) and len(ran.report.draws) == 3
+    assert ran.passed == ran.report.passed
+    assert [index for index, _ in seen] == [3, 4, 5], "the draws are numbered over the whole grid"
+    assert set(seen[-1][1]) == {"Divider.r1.r", "Divider.r2.r"}
+
+
 def test_the_number_of_threads_changes_no_draw(repository: Path) -> None:
     alone, together = Bench.drawn(repository, jobs=1), Bench.drawn(repository, jobs=4)
     assert [draw.values for draw in alone.draws] == [draw.values for draw in together.draws]

@@ -115,7 +115,8 @@ impl NativeProject {
         PyBatch::prepared(&self.project, run, arguments, on_point, keywords.unwrap_or(&empty))?.sweep()
     }
 
-    /// The report of a Monte Carlo run of the run `run`, as [`NativeProject::sweep`] reads its arguments.
+    /// The report of a Monte Carlo run of the run `run`, as [`NativeProject::sweep`] reads its arguments; one `(values, report)`
+    /// for each point of a run that is swept.
     #[pyo3(signature = (run, arguments, on_point=None, keywords=None))]
     fn monte_carlo(
         &self,
@@ -123,7 +124,7 @@ impl NativeProject {
         arguments: &Bound<'_, PyDict>,
         on_point: Option<Py<PyAny>>,
         keywords: Option<&Bound<'_, PyDict>>,
-    ) -> PyResult<NativeMonteCarloReport> {
+    ) -> PyResult<Py<PyAny>> {
         let empty = PyDict::new(arguments.py());
         PyBatch::prepared(&self.project, run, arguments, on_point, keywords.unwrap_or(&empty))?.monte_carlo()
     }

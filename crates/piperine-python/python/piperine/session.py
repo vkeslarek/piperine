@@ -93,6 +93,14 @@ class Outcome:
     fourier: Mapping[str, object]
     statistics: TransientStatistics | None
 
+    @classmethod
+    def _from_native(cls, sections: tuple[object, ...]) -> Outcome:
+        """The outcome of the native ``(noise, counts)`` of a session or of a point of a batch."""
+        report, counts = sections
+        noise = NoiseReport._from_native(report) if report is not None else None
+        statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
+        return cls(noise, MappingProxyType({}), statistics)
+
 
 class Session:
     """An open Rust session, selected from a project or a lone file."""
@@ -130,10 +138,7 @@ class Session:
     @property
     def outcome(self) -> Outcome:
         """What the run gives beside its table; before it, and for an analysis that has no such report, a section is empty."""
-        report, counts = self._native.outcome
-        noise = NoiseReport._from_native(report) if report is not None else None
-        statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
-        return Outcome(noise, MappingProxyType({}), statistics)
+        return Outcome._from_native(self._native.outcome)
 
     def metadata(self) -> Metadata:
         """What the design declares: params, the top's ports and every record stream."""

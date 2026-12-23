@@ -40,9 +40,6 @@ const VARY_FLAG_SHAPE: &str = "it takes `<param>=<dist>,<key>=<value>,..`, the k
 /// The keys of the `optimize` table.
 const OPTIMIZE_KEYS: [&str; 7] = ["vary", "objectives", "constraints", "combine", "method", "objective", "max_iterations"];
 
-/// The iterations a search has for each varied param when `max_iterations` is not given.
-const ITERATIONS_PER_PARAM: u32 = 200;
-
 /// The batch keys a run table wrote, typed, each with where it wrote it.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct BatchKeys {
@@ -382,7 +379,7 @@ impl<'a> BatchEntry<'a> {
     fn draws(&self) -> Result<BatchDraws, Failure> {
         let (draws, seed) = self.named_draws(&DRAW_KEYS)?;
         let draws = draws.ok_or_else(|| self.missing("draws", DRAWS_WANTED))?;
-        Ok(BatchDraws { draws, seed: seed.unwrap_or(0), constraints: self.strings("constraints")? })
+        Ok(BatchDraws { draws, seed: seed.unwrap_or(MonteCarlo::DEFAULT_SEED), constraints: self.strings("constraints")? })
     }
 
     /// One entry of `vary`.
@@ -437,10 +434,9 @@ impl<'a> BatchEntry<'a> {
     fn optimize(&self) -> Result<Optimize, Failure> {
         self.only(&OPTIMIZE_KEYS)?;
         let vary = self.strings("vary")?;
-        let params = u32::try_from(vary.len()).unwrap_or(u32::MAX);
         let max_iterations = match self.whole("max_iterations", 1, i128::from(u32::MAX))? {
             Some(given) => u32::try_from(given).unwrap_or(u32::MAX),
-            None => ITERATIONS_PER_PARAM.saturating_mul(params),
+            None => Optimize::default_iterations(vary.len()),
         };
         Ok(Optimize {
             vary,
@@ -545,7 +541,7 @@ impl Keys {
             return Ok(Some(given));
         }
         let draws = draws.ok_or_else(|| BatchEntry::flag("`--mc`").missing("draws", DRAWS_WANTED))?;
-        Ok(Some(RequestGiven::flag(BatchDraws { draws, seed: seed.unwrap_or(0), constraints: Vec::new() })))
+        Ok(Some(RequestGiven::flag(BatchDraws { draws, seed: seed.unwrap_or(MonteCarlo::DEFAULT_SEED), constraints: Vec::new() })))
     }
 
     /// The Monte Carlo run these keys ask: `mc`, and `vary` from its flags where one is given, else from the table. `vary`

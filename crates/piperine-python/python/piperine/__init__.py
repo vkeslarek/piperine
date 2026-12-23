@@ -4,7 +4,7 @@ The native extension is :mod:`piperine._piperine`; this package is the typed fac
 """
 
 from . import _piperine
-from .batch import Axis, Distribution, Draw, MonteCarloReport, OptimizeReport, PointResult, normal, uniform
+from .batch import Axis, Distribution, Draw, MonteCarloReport, OptimizeReport, PointResult, SweptReport, normal, uniform
 from .built import Built
 from .cancel import CancelToken
 from .errors import (
@@ -72,6 +72,7 @@ __all__ = [
     "SolverError",
     "StreamInfo",
     "StructureError",
+    "SweptReport",
     "Table",
     "Verdict",
     "__version__",
