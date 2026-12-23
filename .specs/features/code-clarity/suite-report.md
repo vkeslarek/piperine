@@ -50,7 +50,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
-| `piperine` | 4 | 468 | 0 | 1 | 16772 | 135 |
+| `piperine` | 4 | 468 | 0 | 1 | 16773 | 135 |
 | `piperine-abi` | 2 | 91 | 101 | 0 | 4482 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 76 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 79 | 53 | 0 | 2635 | 0 |

@@ -80,7 +80,7 @@ const RESERVED: &[&str] = &[
     // piperine_abi::shape::builder, index and specification
     "ShapeBuilder", "SharedShape", "FunctionIndex", "ReactionIndex", "ContinuousPinIndex", "DiscretePinIndex", "EventPinIndex", "TermIndex", "LimitIndex", "SmallSignalSourceIndex",
     "CrossingIndex", "OperatingPointVariableIndex", "TraceIndex", "ReadPosition", "WritePosition", "ContinuousPinSpecification",
-    "DiscretePinSpecification", "DiscretePinFlag", "EventPinSpecification", "Linkage", "TermSpecification", "TermOperator", "TermEnd",
+    "DiscretePinSpecification", "DiscretePinFlag", "EventPinSpecification", "Linkage", "TermSpecification", "TermOperator", "TermEnd", "DelayInterpolation",
     "ToleranceSource", "LimitSpecification", "SmallSignalSourceSpecification", "SmallSignalSourceKind", "CrossingSpecification",
     "OperatingPointVariableSpecification", "TraceSpecification", "FunctionSpecification", "ReactionSpecification", "CommitSiteSpecification",
     "Read", "Write",

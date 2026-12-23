@@ -245,7 +245,7 @@ before the redesign of the front end, and their tests are final: a later phase m
 **Acceptance Criteria**:
 1. WHEN the host names `Top.g.id` and `id` is a named `let` at the top level of the body or of the `analog` block of `g`, of a type with `Repr` THEN `--print`, a table column and a record SHALL give its value at the accepted solution.
 2. IF the path names a `let` of a nested block or a `let` of an elaboration-value type THEN the system SHALL report `E0801`.
-3. WHEN an `analog` `let` has the name of a param, a port, a signal or a body `let` of its module THEN the path SHALL name the item of the body and the shadowing `let` SHALL NOT be listed in the metadata.
+3. WHEN an `analog` `let` has the name of a param, a port, a signal or a body `let` of its module THEN the path SHALL name the item of the body and the shadowing `let` SHALL be listed only under `<instance>.analog.<name>` (amended by SM-24, the coordinator's ruling of 2026-12-22).
 4. WHEN one block binds a name twice THEN the metadata SHALL list it once, with the value of its last binding.
 
 **SM-04. An array param of a placed module reads a param (SM-SC4, L101; T1).**
@@ -379,6 +379,7 @@ The user's words: "ddx no let do corpo analog é ok!" and "os métodos intrinsec
 2. WHEN a body `let` that `last_accepted` carries reads such a `let` THEN the system SHALL accept it, and WHEN an outer `ddx` differentiates a value that reads it THEN the result SHALL be the second partial derivative.
 3. WHEN a `fn` whose body calls `ddx` against a probe of a carrier it receives is called from the `analog` block or from a body `let` THEN the system SHALL accept it and give the value the call written inline gives.
 4. WHEN a reaction reads an expression of stage `linearized`, written there or reached through a function or a `let` THEN the system SHALL report `E0450`.
+5. WHEN a module of `std::core::structure` or another placement stands in an arm of a conditional `if` or `match` whose condition is a body `let` THEN the system SHALL place it whatever the condition, which SHALL not be structural, and a generation `if` over a structural param SHALL place its arm alone (§8.3.4, the coordinator's relay of lane c, 2026-12-22, PARA REVISÃO).
 
 **SM-24. A reported quantity that shares a param's name is read under `analog` (SM-SC22; the coordinator's ruling of 2026-12-22, PARA REVISÃO).**
 
@@ -398,8 +399,32 @@ The user's words: "ddx no let do corpo analog é ok!" and "os métodos intrinsec
 **SM-26. A `convolve` kernel may have an unbounded first integral at lag 0 (SM-SC26).**
 
 **Acceptance Criteria**:
-1. WHEN `second_integral` is continuous on `[0, ∞)` with `K(0) = 0` and differentiable for every lag above 0, its derivative `K'` (the unit step response) unbounded at 0, such as `K(τ) = 2 sqrt(τ / π)` THEN the system SHALL accept it and run a transient.
+1. WHEN `second_integral` is continuous on `[0, ∞)` with `K(0) = 0`, its derivative `K'` (the unit step response) integrable at 0 but unbounded there, such as `K(τ) = 2 sqrt(τ / π)`, and `steady = K'(∞)` THEN the system SHALL accept it and run a transient.
 2. WHEN such a kernel convolves a ramp of slope 1 that starts at the operating point THEN the result at `t` SHALL be `K(t)`.
+
+**SM-27. A general complex number type in `std` (SM-SC27).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare in `std::complex`, re-exported by the prelude, the struct `Complex { re: f64, im: f64 }` with impls of `Add`, `Sub`, `Mul`, `Div` and `Neg`, the methods `new`, `from_polar`, `conj`, `abs`, `arg`, `scale`, `exp`, `ln` and `sqrt`, and the functions `matrix_product`, `matrix_inverse`, `matrix_square_root` and `matrix_exponential`.
+2. WHEN a model computes with the operators and the methods of `Complex`, on a value of the run or on one the elaborator folds THEN each result SHALL be the complex arithmetic of its operands, on the principal branch for `ln` and `sqrt`.
+3. WHEN a model calls the matrix functions THEN `matrix_inverse` SHALL give the inverse, or `None` for a singular matrix, `matrix_product` the product, `matrix_square_root` the root whose eigenvalues have a positive real part, and `matrix_exponential` the exponential.
+
+**SM-28. A module tells the operating point from a point of a DC sweep (SM-SC28).**
+
+**Acceptance Criteria**:
+1. WHEN a model reads `is_operating_point()` in the operating point of `op` THEN it SHALL be true, beside `analysis(Analysis::Dc)`.
+2. WHEN it reads it at a point of a DC sweep THEN it SHALL be false at every point, while `analysis(Analysis::Dc)` is true.
+3. WHEN it reads it in a transient THEN it SHALL be true in the operating point the transient starts from and false at every step.
+
+**SM-29. A parent reads a child's `analog` `let` by the host's path (SM-SC29).**
+
+**Acceptance Criteria**:
+1. WHEN a parent reads `inst.analog.name`, a top-level `let` of the `analog` block of a child it places THEN the value SHALL be the `let`'s at the iterate the child computes it, the value the host reads at `<instance>.analog.<name>`.
+2. WHEN the placement stands under a generation `if` THEN the read SHALL give the value where its arm is elaborated, and be the error of a missing item where it is not.
+3. WHEN the child is hoisted, or run in a fused unit THEN the read SHALL give the same value.
+4. The system SHALL name the `let` by one path for host and parent: a parent's `inst.analog.name` and the host's `<instance>.analog.<name>` read the same item, and no other spelling reads it from the parent.
+5. WHEN the placer's own `analog` block reads `inst.analog.name` THEN the value SHALL be the one AC 1 gives.
+6. WHEN a module places a copy of itself under a generation `if` over a structural param it gives the copy false THEN elaboration SHALL place the copy once and stop, and the parent SHALL read the copy's `analog` `let`.
 
 **Independent Test**: one test from source per AC in the crate it exercises; the eighteen forms also run as the
 `spice-models` fixtures that asked for them.
@@ -1592,8 +1617,8 @@ carried into the design's phase plan.
 
 SM-SC1 to SM-SC17 are SM-01 to SM-17, one to one (SM-SC3 is H4), and SM-SC21 is SM-18. Of the other rows of
 `spice-models`' table, SC18 is fixed on `main`, SC19 was withdrawn and SC20 is a parity choice of its T92 that stays
-there. SM-SC22, SM-SC24, SM-SC25 and SM-SC26, written by the `spice-models` lanes after the plan,
-are SM-24, SM-23, SM-25 and SM-26, delivered in sub-phase 6i (the coordinator's decision of 2026-12-22); SC23 was
+there. SM-SC22, SM-SC24, SM-SC25, SM-SC26, SM-SC27, SM-SC28 and SM-SC29, written by the `spice-models` lanes after the plan,
+are SM-24, SM-23, SM-25, SM-26, SM-27, SM-28 and SM-29, delivered in sub-phase 6i (the coordinator's decisions of 2026-12-22); SC23 was
 withdrawn by `spice-models`.
 
 ### `GAPS.md` rows in scope (48)
@@ -1674,6 +1699,9 @@ to a task: `tasks.md` is not written before approval.
 | SM-24 | P1: The device library is unblocked | 6i | Pending |
 | SM-25 | P1: The device library is unblocked | 6i | Pending |
 | SM-26 | P1: The device library is unblocked | 6i | Pending |
+| SM-27 | P1: The device library is unblocked | 6i | Pending |
+| SM-28 | P1: The device library is unblocked | 6i | Pending |
+| SM-29 | P1: The device library is unblocked | 6i | Pending |
 | NAME-01 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-02 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-03 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |

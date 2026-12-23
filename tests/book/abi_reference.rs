@@ -9,7 +9,7 @@ use std::path::Path;
 
 use piperine_abi::raw::{
     GROUND, List, RawContinuousPin, RawDiscretePin, RawEventPin, RawFunction, RawLimit, RawLinkage, RawPartial, RawRead, RawShape, RawTerm, RawWrite, SESSION_DEFAULT,
-    ShapeField, ShapeLayout, SpecifiedConstants, SpecifiedStructs, Str, aspect, leaf, linkage_kind, term_operator,
+    ShapeField, ShapeLayout, SpecifiedConstants, SpecifiedStructs, Str, aspect, delay_interpolation, leaf, linkage_kind, term_operator,
 };
 use piperine_abi::validate::{AccessCell, AccessTable, AccessUser, Rule, ValidationRefusal, Validator};
 
@@ -27,7 +27,7 @@ pub(crate) struct ReferenceTables {
 
 impl ReferenceTables {
     /// The headings of the tables of the section: what each names of the specification follows `(ABI`.
-    const HEADINGS: [&'static str; 7] = ["The nine kinds", "The eleven tables", "The thirteen linkages", "The twenty-eight aspects", "Who may use an aspect", "The entry points", "The nine rules"];
+    const HEADINGS: [&'static str; 7] = ["The nine kinds", "The eleven tables", "The fourteen linkages", "The twenty-eight aspects", "Who may use an aspect", "The entry points", "The nine rules"];
 
     /// The tables of the text `html`, which starts at a heading.
     pub(crate) fn of(html: &str) -> ReferenceTables {
@@ -110,8 +110,8 @@ fn the_tables_of_the_reference_are_the_tables_and_constants_of_the_crate() {
 
     let groups = SpecifiedConstants::groups();
     let group = |name: &str| groups.iter().find(|group| group.name == name).unwrap_or_else(|| panic!("the group {name}")).constants.clone();
-    let linkages: Vec<(String, u64)> = tables.rows("The thirteen linkages").iter().map(|row| (row[0].clone(), row[1].parse().expect("a number"))).collect();
-    assert_eq!(linkages, group("linkage_kind").into_iter().map(|(name, value)| (name.to_string(), value)).collect::<Vec<_>>(), "the thirteen linkages");
+    let linkages: Vec<(String, u64)> = tables.rows("The fourteen linkages").iter().map(|row| (row[0].clone(), row[1].parse().expect("a number"))).collect();
+    assert_eq!(linkages, group("linkage_kind").into_iter().map(|(name, value)| (name.to_string(), value)).collect::<Vec<_>>(), "the fourteen linkages");
     let aspects: Vec<(String, u64)> = tables.rows("The twenty-eight aspects").iter().map(|row| (row[0].clone(), row[1].parse().expect("a number"))).collect();
     assert_eq!(aspects, group("aspect").into_iter().map(|(name, value)| (name.to_string(), value)).collect::<Vec<_>>(), "the twenty-eight aspects");
     assert_eq!(aspects.len(), 28);
@@ -212,7 +212,7 @@ fn a_linkage_is_allowed_on_the_pins_the_table_says() {
     // the column "Allowed on" of the table of linkages: "any pin", "a discrete pin" or "an event pin" is exactly what
     // the validator lets through, for a pin of each of the three sorts
     let tables = ReferenceTables::read();
-    for row in tables.rows("The thirteen linkages") {
+    for row in tables.rows("The fourteen linkages") {
         let kind: u32 = row[1].parse().expect("a number");
         let allowed: Vec<bool> = ["continuous", "discrete", "event"].iter().map(|sort| !PinUnderLinkage::refused(sort, kind)).collect();
         let said = match row[3].as_str() {
@@ -265,6 +265,7 @@ impl PlantedShapes {
         let term = RawTerm {
             name: Str::from_static("i"), origin: Str::from_static("book.msl:7:1"), operator: term_operator::DIRECT, positive: 0, negative: GROUND, state_tolerance: SESSION_DEFAULT,
             maximum_delay: SESSION_DEFAULT, compaction_relative_tolerance: SESSION_DEFAULT, compaction_absolute_tolerance: SESSION_DEFAULT,
+            interpolation: delay_interpolation::LINEAR,
         };
         let limit = RawLimit { name: Str::from_static("x"), origin: Str::from_static("book.msl:8:1") };
         let reads = vec![RawRead { aspect: aspect::CONTINUOUS_PIN_VALUE, index: 0, element: 0 }, RawRead { aspect: aspect::DISCRETE_PIN_VALUE, index: 0, element: 0 }];

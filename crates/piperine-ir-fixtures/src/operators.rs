@@ -4,7 +4,7 @@
 
 use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
-    Addend, BodyNode, BodySpec, Branch, BranchKind, Carrier, ConvolutionSite, Local, TypeConstant, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
+    Addend, BodyNode, BodySpec, Branch, BranchKind, Carrier, ConvolutionSite, Local, TypeConstant, HistoryInterpolation, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
     SessionParameter, Statement, StatementId, Stream, StreamField, Terminal, TraceSite, ValueType,
 };
 
@@ -131,7 +131,7 @@ impl Operators {
         let input = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let time = b.expression(Expression::Param(0), ValueType::F64, Self::at());
         let maximum = maximum.map(|m| Self::expression_builder(b).real(m));
-        DelaySite { name: "d".into(), input, time, maximum, locals: vec![], origin: Self::at() }
+        DelaySite { name: "d".into(), input, time, maximum, locals: vec![], interpolation: HistoryInterpolation::Linear, origin: Self::at() }
     }
 }
 

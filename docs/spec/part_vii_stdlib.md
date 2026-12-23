@@ -56,6 +56,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `gmin` | §22.8.2 | a value only the simulator has (§14) |
 | `source_scale` | §22.8.2 | a value only the simulator has (§14) |
 | `is_static` | §22.8.2 | a value only the simulator has (§14) |
+| `is_operating_point` | §22.8.2 | a value only the simulator has (§14) |
 | `cross` | §22.8.1 | a body only the simulator has (§14) |
 | `at` | §22.8.1 | a body only the simulator has (§14) |
 | `settle` | §22.8.1 | a value only the simulator has (§14) |
@@ -159,6 +160,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Resolve` | trait | §22.7 | §4 rule 8 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
 | `Analysis` | value type | §22.8.1 | §11.1.1 |
+| `DelayInterpolation` | value type | §22.8.1 | §14.6 |
 | `Nature`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
 | `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
@@ -170,7 +172,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `cross`, `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
 | `settle` | `fn`, result `Event` | §22.8.1 | §13, §14.9 |
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
-| `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
+| `now`, `freq`, `gmin`, `source_scale`, `is_static`, `is_operating_point` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
 | `ddt`, `delay`, `limit`, `noise`, `convolve` | core module, result `f64` | §22.8.4 | §14.5 to §14.8, §14.14 |
 | `last_accepted` | core module, result `Option<f64>` | §22.8.4 | §14.15 |
@@ -2559,10 +2561,10 @@ pub trait Lift<U> {
 
 ### 22.8 Core primitives
 
-The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enum `Analysis` (its variants are not: a model writes `Analysis::Dc`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature with the **stage** of its result and the limit of each argument (§14, P4.5).
+The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enums `Analysis` and `DelayInterpolation` (their variants are not: a model writes `Analysis::Dc`, `DelayInterpolation::Quadratic`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature with the **stage** of its result and the limit of each argument (§14, P4.5).
 
 1. An intrinsic item states its contract in one attribute, `#[stage(S)]`: on the item the earliest stage of its result, on a parameter the latest stage that argument admits, with the code of the position (Appendix B.2.1). The stage of a call is the later of `S` and the stage of each input whose parameter writes no `#[stage]` limit, the receiver of a method included (left out on the item, the latest stage of those inputs). An input with a limit is judged against it and is not folded into the result: a parameter's `#[stage]` never sets the stage of the result. The stage is one of the order `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized` (§3 rule 0).
-2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe where `continuous` is admitted, `ddx` in `analog` alone. The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the modules `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are placed where instances go and an `analog` block reads them (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
+2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe where `continuous` is admitted, `ddx` where `linearized` is: everywhere a run-time value of the module is computed, a reaction excepted (§14.2.1). The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the modules `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are placed where instances go and an `analog` block reads them (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
 3. `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
@@ -2596,6 +2598,15 @@ pub enum Analysis {
     Transient,
     Ac,
     Noise,
+}
+
+/// How a `delay` reads its history between two accepted points (§14.6): the line through the two neighbouring points, the
+/// quadratic through them and the point before them, or that quadratic unless its value leaves the range of the three
+/// values, the line then.
+pub enum DelayInterpolation {
+    Linear,
+    Quadratic,
+    Mixed,
 }
 
 /// What a carrier's type is declared as (§4): the bound of a generic parameter that stands for a nature. The engine
@@ -2837,13 +2848,18 @@ pub mod solve {
     /// Whether the solve is an equilibrium solve (§11.1.1).
     #[stage(solve)]
     pub extern "intrinsic" fn is_static() -> bool;
+
+    /// Whether the solve is one of an operating point: of `op`, or the one a transient, an AC or a noise analysis starts
+    /// from; not a point of a DC sweep (§11.1.1).
+    #[stage(solve)]
+    pub extern "intrinsic" fn is_operating_point() -> bool;
 }
 ```
 
 #### 22.8.3 `std::core::analog`
 
 ```rust
-/// The functions allowed in `analog` alone (§14.2.1, §14.3.1).
+/// The functions of stage `linearized`: allowed wherever the module computes a run-time value, a reaction excepted (§14.2.1).
 pub mod analog {
     /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
     #[stage(linearized)]
@@ -2870,9 +2886,16 @@ pub mod structure {
     #[stage(continuous)]
     pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
 
-    /// `x` as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
+    /// `x` as it was `td` ago, `td` at most `max` when `max` is given, its history read between accepted points by `order`,
+    /// `Linear` when left out (§14.6).
     #[stage(continuous)]
-    pub extern "intrinsic" module delay(x: f64, td: f64, max: Option<f64>) -> f64 {}
+    pub extern "intrinsic" module delay(
+        x: f64,
+        td: f64,
+        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+    ) -> f64 {}
 
     /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
     #[stage(continuous)]
@@ -2907,10 +2930,7 @@ pub mod structure {
     /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
     /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
     #[stage(solve)]
-    pub extern "intrinsic" module last_accepted(
-        #[stage(continuous)]
-        x: f64,
-    ) -> Option<f64> {}
+    pub extern "intrinsic" module last_accepted(#[stage(linearized)] x: f64) -> Option<f64> {}
 }
 ```
 

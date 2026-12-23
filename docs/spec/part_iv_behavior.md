@@ -286,6 +286,7 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
   | --- | --- | --- |
   | `analysis(Analysis::Dc)`, `analysis(Analysis::Transient)`, `analysis(Analysis::Ac)`, `analysis(Analysis::Noise)` | the whole of that analysis, its operating point included | yes |
   | `is_static()` | an equilibrium solve: a `Dc` point and every operating point, all its rounds. False in a transient step, a jump and a small-signal sweep | no: it names a solve, not an analysis |
+  | `is_operating_point()` | an equilibrium solve of an operating point, all its rounds: the one of `op` and the one a transient, an AC or a noise analysis starts from. False at every point of a DC sweep, in a transient step, a jump and a small-signal sweep; so `is_static() && !is_operating_point()` is a point of a DC sweep, the solve where ngspice's models report 0 for what they report at `.op` (PARA REVISÃO, SC28, 2026-12-22) | no: it names a solve, not an analysis |
 
 - **§11.1.2** Every other analysis a host offers is built by the host from these solves. The model
   sees the kind it is built from (§16.3).
@@ -573,7 +574,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a core
   method.
 - **§13 rule 11** The argument of `at` has stage at most `discrete` (Appendix B.2.1, row 14): no probe, no `now()`, no
-  `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`, no result of `last_accepted`. The stage is judged where the
+  `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`, no `is_operating_point()`, no result of `last_accepted`. The stage is judged where the
   excess is written or reached through a function, a `let` or a value input: after value inputs are substituted, the instance
   is checked as if the caller's expression were written there (§8.3.9). The code is `E0442`; the message names the chain.
 - **§13 rule 12** The argument `e` of `cross` is any `f64` expression, continuous or not. Its tolerances are rule 21.
@@ -793,19 +794,19 @@ library (§22), written in the language over this section.
 | Primitive | Kind | Meaning | Earliest stage of the result; latest stage an input admits | § |
 | --- | --- | --- | --- | --- |
 | `potential`, `flow`, every probe function; `p.inflow()` | `fn` | probes (§6) | `continuous` | 14.1 |
-| `ddx(e, probe)` | `fn` | partial derivative | `linearized`; written in `analog` only (§14.2.1) | 14.2 |
-| `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `linearized`; `analog` only | 14.3 |
+| `ddx(e, probe)` | `fn` | partial derivative | `linearized`; wherever the module computes a run-time value, a reaction excepted (§14.2.1) | 14.2 |
+| `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `linearized`; where `ddx` is (§14.3.1) | 14.3 |
 | `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | `analysis` | 14.4 |
-| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | `fn` | environment of the solve (§16.2) | `solve` | 14.4 |
+| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `is_operating_point()` | `fn` | environment of the solve (§16.2) | `solve` | 14.4 |
 | `ddt(x, abstol: Option<f64>)` | module | time derivative; its argument is a state of the jump rule (§15.2) | `continuous`; `x` at most `continuous` | 14.5 |
-| `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out, `max` at most `analysis` | 14.6 |
+| `delay(x, td, max: Option<f64>, order: Option<DelayInterpolation>)` | module | `x` as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out, `max` at most `analysis`, `order` `const` | 14.6 |
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | `continuous` | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | `continuous` | 14.8 |
 | `convolve(x, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>)` | module | `x` convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (Appendix B.2.1, row 19) | 14.14 |
-| `last_accepted(x)` | module, result `Option<f64>` | `x` at the last accepted time point | `solve`; `x` at most `continuous` | 14.15 |
+| `last_accepted(x)` | module, result `Option<f64>` | `x` at the last accepted time point | `solve`; `x` at most `linearized` | 14.15 |
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | `cross`: `ttol` and `etol` at most `param`; `at`: its argument at most `discrete` | 14.9 |
 | `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | `discrete` | 14.9 |
-| `bound_step(dt)` | `fn` | the next step is at most `dt` | `linearized`; `analog` only | 14.10 |
+| `bound_step(dt)` | `fn` | the next step is at most `dt` | `linearized`; where `ddx` is (§14.10.1) | 14.10 |
 | `emit(…)` | `std` function | output (§19) | emits; legal in reactions and `analog` (Appendix B.2.1, rows 22 and 23) | 14.11 |
 | `include_str(…)` | `std` function | the text of a file, read at elaboration (§20) | `const` argument | 14.11 |
 | `s.prev()`, `s.others()` | methods | history, drives | `discrete` | 14.12 |
@@ -993,6 +994,7 @@ with `mag` and `phase` evaluated at the operating point.
 | `gmin() -> f64` | the conductance of the shunt the solver adds on every node, in siemens | environment of the solve |
 | `source_scale() -> f64` | the factor, in `[0, 1]`, by which the solver scales independent sources | environment of the solve |
 | `is_static() -> bool` | whether the solve is an equilibrium solve (§11.1.1) | environment of the solve |
+| `is_operating_point() -> bool` | whether the solve is one of an operating point, not a point of a DC sweep (§11.1.1) | environment of the solve |
 
 **Static semantics**
 
@@ -1054,7 +1056,7 @@ same.
 
 ### 14.6 `delay`
 
-`module delay(x: f64, td: f64, max: f64?) -> f64` is `x` as it was `td` ago.
+`module delay(x: f64, td: f64, max: f64?, #[stage(const)] order: DelayInterpolation?) -> f64` is `x` as it was `td` ago.
 
 **Static semantics**
 
@@ -1066,12 +1068,20 @@ same.
   expression of stage at most `continuous`, and its value is limited to `max`. `max` itself sizes the delay line, so it
   **MUST** have stage at most `analysis` by the same test (row 15): a function's result or `temperature()` is legal, a `max`
   that reaches a probe, a carrier or the environment of the solve is `E0452`. *(PARA REVISÃO, pending user review)*
+- **§14.6.2a** `order` is an argument of a `#[stage(const)]` parameter (Appendix B.2.1, row 1): a constant, or an expression
+  over params, which it makes structural (§8.1.2), folded at elaboration. It is a variant of `std::core::DelayInterpolation`;
+  left out or `None` it is `Linear` (SM-25).
 
 **Dynamic semantics.** Per solve: the `delay` row of §16.2. In a sweep, `td` is its value at the
 operating point.
 
 - **§14.6.3** State: the accepted history of `x` over the last `td`, or `max`. A jump leaves it
-  untouched (§15.2.5). Between time points the history is interpolated by the simulator.
+  untouched (§15.2.5). Between two accepted points the history is read by `order`: `Linear` the line through
+  them; `Quadratic` the quadratic through them and the point before them, so a quadratic `x` is read back
+  exactly (the line where no point is before them); `Mixed` that quadratic unless its value leaves the range of
+  the three values, the line then (ngspice's `LTRAquadInterp`, `LTRAlinInterp`, `ltraload.c`; *PARA REVISÃO: the rule
+  of `Mixed` as the LTRA model's author states it, 2026-12-22*). A time inside the present step takes the last two
+  accepted points and the present `x` as the three.
 - **§14.6.4** `td == 0` returns `x`. With `max`, a `td` above `max` reads as `max`. A negative
   `td` is a run error.
 - **§14.6.5** `delay` adds no time point. A corner of `x` reappears `td` later without one.
@@ -1195,8 +1205,8 @@ others cheaply: the simulator does not integrate a kernel numerically or transfo
 
 | Argument | What the model gives | Read in |
 | --- | --- | --- |
-| `second_integral` | `K(τ)`, with `K'' = k`, `K(0) = 0` and `K'(0) = 0`, as a function of the lag `τ` in seconds | transient steps |
-| `steady` | `∫₀^∞ k`, the gain for a constant signal | equilibrium solves |
+| `second_integral` | `K(τ)`, with `K'' = k`, as a function of the lag `τ` in seconds: continuous on `[0, ∞)` with `K(0) = 0`, its derivative `K'` (the unit step response) integrable at 0, so it may be unbounded there (SM-26) | transient steps |
+| `steady` | `∫₀^∞ k = K'(∞)`, the gain for a constant signal | equilibrium solves |
 | `response` | the kernel's frequency response at the frequency it is given, in hertz, as `(real, imaginary)` | small-signal sweeps |
 | `reltol`, `abstol` | the tolerances under which a sample of the history that lies on the line between its neighbours is dropped; left out, the simulator's | the upkeep of the history |
 
@@ -1240,7 +1250,8 @@ analog for Lowpass { v(b) +> y; }
   iterate, is `y = steady · x₀ + Σⱼ wⱼ · (xⱼ − x₀)`. The weight of a sample is the exact integral of the kernel
   against the two linear pieces that meet at it, which `K` gives at the lags to the sample and to its two
   neighbours. The present sample's weight is `K(h)/h` for a step `h`, and it is the partial of `y` against `x`
-  that the solver's linearization uses.
+  that the solver's linearization uses. `K` is read at lags above 0 alone, so a step response unbounded at lag 0
+  (the `h1'` kernel of an RC line, `K(τ) = sqrt(4 cbyr τ / π)`) needs no value of `K'` (SM-26).
 - **§14.14.7** A sample of the history that lies within `reltol` and `abstol` of the line through its neighbours
   **MAY** be dropped. The sample at the operating point is never dropped.
 - **§14.14.8** In a small-signal sweep the result is `response(freq()) · x`, complex. In `Noise` it applies to a

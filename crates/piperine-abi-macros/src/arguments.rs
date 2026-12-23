@@ -184,6 +184,7 @@ impl AttributeName {
                 KeySpecification::field("maximum_delay"),
                 KeySpecification::field("compaction_relative_tolerance"),
                 KeySpecification::field("compaction_absolute_tolerance"),
+                KeySpecification::field("interpolation"),
             ],
             AttributeName::Limit => vec![name],
             AttributeName::SmallSignalSource => vec![name, KeySpecification::field("kind")],
@@ -531,7 +532,7 @@ mod tests {
             ]
         );
         assert_eq!(keys(AttributeName::EventPin), ["name", "linkage"]);
-        assert_eq!(keys(AttributeName::Term), ["name", "operator", "positive", "negative", "state_tolerance", "maximum_delay", "compaction_relative_tolerance", "compaction_absolute_tolerance"]);
+        assert_eq!(keys(AttributeName::Term), ["name", "operator", "positive", "negative", "state_tolerance", "maximum_delay", "compaction_relative_tolerance", "compaction_absolute_tolerance", "interpolation"]);
         assert_eq!(keys(AttributeName::Limit), ["name"]);
         assert_eq!(keys(AttributeName::SmallSignalSource), ["name", "kind"]);
         assert_eq!(keys(AttributeName::Crossing), ["name", "event_pin", "time_tolerance", "value_tolerance"]);

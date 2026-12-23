@@ -573,6 +573,7 @@ impl<'a> ExpressionPrinter<'a> {
             ValueEnvironment::Analysis(ValueAnalysisKind::Transient) => "is_transient_",
             ValueEnvironment::Analysis(ValueAnalysisKind::Ac) => "is_ac_",
             ValueEnvironment::Analysis(ValueAnalysisKind::Noise) => "is_noise_",
+            ValueEnvironment::Analysis(ValueAnalysisKind::DcSweep) => "is_dc_sweep_",
         }
     }
 

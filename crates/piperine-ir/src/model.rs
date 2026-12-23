@@ -24,7 +24,7 @@ mod observables;
 mod types;
 mod value;
 
-pub use analog::{ConvolutionSite, DelaySite, LastAcceptedSite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
+pub use analog::{ConvolutionSite, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
 pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
 pub(crate) use observables::ObservableNames;

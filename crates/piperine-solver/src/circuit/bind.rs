@@ -358,7 +358,7 @@ pub struct BindBound {
     /// The flow `abstol` of the pins of each branch unknown that has one.
     pub branch_abstol: HashMap<BranchIdentifier, f64>,
     /// The analysis-kind globals some pin reads (`ANALYSIS_DC`, `ANALYSIS_TRANSIENT`, `ANALYSIS_AC`,
-    /// `ANALYSIS_NOISE`): the linkage, its net and the bytes that mean "this analysis runs".
+    /// `ANALYSIS_NOISE`, `ANALYSIS_DC_SWEEP`): the linkage, its net and the bytes that mean "this analysis runs".
     pub analyses: Vec<(LinkageKind, DigitalNetId, Vec<u8>)>,
     /// The host's writes to param nets between analyses: committed at the
     /// start of every analysis after the `init`s (ABI Annex D).
@@ -545,9 +545,9 @@ pub(crate) struct BindInput<'a> {
 struct BindGlobals;
 
 impl BindGlobals {
-    /// The linkage itself when it is one of the four analysis kinds; `None` for any other.
+    /// The linkage itself when it is one of the five analysis kinds; `None` for any other.
     fn analysis(kind: LinkageKind) -> Option<LinkageKind> {
-        matches!(kind, LinkageKind::AnalysisDc | LinkageKind::AnalysisTransient | LinkageKind::AnalysisAc | LinkageKind::AnalysisNoise)
+        matches!(kind, LinkageKind::AnalysisDc | LinkageKind::AnalysisTransient | LinkageKind::AnalysisAc | LinkageKind::AnalysisNoise | LinkageKind::AnalysisDcSweep)
             .then_some(kind)
     }
 }
@@ -1114,6 +1114,7 @@ impl Bind<'_> {
             LinkageKind::AnalysisTransient => net("global:tran", "$tran", None),
             LinkageKind::AnalysisAc => net("global:ac", "$ac", None),
             LinkageKind::AnalysisNoise => net("global:noise", "$noise", None),
+            LinkageKind::AnalysisDcSweep => net("global:dc_sweep", "$dc_sweep", None),
             LinkageKind::Start => net("global:start", "$start", None),
             LinkageKind::Settle => net("global:settle", "$settle", None),
             _ => {

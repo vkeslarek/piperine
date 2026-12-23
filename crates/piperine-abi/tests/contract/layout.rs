@@ -45,7 +45,7 @@ fn every_struct_has_the_size_and_offsets_of_the_specification() {
 fn every_constant_has_the_value_of_the_specification() {
     let specification = SpecificationTables::read();
     let groups = SpecifiedConstants::groups();
-    assert_eq!(groups.len(), 11, "the specification has 11 groups");
+    assert_eq!(groups.len(), 12, "the specification has 12 groups (`delay_interpolation` the twelfth, SM-25)");
     let names: Vec<&str> = groups.iter().map(|group| group.name).collect();
     for listed in specification.groups.keys() {
         assert!(names.contains(&listed.as_str()), "the specification has the group `{listed}` and no Rust group stands for it");

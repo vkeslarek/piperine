@@ -97,8 +97,8 @@ fn the_conventions_of_the_section_hold_for_every_structure_and_constant() {
     // abi~1fcfffb5: each field starts after the one before it, the first at 0, and a structure's size is a multiple of
     // its alignment; abi~b9bb04be: an index is a 32-bit unsigned number counted from 0; abi~76fec9c3: an enumeration
     // is a 32-bit number with named constants and its first constant is 1; abi~0a8eb6e1: a layout's field is a leaf of
-    // eleven kinds, of 1, 2, 4 or 8 bytes; abi~a781e68d: of the thirteen linkages three are the pin's own nets and ten are
-    // session nets
+    // eleven kinds, of 1, 2, 4 or 8 bytes; abi~7d8ba977: of the fourteen linkages three are the pin's own nets and eleven
+    // are session nets
     for specified in SpecifiedStructs::all().into_iter().filter(|specified| !specified.fields.is_empty()) {
         let offsets: Vec<usize> = specified.fields.iter().map(|(_, offset)| *offset).collect();
         assert_eq!(offsets.first(), Some(&0), "{}: the first field is at offset 0", specified.name);
@@ -125,9 +125,9 @@ fn the_conventions_of_the_section_hold_for_every_structure_and_constant() {
 
     let linkages = groups.iter().find(|group| group.name == "linkage_kind").expect("the linkage_kind group");
     let names: Vec<&str> = linkages.constants.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names.len(), 13, "thirteen linkages");
+    assert_eq!(names.len(), 14, "fourteen linkages");
     assert_eq!(&names[..3], ["PRIVATE", "PORT", "PARAMETER"], "the three nets of the pin's own");
-    assert_eq!(&names[3..], ["TEMPERATURE", "TEMPERATURE_GIVEN", "RESOLUTION", "ANALYSIS_DC", "ANALYSIS_TRANSIENT", "ANALYSIS_AC", "ANALYSIS_NOISE", "START", "SETTLE", "SESSION_PARAMETER"], "the ten session nets");
+    assert_eq!(&names[3..], ["TEMPERATURE", "TEMPERATURE_GIVEN", "RESOLUTION", "ANALYSIS_DC", "ANALYSIS_TRANSIENT", "ANALYSIS_AC", "ANALYSIS_NOISE", "START", "SETTLE", "SESSION_PARAMETER", "ANALYSIS_DC_SWEEP"], "the eleven session nets");
 }
 
 #[test]

@@ -177,6 +177,8 @@ pub struct DcSolver<'a> {
     /// Another point of a sweep follows this one, so the settle commits it holds are kept for it
     /// (§15 S6); otherwise `solve` drops them.
     more_points: bool,
+    /// The solve is a point of a DC sweep, so `ANALYSIS_DC_SWEEP` holds beside `ANALYSIS_DC` (§11.1.1).
+    sweep_point: bool,
 }
 
 impl<'a> DcSolver<'a> {
@@ -215,6 +217,7 @@ impl<'a> DcSolver<'a> {
             host: Default::default(),
             analysis: LinkageKind::AnalysisDc,
             more_points: false,
+            sweep_point: false,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
@@ -248,6 +251,13 @@ impl<'a> DcSolver<'a> {
     /// point's reactions made then land at the next point's first instant instead of being dropped.
     pub fn followed_by_another_point(mut self, more_points: bool) -> Self {
         self.more_points = more_points;
+        self
+    }
+
+    /// The solve as a point of a DC sweep (§11.1.1): `analysis(Analysis::DcSweep)` holds in it beside
+    /// `analysis(Analysis::Dc)`, where an operating point alone holds `Dc` only.
+    pub fn as_a_sweep_point(mut self) -> Self {
+        self.sweep_point = true;
         self
     }
 
@@ -304,7 +314,8 @@ impl<'a> DcSolver<'a> {
         // Reactions and discrete functions read the continuation values at rest: every
         // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
-        let side = DigitalSolverAdapter::new(digital, bound, self.analysis)?;
+        let analyses: &[LinkageKind] = if self.sweep_point { &[self.analysis, LinkageKind::AnalysisDcSweep] } else { &[self.analysis] };
+        let side = DigitalSolverAdapter::new(digital, bound, analyses)?;
         let hooks = self.host.clone();
         let nets = hooks.nets(bound);
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(spt) };

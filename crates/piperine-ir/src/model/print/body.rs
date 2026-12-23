@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::model::{BodyData, BranchKind, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, Projection, Terminal, UnlistedPlacement};
+use crate::model::{BodyData, BranchKind, HistoryInterpolation, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, Projection, Terminal, UnlistedPlacement};
 
 use super::{PrintPiece, IrPrinter, PrintScope};
 
@@ -174,7 +174,11 @@ impl<'a> IrPrinter<'a> {
             // the input, the time and the maximum read the site's own locals
             let own = PrintScope { locals: &site.locals, ..scope };
             let maximum = site.maximum.map_or(String::new(), |m| format!(", {}", self.render(own, PrintPiece::Expression(m))));
-            let mut text = format!("delay{i}({}, {}{maximum}) {:?}", self.render(own, PrintPiece::Expression(site.input)), self.render(own, PrintPiece::Expression(site.time)), site.name);
+            let order = match site.interpolation {
+                HistoryInterpolation::Linear => String::new(),
+                other => format!(" {other:?}"),
+            };
+            let mut text = format!("delay{i}({}, {}{maximum}){order} {:?}", self.render(own, PrintPiece::Expression(site.input)), self.render(own, PrintPiece::Expression(site.time)), site.name);
             text.push_str(&self.at(&site.origin));
             self.line(1, &text);
             self.locals(2, &site.locals);

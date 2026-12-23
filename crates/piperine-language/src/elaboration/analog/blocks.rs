@@ -2,7 +2,7 @@
 //! reads and sites are lowered here; the contribution to a branch is `contribute.rs`.
 
 use super::AnalogLowering;
-use piperine_ir::{ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::bound_lets::NamedValues;
@@ -222,6 +222,15 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
+    /// `is_operating_point()` (§11.1.1): an equilibrium solve that is no point of a DC sweep, `is_static() && !dc_sweep`, read
+    /// from the solve's flag and the analysis global the DC sweep sets at each of its points.
+    fn lower_is_operating_point(&mut self, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
+        let at_rest = self.emit(Expression::Environment(ValueEnvironment::Static), ValueType::Bool, origin.clone());
+        let swept = self.emit(Expression::Environment(ValueEnvironment::Analysis(ValueAnalysisKind::DcSweep)), ValueType::Bool, origin.clone());
+        let unswept = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: swept }, ValueType::Bool, origin.clone());
+        self.emit(Expression::Binary { operator: BinaryOp::And, left: at_rest, right: unswept }, ty, origin)
+    }
+
     /// A call of a core function of `std/core.msl` (§14): an environment read, an `ac_stim` site, a `ddx` or a
     /// `simparam`.
     pub(in crate::elaboration) fn lower_core_function(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
@@ -235,6 +244,7 @@ impl AnalogLowering<'_, '_, '_> {
             LanguageItem::Frequency if scope.analog.in_analog_code => Some(self.emit(Expression::Environment(ValueEnvironment::Frequency), ty, origin)),
             LanguageItem::Frequency => Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin)),
             LanguageItem::IsStatic => Some(self.emit(Expression::Environment(ValueEnvironment::Static), ty, origin)),
+            LanguageItem::IsOperatingPoint => Some(self.lower_is_operating_point(ty, origin)),
             // The checker lets `analysis` take a variant of `Analysis` alone.
             LanguageItem::AnalysisFunction => {
                 let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;

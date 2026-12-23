@@ -158,7 +158,7 @@ Row 16 is judged by elaboration, which alone knows the branch a contribution rea
 Which expression forms stand in which position is a consequence of the stage of the form
 (§3) against the "Admits" column, and is not written out. The statements a reader looks for:
 
-1. A probe, a read of a discrete carrier, `now()`, `freq()`, `gmin()`, `source_scale()` and `is_static()` have the stages
+1. A probe, a read of a discrete carrier, `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` and `is_operating_point()` have the stages
    `continuous`, `discrete` and `solve` that §3 gives them, so a definition (row 12, `discrete`) reads no probe and a
    reaction (row 22, `continuous`) reads them. `temperature()`, `simparam(..)`, `analysis(..)` and `multiplicity()` are
    `analysis`, so they stand wherever `analysis` or later is admitted and in no `const` position (rows 1 to 7).

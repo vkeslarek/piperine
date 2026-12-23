@@ -1,4 +1,5 @@
-//! The fourth term operator, `CONVOLUTION` (ABI §6.1.1): its constant, the two compaction tolerances of `Term` and
+//! The fourth term operator, `CONVOLUTION` (ABI §6.1.1): its constant, the two compaction tolerances of `Term` (and the word of a
+//! delay's interpolation after them) and
 //! the four kernel aspects hold the values of the specification; a convolution term with its kernel, steady-gain and
 //! response functions freezes and reads back; and each case of conditions 4 and 5 of ABI §7.3 and of V7 (b) refuses
 //! its shape with the rule and the entry named.
@@ -6,11 +7,11 @@
 use std::mem::{offset_of, size_of};
 
 use piperine_abi::layout::F64;
-use piperine_abi::raw::{RawShape, RawTerm, aspect, term_operator};
+use piperine_abi::raw::{RawShape, RawTerm, aspect, delay_interpolation, term_operator};
 use piperine_abi::shape::builder::{ShapeBuilder, ShapeRefused, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, TermIndex};
 use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification,
+    ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, DelayInterpolation, TermEnd, TermOperator, TermSpecification,
     ToleranceSource, Write,
 };
 use piperine_abi::shape::view::ShapeView;
@@ -136,6 +137,12 @@ fn the_convolution_constants_and_the_term_layout_hold_the_values_of_the_specific
     assert_eq!((aspect::TERM_KERNEL_LAG, aspect::TERM_KERNEL_VALUE, aspect::TERM_STEADY_GAIN, aspect::TERM_RESPONSE), (25, 26, 27, 28));
     assert_eq!(size_of::<RawTerm<'static>>(), 64);
     assert_eq!((offset_of!(RawTerm, maximum_delay), offset_of!(RawTerm, compaction_relative_tolerance), offset_of!(RawTerm, compaction_absolute_tolerance)), (48, 52, 56));
+    // SM-25: the word at @60, the padding before, holds how a delay reads its history
+    assert_eq!(offset_of!(RawTerm, interpolation), 60);
+    assert_eq!((delay_interpolation::LINEAR, delay_interpolation::QUADRATIC, delay_interpolation::MIXED), (1, 2, 3));
+    let each = [DelayInterpolation::Linear, DelayInterpolation::Quadratic, DelayInterpolation::Mixed].map(DelayInterpolation::value);
+    assert_eq!(each, [1, 2, 3]);
+    assert_eq!(DelayInterpolation::default(), DelayInterpolation::Linear);
 }
 
 #[test]

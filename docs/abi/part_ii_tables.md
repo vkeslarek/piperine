@@ -84,8 +84,8 @@ dependency loop passes through it.
 }
 ```
 
-The linkage of a pin names the net it is on. Thirteen nets can be named: one that belongs to the
-instance, one that the netlist chooses, one that the host addresses by name, and the ten that the
+The linkage of a pin names the net it is on. Fourteen nets can be named: one that belongs to the
+instance, one that the netlist chooses, one that the host addresses by name, and the eleven that the
 session provides for the whole design, which are the **session nets**.
 
 | `linkage_kind::` | Value | The net | Allowed in |
@@ -103,6 +103,7 @@ session provides for the whole design, which are the **session nets**.
 | `START` | 11 | fires once when an analysis starts from initial values | `event_pins` |
 | `SETTLE` | 12 | fires in the settle phase of a time point | `event_pins` |
 | `SESSION_PARAMETER` | 13 | the session parameter whose name is the pin's name | `discrete_pins` |
+| `ANALYSIS_DC_SWEEP` | 14 | … a DC sweep: true at every point of it, beside `ANALYSIS_DC`, and false in an operating point that is not a point of a sweep | `discrete_pins` |
 
 `Linkage` is a tagged union and is specified as one: `port_position` belongs to the kind `PORT` and
 MUST be 0 under every other kind. Two kinds use the pin's `name` as data: `PARAMETER` and
@@ -148,7 +149,8 @@ nothing.
     pub state_tolerance: u32,   // @44  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
     pub maximum_delay: u32,     // @48  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
     pub compaction_relative_tolerance: u32, // @52  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
-    pub compaction_absolute_tolerance: u32, // @56  a discrete pin holding a real at byte 0, or SESSION_DEFAULT  size 64
+    pub compaction_absolute_tolerance: u32, // @56  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
+    pub interpolation: u32,     // @60  delay_interpolation::LINEAR 1 | QUADRATIC 2 | MIXED 3  size 64
 }
 
 #[repr(C)] pub struct Limit { pub name: Str /* @0 */, pub origin: Str /* @16 */ }   // size 32
@@ -189,12 +191,17 @@ the pin as `positive` and a minus sign where it names it as `negative`.
 | --- | --- | --- |
 | `DIRECT` | adds the value | — |
 | `TIME_DERIVATIVE` | differentiates the value in time, keeps its history, and tests truncation against `state_tolerance` | `state_tolerance` |
-| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay` | `maximum_delay` |
+| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay`, read between accepted points by `interpolation` | `maximum_delay`, `interpolation` |
 | `CONVOLUTION` | keeps the accepted history of the value and adds its convolution with the device's kernel | `compaction_relative_tolerance`, `compaction_absolute_tolerance` |
 | `LAST_ACCEPTED` | uses the value the term's function wrote at the last accepted solution, kept from there on (6.1.2) | — |
 
 The four index fields are validated whatever the operator, and each is read only by the operator that the
 table gives; `LAST_ACCEPTED` reads none of them. A delay greater than `maximum_delay` fails the solve.
+`interpolation` is one of `delay_interpolation::*`, whatever the operator, and is read by `DELAY` alone: at a
+time between two accepted points, `LINEAR` reads the line through them, `QUADRATIC` the quadratic through them
+and the point before them (the line where no point is before them), and `MIXED` the quadratic unless its value
+leaves the range of the three values, the line then. A time inside the present step takes the last two accepted
+points and the present value as the three; the weight of the present value is the partial the term carries.
 
 **6.1.1 Convolution terms.** A `CONVOLUTION` term adds `y(t) = ∫₀^∞ k(τ)·x(t − τ) dτ`, where *x* is the
 value the term's function writes (`TERM_VALUE`) and *k* is a kernel the device describes three ways,
@@ -202,8 +209,8 @@ each written by a function of its own for that term (7.3, condition 4):
 
 | Aspect | What the device writes | Read by the solver in |
 | --- | --- | --- |
-| `TERM_KERNEL_VALUE` | `K(τ)` at the lag `TERM_KERNEL_LAG`, where `K'' = k` and `K(0) = K'(0) = 0` | a transient step or a jump solve |
-| `TERM_STEADY_GAIN` | `∫₀^∞ k` | an equilibrium solve, and the history before the operating point |
+| `TERM_KERNEL_VALUE` | `K(τ)` at the lag `TERM_KERNEL_LAG`, where `K'' = k`, `K` is continuous with `K(0) = 0` and `K'` is integrable at 0 (it may be unbounded there) | a transient step or a jump solve |
+| `TERM_STEADY_GAIN` | `∫₀^∞ k = K'(∞)` | an equilibrium solve, and the history before the operating point |
 | `TERM_RESPONSE` | the kernel's frequency response at `FREQUENCY`, as two reals: the real part, then the imaginary | a small-signal sweep |
 
 The history is the accepted pairs (*tⱼ*, *xⱼ*) since the operating point; before it *x* is the

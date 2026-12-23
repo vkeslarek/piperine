@@ -11,7 +11,7 @@ use super::entries::{AspectUse, Entry};
 use super::{ValidationRefusal, Rule};
 use crate::raw::{
     RawLinkage, RawShape, SESSION_DEFAULT, ShapeField, ShapeLayout, WHOLE_ARRAY, GROUND, commit_site_flag, discrete_pin_flag, function_flag,
-    leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, term_operator,
+    delay_interpolation, leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, term_operator,
 };
 
 /// The validator: checks one shape against every rule of ABI §10 that needs no net.
@@ -98,7 +98,8 @@ impl<'s> Validator<'s> {
             Entry::Continuous(pin) => Self::unknown_bits("present", pin.present, 0b111),
             Entry::Discrete(pin) => Self::unknown_bits("present", pin.present, 0b11)
                 .or_else(|| Self::unknown_bits("flags", pin.flags, Self::all_discrete_pin_flags())),
-            Entry::Term(term) => Self::unknown_value("operator", term.operator, term_operator::DIRECT, term_operator::LAST_ACCEPTED),
+            Entry::Term(term) => Self::unknown_value("operator", term.operator, term_operator::DIRECT, term_operator::LAST_ACCEPTED)
+                .or_else(|| Self::unknown_value("interpolation", term.interpolation, delay_interpolation::LINEAR, delay_interpolation::MIXED)),
             Entry::Source(source) => Self::unknown_value(
                 "small_signal_source_kind",
                 source.small_signal_source_kind,
@@ -136,7 +137,7 @@ impl<'s> Validator<'s> {
 
     /// An undefined kind or flag of a linkage.
     fn unknown_linkage(linkage: &RawLinkage) -> Option<String> {
-        Self::unknown_value("linkage_kind", linkage.linkage_kind, linkage_kind::PRIVATE, linkage_kind::SESSION_PARAMETER)
+        Self::unknown_value("linkage_kind", linkage.linkage_kind, linkage_kind::PRIVATE, linkage_kind::ANALYSIS_DC_SWEEP)
             .or_else(|| Self::unknown_bits("linkage flags", linkage.flags, linkage_flag::OPTIONAL))
     }
 

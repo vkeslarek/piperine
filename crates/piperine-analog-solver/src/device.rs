@@ -18,6 +18,7 @@ pub mod plan;
 
 pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, Rising};
 pub use convolution::CompactionTolerances;
+pub use delay::Delayed;
 pub use ddt::{JumpPosition, DdtStage};
 pub use limit::LimitState;
 pub use small_signal::{ComplexStamps, NoiseColumn, StimulusColumn, TermLinearization};

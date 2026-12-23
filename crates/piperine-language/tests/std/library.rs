@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use piperine_language::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::spec_tables::SpecTables;
@@ -752,7 +753,7 @@ fn prelude_reexports_every_namespace() {
     }
     let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").chain(NESTED_NAMESPACES.iter()).chain(REEXPORTED_VARIANTS.iter()).map(|n| n.to_string()).collect();
     assert_eq!(globbed, expected);
-    assert_eq!(prelude.items().len(), 19, "one re-export per namespace, and the variants of `Option`");
+    assert_eq!(prelude.items().len(), 20, "one re-export per namespace, and the variants of `Option`");
 }
 
 #[test]
@@ -815,7 +816,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 51);
+    assert_eq!(intrinsics.len(), 52);
 }
 
 #[test]
@@ -1640,4 +1641,59 @@ fn the_behavioral_sources_take_a_law_over_their_controls() {
         let body = ir.instance_at(path).map(|instance| instance.body().name().to_string()).unwrap_or_else(|| panic!("no instance {path}"));
         assert!(body.contains(law), "{path} is the source over its law: {body}");
     }
+}
+
+#[test]
+fn sm25_ac1_delay_declares_its_order() {
+    // SM-25 AC 1: `std::core` declares `DelayInterpolation { Linear, Quadratic, Mixed }`, the prelude makes it visible by its
+    // single name, and `delay` takes it as its fourth parameter, `#[stage(const)] order: Option<DelayInterpolation>`
+    let design = StdDesign::embedded();
+    let enumeration = design.std_crate().find("core::DelayInterpolation").and_then(|found| found.as_enum()).expect("std::core declares DelayInterpolation");
+    let variants: Vec<String> = enumeration.variants().into_iter().filter_map(|variant| variant.name().map(str::to_string)).collect();
+    assert_eq!(variants, ["Linear", "Quadratic", "Mixed"]);
+    assert!(StdDesign::pub_names(&design, "core").contains("DelayInterpolation"));
+    let delay = design.std_crate().find("core::structure::delay").and_then(|found| found.as_module()).expect("std::core::structure declares delay");
+    let names: Vec<String> = delay.ports().into_iter().filter_map(|port| port.name().map(str::to_string)).collect();
+    assert_eq!(names, ["x", "td", "max", "order"]);
+    let order = delay.port("order").expect("the parameter order");
+    assert_eq!(order.value_type().text(), "Option<DelayInterpolation>");
+    assert_eq!(order.attribute("stage").map(|stage| stage.text()), Some("#[stage(const)]"));
+    // the prelude names the enum by its single name, and a call that gives the order checks clean
+    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(v(a), 1n, None, Some(DelayInterpolation::Quadratic)); }\n";
+    assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn sm27_ac1_complex_is_declared_with_its_operators_and_methods() {
+    // SM-27 AC 1: `std::complex` declares `Complex { re: f64, im: f64 }` and the four matrix functions, the prelude makes them
+    // visible by their single names, `Complex` implements `Add`, `Sub`, `Mul`, `Div` and `Neg`, and a model that
+    // calls every method and function checks clean
+    let design = StdDesign::embedded();
+    let wanted: BTreeSet<String> = ["Complex", "matrix_exponential", "matrix_inverse", "matrix_product", "matrix_square_root"].iter().map(|name| name.to_string()).collect();
+    assert_eq!(StdDesign::pub_names(&design, "complex"), wanted);
+    let complex = design.std_crate().find("complex::Complex").and_then(|found| found.as_struct()).expect("std::complex declares Complex");
+    let fields: Vec<(String, String)> = complex.fields().into_iter().map(|field| (field.name().unwrap_or_default().to_string(), field.value_type().text().to_string())).collect();
+    assert_eq!(fields, [("re".to_string(), "f64".to_string()), ("im".to_string(), "f64".to_string())]);
+    for operator in ["Add", "Sub", "Mul", "Div", "Neg"] {
+        assert!(OperatorImpls::self_types(&design, &format!("traits::{operator}")).contains("Complex"), "`Complex` implements `{operator}`");
+    }
+    let model = "fn methods(z: Complex) -> f64 {
+    let w = Complex::from_polar(2.0, 0.5) + Complex::new(1.0, -1.0) - z * z / z;
+    let v = -w.conj().scale(2.0).exp().ln().sqrt();
+    v.abs() + v.arg()
+}
+fn matrices(m: [[Complex; 2]; 2]) -> f64 {
+    let p = matrix_exponential(matrix_product(m, m));
+    match matrix_inverse(p) {
+        Some(inverse) => match matrix_square_root(inverse) {
+            Some(root) => root[0][0].re,
+            None => 0.0,
+        },
+        None => 0.0,
+    }
+}
+module Top(a: Electrical) { }
+analog for Top { i(a) +> methods(Complex::new(v(a), 1.0)) + matrices([[Complex::new(v(a), 0.0); 2]; 2]); }
+";
+    assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
 }

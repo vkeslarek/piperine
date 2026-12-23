@@ -31,6 +31,15 @@ pub enum Analysis {
     Noise,
 }
 
+/// How a `delay` reads its history between two accepted points (§14.6): the line through the two neighbouring points, the
+/// quadratic through them and the point before them, or that quadratic unless its value leaves the range of the three
+/// values, the line then.
+pub enum DelayInterpolation {
+    Linear,
+    Quadratic,
+    Mixed,
+}
+
 /// What a carrier's type is declared as (§4): the bound of a generic parameter that stands for a nature. The engine
 /// implements it for each `nature` declaration.
 pub extern "intrinsic" trait Nature {}
@@ -201,9 +210,14 @@ pub mod solve {
     /// Whether the solve is an equilibrium solve (§11.1.1).
     #[stage(solve)]
     pub extern "intrinsic" fn is_static() -> bool;
+
+    /// Whether the solve is one of an operating point: of `op`, or the one a transient, an AC or a noise analysis starts
+    /// from; not a point of a DC sweep (§11.1.1).
+    #[stage(solve)]
+    pub extern "intrinsic" fn is_operating_point() -> bool;
 }
 
-/// The functions allowed in `analog` alone (§14.2.1, §14.3.1).
+/// The functions of stage `linearized`: allowed wherever the module computes a run-time value, a reaction excepted (§14.2.1).
 pub mod analog {
     /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
     #[stage(linearized)]
@@ -226,9 +240,16 @@ pub mod structure {
     #[stage(continuous)]
     pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
 
-    /// `x` as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
+    /// `x` as it was `td` ago, `td` at most `max` when `max` is given, its history read between accepted points by `order`,
+    /// `Linear` when left out (§14.6).
     #[stage(continuous)]
-    pub extern "intrinsic" module delay(x: f64, td: f64, max: Option<f64>) -> f64 {}
+    pub extern "intrinsic" module delay(
+        x: f64,
+        td: f64,
+        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+    ) -> f64 {}
 
     /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
     #[stage(continuous)]
