@@ -35,19 +35,6 @@ impl SeparateRun {
     }
 }
 
-impl PlaceTarget {
-    /// The carriers the place may write: the one carrier, or, of an array of resolved carriers, those of the elements it names,
-    /// every one for an element the run chooses.
-    pub(super) fn written_carriers(&self) -> Range<u32> {
-        let named = self.run.as_ref().map_or(1, ArrayShape::count) as u32;
-        match (self.separate, self.constant) {
-            (None, _) => self.carrier..self.carrier + 1,
-            (Some(_), Some(first)) => self.carrier + first as u32..self.carrier + first as u32 + named,
-            (Some(count), None) => self.carrier..self.carrier + count as u32,
-        }
-    }
-}
-
 impl DigitalLowering<'_, '_, '_> {
     /// Whether the port or signal `decl` is an array of carriers that combine their drives in this instance.
     pub(in crate::elaboration) fn is_resolved_array(&self, decl: DeclarationId) -> bool {

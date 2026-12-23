@@ -5,6 +5,8 @@
 //! element its own drive; one that does not fold is `E0188` naming it (QC4). A place with fewer indexes than the array has
 //! levels names a run of elements, the whole array with none (`array_places.rs`).
 
+use std::ops::Range;
+
 use super::DigitalLowering;
 use super::carrier_arrays::ArrayShape;
 use super::elements::{ArrayBase, ElementRef};
@@ -36,6 +38,17 @@ impl PlaceTarget {
     /// The carrier `carrier` whole.
     pub(in crate::elaboration) fn of_carrier(carrier: u32) -> PlaceTarget {
         PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), run: None, separate: None }
+    }
+
+    /// The carriers the place may write: the one carrier, or, of an array of resolved carriers, those of the elements it names,
+    /// every one for an element the run chooses.
+    pub(super) fn written_carriers(&self) -> Range<u32> {
+        let named = self.run.as_ref().map_or(1, ArrayShape::count) as u32;
+        match (self.separate, self.constant) {
+            (None, _) => self.carrier..self.carrier + 1,
+            (Some(_), Some(first)) => self.carrier + first as u32..self.carrier + first as u32 + named,
+            (Some(count), None) => self.carrier..self.carrier + count as u32,
+        }
     }
 
     /// The carrier and the element of it that the constant element `element` of the place is: a carrier of its own for an array
