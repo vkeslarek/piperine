@@ -505,7 +505,7 @@ impl ReassignedLocals {
 }
 
 #[test]
-fn stage_of_locals_that_reassign_each_other_is_linear_work() {
+fn stage_of_locals_that_assign_each_other_again_is_linear_work() {
     // T758: the stage of a ring of reassigned locals is one least fixed point, reached in work linear in the source. A walk
     // that decides a part again on every path through the ring is exponential: four times the locals would be far past
     // five times the decisions.

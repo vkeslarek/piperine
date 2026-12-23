@@ -1263,7 +1263,7 @@ Proof: run scat | test or_takes_the_first_some ... ok
 Proof: run scat | test then_and_then_some_follow_the_bool ... ok
 
 **C72** - `expect` with a non-literal message is `P0001`. (CAT-03, AC 8; T17)
-Proof: run evalues | test values::expect_with_a_message_elaboration_cannot_read_is_p0001 ... ok
+Proof: run evalues | test values::a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison ... ok
 
 **C73** - A method outside H.3/H.4 on `bool` or `Option` is `E0161`. (CAT-03, AC 9; T17)
 Proof: run tcomp | test compound::a_method_missing_from_bool_and_option_is_e0161 ... ok
