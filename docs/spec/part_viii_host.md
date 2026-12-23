@@ -47,6 +47,14 @@ An option has a **run key**, the name it has in the `[run]` table of the manifes
 the smallest step the transient takes (§17.2, the step floor of Appendix C.2.1). A value that
 is not finite and positive is refused by the host before the run, naming the key.
 
+Some run keys name what one analysis the host builds reads (§16.3). The analysis `sp`, the
+scattering matrix over a frequency sweep, reads `ports`, the nodes of the top that are its
+ports, and `z0`, their reference impedance (50 Ω when not given, one number for every port or
+one per port). A `transient` or a `pss` run reads `fourier`, a fundamental in hertz, and with
+it `harmonics` (9 when not given, at most 99): the host then gives, beside the rows of the run,
+a Fourier table of each analog signal it prints over the last period of the fundamental.
+Appendix C.2.1 lists the defaults.
+
 These are not model text (§8.1.3).
 
 ### 23.1 Testbenches
