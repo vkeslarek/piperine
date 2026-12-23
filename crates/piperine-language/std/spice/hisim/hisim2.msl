@@ -1774,10 +1774,14 @@ fn no_current(qbu: Sensitivity, psl: Sensitivity, c: Hisim2Instance) -> DrainCur
 }
 
 /// One pass of the bias loop at the biases `b`: the oxide, the `corecip` loop around the threshold, the potentials
-/// and the drain current. `ps0`, `psl` and `pds` are those of the previous pass (ngspice's locals keep them), read by
+/// and the drain current. `previous_ps0`, `previous_psl` and `previous_pds` are the potentials of the previous pass
+/// (ngspice's locals keep them), read by
 /// the initial guesses of the later short-channel passes and, with `flg_pprv = 1`, of the later bias passes through
 /// the bias step `step_*`. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1850-5244; see `std/spice/NOTICE`.
-fn channel_pass(c: Hisim2Instance, b: Biases, ps0: Sensitivity, psl: Sensitivity, pds: Sensitivity, flg_pprv: i32, step_vbs: f64, step_vds: f64, step_vgs: f64, flg_rsrd: i32, bypass: bool) -> Pass {
+fn channel_pass(c: Hisim2Instance, b: Biases, previous_ps0: Sensitivity, previous_psl: Sensitivity, previous_pds: Sensitivity, flg_pprv: i32, step_vbs: f64, step_vds: f64, step_vgs: f64, flg_rsrd: i32, bypass: bool) -> Pass {
+    let ps0 = previous_ps0;
+    let psl = previous_psl;
+    let pds = previous_pds;
     let corecip = c.corecip != 0;
     let ox = oxide(c, b);
     let ps0z_sce = if corecip { short_channel_initial_guess(c, b, ox) } else { Sensitivity::constant(0.0) };
