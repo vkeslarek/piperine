@@ -280,3 +280,14 @@ fn closure_groups_through_arguments_tuples_and_returns_lower_as_enums() {
         assert!(!ir.print_structural().contains("|x|"), "{}", ir.print_structural());
     }
 }
+
+#[test]
+fn elab06_ac5_closure_map_value_no_closure_literal_accept() {
+    // ELAB-06 AC 5 (§22.11): the function `map`, `and_then` and `then` take is any value of its type, a `let` bound closure, a
+    // function item or a parameter, not only a literal
+    let items = "fn twice(x: u8) -> u8 { x * 2 }\nfn halved(x: u8) -> u8? { if x > 1 { Some(x / 2) } else { None } }\nfn seven() -> u8 { 7 }\n\
+        fn mapped(f: fn(u8) -> u8) -> u8 { Some(3u8).map(f).unwrap_or(0) }";
+    let params = "a: u8 = { let f = |x: u8| x + 1; Some(1u8).map(f).unwrap_or(0) }; b: u8 = Some(8u8).and_then(halved).unwrap_or(0); c: u8 = true.then(seven).unwrap_or(0); d: u8 = mapped(twice);";
+    let values = ElaborationForms::param_values(&ElaborationForms::with_params(items, params));
+    assert_eq!(values, ["2", "4", "7", "6"]);
+}
