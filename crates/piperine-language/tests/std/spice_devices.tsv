@@ -42,11 +42,11 @@ bsim4	bsim	14	Bsim4
 bsim4v7	bsim	14	Bsim4V7
 bsim4v6	bsim	14	Bsim4V6
 bsim4v5	bsim	14	Bsim4V5
-soi3	soi	15	
-bsim3soi_fd	soi	15	
-bsim3soi_dd	soi	15	
-bsim3soi_pd	soi	15	
-bsimsoi	soi	15	
-hisim2	hisim	16	
-hisimhv1	hisim	16	
-hisimhv2	hisim	16	
+soi3	soi	15	Soi3,Soi3Body,Soi3BodySelfHeating
+bsim3soi_fd	soi	15	Bsim3SoiFd,Bsim3SoiFdBodyContact,Bsim3SoiFdBodyNode,Bsim3SoiFdSelfHeating,Bsim3SoiFdBodyContactSelfHeating,Bsim3SoiFdBodyNodeSelfHeating
+bsim3soi_dd	soi	15	Bsim3SoiDd,Bsim3SoiDdBodyContact,Bsim3SoiDdBodyNode,Bsim3SoiDdSelfHeating,Bsim3SoiDdBodyContactSelfHeating,Bsim3SoiDdBodyNodeSelfHeating
+bsim3soi_pd	soi	15	Bsim3SoiPd,Bsim3SoiPdBodyContact,Bsim3SoiPdBodyNode,Bsim3SoiPdSelfHeating,Bsim3SoiPdBodyContactSelfHeating,Bsim3SoiPdBodyNodeSelfHeating
+bsimsoi	soi	15	Bsim4Soi,Bsim4SoiBodyContact,Bsim4SoiBodyNode,Bsim4SoiSelfHeating,Bsim4SoiBodyContactSelfHeating,Bsim4SoiBodyNodeSelfHeating
+hisim2	hisim	16	Hisim2
+hisimhv1	hisim	16	HisimHv1,HisimHv1Substrate,HisimHv1SelfHeating,HisimHv1SubstrateSelfHeating
+hisimhv2	hisim	16	HisimHv2,HisimHv2Substrate,HisimHv2SelfHeating,HisimHv2SubstrateSelfHeating
