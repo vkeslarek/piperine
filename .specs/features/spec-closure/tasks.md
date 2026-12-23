@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**640 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T736, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**641 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T737, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -153,7 +153,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
 | 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660 | 12 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559 | 11 |
-| 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T736 | 7 |
+| 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T737 | 8 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
 | 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608 | 11 |
@@ -1533,6 +1533,7 @@ The seven forms `spice-models` asked for after the plan, each with its spec text
 ```
 starts: T730, T731, T732, T733, T734, T735
 T731 -> T736
+T736 -> T737
 T306 -> T730
 T306 -> T731
 T306 -> T732
@@ -1544,9 +1545,9 @@ T306 -> T735
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | `sc-sm-needs` (one lane, batch then build) | T730, T731, T732, T733, T734, T735 | — |
-| `sc-analog-reach` (one lane) | T736 | T731 |
+| `sc-analog-reach` (one lane) | T736, T737 | T731 |
 
-**Merge point 6i**: after T735 and T736, the lane is merged into `feature/spec-closure` and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6i**: after T735 and T737, the lane is merged into `feature/spec-closure` and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 7a: Phase 7 opens; instances without hoisting
 
@@ -11428,10 +11429,36 @@ The four forms the `spice-models` lanes asked for after the plan (`## Needs from
 - [ ] C622 (SM-29 AC 4): `analog_reach::sm29_ac4_host_and_parent_name_one_path` passes (`api-session`)
 - [ ] C623 (SM-29 AC 5): `analog_reach::sm29_ac5_the_placers_analog_block_reads_a_child_analog_let` passes (`api-session`)
 - [ ] C624 (SM-29 AC 6): `analog_reach::sm29_ac6_a_module_places_a_copy_of_itself_under_a_structural_if` passes (`api-session`)
+- [ ] C626 (SM-29 AC 7): `analog_reach::sm29_ac7_a_write_the_read_would_not_see_is_refused` passes (`api-session`)
+- [ ] C627 (SM-29 AC 8): `analog_reach::sm29_ac8_a_run_param_reaches_the_read` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/analog_reach.rs`
 **Gate**: Build; Run lang-elab-structure; Run api-session
 **Commit**: `feat(lang): a parent reads a child analog let at its host path`
+
+---
+
+#### T737: A parent reads the `analog` `let`s T736 refuses
+
+**What**: The reads `GAPS.md` L112 refuses by name, so that nothing of SM-29 leaves the feature (the coordinator's ruling on T736's report): a value that reads a branch flow or `inflow()` (in the reader that is the flow of the reader's own branch, so the read needs the child's branch); a value that places a module, a noise source or an `ac_stim` (computing it in the reader would place a second one); a `let` whose computation binds a local where the reading code stands alone; a child placed through a callable param; and a run param of a param read below the top, or of one leaf of a composite one, which T736 refuses with `E0803` because the reading body is shared by its instances. A `let` with no value stays an error. T737 closes L112 and re-pins the refusals `sm29_ac4_host_and_parent_name_one_path` and `sm29_ac8_a_run_param_reaches_the_read` assert.
+**Where**: `crates/piperine-language/src/elaboration/structure/reach/analog_reads.rs`
+**Depends on**: T736
+**Requirement**: SM-29
+**Touches**: front end
+**Owner**: front end: the lane `sc-analog-reach`
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C628 (SM-29 AC 9): `analog_reach::sm29_ac9_a_read_of_a_branch_flow_gives_the_child_flow` passes (`api-session`)
+- [ ] C629 (SM-29 AC 10): `analog_reach::sm29_ac10_a_value_that_places_a_module_or_a_source_is_read` passes (`api-session`)
+- [ ] C630 (SM-29 AC 11): `analog_reach::sm29_ac11_a_read_where_the_reader_stands_alone_binds_what_it_needs` passes (`api-session`)
+- [ ] C631 (SM-29 AC 12): `analog_reach::sm29_ac12_a_child_placed_through_a_callable_param_is_read` passes (`api-session`)
+- [ ] C632 (SM-29 AC 13): `analog_reach::sm29_ac13_a_run_param_reaches_a_read_below_the_top` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/analog_reach.rs`
+**Gate**: Build; Run lang-elab-structure; Run api-session
+**Commit**: `feat(lang): a parent reads any child analog let`
 
 ---
 
@@ -16583,6 +16610,27 @@ Proof: run api-session | test analog_reach::sm29_ac5_the_placers_analog_block_re
 **C624** - WHEN a module places a copy of itself under a generation `if` over a structural param it gives the copy false THEN elaboration SHALL place the copy once and stop, and the parent SHALL read the copy's `analog` `let`. (SM-29, AC 6)
 Proof: run api-session | test analog_reach::sm29_ac6_a_module_places_a_copy_of_itself_under_a_structural_if ... ok
 
+**C626** - WHEN a host writes, after the session opened, a param of a child whose value a parent's read took at elaboration (a literal or a default one, under `pub let` as under `.analog.`) THEN the write (a `set`, a sweep, a `sens` of it) SHALL be refused with `E0803` naming the reader and saying to give it as a run param; a param the parent passes on SHALL follow the parent's. (SM-29, AC 7)
+Proof: run api-session | test analog_reach::sm29_ac7_a_write_the_read_would_not_see_is_refused ... ok
+
+**C627** - WHEN that param is given as a run param and the top reads it THEN the read SHALL be computed with the value given. (SM-29, AC 8)
+Proof: run api-session | test analog_reach::sm29_ac8_a_run_param_reaches_the_read ... ok
+
+**C628** - WHEN the `let` read depends on a branch flow or `inflow()` of the child THEN the read SHALL give the flow of the child's branch. (SM-29, AC 9)
+Proof: run api-session | test analog_reach::sm29_ac9_a_read_of_a_branch_flow_gives_the_child_flow ... ok
+
+**C629** - WHEN the `let` read places a module, a noise source or an `ac_stim` THEN the read SHALL give the child's value and the design SHALL hold one instance of what it places. (SM-29, AC 10)
+Proof: run api-session | test analog_reach::sm29_ac10_a_value_that_places_a_module_or_a_source_is_read ... ok
+
+**C630** - WHEN the read stands in a `ddt` state, a `ddx` value or an operating-point variable and the `let`'s computation binds a local THEN the read SHALL give the value. (SM-29, AC 11)
+Proof: run api-session | test analog_reach::sm29_ac11_a_read_where_the_reader_stands_alone_binds_what_it_needs ... ok
+
+**C631** - WHEN the child is placed through a callable param THEN the read SHALL give its `let`. (SM-29, AC 12)
+Proof: run api-session | test analog_reach::sm29_ac12_a_child_placed_through_a_callable_param_is_read ... ok
+
+**C632** - WHEN a run param names a param, or one leaf of a composite one, that an instance below the top read THEN the read SHALL be computed with the value given. (SM-29, AC 13)
+Proof: run api-session | test analog_reach::sm29_ac13_a_run_param_reaches_a_read_below_the_top ... ok
+
 ---
 
 ## Requirement Traceability
@@ -16617,7 +16665,7 @@ Proof: run api-session | test analog_reach::sm29_ac6_a_module_places_a_copy_of_i
 | SM-26 | 2 | C611–C612 | T733 | 6i |
 | SM-27 | 3 | C613–C615 | T734 | 6i |
 | SM-28 | 3 | C616–C618 | T735 | 6i |
-| SM-29 | 6 | C619–C624 | T736 | 6i |
+| SM-29 | 13 | C619–C624, C626–C632 | T736, T737 | 6i |
 | NAME-01 | 5 | C41–C45 | T127, T144, T145, T147, T148, T151 | 4b, 4d |
 | NAME-02 | 2 | C46–C47 | T131, T146 | 4c, 4d |
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
@@ -16719,7 +16767,7 @@ Proof: run api-session | test analog_reach::sm29_ac6_a_module_places_a_copy_of_i
 | COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T510, T520, T521, T523, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 3b, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
 | COMPAT-02 | 2 | C375–C376 | T46, T252, T454 | 0d, 6b, 11b |
 
-**Coverage:** 129 requirements, 462 criteria and 14 edge cases, 476 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 26 criteria and the checks C600 to C625; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
+**Coverage:** 129 requirements, 462 criteria and 14 edge cases, 476 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 33 criteria and the checks C600 to C632; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
 
 ---
 

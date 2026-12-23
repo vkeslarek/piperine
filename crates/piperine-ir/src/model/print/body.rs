@@ -223,6 +223,9 @@ impl<'a> IrPrinter<'a> {
             };
             self.line(1, &text);
         }
+        for frozen in &body.frozen_params {
+            self.line(1, &format!("frozen {}.{}", frozen.instance, IrPrinter::name(&frozen.param)));
+        }
         for inflow in &body.inflows {
             let port = scope.nodes.get(inflow.port as usize).map_or(format!("<bad node {}>", inflow.port), |n| IrPrinter::name(&n.name));
             self.line(1, &format!("inflow {port} measured by b{}", inflow.branch));

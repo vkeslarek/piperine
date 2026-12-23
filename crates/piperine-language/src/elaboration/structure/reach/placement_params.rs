@@ -53,6 +53,8 @@ pub(in crate::elaboration) struct PlacementParams {
     pub(in crate::elaboration) deferred_conditions: Vec<DeferredCondition>,
     /// What is wrong with the placement.
     pub(in crate::elaboration) faults: Vec<ParamFault>,
+    /// The params that hold what a host's run param bound, not what the placement gives.
+    pub(in crate::elaboration) from_host: std::collections::BTreeSet<DeclarationId>,
 }
 
 /// Where a placement is written: the param block (or the template) it gives its module, and the constants and generic arguments of
@@ -66,6 +68,8 @@ pub(in crate::elaboration) struct PlacementSite<'a> {
     pub(in crate::elaboration) caller: &'a Bindings,
     /// The caller's generic arguments.
     pub(in crate::elaboration) caller_substitution: &'a Substitution,
+    /// The path of the instance placed, where a host's run params reach the fold.
+    pub(in crate::elaboration) host: Option<&'a str>,
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -110,8 +114,14 @@ impl StructureLowering<'_, '_, '_> {
                     continue;
                 }
             };
-            self.bind_param(&mut bindings, *param, value);
-            folded.values.insert(*param, value);
+            let bound = site.host.and_then(|path| self.host_constant(path, &name, *param, value));
+            // a key param's value recomputes the defaults that read it on the device too; any other is written after
+            let read_by_defaults = bound.filter(|_| self.state.structure.keys.is_key(module, *param)).unwrap_or(value);
+            self.bind_param(&mut bindings, *param, read_by_defaults);
+            if bound.is_some() {
+                folded.from_host.insert(*param);
+            }
+            folded.values.insert(*param, bound.unwrap_or(value));
         }
         for param in &params {
             let data = self.state.design.declaration_data(*param).clone();

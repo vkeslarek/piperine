@@ -425,6 +425,13 @@ The user's words: "ddx no let do corpo analog é ok!" and "os métodos intrinsec
 4. The system SHALL name the `let` by one path for host and parent: a parent's `inst.analog.name` and the host's `<instance>.analog.<name>` read the same item, and no other spelling reads it from the parent.
 5. WHEN the placer's own `analog` block reads `inst.analog.name` THEN the value SHALL be the one AC 1 gives.
 6. WHEN a module places a copy of itself under a generation `if` over a structural param it gives the copy false THEN elaboration SHALL place the copy once and stop, and the parent SHALL read the copy's `analog` `let`.
+7. WHEN a host writes, after the session opened, a param of a child whose value a parent's read took at elaboration (a literal or a default one, under `pub let` as under `.analog.`) THEN the write (a `set`, a sweep, a `sens` of it) SHALL be refused with `E0803` naming the reader and saying to give it as a run param; a param the parent passes on SHALL follow the parent's.
+8. WHEN that param is given as a run param and the top reads it THEN the read SHALL be computed with the value given.
+9. WHEN the `let` read depends on a branch flow or `inflow()` of the child THEN the read SHALL give the flow of the child's branch.
+10. WHEN the `let` read places a module, a noise source or an `ac_stim` THEN the read SHALL give the child's value and the design SHALL hold one instance of what it places.
+11. WHEN the read stands in a `ddt` state, a `ddx` value or an operating-point variable and the `let`'s computation binds a local THEN the read SHALL give the value.
+12. WHEN the child is placed through a callable param THEN the read SHALL give its `let`.
+13. WHEN a run param names a param, or one leaf of a composite one, that an instance below the top read THEN the read SHALL be computed with the value given.
 
 **Independent Test**: one test from source per AC in the crate it exercises; the eighteen forms also run as the
 `spice-models` fixtures that asked for them.

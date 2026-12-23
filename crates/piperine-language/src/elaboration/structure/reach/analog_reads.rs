@@ -15,7 +15,7 @@ use crate::elaboration::value::bound_lets::NamedValues;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::StructureLowering;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, LanguageItem, PomResolution, ProbeRole};
-use crate::refusal::forms::AnalogForm;
+use crate::refusal::forms::{AnalogForm, ValueForm};
 use crate::types::{Builtin, Callee};
 
 use super::analog_slice::AnalogSlice;
@@ -50,7 +50,8 @@ impl StructureLowering<'_, '_, '_> {
         self.hold_analog_lets(scope, frame, site)?;
         let held = scope.analog.reached_lets.get(&(frame, site.binding)).copied();
         if held.is_none() {
-            self.refuse_analog_let(scope, site, AnalogForm::AnalogLetHoldingNoValue);
+            let span = self.state.design.expression_node(site.expression).span;
+            self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
         }
         held
     }

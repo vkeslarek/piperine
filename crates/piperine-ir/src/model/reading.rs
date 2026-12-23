@@ -7,7 +7,7 @@ use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, UnlistedObservable, 
     CarrierWindow, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
     IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
@@ -342,6 +342,11 @@ impl<'a> Body<'a> {
     /// The `pub` nodes and carriers of children this body reads (`inst.name`).
     pub fn reaches(&self) -> &'a [Reach] {
         &self.data().reaches
+    }
+
+    /// The params of children whose value a read of this body took at elaboration.
+    pub fn frozen_params(&self) -> &'a [FrozenParam] {
+        &self.data().frozen_params
     }
 
     /// The `p.inflow()` ammeters, one per port.

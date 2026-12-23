@@ -12,7 +12,7 @@ use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ObservableNames, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
 
@@ -258,6 +258,7 @@ impl IrBuilder {
             hoisted: Vec::new(),
             merges: Vec::new(),
             reaches: Vec::new(),
+            frozen_params: Vec::new(),
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
@@ -432,6 +433,12 @@ impl IrBuilder {
         let list = &mut self.body_data(body)?.reaches;
         list.push(reach);
         Ok(list.len() as u32 - 1)
+    }
+
+    /// Records that a read of `body` took the value of a child's param at elaboration.
+    pub fn frozen_param(&mut self, body: BodyId, frozen: FrozenParam) -> Result<(), BuildError> {
+        self.body_data(body)?.frozen_params.push(frozen);
+        Ok(())
     }
 
     /// Records the ammeter of a `p.inflow()` of `body`: returns its index.

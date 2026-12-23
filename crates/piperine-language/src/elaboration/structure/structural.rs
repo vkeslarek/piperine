@@ -1092,6 +1092,19 @@ impl StructuralOverrides {
 }
 
 impl StructureLowering<'_, '_, '_> {
+    /// What the host bound before the run to the param `name` of the instance `path`, read as a value of the param `param`,
+    /// which holds `like`; `None` when it bound nothing that reads so (the write after elaboration then says why).
+    pub(in crate::elaboration) fn host_constant(&mut self, path: &str, name: &str, param: DeclarationId, like: TypeConstant) -> Option<TypeConstant> {
+        let top = path.split('.').next().unwrap_or(path);
+        let given = self.state.overrides.value(top, path, name).cloned()?;
+        match (given, like) {
+            (StructuralGiven::Text(text), _) => self.constant_of_text(param, &text).ok(),
+            (StructuralGiven::Number(number), TypeConstant::Bool(_)) => Some(TypeConstant::Bool(number != 0.0)),
+            (StructuralGiven::Number(number), TypeConstant::Integer(_)) => (number.fract() == 0.0).then(|| TypeConstant::Integer(number as i128)),
+            (StructuralGiven::Number(number), _) => Some(TypeConstant::Real(piperine_ir::IrReal::new(number))),
+        }
+    }
+
     /// The value the host bound before the run (`overrides`) to the key param `plans[index]` of the instance `path` of `module`,
     /// of the type of the param's default; `None` when it bound none or after a diagnostic.
     pub(super) fn host_override(&mut self, module: DeclarationId, path: &str, plans: &[super::body::ParamPlan], index: usize, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {

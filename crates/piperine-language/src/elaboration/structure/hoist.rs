@@ -383,7 +383,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller_values, caller_substitution: &outer };
+        let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller_values, caller_substitution: &outer, host: None };
         let folded = self.hoisted_placement_params(module, &site, file, node.span);
         self.state.constants.set_substitution(outer);
         let folded = folded?;

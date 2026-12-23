@@ -157,6 +157,7 @@ impl StructureLowering<'_, '_, '_> {
             // a child placed through a callable param (`let c0 = cell(a)`, `cell: C`): the module is the folded template's (§8.4.8)
             _ => self.visible_item_of(scope, self.state.structure.frames[frame].module, &name.text, node.span)?,
         };
+        self.record_frozen_params(frame, item);
         Some((frame, item))
     }
 
@@ -273,6 +274,8 @@ impl StructureLowering<'_, '_, '_> {
         if child.is_none() {
             frame.placement = Some((binding, key.iteration.clone()));
         }
+        // a host's run param reaches the read where the reader is the top, whose paths are known (`frozen_params.rs`)
+        let host = self.host_path(&frame.prefix);
         // an instance of a generic module reads its names under its own arguments
         if self.is_generic_module(module) {
             let instance = self.placement_instance(within, call, module)?;
@@ -281,14 +284,15 @@ impl StructureLowering<'_, '_, '_> {
         // every param of the module is the value the placement (or its template) gives, else its default: what a `let` of the
         // child read in the parent's context reads (§8.2.25); one that does not fold is read in place, and what is wrong with the
         // placement is the placement's own diagnostic, not the frame's. A key param is the value that selects the child's body variant
-        let folded = self.reach_frame_params(within, call, module, &frame.substitution)?;
+        let folded = self.reach_frame_params(within, call, module, &frame.substitution, host.as_deref())?;
+        let from_host = folded.from_host;
         frame.params = folded.values;
         frame.deferred_params = folded.deferred;
         // a value deferred to the caller reads the loop variables and the iteration the placement sits in
         frame.unrolled = within.values.unrolled.clone();
         frame.ordinals = within.digital.ordinals.clone();
         for key in self.state.structure.keys.of(module) {
-            if let Some(value) = values.get(*key) {
+            if let Some(value) = values.get(*key).filter(|_| !from_host.contains(key)) {
                 frame.params.insert(*key, value);
             }
         }
@@ -324,13 +328,13 @@ impl StructureLowering<'_, '_, '_> {
     /// given value folds over the caller's constants (every param of the reading frame that folds, its loop variables) and generic
     /// arguments, a default over the params before it under the instance's own (`substitution`). `None` when the placement is
     /// written through a template that does not fold.
-    fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution) -> Option<PlacementParams> {
+    fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution, host: Option<&str>) -> Option<PlacementParams> {
         let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
         let fields = self.placement_fields(call, module);
         let caller = scope.values.keys.overlaid(&scope.values.unrolled);
         let outer = self.state.constants.set_substitution(substitution.clone());
-        let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller, caller_substitution: &outer };
+        let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller, caller_substitution: &outer, host };
         let folded = self.fold_placement_params(module, &site);
         self.state.constants.set_substitution(outer);
         Some(folded)

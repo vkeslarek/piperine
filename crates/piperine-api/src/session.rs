@@ -173,6 +173,21 @@ impl ParamPath {
         ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural)).unwrap_or(false)
     }
 
+    /// The path of the instance a read of which took this param's value at elaboration (§8.2.8), if any.
+    fn reader(&self, ir: &Ir) -> Option<String> {
+        let reads = |path: &str, frozen: &piperine_ir::FrozenParam| frozen.param == self.param && format!("{path}.{}", frozen.instance) == self.instance;
+        ir.instances().find(|instance| instance.body().frozen_params().iter().any(|frozen| reads(instance.path(), frozen))).map(|instance| instance.path().to_string())
+    }
+
+    /// `E0803` when a read took this param's value at elaboration: a write after the session opened (a `set`, a sweep, a
+    /// sensitivity) would reach the child and not that read.
+    pub fn refuse_read_at_elaboration(&self, ir: &Ir) -> Result<(), Failure> {
+        match self.reader(ir) {
+            Some(reader) => Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, so a write after the session opened would not reach that read: give it as a run param (before `open`), which elaborates anew", self.label()) }),
+            None => Ok(()),
+        }
+    }
+
     /// `E0803` when this param is structural: a structural param selects the body at elaboration,
     /// so a write of it after the session opened (a `set` at any time, a sweep of it) would run
     /// the variant of its old value; it is refused (§23.1 rule 7). Its value before the run is a
@@ -181,7 +196,7 @@ impl ParamPath {
         let structural = ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural));
         match structural {
             Some(true) => Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: its value selects the body at elaboration, so a write after the session opened would run the old variant: give it as a request param (before `open`) or re-elaborate", self.label()) }),
-            _ => Ok(()),
+            _ => self.refuse_read_at_elaboration(ir),
         }
     }
 
@@ -239,6 +254,16 @@ impl ParamTarget {
             Ok(param) => Ok(ParamTarget { param, leaf: None }),
             Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named),
         }
+    }
+
+    /// `E0803` for a run param the elaboration cannot hand to a read that took the value: one read by an instance below the
+    /// top, whose body its instances share, or one leaf of a composite param.
+    fn refuse_unreached_run_param(&self, ir: &Ir) -> Result<(), Failure> {
+        let Some(reader) = self.param.reader(ir) else { return Ok(()) };
+        if reader == ir.top().path() && self.leaf.is_none() {
+            return Ok(());
+        }
+        Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, and a run param reaches such a read only for a whole param read by the top: give the value in the source", self.param.label()) })
     }
 
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
@@ -426,6 +451,9 @@ impl Session {
         // every param path resolves before anything compiles: a typo costs no `rustc`
         let texts = spec.param_texts.iter().map(|(entry, text)| Ok((ParamTarget::resolve_text(&ir, ir.top().path(), entry)?, text.as_str()))).collect::<Result<Vec<_>, Failure>>()?;
         let params = spec.params.iter().map(|(entry, value)| Ok((ParamTarget::resolve(&ir, ir.top().path(), entry)?, entry, *value))).collect::<Result<Vec<_>, Failure>>()?;
+        for target in texts.iter().map(|(target, _)| target).chain(params.iter().map(|(target, _, _)| target)) {
+            target.refuse_unreached_run_param(&ir)?;
+        }
         let mut context = Session::context_of(&spec.options);
         let nodeset = Session::nodeset_of(&ir, spec)?;
         let (transfer, wrt) = Session::small_signal_of(&ir, spec, &probes)?;
@@ -617,6 +645,7 @@ impl Session {
                 }
                 let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
                 for param in &params {
+                    param.refuse_read_at_elaboration(ir)?;
                     let derived = param.derived(ir);
                     if !derived.is_empty() {
                         let message = format!(

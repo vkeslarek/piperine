@@ -415,7 +415,10 @@ expression" survive only as a reading of that order: a **discrete expression** i
   (`GAPS.md` L112), where that part reads a branch flow or `inflow()`, places a module, a noise
   source or an `ac_stim`, holds no value, binds a local where the reading code stands alone (a
   `ddt` state, a `ddx` value, an operating-point variable), or the child was placed through a
-  callable param. A name that is no top-level `let` of an `analog` block is `E0343`.
+  callable param. A name that is no top-level `let` of an `analog` block is `E0343`. A read
+  takes a literal or a default param of the child at its value at elaboration, so a host write
+  of such a param after the session opened is `E0803` naming the reader, and a run param of it
+  reaches a read by the top (PARA REVISÃO, SM-29).
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.

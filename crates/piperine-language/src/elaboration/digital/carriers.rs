@@ -10,7 +10,7 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, Hoisted, Reach, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, FrozenParam, Hoisted, Reach, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
@@ -74,6 +74,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) child_params: Vec<(u32, u32, ChildValue)>,
     /// The `pub` nodes and carriers of children the body reads (`reach/fields.rs`).
     pub(in crate::elaboration) reaches: Vec<Reach>,
+    /// The params of children whose value a read of the body took while it was elaborated (`reach/frozen_params.rs`).
+    pub(in crate::elaboration) frozen_params: Vec<FrozenParam>,
     /// The `p.inflow()` ammeters of the body (`inflow.rs`).
     pub(in crate::elaboration) inflows: Vec<piperine_ir::Inflow>,
     /// Where each definition, commit and hand-over of a carrier of the body is written, for the overlaps judged per
@@ -564,6 +566,10 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for reach in std::mem::take(&mut structure.reaches) {
             let built = self.state.builder.reach(body, reach);
+            self.built(built);
+        }
+        for frozen in std::mem::take(&mut structure.frozen_params) {
+            let built = self.state.builder.frozen_param(body, frozen);
             self.built(built);
         }
         for inflow in std::mem::take(&mut structure.inflows) {
