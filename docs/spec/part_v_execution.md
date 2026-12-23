@@ -67,7 +67,9 @@ when §17.2.2 makes it one.
 > **Resolution** (PARA REVISAO). The stop time of a transient and its largest step, `max_step`,
 > are each the tick nearest the time given, by T2. A stop that rounds to zero ticks after the
 > start (under half a tick) is refused: no step reaches it. A `max_step` that rounds to zero
-> ticks is refused too. The default largest step, the stop time over 100, is never under one tick.
+> ticks is refused too. The default largest step, the stop time over 100, is rounded to the nearest
+> tick in the same way, and is never under one tick. A periodic steady state's period is exact
+> (§16.3).
 
 > **Resolution.** Tick counts are signed integers of at least 64 bits. A scheduled time
 > outside that range is error `E0502`; the stop time is rounded by T2 first, and a stop time
@@ -594,6 +596,11 @@ In a periodic small-signal or periodic noise analysis:
 
 How a shooting method updates the state between continued transients is the simulator's
 procedure. No model can observe it.
+
+> **Resolution** (PARA REVISAO). The period `T` of a periodic steady state is exact: it is never
+> rounded to a tick. The state is compared at `tstab + T` and `tstab + 2T` themselves, so the
+> tick rule of a transient's stop time (§15 T2) does not apply to the ends of its periods. It
+> does apply to `max_step`.
 
 ### 16.4 From one analysis to the next
 
