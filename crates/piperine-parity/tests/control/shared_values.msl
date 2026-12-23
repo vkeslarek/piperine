@@ -27,7 +27,14 @@ fn wrap(y: u8, n: u8) -> u8 {
     g(y)
 }
 
-module Rows(in clk: Bit, in k: Bit<u8>, out a: Bit<u8> = 0, out b: Bit<u8> = 0, out c: Bit<u8> = 0, out d: Bit<u8> = 0, out e: Bit<u8> = 0, out f: Bit<u8> = 0, out g: Bit<u8> = 0) {}
+fn half(x: u8) -> u8? { if x % 2 == 0 { Some(x / 2) } else { None } }
+fn or_zero(o: u8?) -> u8 { match o { Some(x) => x, None => 0 } }
+fn apply<F: Fn(u8) -> u8?>(f: F, x: u8) -> u8 { match f(x) { Some(h) => h, None => 99 } }
+
+// a function with an `Option` parameter or result used as a value
+fn as_values(k: u8) -> u8 { let f = or_zero; apply(half, k) + apply(half, k + 1) + f(Some(k)) }
+
+module Rows(in clk: Bit, in k: Bit<u8>, out a: Bit<u8> = 0, out b: Bit<u8> = 0, out c: Bit<u8> = 0, out d: Bit<u8> = 0, out e: Bit<u8> = 0, out f: Bit<u8> = 0, out g: Bit<u8> = 0, out h: Bit<u8> = 0) {}
 digital for Rows {
     on clk.rise() {
         a <- call_option(if k > 1 { Some(inc) } else { None }, k);
@@ -37,12 +44,13 @@ digital for Rows {
         e <- call_pair(Some((k, inc)), k);
         f <- call_unwrapped(k);
         g <- wrap(k, k);
+        h <- as_values(k);
     }
 }
 
 module Bench() {
     signal clk: Bit; signal k: Bit<u8> = 3;
-    signal a: Bit<u8>; signal b: Bit<u8>; signal c: Bit<u8>; signal d: Bit<u8>; signal e: Bit<u8>; signal f: Bit<u8>; signal g: Bit<u8>;
+    signal a: Bit<u8>; signal b: Bit<u8>; signal c: Bit<u8>; signal d: Bit<u8>; signal e: Bit<u8>; signal f: Bit<u8>; signal g: Bit<u8>; signal h: Bit<u8>;
     let osc = Osc(clk) { f: 200M };
-    let rows = Rows(clk, k, a, b, c, d, e, f, g);
+    let rows = Rows(clk, k, a, b, c, d, e, f, g, h);
 }

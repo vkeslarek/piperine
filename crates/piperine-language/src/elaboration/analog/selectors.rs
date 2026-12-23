@@ -63,7 +63,7 @@ pub(in crate::elaboration) enum ArmCondition {
     /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
     /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
     Lowered { condition: piperine_ir::ExpressionId, holds: bool, origin: piperine_ir::IrOrigin },
-    /// An arm of `if let`, whose test is the pair of an `Option` read once.
+    /// An arm of `if let`, whose scrutinee is read once.
     IfLet,
     /// An arm of a `match` with a guard: its test reads the names the pattern binds.
     Guarded,

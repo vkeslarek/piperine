@@ -536,10 +536,11 @@ impl RustShared {
 #[test]
 fn a_value_that_holds_a_function_value_runs() {
     // ELAB-01 AC 2 and EVAL-01 AC 6: an `Option`, a user enum and a tuple that hold a function value are printed with what
-    // their Rust types have, and a closure that wraps itself in a run-time loop is called through its recursive dispatch.
+    // their Rust types have, a closure that wraps itself in a run-time loop is called through its recursive dispatch, and a
+    // function with an `Option` parameter or result is used as a value (§1.2.10).
     let k = 3u8;
-    let committed = RUN.first_commits("shared_values.msl", &["a", "b", "c", "d", "e", "f", "g"]);
-    let wanted: Vec<Vec<u8>> = [k + 1, k * 2, k + 1, k + k, k + 1 + k, k + 1, RustShared::wrapped(k, k)].into_iter().map(CarrierBytes::byte).collect();
+    let committed = RUN.first_commits("shared_values.msl", &["a", "b", "c", "d", "e", "f", "g", "h"]);
+    let wanted: Vec<Vec<u8>> = [k + 1, k * 2, k + 1, k + k, k + 1 + k, k + 1, RustShared::wrapped(k, k), 99 + (k + 1) / 2 + k].into_iter().map(CarrierBytes::byte).collect();
     assert_eq!(committed, wanted);
 }
 

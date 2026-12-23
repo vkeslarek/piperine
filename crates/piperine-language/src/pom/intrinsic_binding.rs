@@ -293,7 +293,7 @@ impl IntrinsicBinding {
 
 impl CalleeMethod {
     /// Whether the row is one of H.5 to H.7 the elaborator lowers as a loop over a sequence and
-    /// reads as a value (`first`, `last` and `get` are `Option`s, lowered on their pair).
+    /// reads as a value (`first`, `last` and `get` give an `Option`).
     pub fn is_sequence_row(self) -> bool {
         matches!(
             self,

@@ -4,7 +4,7 @@
 //! of the guard or of the module result the call is written in, and a call inside that body nests the inlining.
 //!
 //! The parameters bind as `expansion.rs` binds them (the checker's slot per parameter; a handle to the caller's carrier,
-//! a `str` to its text, an `Option` to its flag and payload, any other parameter to the argument lowered where the call
+//! a `str` to its text, any other parameter to the argument lowered where the call
 //! stands) and are put back when the body is done, so two calls of one function never see each other's arguments. The
 //! body is run as the body of a `fn` called inside a `ddx` is (`symbolic.rs`): a `let` and an assignment set a name,
 //! a `for` over constant bounds unrolls, and an `if` or a `match` whose choice folds takes its branch. One that is
@@ -109,7 +109,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The disjuncts of the event `function`'s body for the call `call` with the argument `slots`, its parameters bound
     /// for the length of the walk the way an ordinary call binds them (the checker's slot per parameter: a named
-    /// argument in its place, a left-out optional one `None`, an `Option` as its flag and payload). A recursion unrolls
+    /// argument in its place, a left-out optional one `None`). A recursion unrolls
     /// while its decisions fold and is `E0126` naming the function when it does not (§3 rule 12).
     fn event_function_body(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, mut slots: Vec<Option<BodyExpressionId>>) -> Option<Vec<Disjunct>> {
         let span = self.state.design.expression_node(call).span;

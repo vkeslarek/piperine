@@ -84,7 +84,7 @@ impl TypeCheck<'_> {
             });
             walk.owner.item = item.clone();
             if analog && !self.reads_locals_only(&data.kind) {
-                self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body, or the pair of locals an `Option` is held by".to_string());
+                self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body".to_string());
             }
             if matches!(data.value_type, ValueType::Unit | ValueType::Fn(..)) {
                 self.findings.report(item, observable.origin.clone(), format!("a value of type {} has no `Repr`", data.value_type));
