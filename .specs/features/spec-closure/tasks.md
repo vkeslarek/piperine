@@ -11442,6 +11442,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 - [ ] `derivative::*` pass (`parity-behavior`)
 - [ ] `tangents::*` pass (`ir-model`)
+- [ ] `tangent_pass::a_gradient_costs_the_same_for_each_variable` and `tangent_programs::a_program_of_two_variables_has_its_gradient_and_its_mixed_derivatives` pass (`ir-model`)
+- [ ] `tangent_pass::a_function_given_a_closure_is_written_where_it_is_called` passes (`ir-model`)
+- [ ] `derivative::a_ddx_through_a_function_given_a_closure_is_the_derivative_of_what_it_computes` passes (`parity-behavior`)
 
 **Tests**: the tests of phase 2
 **Gate**: Build; Run parity-behavior; Run ir-model
