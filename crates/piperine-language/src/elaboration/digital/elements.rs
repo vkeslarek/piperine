@@ -18,12 +18,36 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind, PomResolution};
 /// One element of an array carrier a source form names, lowered.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::elaboration) struct ElementRef {
-    /// The array carrier of the body.
+    /// The array carrier of the body; the first element's, for an array whose elements are carriers of their own.
     pub(in crate::elaboration) carrier: u32,
+    /// The number of consecutive carriers the elements of an array of resolved carriers are, one each
+    /// (`separate_elements.rs`); `None` for one array carrier.
+    pub(in crate::elaboration) separate: Option<u64>,
     /// The element's index as an IR integer expression.
     pub(in crate::elaboration) index: LoweredExpr,
     /// The element when the index folds to a constant.
     pub(in crate::elaboration) constant: Option<u64>,
+}
+
+/// Where the elements of an array of carriers are in the body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::elaboration) struct ArrayBase {
+    /// The one array carrier, or the carrier of element 0.
+    pub(in crate::elaboration) carrier: u32,
+    /// The number of consecutive carriers the elements are, for an array of resolved carriers (`separate_elements.rs`).
+    pub(in crate::elaboration) separate: Option<u64>,
+}
+
+impl ArrayBase {
+    /// The one carrier `carrier` that holds every element.
+    pub(in crate::elaboration) fn of_carrier(carrier: u32) -> ArrayBase {
+        ArrayBase { carrier, separate: None }
+    }
+
+    /// The element `index` of the array, `constant` when it folds.
+    pub(in crate::elaboration) fn element(self, index: LoweredExpr, constant: Option<u64>) -> ElementRef {
+        ElementRef { carrier: self.carrier, separate: self.separate, index, constant }
+    }
 }
 
 /// Which part of an element of an array of carriers a read takes.
@@ -100,10 +124,16 @@ impl DigitalLowering<'_, '_, '_> {
             };
         }
         indexes.reverse();
+        let span = self.state.design.expression_node(expr).span;
         let decl = match bundled {
             Some(place) => {
                 indexes.splice(0..0, place.elements);
                 place.declaration
+            }
+            // an array of resolved carriers of a child (`c0.pads[k]`)
+            None if let Some((frame, item)) = self.reached_resolved_array(scope, at) => {
+                let Some((base, shape)) = self.separate_array(frame, item) else { return ElementLookup::No };
+                return self.element_among(scope, (base, &shape), (&generated, &indexes), span);
             }
             None => {
                 let BodyExpressionKind::Path(path) = self.state.design.expression_node(at).kind.clone() else { return ElementLookup::No };
@@ -112,27 +142,33 @@ impl DigitalLowering<'_, '_, '_> {
             }
         };
         let Some(array) = self.state.constants.typed_carrier_array(decl) else { return ElementLookup::No };
-        let span = self.state.design.expression_node(expr).span;
         if !indexes.is_empty() && self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&decl)) {
             self.element_of_empty_array(scope.values.file, span);
             return ElementLookup::Failed;
+        }
+        if let Some((base, shape)) = self.separate_array(scope.values.frame, decl) {
+            return self.element_among(scope, (base, &shape), (&generated, &indexes), span);
         }
         let Some(carrier) = self.structure().frame_carrier(scope.values.frame, decl) else { return ElementLookup::No };
         let Some(shape) = self.shape_in(&array, scope.values.frame) else {
             self.refuse(scope.values.file, span, DigitalForm::ElementOfArrayWhoseLengthIsNot);
             return ElementLookup::Failed;
         };
+        self.element_among(scope, (ArrayBase::of_carrier(carrier), &shape), (&generated, &indexes), span)
+    }
+
+    /// What `(fixed, indexes)` name of the array at `base` of shape `shape`: an element, or a sub-array for fewer indexes than
+    /// levels.
+    fn element_among(&mut self, scope: &mut ElaboratorScope, (base, shape): (ArrayBase, &ArrayShape), (fixed, indexes): (&[u64], &[BodyExpressionId]), span: crate::msl::Span) -> ElementLookup {
+        let levels = fixed.len() + indexes.len();
         // more indexes than levels: the rest index the value of the element, which the caller reads first
-        if generated.len() + indexes.len() > shape.dims.len() {
+        if levels > shape.dims.len() {
             return ElementLookup::No;
         }
-        if generated.len() + indexes.len() < shape.dims.len() {
-            return self.named_run(scope, carrier, &shape, (&generated, &indexes), span).map_or(ElementLookup::Failed, ElementLookup::Part);
+        if levels < shape.dims.len() {
+            return self.named_run(scope, base, shape, (fixed, indexes), span).map_or(ElementLookup::Failed, ElementLookup::Part);
         }
-        match self.flat_element(scope, carrier, &shape, (&generated, &indexes), span) {
-            Some(found) => ElementLookup::Found(found),
-            None => ElementLookup::Failed,
-        }
+        self.flat_element(scope, base, shape, (fixed, indexes), span).map_or(ElementLookup::Failed, ElementLookup::Found)
     }
 
     /// The levels of the carrier `root` names that the generation `for`s around the code being lowered fix: the ordinals of
@@ -141,16 +177,17 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn generated_carrier_levels(&self, scope: &ElaboratorScope, root: BodyExpressionId) -> Vec<u64> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return Vec::new() };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return Vec::new() };
-        if self.state.structure.generated.of(decl).is_none() || !self.state.structure.frames[scope.values.frame].carriers.contains_key(&decl) {
+        let frame = &self.state.structure.frames[scope.values.frame];
+        if self.state.structure.generated.of(decl).is_none() || !(frame.carriers.contains_key(&decl) || frame.resolved_arrays.contains_key(&decl)) {
             return Vec::new();
         }
         self.implicit_ordinals(decl, &scope.digital.ordinals)
     }
 
-    /// The flat element of the array carrier `carrier` named by `(fixed, indexes)`, one per level: the levels generation
+    /// The flat element of the array at `base` named by `(fixed, indexes)`, one per level: the levels generation
     /// fixes, then the written indexes. The index expression and the element when every index folds. `None` after a
     /// diagnostic (`E0104` for a constant past the end).
-    pub(super) fn flat_element(&mut self, scope: &mut ElaboratorScope, carrier: u32, shape: &ArrayShape, (fixed, indexes): (&[u64], &[BodyExpressionId]), span: crate::msl::Span) -> Option<ElementRef> {
+    pub(super) fn flat_element(&mut self, scope: &mut ElaboratorScope, base: ArrayBase, shape: &ArrayShape, (fixed, indexes): (&[u64], &[BodyExpressionId]), span: crate::msl::Span) -> Option<ElementRef> {
         let origin = self.state.locator.origin(scope.values.file, span);
         let mut lowered = Vec::with_capacity(fixed.len() + indexes.len());
         for ordinal in fixed {
@@ -177,12 +214,12 @@ impl DigitalLowering<'_, '_, '_> {
             }
         }
         if let [only] = lowered[..] {
-            return Some(ElementRef { carrier, index: only, constant: constants[0] });
+            return Some(base.element(only, constants[0]));
         }
         if constants.iter().all(Option::is_some) {
             let flat = constants.iter().zip(&shape.dims).fold(0, |flat, (at, length)| flat * length + at.unwrap_or(0));
             let index = self.emit(Expression::Integer(i128::from(flat)), ValueType::UnsignedInteger(64), origin);
-            return Some(ElementRef { carrier, index, constant: Some(flat) });
+            return Some(base.element(index, Some(flat)));
         }
         // `r * C + c` over the levels, in 64 bits
         let wide = ValueType::UnsignedInteger(64);
@@ -198,7 +235,7 @@ impl DigitalLowering<'_, '_, '_> {
                 }
             });
         }
-        Some(ElementRef { carrier, index: flat?, constant: None })
+        Some(base.element(flat?, None))
     }
 
     /// The value of a lowered index when it is a constant.
@@ -228,6 +265,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// index into the array of every element's `part`: the analog side reads constant elements only. Digital code (a
     /// definition, a guard, a reaction) reads one at a run time element through the array's view (ABI §7.1, `WHOLE_ARRAY`).
     pub(super) fn element_part(&mut self, scope: &ElaboratorScope, element: ElementRef, part: DigitalElementPart, origin: IrOrigin) -> LoweredExpr {
+        if let Some(count) = element.separate {
+            return self.separate_part(element, count, part, origin);
+        }
         let ty = part.value_type(&self.state.digital.structure.carriers[element.carrier as usize].value_type);
         if let Some(at) = element.constant {
             return self.constant_element_part(scope, element.carrier, at, part, origin);
@@ -290,13 +330,13 @@ impl DigitalLowering<'_, '_, '_> {
         mirror
     }
 
-    /// The element of an event head's receiver, folded: the mismatch of a constant expected naming the index when it
-    /// does not fold (QC4, `E0188`, the code of a non-constant where a constant is required).
-    pub(super) fn folded_element(&mut self, scope: &ElaboratorScope, recv: BodyExpressionId, element: ElementRef) -> Option<u64> {
+    /// The element a receiver names, folded, `what` it is in the message: the mismatch of a constant expected naming the index
+    /// when it does not fold (QC4, `E0188`, the code of a non-constant where a constant is required).
+    pub(super) fn folded_element(&mut self, scope: &ElaboratorScope, recv: BodyExpressionId, element: ElementRef, what: &str) -> Option<u64> {
         if element.constant.is_none() {
             let written = self.receiver_as_written(scope, recv);
             let span = self.state.design.expression_node(written).span;
-            self.not_folded(scope, span, "the element of an event head");
+            self.not_folded(scope, span, what);
         }
         element.constant
     }
@@ -520,7 +560,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let prefix = ArrayShape { dims: shape.dims[..levels].to_vec() };
         let mut inner_scope = ElaboratorScope::sub_scope(scope);
-        let Some(found) = self.flat_element(&mut inner_scope, carrier, &prefix, (&generated, &indexes), span) else { return Some(None) };
+        let Some(found) = self.flat_element(&mut inner_scope, ArrayBase::of_carrier(carrier), &prefix, (&generated, &indexes), span) else { return Some(None) };
         let Some(first) = found.constant else {
             self.not_folded(scope, span, "the element of a connection");
             return Some(None);

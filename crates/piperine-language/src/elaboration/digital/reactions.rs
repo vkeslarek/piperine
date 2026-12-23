@@ -34,7 +34,12 @@ impl DigitalLowering<'_, '_, '_> {
         };
         match (target, value, after) {
             (Some(target), Some(value), Some(after)) => {
-                self.state.digital.structure.committed.insert(target.carrier);
+                self.state.digital.structure.committed.extend(target.written_carriers());
+                if let Some(count) = target.separate {
+                    let origin = self.expression_origin(place);
+                    self.commit_separate(scope, out, (&target, count), (value, after), &origin);
+                    return true;
+                }
                 if let Some(run) = &target.run {
                     let origin = self.expression_origin(place);
                     self.commit_run(scope, out, (&target, run), (value, after), &origin);

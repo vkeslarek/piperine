@@ -43,6 +43,12 @@ impl CarrierTables {
         self.book.element_drives.reaches(decl, Some(element), None)
     }
 
+    /// Whether the module drives an element of the array of carriers `decl` by a commit or by a definition with a delay.
+    pub(in crate::types) fn drives_an_element_later(&self, decl: DeclarationId) -> bool {
+        // every definition of an element is recorded with the drives, and an undelayed one with the values from (0, 0) on too
+        self.book.element_drives.of(decl).len() > self.book.defined_elements.of(decl).len()
+    }
+
     /// Whether a definition without a delay drives the carrier `decl`.
     pub(in crate::types) fn is_driven_without_delay(&self, decl: DeclarationId) -> bool {
         self.book.undelayed.contains(&decl)

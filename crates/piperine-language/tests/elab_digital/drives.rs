@@ -79,6 +79,47 @@ fn own01_ac3_a_parameter_of_the_impl_the_carried_type_does_not_fix_is_e0203() {
 }
 
 #[test]
+fn an_array_of_resolved_carriers_gives_each_element_its_own_drives() {
+    // §5.1.8, §5.2.1: `[McuPad; 4]` is four nets, and a module handed the array drives each of them by a generation `for`
+    let pads = "nature McuPad; impl Discrete<Driven> for McuPad {}\n\
+                impl Resolve<Driven> for McuPad { fn resolve<const N: usize>(drives: [Driven; N]) -> Driven { Driven::strongest(drives) } }\n\
+                module McuLogic<const N: usize>(pin: [McuPad; N], in drive: [Bit; N]) { for k in 0..N { pin[k] = Driven::strong(drive[k]); } }\n\
+                module Top() { signal pin: [McuPad; 4]; signal drive: [Bit; 4] = [false; 4]; let chip = McuLogic(pin, drive); }";
+    let read = DriveReading::of(pads);
+    for k in 0..4 {
+        assert_eq!(read.drives(&format!("Top.pin[{k}]")).map(|(_, holders)| holders), Some(vec![Some("Top.chip".to_string())]), "element {k}");
+    }
+
+    // each module holds a drive of the elements it writes, and of no other: `Top` of element 0, `One` of the element it is
+    // handed, `Pair` of the two of the row it is handed, and `Start` of each it gives an initial value
+    let src = format!("{}module One(a: Total) {{ a = 2.0; }}\nmodule Pair(a: [Total; 2]) {{ a = [3.0, 4.0]; }}\nmodule Start(a: [Total; 2] = [5.0, 6.0]) {{ }}\n\
+                       module Top() {{ signal w: [Total; 3]; signal g: [[Total; 2]; 2]; w[0] = 1.0; let x = One(w[1]); let y = Pair(g[1]); let z = Start(g[0]); }}", DriveReading::TOTAL);
+    let read = DriveReading::of(&src);
+    let holders = |path: &str| read.drives(path).map(|(_, holders)| holders);
+    let by = |instance: &str| Some(vec![Some(instance.to_string())]);
+    assert_eq!([holders("Top.w[0]"), holders("Top.w[1]"), holders("Top.w[2]")], [by("Top"), by("Top.x"), Some(Vec::new())]);
+    assert_eq!([holders("Top.g[0][0]"), holders("Top.g[0][1]"), holders("Top.g[1][0]"), holders("Top.g[1][1]")], [by("Top.z"), by("Top.z"), by("Top.y"), by("Top.y")]);
+    assert_eq!([read.start("Start", "a[0]"), read.start("Start", "a[1]")], [5.0, 6.0].map(|start| Some(TypeConstant::Real(IrReal::new(start)))));
+    assert_eq!(read.start("Top", "w[2]"), None);
+
+    // an element of a child's array takes a drive of the parent too (§5.2.2)
+    let src = format!("{}module Holder() {{ pub signal q: Bit = false; pub signal w: [Total; 2]; w[0] = 1.0; }}\nmodule Top() {{ let c = Holder(); c.w[1] = 2.0; }}", DriveReading::TOTAL);
+    let read = DriveReading::of(&src);
+    assert_eq!(read.drives("Top.c.w[0]").map(|(_, holders)| holders), Some(vec![Some("Top.c".to_string())]));
+    assert_eq!(read.drives("Top.c.w[1]").map(|(_, holders)| holders), Some(vec![Some("Top".to_string())]));
+}
+
+#[test]
+fn two_drive_types_of_one_array_are_e0225() {
+    // §5.2.15: every drive of a carrier holds one type, and the elements of an array are declared together
+    let src = "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n\
+               impl Resolve<bool, f64> for Total { fn resolve<const N: usize>(d: [bool; N]) -> f64 { 0.0 } }\n\
+               module Top() { signal w: [Total; 2]; w[0] = 1.0; w[1] = true; }";
+    let refused = SourceElaboration::run(src, "Top").expect_err("two types");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0225"], "{refused:?}");
+}
+
+#[test]
 fn own02_ac3_module_holds_no_drive_resolved_carrier_give() {
     // `Top` declares `w` and never writes it: it holds no drive and gives no initial value, and needs none for a drive type
     // with no `Default`; `Add` drives it, and the initial value of `Start` is the first commit of a drive of its own

@@ -354,6 +354,17 @@ impl StructureLowering<'_, '_, '_> {
             if self.state.types.carrier_array(*port).is_some_and(CheckedType::has_fixed_zero_length) {
                 continue;
             }
+            // each element of an array of resolved carriers is a carrier of the child and of this body
+            if let Some(run) = self.digital().separate_argument(scope, arg.value) {
+                match run {
+                    Some(run) => {
+                        windows.extend(run.carriers().map(|_| None));
+                        carriers.extend(run.carriers().map(Some));
+                    }
+                    None => ok = false,
+                }
+                continue;
+            }
             if self.state.types.carrier(*port).is_some() {
                 match self.lower_carrier_argument(scope, name, *port, arg.value) {
                     Some((carrier, window)) => {

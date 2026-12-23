@@ -105,6 +105,9 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) prefix: String,
     /// The carrier of the body each discrete port or signal declaration of `module` is.
     pub(in crate::elaboration) carriers: BTreeMap<DeclarationId, u32>,
+    /// The array of carriers of its own each array of resolved carriers of `module` is: its first carrier, and the shape its
+    /// consecutive carriers have (`separate_elements.rs`).
+    pub(in crate::elaboration) resolved_arrays: BTreeMap<DeclarationId, (u32, super::carrier_arrays::ArrayShape)>,
     /// The terminal of the body each node port and node `signal` declaration of `module` is: frame
     /// 0's are the body's own nodes; a hoisted frame's node port is the caller's terminal for its
     /// argument, and its node `signal` a node the body gained (`hoist.rs`).
@@ -197,7 +200,7 @@ impl CarrierFrame {
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), last_accepted: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), resolved_arrays: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), last_accepted: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 
@@ -223,6 +226,8 @@ impl DigitalLowering<'_, '_, '_> {
             if self.is_empty_array(frame, decl) {
                 self.state.structure.frames[frame].empty_arrays.insert(decl);
                 self.record_empty_array(frame, decl);
+            } else if self.is_resolved_array(decl) {
+                self.lower_resolved_array(frame, decl);
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
                 let index = self.add_carrier(carrier);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
@@ -286,10 +291,6 @@ impl DigitalLowering<'_, '_, '_> {
             _ => return None,
         };
         if let Some(nature) = self.resolved_nature(decl).ok()? {
-            if self.state.types.carrier_array(decl).is_some() {
-                self.refuse(data.file, data.span, DigitalForm::ArrayOfResolvedCarriers);
-                return None;
-            }
             return self.lower_resolved_carrier(frame, decl, nature, init);
         }
         let ty = self.carried_type(decl)?;

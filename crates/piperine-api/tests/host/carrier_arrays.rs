@@ -119,6 +119,30 @@ fn own01_ac5_a_whole_array_and_a_row_are_written_element_by_element() {
     assert_eq!(Run::elements(&row[4], 4), [1, 2, 3, 4].map(TableCell::Integer));
 }
 
+/// An array of three nets that sum their drives, driven whole by `Fixed`, at one element by `One` and by the host's module, at a
+/// run-time element by `Writer` (2 ns); `Reader` reads a run-time element and its own `others`.
+const RESOLVED_ARRAYS: &str = "nature Total; impl Discrete<f64> for Total {}\n\
+impl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n\
+module Fixed(bus: [Total; 3]) { bus = [1.0, 2.0, 3.0]; }\n\
+module One(a: Total) { a = 10.0; }\n\
+module Writer(bus: [Total; 3] = [0.0, 0.0, 0.5]) { signal n: Bit<u8> = 0; }\n\
+digital for Writer { on at(1n) { n <- 1; } on at(2n) { bus[n] <- 100.0; } }\n\
+module Reader(bus: [Total; 3], out seen: Bit<f64>, out rest: Bit<f64>) { signal k: Bit<u8> = 1; seen = bus[k]; bus[1] = 1000.0; rest = bus[1].others(); }\n\
+module Bench() { signal bus: [Total; 3]; signal seen: Bit<f64>; signal rest: Bit<f64>; bus[2] = 7.0;\n\
+let fixed = Fixed(bus); let one = One(bus[1]); let writer = Writer(bus); let reader = Reader(bus, seen, rest); }\n";
+
+#[test]
+fn an_array_of_resolved_carriers_is_one_net_per_element() {
+    // §5.1.8, §5.2.1: element 0 is 1 of `Fixed` + 0 of `Writer` = 1; element 1 is 2 + 10 of `One` + 1000 of `Reader` + 100 that
+    // `Writer` commits at 2 ns through a run-time index = 1112; element 2 is 3 + 7 of `Bench` + 0.5 that `Writer` starts at = 10.5.
+    // `Reader` reads element 1 at a run-time index, and what the others drive there, 1112 - 1000 = 112. The name of the array is
+    // one column per element
+    let session = Run::session_over(RESOLVED_ARRAYS, "Bench", &["Bench.bus", "Bench.seen", "Bench.rest"]).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[1..], ["Bench.bus[0]", "Bench.bus[1]", "Bench.bus[2]", "Bench.seen", "Bench.rest"].map(String::from));
+    assert_eq!(Run::last(&table)[1..], [1.0, 1112.0, 10.5, 1112.0, 112.0].map(TableCell::Real));
+}
+
 #[test]
 fn a_name_that_is_no_element_of_the_array_is_e0801() {
     // §5.1.8, the host's naming: `mem[6]` is past the end of six elements, so no net, node or param has that path

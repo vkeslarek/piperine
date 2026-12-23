@@ -42,15 +42,14 @@ impl ModuleTyping<'_, '_> {
         self.carriers().port_direction(ty.as_ref(), port.direction, file, span);
         let Some(default) = port.default else { return };
         match (&ty, port.direction) {
+            // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3), and that of an
+            // array of them the first drive of each element
+            (Some(resolved), None) if self.is_resolved(resolved) => self.analog().resolved_initial(decl, resolved, default),
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 let value = array.read_value();
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
-            }
-            // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3)
-            (Some(CheckedType::Carrier { nature, value }), None) if NatureRules::of_carrier(self.state.design, *nature, value).resolved => {
-                self.analog().resolved_initial(decl, (*nature, &**value), default);
             }
             (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
                 let span = self.state.design.expression_node(default).span;
@@ -69,6 +68,11 @@ impl ModuleTyping<'_, '_> {
                 self.expressions().infer(default);
             }
         }
+    }
+
+    /// Whether `ty` is a carrier of a nature that combines drives, or an array of them.
+    fn is_resolved(&self, ty: &CheckedType) -> bool {
+        matches!(ty.innermost(), CheckedType::Carrier { nature, value } if NatureRules::of_carrier(self.state.design, *nature, value).resolved)
     }
 
     /// `name: T = default where cond;` — `T` is `f64`, `bool`, an integer, a unit enum, an `Option`, a module (its value a template `Name { params }`) or a struct, tuple or array of plain data; `where` is `bool` (`E0318`).
@@ -145,10 +149,8 @@ impl ModuleTyping<'_, '_> {
             self.state.result.carriers.insert(decl, held);
         }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
-        if let CheckedType::Carrier { nature, value } = &ty
-            && NatureRules::of_carrier(self.state.design, *nature, value).resolved
-        {
-            return self.analog().resolved_initial(decl, (*nature, &**value), init);
+        if self.is_resolved(&ty) {
+            return self.analog().resolved_initial(decl, &ty, init);
         }
         let value = match &ty {
             CheckedType::Carrier { value, .. } => (**value).clone(),

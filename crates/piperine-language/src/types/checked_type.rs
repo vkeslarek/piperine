@@ -664,6 +664,23 @@ impl CheckedType {
         }
     }
 
+    /// The number of array levels around the innermost element: 2 for `[[Bit; 4]; 2]`.
+    pub fn array_levels(&self) -> usize {
+        match self {
+            CheckedType::Array(element, _) => 1 + element.array_levels(),
+            _ => 0,
+        }
+    }
+
+    /// This type with what its first `levels` array levels hold replaced by `element`: the array of drives of an array of
+    /// resolved carriers.
+    pub fn with_element(&self, levels: usize, element: &CheckedType) -> CheckedType {
+        match self {
+            CheckedType::Array(inner, length) if levels > 0 => CheckedType::Array(Box::new(inner.with_element(levels - 1, element)), length.clone()),
+            _ => element.clone(),
+        }
+    }
+
     /// The type `levels` array levels inside this one (`levels` 0 is itself): the element of an array of carriers a field of
     /// an element of an array of bundles is (`tx[k].a` of the leaf `tx.a: [Bit; N]`). `None` when it has fewer levels.
     pub fn element_at(&self, levels: usize) -> Option<CheckedType> {

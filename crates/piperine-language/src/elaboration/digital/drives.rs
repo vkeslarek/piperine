@@ -42,7 +42,10 @@ impl DigitalLowering<'_, '_, '_> {
             let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) else { continue };
             match &target.run {
                 Some(run) => self.define_run(&target, run, (value, after), &origin),
-                None => self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value, after, origin, element: target.constant, path: target.path }),
+                None => {
+                    let (carrier, element) = target.placed(target.constant);
+                    self.state.digital.structure.drives.push(Drive { carrier, value, after, origin, element, path: target.path });
+                }
             }
         }
     }
@@ -51,6 +54,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// element's value is left to the checker.
     pub(super) fn record_drive_site(&mut self, target: &PlaceTarget, way: DriveWay, file: crate::pom::FileId, span: crate::msl::Span) {
         let Some(fields) = DriveSite::fields_of(&target.path) else { return };
+        // each element of an array of resolved carriers is a carrier of its own
+        if target.separate.is_some() {
+            let reach = ElementReach::of_element(false, None);
+            self.state.digital.structure.drive_sites.extend(target.written_carriers().map(|carrier| DriveSite { carrier, reach, fields: fields.clone(), way, file, span }));
+            return;
+        }
         let reach = match (&target.run, target.constant) {
             (Some(run), Some(first)) => ElementReach::Run(first, first + run.count()),
             (Some(_), None) => ElementReach::Decided,

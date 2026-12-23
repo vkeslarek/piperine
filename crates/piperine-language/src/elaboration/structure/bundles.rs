@@ -178,6 +178,16 @@ impl StructureLowering<'_, '_, '_> {
             bound.terminals.push(terminal);
             return true;
         }
+        let run = match &source {
+            LeafSource::Expression(expr) => self.digital().separate_argument(scope, *expr),
+            LeafSource::Leaf(from) => self.digital().separate_run(scope, from.declaration, &from.elements),
+        };
+        if let Some(run) = run {
+            let Some(run) = run else { return false };
+            bound.windows.extend(run.carriers().map(|_| None));
+            bound.carriers.extend(run.carriers().map(Some));
+            return true;
+        }
         let found = match &source {
             LeafSource::Expression(expr) => self.lower_carrier_argument(scope, instance, port, *expr),
             // the carrier of the leaf, or the window of it the element of an array of bundles names (struct of arrays)

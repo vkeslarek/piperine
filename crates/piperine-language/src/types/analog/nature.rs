@@ -234,12 +234,12 @@ impl AnalogTyping<'_, '_> {
     /// holds, mismatching with `code`.
     pub(in crate::types) fn check_drive_value(&mut self, target: &crate::types::carrier::element_target::DriveTarget, value: BodyExpressionId, code: &'static str) {
         let resolved = match self.state.result.carriers.get(&target.carrier).map(CheckedType::innermost) {
-            Some(CheckedType::Carrier { nature, value }) if super::nature_rules::NatureRules::of_carrier(self.state.design, *nature, value).resolved && target.element == crate::types::carrier::element_target::Element::Whole => Some((*nature, (**value).clone())),
+            Some(CheckedType::Carrier { nature, value }) if super::nature_rules::NatureRules::of_carrier(self.state.design, *nature, value).resolved => target.levels.map(|levels| (*nature, (**value).clone(), levels)),
             _ => None,
         };
         match resolved {
-            Some((nature, carried)) => {
-                if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(self).pick((nature, &carried), value) {
+            Some((nature, carried, levels)) => {
+                if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(self).pick((nature, &carried), (&target.held, levels), value) {
                     self.state.result.carrier_drive_impls.entry(target.carrier).or_default().push(picked.implementation);
                 }
             }
@@ -249,12 +249,14 @@ impl AnalogTyping<'_, '_> {
 }
 
 impl AnalogTyping<'_, '_> {
-    /// The initial value `init` of the resolved carrier `carrier`, of the nature `of.0` and holding a `of.1`, is the module's first drive of it, at `(0, 0)`: it
+    /// The initial value `init` of the resolved carrier `carrier`, of the type `ty` (one carrier, or an array of them), is the module's first drive of it, at `(0, 0)`: it
     /// picks the `impl Resolve` its type names like any drive (§5.2.3, §5.2.15).
-    pub(in crate::types) fn resolved_initial(&mut self, carrier: DeclarationId, of: (DeclarationId, &CheckedType), init: BodyExpressionId) {
+    pub(in crate::types) fn resolved_initial(&mut self, carrier: DeclarationId, ty: &CheckedType, init: BodyExpressionId) {
+        let CheckedType::Carrier { nature, value } = ty.innermost() else { return };
+        let (held, levels) = (ty.read_value(), ty.array_levels());
         self.state.positions.note(init, 10, "the initial value of a resolved carrier");
         self.within(crate::types::check::TypeCheckContext::Const, |this| {
-            if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(this).pick(of, init) {
+            if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(this).pick((*nature, &**value), (&held, levels), init) {
                 this.state.result.carrier_drive_impls.entry(carrier).or_default().push(picked.implementation);
             }
         });
@@ -263,12 +265,16 @@ impl AnalogTyping<'_, '_> {
     /// `E0187` for a resolved carrier this module drives with no initial value whose driven type has no `Default`
     /// (§5.2.12): the drive has a value from `(0, 0)` on. An undelayed definition gives it one.
     pub(in crate::types) fn missing_resolved_initial_value(&mut self, carrier: DeclarationId) {
-        let driven_here = self.state.carriers.drives_whole(carrier);
-        if !driven_here || self.carriers().has_initial(carrier) || self.state.carriers.is_driven_without_delay(carrier) {
+        // each element of an array has a drive of its own: one driven after a delay or by a commit has no value before it
+        let starts_empty = match self.state.result.carriers.get(&carrier) {
+            Some(CheckedType::Array(..)) => self.state.carriers.drives_an_element_later(carrier),
+            _ => self.state.carriers.drives_whole(carrier) && !self.state.carriers.is_driven_without_delay(carrier),
+        };
+        if !starts_empty || self.carriers().has_initial(carrier) {
             return;
         }
         let Some(implementation) = self.state.result.carrier_drive_impls.get(&carrier).and_then(|picked| picked.first().copied()) else { return };
-        let Some(CheckedType::Carrier { nature, value }) = self.state.result.carriers.get(&carrier).cloned() else { return };
+        let Some(CheckedType::Carrier { nature, value }) = self.state.result.carriers.get(&carrier).map(|ty| ty.innermost().clone()) else { return };
         let Some(driven) = self.state.result.resolve_tables.get(&nature).and_then(|table| table.iter().find(|candidate| candidate.implementation == implementation)).and_then(|candidate| candidate.at(self.state.design, &value)).map(|candidate| candidate.driven) else { return };
         // a hand-written `Default` is a function the elaborator folds
         self.modules().reach_written_defaults(&driven);

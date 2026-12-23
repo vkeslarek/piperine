@@ -8,7 +8,7 @@ use piperine_ir::{BinaryOp, CommitTarget, Drive, Expression, ExpressionId as Low
 
 use super::carrier_arrays::ArrayShape;
 use super::element_commits::PlaceTarget;
-use super::elements::{DigitalElementPart, ElementRef};
+use super::elements::{ArrayBase, DigitalElementPart, ElementRef};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
 
@@ -31,27 +31,29 @@ struct RunCommit {
 }
 
 impl DigitalLowering<'_, '_, '_> {
-    /// The elements of the array carrier `carrier` of shape `shape` that `(fixed, indexes)` name, fewer than its levels: the
+    /// The elements of the array at `base` of shape `shape` that `(fixed, indexes)` name, fewer than its levels: the
     /// levels generation fixes, then the written indexes. `None` after a diagnostic.
-    pub(super) fn named_run(&mut self, scope: &mut ElaboratorScope, carrier: u32, shape: &ArrayShape, (fixed, indexes): (&[u64], &[BodyExpressionId]), span: crate::msl::Span) -> Option<ElementRun> {
+    pub(super) fn named_run(&mut self, scope: &mut ElaboratorScope, base: ArrayBase, shape: &ArrayShape, (fixed, indexes): (&[u64], &[BodyExpressionId]), span: crate::msl::Span) -> Option<ElementRun> {
         let levels = fixed.len() + indexes.len();
         let below = ArrayShape { dims: shape.dims[levels..].to_vec() };
         let origin = self.state.locator.origin(scope.values.file, span);
         if levels == 0 {
             let index = self.wide_integer(0, &origin);
-            return Some(ElementRun { first: ElementRef { carrier, index, constant: Some(0) }, shape: below });
+            return Some(ElementRun { first: base.element(index, Some(0)), shape: below });
         }
         let prefix = ArrayShape { dims: shape.dims[..levels].to_vec() };
-        let named = self.flat_element(scope, carrier, &prefix, (fixed, indexes), span)?;
+        let named = self.flat_element(scope, base, &prefix, (fixed, indexes), span)?;
         let first = match named.constant {
             Some(at) => {
                 let at = at * below.count();
-                ElementRef { carrier, index: self.wide_integer(at, &origin), constant: Some(at) }
+                let index = self.wide_integer(at, &origin);
+                base.element(index, Some(at))
             }
             None => {
                 let wide = ValueType::UnsignedInteger(64);
                 let at = self.emit(Expression::Cast { expression: named.index, to: wide.clone() }, wide, origin.clone());
-                ElementRef { carrier, index: self.wide_scaled(at, below.count(), &origin), constant: None }
+                let index = self.wide_scaled(at, below.count(), &origin);
+                base.element(index, None)
             }
         };
         Some(ElementRun { first, shape: below })
@@ -70,8 +72,13 @@ impl DigitalLowering<'_, '_, '_> {
         if shape.dims.len() == 1 && !scope.analog.in_analog_block {
             return Some(self.carrier_read(carrier, origin));
         }
-        let index = self.wide_integer(0, &origin);
-        Some(self.run_read(scope, &ElementRun { first: ElementRef { carrier, index, constant: Some(0) }, shape }, &origin))
+        Some(self.whole_read(scope, ArrayBase::of_carrier(carrier), shape, &origin))
+    }
+
+    /// The value of every element of the array at `base` of shape `shape`, nested as it is declared.
+    pub(in crate::elaboration) fn whole_read(&mut self, scope: &ElaboratorScope, base: ArrayBase, shape: ArrayShape, origin: &IrOrigin) -> LoweredExpr {
+        let index = self.wide_integer(0, origin);
+        self.run_read(scope, &ElementRun { first: base.element(index, Some(0)), shape }, origin)
     }
 
     /// The array of the levels `lengths` from the element `first` on; that element's value when no level is left.
@@ -109,14 +116,15 @@ impl DigitalLowering<'_, '_, '_> {
             for index in shape.indexes(at) {
                 part = self.array_part(part, index, origin);
             }
-            self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value: part, after, origin: origin.clone(), element: Some(first + at), path: Vec::new() });
+            let (carrier, element) = target.placed(Some(first + at));
+            self.state.digital.structure.drives.push(Drive { carrier, value: part, after, origin: origin.clone(), element, path: Vec::new() });
         }
     }
 
     /// The element `at` of the array `array`, taken where it is written: the item of an array literal, the element of an array of
     /// carriers read whole, that of each arm of an `if`; else an index into the array. A definition of one element then reads
     /// what that element's value reads and no more.
-    fn array_part(&mut self, array: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
+    pub(super) fn array_part(&mut self, array: LoweredExpr, at: u64, origin: &IrOrigin) -> LoweredExpr {
         let ValueType::Array(element, _) = self.type_of(array) else {
             self.internal_error("an element of a value that is no array, which the checker typed as one");
             return array;
@@ -189,7 +197,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The constant `value`, a 64-bit unsigned integer: an element of an array of carriers.
-    fn wide_integer(&mut self, value: u64, origin: &IrOrigin) -> LoweredExpr {
+    pub(super) fn wide_integer(&mut self, value: u64, origin: &IrOrigin) -> LoweredExpr {
         self.emit(Expression::Integer(i128::from(value)), ValueType::UnsignedInteger(64), origin.clone())
     }
 
@@ -203,7 +211,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// `left + right` in 64 bits; the other one when either is the constant 0.
-    fn wide_sum(&mut self, left: LoweredExpr, right: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+    pub(super) fn wide_sum(&mut self, left: LoweredExpr, right: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         let is_zero = |this: &Self, id| matches!(this.state.builder.expression_kind(id), Some(Expression::Integer(0)));
         match (is_zero(self, left), is_zero(self, right)) {
             (true, _) => right,

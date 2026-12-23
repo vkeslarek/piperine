@@ -3,7 +3,7 @@
 //! never writes the carrier holds none and gives it no value. What a body says of each such carrier is its [`ResolvedPlan`]; the
 //! drives of one net are combined by `resolvers.rs`.
 
-use piperine_ir::{Carrier, CarrierRole};
+use piperine_ir::{Carrier, CarrierRole, ValueType};
 
 use super::DigitalLowering;
 use crate::msl::Diagnostic;
@@ -24,6 +24,9 @@ pub(in crate::elaboration) struct ResolvedCarrier {
     pub(in crate::elaboration) carried: CheckedType,
     /// The `impl Resolve` the module's own drives picked (§5.2.15); `None` when the module drives nothing.
     pub(in crate::elaboration) implementation: Option<ResolveImpl>,
+    /// Whether the declaration gives no initial value: the module holds a drive of the carrier only when it writes that very one,
+    /// whatever it writes of the other elements of an array and whatever a parent writes through a reach (`release_idle_drives`).
+    pub(in crate::elaboration) may_be_idle: bool,
 }
 
 /// What the body of a module says about one of its resolved carriers, which placement reads.
@@ -75,40 +78,57 @@ impl DigitalLowering<'_, '_, '_> {
     /// A carrier this module does not drive has no initial value. `None` after a diagnostic.
     pub(super) fn lower_resolved_carrier(&mut self, frame: usize, decl: DeclarationId, nature: DeclarationId, init: Option<BodyExpressionId>) -> Option<Carrier> {
         let data = self.state.design.declaration_data(decl).clone();
-        let chosen = self.chosen_resolve_implementation(decl, nature);
-        let driven = match &chosen {
-            Some(chosen) => match self.values().value_type(&chosen.driven) {
-                Some(driven) => Some(driven),
-                None => {
-                    self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
-                    return None;
-                }
-            },
-            None => None,
-        };
+        let drive = self.drive_type(decl, nature)?;
         let ty = self.carried_type(decl)?;
-        let init = match (init, chosen.zip(driven.clone())) {
+        let init = match (init, &drive) {
             (Some(expr), Some((_, driven))) => {
                 let value = self.carrier_initial_value(expr, frame)?;
-                Some(self.values().ir_constant(value, &driven))
+                Some(self.values().ir_constant(value, driven))
             }
             // the checker picks an `impl` for every initial value (§5.2.3): one with none is a broken invariant
             (Some(_), None) => {
                 self.internal_error("an initial value of a resolved carrier picked no `impl Resolve`");
                 return None;
             }
-            (None, Some((chosen, driven))) => self.default_constant(&chosen.driven, &driven),
+            (None, Some((chosen, driven))) => self.default_constant(&chosen.driven, driven),
             (None, None) => None,
         };
+        let driven = drive.map(|(_, driven)| driven);
         let name = format!("{}{}", self.state.structure.frames[frame].prefix, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
         Some(Carrier { name, value_type: ty, role: CarrierRole::Resolved { driven, port: matches!(data.kind, DeclarationKind::Port(_)) }, initial_value: init, origin: self.state.locator.declaration(decl), count: None })
     }
 
-    /// Records that the carrier `carrier` of the body is the resolved port or signal `decl` of `nature`.
+    /// The `impl Resolve` the drives of `decl` picked and the type the body drives it with: `Some(None)` when the body writes no
+    /// drive of it. `None` after a diagnostic: the drives of one declaration, every element of an array included, hold one type
+    /// (`E0225`, §5.2.15).
+    pub(super) fn drive_type(&mut self, decl: DeclarationId, nature: DeclarationId) -> Option<Option<(ResolveImpl, ValueType)>> {
+        if let Some((first, rest)) = self.state.types.carrier_drive_impls(decl).split_first()
+            && rest.iter().any(|picked| picked != first)
+        {
+            let data = self.state.design.declaration_data(decl);
+            let (file, span) = (data.file, data.span);
+            let name = data.name.as_ref().map_or("", |name| name.text.as_str());
+            let message = format!("two drives of `{name}` hold different types: every drive of a carrier, and of each element of an array of them, holds one type (§5.2.15)");
+            self.report(file, Diagnostic::new("E0225", message, span, "drives of two types"));
+            return None;
+        }
+        let Some(chosen) = self.chosen_resolve_implementation(decl, nature) else { return Some(None) };
+        if let Some(driven) = self.values().value_type(&chosen.driven) {
+            return Some(Some((chosen, driven)));
+        }
+        let data = self.state.design.declaration_data(decl);
+        let (file, span) = (data.file, data.span);
+        self.refuse(file, span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
+        None
+    }
+
+    /// Records that the carrier `carrier` of the body is the resolved port or signal `decl` of `nature`, or an element of the
+    /// array of them it declares.
     pub(in crate::elaboration) fn record_resolved_carrier(&mut self, carrier: u32, decl: DeclarationId, nature: DeclarationId) {
         let Some(carried) = self.carried_of(decl) else { return };
         let implementation = self.chosen_resolve_implementation(decl, nature);
-        self.state.digital.structure.resolved_carriers.push(ResolvedCarrier { carrier, declaration: decl, nature, carried, implementation });
+        let may_be_idle = self.declared_start(decl).is_none();
+        self.state.digital.structure.resolved_carriers.push(ResolvedCarrier { carrier, declaration: decl, nature, carried, implementation, may_be_idle });
     }
 
     /// The type the port or signal `decl` holds in this instance, that of each element for an array of carriers.

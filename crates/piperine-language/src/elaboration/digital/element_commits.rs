@@ -7,7 +7,7 @@
 
 use super::DigitalLowering;
 use super::carrier_arrays::ArrayShape;
-use super::elements::ElementRef;
+use super::elements::{ArrayBase, ElementRef};
 use piperine_ir::{CommitTarget, ExpressionId as LoweredExpr, Projection, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -29,6 +29,25 @@ pub(in crate::elaboration) struct PlaceTarget {
     /// The levels of the elements the place names from `element` on, for a whole array of carriers or a sub-array of a nested
     /// one; `None` for one carrier or one element.
     pub(in crate::elaboration) run: Option<ArrayShape>,
+    /// The number of consecutive carriers from `carrier` on the elements of an array of resolved carriers are
+    /// (`separate_elements.rs`); `None` for one carrier.
+    pub(in crate::elaboration) separate: Option<u64>,
+}
+
+impl PlaceTarget {
+    /// The carrier `carrier` whole.
+    pub(in crate::elaboration) fn of_carrier(carrier: u32) -> PlaceTarget {
+        PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), run: None, separate: None }
+    }
+
+    /// The carrier and the element of it that the constant element `element` of the place is: a carrier of its own for an array
+    /// of resolved carriers.
+    pub(super) fn placed(&self, element: Option<u64>) -> (u32, Option<u64>) {
+        match (self.separate, element) {
+            (Some(_), Some(element)) => (self.carrier + element as u32, None),
+            _ => (self.carrier, element),
+        }
+    }
 }
 
 impl PlaceTarget {
@@ -57,7 +76,11 @@ impl DigitalLowering<'_, '_, '_> {
             self.element_of_empty_array(scope.values.file, self.state.design.expression_node(place).span);
             return None;
         }
-        let carrier = self.drive_target(scope, root)?;
+        let apart = self.written_resolved_array(scope, root)?;
+        let carrier = match &apart {
+            Some((base, _)) => base.carrier,
+            None => self.drive_target(scope, root)?,
+        };
         let carried = self.state.digital.structure.carriers[carrier as usize].clone();
         // a resolved carrier is written with the type of its drive, not the one it reads (§5.2.15)
         let mut ty = match &carried.role {
@@ -71,9 +94,16 @@ impl DigitalLowering<'_, '_, '_> {
         };
         let mut steps = steps.into_iter().peekable();
         let (mut element, mut constant, mut run) = (None, None, None);
-        if let Some(count) = carried.count {
-            let Some(decl) = self.root_declaration(scope, root) else { return None };
-            let shape = self.carrier_array_shape(decl, scope.values.frame)?.0;
+        let array = match (apart, carried.count) {
+            (Some(array), _) => Some(array),
+            (None, Some(_)) => {
+                let decl = self.root_declaration(scope, root)?;
+                Some((ArrayBase::of_carrier(carrier), self.carrier_array_shape(decl, scope.values.frame)?.0))
+            }
+            (None, None) => None,
+        };
+        let separate = array.as_ref().and_then(|(base, _)| base.separate);
+        if let Some((base, shape)) = array {
             let span = self.state.design.expression_node(place).span;
             // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
             let generated = self.generated_carrier_levels(scope, root);
@@ -82,11 +112,10 @@ impl DigitalLowering<'_, '_, '_> {
                 let Some(ElementCommitStep::Index(index)) = steps.next_if(|step| matches!(step, ElementCommitStep::Index(_))) else { break };
                 indexes.push(index);
             }
-            debug_assert_eq!(shape.count(), count);
             let first: ElementRef = if generated.len() + indexes.len() == shape.dims.len() {
-                self.flat_element(scope, carrier, &shape, (&generated, &indexes), span)?
+                self.flat_element(scope, base, &shape, (&generated, &indexes), span)?
             } else {
-                let named = self.named_run(scope, carrier, &shape, (&generated, &indexes), span)?;
+                let named = self.named_run(scope, base, &shape, (&generated, &indexes), span)?;
                 if steps.peek().is_some() {
                     self.internal_error("a field of an array of carriers as a place, which the checker gives no type");
                     return None;
@@ -119,7 +148,7 @@ impl DigitalLowering<'_, '_, '_> {
                 }
             }
         }
-        Some(PlaceTarget { carrier, element, constant, path, run })
+        Some(PlaceTarget { carrier, element, constant, path, run, separate })
     }
 
     /// The root expression of a place and the steps from it, outermost last.

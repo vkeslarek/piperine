@@ -267,7 +267,6 @@ Analog	AnalogLetPlacingModuleOrSource	node and probe arguments	refused by name, 
 Analog	AnalogLetReadingBranchFlow	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Digital	ArgumentAtArrayPortOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfNodesOrPartOfNested	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	ArrayOfResolvedCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfWhoseLengthIsNotConstant	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	CarrierWhoseValueTypeHasNoValue	CarrierOfSingleVariantEnum, CarrierWhoseValueTypeHasNoValue	implemented (single variant), E0112 (no value)	8
 Digital	DriveValue	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8

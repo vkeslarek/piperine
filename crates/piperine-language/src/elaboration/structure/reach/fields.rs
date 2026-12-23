@@ -99,6 +99,7 @@ impl StructureLowering<'_, '_, '_> {
                     None
                 }
             },
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) if let Some((base, shape)) = self.digital().separate_array(frame, item) => Some(self.digital().whole_read(scope, base, shape, &origin)),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => match self.frame_carrier(frame, item) {
                 Some(index) => Some(self.digital().carrier_read(index, origin)),
                 None => {
@@ -456,8 +457,8 @@ impl StructureLowering<'_, '_, '_> {
         let mut total = 0u32;
         for child in children {
             let carrier = matches!(self.state.design.declaration_data(child).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) && self.state.types.carrier(child).is_some() && self.state.types.node_array(child).is_none();
-            if carrier && !self.digital().is_empty_array(frame, child) {
-                total += 1;
+            if carrier {
+                total += self.carrier_width(frame, child);
             }
         }
         Some(total)
@@ -569,10 +570,14 @@ impl StructureLowering<'_, '_, '_> {
             return Some(*index);
         }
         self.state.types.carrier(decl)?;
+        // an array of resolved carriers is no one carrier (`separate_array`)
+        if self.digital().is_resolved_array(decl) {
+            return None;
+        }
         let ty = self.digital().carried_type(decl)?;
         let name = format!("{}{}", self.state.structure.frames[frame].prefix, self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()));
         let (child, child_carrier) = match self.state.structure.frames[frame].child {
-            Some(child) => (child, self.own_carrier_slot(self.state.structure.frames[frame].module, decl)?),
+            Some(child) => (child, self.own_carrier_slot(frame, decl)?),
             None => self.nested_slot(frame, decl, ReachedKind::Carrier)?,
         };
         let carrier = Carrier { name, value_type: ty, role: CarrierRole::Reached, initial_value: None, origin: self.state.locator.declaration(decl), count: None };
@@ -587,11 +592,18 @@ impl StructureLowering<'_, '_, '_> {
     /// the child's net, bound to it once the child is placed (`place.rs`). `None` after a diagnostic.
     pub(in crate::elaboration) fn drivable_reached_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<u32> {
         let index = self.frame_carrier(frame, decl)?;
+        self.make_drivable(index, decl)?;
+        Some(index)
+    }
+
+    /// Makes the reached carrier `index`, which stands for the child's `pub` resolved signal `decl` or an element of its array, a
+    /// resolved carrier of the body. `None` after a diagnostic.
+    pub(in crate::elaboration) fn make_drivable(&mut self, index: u32, decl: DeclarationId) -> Option<()> {
         if matches!(self.state.digital.structure.carriers[index as usize].role, CarrierRole::Resolved { .. }) {
-            return Some(index);
+            return Some(());
         }
         let data = self.state.design.declaration_data(decl).clone();
-        let Some(CheckedType::Carrier { nature, .. }) = self.state.constants.typed_carrier(decl) else {
+        let Some(CheckedType::Carrier { nature, .. }) = self.state.constants.typed_carrier(decl).map(|ty| ty.innermost().clone()) else {
             self.refuse(data.file, data.span, ValueForm::DriveOfChildCarrierThatIsNot);
             return None;
         };
@@ -606,7 +618,7 @@ impl StructureLowering<'_, '_, '_> {
         };
         self.state.digital.structure.carriers[index as usize].role = CarrierRole::Resolved { driven: Some(driven), port: false };
         self.digital().record_resolved_carrier(index, decl, nature);
-        Some(index)
+        Some(())
     }
 
     /// The place `place` when it is `inst.name`, a resolved carrier of a placed child, lowered as a target of a drive: `None`
@@ -617,10 +629,14 @@ impl StructureLowering<'_, '_, '_> {
         if !matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || self.state.types.carrier(*item).is_none() {
             return None;
         }
+        // an array of resolved carriers of the child is written element by element (`separate_elements.rs`)
+        if self.digital().is_resolved_array(*item) {
+            return None;
+        }
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
             let CarrierRole::Resolved { driven: Some(_), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
-            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), run: None })
+            Some(PlaceTarget::of_carrier(carrier))
         });
         Some(target)
     }
@@ -637,16 +653,34 @@ impl StructureLowering<'_, '_, '_> {
         children.iter().filter(|c| is(c, true)).chain(children.iter().filter(|c| is(c, false))).position(|c| *c == decl).map(|p| p as u32)
     }
 
-    /// The index the carrier `decl` of `module` takes among the carriers of the module's body: its
-    /// carrier ports, then its carrier signals (`lower_carriers`).
-    fn own_carrier_slot(&self, module: DeclarationId, decl: DeclarationId) -> Option<u32> {
-        let children = &self.state.design.declaration_data(module).children;
+    /// The number of carriers the port or signal `decl` of the frame `frame` is in its module's body: one, none for an array of
+    /// length 0, and one for each element of an array of resolved carriers.
+    pub(in crate::elaboration) fn carrier_width(&mut self, frame: usize, decl: DeclarationId) -> u32 {
+        let outer = self.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let width = if self.digital().is_empty_array(frame, decl) {
+            0
+        } else if self.digital().is_resolved_array(decl) {
+            let array = self.state.constants.typed_carrier_array(decl);
+            array.and_then(|array| self.digital().shape_in(&array, frame)).map_or(1, |shape| shape.count() as u32)
+        } else {
+            1
+        };
+        self.state.constants.set_substitution(outer);
+        width
+    }
+
+    /// The index the carrier `decl` of the module of `frame` takes among the carriers of the module's body, that of its first
+    /// element for an array of resolved carriers: its carrier ports, then its carrier signals (`lower_carriers`).
+    pub(in crate::elaboration) fn own_carrier_slot(&mut self, frame: usize, decl: DeclarationId) -> Option<u32> {
+        let children = self.state.design.declaration_data(self.state.structure.frames[frame].module).children.clone();
         let is = |c: &DeclarationId, port: bool| match self.state.design.declaration_data(*c).kind {
             DeclarationKind::Port(_) => port && self.state.types.carrier(*c).is_some(),
             DeclarationKind::Signal(_) => !port && self.state.types.carrier(*c).is_some(),
             _ => false,
         };
-        children.iter().filter(|c| is(c, true)).chain(children.iter().filter(|c| is(c, false))).position(|c| *c == decl).map(|p| p as u32)
+        let ordered: Vec<DeclarationId> = children.iter().filter(|c| is(c, true)).chain(children.iter().filter(|c| is(c, false))).copied().collect();
+        let position = ordered.iter().position(|c| *c == decl)?;
+        Some(ordered[..position].iter().map(|before| self.carrier_width(frame, *before)).sum())
     }
 
     /// The params of other modules that a field read `c.e` of a `pub let` makes key params: the

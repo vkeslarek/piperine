@@ -182,9 +182,11 @@ impl DigitalLowering<'_, '_, '_> {
         let mut deferred: Vec<(u32, DeclarationId)> = Vec::new();
         let mut seen: BTreeSet<u32> = BTreeSet::new();
         for frame in &self.state.structure.frames {
-            for (decl, carrier) in &frame.carriers {
-                if self.state.types.defers_drive_overlaps(*decl) && seen.insert(*carrier) {
-                    deferred.push((*carrier, *decl));
+            // each element of an array of resolved carriers is judged as the carrier it is
+            let elements = frame.resolved_arrays.iter().flat_map(|(decl, (first, shape))| (*first..*first + shape.count() as u32).map(move |carrier| (*decl, carrier)));
+            for (decl, carrier) in frame.carriers.iter().map(|(decl, carrier)| (*decl, *carrier)).chain(elements) {
+                if self.state.types.defers_drive_overlaps(decl) && seen.insert(carrier) {
+                    deferred.push((carrier, decl));
                 }
             }
         }

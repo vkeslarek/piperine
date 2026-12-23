@@ -50,7 +50,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The event of the body that `disjunct` reads: an unguarded one equal to it (§13 rule 2, the
     /// head's first), else one appended.
-    fn read_event(&mut self, disjunct: &Disjunct) -> u32 {
+    pub(super) fn read_event(&mut self, disjunct: &Disjunct) -> u32 {
         if disjunct.discrete.is_empty()
             && let Some(held) = self.state.digital.structure.events.iter().position(|e: &Event| e.guard.is_none() && e.source == disjunct.source)
         {

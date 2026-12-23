@@ -135,13 +135,13 @@ impl CarrierTyping<'_, '_> {
         match ty? {
             CheckedType::Carrier { value, .. } => {
                 self.state.result.expressions[place.index()] = Some((*value).clone());
-                Some(DriveTarget { carrier: decl, held: *value, element: Element::Whole, reached: false })
+                Some(DriveTarget { carrier: decl, held: *value, element: Element::Whole, levels: Some(0), reached: false })
             }
             // an array of carriers written whole: the drive applies to each element (§5.1.8)
             array if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 let held = array.read_value();
                 self.state.result.expressions[place.index()] = Some(held.clone());
-                Some(DriveTarget { carrier: decl, held, element: Element::Whole, reached: false })
+                Some(DriveTarget { carrier: decl, held, element: Element::Whole, levels: Some(array.array_levels()), reached: false })
             }
             _ => self.not_drivable(file, node.span, what, "no discrete carrier"),
         }

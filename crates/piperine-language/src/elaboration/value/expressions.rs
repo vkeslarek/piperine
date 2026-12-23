@@ -531,6 +531,9 @@ impl ValueLowering<'_, '_, '_> {
                 _ => None,
             };
         }
+        if let Some((base, shape)) = self.digital().separate_array(scope.values.frame, decl) {
+            return Some(self.digital().whole_read(scope, base, shape, &origin));
+        }
         match (self.structure().frame_carrier(scope.values.frame, decl), self.structure().input_of(scope, decl)) {
             (Some(index), _) if self.state.digital.structure.carriers[index as usize].count.is_some() => self.digital().whole_array_read(scope, decl, index, origin),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),

@@ -1149,8 +1149,6 @@ pub enum DigitalForm {
     ArgumentAtArrayPortOfNodesThat,
     /// an array of nodes, or a part of a nested one, as a node argument: name an element
     ArrayOfNodesOrPartOfNested,
-    /// an array of resolved carriers
-    ArrayOfResolvedCarriers,
     /// an array of {} whose length is not a constant yet
     ArrayOfWhoseLengthIsNotConstant,
     /// a carrier whose value type has no value in the IR
@@ -1200,7 +1198,6 @@ impl DigitalForm {
     pub const ALL: &[DigitalForm] = &[
         DigitalForm::ArgumentAtArrayPortOfNodesThat,
         DigitalForm::ArrayOfNodesOrPartOfNested,
-        DigitalForm::ArrayOfResolvedCarriers,
         DigitalForm::ArrayOfWhoseLengthIsNotConstant,
         DigitalForm::CarrierWhoseValueTypeHasNoValue,
         DigitalForm::DriveValue,
@@ -1228,7 +1225,6 @@ impl DigitalForm {
     const ROWS: &[RefusalRow] = &[
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArgumentAtArrayPortOfNodesThat), text: "an argument at an array port of nodes that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfNodesOrPartOfNested), text: "an array of nodes, or a part of a nested one, as a node argument: name an element", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfResolvedCarriers), text: "an array of resolved carriers", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfWhoseLengthIsNotConstant), text: "an array of {} whose length is not a constant yet", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::CarrierWhoseValueTypeHasNoValue), text: "a carrier whose value type has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::DriveValue), text: "a drive value", owner: RefusalOwner::Unswept },

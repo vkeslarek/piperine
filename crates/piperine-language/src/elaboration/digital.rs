@@ -19,6 +19,7 @@ mod records;
 pub(super) mod references;
 pub(super) mod resolved_drives;
 pub(super) mod resolvers;
+pub(super) mod separate_elements;
 pub(super) mod state;
 
 use std::ops::{Deref, DerefMut};
