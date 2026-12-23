@@ -3,15 +3,20 @@ nature Electrical
   flow Current i "A" abstol 1e-12
 type t0 = enum Mode [tag 2] { Off = 0, SoftStart = 1, Regulate = 2, Hiccup = 3 }  path "supervisor::Mode"  derive Clone, Copy, PartialEq, Repr
 type t1 = enum Fault [tag 2] { Clear = 0, OverCurrent = 1, OverVoltage = 2 }  path "supervisor::Fault"  derive Clone, Copy, PartialEq, Repr
+type t10 = enum "Option<bool>" [tag 1] { None = 0, Some(bool) = 1 }  path "std::option::Option<bool>"  derive Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash, Repr  instance of Option
+type t11 = struct "Logic<1>" { binary: u1, value: u1 }  path "std::logic::Logic<1>"  derive Clone, Copy, PartialEq, Repr  instance of Logic
 type t2 = enum Strength [tag 3] { HighZ = 0, Weak = 1, Pull = 2, Strong = 3, Supply = 4 }  path "std::nets::Strength"  derive Clone, Copy, PartialEq, PartialOrd, Repr
-type t3 = struct Driven { v: t8, s: t2 }  path "std::nets::Driven"  derive Clone, Copy, PartialEq, Repr
+type t3 = struct Driven { v: t11, s: t2 }  path "std::nets::Driven"  derive Clone, Copy, PartialEq, Repr
 type t4 = enum Severity [tag 2] { Info = 0, Warning = 1, Error = 2 }  path "std::io::Severity"  derive Clone, Copy, PartialEq, Repr
-type t5 = enum "Option<supervisor::Fault>" [tag 1] { None = 0, Some(t1) = 1 }  path "std::option::Option<supervisor::Fault>"  derive Clone, Copy, PartialEq, Repr  instance of Option
-type t6 = enum "Option<f64>" [tag 1] { None = 0, Some(f64) = 1 }  path "std::option::Option<f64>"  derive Clone, Copy, PartialEq, PartialOrd, Debug, Repr  instance of Option
-type t7 = enum "Option<bool>" [tag 1] { None = 0, Some(bool) = 1 }  path "std::option::Option<bool>"  derive Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash, Repr  instance of Option
-type t8 = struct "Logic<1>" { binary: u1, value: u1 }  path "std::logic::Logic<1>"  derive Clone, Copy, PartialEq, Repr  instance of Logic
-aggregate agg0: t0 = Mode::Off()
-aggregate agg1: t1 = Fault::Clear()
+type t5 = struct "SFix<32, 4>" { raw: i32 }  path "std::values::SFix<32, 4>"  derive Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug, Hash, Repr  instance of SFix
+type t6 = struct "SFix<16, 0>" { raw: i16 }  path "std::values::SFix<16, 0>"  derive Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug, Hash, Repr  instance of SFix
+type t7 = struct "SFix<16, 4>" { raw: i16 }  path "std::values::SFix<16, 4>"  derive Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug, Hash, Repr  instance of SFix
+type t8 = enum "Option<supervisor::Fault>" [tag 1] { None = 0, Some(t1) = 1 }  path "std::option::Option<supervisor::Fault>"  derive Clone, Copy, PartialEq, Repr  instance of Option
+type t9 = enum "Option<f64>" [tag 1] { None = 0, Some(f64) = 1 }  path "std::option::Option<f64>"  derive Clone, Copy, PartialEq, PartialOrd, Debug, Repr  instance of Option
+aggregate agg0: t5 = "SFix<32, 4>"(0)
+aggregate agg1: t5 = "SFix<32, 4>"(0)
+aggregate agg2: t0 = Mode::Off()
+aggregate agg3: t1 = Fault::Clear()
 body A2D
   param vth: f64 = 0.6
   param hyst: f64 = 0.05
@@ -279,18 +284,21 @@ body Pid
   carrier reference: u10 in
   carrier meas: u10 in
   carrier duty: u12 out init 0
-  carrier integ: i32 signal init 0
-  carrier deriv: i32 signal init 0
+  carrier integ: t5 signal init agg0
+  carrier deriv: t5 signal init agg1
   carrier e_prev: i16 signal init 0
   event E0 changed tick guard ((!tick.prev()) && tick)
   reaction R0 on (E0)
-    local d: i32
+    local d: t5
     local e: i16
-    local p: i32
+    local error: t6
+    local p: t5
+    local step: t6
+    local sum: t5
     local u: i32
     local u_max: i32
     local windup: bool
-    if (!run) { integ <- 0i32; deriv <- 0i32; e_prev <- 0i16; duty <- 0u12 } else { let e = ((reference as i16) - (meas as i16)).clamp(-256i16, 255i16); let p = (64i32 * (e as i32)); let d = ((deriv >> 2i32) + (1024i32 * ((e - e_prev) as i32))); let u = (((p + integ) + d) >> 4i32); let u_max = (2880u12 as i32); let windup = (((u > u_max) && (e > 0i16)) || ((u < 0i32) && (e < 0i16))); if (!windup) { integ <- (integ + (8i32 * (e as i32))).clamp(0i32, (u_max << 4i32)) } else { () }; deriv <- d; e_prev <- e; duty <- (u.clamp(0i32, u_max) as u12) }
+    if (!run) { integ <- ("SFix<32, 4>"(0i32) : t5); deriv <- ("SFix<32, 4>"(0i32) : t5); e_prev <- 0i16; duty <- 0u12 } else { let e = ((reference as i16) - (meas as i16)).clamp(-256i16, 255i16); let error = ("SFix<16, 0>"(e) : t6); let p = "std::values::SFix<N, F>.std::traits::Mul.mul::<std::values::SFix<M, G>, std::values::SFix<{N + M}, {F + G}>>::<16, 4, 16, 0>"(("SFix<16, 4>"((64i32 as i16)) : t7), error); let step = ("SFix<16, 0>"((e - e_prev)) : t6); let d = "std::values::SFix<N, F>.std::traits::Add.add::<32, 4>"(("SFix<32, 4>"(((deriv.0 : i32) >> 2i32)) : t5), "std::values::SFix<N, F>.std::traits::Mul.mul::<std::values::SFix<M, G>, std::values::SFix<{N + M}, {F + G}>>::<16, 4, 16, 0>"(("SFix<16, 4>"((1024i32 as i16)) : t7), step)); let u = (("std::values::SFix<N, F>.std::traits::Add.add::<32, 4>"("std::values::SFix<N, F>.std::traits::Add.add::<32, 4>"(p, integ), d).0 : i32) >> 4i32); let u_max = (2880u12 as i32); let windup = (((u > u_max) && (e > 0i16)) || ((u < 0i32) && (e < 0i16))); if (!windup) { let sum = "std::values::SFix<N, F>.std::traits::Add.add::<32, 4>"(integ, "std::values::SFix<N, F>.std::traits::Mul.mul::<std::values::SFix<M, G>, std::values::SFix<{N + M}, {F + G}>>::<16, 4, 16, 0>"(("SFix<16, 4>"((8i32 as i16)) : t7), error)); integ <- ("SFix<32, 4>"((sum.0 : i32).clamp(0i32, (u_max << 4i32))) : t5) } else { () }; deriv <- d; e_prev <- e; duty <- (u.clamp(0i32, u_max) as u12) }
 body PowerStage
   param l: f64 = 4.7e-6
   param dcr: f64 = 0.015
@@ -405,8 +413,8 @@ body Supervisor
   carrier at_target: bool in
   carrier run: bool out
   carrier pgood: bool out init false
-  carrier mode: t0 out init agg0
-  carrier fault: t1 out init agg1
+  carrier mode: t0 out init agg2
+  carrier fault: t1 out init agg3
   carrier oc_count: u4 signal init 0
   carrier ov_count: u2 signal init 0
   carrier retry: u11 signal init 0
@@ -418,7 +426,7 @@ body Supervisor
   reaction R0 on (E0)
     local enabled: bool
     local f: t1
-    local fault_now: t5
+    local fault_now: t8
     local in_n: u7
     local inside: bool
     local log.severity: t4
@@ -434,7 +442,7 @@ body Supervisor
     let r = reference
     let oc_n = if (!cut) { 0u4 } else { if (oc_count < 8u4) { (oc_count + 1u4) } else { 8u4 } }
     let ov_n = if (m <= ovp_threshold(r)) { 0u2 } else { if (ov_count < 2u2) { (ov_count + 1u2) } else { 2u2 } }
-    let fault_now = if (oc_n >= 8u4) { ("Option<supervisor::Fault>"::Some((Fault::OverCurrent() : t1)) : t5) } else { if (ov_n >= 2u2) { ("Option<supervisor::Fault>"::Some((Fault::OverVoltage() : t1)) : t5) } else { ("Option<supervisor::Fault>"::None() : t5) } }
+    let fault_now = if (oc_n >= 8u4) { ("Option<supervisor::Fault>"::Some((Fault::OverCurrent() : t1)) : t8) } else { if (ov_n >= 2u2) { ("Option<supervisor::Fault>"::Some((Fault::OverVoltage() : t1)) : t8) } else { ("Option<supervisor::Fault>"::None() : t8) } }
     oc_count <- oc_n
     ov_count <- ov_n
     if (!enabled) { mode <- (Mode::Off() : t0) } else { let match$0 = mode; if matches!(match$0, Mode::Off) { mode <- (Mode::SoftStart() : t0) } else { if matches!(match$0, Mode::Hiccup) { if (retry == 0u11) { mode <- (Mode::SoftStart() : t0) } else { retry <- (retry - 1u11) } } else { if matches!(fault_now, "Option<supervisor::Fault>"::Some) { let f = (fault_now as variant 1 .0 : t1); mode <- (Mode::Hiccup() : t0); fault <- f; retry <- (1000u11 - 1u11); let log.severity = (Severity::Warning() : t4); emit log(severity = log.severity, msg = "buck: fault, entering hiccup") } else { if ((mode == (Mode::SoftStart() : t0)) && at_target) { mode <- (Mode::Regulate() : t0); fault <- (Fault::Clear() : t1) } else { () } } } } }
@@ -455,17 +463,25 @@ body Supply
   analog
     b0.potential +> direct vin
     b1.flow +> direct (probe(src, p) / rs)
-fn "std::option::Option<T>.is_none::<supervisor::Fault>"(self: t5) -> bool  // instance of std::option::Option<T>.is_none
-  local self: t5
+fn "std::option::Option<T>.is_none::<supervisor::Fault>"(self: t8) -> bool  // instance of std::option::Option<T>.is_none
+  local self: t8
   if matches!(self, "Option<supervisor::Fault>"::Some) { false } else { true }
-fn "std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(x: f64) -> t6  // instance of std::option::Option<T>.std::traits::Lift.lift::<T>
+fn "std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(x: f64) -> t9  // instance of std::option::Option<T>.std::traits::Lift.lift::<T>
   local x: f64
-  ("Option<f64>"::Some(x) : t6)
-fn "std::option::Option<T>.unwrap_or::<f64>"(self: t6, d: f64) -> f64  // instance of std::option::Option<T>.unwrap_or
+  ("Option<f64>"::Some(x) : t9)
+fn "std::option::Option<T>.unwrap_or::<f64>"(self: t9, d: f64) -> f64  // instance of std::option::Option<T>.unwrap_or
   local d: f64
-  local self: t6
+  local self: t9
   local v: f64
   if matches!(self, "Option<f64>"::Some) { let v = (self as variant 1 .0 : f64); v } else { d }
+fn "std::values::SFix<N, F>.std::traits::Add.add::<32, 4>"(self: t5, rhs: t5) -> t5  // instance of std::values::SFix<N, F>.std::traits::Add.add
+  local rhs: t5
+  local self: t5
+  ("SFix<32, 4>"(((self.0 : i32) + (rhs.0 : i32))) : t5)
+fn "std::values::SFix<N, F>.std::traits::Mul.mul::<std::values::SFix<M, G>, std::values::SFix<{N + M}, {F + G}>>::<16, 4, 16, 0>"(self: t7, rhs: t6) -> t5  // instance of std::values::SFix<N, F>.std::traits::Mul.mul::<std::values::SFix<M, G>, std::values::SFix<{N + M}, {F + G}>>
+  local rhs: t6
+  local self: t7
+  ("SFix<32, 4>"((((self.0 : i16) as i32) * ((rhs.0 : i16) as i32))) : t5)
 fn body_diode(vsd: f64, vf: f64, rd: f64) -> f64
   local rd: f64
   local vf: f64
@@ -548,9 +564,9 @@ net Buck.code: u10  declared by Buck
 net Buck.ctl.at_target: bool  declared by Buck.ctl
 net Buck.ctl.cut: bool  declared by Buck.ctl
 net Buck.ctl.duty: u12  declared by Buck.ctl
-net Buck.ctl.pid.deriv: i32  declared by Buck.ctl.pid  init 0
+net Buck.ctl.pid.deriv: t5  declared by Buck.ctl.pid  init agg1
 net Buck.ctl.pid.e_prev: i16  declared by Buck.ctl.pid  init 0
-net Buck.ctl.pid.integ: i32  declared by Buck.ctl.pid  init 0
+net Buck.ctl.pid.integ: t5  declared by Buck.ctl.pid  init agg0
 net Buck.ctl.pwm.count: u9  declared by Buck.ctl.pwm  init 0
 net Buck.ctl.pwm.frame: u3  declared by Buck.ctl.pwm  init 0
 net Buck.ctl.pwm.hs_cut: bool  declared by Buck.ctl.pwm  init false

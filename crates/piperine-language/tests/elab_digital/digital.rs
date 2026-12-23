@@ -153,7 +153,7 @@ fn carriers_follow_ports_then_signals() {
     );
     // `Pid` whole: its five ports, then its three signals, each folded initial value of the
     // carried type (`integ: Bit<i32> = 0`, `e_prev: Bit<i16> = 0`).
-    let ir = SourceElaboration::ir(&BuckSource::item("control.msl", "pub module Pid("), "Pid");
+    let ir = SourceElaboration::ir(&BuckSource::item(BuckSource::INTEGER_CONTROL, "pub module Pid("), "Pid");
     let read = Read { ir: &ir };
     assert_eq!(
         read.carriers("Pid"),
@@ -552,7 +552,7 @@ fn a_reaction_body_lowers_in_source_order() {
     // `Pid` (control.msl), statement by statement: the hand transcription of `ir-rust` T29. Its one listed difference,
     // `DUTY_MAX as i32` folded to `2880i32` (DIG-08 AC 2), is gone: a reaction asks no known value, so the cast of the
     // constant is lowered as written, `(2880u12 as i32)` as the transcription has it (P3.3, EVAL-03 AC 4).
-    let src = format!("{}\n{}", BuckSource::spec(), BuckSource::module_with_digital("control.msl", "Pid"));
+    let src = format!("{}\n{}", BuckSource::spec(), BuckSource::module_with_digital(BuckSource::INTEGER_CONTROL, "Pid"));
     let ir = SourceElaboration::ir(&src, "Pid");
     // `Pid` reads `run`, `reference` and `meas` directly (explicit-unknowns T24, T31): the fixture, the earlier
     // transcription, is read without its flag (`golden`) and joins `windup` with `&&` and `||`

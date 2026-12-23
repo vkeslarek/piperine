@@ -8,6 +8,11 @@ use piperine_language::pom::{CrateGraph, Design};
 pub struct BuckSource;
 
 impl BuckSource {
+    /// The control path with its PID in `i32` carriers, as `control.msl` was before fixed point (FIX-01), named from
+    /// `examples/buck/src`: the parity oracle of the rewrite, and the source of what these crates' tests say of the
+    /// integer compensator.
+    pub const INTEGER_CONTROL: &'static str = "../../../crates/piperine-parity/tests/buck/control_integer.msl";
+
     fn read(file: &str) -> String {
         let path = format!("{}/../../examples/buck/src/{file}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))

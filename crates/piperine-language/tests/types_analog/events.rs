@@ -247,7 +247,7 @@ fn a_reaction_body_is_typed() {
     // and `now()`. The reactions of `Dpwm`, `Pid`, `RefRamp`, `Adc` and `SetpointReg` of the buck
     // are the positive cases, read as written.
     CheckedSource::assert_standard_top_clean(&BuckReactions::dpwm(), "Dpwm");
-    let pid = format!("{}\n{}", BuckReactions::buck_module("control.msl", "Pid"), "module Top() { }");
+    let pid = format!("{}\n{}", BuckReactions::buck_module(BuckSource::INTEGER_CONTROL, "Pid"), "module Top() { }");
     let design = CheckedSource::standard_design_of(&pid);
     let types = Types::check(&design, "Pid").unwrap_or_else(|d| panic!("Pid: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
     let got: Vec<Option<&CheckedType>> = ["e", "p", "u", "windup", "d"].iter().map(|n| types.local(CheckedSource::binding(&design, n))).collect();
