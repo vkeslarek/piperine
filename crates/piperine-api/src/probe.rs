@@ -3,7 +3,7 @@
 //! is written in full or relative to the top; one that names nothing is `E0801`, before any
 //! analysis runs.
 
-use piperine_ir::{BranchKind, Ir, ValueType};
+use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
 use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, NodeIdentifier};
 
 use crate::composite::CellShape;
@@ -374,13 +374,14 @@ impl Probe {
     }
 
     /// The top's own signals and ports, in declaration order: its nodes and its discrete
-    /// carriers, never a child's.
+    /// carriers, never a child's nor an item of an anonymous instance (§21 rule 3).
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
         let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal).map(|c| (&c.origin, c.name.as_str())));
+        declared.retain(|(_, name)| !InstancePathComponent::is_anonymous_in(name));
         declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.column));
         declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
     }

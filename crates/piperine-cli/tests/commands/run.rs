@@ -848,3 +848,23 @@ fn print_names_an_operating_point_let() {
         assert!((cells[2] - expected).abs() <= 3e-6 * expected.abs() + 1e-15, "the CSV row {line}");
     }
 }
+
+#[test]
+fn gen03_ac5_run_prints_default_table_hide_items_anonymous() {
+    // GEN-03 AC 5 (§21 rule 3): the default table shows the signals of the top and no node of its anonymous `Lag`; a run that names
+    // the node prints it
+    let design = "module Vsource(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, gnd) +> dc; }\n\
+        module Lag(x: f64) -> f64 { signal y: State; potential(y) }\nanalog for Lag { flow(y) +> potential(y) - x; }\n\
+        module Top() {\n    signal a: Electrical;\n    signal o: Electrical;\n    let v1 = Vsource(a) { dc: 2.0 };\n}\nanalog for Top { v(o, gnd) +> 3.0 * Lag(v(a)); }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("hidden.msl"), design).expect("hidden.msl");
+    let table = |print: &[&str]| {
+        let arguments: Vec<&str> = ["run", "hidden.msl", "--analysis", "op", "--top", "Top"].iter().chain(print).copied().collect();
+        PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &arguments))
+    };
+    let shown = table(&[]);
+    assert!(shown.contains("Top.a") && shown.contains("Top.o"), "{shown}");
+    assert!(!shown.contains('#'), "an item of an anonymous instance is hidden: {shown}");
+    let named = table(&["--print", "Lag#[0].y"]);
+    assert!(named.contains("Top.Lag#[0].y") && named.contains("2.000000e0"), "{named}");
+}
