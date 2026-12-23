@@ -1725,10 +1725,10 @@ pub enum ConstantForm {
     StringWithUndefinedEscape,
     /// a struct expression that leaves a field out
     StructExpressionThatLeavesFieldOut,
-    /// a text that is no `include_str!` or `const` of one
+    /// a text read from a value that is no `str`
     TextThatIsNoIncludeStrOr,
-    /// a text value other than `include_str!`
-    TextValueOtherThanIncludeStr,
+    /// a `str` value where a constant of the IR is asked: its characters never reach a run (§1.2.9)
+    TextValueWithNoConstant,
     /// {} that is not a composite value
     ThatIsNotCompositeValue,
     /// a value built from a name that is neither a struct nor a variant
@@ -1831,7 +1831,7 @@ impl ConstantForm {
         ConstantForm::StringWithUndefinedEscape,
         ConstantForm::StructExpressionThatLeavesFieldOut,
         ConstantForm::TextThatIsNoIncludeStrOr,
-        ConstantForm::TextValueOtherThanIncludeStr,
+        ConstantForm::TextValueWithNoConstant,
         ConstantForm::ThatIsNotCompositeValue,
         ConstantForm::ValueBuiltFromNameThatIsNeither,
     ];
@@ -1930,8 +1930,8 @@ impl ConstantForm {
         RefusalRow { form: RefusedForm::Constant(ConstantForm::StatementInConstExpression), text: "this statement in a const expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::StringWithUndefinedEscape), text: "a string with an undefined escape", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::StructExpressionThatLeavesFieldOut), text: "a struct expression that leaves a field out", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Constant(ConstantForm::TextThatIsNoIncludeStrOr), text: "a text that is no `include_str!` or `const` of one", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Constant(ConstantForm::TextValueOtherThanIncludeStr), text: "a text value other than `include_str!`", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Constant(ConstantForm::TextThatIsNoIncludeStrOr), text: "a text read from a value that is no `str`", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Constant(ConstantForm::TextValueWithNoConstant), text: "a `str` value where a constant of the IR is asked: its characters never reach a run (§1.2.9)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ThatIsNotCompositeValue), text: "{} that is not a composite value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::ValueBuiltFromNameThatIsNeither), text: "a value built from a name that is neither a struct nor a variant", owner: RefusalOwner::Unswept },
     ];

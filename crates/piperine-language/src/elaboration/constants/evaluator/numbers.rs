@@ -414,7 +414,7 @@ impl ConstEval<'_, '_> {
                 (Some(width), Some(value)) => known(width.wrap(value as i128)),
                 _ => Err(ConstFault::refused(expr, ConstantForm::IntegerLiteral)),
             },
-            LiteralKind::Str { .. } => Err(ConstFault::refused(expr, ConstantForm::Literal)),
+            LiteralKind::Str { .. } => self.literal_text(expr, kind),
         }
     }
 
@@ -484,7 +484,7 @@ impl ConstEval<'_, '_> {
 
     /// A binary operator over `lhs` and `rhs`: `&&` and `||` stop at a left operand that decides.
     pub(super) fn binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // two `str` compare by their texts, which the evaluator reads (§20) but holds as no value
+        // two `str` compare by their texts (§1.2.9)
         if matches!(self.typed(lhs), Some(CheckedType::Str)) {
             return self.text_comparison(expr, op, (lhs, rhs), bindings);
         }

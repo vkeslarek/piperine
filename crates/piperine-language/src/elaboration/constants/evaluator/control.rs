@@ -504,6 +504,9 @@ impl ConstEval<'_, '_> {
     /// A call of a function of the reachable set, or of a function a local holds: its body
     /// evaluated over its arguments. Every other callee needs a run.
     pub(super) fn call(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if let Some(path) = self.design.include_str_argument(expr) {
+            return self.include_str_value(expr, path, bindings);
+        }
         match self.text_reader(expr) {
             Some(parser @ (LanguageItem::ParseTable | LanguageItem::ParseHex)) => return self.parse_array(expr, parser, args, bindings),
             Some(LanguageItem::LogicFunction) => return self.logic_literal(expr, args),

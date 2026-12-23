@@ -257,7 +257,10 @@ type           ::= path
   string literals of the source, its content stage is `const`, and what travels at run time is the selector, never the
   characters (P2.9). Its length is fixed at elaboration and is not part of the type. Two strings are compared with `==` and
   `!=`, which compare their scalar values in order, and ordered with `<` and `>`, lexicographically by code point (§1.5.23).
-  There is no lifetime in the language.
+  There is no lifetime in the language. A `str` is evaluated at elaboration as any value is (P3.2): a `const`, a `let`, the
+  result of a call of a function that returns one, an `if` or a `match` that chooses one, and the text `include_str` reads
+  (§20) each have the text the evaluation reaches, and a function that reads the characters of a `str` (§22.1.4, §22.6.4)
+  reads that text wherever its call stands.
 - **§1.2.10** A function pointer is a run-time value: a selector with no environment. A function item and a closure that
   captures nothing coerce to it; a closure that captures does not (`E0180`). It has no `==` (`E0180`).
 - **§1.2.11** A closure expression has a type of its own, which no source text can name. A

@@ -579,10 +579,13 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
 #[test]
 fn expect_with_a_message_elaboration_cannot_read_is_p0001() {
     // CAT-03 AC 8 as amended by code-clarity P16-2: `expect(self, msg: str)` is typed from its declaration, so the checker
-    // accepts any `str`; the fault names its text at compile time, so the message must be one elaboration reads (a literal,
-    // a `const`). A message it cannot read, such as a function's result, is `P0001` naming `expect`.
-    let source = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
-    let refused = SourceElaboration::run(&source, "Top").expect_err("a message that is a call");
+    // accepts any `str`; the fault names its text at compile time, so the message must be one elaboration reads. A function's
+    // result is one (T750, §1.2.9); a text chosen by a run-time value is not, and is `P0001` naming `expect`.
+    let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
+    let ir = SourceElaboration::ir(&read, "Top");
+    assert_eq!(ir.expressions().filter_map(|e| match e { piperine_ir::Expression::Unwrap { message, .. } => message.clone(), _ => None }).collect::<Vec<_>>(), ["it is there"]);
+    let source = ElaborationForms::reaching("fn f(o: Option<u8>, c: bool) -> u8 { o.expect(if c { \"a\" } else { \"b\" }) }", &["f(Some(3), true)"]);
+    let refused = SourceElaboration::run(&source, "Top").expect_err("a message chosen at run time");
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{source}");
     assert!(refused[0].diagnostic.message.contains("expect"), "{}", refused[0].diagnostic.message);
 }

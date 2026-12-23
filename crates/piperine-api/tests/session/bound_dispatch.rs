@@ -1143,3 +1143,25 @@ fn a_literal_include_str_reads_the_file_anywhere() {
          let v1 = Vsource(a, gnd) { dc: if t == \"on\" { 3.0 } else { 1.0 } };\n    let v2 = Vsource(b, gnd) { dc: if t == \"of\" { 3.0 } else { 1.0 } };\n}\n";
     BoundDispatchDesign::assert_values(body_let, 3.0, 1.0);
 }
+
+/// A `str` is evaluated as any value is (§1.2.9): the result of a call of a function that returns one, an `if` that chooses one, a
+/// `const` initialized by such a call and an `include_str` path a call returns are read as texts. `parse_hex` of `"0a"` is 10 and
+/// of `"01"` is 1, and the file holds `on`, in a param value, an analog body and a digital body, in both orders of the items.
+#[test]
+fn a_str_returned_by_a_function_is_read() {
+    let items = "fn later(x: f64) -> str { if x > 0.0 { \"0a\" } else { \"01\" } }\nfn word() -> str { later(1.0) }\n\
+                 fn path() -> str { \"data.txt\" }\nconst WORD: str = word();\n\
+                 fn hex(s: str) -> f64 { let a: [u8; 1] = parse_hex(s); a[0] as f64 }";
+    for (expression, wanted) in [
+        ("hex(later(1.0))", 10.0),
+        ("hex(later(-1.0))", 1.0),
+        ("{ let a: [u8; 1] = parse_hex(later(1.0)); a[0] as f64 }", 10.0),
+        ("{ let a: [u8; 1] = parse_hex(WORD); a[0] as f64 }", 10.0),
+        ("{ let w = word(); let a: [u8; 1] = parse_hex(w); a[0] as f64 }", 10.0),
+        ("if word() == \"0a\" { 3.0 } else { 1.0 }", 3.0),
+        ("if WORD == \"01\" { 3.0 } else { 1.0 }", 1.0),
+        ("if include_str(path()) == \"on\" { 3.0 } else { 1.0 }", 3.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}

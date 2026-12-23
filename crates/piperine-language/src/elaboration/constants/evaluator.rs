@@ -65,6 +65,8 @@ pub struct ConstEval<'d, 't> {
     files: IncludedFiles,
     /// The composite values the evaluation holds (`composite.rs`).
     composites: Vec<Composite>,
+    /// The `str` values the evaluation holds, each named by a composite of the kind `CompositeKind::Text` (`parsed.rs`).
+    texts: Vec<parsed::HeldText>,
     /// The integers wider than 64 bits the evaluation holds, by handle (`numbers.rs`).
     wides: Vec<piperine_ir::WideData>,
     /// How many of them the elaborator has copied into the IR (`take_new_wides`).
@@ -246,7 +248,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default() }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default() }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -260,19 +262,16 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.files.reads()
     }
 
-    /// The text of the `const` item `decl` whose initializer is `include_str(path)`: the file beside the source that holds the
-    /// call, its path any text the evaluator reads (a literal, a `const`, ..), read the first time (§20 rules 1 to 4). An
-    /// initializer of another form is [`ConstFault::Refused`]: the subset has no other text.
+    /// The text of the `const` item `decl` of type `str`: the value its initializer evaluates to (§1.2.9), the file of an
+    /// `include_str` read beside the source that holds the call, the first time (§20 rules 1 to 4).
     pub fn text(&mut self, decl: DeclarationId) -> Result<Arc<str>, ConstFault> {
         let data = self.design.declaration_data(decl);
         let DeclarationKind::Const(ConstData { value: Some(expr), .. }) = &data.kind else {
             return Err(ConstFault::NoValue { declaration: decl });
         };
         let expr = *expr;
-        if self.design.include_str_argument(expr).is_none() {
-            return Err(ConstFault::refused(expr, ConstantForm::TextValueOtherThanIncludeStr));
-        }
-        self.text_of_expression(expr, &Bindings::new()).map(|(_, text)| text)
+        let value = self.fold_constant(decl)?;
+        self.held_text(expr, value).map(|(_, text)| text)
     }
 
     /// The value of a `const` item, folded the first time it is asked for.

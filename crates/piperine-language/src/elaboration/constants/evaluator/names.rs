@@ -1,6 +1,6 @@
 //! Names in a const expression: a path read as a param, a `const` item, a `let` of the body or a variant, and the trait items it reaches (§3.9).
 
-use super::{Bindings, ConstEval, ConstFault};
+use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use piperine_ir::TypeConstant;
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
@@ -94,7 +94,12 @@ impl ConstEval<'_, '_> {
             (Some(value), _) => Ok(value),
             // the loop variable of an unrolled analog loop, or the parameter of an unrolled
             // recursion, bound to its constant for this iteration or call (`unroll.rs`)
-            (None, Some(TypeConstant::Aggregate(_))) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
+            // a composite bound from outside is an IR constant, which this evaluator's composites are not, but for a `str` the
+            // code around the evaluation bound (`bind_text`)
+            (None, Some(TypeConstant::Aggregate(_))) => match bindings.tree(decl) {
+                Some(tree @ ConstTree::Composite { kind: CompositeKind::Text(_), .. }) => Ok(self.adopt(&tree.clone())),
+                _ => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
+            },
             (None, Some(value)) => Ok(value),
             (None, None) => self.body_let(expr, decl, bindings),
         }

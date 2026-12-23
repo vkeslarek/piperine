@@ -12,8 +12,8 @@ use super::DigitalLowering;
 use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::constants::ConstEval;
-use crate::evaluation::Evaluator;
+use crate::elaboration::constants::{ConstEval, ConstFault};
+use crate::evaluation::{EvaluationEnvironment, Evaluator};
 use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
@@ -53,6 +53,8 @@ enum MissingText {
     NoText,
     /// It names a file that has no text, whose `E0612` or `E0613` is already reported.
     Reported,
+    /// Its evaluation failed (§1.2.9): reported where a text is required, the reader's own refusal elsewhere.
+    Faulted(ConstFault),
 }
 
 impl DigitalLowering<'_, '_, '_> {
@@ -279,17 +281,23 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The text a `str` expression stands for after inlining: a string literal, a `const` of type `str` (its literal, or the
     /// file its `include_str` reads, once, §20 rule 3), a call of `include_str` wherever it stands (§20 rule 1), a module-body
-    /// `let`, a `let` bound to a text, or a `str` param of an inlined function bound to one.
+    /// `let`, a `let` bound to a text, a `str` param of an inlined function bound to one, or any other `str` expression the
+    /// evaluator gives a value (§1.2.9: a call of a function that returns one, an `if` that chooses one).
     pub(in crate::elaboration) fn text_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
         self.text_reading(scope, expr).ok()
     }
 
     /// The text of `expr` as [`Self::text_of`] reads it, where a `str` must have one: `P0001` for an expression that has none,
-    /// nothing more for a file whose fault is already reported (`E0612`, `E0613`). `None` after a diagnostic.
+    /// the fault of an evaluation that failed, nothing more for a file whose fault is already reported (`E0612`, `E0613`). `None`
+    /// after a diagnostic.
     fn required_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
         match self.text_reading(scope, expr) {
             Ok(text) => Some(text),
             Err(MissingText::Reported) => None,
+            Err(MissingText::Faulted(fault)) => {
+                self.const_fault(&fault, "a `str`");
+                None
+            }
             Err(MissingText::NoText) => {
                 let span = self.state.design.expression_node(expr).span;
                 self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
@@ -309,13 +317,8 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Literal(lit) => lit.str_value().ok_or(MissingText::NoText),
             BodyExpressionKind::Path(path) => match design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &design.declaration_data(decl).kind {
-                    // the file of a `const` is read once, its fault reported by `read_included_files`
                     DeclarationKind::Const(constant) => match constant.value {
-                        Some(value) if design.include_str_argument(value).is_some() => match Evaluator::over(&mut self.elaboration.state.constants).constant_text(decl) {
-                            Ok(text) => Ok(text.to_string()),
-                            Err(_) => Err(MissingText::Reported),
-                        },
-                        Some(value) => self.text_reading(scope, value),
+                        Some(value) => self.constant_text(decl, value),
                         None => Err(MissingText::NoText),
                     },
                     _ => match (scope.digital.texts.get(&decl), ConstEval::body_let_value(design, decl)) {
@@ -326,7 +329,29 @@ impl DigitalLowering<'_, '_, '_> {
                 },
                 _ => Err(MissingText::NoText),
             },
-            _ => Err(MissingText::NoText),
+            _ => self.evaluated_text(scope, peeled),
+        }
+    }
+
+    /// The text of the `const` `decl` of type `str` whose initializer is `value`, evaluated once (§1.2.9). The file of an
+    /// `include_str` is read once, its fault reported by `read_included_files`; any other fault is the caller's to report.
+    fn constant_text(&mut self, decl: DeclarationId, value: BodyExpressionId) -> Result<String, MissingText> {
+        match Evaluator::over(&mut self.elaboration.state.constants).constant_text(decl) {
+            Ok(text) => Ok(text.to_string()),
+            Err(_) if self.state.design.include_str_argument(value).is_some() => Err(MissingText::Reported),
+            Err(fault) => Err(MissingText::Faulted(fault)),
+        }
+    }
+
+    /// The text of `expr`, a form with no text of its own (a call of a function that returns a `str`, an `if` that chooses
+    /// one): the value the evaluator gives it over the params of the scope's frame (§1.2.9), or its fault. A text that waits for a
+    /// run-time value (`if ok { "up" } else { "down" }` over a runtime `ok`) has no value here: it is the reader's own refusal.
+    fn evaluated_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Result<String, MissingText> {
+        let environment = EvaluationEnvironment::with_bindings(self.scope_bindings(scope));
+        match Evaluator::over(&mut self.elaboration.state.constants).known_text(expr, &environment) {
+            Ok(text) => Ok(text.to_string()),
+            Err(ConstFault::Dynamic { .. } | ConstFault::UnboundParam { .. }) => Err(MissingText::NoText),
+            Err(fault) => Err(MissingText::Faulted(fault)),
         }
     }
 

@@ -444,7 +444,7 @@ Constant	StatementInConstExpression	all	implemented; type errors E0180, failures
 Constant	StringWithUndefinedEscape	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	StructExpressionThatLeavesFieldOut	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	TextThatIsNoIncludeStrOr	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	TextValueOtherThanIncludeStr	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	TextValueWithNoConstant	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ThatIsNotCompositeValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ValueBuiltFromNameThatIsNeither	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Item	BehaviorBlock	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
