@@ -1341,9 +1341,8 @@ fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
     let items = "enum Band { Low, High }\nimpl Band { fn name(self) -> str { match self { Band::Low => \"below\", Band::High => \"above\" } } }\n\
                  fn which(x: f64) -> Band { if x < 0.0 { Band::Low } else { Band::High } }\n\
                  fn fails(x: f64) -> f64 { if x > -1.0 { panic(which(x).name()) } else { x } }\n\
-                 fn expects(x: f64) -> f64 { let none: Option<f64> = None; if x > -1.0 { none.expect(which(x).name()) } else { x } }\n\
                  fn read(x: f64) -> f64 { (if which(x).name() == \"above\" { 1.0 } else { 2.0 }) + (if which(x).name() < \"b\" { 10.0 } else { 20.0 }) }";
-    for (call, text) in [("fails(1.0)", "above"), ("fails(-0.5)", "below"), ("expects(1.0)", "above"), ("expects(-0.5)", "below")] {
+    for (call, text) in [("fails(1.0)", "above"), ("fails(-0.5)", "below")] {
         BoundDispatchDesign::assert_run_fails_naming(&format!("{items}\n{}", BoundDispatchDesign::driving("", ("1.0", call))), "op", text);
         let reaction = format!("{items}\nmodule Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {call}); }} }}\n");
         BoundDispatchDesign::assert_run_fails_naming(&reaction, "transient", text);

@@ -54,8 +54,9 @@ fn own02_ac6_top_module_has_port_start_value_else() {
 
 #[test]
 fn a_connected_in_port_holds_the_connection_from_the_start() {
-    // §8.1.7: the `= value` of `Leaf` is discarded, so its reaction to a change of `a` never runs: 5 is there from (0, 0) on
+    // §8.1.7: the `= value` of `Leaf` is discarded, so `a` is `s`: its reaction reads 5, the initial value of `s`, which is
+    // committed at (0, 0) and is a change there (§5.3.8)
     let design = "module Leaf(in a: Bit<u8> = 9, out n: Bit<u8> = 0) { }\ndigital for Leaf { on a.changed() { n <- a; } }\n\
                   module Top(out q: Bit<u8>) { signal s: Bit<u8> = 5; let leaf = Leaf(s, q); }";
-    assert_eq!(TopPort::value(design, None), TableCell::Integer(0));
+    assert_eq!(TopPort::value(design, None), TableCell::Integer(5));
 }
