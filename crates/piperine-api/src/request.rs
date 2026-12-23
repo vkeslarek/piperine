@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use piperine_ir::Ir;
 use piperine_language::msl::Span;
 use toml::de::DeTable;
 
@@ -19,8 +20,10 @@ pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
 
 use crate::batch::{MonteCarlo, Optimize, Sweep};
+use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
+use crate::session::ParamTarget;
 
 /// The analysis of a run, with the numbers it reads.
 #[derive(Debug, Clone, PartialEq)]
@@ -302,18 +305,29 @@ impl RunSpec {
         keys.spec(self.name.clone(), self.source.clone())
     }
 
-    /// This request with `values` added to its params (a real as a number, any other as its text), validated again. A value
-    /// takes the place of what the request gave the same param, as a number or as text. Everything else is as it was, the
-    /// host's own options included.
-    pub fn with_values(&self, values: &[(String, HostValue)]) -> Result<RunSpec, Failure> {
+    /// This request with `values` added to its params, validated again: a real as a number, any other as its text. `design` says
+    /// which param each path names (`r1.r`, `Top.r1.r`; `r`, `Top.r`), so a value takes the place of all the request gave the
+    /// same param, however it wrote it, as a number or as text. A value of a whole composite param replaces its leaves; a value of
+    /// one leaf is written after the whole. Everything else is as it was, the host's own options included. `E0801` for a value
+    /// that names no param of `design`.
+    pub fn with_values(&self, design: &CompiledDesign, values: &[(String, HostValue)]) -> Result<RunSpec, Failure> {
+        self.with_values_in(design.ir(), values)
+    }
+
+    /// [`RunSpec::with_values`] on the elaborated design `ir`.
+    pub(crate) fn with_values_in(&self, ir: &Ir, values: &[(String, HostValue)]) -> Result<RunSpec, Failure> {
         let mut given = self.clone();
         for (path, value) in values {
-            given.params.retain(|(entry, _)| !self.names_same_param(entry, path));
-            given.param_texts.retain(|(entry, _)| !self.names_same_param(entry, path));
-            // a text is read after every number, so a number that must win over one that may name its param goes after it, as text
-            let shadowed = given.param_texts.iter().any(|(entry, _)| RunSpec::may_name_same_param(entry, path));
+            let target = ParamTarget::resolve_text(ir, ir.top().path(), path)?;
+            // an entry that names nothing here keeps its own refusal: it is not the param of the value
+            let named = |entry: &str| ParamTarget::resolve_text(ir, ir.top().path(), entry).ok();
+            given.params.retain(|(entry, _)| !named(entry).is_some_and(|held| target.covers(&held)));
+            given.param_texts.retain(|(entry, _)| !named(entry).is_some_and(|held| target.covers(&held)));
+            // a text is read after every number: a leaf goes after the text of its whole param, as text too
+            let follows_whole = given.param_texts.iter().any(|(entry, _)| named(entry).is_some_and(|held| held.covers(&target)));
             match value {
-                HostValue::Real(real) if !shadowed => given.params.push((path.clone(), *real)),
+                HostValue::Real(real) if follows_whole => given.param_texts.push((path.clone(), target.leaf_text(ir, *real))),
+                HostValue::Real(real) => given.params.push((path.clone(), *real)),
                 other => given.param_texts.push((path.clone(), other.shown())),
             }
         }
@@ -327,18 +341,6 @@ impl RunSpec {
     /// This request without its batch keys: what one point runs.
     pub fn point(&self) -> RunSpec {
         RunSpec { sweep: None, monte_carlo: None, optimize: None, jobs: None, ..self.clone() }
-    }
-
-    /// Whether two param paths may name the same param when the request names no `top`: one is the other under one more name.
-    fn may_name_same_param(one: &str, other: &str) -> bool {
-        let under = |full: &str, relative: &str| full.split_once('.').is_some_and(|(_, rest)| rest == relative);
-        under(one, other) || under(other, one)
-    }
-
-    /// Whether two param paths name the same param: one may be in full and the other relative to the `top` this request names.
-    fn names_same_param(&self, one: &str, other: &str) -> bool {
-        let relative = |path: &str| self.top.as_deref().and_then(|top| path.strip_prefix(top)?.strip_prefix('.')).unwrap_or(path).to_string();
-        relative(one) == relative(other)
     }
 
     /// Where the manifest wrote the `bench` value; `None` when a flag gave it or there is none.
@@ -864,32 +866,97 @@ points = 5
         }
     }
 
+    /// A top with a param of its own, an instance with one of the same name, an `Option` param and a structural one, elaborated
+    /// and not compiled.
+    struct NamedParams {
+        ir: std::sync::Arc<Ir>,
+    }
+
+    impl NamedParams {
+        /// The source.
+        const SOURCE: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Top() {\n    r: f64 = 1.0;\n    sections: usize = 2;\n    limit: Option<f64> = None;\n    signal taps: [Electrical; sections];\n    let r1 = Resistor(taps[0], gnd);\n}\n";
+
+        /// The design.
+        fn elaborated() -> NamedParams {
+            let directory = tempfile::tempdir().expect("tmp");
+            let file = directory.path().join("named.msl");
+            std::fs::write(&file, NamedParams::SOURCE).expect("write");
+            let project = crate::project::Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+            let spec = NamedParams::request(None, &[], &[]);
+            let (ir, _, _) = crate::session::Session::elaborate(&project, &spec).unwrap_or_else(|f| panic!("{}", f.report()));
+            NamedParams { ir }
+        }
+
+        /// An operating point that names `top` or not and gives `numbers` and `texts`.
+        fn request(top: Option<&str>, numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> RunSpec {
+            let overrides = RequestOverrides {
+                analysis: Some("op".into()),
+                top: top.map(str::to_string),
+                params: numbers.iter().map(|(path, value)| (path.to_string(), *value)).collect(),
+                param_texts: texts.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect(),
+                ..RequestOverrides::default()
+            };
+            RunSpec::from_flags("a", &overrides).unwrap_or_else(|f| panic!("{f}"))
+        }
+
+        /// `spec` with `values`.
+        fn given(&self, spec: &RunSpec, values: &[(&str, HostValue)]) -> RunSpec {
+            let values: Vec<(String, HostValue)> = values.iter().map(|(path, value)| (path.to_string(), value.clone())).collect();
+            spec.with_values_in(&self.ir, &values).unwrap_or_else(|f| panic!("{f}"))
+        }
+    }
+
     #[test]
     fn the_values_of_a_point_replace_the_params_they_name() {
-        let base = RunSpec::from_flags("a", &RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
-        let given = |spec: &RunSpec, values: &[(&str, HostValue)]| {
-            let values: Vec<(String, HostValue)> = values.iter().map(|(path, value)| (path.to_string(), value.clone())).collect();
-            spec.with_values(&values).unwrap_or_else(|f| panic!("{f}"))
-        };
-        let first = given(&base, &[("r1.r", HostValue::Real(2e3)), ("sections", HostValue::Integer(3))]);
-        assert_eq!(first.params, [("r1.r".to_string(), 2000.0)]);
-        assert_eq!(first.param_texts, [("sections".to_string(), "3".to_string())]);
-        let second = given(&first, &[("r1.r", HostValue::Real(4e3))]);
-        assert_eq!(second.params, [("r1.r".to_string(), 4000.0)]);
-        // the full path names the same param, and a number replaces the text given before
-        let third = given(&second, &[("Top.r1.r", HostValue::Real(5e3)), ("Top.sections", HostValue::Real(4.0))]);
-        assert_eq!(third.params, [("Top.r1.r".to_string(), 5000.0), ("Top.sections".to_string(), 4.0)]);
-        assert!(third.param_texts.is_empty(), "{:?}", third.param_texts);
-        // the full path of a param given by its bare name, and, with no `top` named, a number after the text it may replace
-        let bare = given(&base, &[("r", HostValue::Real(1.0)), ("Top.r", HostValue::Real(2.0))]);
-        assert_eq!(bare.params, [("Top.r".to_string(), 2.0)]);
-        let topless = RunSpec::from_flags("a", &RequestOverrides { analysis: Some("op".into()), param_texts: vec![("r".into(), "1k".into())], ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
-        let after = given(&topless, &[("Top.r", HostValue::Real(2e3))]);
-        assert!(after.params.is_empty(), "{:?}", after.params);
-        assert_eq!(after.param_texts, [("r".to_string(), "1k".to_string()), ("Top.r".to_string(), "2000".to_string())]);
-        // flags merged later start from the values
-        let merged = third.merged(&RequestOverrides { reltol: Some(1e-4), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(merged.params, third.params);
+        let design = NamedParams::elaborated();
+        // every spelling of a param against every other, numbers and texts, with and without a `top` key
+        for top in [None, Some("Top")] {
+            for spellings in [["r1.r", "Top.r1.r"], ["r", "Top.r"]] {
+                for held in spellings {
+                    for path in spellings {
+                        let requests = [NamedParams::request(top, &[(held, 5.0)], &[]), NamedParams::request(top, &[], &[(held, "5")])];
+                        for request in requests {
+                            let number = design.given(&request, &[(path, HostValue::Real(7.0))]);
+                            assert_eq!((number.params, number.param_texts), (vec![(path.to_string(), 7.0)], vec![]), "{held} then {path}, top {top:?}");
+                            let text = design.given(&request, &[(path, HostValue::Text("7".into()))]);
+                            assert_eq!((text.params, text.param_texts), (vec![], vec![(path.to_string(), "7".to_string())]), "{held} then {path}, top {top:?}");
+                        }
+                    }
+                }
+            }
+        }
+        // the param `r` of the top is not the one of `r1`
+        let both = design.given(&NamedParams::request(None, &[("r", 5.0)], &[]), &[("r1.r", HostValue::Real(7.0))]);
+        assert_eq!(both.params, [("r".to_string(), 5.0), ("r1.r".to_string(), 7.0)]);
+        // the last of two values of one point wins, and flags merged later start from the values
+        let twice = design.given(&NamedParams::request(None, &[], &[]), &[("sections", HostValue::Integer(3)), ("Top.sections", HostValue::Real(4.0))]);
+        assert_eq!((twice.params.clone(), twice.param_texts.clone()), (vec![("Top.sections".to_string(), 4.0)], vec![]));
+        let merged = twice.merged(&RequestOverrides { reltol: Some(1e-4), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(merged.params, twice.params);
+    }
+
+    #[test]
+    fn a_value_of_a_leaf_wins_over_the_whole_param_and_a_whole_one_over_its_leaves() {
+        let design = NamedParams::elaborated();
+        let whole = NamedParams::request(None, &[], &[("limit", "None")]);
+        // the leaves follow the whole they change: texts are read after numbers, a flag by its name
+        let leaves = design.given(&whole, &[("Top.limit.some", HostValue::Real(1.0)), ("limit.value", HostValue::Real(2e3))]);
+        assert!(leaves.params.is_empty(), "{:?}", leaves.params);
+        let expected = [("limit", "None"), ("Top.limit.some", "true"), ("limit.value", "2000")].map(|(path, text)| (path.to_string(), text.to_string()));
+        assert_eq!(leaves.param_texts, expected);
+        // a leaf given again replaces itself alone
+        let again = design.given(&leaves, &[("Top.limit.value", HostValue::Real(0.5))]);
+        assert_eq!(again.param_texts, [expected[0].clone(), expected[1].clone(), ("Top.limit.value".to_string(), "0.5".to_string())]);
+        // the whole param replaces what was given to its leaves, numbers and texts
+        let numbers = NamedParams::request(None, &[("limit.value", 3.0)], &[("Top.limit.some", "true")]);
+        let replaced = design.given(&numbers, &[("Top.limit", HostValue::Text("Some(4)".into()))]);
+        assert_eq!((replaced.params, replaced.param_texts), (vec![], vec![("Top.limit".to_string(), "Some(4)".to_string())]));
+    }
+
+    #[test]
+    fn a_value_of_no_param_is_e0801() {
+        let refused = NamedParams::request(None, &[], &[]).with_values_in(&NamedParams::elaborated().ir, &[("r9.r".to_string(), HostValue::Real(1.0))]);
+        assert!(matches!(&refused, Err(Failure::Host { code: "E0801", message }) if message.contains("r9.r")), "{refused:?}");
     }
 
     #[test]

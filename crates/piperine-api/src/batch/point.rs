@@ -162,16 +162,11 @@ impl StructuralValues {
         Ok(point)
     }
 
-    /// `spec` with no batch key and with these values among its params, each in the place of what `spec` gives the same param,
-    /// however `spec` writes its path in `ir`.
+    /// `spec` with no batch key and with these values among its params, each in the place of what `spec` gives the same param of
+    /// `ir`.
     pub(crate) fn request(&self, ir: &Ir, spec: &RunSpec) -> Result<RunSpec, Failure> {
-        let top = ir.top().path();
-        let replaced = |entry: &str| ParamTarget::resolve_text(ir, top, entry).is_ok_and(|target| self.given.iter().any(|one| one.target == target));
-        let mut point = spec.point();
-        point.params.retain(|(entry, _)| !replaced(entry));
-        point.param_texts.retain(|(entry, _)| !replaced(entry));
         let values: Vec<(String, HostValue)> = self.given.iter().map(|one| (one.path.clone(), one.value.clone())).collect();
-        point.with_values(&values)
+        spec.point().with_values_in(ir, &values)
     }
 
     /// Whether `design` was elaborated with every one of these values, given by its request or by its source. A value that

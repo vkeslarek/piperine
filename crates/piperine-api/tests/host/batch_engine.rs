@@ -159,7 +159,7 @@ fn smo01_a_point_keeps_its_run_outcome() {
     run.sweep(vec![EngineRun::reals("Divider.r1.r", &[1e3, 3e3])], 2, &mut watch);
     assert_eq!(watch.indices(), [0, 1]);
     for (place, point) in watch.seen.iter().enumerate() {
-        let alone = run.spec.with_values(&point.values).unwrap_or_else(|f| panic!("{f}"));
+        let alone = run.spec.with_values(&run.design, &point.values).unwrap_or_else(|f| panic!("{f}"));
         let mut session = run.design.session(&alone).unwrap_or_else(|f| panic!("{f}"));
         let mut kept = Kept::default();
         session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
