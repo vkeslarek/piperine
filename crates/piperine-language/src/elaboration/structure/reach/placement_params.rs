@@ -53,6 +53,8 @@ pub(in crate::elaboration) struct PlacementParams {
     pub(in crate::elaboration) deferred_conditions: Vec<DeferredCondition>,
     /// What is wrong with the placement.
     pub(in crate::elaboration) faults: Vec<ParamFault>,
+    /// The params that hold what a host's run param bound, not what the placement gives.
+    pub(in crate::elaboration) from_host: std::collections::BTreeSet<DeclarationId>,
 }
 
 /// Where a placement is written: the param block (or the template) it gives its module, and the constants and generic arguments of
@@ -66,9 +68,18 @@ pub(in crate::elaboration) struct PlacementSite<'a> {
     pub(in crate::elaboration) caller: &'a Bindings,
     /// The caller's generic arguments.
     pub(in crate::elaboration) caller_substitution: &'a Substitution,
+    /// The path of the instance placed, where a host's run params reach the fold.
+    pub(in crate::elaboration) host: Option<&'a str>,
 }
 
 impl StructureLowering<'_, '_, '_> {
+    /// What a host's run param at the path `host` binds the param `param` of `module` to, and the value the defaults after it
+    /// read in place of `value`: a key param's recomputes them on the device too; any other is written after they are read.
+    fn host_bound(&mut self, module: DeclarationId, host: Option<&str>, name: &str, param: DeclarationId, value: TypeConstant) -> (Option<TypeConstant>, TypeConstant) {
+        let bound = host.and_then(|path| self.host_constant(path, name, param, value));
+        (bound, bound.filter(|_| self.state.structure.keys.is_key(module, param)).unwrap_or(value))
+    }
+
     /// The params a placement of `module` at `site` binds, reporting nothing (see the module documentation).
     pub(in crate::elaboration) fn fold_placement_params(&mut self, module: DeclarationId, site: &PlacementSite) -> PlacementParams {
         let params: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
@@ -110,8 +121,12 @@ impl StructureLowering<'_, '_, '_> {
                     continue;
                 }
             };
-            self.bind_param(&mut bindings, *param, value);
-            folded.values.insert(*param, value);
+            let (bound, read_by_defaults) = self.host_bound(module, site.host, &name, *param, value);
+            self.bind_param(&mut bindings, *param, read_by_defaults);
+            if bound.is_some() {
+                folded.from_host.insert(*param);
+            }
+            folded.values.insert(*param, bound.unwrap_or(value));
         }
         for param in &params {
             let data = self.state.design.declaration_data(*param).clone();

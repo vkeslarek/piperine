@@ -50,6 +50,7 @@ pub(in crate::elaboration) enum Unrolling {
 
 /// One recursive call being expanded: the function, and how many decisions that did not fold the
 /// code sat under when its expansion began.
+#[derive(Clone)]
 pub(in crate::elaboration) struct Expansion {
     /// The function whose body is being lowered in place.
     function: DeclarationId,

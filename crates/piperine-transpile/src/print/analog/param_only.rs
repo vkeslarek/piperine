@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId, Statement, StatementId, ValueMethod, ValueType};
+use piperine_ir::{Expression, ExpressionId, Statement, StatementId, ValueType};
 use piperine_plan::PlanMode;
 
 use crate::TranspileError;
@@ -75,29 +75,24 @@ impl<'a> AnalogPrinter<'a> {
     /// Whether `e` reads params, constants and the locals of `bound` alone, through forms that cannot fault. A form
     /// not named here is taken to read something else.
     fn reads_params_alone(&self, e: ExpressionId, bound: &BTreeSet<u32>) -> bool {
-        let own = match self.ir.expression(e) {
+        let kind = self.ir.expression(e);
+        let own = match kind {
             Expression::Real(_) | Expression::Bool(_) | Expression::Integer(_) => true,
             Expression::Param(p) => self.body.params().get(*p as usize).is_some_and(|param| Self::is_scalar(&param.value_type)),
             Expression::Local(local) => bound.contains(local),
-            Expression::Unary { .. } | Expression::If { .. } | Expression::Math { .. } => true,
+            Expression::Unary { .. } | Expression::If { .. } | Expression::Math { .. } | Expression::Binary { .. } | Expression::Method { .. } => true,
             Expression::Cast { .. } => *self.ir.expression_type(e) == ValueType::F64,
-            Expression::Binary { operator, left, .. } => !matches!(operator, BinaryOp::Div | BinaryOp::Rem | BinaryOp::Shl | BinaryOp::Shr) || *self.ir.expression_type(*left) == ValueType::F64,
-            Expression::Method { method, .. } => Self::method_cannot_fault(*method),
             _ => false,
         };
-        own && self.ir.expression(e).operands().into_iter().all(|operand| self.reads_params_alone(operand, bound))
+        let left = match kind {
+            Expression::Binary { left, .. } => Some(self.ir.expression_type(*left)),
+            _ => None,
+        };
+        own && !kind.can_fault_itself(self.ir.expression_type(e), left) && kind.operands().into_iter().all(|operand| self.reads_params_alone(operand, bound))
     }
 
     /// Whether a param of type `ty` is read as a plain value: a real, an integer of 64 bits or fewer, a `bool`.
     fn is_scalar(ty: &ValueType) -> bool {
         matches!(ty, ValueType::F64 | ValueType::Bool) || matches!(ty, ValueType::Integer(n) | ValueType::UnsignedInteger(n) if (1..=64).contains(n))
-    }
-
-    /// Whether a method raises no fault for any receiver; `clamp`, `rem_euclid`, `pow` and an integer's `abs` can.
-    fn method_cannot_fault(method: ValueMethod) -> bool {
-        matches!(
-            method,
-            ValueMethod::Min | ValueMethod::Max | ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Fract | ValueMethod::Signum | ValueMethod::Sin | ValueMethod::Cos | ValueMethod::Tan | ValueMethod::Asin | ValueMethod::Acos | ValueMethod::Atan | ValueMethod::Sinh | ValueMethod::Cosh | ValueMethod::Tanh | ValueMethod::Powf | ValueMethod::Powi | ValueMethod::Hypot | ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::Copysign | ValueMethod::MulAdd | ValueMethod::ToDegrees | ValueMethod::ToRadians | ValueMethod::Cbrt | ValueMethod::ExpM1 | ValueMethod::Ln1p
-        )
     }
 }

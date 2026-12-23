@@ -406,7 +406,20 @@ expression" survive only as a reading of that order: a **discrete expression** i
   child's branch. Without `pub`, an item is invisible to other models. The host observes everything
   (§21). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
   `bank.cells[1].c0.q`): each name of the path **MUST** be `pub` in its module, and the item at its
-  end reads as it does one level down, a `pub let` in the reader's context.
+  end reads as it does one level down, a `pub let` in the reader's context. The one item read
+  without `pub` is a named `let` at the top level of an `analog` block of the child, at
+  `inst.analog.name` (§11 rule 6; PARA REVISÃO, SM-29): the path is the one the host reads (§21
+  rule 5), a placement under a generation `if` or in an array reads as any item does, and the
+  value is the one the child's block computes, in every analysis and at the iterate of the solve,
+  with its derivatives. A parent's own `analog` block reads it too. The reader computes it from
+  the part of the child's block the `let` depends on, so the read is refused by name, `P0001`
+  (`GAPS.md` L116), where that part reads a branch flow or `inflow()`, places a module, a noise
+  source or an `ac_stim`, holds no value, binds a local where the reading code stands alone (a
+  `ddt` state, a `ddx` value, an operating-point variable), or the child was placed through a
+  callable param. A name that is no top-level `let` of an `analog` block is `E0343`. A read
+  takes a literal or a default param of the child at its value at elaboration, so a host write
+  of such a param after the session opened is `E0803` naming the reader, and a run param of it
+  reaches a read by the top (PARA REVISÃO, SM-29).
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.
@@ -580,6 +593,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   | a definition, an anonymous definition (12) | yes | the result admits at most `discrete` (`E0336`; §8.2.5) |
   | a connection or value input of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
   | an `analog` block (23) | yes |  |
+  | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { delay(x, td) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) (PARA REVISÃO, 2026-12-22) |
   | the event of an `on` (20) | yes | one instance per reaction |
   | a `fn`, a method, a closure (24); a reaction body (22) | no | `E0350`, the code of every placement there, an event source (`cross`, `at`) included; a function places no instance (§3 rule 4) |
   | a loop whose trip count is not `const` and whose body places (18) | no | loops over params and constants are unrolled, one instance each; any other loop is `E0416` (§11 rule 12; `E0351` stays retired) |

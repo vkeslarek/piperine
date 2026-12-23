@@ -20,7 +20,7 @@ use crate::shape::index::{
 use crate::shape::specification::{
     Aspect, CommitSiteSpecification, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification,
     FunctionSpecification, LimitSpecification, Linkage, LinkageKind, OperatingPointVariableSpecification, PartialSpecification, Read,
-    ReactionSpecification, ShapeTables, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification,
+    ReactionSpecification, ShapeTables, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, DelayInterpolation,
     ToleranceSource, TraceSpecification, TypedRead, TypedWrite, Write,
 };
 
@@ -262,6 +262,7 @@ impl<'a> ShapeView<'a> {
             maximum_delay: Self::tolerance(term.maximum_delay),
             compaction_relative_tolerance: Self::tolerance(term.compaction_relative_tolerance),
             compaction_absolute_tolerance: Self::tolerance(term.compaction_absolute_tolerance),
+            interpolation: DelayInterpolation::of(term.interpolation).ok_or_else(|| Self::unknown(&entry, "delay interpolation", term.interpolation))?,
         })
     }
 
@@ -470,6 +471,7 @@ mod tests {
             Linkage::analysis_transient(),
             Linkage::analysis_ac(),
             Linkage::analysis_noise(),
+            Linkage::analysis_dc_sweep(),
             Linkage::start().optional(),
             Linkage::settle(),
             Linkage::session_parameter(),

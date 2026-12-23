@@ -6,6 +6,7 @@
 mod diagnose;
 mod emitted;
 mod imports;
+mod intrinsic_reach;
 mod naming;
 mod line_table;
 mod origin;
@@ -14,6 +15,7 @@ mod scope;
 mod state;
 mod typing;
 
+pub(super) use intrinsic_reach::IntrinsicReach;
 pub(super) use scope::ElaboratorScope;
 pub(super) use state::ElaborationState;
 

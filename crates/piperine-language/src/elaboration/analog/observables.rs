@@ -34,11 +34,11 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let origin = self.state.locator.declaration(binding);
         let expression = self.emit(Expression::Local(local), value_type, origin.clone());
-        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false });
+        scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false, shadowed: false });
     }
 
-    /// Whether a value of `value_type` has a `Repr`: a number, a `bool`, an integer, and an array, a tuple, a struct or an enum
-    /// of them. A function, `()` and the types that exist only while elaborating have none.
+    /// Whether a value of `value_type` has a `Repr`: a number, a `bool`, an integer, and an array, a tuple, an `Option`, a
+    /// struct or an enum of them. A function, `()` and the types that exist only while elaborating have none.
     fn has_repr(value_type: &ValueType) -> bool {
         match value_type {
             ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Bool | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::Struct(_) | ValueType::Enum(_) => true,
@@ -76,11 +76,11 @@ impl AnalogLowering<'_, '_, '_> {
                 continue;
             }
             if let Some(expression) = self.bound_observable(scope, child, &checked) {
-                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
+                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
                 continue;
             }
             if let Some(expression) = self.observable_value(scope, &name, value, &checked, &mut shared) {
-                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false });
+                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
             }
         }
         (listed, unlisted)
@@ -113,11 +113,14 @@ impl AnalogLowering<'_, '_, '_> {
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
+        standalone.analog.observed = true;
+        // an inlined call the value makes binds locals of the body, which the variable reads as the body's own code does
         standalone.values.shared_lets = Some(std::mem::take(shared));
         // a variable stands in the body: a local its value binds (the parameter of a closure literal) is one of the body's
         standalone.values.locals = std::mem::take(&mut scope.values.locals);
         let reported = self.state.diagnostics.len();
-        let lowered = self.values().lower_expression(&mut standalone, value);
+        let read_at = self.expression_origin(value);
+        let lowered = self.values().lower_rooted(&mut standalone, read_at, |values, standalone| values.lower_expression(standalone, value));
         scope.values.locals = std::mem::take(&mut standalone.values.locals);
         *shared = standalone.values.shared_lets.take().unwrap_or_default();
         let Some(expression) = lowered else {

@@ -239,7 +239,7 @@ fn the_chapter_names_every_core_name() {
 fn the_chapter_has_a_part_per_namespace() {
     let design = EmbeddedPrelude::embedded();
     let namespaces = EmbeddedPrelude::std_namespaces(&design);
-    assert_eq!(namespaces.len(), 16, "{namespaces:?}");
+    assert_eq!(namespaces.len(), 17, "{namespaces:?}");
     let heads = BookHtml::headings(&BookHtml::chapter(&BookHtml::content(), "core-std"));
     let absent: Vec<String> = namespaces.iter().filter(|n| !heads.iter().any(|h| h.contains(&format!("<code>std::{n}</code>")))).cloned().collect();
     assert!(absent.is_empty(), "no heading with `std::<name>` for: {absent:?}; headings: {heads:?}");
@@ -278,7 +278,7 @@ fn the_chapter_explains_the_prelude_and_the_engine_items() {
     let mut intrinsics: Vec<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(engine_name).collect();
     let mut seen = std::collections::BTreeSet::new();
     intrinsics.retain(|name| seen.insert(name.clone()));
-    assert_eq!(intrinsics.len(), 51, "{intrinsics:?}");
+    assert_eq!(intrinsics.len(), 52, "{intrinsics:?}");
     let part = html
         .split("<h3>")
         .skip(1)

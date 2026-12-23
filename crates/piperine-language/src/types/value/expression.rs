@@ -6,8 +6,9 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
+use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
+use crate::types::generics::GenericsSolver;
 
 use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
@@ -562,8 +563,9 @@ impl ExpressionTyping<'_, '_> {
         if lhs_read != rhs_read {
             return if lhs_read { (rhs, lhs) } else { (lhs, rhs) };
         }
-        // a form with no type until its position gives one (`None`, `[]`) takes the type of the other operand (§1.4.4)
-        let (lhs_waits, rhs_waits) = (self.waiting_form(lhs).is_some_and(|form| form.needs_its_expected_type()), self.waiting_form(rhs).is_some_and(|form| form.needs_its_expected_type()));
+        // a form with no type until its position gives one (`None`, `[]`, a `panic`) takes the type of the other operand (§1.4.4)
+        let waits = |this: &mut Self, e: BodyExpressionId| this.is_panic_call(e) || this.waiting_form(e).is_some_and(|form| form.needs_its_expected_type());
+        let (lhs_waits, rhs_waits) = (waits(self, lhs), waits(self, rhs));
         if lhs_waits != rhs_waits {
             return if lhs_waits { (rhs, lhs) } else { (lhs, rhs) };
         }
@@ -571,6 +573,28 @@ impl ExpressionTyping<'_, '_> {
         // a bare float literal takes the type of the other operand (`2.0 * b` with `b: f16`), unless that operand is a bare integer
         // literal: `1 + 1.0` is typed from the float, so the integer literal is the one that does not convert
         if bare(self, lhs) && !bare(self, rhs) || self.bare_float_literal(lhs) && !self.bare_float_literal(rhs) && !bare(self, rhs) { (rhs, lhs) } else { (lhs, rhs) }
+    }
+
+    /// Whether `expr` is a call of `panic`, whose result its position types.
+    fn is_panic_call(&self, expr: BodyExpressionId) -> bool {
+        self.panic_path(expr).is_some()
+    }
+
+    /// Whether `expr` is a call of `panic` that writes no `::<T>`.
+    fn is_panic_without_type(&self, expr: BodyExpressionId) -> bool {
+        self.panic_path(expr).is_some_and(|path| {
+            let segment = self.state.design.path_node(path).segments.last();
+            GenericsSolver::angle_arguments(segment.and_then(|segment| segment.arguments.clone())).is_empty()
+        })
+    }
+
+    /// The path the call `expr` names `panic` by; `None` for any other expression.
+    fn panic_path(&self, expr: BodyExpressionId) -> Option<PathId> {
+        let design = self.state.design;
+        let BodyExpressionKind::Call { callee, .. } = &design.expression_node(design.same_value(expr)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &design.expression_node(*callee).kind else { return None };
+        let PomResolution::Declaration(declaration) = design.path_node(*path).segments.last()?.resolution else { return None };
+        (design.language_items().item(declaration) == Some(LanguageItem::Panic)).then_some(*path)
     }
 
     /// The right operand of `<<` or `>>`: any integer type; a bare literal there
@@ -1058,6 +1082,18 @@ impl ExpressionTyping<'_, '_> {
             },
             None => None,
         };
+        // nothing tells what `panic` gives a `let` that writes no type, and no `::<T>` does
+        if annotated.is_none()
+            && let Some(init) = init
+            && self.is_panic_without_type(init)
+        {
+            self.infer(init);
+            let span = self.state.design.expression_node(init).span;
+            let message = "the type `panic` gives cannot be inferred: nothing here expects one, so write `panic::<T>` or the type of the `let` (§1 rule 11)".to_string();
+            self.coded(file, "E0181", span, message, "generic arguments unknown");
+            self.state.values.poisoned.insert(*binding);
+            return;
+        }
         if annotated.is_none()
             && let Some(init) = init
             && let Some(closure) = self.closure_expression(init)

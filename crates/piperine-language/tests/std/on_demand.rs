@@ -210,8 +210,9 @@ fn the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound() {
     for design in [ElaborationTiming::empty(""), ElaborationTiming::rc("")] {
         let read = SmallLibrary::read(&design);
         for path in StandardLibrary::paths() {
-            let spared = path.starts_with("std/spice/");
-            assert_eq!(read.iter().any(|file| file == path), !spared, "`{path}` is read exactly when the prelude reaches it");
+            // `complex` is `#[on_demand]`: neither design names it or an item of it (§3.6.2)
+            let spared = path.starts_with("std/spice/") || path == "std/complex.msl";
+            assert_eq!(read.iter().any(|file| file == path), !spared, "`{path}` is read exactly when the design reaches it");
         }
     }
     let ([empty, rc], [empty_ratio, rc_ratio]) = ElaborationTiming::medians();

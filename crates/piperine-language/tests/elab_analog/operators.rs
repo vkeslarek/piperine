@@ -276,3 +276,30 @@ fn a_user_operator_impl_differentiates() {
     let sum = SourceElaboration::ir(&format!("{items}\n{}", Sources::design("v(o, gnd) +> ddx((P { x: v(a, gnd) } + P { x: v(a, gnd) }).x, v(a, gnd));")), "Top");
     assert!(sum.to_string().contains("+> direct (10.0 + 1.0)"), "{sum}");
 }
+
+#[test]
+fn a_structure_module_in_an_arm_of_a_conditional_if_is_placed_whatever_the_condition() {
+    // §8.3.4 (PARA REVISÃO, 2026-12-22): a `delay` in an arm of a conditional `if` whose condition is a body `let` is placed
+    // whatever the condition, which is not structural (§8.1.2): over a param that holds it true, over one that holds it false,
+    // and over a probe, the body has the two sites of the two arms, and the condition chooses only the value read
+    for (condition, k) in [("k > 1.0", "2.0"), ("k > 1.0", "0.5"), ("v(a, gnd) > 0.5", "2.0")] {
+        let source = format!("module M(a: Electrical, o: Electrical) {{ k: f64 = {k}; let fitted = {condition}; }}\nanalog for M {{ v(o, gnd) +> if fitted {{ delay(v(a, gnd), 1n) }} else {{ delay(v(a, gnd), 2n) + ddt(v(a, gnd)) }}; }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}");
+        let ir = SourceElaboration::ir(&source, "Top");
+        let m = ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M");
+        let sites: Vec<&str> = m.delays().iter().map(|site| site.name.as_str()).collect();
+        assert_eq!(sites, ["delay0", "delay1"], "{condition} with k = {k}");
+    }
+    // a library module of state (`laplace_nd`) in an arm is placed the same way, beside the `delay` of the other arm, when the
+    // param makes the condition false
+    let source = "module M(a: Electrical, o: Electrical) { k: f64 = 0.5; let fitted = k > 1.0; }\nanalog for M { v(o, gnd) +> if fitted { laplace_nd::<1, 2>(v(a, gnd)) { num: [1.0], den: [1.0, 1.0n] } } else { delay(v(a, gnd), 2n) }; }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { }(a, o); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert!(ir.to_string().contains("laplace_nd"), "{ir}");
+    assert_eq!(ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M").delays().len(), 1);
+    // a generation `if` over the structural param places its arm alone (§8.2.7, §8.2.24), the way to choose the structure:
+    // with the arm elaborated its `delay` is the one site, and without it the read of its `let` is an item that does not exist
+    let source = |k: &str| format!("module M(a: Electrical, o: Electrical) {{ k: f64 = {k}; if k > 1.0 {{ let held = delay(v(a, gnd), 1n); }} }}\nanalog for M {{ v(o, gnd) +> held; }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}");
+    let ir = SourceElaboration::ir(&source("2.0"), "Top");
+    let m = ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M");
+    assert_eq!(m.delays().len(), 1);
+    assert!(SourceElaboration::run(&source("0.5"), "Top").is_err(), "the arm is not elaborated, so `held` does not exist");
+}

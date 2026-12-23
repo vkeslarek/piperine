@@ -127,8 +127,8 @@ pub const inf: f64 = 1.0 / 0.0;
 - **§1 rule 11.** A value-level failure is a **panic**: an out-of-range index, an integer
   division by zero, `unwrap` on `None`, an explicit `panic` path of a standard method. An explicit panic is the call of `panic`, an `extern "intrinsic"`
   function of `std::core` (`fn panic<T>(msg: str) -> T`, Part VII §22.8.1): the one declaration of the panic of this rule, which
-  a `std` method (`unwrap` of H.4) or a model calls. Its result type is any `T`, taken from the expected type (P5.2), because
-  it never returns. During
+  a `std` method (`unwrap` of H.4) or a model calls. Its result type is any `T`, because
+  it never returns: the one `::<..>` writes, else the type expected (P5.2), else `!` (Part VII §22.8 rule 7). During
   elaboration it is an elaboration error. During a run it fails the analysis, naming the
   instance and the instant. One loop that runs more than 2^24 iterations in one evaluation, and a
   call nested more than 1 024 deep, are panics of this kind (Appendix C.2.1 lists both bounds).
@@ -1063,9 +1063,9 @@ that position.
   `module f(x: f64) -> f64 { ddt(x) }`.
 - **§3 rule 5.** A function may call `emit`: output never feeds back into the simulation.
 - **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no `on`; a closure inside a function
-  follows the same rule. `ddx`, `ac_stim` and `bound_step` are written in the `analog` block only
-  ([§14.2](part_iv_behavior.md#142-ddx)): the stage `linearized` is admitted only there, and in a function body such a
-  form is `E0450`. A body form excluded by this rule is `E0121`, never `E0404`. The placement matrix is T1
+  follows the same rule. `ddx`, `ac_stim` and `bound_step` stand in a function body, which
+  admits what its call site admits ([§14.2](part_iv_behavior.md#142-ddx); SM-23, user-approved 2026-12-22): called from a
+  reaction such a function is `E0450` at the call. A body form excluded by this rule is `E0121`, never `E0404`. The placement matrix is T1
   ([Appendix B.2.1](appendix_b_grammar.md#b21-positions)).
 - **§3 rule 7.** A parameter of a nature or bundle type is a **reference** (P2.1), bound at elaboration to the carrier or
   bundle it names. A function reads a carrier only through such a parameter; it reads its value (P2.8), probes it, passes it,
@@ -1649,6 +1649,10 @@ A **package** is a directory with a manifest. It holds one crate.
   the `extern "intrinsic"` items of [§22](part_vii_stdlib.md#22-standard-library)). A file not read is no part of the design:
   its items are not declared and its errors are not reported. Reading it would change no meaning,
   since every path that reaches an item of a namespace writes the namespace's name.
+  A namespace of `std` marked `#[on_demand]` (`std::complex`, §22.14) is re-exported by the prelude, so its items are
+  reached with no path: its file is also read when a file writes the name of one of its `pub` items, and the prelude's
+  re-export of it writes no name that reads it. (PARA REVISÃO, 6i fix round 1, 2026-12-23: every design read `complex.msl`,
+  about a fifth more memory and time to read a design.)
 - **§3.6.3** The manifest holds the tables and keys of the table below and no other (`E0171`).
   The `[run]` table is allowed: its content belongs to the host and is not defined by the
   language, and the `[run]` table of a dependency's manifest is not read.

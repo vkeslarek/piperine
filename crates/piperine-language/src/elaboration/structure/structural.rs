@@ -113,6 +113,8 @@ pub(in crate::elaboration) struct StructuralParamReads<'a, 'd> {
     placements: &'a [BodyExpressionId],
     /// Whether a read went through a value input of a placement.
     through_input: std::cell::Cell<bool>,
+    /// Whether each function asked about reads nothing but its arguments.
+    pure_functions: std::cell::RefCell<BTreeMap<DeclarationId, bool>>,
 }
 
 impl<'a, 'd> StructuralParamReads<'a, 'd> {
@@ -123,7 +125,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
 
     /// A reader of expressions written in the frame that `placements` lead to.
     pub(in crate::elaboration) fn within(design: &'d Design, types: &'a Types<'d>, placements: &'a [BodyExpressionId]) -> Self {
-        StructuralParamReads { design, types, placements, through_input: std::cell::Cell::new(false) }
+        StructuralParamReads { design, types, placements, through_input: std::cell::Cell::new(false), pure_functions: std::cell::RefCell::default() }
     }
 
     /// Whether the type `ty` names a nature parameter of a generic module: a node of the nature a placement gives.
@@ -190,18 +192,33 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// Whether the call `call` names a function (or a method) whose body reads nothing but its arguments.
     fn calls_a_pure_function(&self, call: BodyExpressionId) -> bool {
         match self.types.callee(call) {
-            Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function, &mut Vec::new()),
+            Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function),
             _ => false,
         }
     }
 
     /// Whether the body of the function `function` reads nothing but its arguments: it calls no core function (a probe, the
     /// environment, `now()`), no module and no function value, and every function it calls is pure as well, the one an
-    /// operator of a written `impl` runs included. A function with no body (`extern`, `intrinsic`) is not; one being walked (`visiting`, a recursion) counts as pure, so the walk ends.
-    fn pure_function(&self, function: DeclarationId, visiting: &mut Vec<DeclarationId>) -> bool {
-        if visiting.contains(&function) {
-            return true;
+    /// operator of a written `impl` runs included. The functions it reaches are each looked at once, a recursion included.
+    fn pure_function(&self, function: DeclarationId) -> bool {
+        if let Some(known) = self.pure_functions.borrow().get(&function) {
+            return *known;
         }
+        let mut reached = BTreeSet::new();
+        let mut pending = vec![function];
+        let mut pure = true;
+        while pure && let Some(next) = pending.pop() {
+            if reached.insert(next) {
+                pure = self.body_reads_arguments_alone(next, &mut pending);
+            }
+        }
+        self.pure_functions.borrow_mut().insert(function, pure);
+        pure
+    }
+
+    /// Whether the body of `function` itself reads nothing but its arguments, the functions it calls added to `called`. A
+    /// function with no body (`extern`, `intrinsic`) is not.
+    fn body_reads_arguments_alone(&self, function: DeclarationId, called: &mut Vec<DeclarationId>) -> bool {
         let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
         let Some(body) = &data.body else { return false };
         let walk = crate::pom::BodyWalk::new(self.design);
@@ -209,24 +226,24 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
         for expression in walk.block_expressions(body) {
             walk.descendants_depth_first(expression, &mut expressions);
         }
-        visiting.push(function);
-        let pure = expressions.into_iter().all(|expression| self.pure_expression(expression, visiting));
-        visiting.pop();
-        pure
+        expressions.into_iter().all(|expression| self.pure_expression(expression, called))
     }
 
     /// Whether the expression `expression` of a function body reads nothing but the function's arguments: a call in it is
     /// a catalogue method or a call of a pure function, and an operator a `impl` gives is the call of its function.
-    fn pure_expression(&self, expression: BodyExpressionId, visiting: &mut Vec<DeclarationId>) -> bool {
+    fn pure_expression(&self, expression: BodyExpressionId, called: &mut Vec<DeclarationId>) -> bool {
         match &self.design.expression_node(expression).kind {
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if self.types.method(expression).is_some() => true,
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => match self.types.callee(expression) {
-                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function, visiting),
+                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => {
+                    called.push(function);
+                    true
+                }
                 _ => false,
             },
             // every other expression with a callee is an operator that runs a function (§3.7.8)
             _ => match self.types.callee(expression) {
-                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function) | crate::types::Callee::Bound { item: function }) => self.pure_operator(function, visiting),
+                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function) | crate::types::Callee::Bound { item: function }) => self.pure_operator(function, called),
                 Some(crate::types::Callee::Core(_) | crate::types::Callee::Module(_)) => false,
                 None => true,
             },
@@ -236,16 +253,17 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// Whether the operator that runs `function` reads nothing but its operands: an `impl`'s function with a body is judged
     /// by it, an `extern "intrinsic"` one is the engine's operator, and a trait's own declaration (a derive, or a call
     /// through a bound) is pure when every written `impl` of it is.
-    fn pure_operator(&self, function: DeclarationId, visiting: &mut Vec<DeclarationId>) -> bool {
+    fn pure_operator(&self, function: DeclarationId, called: &mut Vec<DeclarationId>) -> bool {
         let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
         if data.is_intrinsic() {
             return true;
         }
         if data.body.is_some() {
-            return self.pure_function(function, visiting);
+            called.push(function);
+            return true;
         }
         let written = self.types.implementations_of(function);
-        written.into_iter().filter(|own| *own != function).all(|own| self.pure_operator(own, visiting))
+        written.into_iter().filter(|own| *own != function).all(|own| self.pure_operator(own, called))
     }
 
     /// Adds the params the caller's argument for the value input `input` reads; `false` when
@@ -948,7 +966,7 @@ impl StructureLowering<'_, '_, '_> {
     /// value inputs, each the caller's argument evaluated one level up. `None` when `expr` is not a
     /// value of the key params alone, or (beneath a placement) reads no value input, which
     /// the frame lowers as written as it always did.
-    fn fold_bindings(&mut self, keys: &Bindings, placements: &[BodyExpressionId], expr: BodyExpressionId) -> Option<Bindings> {
+    pub(in crate::elaboration) fn fold_bindings(&mut self, keys: &Bindings, placements: &[BodyExpressionId], expr: BodyExpressionId) -> Option<Bindings> {
         let reads = StructuralParamReads::within(self.state.design, self.state.types, placements);
         let params = reads.of(expr)?;
         if keys.is_empty() || !params.iter().all(|param| keys.get(*param).is_some()) || (!placements.is_empty() && !reads.reads_an_input()) {
@@ -1174,6 +1192,19 @@ impl StructuralOverrides {
 }
 
 impl StructureLowering<'_, '_, '_> {
+    /// What the host bound before the run to the param `name` of the instance `path`, read as a value of the param `param`,
+    /// which holds `like`; `None` when it bound nothing that reads so (the write after elaboration then says why).
+    pub(in crate::elaboration) fn host_constant(&mut self, path: &str, name: &str, param: DeclarationId, like: TypeConstant) -> Option<TypeConstant> {
+        let top = path.split('.').next().unwrap_or(path);
+        let given = self.state.overrides.value(top, path, name).cloned()?;
+        match (given, like) {
+            (StructuralGiven::Text(text), _) => self.constant_of_text(param, &text).ok(),
+            (StructuralGiven::Number(number), TypeConstant::Bool(_)) => Some(TypeConstant::Bool(number != 0.0)),
+            (StructuralGiven::Number(number), TypeConstant::Integer(_)) => (number.fract() == 0.0).then(|| TypeConstant::Integer(number as i128)),
+            (StructuralGiven::Number(number), _) => Some(TypeConstant::Real(piperine_ir::IrReal::new(number))),
+        }
+    }
+
     /// The value the host bound before the run (`overrides`) to the key param `plans[index]` of the instance `path` of `module`,
     /// of the type of the param's default; `None` when it bound none or after a diagnostic.
     pub(super) fn host_override(&mut self, module: DeclarationId, path: &str, plans: &[super::body::ParamPlan], index: usize, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {

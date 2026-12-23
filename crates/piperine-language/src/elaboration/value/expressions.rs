@@ -15,7 +15,7 @@ use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::{StructureForm, ValueForm};
+use crate::refusal::forms::{AnalogForm, StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
@@ -211,7 +211,7 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
-            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) && self.digital().is_text_known(scope, *lhs) && self.digital().is_text_known(scope, *rhs) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, origin),
             // A condition that reads only key params and constants is folded: only the arm it
@@ -551,7 +551,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a function parameter or a binding: the constant of the unrolled iteration or call, the carrier a handle was
     /// bound to, a local, a `let` of the body written in generation or not, or a block-local `let` read as its source.
-    fn lower_binding_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_binding_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
@@ -577,6 +577,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
             None if self.body_let_value(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
+            // A function or a closure that holds a site is called, never read (`intrinsic_reach.rs`)
+            None if scope.values.let_sources.get(&decl).copied().or_else(|| self.body_let_value(decl)).is_some_and(|source| self.analog().holds_site_callable(scope, source)) => self.refuse_site_value(scope, span),
             // A module-body `let`: bound once by the function that reads it twice, else lowered at its read (Appendix
             // C.1.1, `bound_lets.rs`, `hoist.rs`).
             None if self.body_let_value(decl).is_some() => {
@@ -609,6 +611,12 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// A function or a closure that holds `ac_stim` or `bound_step`, used where a value is read.
+    pub(in crate::elaboration) fn refuse_site_value(&mut self, scope: &ElaboratorScope, span: crate::msl::Span) -> Option<LoweredExpr> {
+        self.refuse(scope.values.file, span, AnalogForm::SiteFunctionUsedAsValue);
+        None
+    }
+
     /// A call: of a function of the reachable set (one `Call` node, the function lowered once
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
     fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
@@ -639,15 +647,24 @@ impl ValueLowering<'_, '_, '_> {
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function the instance dispatches to, for its instance (`methods.rs`)
         if let Some(dispatched) = self.associated_function(scope, expr) {
             let (function, instance) = dispatched?;
-            if scope.analog.differentiated {
+            if self.analog().expands_call(scope, expr, function) {
                 return self.analog().expand_associated_call(scope, expr, function, instance);
             }
             let lowered = self.lower_arguments(scope, expr)?;
             let (id, ret) = self.functions().request_instance(function, instance)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
-        // a `fn` called in a value that is differentiated is expanded where it stands (`expansion.rs`)
-        if scope.analog.differentiated && !self.state.design.call_is_probe(expr) && let Some(expanded) = self.analog().expand_function_call(scope, expr) {
+        // a `fn` called in a value that is differentiated, or one that reaches an analog intrinsic, is expanded where it stands
+        // (`expansion.rs`)
+        if let Some(Callee::Function(function)) = self.state.types.callee(expr)
+            && !self.state.design.call_is_probe(expr)
+            && self.analog().expands_call(scope, expr, function)
+            && let Some(expanded) = self.analog().expand_function_call(scope, expr)
+        {
+            return expanded;
+        }
+        // so is a call of a function or a closure value that reaches one (`intrinsic_reach.rs`)
+        if let Some(expanded) = self.analog().lower_intrinsic_value_call(scope, expr, args) {
             return expanded;
         }
         // a call of a generic function is typed (generics T20 to T23) and instantiated by T33 and T34: until
@@ -842,6 +859,10 @@ impl ValueLowering<'_, '_, '_> {
         let mut after_exits: Vec<(usize, Vec<super::state::RuntimeExit>)> = Vec::new();
         let root = scope.values.named.enter();
         for (i, stmt) in stmts.iter().enumerate() {
+            // a statement a parent's read of an `analog` `let` does not need (`analog_slice.rs`)
+            if scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(*stmt)) {
+                continue;
+            }
             let start = out.len();
             let exits_before = Self::recorded_exits(scope);
             let node = self.state.design.statement_node(*stmt).clone();
@@ -944,8 +965,8 @@ impl ValueLowering<'_, '_, '_> {
                 self.bind_source(scope, binding, init);
                 true
             }
-            // An iterator or a range holds no value: the name stands for the chain it was bound to (`iterators.rs`).
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) => {
+            // An iterator, a range, or a function or closure that holds a site holds no value: the name stands for its source
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) || self.analog().holds_site_callable(scope, init) => {
                 self.bind_source(scope, binding, init);
                 true
             }
@@ -1151,7 +1172,7 @@ impl ValueLowering<'_, '_, '_> {
                     None
                 }
             },
-            DeclarationKind::Fn(_) => self.lower_function_value((expr, decl), ty, origin),
+            DeclarationKind::Fn(_) => self.lower_function_value(scope, (expr, decl), ty, origin),
             DeclarationKind::Struct(_) => self.lower_unit_struct(ty, origin),
             _ => {
                 self.refuse(scope.values.file, node.span, ValueForm::NameAsValue);

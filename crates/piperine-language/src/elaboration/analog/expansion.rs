@@ -17,6 +17,8 @@ use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::environment::BoundEnvironment;
+use super::symbolic::ResultShape;
 use super::unroll::{DEPTH, Expansion};
 use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
@@ -35,12 +37,16 @@ pub(in crate::elaboration) struct Environment {
     handles: BTreeMap<DeclarationId, BodyExpressionId>,
     /// A name that folds to a constant here: a loop variable, a parameter whose argument folds.
     unrolled: Bindings,
+    /// A `let` or a parameter read as its source expression: a closure or a function passed to the call.
+    sources: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The environment each such source is read in.
+    closure_bindings: BTreeMap<DeclarationId, std::rc::Rc<BoundEnvironment>>,
 }
 
 impl Environment {
     /// The environment `scope` has now.
     pub(in crate::elaboration) fn of(scope: &ElaboratorScope) -> Environment {
-        Environment { values: scope.analog.values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), unrolled: scope.values.unrolled.clone() }
+        Environment { values: scope.analog.values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), unrolled: scope.values.unrolled.clone(), sources: scope.values.let_sources.clone(), closure_bindings: scope.values.let_environment.clone() }
     }
 
     /// Puts this environment back in `scope`.
@@ -49,6 +55,8 @@ impl Environment {
         scope.digital.texts = self.texts;
         scope.digital.handles = self.handles;
         scope.values.unrolled = self.unrolled;
+        scope.values.let_sources = self.sources;
+        scope.values.let_environment = self.closure_bindings;
     }
 }
 
@@ -60,6 +68,9 @@ pub(in crate::elaboration) enum ExpansionArgument {
     Text { param: DeclarationId, text: String },
     /// A handle: the caller's node.
     Handle { param: DeclarationId, target: BodyExpressionId },
+    /// A function or a closure that holds a site: the parameter stands for the caller's expression, which each call of it
+    /// expands.
+    Callable { param: DeclarationId, source: BodyExpressionId },
 }
 
 impl ExpansionArgument {
@@ -81,6 +92,11 @@ impl ExpansionArgument {
             ExpansionArgument::Handle { param, target } => {
                 scope.digital.handles.insert(param, target);
             }
+            ExpansionArgument::Callable { param, source } => {
+                let environment = std::rc::Rc::new(scope.current_environment());
+                scope.values.let_sources.insert(param, source);
+                scope.values.let_environment.insert(param, environment);
+            }
         }
     }
 }
@@ -95,23 +111,32 @@ impl AnalogLowering<'_, '_, '_> {
         Some(expanded.or_else(|| self.call_for_the_differentiator(scope, call, before)))
     }
 
-    /// The call `call` of a `fn` as a call of the IR function: what a body the symbolic run has no reading of (a loop, an
-    /// early return, a `break`, an `if let`, a pattern `let`) is left to, the differentiator, which gives the function a
-    /// tangent function. It replaces the refusals of the run, when every diagnostic the run made is a refusal by name; any other
-    /// diagnostic is the call's. `None` after a diagnostic.
+    /// The call `call` lowered as any call is: what a body the symbolic run has no reading of (a loop, a `break`, an
+    /// `if let`, a pattern `let`) is left to, the differentiator, which gives a function a tangent function, or the inlining
+    /// of a function that holds a site (`records.rs`). It replaces the refusals of the run, when every diagnostic the run
+    /// made is a refusal by name; any other diagnostic is the call's. `None` after a diagnostic.
     fn call_for_the_differentiator(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, before: usize) -> Option<LoweredExpr> {
-        if !self.state.diagnostics[before..].iter().all(|found| crate::refusal::Refusal::is_refusal(&found.diagnostic)) {
+        if !self.only_refusals_since(before) {
             return None;
         }
         self.state.diagnostics.truncate(before);
-        scope.analog.differentiated = false;
+        let differentiated = std::mem::replace(&mut scope.analog.differentiated, false);
+        let symbolic = std::mem::replace(&mut scope.analog.symbolic_calls, false);
+        let kept_call = scope.analog.kept_call.replace(call);
         let lowered = self.values().lower_expression(scope, call);
-        scope.analog.differentiated = true;
+        scope.analog.kept_call = kept_call;
+        scope.analog.symbolic_calls = symbolic;
+        scope.analog.differentiated = differentiated;
         lowered
     }
 
+    /// Whether every diagnostic made since there were `before` of them is a refusal by name.
+    pub(in crate::elaboration) fn only_refusals_since(&self, before: usize) -> bool {
+        self.state.diagnostics[before..].iter().all(|found| crate::refusal::Refusal::is_refusal(&found.diagnostic))
+    }
+
     /// `expand_function_call`, the symbolic run itself.
-    fn expand_function_call_symbolically(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<Option<LoweredExpr>> {
+    pub(in crate::elaboration) fn expand_function_call_symbolically(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<Option<LoweredExpr>> {
         let Some(Callee::Function(function)) = self.state.types.callee(call) else { return None };
         if matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some()) {
             return None;
@@ -156,11 +181,48 @@ impl AnalogLowering<'_, '_, '_> {
     /// `expand` under the substitution of the instance, when there is one.
     fn expand_under(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<LoweredExpr> {
         let outer = substitution.map(|substitution| self.state.constants.set_substitution(substitution));
-        let expanded = self.expand(scope, call, function, &slots);
+        let expanded = self.expand_placed(scope, call, function, &slots);
         if let Some(outer) = outer {
             self.state.constants.set_substitution(outer);
         }
         expanded
+    }
+
+    /// `expand` where the call stands. A function that reaches `bound_step` is expanded in a scope that holds no local of its
+    /// own, under the conditions of the arms around the call: its steps go to the top of the `analog` block with them as
+    /// their `when`. An expansion that gives no value leaves no site behind it.
+    fn expand_placed(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> Option<LoweredExpr> {
+        let (stimuli, steps, bounds) = (scope.analog.stimuli.len(), scope.analog.hoisted_steps.len(), scope.analog.bounds);
+        let reach = self.function_reach(function);
+        let expanded = if reach.bounds && !scope.analog.observed {
+            let span = self.state.design.expression_node(call).span;
+            let guard = self.standalone_guard(scope, span, "a `bound_step`")?;
+            let mut standalone = Self::standalone_scope(scope);
+            standalone.values.locals = scope.values.locals.clone();
+            standalone.analog.branch_conditions.extend(guard);
+            let expanded = self.expand(&mut standalone, call, function, slots);
+            scope.adopt_standalone(&mut standalone);
+            scope.values.locals = standalone.values.locals;
+            expanded
+        } else {
+            self.expand(scope, call, function, slots)
+        };
+        if expanded.is_none() {
+            scope.analog.stimuli.truncate(stimuli);
+            scope.analog.hoisted_steps.truncate(steps);
+            scope.analog.bounds = bounds;
+        }
+        expanded
+    }
+
+    /// What the value of a body of `function` is.
+    fn result_shape(&mut self, function: DeclarationId) -> ResultShape {
+        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(function).kind else { return ResultShape::Value };
+        let Some(written) = f.return_type else { return ResultShape::Unit };
+        match self.typed_written(written) {
+            Some(CheckedType::Unit) => ResultShape::Unit,
+            _ => ResultShape::Value,
+        }
     }
 
     /// The call `call` of `function` with the argument `slots` (one per parameter, `None` for one left out),
@@ -189,7 +251,13 @@ impl AnalogLowering<'_, '_, '_> {
             scope.analog.forks = 0;
         }
         scope.analog.expanding.push(Expansion::begin(function, scope.values.decisions));
+        let shape = self.result_shape(function);
+        let shape = std::mem::replace(&mut scope.analog.result_shape, shape);
+        let symbolic = scope.analog.symbolic_calls;
+        scope.analog.symbolic_calls = symbolic || scope.analog.differentiated || self.function_reach(function).differentiates;
         let value = crate::stack::Stack::deep(|| self.run_body(scope, &body, span));
+        scope.analog.symbolic_calls = symbolic;
+        scope.analog.result_shape = shape;
         scope.analog.expanding.pop();
         before.restore(scope);
         value
@@ -219,6 +287,7 @@ impl AnalogLowering<'_, '_, '_> {
             let argument = match (local.as_ref(), *slot) {
                 // a parameter left out is `Omittable::omitted()` of its type (§3.2.2)
                 (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
+                (_, Some(arg)) if self.holds_site_callable(scope, arg) => ExpansionArgument::Callable { param: *param, source: arg },
                 (_, Some(arg)) if self.state.types.handle(*param) => ExpansionArgument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },
                 (Some(CheckedType::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
                     Some(text) => ExpansionArgument::Text { param: *param, text },

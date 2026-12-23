@@ -58,6 +58,8 @@ pub(crate) struct BodyDependencies {
     pub(super) last_accepted_inputs: Vec<Sources>,
     pub(super) noise_densities: Vec<Sources>,
     pub(super) traces: Vec<Sources>,
+    /// What the statements that hold a `panic` read.
+    pub(super) faults: Sources,
     /// Per observable `let` (`Body::observables`): what its value reads.
     pub(super) observables: Vec<Sources>,
 }

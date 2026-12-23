@@ -333,3 +333,81 @@ impl ViaLoad {
         }
     }
 }
+
+/// `R` with the param `rd = 2` and the body `let gain = 2 rd`; its `analog` block binds `rd = rd · v(a)`, which shadows the
+/// param, and `id = v(a) / 4`, which shadows nothing. `Top` holds `a` at 1.5 V.
+const SHADOW_SOURCE: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+pub module R(a: Electrical) { rd: f64 = 2.0; let gain = rd * 2.0; }
+analog for R {
+    let rd = rd * v(a);
+    let id = v(a) / 4.0;
+    i(a, gnd) +> id;
+}
+module Top() {
+    signal a: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 1.5 };
+    let r = R(a);
+}
+";
+
+/// The runs of `SHADOW_SOURCE`.
+struct ShadowSession;
+
+impl ShadowSession {
+    /// The session of `SHADOW_SOURCE` printing `print` in an `op`.
+    fn open(print: &[&str]) -> Result<Session, Failure> {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("shadow.msl");
+        std::fs::write(&file, SHADOW_SOURCE).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let print = print.iter().map(|entry| entry.to_string()).collect();
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings())
+    }
+
+    /// The rows `(label, value)` of an `op` printing `print`.
+    fn rows(print: &[&str]) -> Vec<(TableCell, TableCell)> {
+        let mut session = ShadowSession::open(print).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        table.rows.iter().map(|row| (row[0].clone(), row[1].clone())).collect()
+    }
+}
+
+#[test]
+fn sm24_ac1_shadowing_analog_let_is_read_under_analog() {
+    // SM-24 AC 1: `Top.r.rd` is the param, 2; `Top.r.analog.rd` and the relative `r.analog.rd` are the `analog` `let`,
+    // `2 · 1.5` = 3
+    let rows = ShadowSession::rows(&["Top.r.rd", "Top.r.analog.rd", "r.analog.rd"]);
+    assert_eq!(
+        rows,
+        [
+            (TableCell::Text("Top.r.rd".into()), TableCell::Real(2.0)),
+            (TableCell::Text("Top.r.analog.rd".into()), TableCell::Real(3.0)),
+            (TableCell::Text("Top.r.analog.rd".into()), TableCell::Real(3.0)),
+        ]
+    );
+}
+
+#[test]
+fn sm24_ac2_an_analog_let_that_shadows_nothing_reads_the_same_under_both_paths() {
+    // SM-24 AC 2: `id` shadows nothing: `Top.r.id` and `Top.r.analog.id` are both `1.5 / 4`
+    let rows = ShadowSession::rows(&["Top.r.id", "Top.r.analog.id"]);
+    assert_eq!(
+        rows,
+        [(TableCell::Text("Top.r.id".into()), TableCell::Real(0.375)), (TableCell::Text("Top.r.analog.id".into()), TableCell::Real(0.375))]
+    );
+}
+
+#[test]
+fn sm24_ac3_analog_path_with_no_let_is_e0801() {
+    // SM-24 AC 3: `analog` names the top-level `let`s of the `analog` blocks alone: no `let` `nope`, and `gain` is a body `let`
+    for entry in ["Top.r.analog.nope", "Top.r.analog.gain"] {
+        match ShadowSession::open(&[entry]) {
+            Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(&format!("`{entry}`")), "{message}"),
+            Err(other) => panic!("E0801 for `{entry}`, found {other}"),
+            Ok(_) => panic!("`{entry}` names no operating-point variable"),
+        }
+    }
+}

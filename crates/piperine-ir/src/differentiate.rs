@@ -219,6 +219,8 @@ impl<'b> Differentiation<'b> {
             // inside a function, a `break`, a `continue` or a `return` is written as a statement before it is read:
             // control leaves first, so what it stands for has no tangent
             Expression::Break(_) | Expression::Continue | Expression::Return(_) if self.frame.is_some() => Ok(Tangent::Zero),
+            // a panic gives no value: what stands for it has no tangent
+            Expression::Panic { .. } => Ok(Tangent::Zero),
             Expression::If { condition, then, otherwise } => self.choice(condition, then, otherwise, &value_type, &origin),
             Expression::Call { function, arguments } => self.call(function, &arguments, &origin),
             Expression::Dispatch { value, arms } => self.dispatched(value, arms, &value_type, &origin),

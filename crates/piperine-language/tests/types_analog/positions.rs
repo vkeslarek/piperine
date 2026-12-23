@@ -542,16 +542,23 @@ mod continuous_rows {
 
     #[test]
     fn pos04_ac1_body_let_argument_value_input_result_expression() {
-        // POS-04 AC 1, row 20: an expression of stage `linearized` (`ac_stim`, `bound_step`) in a body `let`, in the argument of a
-        // value input, in a result expression, in the event head of an `on`, in an input of a core module, in the input of
-        // `last_accepted` or in a reaction body (row 22) is `E0450`; the `analog` block admits it
-        PositionSource::assert_refused("module Top() { let x = ac_stim(1.0); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
-        PositionSource::assert_refused("module Top() { let x = ddt(ac_stim(1.0), None); }", "E0450", "ddt(ac_stim(1.0), None)", &["ac_stim"]);
-        PositionSource::assert_refused("module twice(x: f64) -> f64 { x * 2.0 }\nmodule Top() { let y = twice(ac_stim(1.0)); }", "E0450", "twice(ac_stim(1.0))", &["ac_stim"]);
-        PositionSource::assert_refused("module bad() -> f64 { ac_stim(1.0) }\nmodule Top() { let y = bad(); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
-        PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0)); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        // POS-04 AC 1, as SM-23 amends it (user-approved 2026-12-22): row 20 admits `linearized`, so `ac_stim` in a body `let`,
+        // in the argument of an operand, in a result expression, in an input of a core module and in the input of
+        // `last_accepted` is legal, as in the `analog` block; a reaction body (row 22) is `E0450`, written there or reached
+        // through a body `let`
+        for body in [
+            "module Top() { let x = ac_stim(1.0); }",
+            "module Top() { let x = ddt(ac_stim(1.0), None); }",
+            "module twice(x: f64) -> f64 { x * 2.0 }\nmodule Top() { let y = twice(ac_stim(1.0)); }",
+            "module good() -> f64 { ac_stim(1.0) }\nmodule Top() { let y = good(); }",
+            "module Top(p: Electrical) { let y = last_accepted(ac_stim(1.0)); }",
+            "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0)); }",
+            "module Top(p: Electrical) { }\nanalog for Top { let x = ac_stim(1.0); }",
+        ] {
+            CheckedSource::assert_standard_top_clean(body, "Top");
+        }
         PositionSource::assert_refused("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { bound_step(1.0); } }", "E0450", "bound_step(1.0)", &["bound_step"]);
-        CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { let x = ac_stim(1.0); }", "Top");
+        PositionSource::assert_refused("module Top(in clk: Bit) { let s = ac_stim(1.0); }\ndigital for Top { on clk.rise() { let x = s; } }", "E0450", "s", &[]);
     }
 
     #[test]
@@ -624,7 +631,7 @@ mod function_bodies {
 
     #[test]
     fn pos04_ac6_function_called_body_admit_what_call_site() {
-        // POS-04 AC 6, row 24: a body admits what its call site admits, at most `continuous`. A function that probes is no
+        // POS-04 AC 6, row 24: a body admits what its call site admits (SM-23). A function that probes is no
         // error in itself (§3.1.4): called where `continuous` is admitted it checks, called in a definition (`discrete`) it is
         // `E0336` at the call, naming the function and the probe; a read of the solve called in a param default is `E0321`
         let probe = "fn level(a: Electrical) -> f64 { v(a) }\nfn clock() -> f64 { now() }\n";
@@ -633,10 +640,12 @@ mod function_bodies {
         PositionSource::assert_refused(&format!("{probe}module Top() {{ k: f64 = clock(); }}"), "E0321", "clock()", &["clock", "now"]);
         // a probe of anything in a function is no `E0450`, whether or not it is a handle: `potential(gnd)` called in `analog`
         CheckedSource::assert_standard_top_clean("fn level(a: Electrical) -> f64 { potential(gnd) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }", "Top");
-        // what only `analog` admits (stage `linearized`) is `E0450` in the body, also when the function is called from `analog`
-        PositionSource::assert_refused("fn s() -> f64 { ac_stim(1.0) }\nmodule Top(p: Electrical) { }\nanalog for Top { v(p) +> s(); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
-        PositionSource::assert_refused("fn cap() { bound_step(1.0); }\nmodule Top(p: Electrical) { }\nanalog for Top { cap(); }", "E0450", "bound_step(1.0)", &["bound_step"]);
-        PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let f = |x: f64| ac_stim(x); v(p) +> f(1.0); }", "E0450", "ac_stim(x)", &["ac_stim"]);
+        // the stage `linearized` stands in a body when the call site admits it (SM-23, user-approved 2026-12-22): called from
+        // `analog` or from a body `let` it checks; called from a reaction it is `E0450` at the call
+        CheckedSource::assert_standard_top_clean("fn s() -> f64 { ac_stim(1.0) }\nmodule Top(p: Electrical) { let b = s(); }\nanalog for Top { v(p) +> s() + b; }", "Top");
+        CheckedSource::assert_standard_top_clean("fn cap() { bound_step(1.0); }\nmodule Top(p: Electrical) { }\nanalog for Top { cap(); }", "Top");
+        CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { let f = |x: f64| ac_stim(x); v(p) +> f(1.0); }", "Top");
+        PositionSource::assert_refused("fn s() -> f64 { ac_stim(1.0) }\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let x = s(); } }", "E0450", "s()", &["s", "ac_stim"]);
     }
 }
 
@@ -650,33 +659,44 @@ mod linearized_forms {
 
     #[test]
     fn stage06_ac1_ddx_ac_stim_bound_step_written_body() {
-        // STAGE-06 AC 1: `ddx`, `ac_stim` or `bound_step` written in a body `let`, in the argument of a value input, in a
-        // reaction or in the body of a `fn` is `E0450`, at the form (at the whole `let` value when the form is its argument),
-        // naming it. Written in a definition it is `E0336`, the code of its row 12 (B.2.1: one code per position; the E0450 row
-        // of Part IV no longer lists "a definition"), and its message names the first later part it reads (the probe in `ddx`).
-        // In the input of a `noise`, `delay` or `white_noise` of an `analog` block it is legal (AC 2)
+        // STAGE-06 AC 1, as SM-23 amends it (user-approved 2026-12-22): `ddx`, `ac_stim` or `bound_step` written in a reaction,
+        // or in the body of a `fn` a reaction calls, is `E0450`, at the form (the call, for the `fn`), naming it. Written in a
+        // definition it is `E0336`, the code of its row 12, and its message names the first later part it reads
         for (form, name) in FORMS {
             let bound = form.starts_with("bound_step");
             let value = if bound { "{ bound_step(1.0); 1.0 }".to_string() } else { form.to_string() };
             let at = if bound { value.as_str() } else { form };
-            PositionSource::assert_refused(&format!("module Top(p: Electrical) {{ let x = {value}; }}"), "E0450", at, &[name]);
-            PositionSource::assert_refused(&format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nmodule Top(p: Electrical) {{ let y = twice({value}); }}"), "E0450", &format!("twice({value})"), &[name]);
             PositionSource::assert_refused(&format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on clk.rise() {{ let x = {value}; }} }}"), "E0450", at, &[name]);
-            PositionSource::assert_refused(&format!("fn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ }}\nanalog for Top {{ v(p) +> f(p); }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("fn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on clk.rise() {{ let x = f(p); }} }}"), "E0450", "f(p)", &[]);
             PositionSource::assert_refused(&format!("module Top(p: Electrical, out q: Bit<f64>) {{ q = {value}; }}"), "E0336", at, &[]);
         }
     }
 
     #[test]
     fn stage06_ac2_ddx_ac_stim_bound_step_written_statement() {
-        // STAGE-06 AC 2: the same forms written in a statement of an `analog` block are legal, as a statement, the value of a
-        // `let`, the right side of a contribution or an input of `noise`, `delay` or `white_noise` there (row 23, §14.3.1)
+        // STAGE-06 AC 2, as SM-23 amends it: the same forms are legal in a statement of an `analog` block (as a statement, the
+        // value of a `let`, the right side of a contribution, an input of `noise`, `delay`, `white_noise` and `last_accepted`),
+        // in a body `let`, in the argument of an operand, in the input of a core module placed in the body and in the body of
+        // a `fn` called from the `analog` block or from a body `let` (rows 20, 23 and 24 of B.2.1)
         for (form, _) in FORMS {
             let value = if form.starts_with("bound_step") { "{ bound_step(1.0); 1.0 }" } else { form };
-            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); let d = delay({value}, 1n, 2n); let w = white_noise({value});");
+            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); let d = delay({value}, 1n, 2n); let w = white_noise({value}); let l = last_accepted({value});");
             CheckedSource::assert_standard_top_clean(&format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {analog} }}"), "Top");
+            let body = format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nfn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ let x = {value}; let y = twice({value}); let d = delay({value}, 1n, 2n); let l = last_accepted({value}); let z = f(p); }}\nanalog for Top {{ v(p) +> x + y + d + f(p) + z; }}");
+            CheckedSource::assert_standard_top_clean(&body, "Top");
         }
         CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { bound_step(1.0); }", "Top");
+    }
+
+    #[test]
+    fn sm23_ac4_reaction_reading_linearized_is_e0450() {
+        // SM-23 AC 4: a reaction reads `ddx` written there, through a body `let` and through a `fn`: `E0450`, the code of row 22,
+        // the one position left that refuses `linearized` (no small-signal sweep exists at an event instant)
+        let items = "fn rate(p: Electrical) -> f64 { ddx(v(p) * v(p), v(p)) }\n";
+        let top = |body: &str, reaction: &str| format!("{items}module Top(in clk: Bit, p: Electrical) {{ {body} }}\ndigital for Top {{ on clk.rise() {{ let x = {reaction}; }} }}");
+        PositionSource::assert_refused(&top("", "ddx(v(p), v(p))"), "E0450", "ddx(v(p), v(p))", &["ddx"]);
+        PositionSource::assert_refused(&top("let g = ddx(v(p) * v(p), v(p));", "g"), "E0450", "g", &[]);
+        PositionSource::assert_refused(&top("", "rate(p)"), "E0450", "rate(p)", &[]);
     }
 }
 
@@ -733,8 +753,8 @@ mod value_input_positions {
         // fault whose byte offsets nest (the second file's value inside the first's) say both
         use piperine_language::pom::{Design, StandardLibrary};
         use piperine_language::types::Types;
-        let lib = "mod two;\nmodule One() { let y = ac_stim(1.0) + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0; }\n";
-        let other = "// padding\nmodule Two() { let y = ac_stim(2.0); }\n";
+        let lib = "mod two;\nmodule One(in c: Bit) { }\ndigital for One { on c.rise() { let y = ac_stim(1.0) + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0; } }\n";
+        let other = "// padding\nmodule Two(in c: Bit) { }\ndigital for Two { on c.rise() { let y = ac_stim(2.0); } }\n";
         let mut builder = Design::builder();
         for path in StandardLibrary::paths() {
             builder = builder.std_source(path.trim_start_matches("std/"), StandardLibrary::file(path).expect("an embedded file").to_string());
@@ -816,7 +836,9 @@ mod one_fault_once {
         // T604 (F4): a value already reported at its binding is not reported where it is read; a const generic argument and a
         // width that do not fold are one fault each (`E0188`, and `E0103` for the width, B.2.1 row 2), not that and the judge's,
         // and not a `P0001` besides
-        assert_eq!(FaultSource::codes_of("module Top() { let y = ac_stim(1.0); let z = y; let w = { y }; }"), ["E0450"]);
+        // re-pinned by SM-23 (a body `let` admits `ac_stim`): the value is reported at its binding in a reaction, the one
+        // position left that refuses it, and not where the reaction reads it
+        assert_eq!(FaultSource::codes_of("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let y = ac_stim(1.0); let z = y; let w = { y }; } }"), ["E0450"]);
         // re-pinned (T244, P3.2): the argument is typed before it is evaluated, so `temperature() as usize`, which has no `As`
         // impl from `Option<f64>` (§1.4.5), is its own fault `E0182` the checker never typed before; the stage is still one `E0188`
         assert_eq!(FaultSource::codes_of("module Taps<const N: usize>(a: Electrical) { }\nmodule Top() { signal x: Electrical; let t = Taps::<{ temperature() as usize }>(x); }"), ["E0188", "E0182"]);
@@ -858,20 +880,19 @@ mod function_value_positions {
 
     #[test]
     fn a_closure_in_a_reported_statement_is_judged() {
-        // T609 (5b verification F2): the closure literal is a position of its own (row 24), so the outer-first skip does not
-        // hide what its body says: both `ac_stim(1.0)` and `bound_step(x)` are `E0450`, one each
-        let src = "module Top() { let y = ac_stim(1.0) + { let g = |x: f64| { bound_step(x); x }; 0.0 }; }";
-        let found = CheckedSource::standard_expected_diagnostics(src);
-        assert_eq!(CheckedSource::codes(&found), ["E0450", "E0450"], "{:?}", CheckedSource::messages(&found));
-        // a `let` of the same row written in the closure is not the outer statement's fault: it is said too, once, and a call
-        // that is not inside a closure stays covered by the outer one
-        let src = "module Top() { let y = ac_stim(1.0) + { let g = |x: f64| { let z = ac_stim(2.0); x }; 0.0 }; }";
-        let found = CheckedSource::standard_expected_diagnostics(src);
-        assert_eq!(CheckedSource::codes(&found), ["E0450", "E0450"], "{:?}", CheckedSource::messages(&found));
-        let snippets: Vec<&str> = found.iter().map(|found| CheckedSource::snippet(src, found)).collect();
-        assert_eq!(snippets, ["ac_stim(1.0) + { let g = |x: f64| { let z = ac_stim(2.0); x }; 0.0 }", "{ let z = ac_stim(2.0); x }"]);
-        let src = "module Top() { let y = ac_stim(1.0) + { let z = ac_stim(2.0); 0.0 }; }";
-        assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src)), ["E0450"], "{src}");
+        // T609 (5b verification F2), re-pinned by SM-23: the body of a closure admits what its call site admits (row 24), so the
+        // one position that still refuses `linearized`, a reaction (row 22), says its `let` once, whatever the closure holds
+        let reaction = |value: &str| format!("module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ let y = {value}; }} }}");
+        let inner = "{ let z = ac_stim(2.0); x }";
+        for body in ["{ bound_step(x); x }", inner] {
+            for result in ["0.0", "g(0.0)"] {
+                let src = reaction(&format!("ac_stim(1.0) + {{ let g = |x: f64| {body}; {result} }}"));
+                let found = CheckedSource::standard_expected_diagnostics(&src);
+                assert_eq!(CheckedSource::codes(&found), ["E0450"], "{src}: {:?}", CheckedSource::messages(&found));
+            }
+        }
+        let src = reaction("ac_stim(1.0) + { let z = ac_stim(2.0); 0.0 }");
+        assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)), ["E0450"], "{src}");
         // the discriminating case (v6a-check, finding 1): the closure is never called, row 24 says nothing of its body, and the
         // `delay` written in it is its own fault beside the one the outer `td` says
         let src = "module Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> delay(v(a), v(a) * 1n + { let g = |y: f64| delay(y, v(a) * 2n); 0.0 }); }";

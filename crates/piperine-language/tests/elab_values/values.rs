@@ -597,17 +597,73 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
 }
 
 #[test]
-fn expect_with_a_message_elaboration_cannot_read_is_p0001() {
-    // CAT-03 AC 8 as amended by code-clarity P16-2: `expect(self, msg: str)` is typed from its declaration, so the checker
-    // accepts any `str`; the fault names its text at compile time, so the message must be one elaboration reads. A function's
-    // result is one (T750, §1.2.9); a text chosen by a run-time value is not, and is `P0001` naming `expect`.
+fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
+    // CAT-03 AC 8 and §1.2.9 (T755): a `str` is a value. One elaboration knows is written where it stands (`unwrap`'s form
+    // with its text); one the run chooses is read from the design's table by the message of `expect` and of `panic`, and
+    // by the ordering comparisons.
     let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
     let ir = SourceElaboration::ir(&read, "Top");
-    assert_eq!(ir.expressions().filter_map(|e| match e { piperine_ir::Expression::Unwrap { message, .. } => Some(message.clone()), _ => None }).collect::<Vec<_>>(), ["it is there"]);
-    let source = ElaborationForms::reaching("fn f(o: Option<u8>, c: bool) -> u8 { o.expect(if c { \"a\" } else { \"b\" }) }", &["f(Some(3), true)"]);
-    let refused = SourceElaboration::run(&source, "Top").expect_err("a message chosen at run time");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{source}");
-    assert!(refused[0].diagnostic.message.contains("expect"), "{}", refused[0].diagnostic.message);
+    assert_eq!(ir.expressions().filter_map(|e| match e { Expression::Unwrap { message, .. } => Some(message.clone()), _ => None }).collect::<Vec<_>>(), ["it is there"]);
+    let items = "fn pick(c: bool) -> str { if c { \"b\" } else { \"a\" } }\n\
+                 fn expected(o: Option<u8>, c: bool) -> u8 { o.expect(pick(c)) }\n\
+                 fn failed(c: bool) -> u8 { if c { panic(pick(c)) } else { 1 } }\n\
+                 fn ordered(c: bool) -> bool { pick(c) < \"b\" }\n\
+                 fn same(c: bool) -> bool { let w = pick(c); w == \"a\" }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["expected(Some(3), true)", "failed(false)", "ordered(true)", "same(true)"]), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let read = Read { ir: &ir };
+    for name in ["expected", "failed"] {
+        let reached = read.reach_through_calls(read.body_of(name));
+        let messages: Vec<ValueType> = reached.iter().filter_map(|e| match ir.expression(*e) { Expression::Panic { message } => Some(ir.expression_type(*message).clone()), _ => None }).collect();
+        assert_eq!(messages, [ValueType::Text], "`{name}` panics with a `str` of the run:\n{}", read.function_text(name));
+    }
+    for (name, operator) in [("ordered", BinaryOp::LessThan), ("same", BinaryOp::Eq)] {
+        let compared: Vec<ValueType> = read
+            .reach_through_calls(read.body_of(name))
+            .into_iter()
+            .filter_map(|e| match ir.expression(e) { Expression::Binary { operator: found, left, .. } if *found == operator => Some(ir.expression_type(*left).clone()), _ => None })
+            .collect();
+        assert_eq!(compared, [ValueType::Text], "`{name}` compares two `str` of the run:\n{}", read.function_text(name));
+    }
+}
+
+#[test]
+fn a_panic_fits_the_type_its_position_expects() {
+    // T754, §1 rule 11: `panic` gives no value, so a branch of an `if`, an arm of a `match` and a whole body that end in it
+    // check, and each is one IR form of the type of its position (§1.5.16), its message the text of the design's table.
+    let items = "fn a(c: bool) -> u8 { if c { 1 } else { panic(\"low\") } }\nfn b(o: Option<u8>) -> u8 { match o { Some(x) => x, None => panic(\"none\") } }\nfn d() -> u8 { panic(\"always\") }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["a(true)", "b(Some(1))", "d()"]), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let read = Read { ir: &ir };
+    for (name, text) in [("a", "low"), ("b", "none"), ("d", "always")] {
+        let panics: Vec<(ValueType, Option<String>)> = read
+            .reach_through_calls(read.body_of(name))
+            .into_iter()
+            .filter_map(|e| match ir.expression(e) {
+                Expression::Panic { message } => {
+                    let written = match ir.expression(*message) {
+                        Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")).map(str::to_string),
+                        _ => None,
+                    };
+                    Some((ir.expression_type(e).clone(), written))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(panics, [(ValueType::UnsignedInteger(8), Some(text.to_string()))], "`{name}`:\n{}", read.function_text(name));
+    }
+}
+
+#[test]
+fn a_panic_on_a_path_that_runs_at_elaboration_is_e0104_with_its_text() {
+    // T754, §1 rule 11: the path a const expression takes runs at elaboration, so its panic is `E0104` naming the text; the
+    // path it does not take does not run.
+    let items = "fn pick(c: bool) -> u8 { if c { 1 } else { panic(\"no such case\") } }\nconst K: u8 = pick(false);\nfn f() -> u8 { K }";
+    let err = SourceElaboration::run(&ElaborationForms::reaching(&items, &["f()"]), "Top").expect_err("a panic in a const");
+    assert_eq!(SourceElaboration::codes(&err), ["E0104"], "{items}");
+    assert!(err[0].diagnostic.message.contains("no such case"), "{}", err[0].diagnostic.message);
+    let taken = items.replace("pick(false)", "pick(true)");
+    SourceElaboration::ir(&ElaborationForms::reaching(&taken, &["f()"]), "Top");
 }
 
 #[test]
@@ -856,4 +912,56 @@ fn a_module_body_closure_that_probes_elaborates() {
     let src = "module Top() { signal p: Electrical; let c = |y: f64| y + v(p); let z = c(1.0); }\nanalog for Top { v(p) +> z - z + 2.0; }";
     let printed = SourceElaboration::ir(src, "Top").print_structural();
     assert!(printed.contains("probe(p"), "`z` reads the probe: {printed}");
+}
+
+/// Designs over a chain of 40 module-body `let`s after `a0`, each reading the one before it twice: a walk per path is
+/// 2^40 reads, one per name is 40.
+struct LetChain;
+
+impl LetChain {
+    /// The links of the chain.
+    const LINKS: usize = 40;
+
+    /// The `let`s `a0 = first;`, `a1 = a0 + a0;` up to `a40`.
+    fn lets(first: &str) -> String {
+        let links: Vec<String> = (1..=Self::LINKS).map(|link| format!("let a{link} = a{previous} + a{previous};", previous = link - 1)).collect();
+        format!("let a0 = {first}; {}", links.join(" "))
+    }
+
+    /// `body` declared beside the chain in `Top`, with the `analog` block `analog` when it is not empty.
+    fn top(body: &str, analog: &str) -> String {
+        let lets = Self::lets("g");
+        let block = if analog.is_empty() { String::new() } else { format!("analog for Top {{ {analog} }}") };
+        format!("module Top() {{ signal a: Electrical; g: f64 = 1.0; {lets} {body} }}\n{block}")
+    }
+}
+
+#[test]
+fn a_chain_of_module_body_lets_is_read_once_per_name() {
+    // T759: a drive, a `ddt` state and a closure bind each name of the chain once in the value that reads it, and the
+    // operating-point variables of the chain place the same statements: the design is linear in the chain, at most 16
+    // expressions a link
+    let drive = LetChain::top("signal y: f64; y = a40;", "");
+    let state = LetChain::top("", "i(a, gnd) +> v(a) * ddt(a40 * v(a)) * 1.0e-12;");
+    let closure = LetChain::top("", "let scaled = |x: f64| x * a40; i(a, gnd) +> scaled(v(a));");
+    // the same chain over a probe, read by the `analog` block itself
+    let probes = format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a40 * 1.0e-12; }}", LetChain::lets("v(a)"));
+    for source in [drive, state, closure, probes] {
+        let ir = SourceElaboration::ir(&source, "Top");
+        let expressions = ir.expressions().count();
+        assert!(expressions <= 16 * LetChain::LINKS, "{expressions} expressions for {source}");
+    }
+}
+
+#[test]
+fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
+    // T759: the evaluator reads a chain once per name, so the condition is decided, with the exact value 2^40
+    let lets = LetChain::lets("1.0");
+    for (expected, children) in [("1099511627776.0", vec!["taken"]), ("1099511627775.0", vec![])] {
+        let source = format!("module Mark() {{ g: f64 = 1.0; }}\nmodule Top() {{ {lets} if a40 == {expected} {{ let taken = Mark(); }} }}");
+        let ir = SourceElaboration::ir(&source, "Top");
+        let top = ir.bodies().find(|body| body.name() == "Top").expect("a body Top");
+        let names: Vec<&str> = top.children().iter().map(|child| child.name.as_str()).collect();
+        assert_eq!(names, children, "{expected}");
+    }
 }

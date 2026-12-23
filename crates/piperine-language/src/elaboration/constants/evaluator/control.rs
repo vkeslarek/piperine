@@ -16,6 +16,7 @@
 use crate::pom::LanguageItem;
 use crate::types::{Callee, CheckedType, ConstTerm, GenericValue};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use piperine_ir::TypeConstant;
 
@@ -39,7 +40,16 @@ pub(super) enum FnValue {
     /// A generic `fn` item at the arguments the check recorded where its name is written, `site`.
     Instance { function: DeclarationId, site: BodyExpressionId },
     /// A closure: the patterns of its parameters, its body, and what it captured, the functions its locals held among them.
-    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant> },
+    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant>, made: Arc<MadeIn> },
+}
+
+/// What a closure reads of the place it was written besides its captured locals (§1.5.14): the generic arguments of the
+/// instance that wrote it and the params bound there, which are the ones its body reads wherever it is called.
+pub(super) struct MadeIn {
+    /// The generic arguments of the instance.
+    substitution: crate::types::Substitution,
+    /// The params and const parameters bound there.
+    bindings: Bindings,
 }
 
 /// One argument of a call: its value, a function value as any other.
@@ -398,8 +408,9 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// value. A `for` over anything but a range of integers is refused by name.
     fn exec_for(&mut self, expr: BodyExpressionId, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let iter = self.peel(iter);
-        let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.design.expression_node(iter).kind else {
-            // an array, a named range or an iterator chain: its elements in order (`composite.rs`)
+        let wide = self.range_element(iter).and_then(|element| element.integer_shape()).is_some_and(|(width, _)| width > 64);
+        let (false, &BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive }) = (wide, &self.design.expression_node(iter).kind) else {
+            // an array, a named range, an iterator chain or a range of integers past 64 bits: its elements in order (`composite.rs`)
             let sequence = self.fold(iter, bindings)?;
             let elements = self.elements_of(iter, sequence)?;
             let (mut trips, mark) = (0, self.arena_mark());
@@ -466,7 +477,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
         let kind = self.design.pattern_node(pat).kind.clone();
         match &kind {
-            BodyPatternKind::Wild => Ok(true),
+            BodyPatternKind::Wild | BodyPatternKind::Rest => Ok(true),
             BodyPatternKind::Identifier { resolution: res, sub, binding, .. } => match self.named_constant(*res) {
                 Some((named, own)) => self.scalar_equal(own.as_ref(), value, named).ok_or_else(|| ConstFault::internal(at, "a pattern compared with no type that reads it")),
                 None => {
@@ -530,10 +541,10 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The function `expr` is when it is one: a closure (capturing the locals as they are now), the
     /// name of a `fn`, or a local that holds a function.
-    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId) -> Option<FnValue> {
+    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<FnValue> {
         let expr = self.peel(expr);
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr) }),
+            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr), made: self.made_here(bindings) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
                     DeclarationKind::Fn(_) if self.types.instantiation(expr).is_some() => Some(FnValue::Instance { function: decl, site: expr }),
@@ -545,6 +556,11 @@ impl<'d, 't> ConstEval<'d, 't> {
             },
             _ => None,
         }
+    }
+
+    /// What a closure written here reads besides its locals.
+    pub(super) fn made_here(&self, bindings: &Bindings) -> Arc<MadeIn> {
+        Arc::new(MadeIn { substitution: self.substitution.clone(), bindings: bindings.clone() })
     }
 
     /// What the closure `expr` captures where it is written: the locals it reads, by value (§1.5.14). A closure the check
@@ -568,15 +584,19 @@ impl<'d, 't> ConstEval<'d, 't> {
                 self.leave_instance(outer);
                 result
             }
-            FnValue::Closure { params, body, captured } => {
+            FnValue::Closure { params, body, captured, made } => {
                 self.enter(expr)?;
                 let mark = self.arena_mark();
                 let outer = std::mem::replace(&mut self.locals, captured);
-                let bound = self.bind_parameters(expr, &params, arguments, bindings);
+                // the generic arguments and params are those of where it was written, not of where it is called
+                let caller = self.set_substitution(made.substitution.clone());
+                let read = bindings.overlaid(&made.bindings);
+                let bound = self.bind_parameters(expr, &params, arguments, &read);
                 let result = match bound {
-                    Ok(()) => crate::stack::Stack::deep(|| self.exec(body, bindings)),
+                    Ok(()) => crate::stack::Stack::deep(|| self.exec(body, &read)),
                     Err(fault) => Err(fault),
                 };
+                self.set_substitution(caller);
                 self.depth -= 1;
                 self.locals = outer;
                 let value = self.returned(result)?;
@@ -653,6 +673,13 @@ impl<'d, 't> ConstEval<'d, 't> {
         // method call `x.f(..)` does, as a body lowers it (§3.7.8)
         if let (Some(Callee::Method(_) | Callee::Bound { .. }), Some((receiver, rest))) = (self.types.callee(expr), args.split_first()) {
             return self.method(expr, *receiver, rest, bindings);
+        }
+        // `panic` on a path that runs at elaboration is the `E0104` of that path, with the text it names (§1 rule 11)
+        if let Some(Callee::Core(LanguageItem::Panic)) = self.types.callee(expr)
+            && let Some(message) = args.first()
+        {
+            let (_, text) = self.text_of_expression(*message, bindings)?;
+            return Err(ConstFault::Panic { expression: expr, what: text.to_string() });
         }
         let function = self.called_function(expr, bindings)?;
         let arguments = self.bound_arguments(expr, args, bindings)?;

@@ -32,7 +32,8 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         scope.analog.nesting += 1;
-        let lowered = self.lower_closure_body(scope, closure, body);
+        let read_at = self.expression_origin(body);
+        let lowered = self.lower_rooted(scope, read_at, |values, scope| values.lower_closure_body(scope, closure, body));
         scope.analog.nesting -= 1;
         for (decl, original) in copies {
             scope.values.local_index.insert(decl, original);
@@ -102,7 +103,11 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A function's name used as a value: `Expr::FunctionRef` of its function.
-    pub(super) fn lower_function_value(&mut self, (expr, function): (BodyExpressionId, DeclarationId), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_function_value(&mut self, scope: &mut ElaboratorScope, (expr, function): (BodyExpressionId, DeclarationId), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.function_reach(function).holds_site() {
+            let span = self.state.design.expression_node(expr).span;
+            return self.refuse_site_value(scope, span);
+        }
         // a generic function is held at the instance the check recorded where its name is written
         let (id, ret) = match self.state.types.instantiation(expr) {
             Some(_) => {
@@ -168,6 +173,13 @@ impl ValueLowering<'_, '_, '_> {
             }
             _ => return None,
         };
+        self.expand_closure_body(scope, (source, bound_as), args)
+    }
+
+    /// The body of the closure `source`, read through the name `bound_as`, lowered where its call with `args` stands, its
+    /// parameters standing for the lowered arguments. `None` for an expression that is no closure, one that leaves early or
+    /// takes another number of parameters; `Some(None)` after a diagnostic.
+    pub(in crate::elaboration) fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
         // a closure that leaves early is called, its `return` and `?` leaving it alone (§1.5.15)
         if self.leaves_early(body) {
@@ -181,6 +193,12 @@ impl ValueLowering<'_, '_, '_> {
         let before = scope.analog.values.clone();
         // each parameter stands for its lowered argument
         for (name, arg) in names.into_iter().zip(args) {
+            if self.analog().holds_site_callable(scope, *arg) {
+                let environment = std::rc::Rc::new(scope.current_environment());
+                scope.values.let_sources.insert(name, *arg);
+                scope.values.let_environment.insert(name, environment);
+                continue;
+            }
             let Some(value) = self.lower_expression(scope, *arg) else { return Some(None) };
             scope.analog.values.insert(name, value);
         }

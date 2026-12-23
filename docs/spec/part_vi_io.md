@@ -239,9 +239,14 @@ A **path** is the hierarchical name of an item of the elaborated design:
    holding an array, `bus[0]` (`GAPS.md` H20). A path that
    names a `let` of a nested block, or of an elaboration-value type, is `E0801`. A `let` of an
    `analog` block that has the name of a param, a port, a signal or a body `let` of its module
-   does not rename the item: **the item of the body keeps the path** and the shadowing `let` is
-   not listed; one block that binds a name twice lists it once, with the value of its last
-   binding. The `///` text of a quantity of a nature, a reaction, a definition and a generation
+   does not rename the item: **the item of the body keeps the path** `Top.g.rd`, and the
+   shadowing `let` is read at **`Top.g.analog.rd`**, as ngspice reads its `@g[rd]` beside the
+   param. Every top-level `let` of an `analog` block is read under `analog`, the one that
+   shadows nothing at both paths; `analog` is a keyword, so the component names no item, and a
+   path under it that names no such `let`, a body `let` among them, is `E0801` *(PARA REVISÃO:
+   the coordinator's ruling of 2026-12-22, SM-24)*. One block that binds a name twice lists it
+   once, with the value of its last binding. A parent module reads the same `analog` `let` at
+   `inst.analog.name`, the one path it shares with the host (§8.2.8; PARA REVISÃO, SM-29). The `///` text of a quantity of a nature, a reaction, a definition and a generation
    is metadata, read in comment order; the docs of a statement are kept in the tree and have no
    other effect (A.4).
 
@@ -252,7 +257,7 @@ A **path** is the hierarchical name of an item of the elaborated design:
 | ports | the port list | `list` |
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
-| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`; an OSDI model's opvars (§8.5) | `get` after an analysis |
+| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`, a `let` of the `analog` block also under `analog` (rule 5); an OSDI model's opvars (§8.5) | `get` after an analysis |
 | streams and checks | every `emit` site, with field names and types (§19) | `list`, subscribe before the run |
 | gradients | every gradient param | `∂(record)/∂p` after an analysis (§23.3) |
 

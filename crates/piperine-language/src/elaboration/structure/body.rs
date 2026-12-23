@@ -231,6 +231,7 @@ impl StructureLowering<'_, '_, '_> {
                 param_specs.push(spec);
             }
         }
+        self.values().reserve_let_slots(&mut scope, module);
         self.lower_nodes(module);
         self.lower_nested_demands(&scope, module);
         let ammeters = self.analog().lower_ammeters(&mut scope, module);
@@ -263,6 +264,7 @@ impl StructureLowering<'_, '_, '_> {
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
         let (mut observables, unlisted) = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
+        self.values().type_let_slots(&mut scope);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
             origin: self.state.locator.declaration(module),

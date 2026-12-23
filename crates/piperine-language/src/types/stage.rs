@@ -9,7 +9,10 @@
 mod bindings;
 mod content;
 mod contract;
+mod dispatch;
 mod effect;
+mod environments;
+mod fixed_point;
 mod held;
 mod inference;
 mod input_positions;

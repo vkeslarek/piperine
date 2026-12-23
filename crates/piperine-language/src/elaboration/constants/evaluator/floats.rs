@@ -83,8 +83,8 @@ impl Ieee754 for f32 {
         Some(match method {
             CalleeMethod::Powf => self.powf(other),
             CalleeMethod::Atan2 => self.atan2(other),
-            CalleeMethod::Min => self.min(other),
-            CalleeMethod::Max => self.max(other),
+            CalleeMethod::Min => NativeFloats::minimum_f32(self, other),
+            CalleeMethod::Max => NativeFloats::maximum_f32(self, other),
             CalleeMethod::RemEuclid => self.rem_euclid(other),
             CalleeMethod::Hypot => self.hypot(other),
             CalleeMethod::Copysign => self.copysign(other),
@@ -157,8 +157,8 @@ impl Ieee754 for f64 {
         Some(match method {
             CalleeMethod::Powf => self.powf(other),
             CalleeMethod::Atan2 => self.atan2(other),
-            CalleeMethod::Min => self.min(other),
-            CalleeMethod::Max => self.max(other),
+            CalleeMethod::Min => NativeFloats::minimum_f64(self, other),
+            CalleeMethod::Max => NativeFloats::maximum_f64(self, other),
             CalleeMethod::RemEuclid => self.rem_euclid(other),
             CalleeMethod::Hypot => self.hypot(other),
             CalleeMethod::Copysign => self.copysign(other),

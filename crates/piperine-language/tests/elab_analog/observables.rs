@@ -1,6 +1,6 @@
 //! Scope: the named `let`s of a body in the IR the elaborator builds: a top-level `let` of an
 //! `analog` block is listed, one of a nested block is not, an `analog` `let` that shadows a param is
-//! left out, a name bound twice is listed once, and a `let` of any type with `Repr` is listed (a closure is not). Each source is a module `M` placed by `Top`.
+//! listed under `analog.<name>` alone, a name bound twice is listed once, and a `let` of any type with `Repr` is listed (a closure is not). Each source is a module `M` placed by `Top`.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -13,11 +13,11 @@ impl Sources {
         format!("module M(a: Electrical, o: Electrical) {{ k: f64 = 2.0; }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}")
     }
 
-    /// The names of the observables of the body `M` of the design whose `analog` block is `body`.
+    /// The host names of the observables of the body `M` of the design whose `analog` block is `body`.
     fn listed(body: &str) -> Vec<String> {
         let ir = SourceElaboration::ir(&Self::design(body), "Top");
         let body = ir.bodies().find(|b| b.name().starts_with("M")).expect("the body M");
-        body.observables().iter().map(|observable| observable.name.clone()).collect()
+        body.observables().iter().map(|observable| observable.host_name()).collect()
     }
 }
 
@@ -33,7 +33,9 @@ fn a_let_of_a_nested_block_is_not_listed() {
 
 #[test]
 fn an_analog_let_that_shadows_a_param_is_not_listed_and_a_name_bound_twice_is_listed_once() {
-    assert_eq!(Sources::listed("let k = k * 2.0; let x = 1.0; let x = x + v(a, gnd); v(o, gnd) +> x * k;"), vec!["x".to_string()]);
+    // re-pinned by SM-24 (the coordinator's ruling of 2026-12-22): the shadowing `k` is listed, under `analog.k` alone, so `k`
+    // still names the param
+    assert_eq!(Sources::listed("let k = k * 2.0; let x = 1.0; let x = x + v(a, gnd); v(o, gnd) +> x * k;"), vec!["analog.k".to_string(), "x".to_string()]);
 }
 
 #[test]
@@ -41,8 +43,10 @@ fn a_let_of_the_module_body_is_listed_before_the_analog_lets() {
     let source = "module M(a: Electrical, o: Electrical) { k: f64 = 2.0; let half = k / 2.0; }\nanalog for M { let half = 1.0; let id = v(a, gnd); v(o, gnd) +> id * half; }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { }(a, o); }";
     let ir = SourceElaboration::ir(source, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-    let names: Vec<(String, piperine_ir::ObservableScope)> = body.observables().iter().map(|observable| (observable.name.clone(), observable.scope)).collect();
-    assert_eq!(names, vec![("half".to_string(), piperine_ir::ObservableScope::Body), ("id".to_string(), piperine_ir::ObservableScope::Analog)]);
+    let names: Vec<(String, piperine_ir::ObservableScope)> = body.observables().iter().map(|observable| (observable.host_name(), observable.scope)).collect();
+    // re-pinned by SM-24: the `analog` `half` that shadows the body's is listed under `analog.half`
+    let listed = [("half", piperine_ir::ObservableScope::Body), ("analog.half", piperine_ir::ObservableScope::Analog), ("id", piperine_ir::ObservableScope::Analog)];
+    assert_eq!(names, listed.map(|(name, scope)| (name.to_string(), scope)).to_vec());
 }
 
 #[test]

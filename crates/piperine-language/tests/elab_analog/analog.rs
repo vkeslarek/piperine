@@ -477,3 +477,14 @@ fn an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow() {
     let left_out = SourceElaboration::ir(&source("true"), "Top").print_structural();
     assert!(!left_out.contains("1e-6"), "{left_out}");
 }
+
+#[test]
+fn a_guarded_limit_reading_a_limit_let_makes_one_site_per_call() {
+    // §14.7.2a: the input of the second `limit` reads the first's result, its own site, never a second one
+    let src = "fn keep(new: f64, old: f64) -> f64 { new }\nmodule D(a: Electrical) { }\nanalog for D { if v(a) > 0.0 { let x = limit(v(a), |n, o| n); let y = limit(x - 1.0, keep); i(a) +> y; } else { let x = -limit(v(a), keep); let y = limit(x + 1.0, keep); i(a) +> y; } }\nmodule Top() { let d = D { }(gnd); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let body = ir.bodies().find(|b| b.name() == "D").expect("body D");
+    let names: Vec<&str> = body.limits().iter().map(|site| site.name.as_str()).collect();
+    assert_eq!(names, ["x", "y", "limit2", "y3"], "one site per `limit` written");
+    assert!(body.limits().iter().all(|site| site.enabled.is_some()), "each carries its condition");
+}

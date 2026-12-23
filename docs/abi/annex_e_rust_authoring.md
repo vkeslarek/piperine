@@ -53,15 +53,15 @@ entry was declared (ABI §1.5), and then the methods of its own table:
 | --- | --- |
 | `ContinuousPinSpecification` | `unit`, `hold_potential`, `potential_tolerance`, `flow_tolerance` |
 | `DiscretePinSpecification` | `unit`, `flag(DiscretePinFlag)`, `initial_value(bytes)`, `element_count` |
-| `TermSpecification` | `state_tolerance(ToleranceSource)`, `maximum_delay(ToleranceSource)`, `compaction_relative_tolerance(ToleranceSource)`, `compaction_absolute_tolerance(ToleranceSource)` |
+| `TermSpecification` | `state_tolerance(ToleranceSource)`, `maximum_delay(ToleranceSource)`, `compaction_relative_tolerance(ToleranceSource)`, `compaction_absolute_tolerance(ToleranceSource)`, `interpolation(DelayInterpolation)` |
 | `CrossingSpecification` | `time_tolerance(ToleranceSource)`, `value_tolerance(ToleranceSource)` |
 | `FunctionSpecification` | `read::<T>`, `read_array`, `read_bytes`, `write::<T>`, `write_bytes`, `partial`, `partial_at`, `owns_limit_correction` |
 | `ReactionSpecification` | `triggered_by`, `read::<T>`, `read_array`, `read_bytes`, `commit_site`, `irreversible` |
 
 The other specifications have no method beyond `origin`. A **linkage** is a constructor of
-`Linkage`: `private()`, `port(position)`, `parameter()`, the ten session nets (`temperature()`,
+`Linkage`: `private()`, `port(position)`, `parameter()`, the eleven session nets (`temperature()`,
 `temperature_given()`, `resolution()`, `analysis_dc()`, `analysis_transient()`, `analysis_ac()`,
-`analysis_noise()`, `start()`, `settle()`, `session_parameter()`), and the method `optional()`
+`analysis_noise()`, `start()`, `settle()`, `session_parameter()`, `analysis_dc_sweep()`), and the method `optional()`
 after any of them (ABI §5). A **term operator** is `TermOperator::Direct`, `TimeDerivative`, `Delay` or `Convolution`
 (ABI §6.1). A **term end** is `TermEnd::Pin(index)` or `TermEnd::Ground`; a
 **tolerance source** is `ToleranceSource::SessionDefault` or `ToleranceSource::Pin(index)`.
@@ -147,7 +147,7 @@ expression of the table's typed index. A key that is not in the set is error E10
 | `continuous_pin` | helper | a field `ContinuousPinIndex` | `name = …`, `linkage = …`, `unit = …`, `hold_potential = …`, `potential_tolerance = …`, `flow_tolerance = …` | one `ShapeBuilder::continuous_pin` in `declare` |
 | `discrete_pin` | helper | a field `DiscretePinIndex` | `name = …`, `linkage = …`, `layout = …`, `unit = …`, `initial_value = …`, `element_count = …`, `untracked`, `record_stream`, `relaxed_loop_allowed`, `structural`, `where_condition` | one `ShapeBuilder::discrete_pin`; each flag is a `DiscretePinFlag` |
 | `event_pin` | helper | a field `EventPinIndex` | `name = …`, `linkage = …` | one `ShapeBuilder::event_pin` |
-| `term` | helper | a field `TermIndex` | `name = …`, `operator = …`, `positive = …`, `negative = …`, `state_tolerance = …`, `maximum_delay = …`, `compaction_relative_tolerance = …`, `compaction_absolute_tolerance = …` | one `ShapeBuilder::term` |
+| `term` | helper | a field `TermIndex` | `name = …`, `operator = …`, `positive = …`, `negative = …`, `state_tolerance = …`, `maximum_delay = …`, `compaction_relative_tolerance = …`, `compaction_absolute_tolerance = …`, `interpolation = …` | one `ShapeBuilder::term` |
 | `limit` | helper | a field `LimitIndex` | `name = …` | one `ShapeBuilder::limit` |
 | `small_signal_source` | helper | a field `SmallSignalSourceIndex` | `name = …`, `kind = …` | one `ShapeBuilder::small_signal_source` |
 | `crossing` | helper | a field `CrossingIndex` | `name = …`, `event_pin = …`, `time_tolerance = …`, `value_tolerance = …` | one `ShapeBuilder::crossing` |

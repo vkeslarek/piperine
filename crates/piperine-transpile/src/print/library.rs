@@ -465,6 +465,8 @@ impl LibraryPrinter {
             exprs.extend(body.convolutions().iter().flat_map(|site| [site.input, site.second_integral, site.steady, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance)));
             exprs.extend(body.last_accepted().iter().map(|site| site.input));
             exprs.extend(body.limits().iter().chain(body.stimuli()).filter_map(|site| site.enabled));
+            // the value of an operating-point variable the plan carries may call a function nothing else of the body calls
+            exprs.extend(piperine_plan::BodyPlan::carried_observables(body).into_iter().map(|k| body.observables()[k as usize].expression));
         }
         exprs
     }

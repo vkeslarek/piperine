@@ -235,14 +235,20 @@ impl TableEntry {
         Ok(EntryStatement { field, table: "event_pin", specification: "EventPinSpecification", constructor: quote!(#name, #linkage), calls: Vec::new() }.tokens())
     }
 
-    /// `let field = shape.term(TermSpecification::new(name, operator, positive, negative) …);`
+    /// `let field = shape.term(TermSpecification::new(name, operator, positive, negative) …);`, a delay's `interpolation` named
+    /// by one word as its operator is (`interpolation = quadratic`).
     fn term(field: &Ident, attribute: &Attribute, arguments: &AttributeArguments, scope: &FieldScope<'_>) -> syn::Result<TokenStream> {
         let name = Self::entry_name(field, arguments);
         let operator = Self::required(attribute, arguments, "operator", "a term names its operator: #[term(operator = ...)]")?;
         let operator = Self::variant("TermOperator", operator)?;
         let positive = Self::term_end(attribute, arguments, scope, "positive")?;
         let negative = Self::term_end(attribute, arguments, scope, "negative")?;
-        let calls = Self::tolerance_calls(arguments, scope, &["state_tolerance", "maximum_delay", "compaction_relative_tolerance", "compaction_absolute_tolerance"])?;
+        let mut calls = Self::tolerance_calls(arguments, scope, &["state_tolerance", "maximum_delay", "compaction_relative_tolerance", "compaction_absolute_tolerance"])?;
+        if let Some(written) = arguments.field("interpolation") {
+            let method = Self::key_of(arguments, "interpolation");
+            let interpolation = Self::variant("DelayInterpolation", written)?;
+            calls.push(quote_spanned!(method.span()=> .#method(#interpolation)));
+        }
         Ok(EntryStatement { field, table: "term", specification: "TermSpecification", constructor: quote!(#name, #operator, #positive, #negative), calls }.tokens())
     }
 
@@ -577,6 +583,16 @@ mod tests {
         assert_eq!(ExpansionGolden::of_the_crate().compare("convolution", &expansion), Ok(()));
         let audit = ExpansionAudit::of(&Written::tokens(CONVOLUTION)).expect("the author's struct");
         assert_eq!(audit.violations(&expansion), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_delay_term_names_its_interpolation_by_one_word() {
+        // SM-25: `interpolation = quadratic` is `.interpolation(DelayInterpolation::Quadratic)` on the term's specification
+        let expansion = Written::expansion(
+            "pub struct DelayTables { #[continuous_pin(linkage = port(0))] input: ContinuousPinIndex, #[term(operator = delay, positive = input, negative = GROUND, interpolation = quadratic)] line: TermIndex }",
+        );
+        let written = expansion.to_string().replace(' ', "");
+        assert!(written.contains(".interpolation(::piperine_abi::shape::specification::DelayInterpolation::Quadratic)"), "{written}");
     }
 
     #[test]

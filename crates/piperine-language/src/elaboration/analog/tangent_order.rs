@@ -120,9 +120,9 @@ impl<'d, 't> TangentOrder<'d, 't> {
             let kind = &self.design.expression_node(expression).kind;
             if self.is_ddx(expression)
                 && let BodyExpressionKind::Call { arguments, .. } = kind
-                && let Some(argument) = arguments.first()
+                && let Some(argument) = self.types.binding(expression).and_then(|slots| slots.first().copied().flatten()).or_else(|| arguments.first().map(|written| written.value))
             {
-                return 1 + self.order_of(argument.value);
+                return 1 + self.order_of(argument);
             }
             if let Some(binding) = self.local_of(expression) {
                 return self.carried.get(&binding).copied().unwrap_or(0);

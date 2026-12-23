@@ -251,7 +251,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::DerivativeAbstol(k) => format!("d{k}.abstol"),
             PlanTarget::NoiseDensity(k) => format!("noise:{k}.PSD"),
             PlanTarget::Trace(k) => format!("trace:{k}"),
-            PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.name.clone()),
+            PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.host_name()),
             PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
             PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
             PlanTarget::KernelValue(k) => format!("convolution{k}.history.KERNEL_VALUE"),
@@ -289,7 +289,7 @@ impl<'a> AnalogPrinter<'a> {
         for id in block[..before.min(block.len())].iter().rev() {
             let stmt = self.ir.statement(*id);
             let keep = match stmt {
-                Statement::Let { local, .. } => needed.contains(local),
+                Statement::Let { local, .. } => needed.contains(local) || roots(*id),
                 // an assignment is kept for the later reads of the local it writes (§1.5.12); its
                 // operands, and for a compound one the local itself, feed the earlier statements
                 Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
@@ -323,11 +323,13 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The locals and the reads `e` uses in `mode`.
     pub(crate) fn reads(&self, e: ExpressionId, mode: PlanMode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<PlanSource>) {
+        // a local a block binds with a `let` is the block's own, no read of the code around it
+        let (mut read, mut bound) = (BTreeSet::new(), BTreeSet::new());
         let mut stack = vec![e];
         while let Some(e) = stack.pop() {
             match self.ir.expression(e) {
                 Expression::Local(i) => {
-                    locals.insert(*i);
+                    read.insert(*i);
                 }
                 Expression::Param(p) => {
                     sources.insert(PlanSource::Param(*p));
@@ -365,10 +367,13 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
                 Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
+                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
+                        if let Statement::Let { local, .. } = self.ir.statement(*s) {
+                            bound.insert(*local);
+                        }
                         stack.extend(self.ir.statement(*s).operands());
                     }
                     stack.extend(value);
@@ -428,6 +433,7 @@ impl<'a> AnalogPrinter<'a> {
                 }
             }
         }
+        locals.extend(read.difference(&bound).copied());
     }
 
     /// The plan read of an environment read.
@@ -570,6 +576,8 @@ impl<'a> AnalogPrinter<'a> {
         let mut holders = ContributionSums::holders(self.body);
         // a trace is kept as a contribution is: it writes what the block's conditions let it
         holders.extend(TracePrinter::holders(self.body));
+        // and a statement that can fault, a `let` no one reads included: it runs for that effect (§1 rule 11)
+        holders.extend(self.body.analog().unwrap_or(&[]).iter().copied().filter(|id| self.ir.statement_can_fault(*id)));
         let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
         let delays = self.site_inputs()?;

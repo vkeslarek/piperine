@@ -76,7 +76,8 @@ impl DigitalLowering<'_, '_, '_> {
             // is lowered where its value is read, a tail included
             BodyExpressionKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(CheckedType::Unit)).then(|| self.inline_variadic(scope, out, expr)),
             BodyExpressionKind::Call { .. } => match self.state.types.callee(expr) {
-                Some(Callee::Function(function)) if self.is_inlined(function) => {
+                // one that reaches an analog intrinsic is expanded as a value is (`intrinsic_reach.rs`)
+                Some(Callee::Function(function)) if self.is_inlined(function) && !self.function_reach(function).any() => {
                     let slots = self.values().call_slots(expr);
                     Some(self.inline_emitting(scope, out, (expr, &slots), function))
                 }
@@ -88,12 +89,13 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// Whether a call of `function` is inlined where it stands: it reaches `emit` (§19 rule 10), takes a
     /// `str`, a text that exists at elaboration only (§1.2.9), or reads a session parameter, which the IR keeps
-    /// in the body that reads it and never in a function (`multiplicity()`, §8.5.2).
+    /// in the body that reads it and never in a function (`multiplicity()`, §8.5.2), or reaches `ac_stim` or `bound_step`,
+    /// sites of the body that calls it (§14.2.1).
     pub(in crate::elaboration) fn is_inlined(&self, function: DeclarationId) -> bool {
         let takes_text = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str)));
         let is_extern = matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some());
         // an `extern` function has no body to inline; its call is the call of a generic `extern` function, refused by name
-        !is_extern && (self.state.types.emits(function).is_some() || takes_text || self.takes_handle(function) || self.reads_session_parameter(function) || self.state.design.named_variadic(function).is_some())
+        !is_extern && (self.state.types.emits(function).is_some() || takes_text || self.takes_handle(function) || self.reads_session_parameter(function) || self.function_reach(function).holds_site() || self.state.design.named_variadic(function).is_some())
     }
 
     /// Whether `function` reads a session parameter: its body calls `simparam`, or calls a function that does, however deep.
@@ -310,9 +312,10 @@ impl DigitalLowering<'_, '_, '_> {
                 self.const_fault(&fault, "a `str`");
                 None
             }
+            // every caller asks only for a text `is_text_known` found: one chosen at run time is lowered as a value
             Err(MissingText::NoText) => {
                 let span = self.state.design.expression_node(expr).span;
-                self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
+                self.internal_error(&format!("the `str` at {span:?}, with no text here, was asked for its text"));
                 None
             }
         }
@@ -374,7 +377,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// one): the value the evaluator gives it over the params of the scope's frame (§1.2.9), or its fault. A text that waits for a
     /// run-time value (`if ok { "up" } else { "down" }` over a runtime `ok`) has no value here: it is the reader's own refusal.
     fn evaluated_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Result<String, MissingText> {
-        let environment = EvaluationEnvironment::with_bindings(self.scope_bindings(scope));
+        let environment = EvaluationEnvironment::with_bindings(self.scope_bindings(scope)).substituted(self.state.constants.substitution().clone());
         match Evaluator::over(&mut self.elaboration.state.constants).known_text(expr, &environment) {
             Ok(text) => Ok(text.to_string()),
             Err(ConstFault::Dynamic { .. } | ConstFault::UnboundParam { .. }) => Err(MissingText::NoText),
@@ -442,7 +445,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// in the reaction where the call stands (§19 rule 10), and whose value is the function's. Its arguments are `slots`, the
     /// call's `call` binding, one per parameter (`ValueLowering::call_slots`). `None` after a diagnostic.
     pub(in crate::elaboration) fn inline_emitting_value(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
-        if self.takes_handle(function) && self.analog().reaches_recursion(function) {
+        if (self.takes_handle(function) || self.function_reach(function).holds_site()) && self.analog().reaches_recursion(function) {
             let span = self.state.design.declaration_data(function).span;
             self.analog().unfoldable_recursion(scope, function, span, "a recursion through a function that takes a handle is not inlined");
             return None;
@@ -467,9 +470,19 @@ impl DigitalLowering<'_, '_, '_> {
             let expanded = self.analog().lower_expanded_call(scope, call, function, origin)?;
             return Some((Vec::new(), Some(expanded)));
         }
+        // the parameters stand for their arguments in the code of this body alone
+        let outer = (scope.values.let_sources.clone(), scope.values.let_environment.clone());
         let (mut out, body) = self.bind_inlined_arguments(scope, (call, slots), function)?;
         let origin = self.expression_origin(call);
-        let (stmts, value) = self.values().lower_inlined_body_value(scope, &body, function, origin)?;
+        // the value the host reads holds no local of its own, but the body inlined into it binds real locals of the body
+        let alone = scope.analog.observed.then(|| (std::mem::replace(&mut scope.digital.no_locals, false), std::mem::replace(&mut scope.values.inline_lets, false)));
+        let lowered = self.values().lower_inlined_body_value(scope, &body, function, origin);
+        if let Some((no_locals, inline_lets)) = alone {
+            scope.digital.no_locals = no_locals;
+            scope.values.inline_lets = inline_lets;
+        }
+        (scope.values.let_sources, scope.values.let_environment) = outer;
+        let (stmts, value) = lowered?;
         out.extend(stmts);
         Some((out, value))
     }
@@ -525,9 +538,13 @@ impl DigitalLowering<'_, '_, '_> {
             return true;
         }
         let param_name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        // code that stands alone (a `ddx` value) holds no local: it reads the parameter as the argument, where the call stands
+        let environment = std::rc::Rc::new(scope.current_environment());
         let Some(value) = self.values().lower_expression(scope, arg) else { return false };
         let local = self.store_local(scope, out, format!("{function_name}.{param_name}"), value);
         scope.values.local_index.insert(param, local);
+        scope.values.let_sources.insert(param, arg);
+        scope.values.let_environment.insert(param, environment);
         true
     }
 
@@ -547,7 +564,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A new local named `name` holding `value`, its `let` appended to `out`: the index of the local.
-    pub(super) fn store_local(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
+    pub(in crate::elaboration) fn store_local(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
         let local = scope.values.locals.len() as u32;
         let ty = self.type_of(value);
         scope.values.locals.push(piperine_ir::Local { name, value_type: ty, mutable: false });

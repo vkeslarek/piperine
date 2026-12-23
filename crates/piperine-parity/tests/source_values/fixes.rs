@@ -1203,3 +1203,71 @@ fn the_width_of_an_option_of_a_repr_enum_is_read_through_a_bound() {
     }
     assert_eq!(FixesReadings::first_commit("option_widths.msl", "OptionWidthBench", "OptionWidthBench.hit"), [(2_500_000, vec![4])]);
 }
+
+#[test]
+fn rest_stands_for_the_parts_a_pattern_leaves_out() {
+    // §8.3 (T264): `..` in a tuple (first, middle, last), a tuple struct, a variant, an array (with and without a name) and an
+    // `Option`, in a param value as in an analog body and a reaction
+    FixesReadings::assert_rows(&["rest_patterns.msl"], &[13_301.0, 13.0, 13.0, 14.0, 134.0, 7.0, 123.0]);
+}
+
+#[test]
+fn a_closure_reads_the_generics_of_where_it_was_written() {
+    // §1.5.14 (T752): a closure written in one instance and called in another reads the generic arguments of the one that wrote
+    // it, in a param value as in an analog body and a reaction: 4 * 10 + 3, 5 * 10 + 2 and 100 * 3 + 4
+    FixesReadings::assert_rows(&["closure_generics.msl"], &[43.0, 52.0, 304.0]);
+}
+
+#[test]
+fn min_and_max_order_the_signed_zeros_in_every_float() {
+    // H.2 rule 3 (T264): `-0.0` is below `+0.0` in either order of `min` and `max`, in `f64`, `f32`, `f16` and `f128`, in a
+    // param value as in an analog body and a reaction: -2 * 10 + 2
+    FixesReadings::assert_rows(&["signed_zeros.msl"], &[-18.0, -18.0, -18.0, -18.0]);
+}
+
+#[test]
+fn a_wide_integer_has_its_layout_in_a_const() {
+    // §2 rule 8 (T264): `encode` of an integer wider than 64 bits and `decode` of one with the top bit set give the run's
+    // value in a param value and a `const` item
+    FixesReadings::assert_rows(&["wide_levels.msl"], &[3.0, 3.0, 14.0, 1.0]);
+}
+
+#[test]
+fn a_template_value_takes_a_const_expression_argument() {
+    // §8.4.3 (T264): `R::<{N + 1}>` held in a `let` places `R::<3>`: 1 mA into 1 ohm over 3
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", "v(a)", Coordinate::OperatingPoint), 1.0e-3 / 3.0, FixesReadings::source_op("template_value.msl", "Bench"));
+}
+
+#[test]
+fn a_const_takes_the_forms_a_run_takes() {
+    // §1.5 (T264): `sum` over `f32`, `f16` and `f128`, a function value returned from a loop, a `match` or a `break`, called
+    // where it is returned or bound first, and `T::WIDTH` in a closure another `fn` calls
+    FixesReadings::assert_rows(&["const_forms.msl"], &[335.75, 666.0, 16.0, 666.0]);
+}
+
+#[test]
+fn a_const_computes_over_wide_ranges_and_written_sums() {
+    // §1.5, H.7 rule 9 (T264): ranges and `for` over integers wider than 64 bits (5 + 60 + 600 + 1000), and `sum` through a
+    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), values a run refuses by name
+    for (node, value) in [("a1", 1665.0), ("a2", 3.5)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_only_forms.msl", "BenchP", node));
+    }
+}
+
+#[test]
+fn a_form_no_run_writes_is_refused_by_name() {
+    // GAPS L114 and L115 (T753): a `sum` through a written `impl Add` at run time and a cast to a const-expression width are
+    // `P0001` naming the form, never an internal error
+    for (top, form) in [("BenchSum", "`sum` at run time of a type whose `+` is a written `impl`"), ("BenchCast", "a cast to an integer width written as a const expression")] {
+        let refused = FixesModels::project("refused_forms.msl").compile(top).err().unwrap_or_else(|| panic!("{top} is refused"));
+        let named = refused.diagnostics.iter().any(|found| found.diagnostic.code.to_string() == "P0001" && found.diagnostic.message.contains(form));
+        assert!(named, "{top}: {refused}");
+    }
+}
+
+#[test]
+fn a_parser_through_a_generic_fn_runs_in_a_body() {
+    // §22.6.4 rule 1 (T751): `parse_hex` and `parse_table` in a generic `fn` give the array of the instance's length in an
+    // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
+    FixesReadings::assert_rows(&["generic_parsers.msl"], &[255.0, 46.5]);
+}

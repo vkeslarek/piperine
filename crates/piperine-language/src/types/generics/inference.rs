@@ -351,6 +351,26 @@ impl GenericsSolver<'_, '_> {
         finished
     }
 
+    /// The type of the call `expr` of `function`, whose result `result` is a type parameter no parameter writes, so the
+    /// call gives no value: the argument `::<..>` writes, else the type the position expects, else `!`, which fits every
+    /// position (§1.5.16).
+    pub(in crate::types) fn diverging_result(&mut self, expr: BodyExpressionId, function: DeclarationId, result: &CheckedType) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        let signature = self.generic_signature(function);
+        let mut inference = Inference::new(&signature);
+        if let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expr).kind {
+            self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
+        }
+        if self.substitute(inference.found(), result).has_param() {
+            self.learn_from_expected(&mut inference, expr, result);
+        } else {
+            // the written argument decides alone; a position that wants another type reports it once, where it stands
+            self.state.values.take_expected_call_type(expr);
+        }
+        let ty = self.substitute(inference.found(), result);
+        Some(if ty.has_param() { CheckedType::Never } else { ty })
+    }
+
     /// The generic function `function` used as a value by the name `expr`: its arguments learnt from the types `params` of the
     /// function type wanted or of the arguments of its first call, and from the `result` wanted. Records the instantiation
     /// at `expr` and gives the function type. `None` when an argument cannot be found (`E0181`) or does not satisfy its

@@ -46,6 +46,10 @@ impl PartPaths {
     /// The empty path: the value itself.
     pub(in crate::types) const WHOLE: PartPath = PartPath(0);
 
+    /// The most steps a path holds. A value of a type has no deeper path than its type; a program with a type error
+    /// (`a = (a, f)`) would otherwise grow a path at every turn of its cycle and never settle.
+    const DEPTH: usize = 16;
+
     /// The name of the path `steps`.
     pub(in crate::types) fn named(&mut self, steps: Vec<PartStep>) -> PartPath {
         if let Some(path) = self.numbers.get(&steps) {
@@ -64,7 +68,7 @@ impl PartPaths {
 
     /// The path `step` then `path`: where a part's own path sits in the compound that holds it at `step`.
     pub(in crate::types) fn within(&mut self, step: PartStep, path: PartPath) -> PartPath {
-        let steps = std::iter::once(step).chain(self.steps(path).iter().cloned()).collect();
+        let steps = std::iter::once(step).chain(self.steps(path).iter().cloned()).take(Self::DEPTH).collect();
         self.named(steps)
     }
 

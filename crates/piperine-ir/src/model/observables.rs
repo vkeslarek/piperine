@@ -1,5 +1,6 @@
-//! The named `let`s of a body the host reads by path (§21 rule 5): one entry per name, with
-//! the expression of its last binding, read at the accepted solution.
+//! The named `let`s of a body the host reads by path (§21 rule 5): one entry per host name, with
+//! the expression of its last binding, read at the accepted solution; an `analog` `let` that shadows an item of its module is
+//! listed under `analog.<name>`.
 
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +31,21 @@ pub struct Observable {
     /// observed `let` only, so a design no host reads a `let` of pays nothing for it (§21 rule 6: the host reads by path).
     #[serde(default)]
     pub observed: bool,
+    /// Whether the `let` is an `analog` one that has the name of a param, a port, a signal or a body `let` of its module: the
+    /// item keeps the path `<instance>.<name>`, and the host reads this `let` at `<instance>.analog.<name>` alone (§21 rule 5).
+    #[serde(default)]
+    pub shadowed: bool,
+}
+
+impl Observable {
+    /// The component `analog` of the path of an `analog` `let` (§21 rule 5): a keyword, so it never names an item.
+    pub const ANALOG_COMPONENT: &'static str = "analog";
+
+    /// The name the host reads the `let` under below its instance, which is also the name of its operating-point variable: its
+    /// own name, or `analog.<name>` for a shadowed `analog` `let` (§21 rule 5).
+    pub fn host_name(&self) -> String {
+        if self.shadowed { format!("{}.{}", Self::ANALOG_COMPONENT, self.name) } else { self.name.clone() }
+    }
 }
 
 /// A named `let` the body does not list, because its value places a primitive or a module: listing it would lower that placement a
@@ -63,23 +79,30 @@ pub(crate) struct ObservableNames<'a> {
 }
 
 impl ObservableNames<'_> {
-    /// Lists `observable`: a name already listed in the same scope takes the new expression (the last binding wins);
-    /// an `analog` `let` that has the name of a reserved item or of a body `let` is not listed (D-14); a body `let`
-    /// that an `analog` `let` of its name was listed under takes its place. Returns whether the name is listed.
-    pub(crate) fn list(&mut self, observable: Observable) -> bool {
-        let shadows_item = observable.scope == ObservableScope::Analog && self.reserved.contains(&observable.name.as_str());
-        let shadows_body_let = observable.scope == ObservableScope::Analog && self.listed.iter().any(|entry| entry.scope == ObservableScope::Body && entry.name == observable.name);
-        if shadows_item || shadows_body_let {
-            return false;
+    /// Lists `observable`: an entry already listed under the same host name takes the new expression (the last binding wins);
+    /// an `analog` `let` that has the name of a reserved item or of a body `let` is listed shadowed, under `analog.<name>`
+    /// (§21 rule 5), and so is an `analog` `let` listed before a body `let` of its name. Returns whether the `let` is
+    /// listed under its own name.
+    pub(crate) fn list(&mut self, mut observable: Observable) -> bool {
+        match observable.scope {
+            ObservableScope::Analog => {
+                let shadows_item = self.reserved.contains(&observable.name.as_str());
+                let shadows_body_let = self.listed.iter().any(|entry| entry.scope == ObservableScope::Body && entry.name == observable.name);
+                observable.shadowed = shadows_item || shadows_body_let;
+            }
+            ObservableScope::Body => {
+                for entry in self.listed.iter_mut().filter(|entry| entry.scope == ObservableScope::Analog && entry.name == observable.name) {
+                    entry.shadowed = true;
+                }
+            }
         }
-        if observable.scope == ObservableScope::Body {
-            self.listed.retain(|entry| !(entry.scope == ObservableScope::Analog && entry.name == observable.name));
-        }
-        match self.listed.iter_mut().find(|entry| entry.name == observable.name) {
+        let shown = !observable.shadowed;
+        let key = observable.host_name();
+        match self.listed.iter_mut().find(|entry| entry.host_name() == key) {
             Some(entry) => *entry = observable,
             None => self.listed.push(observable),
         }
-        true
+        shown
     }
 }
 

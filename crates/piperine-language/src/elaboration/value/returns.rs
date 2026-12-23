@@ -48,6 +48,11 @@ impl ValueLowering<'_, '_, '_> {
         let lowered = self.lower_block(scope, file, &body.statements, body.span)?;
         match scope.values.result.clone() {
             Some(result) => Some(self.fit_to(lowered, &result.value_type)),
+            // a body that only diverges (`{ panic("..") }`) has the type the function declares
+            None if self.state.values.divergences.diverges(lowered) => {
+                let declared = self.declared_result(function).unwrap_or(ValueType::Unit);
+                Some(self.fit_to(lowered, &declared))
+            }
             None => Some(lowered),
         }
     }

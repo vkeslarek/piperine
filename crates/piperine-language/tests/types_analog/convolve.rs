@@ -178,11 +178,13 @@ fn elab05_ac3_lag_k_v_given_second_integral_convolve() {
     assert_eq!(CheckedSource::snippet(&src, &found[0]), "|lag| k * v(a)");
     let message = &found[0].diagnostic.message;
     assert!(message.contains("admits at most `analysis`") && message.contains("`continuous`") && message.contains("`v`") && message.contains("row 19"), "{message}");
-    // a `linearized` read written in the closure is the closure body's own `E0450` (row 24), said there once and not again as
-    // the content of row 19 (§14.14.1: "refused first by `E0450` where it is `linearized`")
+    // a `linearized` read written in the closure is its content too: the body of a closure admits what its call site admits
+    // (row 24, SM-23), so the excess is row 19's `E0458` at the argument, said once (re-pinned from `E0450`, user-approved
+    // 2026-12-22)
     let linearized = AnalysisInputSource::design(&format!("v(o) +> convolve(v(a), |lag| lag * ddx(v(a), v(a)), 1.0, {RESPONSE});"));
     let found = CheckedSource::diagnostics(&linearized);
-    assert_eq!(CheckedSource::codes(&found), ["E0450"], "{:?}", CheckedSource::messages(&found));
+    assert_eq!(CheckedSource::codes(&found), ["E0458"], "{:?}", CheckedSource::messages(&found));
+    assert_eq!(CheckedSource::snippet(&linearized, &found[0]), "|lag| lag * ddx(v(a), v(a))");
     // over `k` and its own argument alone the kernel is constant during the analysis
     CheckedSource::assert_clean(&AnalysisInputSource::design(&format!("let k = tau * 2.0; v(o) +> convolve(v(a), |lag| k * lag, 1.0, {RESPONSE});")));
 }

@@ -165,6 +165,26 @@ impl BoundDispatchDesign {
         }
     }
 
+    /// The design whose `Body` runs `statement` in its `analog` block before it drives 1 V.
+    fn stating(items: &str, statement: &str) -> String {
+        format!(
+            "{items}\npub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ {statement} v(p, n) +> 1.0; }}\n\
+             module Top() {{\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n}}\n"
+        )
+    }
+
+    /// Asserts that `analysis` of `design` fails as a run does, `E0105`, its message naming `text`.
+    fn assert_run_fails_naming(design: &str, analysis: &str, text: &str) {
+        let failure = Self::failure(design, analysis);
+        let (codes, message) = match &failure {
+            Failure::Diagnostics { found, .. } => (found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), found.iter().map(|d| d.diagnostic.message.to_string()).collect::<String>()),
+            Failure::Host { code, message, .. } => (vec![code.to_string()], message.to_string()),
+            other => panic!("`{design}` failed as {other}"),
+        };
+        assert_eq!(codes, ["E0105"], "{design}: {failure}");
+        assert!(message.contains(text), "the fault names {text}: {message}");
+    }
+
     /// Asserts that `expression` is `wanted` in an analog body (`b`) and in a digital body (`r`), with `items` written before the
     /// modules and after them; `a` is 0 V.
     fn assert_in_the_bodies(items: &str, expression: &str, wanted: f64) {
@@ -1327,4 +1347,81 @@ fn a_recursion_through_a_function_value_in_analog_is_refused_by_code() {
                  fn app(f: fn(f64) -> f64, n: f64) -> f64 { f(n) }\nfn down(n: f64) -> f64 { if n <= 0.0 { 7.0 } else { app(down, n - 1.0) } }";
     BoundDispatchDesign::assert_in_every_position(items, "rf(5.0)", 120.0);
     BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
+}
+
+/// T754, §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
+/// and in a digital body from a called function, in a statement of an `analog` block that nothing else reads (the condition
+/// probes the node, so the run evaluates it) and in a reaction; a path the condition does not select runs on.
+#[test]
+fn a_panic_fails_the_run_from_every_body() {
+    let items = "fn boom(x: f64) -> f64 { if x > 0.0 { panic(\"boom\") } else { x } }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "boom(1.0)", "boom");
+    BoundDispatchDesign::assert_in_every_position(items, "boom(-1.0)", -1.0);
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating("", "if v(p, n) > -1.0 { panic(\"unread statement\"); }"), "op", "unread statement");
+    let called = "fn check(x: f64) { if x > -1.0 { panic(\"checked\"); } }";
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(called, "check(v(p, n));"), "op", "checked");
+    let reaction = "module Top() {}\ndigital for Top { on at(1u) { panic(\"in a reaction\"); } }\n";
+    BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
+}
+
+/// T756, §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
+/// `unwrap` of `None`, an index out of range, an integer division by zero, a shift by a negative amount and a call of a
+/// function that divides. `v(p, n) * 0.0` keeps every operand a value of the run that is 0.
+#[test]
+fn a_fault_no_contribution_reads_fails_the_run() {
+    let items = "fn quotient(d: i32) -> i32 { 7 / d }";
+    for (statement, text) in [
+        ("let o = if v(p, n) > 5.0 { Some(1.0) } else { None }; o.unwrap();", "called `Option::unwrap()` on a `None` value"),
+        ("let xs = [1.0, 2.0]; xs[(v(p, n) * 0.0 + 5.0) as i32];", "the index 5 is out of range for a length of 2"),
+        ("let d = (v(p, n) * 0.0) as i32; 7 / d;", "integer division by zero"),
+        ("let d = (v(p, n) * 0.0) as i32; let unread = 7 % d;", "integer remainder by zero"),
+        ("1u8 << (v(p, n) * 0.0 - 1.0) as i8;", "a shift by a negative amount"),
+        ("quotient((v(p, n) * 0.0) as i32);", "integer division by zero"),
+    ] {
+        BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, statement), "op", text);
+    }
+}
+
+/// T755, §1.2.9: a `str` a method chooses by a `match` over a value of the run is the text of a `panic`, of an `expect`, of
+/// a comparison and of an order, in an analog body, a called function and a reaction, never refused. `which(x)` is `Low`
+/// for `x < 0` and `High` otherwise, so `v(p, n)` (0 V at the first iterate, then 1 V) picks the arm in the run.
+#[test]
+fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
+    let items = "enum Band { Low, High }\nimpl Band { fn name(self) -> str { match self { Band::Low => \"below\", Band::High => \"above\" } } }\n\
+                 fn which(x: f64) -> Band { if x < 0.0 { Band::Low } else { Band::High } }\n\
+                 fn fails(x: f64) -> f64 { if x > -1.0 { panic(which(x).name()) } else { x } }\n\
+                 fn expects(x: f64) -> f64 { let none: Option<f64> = None; if x > -1.0 { none.expect(which(x).name()) } else { x } }\n\
+                 fn read(x: f64) -> f64 { (if which(x).name() == \"above\" { 1.0 } else { 2.0 }) + (if which(x).name() < \"b\" { 10.0 } else { 20.0 }) }";
+    for (call, text) in [("fails(1.0)", "above"), ("fails(-0.5)", "below"), ("expects(1.0)", "above"), ("expects(-0.5)", "below")] {
+        BoundDispatchDesign::assert_run_fails_naming(&format!("{items}\n{}", BoundDispatchDesign::driving("", ("1.0", call))), "op", text);
+        let reaction = format!("{items}\nmodule Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {call}); }} }}\n");
+        BoundDispatchDesign::assert_run_fails_naming(&reaction, "transient", text);
+    }
+    BoundDispatchDesign::assert_in_every_position(items, "read(1.0)", 11.0);
+    BoundDispatchDesign::assert_in_every_position(items, "read(-1.0)", 22.0);
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, "panic(which(v(p, n)).name());"), "op", "above");
+}
+
+/// T754, §1 rule 11: `panic` in every position a value stands in, as any generic function: with its turbofish, as an
+/// operand on either side, the value of a typed `let`, an argument and a `match` whose arms all panic.
+#[test]
+fn a_panic_in_a_value_position_takes_its_type_and_fails_the_run() {
+    let items = "fn same(x: f64) -> f64 { x }\n\
+                 fn turbofish(x: f64) -> f64 { if x > -5.0 { panic::<f64>(\"turbofish\") } else { x } }\n\
+                 fn operand(x: f64) -> f64 { if x > -5.0 { 1.0 + panic(\"right operand\") } else { x } }\n\
+                 fn first(x: f64) -> f64 { if x > -5.0 { panic(\"left operand\") + 1.0 } else { x } }\n\
+                 fn bound(x: f64) -> f64 { if x > -5.0 { let y: f64 = panic(\"typed let\"); y } else { x } }\n\
+                 fn given(x: f64) -> f64 { if x > -5.0 { same(panic(\"argument\")) } else { x } }\n\
+                 fn arms(x: f64) -> f64 { let o = if x > -5.0 { Some(x) } else { None }; match o { Some(_) => panic(\"first arm\"), None => panic(\"second arm\") } }";
+    for (call, text) in [("turbofish(1.0)", "turbofish"), ("operand(1.0)", "right operand"), ("first(1.0)", "left operand"), ("bound(1.0)", "typed let"), ("given(1.0)", "argument"), ("arms(1.0)", "first arm"), ("arms(-9.0)", "second arm")] {
+        BoundDispatchDesign::assert_run_fails_naming(&format!("{items}\n{}", BoundDispatchDesign::driving("", ("1.0", call))), "op", text);
+    }
+}
+
+/// T754: an `analog` body whose one statement panics, with no contribution, still runs it.
+#[test]
+fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
+    let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) > -1.0 { panic(\"nothing contributed\"); } }\n\
+                  module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
+    BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
 }

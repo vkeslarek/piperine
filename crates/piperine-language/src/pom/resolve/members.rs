@@ -36,6 +36,8 @@ enum MemberReceiver {
     StructArray(DeclarationId),
     /// An array of instances of this module: its items are the module's only after an index.
     InstanceArray(DeclarationId),
+    /// The `analog` component of an instance of this module: its `analog` `let`s are the members (§8.2.8).
+    AnalogLets(DeclarationId),
     /// Nothing declared tells.
     Unknown,
 }
@@ -71,12 +73,14 @@ impl<'a> MemberResolution<'a> {
                 out.resolution.push((expr, res));
             }
             if let BodyExpressionKind::Field { expression: recv, name, .. } = &design.expression_node(expr).kind {
-                let (res, error) = reader.field(*recv, &name.text, design.expression_node(expr).owner);
+                let (res, error) = reader.field(expr, *recv, &name.text, design.expression_node(expr).owner);
                 out.resolution.push((expr, res));
                 if let Some((module, missing)) = error {
                     let owner = design.expression_node(expr).owner;
                     let module_name = design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str());
-                    let (code, message, label) = if missing {
+                    let (code, message, label) = if missing && matches!(reader.receiver(*recv), MemberReceiver::AnalogLets(_)) {
+                        ("E0343", format!("no `analog` `let` `{}` at the top level of an `analog` block of module `{module_name}`", name.text), "no such item")
+                    } else if missing {
                         ("E0343", format!("no item `{}` in module `{module_name}`", name.text), "no such item")
                     } else if probe_operands.contains(&expr) {
                         // §6 rule 7: a probe or a contribution on a node the module cannot reach.
@@ -127,13 +131,19 @@ impl<'a> MemberResolution<'a> {
 
     /// The member `name` of the receiver expression: what it names, and the
     /// module whose item it is when the item is not `pub` or does not exist
-    /// (`true`): both are `E0343` (§8.4.8).
-    fn field(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Option<(DeclarationId, bool)>) {
+    /// (`true`): both are `E0343` (§8.4.8). `inst.analog`, written as the base of a further field and naming no item of its
+    /// module, is the path component of the module's `analog` `let`s and no value of its own (§8.2.8).
+    fn field(&self, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Option<(DeclarationId, bool)>) {
         let deferred = (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), None);
         match self.receiver(recv) {
             MemberReceiver::Instance(module) => match self.member_of(module, name) {
                 Some(item) if self.visible(item) || self.written_in_impl_of(owner, module) => (PomResolution::Declaration(item), None),
                 Some(item) => (PomResolution::Declaration(item), Some((module, false))),
+                None if name == Design::ANALOG_COMPONENT && self.design.is_field_base(expr) => deferred,
+                None => (PomResolution::Unresolved, Some((module, true))),
+            },
+            MemberReceiver::AnalogLets(module) => match self.design.analog_let_named(module, name) {
+                Some(binding) => (PomResolution::Declaration(binding), None),
                 None => (PomResolution::Unresolved, Some((module, true))),
             },
             MemberReceiver::Struct(s) => match self.child_field(s, name) {
@@ -179,7 +189,7 @@ impl<'a> MemberResolution<'a> {
             MemberReceiver::Carrier(nature) => carrier_method(nature),
             MemberReceiver::CarrierArray(..) | MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => return PomResolution::Deferred(DeferReason::ReceiverTypeUnknown),
             MemberReceiver::Struct(s) => in_impls(s),
-            MemberReceiver::Instance(_) => None,
+            MemberReceiver::Instance(_) | MemberReceiver::AnalogLets(_) => None,
         };
         found.unwrap_or(PomResolution::Unresolved)
     }
@@ -227,7 +237,12 @@ impl<'a> MemberResolution<'a> {
                 _ => MemberReceiver::Unknown,
             },
             BodyExpressionKind::Field { expression: inner, name, .. } => match self.receiver(*inner) {
-                MemberReceiver::Instance(m) => self.member_of(m, &name.text).map_or(MemberReceiver::Unknown, |d| self.of_declaration(d)),
+                MemberReceiver::Instance(m) => match self.member_of(m, &name.text) {
+                    Some(item) => self.of_declaration(item),
+                    None if name.text == Design::ANALOG_COMPONENT => MemberReceiver::AnalogLets(m),
+                    None => MemberReceiver::Unknown,
+                },
+                MemberReceiver::AnalogLets(m) => self.design.analog_let_named(m, &name.text).map_or(MemberReceiver::Unknown, |d| self.of_declaration(d)),
                 MemberReceiver::Struct(s) => self.child_field(s, &name.text).map_or(MemberReceiver::Unknown, |d| self.of_declaration(d)),
                 MemberReceiver::Carrier(_) | MemberReceiver::CarrierArray(..) | MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => MemberReceiver::Unknown,
             },
@@ -278,7 +293,7 @@ impl<'a> MemberResolution<'a> {
                 MemberReceiver::CarrierArray(nature, depth) => MemberReceiver::CarrierArray(nature, depth + 1),
                 MemberReceiver::Struct(s) | MemberReceiver::StructArray(s) => MemberReceiver::StructArray(s),
                 MemberReceiver::Instance(m) | MemberReceiver::InstanceArray(m) => MemberReceiver::InstanceArray(m),
-                MemberReceiver::Unknown => MemberReceiver::Unknown,
+                MemberReceiver::AnalogLets(_) | MemberReceiver::Unknown => MemberReceiver::Unknown,
             },
             _ => match self.design.type_resolution(ty) {
                 PomResolution::Declaration(t) => match &self.design.declaration_data(t).kind {

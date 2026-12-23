@@ -13,7 +13,7 @@ use piperine_abi::raw::RawShape;
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, WritePosition};
 use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::shape::specification::{
-    Aspect, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource,
+    Aspect, DelayInterpolation, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource,
 };
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
@@ -170,6 +170,8 @@ pub(crate) struct TermPlan {
     pub delay: Option<(usize, usize)>,
     /// The discrete slot of a `DELAY` term's `max`; `None`: unbounded.
     pub max: Option<usize>,
+    /// How a `DELAY` term reads its history between accepted points (ABI §6.1).
+    pub interpolation: DelayInterpolation,
     /// The discrete slot of a `DDT` term's own `abstol`; `None`: the run's flow `abstol`.
     pub abstol: Option<usize>,
     /// What a `CONVOLUTION` term reads besides its value: where its kernel's three descriptions are
@@ -670,6 +672,7 @@ impl AnalogPlan {
                 value: None,
                 delay: None,
                 max: reading.slot(t.maximum_delay)?,
+                interpolation: t.interpolation,
                 abstol: reading.slot(t.state_tolerance)?,
                 kernel: KernelPlan {
                     relative_tolerance: reading.slot(t.compaction_relative_tolerance)?,

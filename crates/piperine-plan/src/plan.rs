@@ -27,7 +27,7 @@ use crate::digital::{PlanDigital, ReactionPlan};
 use crate::error::PlanError;
 use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, DelayInterpolation, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::index::{TermIndex, WritePosition};
 use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
 
@@ -429,7 +429,7 @@ impl ReadSet {
         set.0.extend(body.last_accepted_reads(target).into_iter().map(PlanSource::LastAccepted));
         // A noise source's input is read by the analog evaluation alone (ABI §7.1): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
-        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::LastAcceptedInput(_) | Query::NoiseDensity(_) | Query::Trace(_) | Query::Observable(_)) {
+        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::LastAcceptedInput(_) | Query::NoiseDensity(_) | Query::Trace(_) | Query::Observable(_) | Query::Fault) {
             set.0.extend(body.noise_reads(target).into_iter().map(PlanSource::NoiseValue));
         }
         set.0.extend(body.session_parameter_reads(target).into_iter().map(PlanSource::SessionParameter));
@@ -719,8 +719,18 @@ impl BodyPlan {
             let (value, history) = (format!("delay{k}.value"), format!("delay{k}.history"));
             s.term(TermSpecification::new(&value, TermOperator::Direct, output, TermEnd::Ground).origin(&at));
             terms.push(PlanTerm::DelayOutput(k));
-            s.term(TermSpecification::new(&history, TermOperator::Delay, output, TermEnd::Ground).origin(&at).maximum_delay(maximum));
+            let interpolation = Self::delay_interpolation(site.interpolation);
+            s.term(TermSpecification::new(&history, TermOperator::Delay, output, TermEnd::Ground).origin(&at).maximum_delay(maximum).interpolation(interpolation));
             terms.push(PlanTerm::DelayHistory(k));
+        }
+    }
+
+    /// The ABI's `delay_interpolation` of the order a delay site was folded to (§14.6, ABI §6.1).
+    fn delay_interpolation(order: piperine_ir::HistoryInterpolation) -> DelayInterpolation {
+        match order {
+            piperine_ir::HistoryInterpolation::Linear => DelayInterpolation::Linear,
+            piperine_ir::HistoryInterpolation::Quadratic => DelayInterpolation::Quadratic,
+            piperine_ir::HistoryInterpolation::Mixed => DelayInterpolation::Mixed,
         }
     }
 
@@ -761,9 +771,10 @@ impl BodyPlan {
         }
     }
 
-    /// The one function that writes every term, the delay times and the trace records, when the body has any.
+    /// The one function that writes every term, the delay times and the trace records, when the body has any, and that
+    /// runs the statements that can fault.
     fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
-        if terms.is_empty() && body.traces().is_empty() {
+        if terms.is_empty() && body.traces().is_empty() && !body.can_fault() {
             return;
         }
         // a term takes partials against what flows into it, and the function reads all it runs (`ReadSet::partials`)
@@ -789,6 +800,8 @@ impl BodyPlan {
         for set in &traced {
             all.union(set);
         }
+        // and the statements that can fault, which run whatever reads them
+        all.union(&ReadSet::target(body, Query::Fault));
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
         writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
@@ -1079,6 +1092,7 @@ impl BodyPlan {
             ValueAnalysisKind::Transient => (Linkage::analysis_transient(), "analysis:tran"),
             ValueAnalysisKind::Ac => (Linkage::analysis_ac(), "analysis:ac"),
             ValueAnalysisKind::Noise => (Linkage::analysis_noise(), "analysis:noise"),
+            ValueAnalysisKind::DcSweep => (Linkage::analysis_dc_sweep(), "analysis:dc_sweep"),
         }
     }
 
@@ -1100,6 +1114,7 @@ impl BodyPlan {
             .chain(n(body.noise_sources().len()).map(Query::NoiseDensity))
             .chain(n(body.traces().len()).map(Query::Trace))
             .chain(Self::carried_observables(body).into_iter().map(Query::Observable))
+            .chain([Query::Fault])
             .chain(n(body.delays().len()).flat_map(|k| [Query::DelayInput(k), Query::DelayTime(k), Query::DelayMaximum(k)]))
             .chain(n(body.last_accepted().len()).map(Query::LastAcceptedInput))
             .chain(n(body.convolutions().len()).flat_map(|k| {

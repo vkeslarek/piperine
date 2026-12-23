@@ -81,9 +81,13 @@ impl DigitalLowering<'_, '_, '_> {
         let mut sub = ElaboratorScope::sub_scope(scope);
         sub.values.position = crate::types::PositionRow::numbered(12);
         sub.digital.no_locals = true;
-        let lowered = self.values().lower_expression(&mut sub, value);
+        let origin = self.expression_origin(value);
+        let lowered = self.values().lower_rooted(&mut sub, origin, |values, sub| values.lower_expression(sub, value));
         let delay = match after {
-            Some(after) => Some(self.values().lower_expression(&mut sub, after)),
+            Some(after) => {
+                let origin = self.expression_origin(after);
+                Some(self.values().lower_rooted(&mut sub, origin, |values, sub| values.lower_expression(sub, after)))
+            }
             None => None,
         };
         if !sub.values.locals.is_empty() {

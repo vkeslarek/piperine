@@ -575,6 +575,7 @@ impl<'a> ExpressionPrinter<'a> {
             ValueEnvironment::Analysis(ValueAnalysisKind::Transient) => "is_transient_",
             ValueEnvironment::Analysis(ValueAnalysisKind::Ac) => "is_ac_",
             ValueEnvironment::Analysis(ValueAnalysisKind::Noise) => "is_noise_",
+            ValueEnvironment::Analysis(ValueAnalysisKind::DcSweep) => "is_dc_sweep_",
         }
     }
 
@@ -600,7 +601,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::LevelCast { expression: expr, .. } => out.push(*expr),
             Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
             Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
-            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
+            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
             Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
             Expression::Block { statements: stmts, value } => {
                 for s in stmts {
@@ -897,6 +898,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
+            Expression::Panic { message } => self.panic_with(e, *message),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),
@@ -1012,21 +1014,27 @@ impl<'a> ExpressionPrinter<'a> {
         })
     }
 
-    /// The function of `NativeFloats` that is `div_euclid` for the Rust float `receiver` is: Rust's own `div_euclid` of
-    /// `f32` and `f64` rounds the quotient before it cuts it, so the exact operation of H.2 rule 14 is called instead.
-    /// `None` for a value that is not a plain Rust float (an `R` of analog code has the method in `RuntimeReal`).
-    fn native_float_division(&self, receiver: ExpressionId) -> Option<&'static str> {
-        match self.ir.expression_type(receiver) {
-            ValueType::F32 => Some("div_euclid_f32"),
-            ValueType::F64 if self.plain => Some("div_euclid_f64"),
+    /// The function of `NativeFloats` that is `method` over `receiver`, where Rust's own method is not what H.2 states (`min` and
+    /// `max` of signed zeros, `div_euclid`): an `f32`, or an `f64` of plain code; in an `R` context an `f64` takes the method of
+    /// `RuntimeReal`, which states the same `min` and `max`.
+    fn native_float_function(&self, method: ValueMethod, receiver: ExpressionId) -> Option<&'static str> {
+        let single = match self.ir.expression_type(receiver) {
+            ValueType::F32 => true,
+            ValueType::F64 if self.plain => false,
+            _ => return None,
+        };
+        match method {
+            ValueMethod::DivEuclid => Some(if single { "div_euclid_f32" } else { "div_euclid_f64" }),
+            ValueMethod::Min => Some(if single { "minimum_f32" } else { "minimum_f64" }),
+            ValueMethod::Max => Some(if single { "maximum_f32" } else { "maximum_f64" }),
             _ => None,
         }
     }
 
     /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
-        if let (ValueMethod::DivEuclid, Some(function), [divisor]) = (method, self.native_float_division(receiver), args) {
-            let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*divisor)?);
+        if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
+            let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
             return Ok(ExpressionPiece::new(call, Precedence::Atom));
         }
         let name = method.name();
@@ -1090,10 +1098,40 @@ impl<'a> ExpressionPrinter<'a> {
         })
     }
 
+    /// `panic(message)`: the fault of the run naming the text `message` holds, spelled in place when it is one text,
+    /// else read from the design's text table by the value `message` computes. Its type is written when it has one: an
+    /// operand or a method receiver gives Rust nothing to take the type of what never returns from.
+    fn panic_with(&self, e: ExpressionId, message: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+        let written = match self.ir.expression(message) {
+            Expression::Integer(index) => u32::try_from(*index).ok().and_then(|index| self.ir.text(index)),
+            _ => None,
+        };
+        let text = match written {
+            Some(written) => format!("{written:?}.to_string()"),
+            None => format!("{}.to_string()", self.held_text(message)?),
+        };
+        let ty = self.ir.expression_type(e);
+        if *ty == ValueType::Unit {
+            return Ok(ExpressionPiece::new(format!("runtime::Panic::raise({text})"), Precedence::Atom));
+        }
+        let ty = self.rust_type(ty, &self.path)?;
+        Ok(ExpressionPiece::new(format!("({{ let never: {ty} = runtime::Panic::raise({text}); never }})"), Precedence::Atom))
+    }
+
+    /// The text the `str` value `expr` holds, read from the design's table.
+    fn held_text(&self, expr: ExpressionId) -> Result<String, TranspileError> {
+        let texts: Vec<String> = (0..self.ir.texts().len().max(1)).filter_map(|index| u32::try_from(index).ok()).filter_map(|index| self.ir.text(index)).map(|text| format!("{text:?}")).collect();
+        Ok(format!("[{}][{}.get() as usize]", texts.join(", "), self.piece(expr)?.at(Precedence::Atom)))
+    }
+
     /// `lhs op rhs`, each operand parenthesized as the operator's strength asks.
     fn binary(&self, e: ExpressionId, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         let real = *self.ir.expression_type(lhs) == ValueType::F64 && !self.plain;
         let (symbol, prec) = self.operator(e, op, real)?;
+        // the order of two `str` is the order of their texts, not of their places in the table (§1.2.9)
+        if *self.ir.expression_type(lhs) == ValueType::Text && matches!(op, BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual) {
+            return Ok(ExpressionPiece::new(format!("{} {symbol} {}", self.held_text(lhs)?, self.held_text(rhs)?), prec));
+        }
         let (l, r) = match prec {
             Precedence::Compare => (self.compared(lhs)?, self.compared(rhs)?),
             // a bit operator and a shift keep every operand parenthesized: Rust's precedence for

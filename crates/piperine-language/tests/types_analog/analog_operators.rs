@@ -51,13 +51,18 @@ fn ddx_against_a_non_probe_is_e0451() {
 
 #[test]
 fn ddx_outside_analog_or_read_by_a_definition_is_e0450() {
-    // a `fn`, a module body `let` read by a definition, and a param default are not `analog`
-    let in_fn = format!("{HEAD}fn f(x: f64) -> f64 {{ ddx(x, v(gnd)) }}\nmodule Top(a: E, b: E) {{ }}\nanalog for Top {{ let y = f(1.0); }}");
+    // SM-23 (user-approved 2026-12-22): a `fn` called from `analog` and a module body `let` admit `ddx`; a reaction alone is
+    // `E0450` (the name is the one the analog-operators proofs cite)
+    let in_fn = format!("{HEAD}fn f(a: E) -> f64 {{ ddx(v(a) * v(a), v(a)) }}\nmodule Top(a: E, b: E) {{ }}\nanalog for Top {{ let y = f(a); }}");
     let d = CheckedSource::diagnostics(&in_fn);
-    assert!(CheckedSource::codes(&d).iter().any(|c| c == "E0450"), "{:?}", CheckedSource::codes(&d));
+    assert_eq!(CheckedSource::codes(&d), Vec::<String>::new());
     let in_body = format!("{HEAD}module Top(a: E, b: E) {{ let y = ddx(v(a), v(a)); }}");
     let d = CheckedSource::diagnostics(&in_body);
-    assert!(CheckedSource::codes(&d).iter().any(|c| c == "E0450"), "{:?}", CheckedSource::codes(&d));
+    assert_eq!(CheckedSource::codes(&d), Vec::<String>::new());
+    // the reaction needs a discrete port, so it is written over the standard library
+    let in_reaction = "module Top(in clk: Bit, a: Electrical) { }\ndigital for Top { on clk.rise() { let y = ddx(v(a), v(a)); } }";
+    let d = CheckedSource::standard_expected_diagnostics(in_reaction);
+    assert_eq!(CheckedSource::codes(&d), ["E0450"]);
 }
 
 #[test]

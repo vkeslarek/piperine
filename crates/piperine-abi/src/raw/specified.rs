@@ -6,7 +6,7 @@
 use core::mem::{align_of, offset_of, size_of};
 
 use super::{Bytes, List, ShapeField, ShapeLayout, Str};
-use super::{aspect, commit_site_flag, discrete_pin_flag, function_flag, leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, status, term_operator};
+use super::{aspect, commit_site_flag, delay_interpolation, discrete_pin_flag, function_flag, leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, status, term_operator};
 use super::{GROUND, SESSION_DEFAULT, WHOLE_ARRAY};
 use super::{
     RawArrayView, RawCommitQueue, RawCommitSite, RawContinuousPin, RawCreated, RawCrossing, RawDeviceType, RawDiscretePin, RawEventPin, RawFailureMessage,
@@ -193,6 +193,7 @@ impl SpecifiedStructs {
                     ("maximum_delay", offset_of!(RawTerm, maximum_delay)),
                     ("compaction_relative_tolerance", offset_of!(RawTerm, compaction_relative_tolerance)),
                     ("compaction_absolute_tolerance", offset_of!(RawTerm, compaction_absolute_tolerance)),
+                    ("interpolation", offset_of!(RawTerm, interpolation)),
                 ],
             ),
             SpecifiedStruct::of::<RawLimit<'static>>("Limit", vec![("name", offset_of!(RawLimit, name)), ("origin", offset_of!(RawLimit, origin))]),
@@ -397,18 +398,24 @@ impl SpecifiedConstants {
                     ("START", linkage_kind::START),
                     ("SETTLE", linkage_kind::SETTLE),
                     ("SESSION_PARAMETER", linkage_kind::SESSION_PARAMETER),
+                    ("ANALYSIS_DC_SWEEP", linkage_kind::ANALYSIS_DC_SWEEP),
                 ],
             ),
             Self::group("linkage_flag", vec![("OPTIONAL", linkage_flag::OPTIONAL)]),
         ]
     }
 
-    /// The groups of the analog tables: the operators of a term and the kinds of a small-signal source.
+    /// The groups of the analog tables: the operators of a term, the interpolations of a delay and the kinds of a small-signal
+    /// source.
     fn table_groups() -> Vec<SpecifiedGroup> {
         vec![
             Self::group(
                 "term_operator",
                 vec![("DIRECT", term_operator::DIRECT), ("TIME_DERIVATIVE", term_operator::TIME_DERIVATIVE), ("DELAY", term_operator::DELAY), ("CONVOLUTION", term_operator::CONVOLUTION), ("LAST_ACCEPTED", term_operator::LAST_ACCEPTED)],
+            ),
+            Self::group(
+                "delay_interpolation",
+                vec![("LINEAR", delay_interpolation::LINEAR), ("QUADRATIC", delay_interpolation::QUADRATIC), ("MIXED", delay_interpolation::MIXED)],
             ),
             Self::group(
                 "small_signal_source_kind",

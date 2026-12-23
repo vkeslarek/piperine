@@ -175,7 +175,7 @@ impl AnalogTyping<'_, '_> {
 
     /// Record the placement of a core module as a position when `class` says it places instances: in a reaction body, a `fn` or
     /// a closure it is a position of row 22 or 24 of T1, which the judge reports (`E0350`). What a core primitive's stage
-    /// exceeds is the stage of the position it stands in, which the judge reports too (`E0450`, rows 20, 22 and 24).
+    /// exceeds is the stage of the position it stands in, which the judge reports too (`E0450` in a reaction, row 22).
     fn note_core_placement(&mut self, class: PlacementClass, expr: BodyExpressionId) {
         if class == PlacementClass::Structure {
             let context = self.state.values.context();
@@ -292,6 +292,10 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.end_placement();
         let (design, bound) = (self.state.design, bound?);
         ConstArguments::note(&mut self.state.positions, design, function, &bound);
+        // a result of a type parameter no parameter writes is a value the function never gives (`panic<T>`)
+        if matches!(result, CheckedType::Param(_)) && !params.contains(&result) {
+            return self.expressions().generics().diverging_result(expr, function, &result);
+        }
         Some(result)
     }
 
