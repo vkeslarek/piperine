@@ -9,9 +9,13 @@ use piperine_parity::sinks::Ignore;
 /// The temperature and the Boltzmann constant the noisy resistor of the designs writes into its density.
 const THERMAL_DENSITY: f64 = 4.0 * 1.380649e-23 * 300.15;
 
-/// A noisy resistor, a source with a unit `ac` stimulus, a ramp with one, a diode, a capacitor, a source that steps to 1 V
+/// A conductance whose current `v³ - v` mA is zero at -1, 0 and 1 V, a current into a node, a noisy resistor, a source with a unit `ac` stimulus, a ramp with one, a diode, a capacitor, a source that steps to 1 V
 /// after the operating point, a conductance that depends on `is_static()`, a source scaled by a flag and a clock that raises that flag at 0.5 us.
-const PARTS: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\n\
+const PARTS: &str = "pub module Cubic(p: Electrical, n: Electrical) {}\n\
+analog for Cubic { i(p, n) +> 0.001 * (v(p, n) * v(p, n) * v(p, n) - v(p, n)); }\n\
+pub module Kick(p: Electrical, n: Electrical) { level: f64 = 0.0; }\n\
+analog for Kick { i(p, n) +> -level; }\n\
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\n\
 analog for Resistor { i(p, n) +> v(p, n) / r + white_noise(4.0 * 1.380649e-23 * 300.15 / r, \"thermal\"); }\n\
 pub module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\n\
 analog for Source { v(p, n) +> dc + ac_stim(1.0); }\n\
@@ -45,6 +49,9 @@ impl LastInstantBench {
 
     /// A source whose value doubles once the clock raised `armed`, at 0.5 us, over 1 kOhm.
     const ARMED: &'static str = "module Top() {\n signal out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let s = Scaled(out, gnd, armed);\n let r1 = Resistor(out, gnd) { r: 1k };\n}\n";
+
+    /// A node with the three equilibria -1, 0 and 1 V, on 1 nF, and a current the host sets.
+    const LATCH: &'static str = "module Top() {\n signal out: Electrical;\n let k1 = Kick(out, gnd);\n let g1 = Cubic(out, gnd);\n let c1 = Capacitor(out, gnd);\n}\n";
 
     /// An RC low-pass, 1 kOhm and 1 nF, charging from 0 toward 1 V.
     const RC: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Step(a, gnd);\n let r1 = Resistor(a, out) { r: 1k };\n let c1 = Capacitor(out, gnd);\n}\n";
@@ -162,6 +169,30 @@ fn no_analysis_there_is_static() {
     ToleranceContract::AC_MAGNITUDE.assert(&at("ac"), 0.75, LastInstantOutput::real(&ac, 0, 1));
     let noise = LastInstantOutput::here(&mut session, LastInstantOutput::noise());
     ToleranceContract::NOISE_CLOSED_FORM.assert(&at("noise"), (THERMAL_DENSITY / 1e3).sqrt() * 750.0, LastInstantOutput::real(&noise, 0, 1));
+}
+
+#[test]
+fn an_operating_point_there_is_of_the_time_and_from_the_solution_of_the_transient() {
+    // HIII-12 AC 48. The time stays: the ramp is at slope * 1 us = 1 V, where an `op` run alone solves it at 0 V
+    let print = |entry: &str| vec![entry.to_string()];
+    let (mut ramp, _) = LastInstantBench::finished(LastInstantBench::DIODE);
+    let op = ramp.analyze_here(RequestAnalysis::Op, &print("a"), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("ramp", "v(a)", Coordinate::Time(1e-6)), 1.0, LastInstantOutput::real(&op, 0, 1));
+    let mut alone = LastInstantBench::open(LastInstantBench::DIODE, "op", RequestOverrides { print: print("a"), ..RequestOverrides::default() });
+    let alone = alone.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("ramp alone", "v(a)", Coordinate::OperatingPoint), 0.0, LastInstantOutput::real(&alone, 0, 1));
+
+    // Newton starts from the transient's solution: 1 mA from 0.1 us puts the node past 1 V, and after it, from 3 us, the node
+    // falls to 1 V with a time constant of 1 nF / (2 mS) = 0.5 us, over by 20 us. An `op` run alone starts at 0 V, an equilibrium too, and stays
+    let mut latch = LastInstantBench::open(LastInstantBench::LATCH, "transient", RequestOverrides { stop: Some(2e-5), max_step: Some(1e-7), ..RequestOverrides::default() });
+    latch.set("k1.level", HostValue::Real(1e-3), At::Time(1e-7)).unwrap_or_else(|f| panic!("{f}"));
+    latch.set("k1.level", HostValue::Real(0.0), At::Time(3e-6)).unwrap_or_else(|f| panic!("{f}"));
+    latch.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let op = LastInstantOutput::here(&mut latch, RequestAnalysis::Op);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("latch", "v(out)", Coordinate::Time(2e-5)), 1.0, LastInstantOutput::real(&op, 0, 1));
+    let mut alone = LastInstantBench::open(LastInstantBench::LATCH, "op", RequestOverrides::default());
+    let alone = alone.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("latch alone", "v(out)", Coordinate::OperatingPoint), 0.0, LastInstantOutput::real(&alone, 0, 1));
 }
 
 #[test]

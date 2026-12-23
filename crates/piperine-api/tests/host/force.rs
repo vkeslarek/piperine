@@ -109,6 +109,24 @@ fn a_forced_carrier_holds_from_microstep_zero() {
 }
 
 #[test]
+fn a_second_force_replaces_the_first_and_one_release_ends_it() {
+    // HIII-01, AC 4: `level` is 0 undriven, forced to 7 at 1 us and to 9 at 1.5 us; the release at 2 us gives back the 0, and
+    // there is no force left to release
+    let mut session = Forces::counter();
+    let level = |session: &Session| session.read("level").expect("a carrier");
+    session.force("level", HostValue::Integer(7), At::Time(1e-6)).expect("a force");
+    session.force("level", HostValue::Integer(9), At::Time(1.5e-6)).expect("a force of what is forced");
+    for (stop, held) in [(1.2e-6, 7), (2e-6, 9)] {
+        session.run_until(&[], Some(stop), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(level(&session), TableCell::Integer(held), "at {stop:e} s");
+    }
+    session.release("level", At::Now).expect("one release");
+    session.run_until(&[], Some(2.5e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(level(&session), TableCell::Integer(0), "the first force does not come back");
+    assert_eq!(Forces::refusal(session.release("level", At::Now)).0, "P0010");
+}
+
+#[test]
 fn a_counter_held_by_its_enable_counts_twenty() {
     // HIII-01, AC 3: the clock rises at 50, 150, ... ns, 30 times in 3 us; the enable is forced low over 1 to 2 us, 10 rises
     let mut session = Forces::counter();
