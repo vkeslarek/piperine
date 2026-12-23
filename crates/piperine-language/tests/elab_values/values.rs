@@ -597,17 +597,34 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
 }
 
 #[test]
-fn expect_with_a_message_elaboration_cannot_read_is_p0001() {
-    // CAT-03 AC 8 as amended by code-clarity P16-2: `expect(self, msg: str)` is typed from its declaration, so the checker
-    // accepts any `str`; the fault names its text at compile time, so the message must be one elaboration reads. A function's
-    // result is one (T750, §1.2.9); a text chosen by a run-time value is not, and is `P0001` naming `expect`.
+fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
+    // CAT-03 AC 8 and §1.2.9 (T755): a `str` is a value. One elaboration knows is written where it stands (`unwrap`'s form
+    // with its text); one the run chooses is read from the design's table by the message of `expect` and of `panic`, and
+    // by the ordering comparisons.
     let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
     let ir = SourceElaboration::ir(&read, "Top");
-    assert_eq!(ir.expressions().filter_map(|e| match e { piperine_ir::Expression::Unwrap { message, .. } => Some(message.clone()), _ => None }).collect::<Vec<_>>(), ["it is there"]);
-    let source = ElaborationForms::reaching("fn f(o: Option<u8>, c: bool) -> u8 { o.expect(if c { \"a\" } else { \"b\" }) }", &["f(Some(3), true)"]);
-    let refused = SourceElaboration::run(&source, "Top").expect_err("a message chosen at run time");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{source}");
-    assert!(refused[0].diagnostic.message.contains("expect"), "{}", refused[0].diagnostic.message);
+    assert_eq!(ir.expressions().filter_map(|e| match e { Expression::Unwrap { message, .. } => Some(message.clone()), _ => None }).collect::<Vec<_>>(), ["it is there"]);
+    let items = "fn pick(c: bool) -> str { if c { \"b\" } else { \"a\" } }\n\
+                 fn expected(o: Option<u8>, c: bool) -> u8 { o.expect(pick(c)) }\n\
+                 fn failed(c: bool) -> u8 { if c { panic(pick(c)) } else { 1 } }\n\
+                 fn ordered(c: bool) -> bool { pick(c) < \"b\" }\n\
+                 fn same(c: bool) -> bool { let w = pick(c); w == \"a\" }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["expected(Some(3), true)", "failed(false)", "ordered(true)", "same(true)"]), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let read = Read { ir: &ir };
+    for name in ["expected", "failed"] {
+        let reached = read.reach_through_calls(read.body_of(name));
+        let messages: Vec<ValueType> = reached.iter().filter_map(|e| match ir.expression(*e) { Expression::Panic { message } => Some(ir.expression_type(*message).clone()), _ => None }).collect();
+        assert_eq!(messages, [ValueType::Text], "`{name}` panics with a `str` of the run:\n{}", read.function_text(name));
+    }
+    for (name, operator) in [("ordered", BinaryOp::LessThan), ("same", BinaryOp::Eq)] {
+        let compared: Vec<ValueType> = read
+            .reach_through_calls(read.body_of(name))
+            .into_iter()
+            .filter_map(|e| match ir.expression(e) { Expression::Binary { operator: found, left, .. } if *found == operator => Some(ir.expression_type(*left).clone()), _ => None })
+            .collect();
+        assert_eq!(compared, [ValueType::Text], "`{name}` compares two `str` of the run:\n{}", read.function_text(name));
+    }
 }
 
 #[test]

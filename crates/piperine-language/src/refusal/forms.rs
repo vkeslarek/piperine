@@ -107,8 +107,6 @@ pub enum ValueForm {
     EnumWhoseTagHasMoreThan64Levels,
     /// an `Event` passed as `self` to a method of an `impl` for `Event`
     EventPassedAsSelf,
-    /// `expect` with a message that is not a string literal
-    ExpectWithMessageThatIsNotString,
     /// expression statement
     ExpressionStatement,
     /// an expression the type checker gave no value type
@@ -321,8 +319,6 @@ pub enum ValueForm {
     SimparamNameThatIsNotTextLiteral,
     /// this statement
     Statement,
-    /// a `str` that is not a text after inlining
-    StrThatIsNotTextAfterInlining,
     /// struct expression
     StructExpression,
     /// struct expression of a name that is no struct
@@ -446,7 +442,6 @@ impl ValueForm {
         ValueForm::EnumOfOneVariantWhoseTagHas,
         ValueForm::EnumWhoseTagHasMoreThan64Levels,
         ValueForm::EventPassedAsSelf,
-        ValueForm::ExpectWithMessageThatIsNotString,
         ValueForm::ExpressionStatement,
         ValueForm::ExpressionTypeCheckerGaveNoValueType,
         ValueForm::ExternFunction,
@@ -553,7 +548,6 @@ impl ValueForm {
         ValueForm::SignalStatement,
         ValueForm::SimparamNameThatIsNotTextLiteral,
         ValueForm::Statement,
-        ValueForm::StrThatIsNotTextAfterInlining,
         ValueForm::StructExpression,
         ValueForm::StructExpressionOfNameThatIsNo,
         ValueForm::StructExpressionThatNamesNeitherStructNor,
@@ -642,7 +636,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumOfOneVariantWhoseTagHas), text: "an enum of one variant, whose tag has no level,", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumWhoseTagHasMoreThan64Levels), text: "an enum whose tag has more than 64 levels, which no device lays out", owner: RefusalOwner::Gap("L110") },
         RefusalRow { form: RefusedForm::Value(ValueForm::EventPassedAsSelf), text: "an `Event` passed as `self` to a method of an `impl` for `Event`", owner: RefusalOwner::Task("T279") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ExpectWithMessageThatIsNotString), text: "`expect` with a message that is not a string literal", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionStatement), text: "expression statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionTypeCheckerGaveNoValueType), text: "an expression the type checker gave no value type", owner: RefusalOwner::Task("T582") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
@@ -749,7 +742,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::SignalStatement), text: "`signal` statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SimparamNameThatIsNotTextLiteral), text: "a `simparam` name that is not a text literal", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Statement), text: "this statement", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::StrThatIsNotTextAfterInlining), text: "a `str` that is not a text after inlining", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::StructExpression), text: "struct expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::StructExpressionOfNameThatIsNo), text: "struct expression of a name that is no struct", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::StructExpressionThatNamesNeitherStructNor), text: "a struct expression that names neither a struct nor a variant", owner: RefusalOwner::Unswept },

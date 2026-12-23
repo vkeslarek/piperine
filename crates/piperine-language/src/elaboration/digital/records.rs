@@ -310,9 +310,10 @@ impl DigitalLowering<'_, '_, '_> {
                 self.const_fault(&fault, "a `str`");
                 None
             }
+            // every caller asks only for a text `is_text_known` found: one chosen at run time is lowered as a value
             Err(MissingText::NoText) => {
                 let span = self.state.design.expression_node(expr).span;
-                self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
+                self.internal_error(&format!("the `str` at {span:?}, with no text here, was asked for its text"));
                 None
             }
         }
@@ -547,7 +548,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A new local named `name` holding `value`, its `let` appended to `out`: the index of the local.
-    pub(super) fn store_local(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
+    pub(in crate::elaboration) fn store_local(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
         let local = scope.values.locals.len() as u32;
         let ty = self.type_of(value);
         scope.values.locals.push(piperine_ir::Local { name, value_type: ty, mutable: false });

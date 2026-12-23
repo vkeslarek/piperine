@@ -1100,18 +1100,25 @@ impl<'a> ExpressionPrinter<'a> {
         };
         let text = match written {
             Some(written) => format!("{written:?}.to_string()"),
-            None => {
-                let texts: Vec<String> = (0..self.ir.texts().len().max(1)).filter_map(|index| u32::try_from(index).ok()).filter_map(|index| self.ir.text(index)).map(|text| format!("{text:?}")).collect();
-                format!("[{}][{}.get() as usize].to_string()", texts.join(", "), self.piece(message)?.at(Precedence::Atom))
-            }
+            None => format!("{}.to_string()", self.held_text(message)?),
         };
         Ok(ExpressionPiece::new(format!("runtime::Panic::raise({text})"), Precedence::Atom))
+    }
+
+    /// The text the `str` value `expr` holds, read from the design's table.
+    fn held_text(&self, expr: ExpressionId) -> Result<String, TranspileError> {
+        let texts: Vec<String> = (0..self.ir.texts().len().max(1)).filter_map(|index| u32::try_from(index).ok()).filter_map(|index| self.ir.text(index)).map(|text| format!("{text:?}")).collect();
+        Ok(format!("[{}][{}.get() as usize]", texts.join(", "), self.piece(expr)?.at(Precedence::Atom)))
     }
 
     /// `lhs op rhs`, each operand parenthesized as the operator's strength asks.
     fn binary(&self, e: ExpressionId, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         let real = *self.ir.expression_type(lhs) == ValueType::F64 && !self.plain;
         let (symbol, prec) = self.operator(e, op, real)?;
+        // the order of two `str` is the order of their texts, not of their places in the table (§1.2.9)
+        if *self.ir.expression_type(lhs) == ValueType::Text && matches!(op, BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual) {
+            return Ok(ExpressionPiece::new(format!("{} {symbol} {}", self.held_text(lhs)?, self.held_text(rhs)?), prec));
+        }
         let (l, r) = match prec {
             Precedence::Compare => (self.compared(lhs)?, self.compared(rhs)?),
             // a bit operator and a shift keep every operand parenthesized: Rust's precedence for

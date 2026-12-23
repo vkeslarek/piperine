@@ -62,8 +62,9 @@ impl Typing {
             BinaryOp::Rem if same && (lb.is_integer() || lb.is_float()) => lb.clone(),
             BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor if same && (lb.is_integer() || *lb == ValueType::Bool) => lb.clone(),
             BinaryOp::Shl | BinaryOp::Shr if lb.is_integer() && rb.is_integer() => lb.clone(),
-            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual if same && (Typing::numeric(lb) || matches!(lb, ValueType::Enum(_))) => ValueType::Bool,
-            // two `str` of the design's table are equal when their indexes are: the table holds each text once
+            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual if same && (Typing::numeric(lb) || matches!(lb, ValueType::Enum(_) | ValueType::Text)) => ValueType::Bool,
+            // two `str` of the design's table are equal when their indexes are: the table holds each text once. Their order is
+            // that of the texts (§1.2.9), which the back end reads in the table
             BinaryOp::Eq | BinaryOp::Ne if same && (Typing::scalar(lb) || *lb == ValueType::Text) => ValueType::Bool,
             // `&&` and `||` decide control: their operands are plain `bool`.
             BinaryOp::And | BinaryOp::Or if *l == ValueType::Bool && *r == ValueType::Bool => ValueType::Bool,
