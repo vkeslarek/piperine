@@ -224,3 +224,119 @@ fn a_dc_sweep_prints_i_of_a_charge_branch_and_of_a_mixed_one() {
         ChargeRun::settled(&row[1], &row[2], &row[3]);
     }
 }
+
+/// A branch with a flow and a charge term, `m` of each in parallel, the charge contributed to the branch reversed:
+/// `r` of 2 kohm, `c` of 1 nF and `m` of 3 give the current `m (v / r + c dv/dt)` from `p` to `n`.
+const PARALLEL: &str = "pub module Parallel(p: Electrical, n: Electrical) { r: f64 where r > 0.0; c: f64 where c >= 0.0; m: f64 where m > 0.0; }\nanalog for Parallel { i(p, n) +> m * v(p, n) / r; i(n, p) +> ddt(m * c * v(n, p)); }\n";
+
+/// The runs of `PARALLEL` and of the diode, and their closed forms.
+struct ParallelRun;
+
+impl ParallelRun {
+    /// The parts of `PARALLEL` with `m = 3`: the conductance `m / r` and the capacitance `m c`.
+    const CONDUCTANCE: f64 = 3.0 / 2000.0;
+    const CAPACITANCE: f64 = 3.0e-9;
+
+    /// The design of a source whose potential is `drive`, straight across `x`.
+    fn across(drive: &str) -> String {
+        format!(
+            "{PARALLEL}pub module Drive(p: Electrical, n: Electrical) {{ }}\nanalog for Drive {{ v(p, n) +> {drive}; }}\nmodule Top() {{\n    signal a: Electrical;\n    let v1 = Drive(a, gnd);\n    let x = Parallel {{ r: 2k, c: 1n, m: 3.0 }}(a, gnd);\n}}\n"
+        )
+    }
+
+    /// The design of a source of potential `drive` behind 1 kohm into `x`.
+    fn behind(drive: &str) -> String {
+        format!(
+            "{PARALLEL}pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\npub module Drive(p: Electrical, n: Electrical) {{ }}\nanalog for Drive {{ v(p, n) +> {drive}; }}\nmodule Top() {{\n    signal s: Electrical;\n    signal a: Electrical;\n    let v1 = Drive(s, gnd);\n    let r1 = Resistor {{ r: 1k }}(s, a);\n    let x = Parallel {{ r: 2k, c: 1n, m: 3.0 }}(a, gnd);\n}}\n"
+        )
+    }
+
+    /// The table of `overrides` on the lone file `text`, which must succeed.
+    fn table(text: &str, overrides: RequestOverrides) -> Table {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("bench.msl");
+        std::fs::write(&file, text).expect("write");
+        FlowRun::run(&file, RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"))
+    }
+
+    /// Holds the phasor at `column` of every row of an `ac` table to `wanted` of its frequency, a real and an imaginary part.
+    fn follows_phasor(table: &Table, wanted: impl Fn(f64) -> (f64, f64)) {
+        assert!(!table.rows.is_empty());
+        for row in &table.rows {
+            let (real, imaginary) = wanted(2.0 * std::f64::consts::PI * FlowRun::real(&row[0]));
+            FlowRun::holds(ToleranceContract::AC_MAGNITUDE, "|i(x)|", real.hypot(imaginary), FlowRun::real(&row[1]));
+            FlowRun::holds(ToleranceContract::AC_PHASE, "arg i(x)", imaginary.atan2(real), FlowRun::real(&row[2]).to_radians());
+        }
+    }
+}
+
+#[test]
+fn i_of_a_branch_of_a_flow_and_a_charge_is_their_sum_in_a_transient() {
+    // v = 1 MV/s * t, so i = m (v / r + c * 1 MV/s) at every accepted step; the first row is the operating point's, 0
+    let overrides = RequestOverrides { stop: Some(4e-6), ..FlowRun::overrides("transient", &["i(x)"]) };
+    let table = ParallelRun::table(&ParallelRun::across("1.0e6 * now()"), overrides);
+    assert_eq!(table.columns, ["time", "i(Top.x)"]);
+    assert!(table.rows.len() > 2);
+    assert_eq!(FlowRun::real(&table.rows[0][1]), 0.0);
+    for row in &table.rows[1..] {
+        let wanted = ParallelRun::CONDUCTANCE * 1.0e6 * FlowRun::real(&row[0]) + ParallelRun::CAPACITANCE * 1.0e6;
+        FlowRun::holds(ToleranceContract::DC_CURRENT, "i(x)", wanted, FlowRun::real(&row[1]));
+    }
+}
+
+#[test]
+fn i_of_a_branch_of_a_flow_and_a_charge_is_their_sum_over_a_periodic_orbit() {
+    // v = sin(w t) at 250 kHz, so i = m (sin(w t) / r + c w cos(w t)); a row every quarter period, where neither part's
+    // zero is a zero of the sum
+    let overrides = RequestOverrides { period: Some(4e-6), tstab: Some(8e-6), max_step: Some(4e-9), print_step: Some(1e-6), ..FlowRun::overrides("pss", &["i(x)"]) };
+    let table = ParallelRun::table(&ParallelRun::across("(6.283185307179586 * 250.0e3 * now()).sin()"), overrides);
+    assert_eq!(table.columns, ["time", "i(Top.x)"]);
+    assert_eq!(table.rows.len(), 5);
+    let omega = 2.0 * std::f64::consts::PI * 250.0e3;
+    for row in &table.rows {
+        let time = FlowRun::real(&row[0]);
+        let wanted = ParallelRun::CONDUCTANCE * (omega * time).sin() + ParallelRun::CAPACITANCE * omega * (omega * time).cos();
+        FlowRun::holds(ToleranceContract::DC_CURRENT, "i(x)", wanted, FlowRun::real(&row[1]));
+    }
+}
+
+#[test]
+fn i_of_a_branch_of_a_flow_and_a_charge_is_their_sum_in_ac() {
+    // Y = m (1 / r + j w c) behind 1 kohm: i = Y / (1 + 1 kohm * Y)
+    let overrides = RequestOverrides { from: Some(1e4), to: Some(1e6), per_decade: Some(1), ..FlowRun::overrides("ac", &["i(x)"]) };
+    let table = ParallelRun::table(&ParallelRun::behind("ac_stim(1.0)"), overrides);
+    assert_eq!(table.columns, ["freq", "mag(i(Top.x))", "phase(i(Top.x))"]);
+    ParallelRun::follows_phasor(&table, |omega| {
+        let (real, imaginary) = (ParallelRun::CONDUCTANCE, omega * ParallelRun::CAPACITANCE);
+        let (below_real, below_imaginary) = (1.0 + 1000.0 * real, 1000.0 * imaginary);
+        let square = below_real * below_real + below_imaginary * below_imaginary;
+        ((real * below_real + imaginary * below_imaginary) / square, (imaginary * below_real - real * below_imaginary) / square)
+    });
+}
+
+#[test]
+fn i_of_a_branch_of_a_flow_and_a_charge_has_the_sensitivities_of_its_flow() {
+    // at DC i = V / (r / m + 1 kohm), V = 3 V: di/dr = -V / (m D^2), di/dm = V r / (m D)^2 with D = r / m + 1 kohm, di/dc = 0
+    let wrt = ["x.r", "x.m", "x.c"].map(str::to_string).to_vec();
+    let table = ParallelRun::table(&ParallelRun::behind("3.0"), RequestOverrides { with_respect_to: wrt, ..FlowRun::overrides("sens", &["i(x)"]) });
+    assert_eq!(table.columns, ["param", "d(i(Top.x))"]);
+    let below = 2000.0 / 3.0 + 1000.0;
+    let wanted = [-3.0 / (3.0 * below * below), 3.0 * 2000.0 / (9.0 * below * below), 0.0];
+    assert_eq!(table.rows.len(), wanted.len());
+    for (row, wanted) in table.rows.iter().zip(wanted) {
+        FlowRun::holds(ToleranceContract::SENSITIVITY, "di(x)", wanted, FlowRun::real(&row[1]));
+    }
+}
+
+/// A diode by its own law, `isat (exp(v / vt) - 1)` beside 1 nF of charge, biased at 0.6 V with 1 V of `ac_stim`.
+const DIODE: &str = "pub module Diode(p: Electrical, n: Electrical) { isat: f64 where isat > 0.0; vt: f64 where vt > 0.0; c: f64 where c >= 0.0; }\nanalog for Diode { i(p, n) +> isat * ((v(p, n) / vt).exp() - 1.0) + ddt(c * v(p, n)); }\npub module Drive(p: Electrical, n: Electrical) { }\nanalog for Drive { v(p, n) +> 0.6 + ac_stim(1.0); }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Drive(a, gnd);\n    let d = Diode { isat: 1.0e-14, vt: 0.025, c: 1n }(a, gnd);\n}\n";
+
+#[test]
+fn i_of_a_diode_in_ac_is_its_conductance_beside_its_charge() {
+    // i = isat / vt * exp(0.6 / vt) + j w c
+    let overrides = RequestOverrides { from: Some(1e5), to: Some(1e7), per_decade: Some(1), ..FlowRun::overrides("ac", &["i(d)"]) };
+    let table = ParallelRun::table(DIODE, overrides);
+    assert_eq!(table.columns, ["freq", "mag(i(Top.d))", "phase(i(Top.d))"]);
+    let conductance = 1.0e-14 / 0.025 * (0.6_f64 / 0.025).exp();
+    ParallelRun::follows_phasor(&table, |omega| (conductance, omega * 1.0e-9));
+}
