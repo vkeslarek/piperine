@@ -288,6 +288,6 @@ fn elab06_ac5_closure_map_value_no_closure_literal_accept() {
     let items = "fn twice(x: u8) -> u8 { x * 2 }\nfn halved(x: u8) -> u8? { if x > 1 { Some(x / 2) } else { None } }\nfn seven() -> u8 { 7 }\n\
         fn mapped(f: fn(u8) -> u8) -> u8 { Some(3u8).map(f).unwrap_or(0) }";
     let params = "a: u8 = { let f = |x: u8| x + 1; Some(1u8).map(f).unwrap_or(0) }; b: u8 = Some(8u8).and_then(halved).unwrap_or(0); c: u8 = true.then(seven).unwrap_or(0); d: u8 = mapped(twice);";
-    let values = ElaborationForms::param_values(&ElaborationForms::with_params(items, params));
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
     assert_eq!(values, ["2", "4", "7", "6"]);
 }

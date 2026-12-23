@@ -2,7 +2,7 @@
 //! evaluator (EVAL-05): every value form stands in each, subject to the stage of the position alone.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_language_fixtures::elaboration_forms::ElaborationForms;
+use piperine_language_fixtures::elaboration_forms::IrReading;
 
 /// The value forms of EVAL-05 AC 1, each a `u8` over `a`.
 struct ValueForms;
@@ -35,7 +35,7 @@ fn eval05_ac1_let_pattern_let_guard_match_loop_break() {
         SourceElaboration::ir(&run, "Top");
         // a bound param value and an initial value, folded by hand
         let folded = format!("{items}module Top() {{ a: u8 = 5; p: u8 = {form}; }}");
-        assert_eq!(ElaborationForms::param_values(&folded), ["5".to_string(), at_five.to_string()], "{form}");
+        assert_eq!(IrReading::param_values(&folded), ["5".to_string(), at_five.to_string()], "{form}");
         let initial = format!("{items}module Top(in clk: Bit) {{ a: u8 = 5; signal s: Bit<u8> = {form}; }}\ndigital for Top {{ on clk.rise() {{ s <- s; }} }}\n");
         SourceElaboration::ir(&initial, "Top");
     }
