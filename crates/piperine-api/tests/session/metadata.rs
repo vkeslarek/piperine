@@ -209,8 +209,8 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
     assert!((RealCell::real(&table.rows[4][1]) - 1.0).abs() < 1e-9, "tap 0 is held at 1 V: {:?}", table.rows[4][1]);
 }
 
-/// Two devices `g1` and `g2` of a module whose body binds `on` and whose `analog` block binds `id`.
-const VARIABLES: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let on: bool = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
+/// Two devices `g1` and `g2` of a module whose body binds `conducting` and whose `analog` block binds `id`.
+const VARIABLES: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting: bool = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
 
 /// A device whose `analog` block binds a `let` with the name of one of its params.
 const SHADOWED: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { gm: f64 = 1e-3; }\nanalog for G { let gm = 2.0 * v(d, s); i(d, s) +> gm * 1e-3; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g = G(a, gnd);\n}\n";
@@ -232,7 +232,7 @@ impl ListedVariables {
 #[test]
 fn operating_point_variables_are_listed_in_instance_order_with_their_types() {
     // HAN-10 AC 1: instance order, then the order the body lists them: its body `let`s, then those of `analog`
-    let want = [("Top.g1.on", "bool"), ("Top.g1.id", "f64"), ("Top.g2.on", "bool"), ("Top.g2.id", "f64")];
+    let want = [("Top.g1.conducting", "bool"), ("Top.g1.id", "f64"), ("Top.g2.conducting", "bool"), ("Top.g2.id", "f64")];
     assert_eq!(ListedVariables::of(VARIABLES), want.map(|(path, ty)| (path.to_string(), ty.to_string())));
 }
 
