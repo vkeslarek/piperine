@@ -116,3 +116,9 @@ buck's `A2D` body gains two `observable` lines. The `ABSTOL` of `Charge` and `Fl
 legal since T497, is the derivative site of its branch that a body `let` read there already (`an_event_reads_the_derivative_of_the_step`):
 one private continuous pin for the branch, whatever the number of reads, holding the rate of the accepted point (ABI §6.1, T496). Pinned from source by
 `reactions::hist02_ac5_reaction_reads_ddt_q_instant_event` and in the IR by `a_reaction_reads_the_derivative_site_of_the_carrier`.
+
+**T500, the Meyer charge and a `B` source over `ddt`.** Tests only. The Meyer cell took its final form with T497; its six signals are
+explicit, so the body holds the four nodes of its ports (`the_six_signals_of_the_meyer_charges_are_no_unknown`) and its numbers do not move. A
+law that calls `ddt` of its control net follows ngspice-47's `ddt(v(a))` on a pulse whose sides are straight: every difference formula is
+exact there, so the reference is 25 mV, 0 and -50 mV and holds the operator, not the formula of either integrator. The closure form needs a
+closure as the value of a param (T476 to T478, T481); the module form (`behavioral_rate_module.msl`) needs nothing of theirs.
