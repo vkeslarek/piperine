@@ -5,7 +5,8 @@
 //! - `point`, `design_cache`, `runner`: one point run, one design for each structure, the threads and the order of delivery.
 //! - `axis`, `sweep`: the values of an axis, the grid and its one table.
 //! - `generator`, `vary`, `monte_carlo`: the reproducible draw of a param, what a `vary` entry names, the draws of a run.
-//! - `bounds`, `search`, `optimize`: the box a `where` gives, the search for the best candidate and its report.
+//! - `bounds`, `directions`, `search`, `optimize`: the box a `where` gives, the directions a search polls, the search for the best
+//!   candidate and its report.
 //! - `request`: the batch a request asks.
 //!
 //! Data path: `RunSpec` → `Batch` → `BatchReport`, each point a `Session` of its own; a point's failure is its own
@@ -24,6 +25,7 @@ use crate::verdict::Verdict;
 mod axis;
 mod bounds;
 mod design_cache;
+mod directions;
 mod generator;
 mod monte_carlo;
 mod optimize;
@@ -165,11 +167,11 @@ pub struct Optimize {
 
 impl Optimize {
     /// The iterations a search has for each varied param when nothing says how many.
-    const ITERATIONS_PER_PARAM: u32 = 200;
+    const ITERATIONS_FOR_EACH_PARAM: u32 = 200;
 
-    /// The bound on the iterations of a search of `params` params whose request gives no `max_iterations`.
+    /// The bound on the iterations of a search of `params` params whose request gives no `max_iterations`, or 0.
     pub fn default_iterations(params: usize) -> u32 {
-        Optimize::ITERATIONS_PER_PARAM.saturating_mul(u32::try_from(params).unwrap_or(u32::MAX))
+        Optimize::ITERATIONS_FOR_EACH_PARAM.saturating_mul(u32::try_from(params).unwrap_or(u32::MAX))
     }
 }
 
@@ -291,6 +293,9 @@ pub struct OptimizeReport {
     pub best: Vec<(String, f64)>,
     /// The margin of each objective and constraint there.
     pub margins: Vec<(String, f64)>,
+    /// The varied params whose best value lies on a bound of their `where`, by full path: there the bound decides the answer, not
+    /// the objectives.
+    pub at_bounds: Vec<String>,
     /// How many candidates were judged.
     pub candidates: u32,
     /// Why the search ended.
@@ -300,7 +305,8 @@ pub struct OptimizeReport {
 /// Why an optimization ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptimizeStop {
-    /// The candidates came together, and a new start from the best found nothing better.
+    /// The candidates came together, and neither a poll around the best nor a new start from it found anything better. A local
+    /// optimum ends a search too.
     Converged,
     /// `Optimize::max_iterations` was reached.
     MaxIterations,

@@ -660,6 +660,12 @@ impl NativeOptimizeReport {
         self.report.margins.clone()
     }
 
+    /// The varied params whose best value lies on a bound of their `where`, by full path.
+    #[getter]
+    fn at_bounds(&self) -> Vec<String> {
+        self.report.at_bounds.clone()
+    }
+
     /// How many candidates were judged.
     #[getter]
     fn candidates(&self) -> u32 {

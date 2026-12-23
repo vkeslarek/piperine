@@ -212,14 +212,18 @@ impl BatchCommand<'_> {
         if missing == 0 { self.draws_verdict(&ran) } else { format!("FAIL {} ({missing} of {} points did not run)\n", self.spec.name, reports.len()) }
     }
 
-    /// The end of an optimization: the best candidate and why the search stopped. Every candidate it gives meets the
+    /// The end of an optimization: the best candidate, its params that lie on a bound, and why the search stopped. Every candidate it gives meets the
     /// constraints and passes its checks (an optimization with none is `Failure::Infeasible`), so a judged one passes.
     fn optimization(&self, report: &OptimizeReport, out: &Out) -> Result<CliExit, CommandRunStop> {
         let mut text = String::new();
         if self.judge {
             text = format!("PASS {} ({})\n", self.spec.name, Self::counted(report.candidates as usize, "candidate"));
         }
-        text.push_str(&format!("{}\n{}\n", BatchLines::best(&report.best, &report.margins), BatchLines::stopped(report.stopped, report.candidates)));
+        let end = [Some(BatchLines::best(&report.best, &report.margins)), BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report.stopped, report.candidates))];
+        for line in end.into_iter().flatten() {
+            text.push_str(&line);
+            text.push('\n');
+        }
         Self::print(out, &text)?;
         Ok(CliExit::Done)
     }

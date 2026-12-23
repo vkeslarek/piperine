@@ -5696,9 +5696,9 @@ optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area
 
 <div class="ways">
 <pre data-lang="sh">piperine test size_rc</pre>
-<pre data-lang="text" data-cli-output="piperine test size_rc" data-cli-project="tune">PASS size_rc (266 candidates)
+<pre data-lang="text" data-cli-output="piperine test size_rc" data-cli-project="tune">PASS size_rc (306 candidates)
 best: Sizing.r = 10000.401852743214, Sizing.c = 9.99959812928259e-10 | bw_margin = 2.566371e-1, area_margin = 8.987098e-10
-stopped: converged after 266 candidates</pre>
+stopped: converged after 306 candidates</pre>
 <pre data-lang="python" data-host-run="sizing" data-host-project="tune">import piperine
 
 report = piperine.Project.open(".").optimize("size_rc")

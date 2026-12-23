@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 import piperine
+from conftest import write_project
 
 FIXTURES = Path("crates") / "piperine-api" / "tests" / "fixtures"
 
@@ -201,6 +202,21 @@ def test_an_optimization_reports_its_best(repository: Path) -> None:
     assert set(report.best) == {"SizeRc.r", "SizeRc.c"}
     assert set(report.margins) == {"bw_margin", "area_margin"}
     assert report.candidates >= 3, "the first simplex of two params is three candidates"
+    assert report.at_bounds == [], "one iteration from the middle of the box reaches no bound"
+
+
+def test_an_optimization_of_a_yield_draws_at_every_candidate(repository: Path, tmp_path: Path) -> None:
+    run = (
+        '[run.centre]\ntop = "Centre"\nanalysis = "transient"\nstop = 2e-6\n'
+        'mc = { draws = 40, seed = 11 }\nvary = [{ param = "cmp.offset", dist = "normal", sigma = 0.01 }]\n'
+        'optimize = { vary = ["vth"], objective = "yield", max_iterations = 1 }\n'
+    )
+    source = (repository / FIXTURES / "batch_centre.msl").read_text()
+    package = write_project(tmp_path, "centre", run, {"src/lib.msl": source})
+    report = piperine.Project.open(package).optimize("centre", jobs=2)
+    assert set(report.best) == {"Centre.vth"}
+    assert list(report.margins) == ["yield"] and 0.0 < report.margins["yield"] <= 1.0
+    assert report.stopped == "max_iterations"
 
 
 def test_a_cancelled_batch_raises_cancelled_error(repository: Path) -> None:

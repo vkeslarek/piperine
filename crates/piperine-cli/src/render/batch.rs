@@ -98,6 +98,11 @@ impl BatchLines {
         )
     }
 
+    /// `at a bound: <path>, ..`: the varied params whose best value lies on a bound of their `where`; `None` when there is none.
+    pub fn at_bounds(paths: &[String]) -> Option<String> {
+        (!paths.is_empty()).then(|| format!("at a bound: {}", paths.join(", ")))
+    }
+
     /// `stopped: <why> after <candidates> candidates`.
     pub fn stopped(stop: OptimizeStop, candidates: u32) -> String {
         let why = match stop {
@@ -223,13 +228,19 @@ mod tests {
     #[test]
     fn a_search_says_why_it_stopped() {
         assert_eq!(
-            BatchLines::stopped(OptimizeStop::Converged, 266),
-            "stopped: converged after 266 candidates"
+            BatchLines::stopped(OptimizeStop::Converged, 306),
+            "stopped: converged after 306 candidates"
         );
         assert_eq!(
             BatchLines::stopped(OptimizeStop::MaxIterations, 400),
             "stopped: max_iterations after 400 candidates"
         );
+    }
+
+    #[test]
+    fn a_param_on_its_bound_is_named_and_none_prints_nothing() {
+        assert_eq!(BatchLines::at_bounds(&["Top.r".to_string(), "Top.c".to_string()]).as_deref(), Some("at a bound: Top.r, Top.c"));
+        assert_eq!(BatchLines::at_bounds(&[]), None);
     }
 
     #[test]

@@ -369,6 +369,7 @@ MonteCarlo::run	Project.monte_carlo	bound	the report of a Monte Carlo run
 Vary	Project.monte_carlo	bound	an entry of the mapping `vary`: the param and its distribution
 Optimize	Project.optimize	bound	an optimization is the call with its fields
 Optimize::run	Project.optimize	bound	the report of an optimization
+Optimize::run_yield	Project.optimize	bound	the report of an optimization of a yield
 PointResult	PointResult	bound	what a point gives
 PointResult	PointResult.table	bound	a field of the result
 PointResult	PointResult.outcome	bound	what the run gives beside its table, as `Session.outcome`
@@ -390,6 +391,7 @@ CheckVerdict	Draw.requires	bound	a pass is `True`
 OptimizeReport	OptimizeReport	bound	the report of an optimization
 OptimizeReport	OptimizeReport.best	bound	a field of the report
 OptimizeReport	OptimizeReport.margins	bound	a field of the report
+OptimizeReport	OptimizeReport.at_bounds	bound	a field of the report
 OptimizeReport	OptimizeReport.candidates	bound	a field of the report
 OptimizeReport	OptimizeReport.stopped	bound	a field of the report
 OptimizeStop	OptimizeReport.stopped	bound	`converged` or `max_iterations`
