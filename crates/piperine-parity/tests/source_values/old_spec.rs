@@ -43,3 +43,18 @@ fn proof03_ac1_reaction_param_default_compute_5000_7_u10() {
         ],
     );
 }
+
+#[test]
+fn proof03_ac2_reaction_param_default_compute_1u8_9_200u8() {
+    // PROOF-03 AC 2 (G5)
+    OldSpecTable::assert(
+        "shifts.msl",
+        &[
+            ("left", 0),
+            ("right", 0),
+            ("negative", -1),
+            ("positive", 0),
+            ("far", 0),
+        ],
+    );
+}
