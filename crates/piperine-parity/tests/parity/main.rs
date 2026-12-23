@@ -5,6 +5,7 @@ mod bench_library;
 mod corpus;
 mod dc;
 mod deviation;
+mod fourier;
 mod grid;
 mod noise;
 mod op;
