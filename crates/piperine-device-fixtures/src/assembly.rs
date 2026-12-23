@@ -137,7 +137,7 @@ pub struct AssemblySolves;
 impl AssemblySolves {
     /// The transient ambient at time `t`.
     pub fn at_time(t: f64) -> SolveEnvironment {
-        SolveEnvironment { time: t, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+        SolveEnvironment { time: t, frequency: 0.0, is_static: false, equilibrium: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The iterate a system assembles at: the buffer's latest row, else zeros.
@@ -147,7 +147,7 @@ impl AssemblySolves {
 
     /// The equilibrium ambient at rest.
     pub fn at_rest() -> SolveEnvironment {
-        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
+        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The unknown count of a netlist.
@@ -230,7 +230,7 @@ impl AssemblySolves {
 
     /// The ambient of a small-signal sweep point at `freq` hertz.
     pub fn at_frequency(freq: f64) -> SolveEnvironment {
-        SolveEnvironment { time: 0.0, frequency: freq, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+        SolveEnvironment { time: 0.0, frequency: freq, is_static: false, equilibrium: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// Solves a complex system with this crate's sparse LU.

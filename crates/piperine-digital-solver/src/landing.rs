@@ -18,8 +18,10 @@ pub enum DigitalLandingCause {
     DeclaredReach,
     /// A firing reaction is `IRREVERSIBLE` (R6).
     Irreversible,
-    /// A host waiter's event fired (R7).
+    /// A host waiter's event fired (R7), or a net the host watches for changed as its watch asks.
     HostWaiter,
+    /// The host waits for the instant's time (`EngineDigital::watch_host`): a time point.
+    HostStop,
 }
 
 impl DigitalLandingCause {

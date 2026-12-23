@@ -35,11 +35,14 @@ pub use crate::analyses::sensitivity::{
 };
 pub use crate::analyses::sp::{SpOptions, SpPort, SpSolver};
 pub use crate::analyses::transient::{ExactStop, Keep, Reentry, StopTick, TransientAnalysisOptions};
+pub use crate::analyses::transient::{ActAt, HostHands, HostWait, LiveAction, LiveInstant, LiveOptions, LiveReason, LiveStop, LiveTransient, Until};
+pub use crate::analyses::last_instant::{InstantAnalysis, InstantResult};
 pub use crate::analyses::AnalysisContext;
 pub use crate::circuit::ground::GroundName;
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
 pub use crate::analyses::Solver;
-pub use crate::protocol::{NetId, StepObserver, StepView};
+pub use crate::protocol::{HostPlace, NetId, SetOutcome, SideObservation, Sink, StepObserver, StepView};
+pub use piperine_analog_solver::crossing::CrossDirection;
 pub use piperine_digital_solver::landing::TimePointRule;
 
 // ── Convergence policy (opt-in customization) ──────────────────────────────

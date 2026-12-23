@@ -268,6 +268,7 @@ impl<'a> PoleZeroSolver<'a> {
             time: 0.0,
             frequency: 0.0,
             is_static: true,
+            equilibrium: true,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };
@@ -296,6 +297,7 @@ impl<'a> PoleZeroSolver<'a> {
             time: 0.0,
             frequency: omega / (2.0 * std::f64::consts::PI),
             is_static: false,
+            equilibrium: false,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };

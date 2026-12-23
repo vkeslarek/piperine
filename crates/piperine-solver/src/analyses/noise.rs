@@ -354,6 +354,7 @@ impl<'a> NoiseSolver<'a> {
             time: 0.0,
             frequency: f_hz,
             is_static: false,
+            equilibrium: false,
             gmin: self.context.tolerances.gmin,
             source_scale: 1.0,
         };
@@ -385,7 +386,7 @@ impl<'a> NoiseSolver<'a> {
     /// The operating point as the assembly's solution vector, and the ambient at `frequency`.
     fn small_signal_point(circuit: &CircuitInstance, dc_point: &DcAnalysisResult, frequency: f64, context: &AnalysisContext) -> (Vec<f64>, SolveEnvironment) {
         let operating_point = crate::analyses::ac::AcSystem::operating_vector(circuit, dc_point);
-        let ambient = SolveEnvironment { time: 0.0, frequency, is_static: false, gmin: context.tolerances.gmin, source_scale: 1.0 };
+        let ambient = SolveEnvironment { time: 0.0, frequency, is_static: false, equilibrium: false, gmin: context.tolerances.gmin, source_scale: 1.0 };
         (operating_point, ambient)
     }
 
@@ -496,6 +497,7 @@ impl<'a> NoiseSolver<'a> {
             time: 0.0,
             frequency: f_hz,
             is_static: false,
+            equilibrium: false,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };

@@ -204,6 +204,12 @@ impl CircuitInstance {
         Ok(())
     }
 
+    /// Gives the node named `node` (`CircuitBuilder::node`) a row of its own, through which a host holds it at a voltage
+    /// during a transient (`LiveAction::ForceNode`): the circuit is bound again with one unknown more, the last.
+    pub fn forceable(&mut self, node: &str) -> crate::circuit::result::Result<()> {
+        Err(AnalogError::simple(SolverDomain::Device, format!("`{node}` cannot be made forceable yet: host-iii T14 writes it")))
+    }
+
     /// Sets the run temperature: the `TEMPERATURE` global holds `t`
     /// from the next analysis on, `TEMPERATURE_GIVEN` says the run set it, and a
     /// device that reads them recomputes.

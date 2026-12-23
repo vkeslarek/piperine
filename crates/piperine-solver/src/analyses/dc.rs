@@ -136,6 +136,7 @@ impl DcSystem<'_> {
             time: self.time,
             frequency: 0.0,
             is_static: true,
+            equilibrium: true,
             gmin: self.context.tolerances.gmin + self.gmin_extra,
             source_scale: self.source_scale,
         }
