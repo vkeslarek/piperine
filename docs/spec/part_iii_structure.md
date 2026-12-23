@@ -208,7 +208,7 @@ argument, a generation range or condition, an array length, a param default and 
   and not `w`. Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
   not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
-  kind of a branch is structural (§11 rule 3). A structural param is fixed at elaboration; a host
+  kind of a branch is structural (§11 rule 3), which is **exception** 11. A structural param is fixed at elaboration; a host
   `set` of it during a run is refused (§8.1.24).
 - **§8.1.3** Units, param name aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
   not model text. `///` documents a param (§21). The rest belongs to the host session (§23).
