@@ -9,7 +9,7 @@
 //! process-derived `vto`, `kp`, `gamma` and `phi`, the temperature update of `mos2temp.c`, the bulk junctions with their
 //! charges, the overlap and Meyer gate capacitances, the series resistances with their internal nodes, the limiting and
 //! `off`, the `ic` holds, the noise of `mos2noi.c` per `nlev` and the quantities of `mos2ask.c`. Each function restates
-//! lines of `mos2temp.c` or `mos2load.c` in their order; the module's body `let`s follow `MOS2load` statement by statement (the Meyer charges read themselves through `last_accepted`, §14.15.3), and the `analog` block holds the contributions, the noise and the reported quantities.
+//! lines of `mos2temp.c` or `mos2load.c` in their order; the module's body `let`s follow `MOS2load` statement by statement (the Meyer charges are signals that read themselves through `last_accepted`, §14.15.3), and the `analog` block holds the contributions, the noise and the reported quantities.
 
 use std::spice::constants::{BOLTZMANN, CHARGE};
 

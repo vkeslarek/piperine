@@ -10,7 +10,7 @@
 //! restates lines of `psmodel.c`, `jfet2load.c`, `jfet2temp.c` or `jfet2noi.c` in their order.
 //!
 //! The trapped gate voltages and the averaged power are states of ngspice that read the previous accepted time point
-//! (`CKTstate1`): they are body `let`s that read themselves through `last_accepted` (§14.15), as the gate charges are. In a
+//! (`CKTstate1`): they are explicit signals that read themselves through `last_accepted` (§14.15), as the gate charges are. In a
 //! small-signal sweep ngspice replaces them by first-order lags of time constants `taug` and `taud` (`PSacload`); the
 //! module states that response under `!analysis(Analysis::Transient)` on three nodes of the nature `State` (§22.2.1), each
 //! row the lag of its input, and holds them at zero in a transient. The three nodes exist on every instance, also with
