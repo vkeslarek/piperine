@@ -62,3 +62,4 @@ crates/piperine-language/src/pom/intrinsic_binding.rs::IntrinsicBinding::method	
 crates/piperine-ir/src/differentiate/statements.rs::Differentiation::flatten	kept: one arm per statement kind, each appending the statement and its tangents in order
 crates/piperine-language/src/elaboration/value/expressions.rs::ValueLowering::lower_let	kept: one arm per kind of name a pattern binds, in the order the rules need (a text, a function, a sequence, an event, a reference, a node, a value)
 crates/piperine-language/src/elaboration/value/replays.rs::ValueLowering::replay_loop	kept: one replay in the order its parts depend on each other (the assigned names, the replay scope, the loop, the names bound back)
+crates/piperine-language/src/elaboration/value/bound_lets.rs::ValueLowering::lower_named_value	kept: the one decision on a read of a module-body let: its local, a new local, or the value lowered in place

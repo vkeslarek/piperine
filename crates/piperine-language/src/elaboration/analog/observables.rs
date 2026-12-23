@@ -120,7 +120,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.values.locals = std::mem::take(&mut scope.values.locals);
         let reported = self.state.diagnostics.len();
         let read_at = self.expression_origin(value);
-        let lowered = self.values().lower_rooted(&mut standalone, read_at, |values, standalone| values.lower_expression(standalone, value));
+        let lowered = self.values().lower_from_root(&mut standalone, read_at, |values, standalone| values.lower_expression(standalone, value));
         scope.values.locals = std::mem::take(&mut standalone.values.locals);
         *shared = standalone.values.shared_lets.take().unwrap_or_default();
         let Some(expression) = lowered else {

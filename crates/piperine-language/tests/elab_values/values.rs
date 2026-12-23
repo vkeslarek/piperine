@@ -628,7 +628,7 @@ fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
 }
 
 #[test]
-fn a_panic_fits_the_type_its_position_expects() {
+fn a_panic_takes_the_type_of_its_position() {
     // T754, §1 rule 11: `panic` gives no value, so a branch of an `if`, an arm of a `match` and a whole body that end in it
     // check, and each is one IR form of the type of its position (§1.5.16), its message the text of the design's table.
     let items = "fn a(c: bool) -> u8 { if c { 1 } else { panic(\"low\") } }\nfn b(o: Option<u8>) -> u8 { match o { Some(x) => x, None => panic(\"none\") } }\nfn d() -> u8 { panic(\"always\") }";
