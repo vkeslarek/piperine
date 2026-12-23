@@ -4,10 +4,7 @@
 //! test; an expected value is the one the model commits, cited at each assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, CompositeCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, CompositeCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -30,7 +27,7 @@ struct Run;
 impl Run {
     /// The table of the transient, 20 ns long, over `print`; an entry that names nothing is the failure.
     fn table(print: &[&str]) -> Result<Table, Failure> {
-        Run::session(print)?.run(Rc::new(RefCell::new(Ignore)))
+        Run::session(print)?.run(&mut Ignore)
     }
 
     /// The session of the transient, 20 ns long, over `print`, opened and not run.
@@ -43,7 +40,7 @@ impl Run {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("arrays.msl");
         std::fs::write(&file, DESIGN).expect("write the model");
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             top: Some(top.into()),
@@ -167,7 +164,7 @@ impl Mirrored {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("mirror.msl");
         std::fs::write(&file, MIRRORED).expect("write the model");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
@@ -183,7 +180,7 @@ fn an_analog_read_of_an_element_lists_no_internal_net() {
     let probes: Vec<String> = session.probes().iter().map(|probe| probe.label()).collect();
     assert_eq!(probes, ["Top.x", "Top.a"]);
     assert!(session.metadata().ports.is_empty(), "the top has no port");
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let signals: Vec<&TableCell> = table.rows.iter().map(|row| &row[0]).collect();
     assert_eq!(signals, [&TableCell::Text("Top.x".into()), &TableCell::Text("Top.a".into())], "the op table lists the source's names only");
     assert!(matches!(table.rows[1][1], TableCell::Real(v) if (v - 2.0).abs() < 1e-9), "{:?}", table.rows[1]);
@@ -196,7 +193,7 @@ fn an_internal_net_is_no_name_a_probe_can_print() {
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("mirror.msl");
     std::fs::write(&file, MIRRORED).expect("write the model");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     for entry in ["x$analog[0]", "Top.x$analog[0]"] {
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec![entry.to_string()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));

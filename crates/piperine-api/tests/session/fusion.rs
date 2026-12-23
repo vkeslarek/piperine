@@ -1,6 +1,6 @@
 //! Whether a session's run is fused (design.md §8.5, §8.6): fused by default, and each reason it is not (the host's
 //! choice, the `Declared` time-point rule asked, a `settle` event) a named line of
-//! `Session::fusion_report`, which also lists the design's domains and each instance left out with its reason.
+//! `RunOutcome::fusion`, which also lists the design's domains and each instance left out with its reason.
 //! A host may force the mode of every fused domain (`RequestOptions::fusion_mode`); else each runs its rule's.
 #![cfg(unix)]
 
@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use piperine_api::fusion::FusionOff;
-use piperine_api::{ApiProject, RequestOverrides, RunSpec, Session};
+use piperine_api::{Project, RequestOverrides, RunSpec, Session};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_plan::{FusionChoice, FusionExclusion, FusionMode, FusionModeRequest};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
@@ -47,7 +47,7 @@ impl FusionSession {
 
     /// The `op` run of the design, its options changed by `options`.
     fn open(&self, options: impl FnOnce(&mut RunSpec)) -> Session {
-        let project = ApiProject::file(&self.file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&self.file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         options(&mut spec);
@@ -67,7 +67,7 @@ impl FusionSession {
 fn a_run_is_fused_by_default_and_says_so() {
     let design = FusionSession::counter("");
     let mut fused = design.open(|_| {});
-    let report = fused.fusion_report();
+    let report = &fused.outcome().fusion;
     assert!(report.decision.is_fused(), "{}", report.text());
     assert_eq!(report.decision.reasons(), &[]);
     assert_eq!(report.text().lines().next(), Some("fused"));
@@ -82,26 +82,27 @@ fn a_run_is_fused_by_default_and_says_so() {
 fn each_reason_a_run_is_not_fused_is_named() {
     let design = FusionSession::counter("");
     let asked = design.open(|spec| spec.options.fusion = Some(FusionChoice::Members));
-    assert_eq!(asked.fusion_report().decision.reasons(), &[FusionOff::Asked]);
-    assert_eq!(asked.fusion_report().text().lines().next(), Some("not fused: the host asked for no fusion"));
+    assert_eq!(asked.outcome().fusion.decision.reasons(), &[FusionOff::Asked]);
+    assert_eq!(asked.outcome().fusion.text().lines().next(), Some("not fused: the host asked for no fusion"));
     let declared = design.open(|spec| spec.options.time_point_rule = Some(TimePointRule::Declared));
-    assert_eq!(declared.fusion_report().decision.reasons(), &[FusionOff::DeclaredTimePoints]);
-    assert_eq!(declared.fusion_report().text().lines().next(), Some("not fused: the host asked for the `Declared` time-point rule"));
+    assert_eq!(declared.outcome().fusion.decision.reasons(), &[FusionOff::DeclaredTimePoints]);
+    assert_eq!(declared.outcome().fusion.text().lines().next(), Some("not fused: the host asked for the `Declared` time-point rule"));
     let settles = FusionSession::counter("    let tap = Tap(clk);\n").open(|_| {});
-    assert_eq!(settles.fusion_report().decision.reasons(), &[FusionOff::SettleEvent]);
-    assert_eq!(settles.fusion_report().text().lines().next(), Some("not fused: a `settle` event keeps the `Declared` time-point rule in force"));
+    assert_eq!(settles.outcome().fusion.decision.reasons(), &[FusionOff::SettleEvent]);
+    assert_eq!(settles.outcome().fusion.text().lines().next(), Some("not fused: a `settle` event keeps the `Declared` time-point rule in force"));
     // every reason that holds is named, each on its line
     let both = design.open(|spec| {
         spec.options.fusion = Some(FusionChoice::Members);
         spec.options.time_point_rule = Some(TimePointRule::Declared);
     });
-    assert_eq!(both.fusion_report().decision.reasons(), &[FusionOff::Asked, FusionOff::DeclaredTimePoints]);
-    // and there are three reasons, no fourth: the match is exhaustive, so a new one fails to compile here until it is named
-    for reason in [FusionOff::Asked, FusionOff::DeclaredTimePoints, FusionOff::SettleEvent] {
+    assert_eq!(both.outcome().fusion.decision.reasons(), &[FusionOff::Asked, FusionOff::DeclaredTimePoints]);
+    // and there are four reasons, no fifth: the match is exhaustive, so a new one fails to compile here until it is named
+    for reason in [FusionOff::Asked, FusionOff::DeclaredTimePoints, FusionOff::SettleEvent, FusionOff::Interactive] {
         let text = match reason {
             FusionOff::Asked => "the host asked for no fusion",
             FusionOff::DeclaredTimePoints => "the host asked for the `Declared` time-point rule",
             FusionOff::SettleEvent => "a `settle` event keeps the `Declared` time-point rule in force",
+            FusionOff::Interactive => "the host stops the run at an instant or forces a carrier",
         };
         assert_eq!(reason.text(), text, "{reason:?}");
     }
@@ -110,11 +111,11 @@ fn each_reason_a_run_is_not_fused_is_named() {
 #[test]
 fn the_report_of_a_design_lists_its_domains_and_what_was_left_out() {
     let session = FusionSession::counter("").open(|_| {});
-    let plan = &session.fusion_report().plan;
-    assert_eq!(plan.domains.len(), 1, "{}", session.fusion_report().text());
+    let plan = &session.outcome().fusion.plan;
+    assert_eq!(plan.domains.len(), 1, "{}", session.outcome().fusion.text());
     assert_eq!(plan.domains[0].members, ["Top.src", "Top.mix"]);
     assert_eq!(plan.left, [("Top.osc".to_string(), FusionExclusion::DelayedCommit)]);
-    let text = session.fusion_report().text();
+    let text = session.outcome().fusion.text();
     assert!(text.contains("domain 1: Top.src, Top.mix"), "{text}");
     assert!(text.contains("left out: Top.osc: "), "{text}");
 }
@@ -125,7 +126,7 @@ fn a_forced_mode_is_the_mode_every_domain_runs() {
     let mut values = Vec::new();
     for (request, mode) in [(FusionModeRequest::Full, FusionMode::Full), (FusionModeRequest::Tracked, FusionMode::Tracked)] {
         let mut session = design.open(|spec| spec.options.fusion_mode = Some(request));
-        let report = session.fusion_report();
+        let report = &session.outcome().fusion;
         assert!(report.decision.is_fused(), "{}", report.text());
         let domains = report.plan.domains.len();
         assert_eq!(report.modes, vec![mode; domains], "{}", report.text());
@@ -138,7 +139,7 @@ fn a_forced_mode_is_the_mode_every_domain_runs() {
         spec.options.fusion = Some(FusionChoice::Members);
         spec.options.fusion_mode = Some(FusionModeRequest::Tracked);
     });
-    assert!(members.fusion_report().modes.is_empty());
+    assert!(members.outcome().fusion.modes.is_empty());
 }
 
 #[test]
@@ -146,7 +147,7 @@ fn the_chosen_mode_is_the_rules() {
     let design = FusionSession::counter("");
     for options in [None, Some(FusionModeRequest::Chosen)] {
         let session = design.open(|spec| spec.options.fusion_mode = options);
-        let report = session.fusion_report();
+        let report = &session.outcome().fusion;
         let plan = &report.plan;
         let chosen: Vec<FusionMode> = plan.domains.iter().map(|domain| domain.mode.mode).collect();
         assert_eq!(report.modes, chosen, "{}", report.text());

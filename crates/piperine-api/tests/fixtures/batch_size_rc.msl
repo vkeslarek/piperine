@@ -1,0 +1,29 @@
+//! An RC to size: the slowest corner whose area is allowed. The margins are arithmetic of the two params, so the optimum is
+//! known: `r = 1e4`, `c = 1e-9`. `spare_margin` is a constraint no candidate meets.
+/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1e-9 where c > 0.0; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+module SizeRc() {
+    r: f64 = 2e3 where r >= 100.0 && r <= 1e5;
+    c: f64 = 2e-10 where c >= 1e-12 && c <= 1e-8;
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Vsource(vin, gnd);
+    let r1 = Resistor(vin, r#out) { r: r };
+    let c1 = Capacitor(r#out, gnd) { c: c };
+}
+digital for SizeRc {
+    on at(1u) {
+        target("bw_margin", 2e4 * (2.0 * PI) * r * c - 1.0);
+        target("area_margin", 1.0 - (r / 2e4 + c / 2e-9));
+        target("spare_margin", -1.0);
+    }
+}

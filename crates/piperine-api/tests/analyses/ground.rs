@@ -1,10 +1,7 @@
 //! `gnd`, the reference node (§6 rule 1), in a run: a probe with `gnd` first reads the negated potential, and a node with
 //! no path to `gnd` fails the operating point with `E0503` (§17.1).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -28,10 +25,10 @@ impl GroundRun {
             print: print.iter().map(|name| name.to_string()).collect(),
             ..RequestOverrides::default()
         };
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 }
 

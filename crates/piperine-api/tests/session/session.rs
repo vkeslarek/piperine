@@ -4,14 +4,12 @@
 //! test, passed through `Settings`; no test sets a variable or writes the user's cache.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Mutex;
 
-use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamValue, ApiProject, RunSpec, Session, TableCell};
+use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamValue, Project, RunSpec, Session, TableCell};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -62,7 +60,7 @@ impl SessionOpening {
     /// A session of the lone file `text` with `overrides`; a refusal of the request is the failure.
     fn open(text: &str, overrides: &RequestOverrides, settings: &Settings) -> Result<Session, Failure> {
         let (_dir, file) = LoneSource::lone(text);
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, overrides)?;
         Session::open(&project, &spec, settings)
     }
@@ -109,7 +107,7 @@ fn a_run_fails_on_an_unreached_error_with_the_check_diagnostic() {
     // diagnostic `Types::check_model` (and so `piperine check`) gives
     let text = format!("{DEVICES}\n{}\nfn broken(x: f64) -> bool {{ x + 1.0 }}\n", LoneSource::portless("Only"));
     let (_dir, file) = LoneSource::lone(&text);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", None)).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     let expected = piperine_language::types::Types::check_model(&design).expect_err("the model check fails");
@@ -168,7 +166,7 @@ fn a_run_compiles_once_and_never_during_an_analysis() {
     // CLI-04 AC 9, under a compiler wrapper that counts
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let compiler = Counting::new();
-    let project = ApiProject::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
     let spec: RunSpec = project.request(Some("step"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &compiler.settings).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(compiler.design_builds(), 1, "one build of the design");
@@ -215,13 +213,13 @@ fn an_undriven_top_port_without_default_refuses_the_analysis() {
         "{DEVICES}\nmodule Top(in en: Bit) {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n"
     );
     let mut refused = SessionOpening::open(&text, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
-    match refused.run(std::rc::Rc::new(std::cell::RefCell::new(Ignore))) {
+    match refused.run(&mut Ignore) {
         Err(Failure::Host { code: "E0187", message }) => assert!(message.contains("`en`"), "the port is named: {message}"),
         other => panic!("E0187 naming `en`, found {other:?}"),
     }
     let mut driven = SessionOpening::open(&text, &SessionOpening::flags("op", Some("Top")), &settings).unwrap_or_else(|f| panic!("{f}"));
     driven.drive("en", ParamValue::Bool(true), 0.0).expect("a drive at 0");
-    driven.run(std::rc::Rc::new(std::cell::RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    driven.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
 }
 
 #[test]
@@ -233,7 +231,7 @@ fn a_module_typed_param_is_not_set_by_text() {
     let text = format!("{devices}\n{top}");
     // "the design opens" is its description: elaborated, no run
     let (_dir, file) = LoneSource::lone(&text);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
     Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("the design opens: {f}"));
     let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", Some("Top")) };
@@ -261,7 +259,7 @@ fn a_session_returns_the_statistics_of_its_last_transient() {
     // point's; before any run the session has no statistics
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-    let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides {
         analysis: Some("transient".into()),
         stop: Some(10e-6),
@@ -270,11 +268,11 @@ fn a_session_returns_the_statistics_of_its_last_transient() {
     };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
-    assert!(session.statistics().is_none(), "no statistics before a run");
+    assert!(session.outcome().statistics.is_none(), "no statistics before a run");
 
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
 
-    let statistics = session.statistics().expect("statistics after a transient");
+    let statistics = session.outcome().statistics.as_ref().expect("statistics after a transient");
     assert!(statistics.steps().accepted() > 10);
     assert_eq!(statistics.steps().accepted() as usize, table.rows.len() - 1, "one row per accepted step after the first");
     assert_eq!(statistics.steps().accepted() as usize, statistics.analog().steps_accepted);
@@ -285,17 +283,17 @@ fn a_session_times_the_setup_the_steps_and_the_teardown_of_its_transient() {
     // the phases of a run: none before it; after it, the three parts lie within the wall the host timed
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-    let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
-    assert!(session.run_timing().is_none(), "no timing before a run");
+    assert!(session.outcome().timing.is_none(), "no timing before a run");
 
     let started = std::time::Instant::now();
-    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let wall = started.elapsed();
 
-    let timing = session.run_timing().expect("the phases of a transient");
+    let timing = session.outcome().timing.expect("the phases of a transient");
     assert!(timing.steps() > std::time::Duration::ZERO, "the steps after the start took time");
     assert!(timing.setup() + timing.steps() + timing.teardown() <= wall, "the phases lie within the run");
 }
@@ -311,7 +309,7 @@ impl TimedOpen {
     /// `rc` built into the cache of `settings`.
     fn rc_with(settings: &Settings) -> (Session, std::time::Duration) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let started = std::time::Instant::now();
@@ -495,7 +493,7 @@ fn an_integer_above_2_pow_53_is_set_exactly() {
     }
     // the description of the design (`Session::describe`, built nothing) shows the same exact value
     let (_dir, file) = LoneSource::lone(TYPED_PARAMS);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("{f}"));
@@ -527,7 +525,7 @@ impl Structural {
         let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
         let overrides = RequestOverrides { param_texts, print: vec![node.to_string()], ..SessionOpening::flags("op", Some(top)) };
         let mut session = SessionOpening::open(STRUCTURAL, &overrides, &settings)?;
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = session.run(&mut Ignore)?;
         match &table.rows[0][1] {
             piperine_api::TableCell::Real(value) => Ok(*value),
             other => panic!("a real, found {other:?}"),
@@ -604,7 +602,7 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
     // param a placement passes down reads the same in the description as in the run: an integer, an enum, an `Option`, a leaf of a
     // composite, a scalar a placement scales, and an integer above 2^53
     let (_dir, file) = LoneSource::lone(PASSED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let settings = || CompileCache::shared().settings();
     let texts = [("Top.w.n", "6"), ("Top.w.md", "Slow"), ("Top.w.rs", "3000"), ("Top.w.cfg.g", "2.5"), ("Top.w.rt", "2500"), ("Top.w.big", "9007199254740993")];
     let overrides = RequestOverrides { param_texts: texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect(), ..SessionOpening::flags("op", Some("Top")) };
@@ -631,7 +629,7 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
 fn a_described_option_and_leaf_reach_the_child() {
     // F38: `Top.w.rs=3000` shows `Some(3000)` in the child, not `None`; `Top.w.cfg.g=2.5` shows 2.5, not 1.0 (numeric `--param` form too)
     let (_dir, file) = LoneSource::lone(PASSED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { params: vec![("Top.w.cfg.g".into(), 2.5)], param_texts: vec![("Top.w.rs".to_string(), "3000".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}"));
@@ -645,7 +643,7 @@ fn describing_a_request_shows_the_values_a_run_derives_of_every_param_type() {
     // F36, HII-10, IR-P3 AC 1: `describe` of a request with `Top.w.n = 6` and `Top.w.md = Slow` evaluates what the placement passes to the child
     // (an integer, an enum) through the compiled derive, so it shows the values a run uses, not a refusal
     let (_dir, file) = LoneSource::lone(WRAPPED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let settings = CompileCache::shared().settings();
     let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -665,7 +663,7 @@ fn describing_a_request_that_sets_no_param_builds_nothing() {
         Err(Failure::Backend("the settings were asked for".into()))
     };
     let (_dir, file) = LoneSource::lone(WRAPPED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
     let (top, metadata) = Session::describe(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(top, "Top");
@@ -673,7 +671,7 @@ fn describing_a_request_that_sets_no_param_builds_nothing() {
     assert_eq!(value(&metadata, "Top.w.i.n"), Some(piperine_api::TableCell::Integer(4)), "the elaborated value");
     let underived = format!("{DEVICES}\nmodule Top() {{ level: f64 = 1.0; signal a: Electrical; let v1 = Vsource(a, gnd) {{ dc: 2.0 }}; let r1 = Resistor(a, gnd) {{ r: 1k }}; }}\n");
     let (_dir, file) = LoneSource::lone(&underived);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { params: vec![("Top.level".to_string(), 3.0)], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
@@ -806,7 +804,7 @@ fn a_carrier_of_a_struct_with_an_f32_field_prints() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(5e-9), max_step: Some(1e-9), print: vec!["k".into(), "g".into()], ..RequestOverrides::default() };
     let mut session = SessionOpening::open(F32_CARRIERS, &overrides, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the table prints: {f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("the table prints: {f}"));
     assert_eq!(table.columns, ["time", "Top.k", "Top.g"]);
     let last = table.rows.last().expect("a row");
     let leaf = |cell: &TableCell| match cell {
@@ -848,7 +846,7 @@ impl StopDesigns {
     /// The times of the rows of a transient of `source` to `stop`, on the grid `print_step` when given.
     fn times(source: &str, signal: &str, stop: f64, print_step: Option<f64>, settings: &Settings) -> Result<Vec<f64>, Failure> {
         let overrides = RequestOverrides { stop: Some(stop), print_step, print: vec![signal.to_string()], ..SessionOpening::flags("transient", Some("Top")) };
-        let table = SessionOpening::open(source, &overrides, settings)?.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = SessionOpening::open(source, &overrides, settings)?.run(&mut Ignore)?;
         Ok(table.rows.iter().map(|row| match row[0] {
             TableCell::Real(time) => time,
             ref other => panic!("a time, found {other:?}"),
@@ -900,7 +898,7 @@ fn a_stop_or_a_max_step_of_zero_ticks_is_refused_and_one_that_rounds_to_a_tick_r
     // the longest step of the run is `max_step` on the grid: 0.6 fs is 1 tick and 1.6 fs is 2
     for (max_step, ticks) in [(6e-16, 1.0), (1.4e-15, 1.0), (1.6e-15, 2.0)] {
         let mut session = SessionOpening::open(&StopDesigns::analog(), &largest(max_step), &settings).unwrap_or_else(|failure| panic!("{failure}"));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("max_step {max_step:e}: {failure}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("max_step {max_step:e}: {failure}"));
         let times: Vec<f64> = table.rows.iter().map(|row| match row[0] { TableCell::Real(time) => time, ref other => panic!("a time, found {other:?}") }).collect();
         // the last step is left out: it ends at the stop when its end lies within two ticks of it (C.2.1)
         // the first step too is on the grid
@@ -949,9 +947,8 @@ fn a_looser_ttol_locates_a_crossing_later() {
     let found = |ttol: Option<f64>| {
         let overrides = RequestOverrides { stop: Some(1e-6), ttol, ..SessionOpening::flags("transient", Some("Top")) };
         let mut session = SessionOpening::open(&source, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        session.run(kept.clone()).unwrap_or_else(|failure| panic!("{failure}"));
-        let records = kept.borrow();
+        let mut records = Kept::default();
+        session.run(&mut records).unwrap_or_else(|failure| panic!("{failure}"));
         assert_eq!(records.0.len(), 1, "{:?}", records.0);
         records.0[0].time
     };
@@ -974,8 +971,8 @@ fn core03_ac3_where_run_key_ttol_dt_min_given() {
         SessionOpening::open(source, &overrides, &settings)
     };
     let mut session = run(Some(1e-9), Some(1e-7)).unwrap_or_else(|failure| panic!("{failure}"));
-    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{failure}"));
-    let smallest = session.statistics().expect("a transient ran").analog().min_time_step;
+    session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
+    let smallest = session.outcome().statistics.as_ref().expect("a transient ran").analog().min_time_step;
     assert!(smallest >= 1e-7 * (1.0 - 1e-9), "no step is under dt_min: {smallest:e}");
     for (ttol, dt_min, key) in [(Some(0.0), None, "ttol"), (Some(f64::INFINITY), None, "ttol"), (None, Some(-1e-15), "dt_min"), (None, Some(f64::NAN), "dt_min"), (None, Some(1e-6), "dt_min")] {
         match run(ttol, dt_min) {

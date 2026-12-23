@@ -6,7 +6,7 @@
 
 use std::fs;
 
-use piperine_api::{Failure, RequestOverrides, Probe, ApiProject, Session};
+use piperine_api::{Failure, RequestOverrides, Probe, Project, Session};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::{BranchIdentifier, AnalysisContext, Tolerances};
 use piperine_parity::compile_cache::CompileCache;
@@ -40,7 +40,7 @@ impl Designs {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         fs::write(&file, format!("{NATURES}{top}")).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())

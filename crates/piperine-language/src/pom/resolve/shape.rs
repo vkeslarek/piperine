@@ -1,5 +1,5 @@
 //! Stage 8: structural checks over declarations alone, with no types and no
-//! const evaluation: the shape of an `extern` module (`E0370`), the body rule
+//! const evaluation: the shape of an `extern` module (`E0370`) and its ABI string (`E0371`), the body rule
 //! of functions and `extern "intrinsic"` outside `std` (`E0125`), the fields of a nature (`E0201`) and the declaration
 //! rules of a bundle (`E0260`, `E0261`, `E0262`, `E0264`, §7). Runs after classification: a value input is
 //! a port the classifier made one.
@@ -10,6 +10,7 @@ use super::super::Design;
 use super::super::ids::{DeclarationId, FileId, BodyTypeId};
 use super::super::resolution::{NatureKind, PortKind, PomResolution};
 use super::privilege::StdPrivilege;
+use crate::msl::ast::Literal;
 use crate::msl::{Diagnostic, Span};
 
 /// The structural checks over declarations alone, for one design.
@@ -98,11 +99,16 @@ impl<'design> DeclarationShapeCheck<'design> {
         out.push((data.file, Diagnostic::new("E0125", message.to_string(), name.span, "here")));
     }
 
-    /// §8.5.7: an extern module lists params only, has no result and no value input.
+    /// §8.5.7: an extern module lists params only, has no result and no value input; §8.5.8: its ABI string is one of
+    /// the closed set (`E0371`).
     fn extern_module(&self, module: DeclarationId, out: &mut Vec<(FileId, Diagnostic)>) {
         let design = self.design;
         let data = design.declaration_data(module);
         let DeclarationKind::Module(m) = &data.kind else { return };
+        if let Some(abi) = m.abi.as_ref().filter(|abi| !abi.str_value().is_some_and(|text| Literal::MODULE_ABIS.contains(&text.as_str()))) {
+            let message = "an extern module names the ABI `\"osdi\"` or `\"cosim\"` (§8.5.8): the set is closed".to_string();
+            out.push((data.file, Diagnostic::new("E0371", message, abi.span.0, "unknown ABI string")));
+        }
         let mut report = |span, message: String, label: &str| out.push((data.file, Diagnostic::new("E0370", message, span, label.to_string())));
         if let Some(ret) = m.return_type {
             report(design.type_node(ret).span, "an `extern` module has no result".to_string(), "result type");

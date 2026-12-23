@@ -70,6 +70,15 @@ impl ProtocolOptions {
     pub fn new(seconds_per_tick: f64) -> ProtocolOptions {
         ProtocolOptions { seconds_per_tick, max_rounds: 20, max_rejections: Self::MAX_REJECTIONS }
     }
+
+    /// The last tick not after `t` seconds: the tick an analysis that stops at `t` settles last. A time a few ulps short
+    /// of a tick (a sum of controller steps) is that tick: the slack is relative, as the error of the sum is, and stays
+    /// under half a tick, so a step never ends a tick or more past the proposal (nor past the `CAP` bound the proposal
+    /// honors).
+    pub fn floor_tick(&self, t: f64) -> Tick {
+        let ticks = t / self.seconds_per_tick;
+        (ticks + (1e-9 + ticks.abs() * 1e-13).min(0.5)).floor() as Tick
+    }
 }
 
 /// How an analysis ended.
@@ -269,14 +278,9 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         (t / self.options.seconds_per_tick).round() as Tick
     }
 
-    /// The last tick not after `t` (a step never ends past what was proposed).
-    /// A time a few ulps short of a tick (a sum of controller steps) is that
-    /// tick: the slack is relative, as the error of the sum is, and stays
-    /// under half a tick, so a step never ends a tick or more past the
-    /// proposal (nor past the `CAP` bound the proposal honors).
+    /// The last tick not after `t` (a step never ends past what was proposed): `ProtocolOptions::floor_tick`.
     fn floor_tick(&self, t: f64) -> Tick {
-        let ticks = t / self.options.seconds_per_tick;
-        (ticks + (1e-9 + ticks.abs() * 1e-13).min(0.5)).floor() as Tick
+        self.options.floor_tick(t)
     }
 
     /// Converts a protocol tick to seconds from the start of the run.

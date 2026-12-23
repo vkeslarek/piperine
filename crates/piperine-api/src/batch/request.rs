@@ -1,0 +1,170 @@
+//! The batch a request asks, and the keys that do not go together.
+
+use super::axis::SweepGrid;
+use super::design_cache::DesignCache;
+use super::point::BatchPoint;
+use super::{
+    Batch, BatchOptions, BatchReport, BatchSink, MonteCarlo, MonteCarloReport, Objective, PointResult, Sweep, SweptReport,
+};
+use crate::compiled_design::CompiledDesign;
+use crate::failure::Failure;
+use crate::host_value::HostValue;
+use crate::request::RunSpec;
+
+impl Batch {
+    /// The batch `spec` asks, `None` for a request with no batch key. `P0010` naming the keys for keys that do not go together,
+    /// and for a `plot`, a `csv` or a `records` file with `mc` or `optimize`, which have no single table of the analysis.
+    pub fn of(spec: &RunSpec) -> Result<Option<Batch>, Failure> {
+        let batch = match (&spec.sweep, &spec.monte_carlo, &spec.optimize) {
+            (None, None, None) => return Ok(None),
+            (Some(sweep), None, None) => Batch::Sweep(sweep.clone()),
+            (None, Some(monte_carlo), None) => Batch::MonteCarlo(monte_carlo.clone()),
+            (Some(sweep), Some(monte_carlo), None) => {
+                Batch::SweptMonteCarlo { sweep: sweep.clone(), monte_carlo: monte_carlo.clone() }
+            }
+            (Some(_), _, Some(_)) => return Err(Batch::refused(spec, "`optimize` does not go with `sweeps`")),
+            (None, None, Some(optimize)) if optimize.objective == Objective::Targets => Batch::Optimize(optimize.clone()),
+            (None, None, Some(_)) => {
+                return Err(Batch::refused(spec, "`objective = \"yield\"` needs `mc`, the Monte Carlo run whose yield it is"));
+            }
+            (None, Some(monte_carlo), Some(optimize)) if optimize.objective == Objective::Yield => {
+                Batch::YieldOptimize { optimize: optimize.clone(), monte_carlo: monte_carlo.clone() }
+            }
+            (None, Some(_), Some(_)) => {
+                return Err(Batch::refused(spec, "`optimize` goes with `mc` only when it gives `objective = \"yield\"`"));
+            }
+        };
+        if spec.monte_carlo.as_ref().is_some_and(|monte_carlo| monte_carlo.vary.is_empty()) {
+            return Err(Batch::refused(spec, "`mc` needs `vary`, the params it draws"));
+        }
+        batch.refuse_single_files(spec)?;
+        Ok(Some(batch))
+    }
+
+    /// Runs the batch on `design`, the design of `spec`, handing each point to `sink` in order. `spec.jobs` is read where
+    /// `options` names no number of points at once.
+    pub fn run(
+        &self,
+        design: &CompiledDesign,
+        spec: &RunSpec,
+        options: &BatchOptions,
+        sink: &mut dyn BatchSink,
+    ) -> Result<BatchReport, Failure> {
+        let options = BatchOptions { jobs: options.jobs.or(spec.jobs), cancel: options.cancel.clone() };
+        if options.jobs == Some(0) {
+            return Err(Batch::refused(spec, "`jobs` is 0: at least 1 point runs at once"));
+        }
+        // every point opens a session of its own, so each would write the file over the one before
+        for (name, given) in [("table_file", &spec.options.table_file), ("record_file", &spec.options.record_file)] {
+            if given.is_some() {
+                return Err(Batch::refused(spec, &format!("`{name}` does not go with a batch: it is the file of one run")));
+            }
+        }
+        match self {
+            Batch::Sweep(sweep) => sweep.run(design, spec, &options, sink).map(BatchReport::Sweep),
+            Batch::MonteCarlo(monte_carlo) => monte_carlo.run(design, spec, &options, sink).map(BatchReport::MonteCarlo),
+            Batch::SweptMonteCarlo { sweep, monte_carlo } => {
+                let swept = SweptRun { sweep, monte_carlo, design, spec, options: &options };
+                swept.run(sink).map(BatchReport::SweptMonteCarlo)
+            }
+            Batch::Optimize(optimize) => optimize.run(design, spec, &options, sink).map(BatchReport::Optimize),
+            Batch::YieldOptimize { optimize, monte_carlo } => {
+                optimize.run_yield(monte_carlo, design, spec, &options, sink).map(BatchReport::Optimize)
+            }
+        }
+    }
+
+    /// The `P0010` of the run of `spec` that `why` says.
+    fn refused(spec: &RunSpec, why: &str) -> Failure {
+        spec.fault(None, format!("run `{}`: {why}", spec.name), "keys of a batch")
+    }
+
+    /// Refuses a `plot`, a `csv` or a `records` file for a batch that is no sweep.
+    fn refuse_single_files(&self, spec: &RunSpec) -> Result<(), Failure> {
+        let key = match self {
+            Batch::Sweep(_) => return Ok(()),
+            Batch::MonteCarlo(_) | Batch::SweptMonteCarlo { .. } => "mc",
+            Batch::Optimize(_) | Batch::YieldOptimize { .. } => "optimize",
+        };
+        let files = [("plot", &spec.plot), ("csv", &spec.csv), ("records", &spec.records)];
+        match files.iter().find(|(_, given)| given.is_some()) {
+            Some((file, _)) => {
+                Err(Batch::refused(spec, &format!("`{file}` does not go with `{key}`: it has no single table of the analysis")))
+            }
+            None => Ok(()),
+        }
+    }
+}
+
+/// A Monte Carlo run at every point of a sweep.
+struct SweptRun<'a> {
+    sweep: &'a Sweep,
+    monte_carlo: &'a MonteCarlo,
+    design: &'a CompiledDesign,
+    spec: &'a RunSpec,
+    options: &'a BatchOptions,
+}
+
+impl SweptReport {
+    /// Whether the point has a report and it passed: the verdict of a swept run fails when any point's does.
+    pub fn passed(&self) -> bool {
+        self.report.as_ref().is_ok_and(MonteCarloReport::passed)
+    }
+}
+
+impl SweptRun<'_> {
+    /// The reports of the grid's points, in order, each with the same seed. A point that fails keeps its failure and the sweep
+    /// goes on; a cancelled batch ends. A point that changes a structural param runs on the design of its value, built once for
+    /// each distinct one.
+    fn run(&self, sink: &mut dyn BatchSink) -> Result<Vec<SweptReport>, Failure> {
+        let ir = self.design.ir();
+        let grid = SweepGrid::of(self.sweep, ir, ir.top().path())?;
+        let draws = self.monte_carlo.draws;
+        // the sink numbers every draw of every point
+        if u32::try_from(grid.len()).ok().and_then(|points| points.checked_mul(draws)).is_none() {
+            let why = format!("`sweeps` has {} points of `mc`'s {draws} draws each, more than {} in all", grid.len(), u32::MAX);
+            return Err(Batch::refused(self.spec, &why));
+        }
+        let mut designs = DesignCache::new(self.design);
+        let mut reports = Vec::with_capacity(grid.len());
+        for point in grid {
+            if self.options.cancel.as_ref().is_some_and(|cancel| cancel.is_cancelled()) {
+                return Err(Failure::Cancelled);
+            }
+            let report = match self.point(&mut designs, &point, sink) {
+                Err(Failure::Cancelled) => return Err(Failure::Cancelled),
+                report => report,
+            };
+            reports.push(SweptReport { values: point.values, report });
+        }
+        Ok(reports)
+    }
+
+    /// The Monte Carlo run at `point`, its draws numbered after those of the points before it.
+    fn point(
+        &self,
+        designs: &mut DesignCache,
+        point: &BatchPoint,
+        sink: &mut dyn BatchSink,
+    ) -> Result<MonteCarloReport, Failure> {
+        let spec = self.spec.with_values(self.design, &point.values)?;
+        let design = designs.design(self.spec, point)?;
+        let mut numbered = SweptSink { sink, first: point.index * self.monte_carlo.draws, values: &point.values };
+        self.monte_carlo.run(&design, &spec, self.options, &mut numbered)
+    }
+}
+
+/// The sink of the draws at one point of a sweep: it numbers them among all the draws and puts the point's values first.
+struct SweptSink<'s, 'v> {
+    sink: &'s mut dyn BatchSink,
+    /// The number of this point's first draw.
+    first: u32,
+    values: &'v [(String, HostValue)],
+}
+
+impl BatchSink for SweptSink<'_, '_> {
+    fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        let all: Vec<_> = self.values.iter().chain(values).cloned().collect();
+        self.sink.point(self.first + index, &all, result);
+    }
+}

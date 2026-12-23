@@ -37,7 +37,8 @@ Session options this specification refers to:
 | bounds on microsteps per time and rounds per operating point | §15 I7, §16 step 4 | Appendix C.2 |
 | nodesets, by path | §16 step 3, §18 | none |
 | analysis temperature | `temperature()` (§14) | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` |
-| which params are varied, their distributions, which are excluded from gradients | §23.1.5, §23.2 | none |
+| the loops over runs: a sweep over several axes, a Monte Carlo run and the params it draws, an optimization, and how many points run at once (the run keys listed in Appendix C.2.1) | §23.1.5, §23.2 | none: one run |
+| which params are excluded from gradients | §23.2 | none |
 
 An option has a **run key**, the name it has in the `[run]` table of the manifest (Part I,
 §3.6), on the command line and in the host library's request: `reltol`, `abstol`, `vntol`,
@@ -46,6 +47,14 @@ An option has a **run key**, the name it has in the `[run]` table of the manifes
 `ttol` has (§14.9; the `ttol` a `cross` writes is a `param` value and wins), and `dt_min` gives
 the smallest step the transient takes (§17.2, the step floor of Appendix C.2.1). A value that
 is not finite and positive is refused by the host before the run, naming the key.
+
+Some run keys name what one analysis the host builds reads (§16.3). The analysis `sp`, the
+scattering matrix over a frequency sweep, reads `ports`, the nodes of the top that are its
+ports, and `z0`, their reference impedance (50 Ω when not given, one number for every port or
+one per port). A `transient` or a `pss` run reads `fourier`, a fundamental in hertz, and with
+it `harmonics` (9 when not given, at most 99): the host then gives, beside the rows of the run,
+a Fourier table of each analog signal it prints over the last period of the fundamental.
+Appendix C.2.1 lists the defaults.
 
 These are not model text (§8.1.3).
 
@@ -64,7 +73,9 @@ runs.
 
 A **host action** is something the host does to a running or about-to-run design at a time it
 names: a `set`, a host drive, a `force`, a `release`, a read or a probe. A **`set`** assigns a
-param by path. A **host drive** writes one of the drives the host holds (rule 1).
+param by path. A param path is the instance's path and the param's name (`r1.r`), in full (`Top.r1.r`) or from
+the top; a param of the top itself is its bare name (`r`, the same param as `Top.r`), wherever a host reads a
+param path (PARA REVISAO). A **host drive** writes one of the drives the host holds (rule 1).
 
 **Semantics.**
 
@@ -85,7 +96,8 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
    is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2).
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
-   instance or globally, and sets the values before elaboration.
+   instance or globally, and sets the values before elaboration. A value of a non-structural
+   param is a `set` before the run, which rule 4 makes the same thing.
 6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is
    refused (`E0802`) and changes nothing.
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
@@ -173,7 +185,8 @@ async def test_receives_a5():
 ```
 
 Nodesets and Monte Carlo distributions are given by path in the same way:
-`sim.nodeset({"x1.q": 0.6})`, `sim.mc({"r1.r": gauss(rel=0.05)})`.
+`sim.nodeset({"x1.q": 0.6})`,
+`project.monte_carlo("yield", draws=200, vary={"r1.r": pp.normal(rel=0.05)})`.
 
 **Errors**
 
@@ -216,8 +229,8 @@ The language already states an optimization problem; the host solves it.
 > pass or a fail, and a `fatal` ends the run.
 
 ```python
-opt = pp.Optimize(sim, vary=["w", "l"], objectives=["gain_db"], constraints=["ipk_lim"], mc=200)
-best = opt.run()          # gradient-based, from the model's own derivatives
+best = project.optimize("size", vary=["w", "l"], objectives=["gain_db"], constraints=["ipk_lim"])
+# derivative-free; `method = "gradient"` arrives with `gradients`
 ```
 
 ### 23.3 Gradients across events

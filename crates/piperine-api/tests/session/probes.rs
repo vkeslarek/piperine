@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Column, Failure, RequestOverrides, Probe, ApiProject, Session};
+use piperine_api::{Column, Failure, RequestOverrides, Probe, Project, Session};
 use piperine_ir::{Ir, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
@@ -41,7 +41,7 @@ struct ProbeSession;
 impl ProbeSession {
     /// A session of the divider, compiled, printing `print`.
     fn divider_session(print: &[&str]) -> Result<Session, Failure> {
-        let project = ApiProject::file(&ProbeDesign::divider()).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&ProbeDesign::divider()).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             analysis: Some("op".into()),
             print: print.iter().map(|s| s.to_string()).collect(),
@@ -54,7 +54,7 @@ impl ProbeSession {
     fn bench_session(dir: &tempfile::TempDir) -> Session {
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, BENCH).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))

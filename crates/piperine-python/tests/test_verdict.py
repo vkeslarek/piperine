@@ -1,6 +1,6 @@
 """Verdicts from the Rust host: pass/fail, checks, fatal records, target margins and cover hits.
 
-The verdict is ``ApiVerdict``'s. A model ``fatal`` is an outcome of a completed run, not an
+The verdict is ``Verdict``'s. A model ``fatal`` is an outcome of a completed run, not an
 exception; a target's margin, negative or not, informs and never fails a check; before a completed
 run the call refuses instead of reporting a pass.
 """

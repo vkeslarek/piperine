@@ -103,6 +103,30 @@ def test_every_failure_variant_has_its_exception(repository: Path, tmp_path: Pat
         assert str(error) == error.report, (expected, str(error))
 
 
+def test_a_cancelled_run_raises_cancelled_error(repository: Path) -> None:
+    token = piperine.CancelToken()
+    assert not token.cancelled
+    with piperine.Project.open(repository / "examples" / "rc").session("step", cancel=token) as session:
+        token.cancel()
+        with pytest.raises(piperine.CancelledError) as caught:
+            session.run()
+    assert token.cancelled
+    assert (caught.value.stage, caught.value.code) == ("cancelled", None)
+    assert str(caught.value) == "error: the run was cancelled\n"
+    with pytest.raises(piperine.RequestError) as refused:
+        piperine.Project.open(repository / "examples" / "rc").session("step", cancel=True)
+    assert "CancelToken" in str(refused.value)
+
+
+def test_the_batch_failures_are_typed_failures() -> None:
+    # the mapping of each variant is held by the unit tests of `failure.rs`; here the classes are failures that keep their code
+    structure = piperine.StructureError("the design for sections = 3 did not build", report="report\n", stage="elaborate", code="E0317")
+    infeasible = piperine.InfeasibleError("no candidate meets every constraint", report="report\n", stage="optimize")
+    for error, code in ((structure, "E0317"), (infeasible, None)):
+        assert isinstance(error, piperine.Failure)
+        assert (error.code, str(error)) == (code, "report\n")
+
+
 def test_the_cli_report_is_the_exception_text(repository: Path) -> None:
     # The same single failure `piperine check` reports for `type_error`; `str(error)` is that
     # uncoloured report, not a second rendering.

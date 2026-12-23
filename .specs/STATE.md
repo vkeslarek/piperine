@@ -179,6 +179,11 @@ elaborate/compile inside a simulation loop (e.g. per sweep point) is an
 architecture defect, not a perf tweak. Swept parameters go through a
 solver-level restamp/staging path on the already-compiled circuit.
 
+**Amended 2026-12-23** (`sweeps-montecarlo-optimization` Q2 (b), user, 2026-11-18): the rule is about
+values. A simulation never recompiles for a value of a non-structural param: it is a `set` on the
+compiled design. A structural param (§8.1.2) fixes the structure, so a batch that varies it compiles
+each distinct structure once and reuses it for every point that has it.
+
 **Status:** Locked (user, 2026-07-16). Implementation: spice-stdlib T12.
 
 ### MD-19: Root crate is the library face (lib-only; bin in cli)
@@ -2197,6 +2202,28 @@ Rules:
 
 **Scope:** `.specs/features/spec-closure/` (SM-03, T53, T54), `piperine-api` (`Recorder`, `Tap`, `Table`).
 **Status:** AFK decision 2026-12-11, ruled by the orchestrator, for the user's review.
+
+### MD-96: a host loop is a list of points over one request
+
+`sweeps-montecarlo-optimization` (design, "Tech Decisions"). A host loop is a list of points over one
+request; a point's value is written only by a `set` before the run or by a build of its structure; a random
+value is a function of the seed, the point's index and the param's path.
+
+Rules:
+
+1. Sweeps, Monte Carlo draws and the candidates of an optimization are points of one engine, which alone
+   decides their order, the threads, the memory, cancellation and what a failed point is.
+2. A draw does not depend on the thread that ran it, on the draws before it, on the order of `vary` nor on
+   which other params are varied. There is no generator state.
+3. Bit-for-bit reproducibility of a draw is promised for one build on one platform: the tails of the normal
+   distribution call the platform's `ln`.
+
+The same feature's host core renamed `ApiProject`, `ApiVerdict`, `ApiRecordField` and `ApiHeld` to
+`Project`, `Verdict`, `RecordField` and `Held` (host document Q21): no public item of the host keeps the
+`Api` prefix.
+
+**Scope:** `piperine-api` (`batch`, `compiled_design`), the command line and Python hosts.
+**Status:** approved with the feature's spec (user, 2026-11-18); the generator and the batch rule are the design's.
 
 ## Handoff Snapshot
 

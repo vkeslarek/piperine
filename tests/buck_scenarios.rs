@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use piperine::{RequestAnalysis, TableCell, RequestOverrides, ParamValue, ApiProject, Session};
+use piperine::{RequestAnalysis, TableCell, RequestOverrides, ParamValue, Project, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::scenario::{CompletedRun, Crossing, DiscreteTrace, NamedColumn, Ramp, ScenarioBatch, ScenarioRun, Stimulus, Trace};
 
@@ -45,8 +45,8 @@ impl Package {
     }
 
     /// The package opened.
-    fn project() -> ApiProject {
-        ApiProject::at(&Package::directory()).unwrap_or_else(|failure| panic!("{failure}"))
+    fn project() -> Project {
+        Project::at(&Package::directory()).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// A session of the run `run`, built into the cache the tests share.

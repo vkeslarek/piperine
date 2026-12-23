@@ -1,0 +1,125 @@
+//! `piperine run` and `piperine test` of a batch: what each prints and the exit code, on the project
+//! `tests/projects/batches` (a swept RC low-pass, a Monte Carlo divider and the sizing of an RC).
+
+use std::process::Output;
+
+use super::process::PiperineProcess;
+use super::project_directories::ProjectDirectory;
+
+/// The fixture project of the batches.
+struct BatchProject;
+
+impl BatchProject {
+    /// `piperine <args>` in the project.
+    fn piperine(args: &[&str]) -> Output {
+        PiperineProcess::piperine_shared(&ProjectDirectory::fixture("batches"), args)
+    }
+
+    /// The header line of a shown run and the data rows of the table under it.
+    fn table(out: &str) -> (Vec<String>, Vec<Vec<String>>) {
+        let mut lines = out.lines().skip(1).map(|line| PiperineProcess::cells(line).into_iter().map(str::to_string).collect::<Vec<String>>());
+        let header = lines.next().unwrap_or_else(|| panic!("no table in\n{out}"));
+        (header, lines.collect())
+    }
+
+    /// The rows of a family whose first cell is `value`, without that cell.
+    fn member(rows: &[Vec<String>], value: &str) -> Vec<Vec<String>> {
+        rows.iter().filter(|row| row[0] == value).map(|row| row[1..].to_vec()).collect()
+    }
+}
+
+#[test]
+fn smo02_ac5_sweeps_flags_replace_the_key() {
+    // SMO-02 AC 5: the flag list replaces the key `sweeps` of the run, so the three values of the key are gone
+    let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "family", "--sweeps", "r1.r=5e3,6e3", "--jobs", "1"]));
+    assert_eq!(out.lines().next(), Some("run family: ac, top Rc, 2 points, 1 at once"), "{out}");
+    let (header, rows) = BatchProject::table(&out);
+    assert!(header[0].ends_with("r1.r"), "{header:?}");
+    let mut values: Vec<&str> = rows.iter().map(|row| row[0].as_str()).collect();
+    values.dedup();
+    // a real cell is written `{:.6e}` (CLI-05 AC 10)
+    assert_eq!(values, ["5.000000e3", "6.000000e3"], "{out}");
+}
+
+#[test]
+fn smo02_a_family_is_the_run_alone() {
+    // SMO-02, Sweeps over several axes, independent test: each member of the family is the run at its value
+    let family = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "family"]));
+    let one = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "family", "--sweeps", "r1.r=2e3"]));
+    let alone = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "family_alone", "--param", "r1.r=2e3"]));
+    let (_, family) = BatchProject::table(&family);
+    let (_, one) = BatchProject::table(&one);
+    // a run alone has its records and an empty line between the header and the table
+    let alone: Vec<Vec<String>> =
+        alone.lines().skip_while(|line| !line.starts_with("freq")).skip(1).map(|line| PiperineProcess::cells(line).into_iter().map(str::to_string).collect()).collect();
+    assert!(!alone.is_empty(), "the run alone has rows");
+    assert_eq!(BatchProject::member(&family, "2.000000e3"), alone);
+    assert_eq!(BatchProject::member(&one, "2.000000e3"), alone);
+}
+
+#[test]
+fn smo08_ac16_test_fails_a_monte_carlo_with_a_failing_draw() {
+    // SMO-08 AC 16: 1 % resistors give `out` a standard deviation of 3.5 mV against a window of 5 mV, so about 16 % of the
+    // 64 draws of seed 7 miss it: `test` fails the run and says the yield
+    let out = BatchProject::piperine(&["test", "yield"]);
+    let text = PiperineProcess::text(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}\n{}", PiperineProcess::text(&out.stderr));
+    let first = text.lines().next().unwrap_or("");
+    assert!(first.starts_with("FAIL yield (") && first.ends_with(" of 64 draws failed)"), "{text}");
+    assert!(text.lines().any(|line| line.starts_with("yield: ") && line.ends_with(" of 64 draws)")), "{text}");
+    assert!(text.ends_with("1 runs, 0 passed, 1 failed\n"), "{text}");
+}
+
+#[test]
+fn smo13_ac11_one_line_per_candidate() {
+    // SMO-13, Optimization AC 11: one line per candidate, with its values and margins, then the best and why it stopped
+    let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "size_rc"]));
+    assert_eq!(out.lines().next(), Some("run size_rc: transient, top SizeRc, optimize 2 params"), "{out}");
+    let candidates: Vec<&str> = out.lines().filter(|line| line.starts_with("candidate ")).collect();
+    for (index, line) in candidates.iter().enumerate() {
+        assert!(line.starts_with(&format!("candidate {index}: ")), "{line}");
+        assert!(line.contains("r = ") && line.contains("c = "), "{line}");
+    }
+    // the start: r = 2000, c = 2e-10, whose area margin is 1 - (2000 / 2e4 + 2e-10 / 2e-9) = 0.8
+    assert!(candidates[0].contains("r = 2000, ") && candidates[0].contains("area_margin = 8.000000e-1") && candidates[0].ends_with(" | feasible"), "{}", candidates[0]);
+    assert!(!candidates[0].contains("spare_margin"), "a target that is no objective and no constraint: {}", candidates[0]);
+    assert!(out.lines().any(|line| line.starts_with("best: ")), "{out}");
+    let stopped = out.lines().last().unwrap_or("");
+    assert_eq!(stopped, format!("stopped: converged after {} candidates", candidates.len()), "{out}");
+}
+
+#[test]
+fn the_records_of_a_point_stand_under_its_header() {
+    // the divider at r1 = 1 kOhm and 2 kOhm writes a `target` and a `require` at 1 us: at 2 kOhm `out` is 1/3 V, so the
+    // check fails and shows; `run` does not fail for it, as a run alone does not
+    let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "swept_divider", "--jobs", "1"]));
+    let lines: Vec<&str> = out.lines().collect();
+    for header in ["point 0 (", "point 1 ("] {
+        let at = lines.iter().position(|line| line.starts_with(header) && line.ends_with("):")).unwrap_or_else(|| panic!("no `{header}` in\n{out}"));
+        assert!(lines[at + 1].starts_with('@'), "a record under its header:\n{out}");
+    }
+}
+
+#[test]
+fn the_records_of_a_batch_go_to_the_file_named() {
+    let (_tmp, dir) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("batches"), "batches");
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_shared(&dir, &["run", "swept_divider", "--records", "points.jsonl"]));
+    assert!(!out.lines().any(|line| line.starts_with('@') || line.starts_with("point ")), "no record on the terminal:\n{out}");
+    // each of the two points writes its target and its require, a passing check included
+    let written = ProjectDirectory::read(&dir.join("points.jsonl"));
+    assert_eq!(written.lines().filter(|line| line.contains("vout_window")).count(), 2, "{written}");
+    assert_eq!(written.lines().filter(|line| line.contains("vout_margin")).count(), 2, "{written}");
+}
+
+#[test]
+fn a_sweep_plots_one_curve_for_each_point() {
+    // three points of an AC run: three curves in the magnitude panel and three in the phase panel, each named by its value
+    let (_tmp, dir) = ProjectDirectory::copy_of(&ProjectDirectory::fixture("batches"), "batches");
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_shared(&dir, &["run", "family", "--plot", "family.svg"]));
+    assert_eq!(out.lines().last(), Some("wrote family.svg"), "{out}");
+    let svg = ProjectDirectory::read(&dir.join("family.svg"));
+    assert_eq!(svg.matches("<path class=\"series\"").count(), 6, "{svg}");
+    for value in ["r1.r = 1000)", "r1.r = 2000)", "r1.r = 4000)"] {
+        assert!(svg.contains(value), "`{value}` in\n{svg}");
+    }
+}

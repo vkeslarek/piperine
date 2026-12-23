@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use piperine_api::ApiProject;
+use piperine_api::Project;
 
 use crate::cli::Out;
 use crate::exit::CliExit;
@@ -61,7 +61,7 @@ impl PyInitCommand {
         if !directory.join("Piperine.toml").is_file() {
             return Err(format!("project {}: there is no `Piperine.toml` in this directory", directory.display()));
         }
-        let project = ApiProject::at(&directory).map_err(|failure| format!("project {}: {failure}", directory.display()))?;
+        let project = Project::at(&directory).map_err(|failure| format!("project {}: {failure}", directory.display()))?;
         if let Some(run) = &self.run {
             if !project.runs().iter().any(|spec| spec.name == *run) {
                 let available: Vec<&str> = project.runs().iter().map(|spec| spec.name.as_str()).collect();

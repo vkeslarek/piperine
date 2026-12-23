@@ -110,13 +110,24 @@ def test_streams_replace_the_streams_the_run_records(repository: Path) -> None:
     assert raised.value.code == "E0801"
 
 
+def test_a_batch_flag_makes_a_request_one_session_does_not_run(repository: Path) -> None:
+    """The batch flags are keywords as the command line's flags are; a session refuses the batch they ask."""
+    project = piperine.Project.open(repository / "examples" / "rc")
+    for keywords in ({"sweeps": ["r.r=1e3,2e3"]}, {"mc": "draws=2", "vary": ["r.r=normal,rel=0.1"]}):
+        with pytest.raises(piperine.HostError) as raised:
+            project.session("op", **keywords).run()
+        assert raised.value.code == "P0010" and "batch" in raised.value.message, keywords
+
+
 class RequestKeys:
     """The keys of the Rust request and the ones the Python host takes."""
 
     #: Rust fields the Python host does not take as keywords, and why.
-    COMMAND_LINE_ONLY = {"csv", "records", "plot", "all_checks"}
+    COMMAND_LINE_ONLY = {"csv", "records", "plot", "all_checks"} | {"sweeps", "mc", "vary", "jobs"}  # the last four until the batch calls take them
     #: A field the Python host spells differently.
     SPELLING = {"with_respect_to": "wrt"}
+    #: The keywords that are no field of `RequestOverrides`: the alias of `resolution`, and the token, a field of `RequestOptions`.
+    HOST_ONLY = {"time_resolution", "cancel"}
 
     @staticmethod
     def rust_fields() -> set[str]:
@@ -137,7 +148,7 @@ def test_every_rust_request_key_is_a_python_keyword_or_a_reviewed_exception() ->
     """PYH-16.3: a new field of `RequestOverrides` fails here until Python binds it or the exception is reviewed."""
     expected = {RequestKeys.SPELLING.get(field, field) for field in RequestKeys.rust_fields() - RequestKeys.COMMAND_LINE_ONLY}
     keys = RequestKeys.python_keys()
-    assert keys - {"time_resolution"} == expected, (keys ^ expected)
+    assert keys - RequestKeys.HOST_ONLY == expected, (keys ^ expected)
     for key in RequestKeys.COMMAND_LINE_ONLY:
         with pytest.raises(piperine.RequestError) as raised:
             piperine.Project.open(REPOSITORY / "examples" / "rc").session("op", **{key: "x"})

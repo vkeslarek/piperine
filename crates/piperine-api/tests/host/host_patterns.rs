@@ -6,10 +6,7 @@
 //! included: no plane goes through an `f64`).
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, Failure, LogicPattern, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, Failure, LogicPattern, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -58,7 +55,7 @@ impl Bench {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
@@ -66,7 +63,7 @@ impl Bench {
 
     /// The operating point of a session, as a table.
     pub fn op(session: &mut Session) -> Table {
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The cell of the signal `name` of an operating point table.
@@ -140,7 +137,7 @@ fn a_timed_pattern_lands_at_its_time() {
     // pattern after it
     let mut s = Bench::session("transient", RequestOverrides { stop: Some(2e-6), print_step: Some(1e-6), ..RequestOverrides::default() });
     s.drive_pattern("a", "1111", 1e-6).expect("a timed pattern");
-    let table = s.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = s.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let column = table.columns.iter().position(|name| name == "Top.a").expect("the port's column");
     assert_eq!(table.rows.first().map(|row| row[column].clone()), Some(TableCell::Text("0000".to_string())), "{table:?}");
     assert_eq!(table.rows.last().map(|row| row[column].clone()), Some(TableCell::Text("1111".to_string())), "{table:?}");

@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_plan::{FusionChoice, FusionModeRequest};
 
+use crate::cancel::CancelToken;
+
 /// The session options of a run, read for every analysis: ngspice's `.options` names,
 /// lowercase. `None` leaves the solver's own default, so a run that gives none runs as it did.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -57,4 +59,7 @@ pub struct RequestOptions {
     /// A file the run's records are appended to as the solver delivers them, as JSON Lines in the layout of `--records`;
     /// the host's own sink receives them too. A host field, as `table_file` is.
     pub record_file: Option<PathBuf>,
+    /// The token another thread cancels to end the run with `Failure::Cancelled`: a transient stops after the step it is
+    /// accepting, any other analysis between two solves. A host field: no run key, no flag names it, so a run table never gives it.
+    pub cancel: Option<CancelToken>,
 }

@@ -1,6 +1,7 @@
 //! The C contract of ABI §1 to §3 as `piperine-abi` compiles it: every constant's
 //! pinned value, stride-aware list reading and its refusal of a stride below
-//! the element, the crate's empty dependency list, the raw views' private
+//! the element, the crate's empty dependency list, a library and a device type
+//! that any thread may read, the raw views' private
 //! pointer fields, and `unsafe` confined to `raw.rs`, `thunk.rs` and
 //! `caller.rs`. The struct layout table (size, alignment, field offsets) is a
 //! unit test of `raw.rs`, where the private pointer fields can be named.
@@ -14,7 +15,7 @@ fn every_constant_has_its_pinned_value() {
         ("leaf", &[
             (leaf::BOOL, 1), (leaf::U8, 2), (leaf::U16, 3), (leaf::U32, 4), (leaf::U64, 5),
             (leaf::I8, 6), (leaf::I16, 7), (leaf::I32, 8), (leaf::I64, 9), (leaf::F32, 10),
-            (leaf::F64, 11),
+            (leaf::F64, 11), (leaf::TEXT, 12),
         ]),
         ("reaction_flag", &[(reaction_flag::IRREVERSIBLE, 1)]),
         ("status", &[(status::OK, 1), (status::FAULT, 2), (status::RESHAPE, 3), (status::FINISH, 4)]),
@@ -168,6 +169,28 @@ fn no_unsafe_outside_raw_thunk_and_caller() {
     // The scan catches what it forbids and ignores comments.
     assert_eq!(ContractReading::unsafe_lines("    let x = unsafe { *p };").len(), 1);
     assert!(ContractReading::unsafe_lines("    // nothing here is `unsafe`").is_empty());
+}
+
+/// The thread marks of a type, held when the target compiles.
+struct ThreadMarks;
+
+impl ThreadMarks {
+    /// Compiles only for a type that threads may share.
+    fn sync<T: Sync>() {}
+
+    /// Compiles only for a type that may move to another thread.
+    fn send<T: Send>() {}
+}
+
+// SMO-17, ABI §12.4: a shape, a library and a device type may be read from any thread, so a `&'static` to one crosses
+// threads. The marks of the library and of the shape follow from their fields; the device type states its own.
+#[test]
+fn smo17_a_library_and_a_device_type_are_sync() {
+    ThreadMarks::sync::<RawLibrary>();
+    ThreadMarks::sync::<RawDeviceType>();
+    ThreadMarks::sync::<RawShape<'static>>();
+    ThreadMarks::send::<&'static RawLibrary>();
+    ThreadMarks::send::<&'static RawDeviceType>();
 }
 
 /// Reads the contract's sources and constants for the tests.

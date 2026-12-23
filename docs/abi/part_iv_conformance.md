@@ -75,6 +75,14 @@ its own shape.
 For a field appended to a table entry, an older solver reads a newer library by skipping the tail of
 each element; a newer solver refuses an older library's list. This asymmetry is the rule.
 
+**11.5 The revision.** While the contract is unreleased and changes in place (11.1), `piperine-abi` carries a
+revision number, `REVISION`, raised at every change of the sources of its `raw` module; a test of the crate holds
+the number to a digest of those sources, recorded beside each number. A Rust producer that links `piperine-abi`
+writes `piperine-abi r<N>` in `Library.build`, `<N>` its `REVISION` (`RawLibrary::revised`). A loader MUST refuse
+a library whose build string has that form and names another revision than its own, naming both. A build string
+of another form, such as the transpiler's `piperine-transpile`, names no revision and is checked by 11.3 alone.
+*(PARA REVISÃO, pending user review)*
+
 ## 12. Threading
 
 **12.1** No two calls on one instance overlap. The caller serializes them.
@@ -86,6 +94,29 @@ NOT have mutable global state.
 thread of that call.
 
 **12.4** A shape, a library and a device type are immutable and MAY be read from any thread.
+
+**12.5 Successive calls.** An instance is not bound to the thread that created it. Two successive calls on one
+instance, `destroy` included, MAY come from two threads; the caller makes the end of the first happen before the
+start of the second. A device MUST NOT keep for an instance anything that only one thread can use, such as a
+thread-local value or a lock held from one call to the next.
+*(PARA REVISÃO, pending user review)*
+
+**12.6 Calls on no instance.** `piperine_abi_1` MAY be called, and `create` MAY be called for one device type,
+from several threads at the same time. What `data` of a device type points to is reached by those calls at the
+same time, so it is held to 12.2 and 12.4 as the device type is.
+*(PARA REVISÃO, pending user review)*
+
+**12.7 What a library may keep.** Mutable global state (12.2) is state of the library that one call leaves and
+another call can find in its result. A library MAY keep the following, when access to it from several threads is
+synchronized: a value built once and never changed; a cache whose entries depend on their key alone; and a count that no
+result depends on beyond the text of a failure message. Code linked into a library, such as a firmware, is part of the library: its
+static variables are shared by every instance, those of circuits that run at the same time included. State that
+belongs to one instance is kept by the instance.
+*(PARA REVISÃO, pending user review)*
+
+**12.8 Threads of a device.** A device MAY start a thread for an instance. That thread makes no call to the
+solver (12.3), and `destroy` MUST leave none that still reads the instance.
+*(PARA REVISÃO, pending user review)*
 
 ## 13. Error reporting
 

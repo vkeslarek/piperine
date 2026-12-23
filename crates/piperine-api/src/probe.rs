@@ -3,13 +3,14 @@
 //! is written in full or relative to the top; one that names nothing is `E0801`, before any
 //! analysis runs.
 
+use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, Ir, ValueType};
-use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::table::TableCell;
-use crate::held::ApiHeld;
+use crate::held::Held;
 
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
@@ -68,7 +69,7 @@ pub enum Probe {
     },
     /// The operating-point variable `name` of the instance `instance` (§21 rule 6): the value of its observable `let`
     /// at each accepted solution.
-    Variable {
+    OperatingPointVariable {
         /// Full path: the instance's and the `let`'s name.
         path: String,
         /// Full path of the instance.
@@ -135,10 +136,17 @@ pub enum Column {
     /// A param no net holds, read from the host's table over the run.
     Held {
         /// Value held in the host's table over the run.
-        held: ApiHeld,
+        held: Held,
     },
     /// The array of no element: the same empty array at every step.
     Empty,
+    /// The current of a branch that is no potential branch: the flows of its terms at each accepted step, added up.
+    Term {
+        /// Full path of the instance.
+        instance: String,
+        /// The terms of the branch the device has (`Probe::flow_terms`); never empty.
+        terms: Vec<String>,
+    },
     /// An operating-point variable, read from the analog side at each accepted step.
     Variable {
         /// Full path of the instance.
@@ -382,10 +390,16 @@ impl Probe {
         declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
     }
 
+    /// Whether this is an analog signal, which has a value at every step of the continuous side and a Fourier table: a node,
+    /// a flow, or an `f64` operating-point variable. A discrete net and a param are not.
+    pub(crate) fn is_analog_signal(&self) -> bool {
+        matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
+    }
+
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {
-            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Variable { path, .. } => path.clone(),
+            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::OperatingPointVariable { path, .. } => path.clone(),
             Probe::Shaped { written: Some(written), .. } => written.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
@@ -398,34 +412,35 @@ impl Probe {
     /// solution, a discrete net to its id in the digital plan. A probe with neither is a
     /// `Failure::Backend` naming its label, before any step.
     pub fn column(&self, circuit: &CircuitInstance) -> Result<Column, Failure> {
+        self.column_in(circuit, circuit.bound().digital.plan())
+    }
+
+    /// [`Probe::column`] with the digital plan given: a live transient holds the engine, and its plan, outside the circuit
+    /// (`Session::digital_plan`).
+    pub(crate) fn column_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan) -> Result<Column, Failure> {
         let none = |why: &str| Failure::Backend(format!("`{}` has no value in the circuit: {why}", self.label()));
         match self {
             Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
             Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
-            Probe::Term { instance, .. } => Err(Failure::Host {
-                code: "E0801",
-                message: format!("`i({instance})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
-            }),
+            Probe::Term { instance, .. } => Ok(Column::Term { instance: instance.clone(), terms: self.flow_terms(circuit)? }),
             Probe::Empty { .. } => Ok(Column::Empty),
-            Probe::Variable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
+            Probe::OperatingPointVariable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
-                let bound = circuit.bound();
-                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
-                if bound.digital.plan().nets[at as usize].count > 0 {
+                let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
+                if plan.nets[at as usize].count > 0 {
                     return Ok(Column::Array { id: at, shape: shape.clone(), leaf: leaf.clone() });
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
             Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
-                let bound = circuit.bound();
-                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
+                let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }
         }
     }
 
     /// [`Probe::column`], a param the circuit has no net for read from `held`.
-    pub fn column_with(&self, circuit: &CircuitInstance, held: &[ApiHeld]) -> Result<Column, Failure> {
+    pub fn column_with(&self, circuit: &CircuitInstance, held: &[Held]) -> Result<Column, Failure> {
         match self {
             Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {
                 Some(found) => Ok(Column::Held { held: found.clone() }),
@@ -437,6 +452,27 @@ impl Probe {
             },
             _ => self.column(circuit),
         }
+    }
+
+    /// The terms of the branch a `Probe::Term` names whose flows add up to its current: `b<k>.flow`, `b<k>.charge` or both, those the
+    /// device of `circuit` has (a resistor has no charge, a capacitor no flow, a diode both). Asking the solver for a term
+    /// the device does not have is an error, so a run asks for these and adds them. Empty for a probe of any other kind;
+    /// `E0801` for a branch with neither.
+    pub fn flow_terms(&self, circuit: &CircuitInstance) -> Result<Vec<String>, Failure> {
+        let Probe::Term { instance, term } = self else { return Ok(Vec::new()) };
+        let branch = term.split_once('.').map_or(term.as_str(), |(branch, _)| branch);
+        let (declared, _) = circuit.bound().analog.observable_names(instance).ok_or_else(|| Failure::Backend(format!("the circuit has no instance `{instance}`")))?;
+        let found: Vec<String> = [format!("{branch}.flow"), format!("{branch}.charge")].into_iter().filter(|name| declared.contains(&name.as_str())).collect();
+        if found.is_empty() {
+            return Err(Probe::nothing(&self.label(), &format!("the branch `{branch}` of `{instance}` has no flow and no charge")));
+        }
+        Ok(found)
+    }
+
+    /// [`Probe::flow_terms`] as the solver is asked for them: empty for a probe of any other kind than a flow term.
+    pub(crate) fn flow_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
+        let Probe::Term { instance, .. } = self else { return Ok(Vec::new()) };
+        Ok(self.flow_terms(circuit)?.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect())
     }
 
     /// Resolves an analog variable to its circuit unknown column, if present.

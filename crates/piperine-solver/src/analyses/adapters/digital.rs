@@ -218,6 +218,11 @@ impl DigitalSolverAdapter {
         }
     }
 
+    /// The engine, for a host that reads its plan or checks a write against it while the run is paused.
+    pub(crate) fn engine(&self) -> &EngineDigital {
+        &self.digital
+    }
+
     /// The engine's checkpoint and every net's bytes in it.
     pub(crate) fn state(&self) -> (EngineCheckpoint, Vec<Vec<u8>>) {
         let nets = (0..self.digital.plan().nets.len()).map(|i| self.digital.read_analog(DigitalNetId(i as u32))).collect();
@@ -492,11 +497,11 @@ impl DigitalSide for DigitalSolverAdapter {
                 WatchSet::everything()
             }
             SinkInterest::Everything => WatchSet::everything(),
-            SinkInterest::Selected { nets, streams, .. } => {
+            SinkInterest::Selected { nets, streams, commits, .. } => {
                 // a force or a release of a node is observed whatever the sink selects
                 let forces = self.digital.plan().nets.iter().skip(self.first_force_net.0 as usize).map(|net| net.name.clone());
                 let nets: Vec<String> = nets.iter().cloned().chain(forces).collect();
-                WatchSet::selecting(self.digital.plan().observation_names(), &nets, streams, false)
+                WatchSet::selecting(self.digital.plan().observation_names(), &nets, streams, *commits)
             }
         };
         self.digital.watch(watch);

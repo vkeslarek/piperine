@@ -4,7 +4,7 @@
 //! `use piperine::…` name for Rust hosts. Everything public in the api crate is re-exported unchanged, so this crate has no
 //! module of its own.
 //!
-//! Data path: that of the host library, re-exported: `ApiProject` → `Session` → `Table`.
+//! Data path: that of the host library, re-exported: `Project` → `Session` → `Table`.
 
 #![deny(missing_docs)]
 

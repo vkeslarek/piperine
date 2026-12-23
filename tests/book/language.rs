@@ -8,7 +8,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, FloatCell, FloatFormat, RequestOverrides, WideCell};
+use piperine::{RecordField, FloatCell, FloatFormat, RequestOverrides, WideCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -210,12 +210,12 @@ fn floats_of_every_width_and_wide_integers_run() {
     // language~b0e5f677 "Running today: bool, integers of any width, f16, f32, f64 and f128, ...": the two models the status
     // box used to refuse run now, each emitting the value it was given
     let single = ValueFile::written("", "let x: f32 = 1.5; emit(\"r\", x: x);");
-    assert_eq!(Fields::of(&single, "x"), &ApiRecordField::Float(FloatCell { format: FloatFormat::Single, bits: u128::from(1.5f32.to_bits()) }), "`f32` 1.5 is the bits of Rust's 1.5f32");
+    assert_eq!(Fields::of(&single, "x"), &RecordField::Float(FloatCell { format: FloatFormat::Single, bits: u128::from(1.5f32.to_bits()) }), "`f32` 1.5 is the bits of Rust's 1.5f32");
     let wide = ValueFile::written("", "let x: u128 = 1; emit(\"r\", x: x);");
-    assert_eq!(Fields::of(&wide, "x"), &ApiRecordField::Wide(WideCell { signed: false, width: 128, limbs: vec![1, 0] }), "a `u128` is wider than 64 bits: one exact value of two limbs, which reads as 1");
-    assert_eq!(match Fields::of(&wide, "x") { ApiRecordField::Wide(cell) => cell.text(), other => panic!("{other:?}") }, "1");
+    assert_eq!(Fields::of(&wide, "x"), &RecordField::Wide(WideCell { signed: false, width: 128, limbs: vec![1, 0] }), "a `u128` is wider than 64 bits: one exact value of two limbs, which reads as 1");
+    assert_eq!(match Fields::of(&wide, "x") { RecordField::Wide(cell) => cell.text(), other => panic!("{other:?}") }, "1");
     let wider = ValueFile::written("", "let x: UInt<200> = 1; let y = x << 199u8; emit(\"r\", y: y);");
-    assert_eq!(Fields::of(&wider, "y"), &ApiRecordField::Wide(WideCell { signed: false, width: 200, limbs: vec![0, 0, 0, 1 << 7] }), "2^199 over four limbs, one exact value");
+    assert_eq!(Fields::of(&wider, "y"), &RecordField::Wide(WideCell { signed: false, width: 200, limbs: vec![0, 0, 0, 1 << 7] }), "2^199 over four limbs, one exact value");
 }
 
 #[test]

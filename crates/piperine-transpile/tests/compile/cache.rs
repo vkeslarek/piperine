@@ -206,7 +206,7 @@ impl BaseTagAbi {
     /// The output of `git` run in the repository root; a missing git or tag fails the test by name.
     fn git(arguments: &[&str]) -> String {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let output = std::process::Command::new("git").arg("-C").arg(&root).args(arguments).output().unwrap_or_else(|e| panic!("git cannot run: {e}"));
+        let output = piperine_transpile::SpawnGate::output(std::process::Command::new("git").arg("-C").arg(&root).args(arguments)).unwrap_or_else(|e| panic!("git cannot run: {e}"));
         assert!(output.status.success(), "git {arguments:?} failed (is the tag `{}` fetched?): {}", Self::TAG, String::from_utf8_lossy(&output.stderr));
         String::from_utf8(output.stdout).unwrap_or_else(|e| panic!("git {arguments:?} gave bytes that are no text: {e}"))
     }
@@ -569,7 +569,7 @@ fn an_abi_library_is_an_entry_of_the_bound_and_a_held_one_stays() {
 #[test]
 fn the_staging_of_a_process_that_is_gone_is_removed_and_a_live_one_stays() {
     let bounded = BoundedCache::of(1 << 30);
-    let gone = std::process::Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let gone = piperine_transpile::SpawnGate::spawn(&mut std::process::Command::new("true")).and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
     let rust = bounded.root.path().join("rust");
     let own = std::process::id();
     for name in [format!(".staging-abc-{gone}-1"), format!(".probe-{gone}-2"), format!(".staging-abc-{own}-77777"), format!(".probe-{own}-77778")] {
@@ -578,4 +578,47 @@ fn the_staging_of_a_process_that_is_gone_is_removed_and_a_live_one_stays() {
     drop(bounded.store(1));
     let left: Vec<String> = bounded.names().into_iter().filter(|name| name.starts_with('.')).collect();
     assert_eq!(left, [format!(".probe-{own}-77778"), format!(".staging-abc-{own}-77777")], "only the directories of this live process stay");
+}
+
+impl BoundedCache {
+    /// Copies the stand-in external library `number` into the cache, held for as long as the caller keeps the result.
+    fn store_external(&self, number: u8) -> piperine_transpile::CachedFile {
+        let mut bytes = vec![b'x'; Self::LIBRARY_BYTES];
+        bytes[0] = number;
+        self.cache.external(&bytes, "so").unwrap()
+    }
+
+    /// Whether the copy of the stand-in external library `number` is on disk.
+    fn external_present(&self, number: u8) -> bool {
+        let mut bytes = vec![b'x'; Self::LIBRARY_BYTES];
+        bytes[0] = number;
+        self.root.path().join("rust").join(format!("external-{}", piperine_transpile::CacheManifest::hash(&bytes))).is_dir()
+    }
+}
+
+#[test]
+fn an_external_copy_is_an_entry_of_the_bound_and_its_stale_staging_is_swept() {
+    // Each stand-in copy holds 1000 bytes: three fit 3500, a fourth does not; a held one stays over the bound.
+    let bounded = BoundedCache::of(3500);
+    for number in 1..=3 {
+        drop(bounded.store_external(number));
+    }
+    let held = bounded.store_external(4);
+    assert!(!bounded.external_present(1), "the copy used longest ago is removed");
+    assert!((2..=4).all(|number| bounded.external_present(number)));
+    let tight = BoundedCache::of(1);
+    let kept = tight.store_external(1);
+    drop(tight.store_external(2));
+    drop(tight.store_external(3));
+    assert!(kept.path().is_file() && !tight.external_present(2), "a held copy stays, over the bound; one nothing holds goes");
+    assert!(held.path().is_file(), "the copy held while the others were stored stays");
+    // the cache owns the copies and their locks; the staging of a copy whose process is gone is swept at the next store
+    let name = bounded.names().into_iter().find(|name| name.starts_with("external-") && !name.ends_with(".lock")).expect("a copy");
+    assert!(Cache::owns(&name) && Cache::owns(&format!("{name}.lock")), "`piperine clean` removes the copies: {name}");
+    let gone = piperine_transpile::SpawnGate::spawn(&mut std::process::Command::new("true")).and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let stale = format!(".staging-{name}-{gone}-1");
+    std::fs::create_dir(bounded.root.path().join("rust").join(&stale)).unwrap();
+    std::fs::write(bounded.root.path().join("rust").join(&stale).join("partial.so"), b"half").unwrap();
+    drop(bounded.store_external(5));
+    assert!(!bounded.names().contains(&stale), "the staging a failed copy left is swept");
 }

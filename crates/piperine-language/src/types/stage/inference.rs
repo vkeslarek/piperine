@@ -25,7 +25,7 @@ use crate::pom::{LanguageItem, BodyExpressionId, BodyExpressionKind, BodyWalk, D
 use crate::stack::Stack;
 use crate::types::{Callee, CheckedType, Types};
 
-use super::held::{FunctionFlow, Held, HeldValues, PartPath, PartPaths, PartStep};
+use super::held::{FunctionFlow, HeldFunction, HeldValues, PartPath, PartPaths, PartStep};
 use super::{BindingValues, Stage, StageContract};
 
 /// Why an expression has its stage: the one part, declaration or value that set it. The first part of the latest stage is
@@ -206,12 +206,12 @@ impl StageTable {
     }
 
     /// The function value `expr` holds at `path`, if any.
-    fn held(&self, expr: BodyExpressionId, path: PartPath) -> Option<Held> {
+    fn held(&self, expr: BodyExpressionId, path: PartPath) -> Option<HeldFunction> {
         self.decided(expr).and_then(|staged| staged.held.at(path))
     }
 
     /// The function value the value of `declaration` holds at `path`, if any.
-    fn value_held(&self, declaration: DeclarationId, path: PartPath) -> Option<Held> {
+    fn value_held(&self, declaration: DeclarationId, path: PartPath) -> Option<HeldFunction> {
         self.values.get(&declaration).and_then(|value| value.held.at(path))
     }
 
@@ -411,7 +411,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The function value a closure is, whose body `body` has the stage `body_staged`: its call reads and emits what the
     /// body does, and yields what the body and each of its own `return`s hold, under the step [`PartStep::Result`].
     fn closure_value(&mut self, body: BodyExpressionId, body_staged: &Staged) -> Staged {
-        let call = Held { stage: body_staged.stage, cause: StageCause::Body(body), emits: body_staged.emits.map(|_| EmitCause::Body(body)) };
+        let call = HeldFunction { stage: body_staged.stage, cause: StageCause::Body(body), emits: body_staged.emits.map(|_| EmitCause::Body(body)) };
         let mut held = HeldValues::single(PartPaths::WHOLE, call);
         for root in FunctionFlow::yields_of_closure(self.design, body) {
             let root_held = self.staged(root).held;
@@ -423,7 +423,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The function value whose call is `call` (a named function's): its call reads and emits what `call` does, and yields
     /// what `call` holds, under the step [`PartStep::Result`]. A function named as a value reads nothing until it is called.
     fn function_value(&mut self, call: Staged) -> Staged {
-        let mut held = HeldValues::single(PartPaths::WHOLE, Held { stage: call.stage, cause: call.cause, emits: call.emits });
+        let mut held = HeldValues::single(PartPaths::WHOLE, HeldFunction { stage: call.stage, cause: call.cause, emits: call.emits });
         for (path, value) in call.held.iter() {
             held.join_at(self.table.paths.within(PartStep::Result, path), value);
         }
@@ -439,7 +439,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
                 Some(step) => self.table.paths.within(step.clone(), path),
                 None => path,
             };
-            kept.join_at(at, Held { stage: value.stage, cause: StageCause::Held(part, path), emits: value.emits.map(|_| EmitCause::Held(part, path)) });
+            kept.join_at(at, HeldFunction { stage: value.stage, cause: StageCause::Held(part, path), emits: value.emits.map(|_| EmitCause::Held(part, path)) });
         }
         kept
     }
@@ -449,7 +449,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
         let mut taken = HeldValues::default();
         for (path, value) in held.iter() {
             if let Some(rest) = self.table.paths.under(path, steps) {
-                taken.join_at(rest, Held { stage: value.stage, cause: StageCause::Held(part, path), emits: value.emits.map(|_| EmitCause::Held(part, path)) });
+                taken.join_at(rest, HeldFunction { stage: value.stage, cause: StageCause::Held(part, path), emits: value.emits.map(|_| EmitCause::Held(part, path)) });
             }
         }
         taken
@@ -623,7 +623,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
         };
         let mut held = HeldValues::default();
         for (path, root) in value.held.iter() {
-            held.join_at(path, Held { stage: root.stage, cause: StageCause::Holds(declaration, path), emits: root.emits.map(|_| EmitCause::Holds(declaration, path)) });
+            held.join_at(path, HeldFunction { stage: root.stage, cause: StageCause::Holds(declaration, path), emits: root.emits.map(|_| EmitCause::Holds(declaration, path)) });
         }
         let emits = value.emitting_root.map(|_| EmitCause::Through(declaration));
         let (stage, cause) = match value.stage {

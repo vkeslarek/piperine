@@ -6,17 +6,21 @@ alias of ``resolution`` and passing both is refused. A session is one-shot: ``ru
 the typed results, and ``close`` releases the Rust session once.
 
 A native build or run releases the GIL while it works, so other Python threads execute. No user
-callback enters a solver iteration, and a native call cannot be interrupted before it returns:
-cancellation remains with ``host-iii``.
+callback enters a solver iteration. A run ends inside its analysis when the :class:`piperine.CancelToken`
+given as ``cancel=`` is cancelled by another thread, and on the main thread ``KeyboardInterrupt`` (any
+exception of a signal handler) stops it the same way. A build is not stopped: the exception follows it.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from os import PathLike
+from types import MappingProxyType
 
 from . import _piperine
 from .built import Built
+from .fourier import FourierTable
 from .metadata import Metadata
 from .record import Record
 from .source import NodeSource
@@ -82,6 +86,24 @@ class NoiseReport:
         )
 
 
+@dataclass(frozen=True)
+class Outcome:
+    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient."""
+
+    noise: NoiseReport | None
+    fourier: Mapping[str, FourierTable]
+    statistics: TransientStatistics | None
+
+    @classmethod
+    def _from_native(cls, sections: tuple[object, ...]) -> Outcome:
+        """The outcome of the native ``(noise, tables, counts)`` of a session or of a point of a batch."""
+        report, tables, counts = sections
+        noise = NoiseReport._from_native(report) if report is not None else None
+        statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
+        fourier = {table.signal: table for table in map(FourierTable._from_native, tables)}
+        return cls(noise, MappingProxyType(fourier), statistics)
+
+
 class Session:
     """An open Rust session, selected from a project or a lone file."""
 
@@ -116,19 +138,9 @@ class Session:
         return [Record._from_native(record) for record in self._native.records]
 
     @property
-    def statistics(self) -> TransientStatistics | None:
-        """How the steps of this session's transient were spent; ``None`` before it ran and for any other analysis."""
-        counts = self._native.statistics
-        if counts is None:
-            return None
-        steps, analog = counts
-        return TransientStatistics(StepCounts(**steps), AnalogCounts(**analog))
-
-    @property
-    def noise_report(self) -> NoiseReport | None:
-        """The report of the noise run this session took; ``None`` before it or for another analysis."""
-        report = self._native.noise_report
-        return NoiseReport._from_native(report) if report is not None else None
+    def outcome(self) -> Outcome:
+        """What the run gives beside its table; before it, and for an analysis that has no such report, a section is empty."""
+        return Outcome._from_native(self._native.outcome)
 
     def metadata(self) -> Metadata:
         """What the design declares: params, the top's ports and every record stream."""

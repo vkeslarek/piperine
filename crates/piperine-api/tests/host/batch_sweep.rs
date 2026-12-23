@@ -1,0 +1,205 @@
+//! A sweep over several axes: its grid, its one table, and each point equal to the same request run alone. Lane B.
+
+use std::path::Path;
+
+use piperine_api::{
+    BatchOptions, BatchSink, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, RunSpec, Sweep, SweepAxis, Table, TableCell, Unwatched,
+};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
+use piperine_parity::sinks::Ignore;
+
+/// What a sink was handed for one point: its number, and its table or the code of why it has none.
+struct SeenPoint {
+    index: u32,
+    result: Result<Table, String>,
+}
+
+/// A sink that keeps every point.
+#[derive(Default)]
+struct SeenPoints(Vec<SeenPoint>);
+
+impl BatchSink for SeenPoints {
+    fn point(&mut self, index: u32, _values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        let result = match result {
+            Ok(point) => Ok(point.table.clone()),
+            Err(Failure::Host { code, .. }) => Err(code.to_string()),
+            Err(other) => Err(other.to_string()),
+        };
+        self.0.push(SeenPoint { index, result });
+    }
+}
+
+/// The designs and sweeps these tests read.
+struct SweptFixture {
+    spec: RunSpec,
+    design: CompiledDesign,
+}
+
+impl SweptFixture {
+    /// The fixture `name` built for the request `overrides`.
+    fn of(name: &str, overrides: &RequestOverrides) -> SweptFixture {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, overrides).unwrap_or_else(|f| panic!("{f}"));
+        let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        SweptFixture { spec, design }
+    }
+
+    /// An `ac` run from 1 kHz to 100 kHz, two points per decade, printing `out`.
+    fn response() -> RequestOverrides {
+        RequestOverrides { analysis: Some("ac".into()), from: Some(1e3), to: Some(1e5), per_decade: Some(2), print: vec!["out".into()], ..RequestOverrides::default() }
+    }
+
+    /// The table of the sweep over `axes`, and the points `sink` saw.
+    fn sweep(&self, axes: Vec<SweepAxis>, sink: &mut dyn BatchSink) -> Result<Table, Failure> {
+        Sweep { axes }.run(&self.design, &self.spec, &BatchOptions::default(), sink)
+    }
+
+    /// The table of the run alone with `values` as params.
+    fn alone(&self, values: &[(&str, HostValue)]) -> Table {
+        let values: Vec<(String, HostValue)> = values.iter().map(|(path, value)| (path.to_string(), value.clone())).collect();
+        let spec = self.spec.with_values(&self.design, &values).unwrap_or_else(|f| panic!("{f}"));
+        let design = self.design.variant(&spec).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = design.session(&spec).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The values of the axis `param`.
+    fn values(param: &str, reals: &[f64]) -> SweepAxis {
+        SweepAxis::Values { param: param.into(), values: reals.iter().map(|value| HostValue::Real(*value)).collect() }
+    }
+
+    /// The rows of `table` whose first cells are `leading`, without them.
+    fn family(table: &Table, leading: &[f64]) -> Vec<Vec<TableCell>> {
+        table
+            .rows
+            .iter()
+            .filter(|row| leading.iter().zip(row.iter()).all(|(value, cell)| SweptFixture::same(&TableCell::Real(*value), cell)))
+            .map(|row| row[leading.len()..].to_vec())
+            .collect()
+    }
+
+    /// Whether two cells are the same, a real bit for bit.
+    fn same(one: &TableCell, other: &TableCell) -> bool {
+        match (one, other) {
+            (TableCell::Real(one), TableCell::Real(other)) => one.to_bits() == other.to_bits(),
+            (one, other) => one == other,
+        }
+    }
+
+    /// Whether two lists of rows are the same, every real bit for bit.
+    fn same_rows(one: &[Vec<TableCell>], other: &[Vec<TableCell>]) -> bool {
+        one.len() == other.len() && one.iter().zip(other).all(|(one, other)| one.len() == other.len() && one.iter().zip(other).all(|(one, other)| SweptFixture::same(one, other)))
+    }
+
+    /// The reals of the column `at` of `rows`.
+    fn reals(rows: &[Vec<TableCell>], at: usize) -> Vec<f64> {
+        rows.iter()
+            .map(|row| match &row[at] {
+                TableCell::Real(value) => *value,
+                other => panic!("a real, found {other:?}"),
+            })
+            .collect()
+    }
+
+    /// Where `table` has the column whose name ends with `column`.
+    fn column(table: &Table, column: &str) -> usize {
+        table.columns.iter().position(|name| name.ends_with(column)).unwrap_or_else(|| panic!("no `{column}` in {:?}", table.columns))
+    }
+}
+
+#[test]
+fn smo01_ac1_two_axes_give_the_product_outermost_first() {
+    let fixture = SweptFixture::of("batch_family.msl", &SweptFixture::response());
+    let axes = vec![SweptFixture::values("r1.r", &[1e3, 2e3]), SweptFixture::values("c1.c", &[1e-9, 2e-9])];
+    let mut seen = SeenPoints::default();
+    let table = fixture.sweep(axes, &mut seen).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[..2], ["Rc.r1.r".to_string(), "Rc.c1.c".to_string()]);
+    assert_eq!(seen.0.iter().map(|point| point.index).collect::<Vec<_>>(), [0, 1, 2, 3]);
+
+    let mut rows = Vec::new();
+    for (r, c) in [(1e3, 1e-9), (1e3, 2e-9), (2e3, 1e-9), (2e3, 2e-9)] {
+        let alone = fixture.alone(&[("Rc.r1.r", HostValue::Real(r)), ("Rc.c1.c", HostValue::Real(c))]);
+        assert_eq!(table.columns[2..], alone.columns[..]);
+        let family = SweptFixture::family(&table, &[r, c]);
+        assert!(SweptFixture::same_rows(&family, &alone.rows), "r = {r}, c = {c}: {family:?} and {:?}", alone.rows);
+        rows.extend(alone.rows.into_iter().map(|row| [vec![TableCell::Real(r), TableCell::Real(c)], row].concat()));
+    }
+    assert!(SweptFixture::same_rows(&table.rows, &rows), "the families in the order of the grid");
+}
+
+#[test]
+fn smo01_ac2_the_dc_sweep_is_the_innermost_axis() {
+    let dc = RequestOverrides {
+        analysis: Some("dc".into()),
+        sweep: Some("v1.dc".into()),
+        from: Some(0.0),
+        to: Some(1.0),
+        step: Some(0.5),
+        print: vec!["out".into()],
+        ..RequestOverrides::default()
+    };
+    let fixture = SweptFixture::of("batch_divider.msl", &dc);
+    let table = fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3, 3e3])], &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[..2], ["Divider.r1.r".to_string(), "Divider.v1.dc".to_string()]);
+    assert_eq!(SweptFixture::reals(&table.rows, 0), [1e3, 1e3, 1e3, 3e3, 3e3, 3e3]);
+    assert_eq!(SweptFixture::reals(&table.rows, 1), [0.0, 0.5, 1.0, 0.0, 0.5, 1.0]);
+    let out = SweptFixture::column(&table, "out");
+    for (row, value) in SweptFixture::reals(&table.rows, out).into_iter().enumerate() {
+        // r2 is 1 kohm: the middle is the source times r2 / (r1 + r2)
+        let (r1, source) = ([1e3, 3e3][row / 3], [0.0, 0.5, 1.0][row % 3]);
+        let point = Point::new("batch_divider", "v(out)", Coordinate::Sweep(source));
+        ToleranceContract::DC_VOLTAGE.assert(&point, source * 1e3 / (r1 + 1e3), value);
+    }
+}
+
+#[test]
+fn smo01_ac3_values_are_taken_in_the_order_given() {
+    let fixture = SweptFixture::of("batch_family.msl", &SweptFixture::response());
+    let table = fixture.sweep(vec![SweptFixture::values("r1.r", &[4e3, 1e3, 2e3])], &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
+    let mut order = SweptFixture::reals(&table.rows, 0);
+    order.dedup();
+    assert_eq!(order, [4e3, 1e3, 2e3]);
+    for r in order {
+        let alone = fixture.alone(&[("Rc.r1.r", HostValue::Real(r))]);
+        assert!(SweptFixture::same_rows(&SweptFixture::family(&table, &[r]), &alone.rows), "r = {r}");
+    }
+
+    let rest = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() };
+    let ladder = SweptFixture::of("batch_ladder.msl", &rest);
+    let sections = SweepAxis::Values { param: "Ladder.sections".into(), values: vec![HostValue::Integer(3), HostValue::Integer(2)] };
+    let table = ladder.sweep(vec![sections], &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.iter().map(|row| row[0].clone()).collect::<Vec<_>>(), [TableCell::Integer(3), TableCell::Integer(2)]);
+    let out = SweptFixture::column(&table, "value");
+    for (value, sections) in SweptFixture::reals(&table.rows, out).into_iter().zip([3.0, 2.0]) {
+        let point = Point::new("batch_ladder", "v(out)", Coordinate::OperatingPoint);
+        ToleranceContract::DC_VOLTAGE.assert(&point, 1.0 / (sections + 1.0), value);
+    }
+}
+
+#[test]
+fn smo02_ac6_an_axis_of_no_param_is_e0801_before_any_point() {
+    let fixture = SweptFixture::of("batch_family.msl", &SweptFixture::response());
+    let mut seen = SeenPoints::default();
+    match fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3]), SweptFixture::values("r9.r", &[1e3])], &mut seen) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`r9.r`"), "{message}"),
+        other => panic!("E0801, found {other:?}"),
+    }
+    assert!(seen.0.is_empty(), "no point ran");
+}
+
+#[test]
+fn smo02_ac8_a_point_failing_where_is_skipped_with_e0802() {
+    let transient = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), print: vec!["out".into()], ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("batch_size_rc.msl", &transient);
+    let mut seen = SeenPoints::default();
+    let table = fixture.sweep(vec![SweptFixture::values("SizeRc.r", &[50.0, 2e3])], &mut seen).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(seen.0.iter().map(|point| point.index).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(seen.0[0].result, Err("E0802".to_string()));
+    let alone = fixture.alone(&[("SizeRc.r", HostValue::Real(2e3))]);
+    let handed = seen.0[1].result.as_ref().unwrap_or_else(|code| panic!("point 1 ran, found {code}"));
+    assert!(SweptFixture::same_rows(&handed.rows, &alone.rows));
+    assert!(SweptFixture::same_rows(&SweptFixture::family(&table, &[2e3]), &alone.rows));
+    assert_eq!(table.rows.len(), alone.rows.len(), "the rows of `r = 2e3` alone");
+}

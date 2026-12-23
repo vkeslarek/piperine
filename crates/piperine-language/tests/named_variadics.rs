@@ -7,7 +7,7 @@ use piperine_language::msl::ast::{SyntaxExpressionKind, SyntaxFnParam, File, Ite
 use piperine_language::msl::parser::SourceParser;
 use piperine_language::msl::SyntaxPrinter;
 use piperine_language::pom::{DeclarationKind, Design, FnParamData};
-use piperine_language::types::{GenericValue, RecordField, RecordType, CheckedType, Types};
+use piperine_language::types::{GenericValue, RecordTypeField, RecordType, CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -85,8 +85,8 @@ impl VariadicCall {
     }
 
     /// The field `name` of type `ty`.
-    fn field(name: &str, ty: CheckedType) -> RecordField {
-        RecordField { name: name.to_string(), value_type: ty }
+    fn field(name: &str, ty: CheckedType) -> RecordTypeField {
+        RecordTypeField { name: name.to_string(), value_type: ty }
     }
 }
 

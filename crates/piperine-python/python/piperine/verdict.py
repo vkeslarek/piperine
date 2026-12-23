@@ -1,4 +1,4 @@
-"""Verdicts: the Rust `ApiVerdict` of a completed run, with its checks, failures, fatal, targets and covers."""
+"""Verdicts: the Rust `Verdict` of a completed run, with its checks, failures, fatal, targets and covers."""
 
 from __future__ import annotations
 

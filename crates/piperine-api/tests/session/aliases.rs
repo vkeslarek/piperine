@@ -3,11 +3,9 @@
 //! against its `where` and moving the origin to the host, and a `dc` sweep and a `sens` of an alias-bound param equal to
 //! those of the same design written out in full.
 
-use piperine_api::{AliasInfo, ApiProject, Failure, Metadata, ParamSource, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{AliasInfo, Project, Failure, Metadata, ParamSource, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// The devices every design of this module places.
 const DEVICES: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc: f64 = 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n";
@@ -33,7 +31,7 @@ impl AliasSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -43,7 +41,7 @@ impl AliasSession {
     }
 
     fn run(text: &str, overrides: RequestOverrides) -> Table {
-        AliasSession::open(text, overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        AliasSession::open(text, overrides).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The origin of `path` in `metadata`.

@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::ApiProject;
+use piperine_api::Project;
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -24,7 +24,7 @@ impl CheckCommand {
     /// that share a source report the same diagnostic once.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let project = match &self.target {
-            Some(file) => ApiProject::file(file),
+            Some(file) => Project::file(file),
             None => Locate::package(self.project.as_deref()),
         };
         let checked = match project {

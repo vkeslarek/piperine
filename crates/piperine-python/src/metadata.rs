@@ -48,6 +48,12 @@ impl NativeMetadata {
         self.metadata.aliases.iter().map(|info| Py::new(py, NativeAliasInfo { info: info.clone() })).collect()
     }
 
+    /// The path and the type of every operating-point variable a `print` reads, in instance and body order.
+    #[getter]
+    fn operating_point_variables(&self) -> Vec<(String, String)> {
+        self.metadata.operating_point_variables.iter().map(|info| (info.path.clone(), info.value_type.clone())).collect()
+    }
+
     /// A readable summary of the declared surface.
     fn __repr__(&self) -> String {
         format!("Metadata(params={}, ports={}, streams={}, aliases={})", self.metadata.params.len(), self.metadata.ports.len(), self.metadata.streams.len(), self.metadata.aliases.len())

@@ -1,8 +1,8 @@
-//! The native verdict: the Rust `ApiVerdict` of a completed run as its Python mirror. The verdict
+//! The native verdict: the Rust `Verdict` of a completed run as its Python mirror. The verdict
 //! is Rust's, including the target margins that never fail a run and the model `fatal` record that
 //! is an outcome rather than an exception.
 
-use piperine_api::ApiVerdict;
+use piperine_api::Verdict;
 use pyo3::prelude::*;
 
 use crate::record::{NativeRecord, NativeRecords};
@@ -11,7 +11,7 @@ use crate::record::{NativeRecord, NativeRecords};
 #[pyclass(module = "piperine._piperine", name = "_Verdict")]
 pub(crate) struct NativeVerdict {
     /// The Rust verdict this object owns.
-    pub(crate) verdict: ApiVerdict,
+    pub(crate) verdict: Verdict,
 }
 
 impl NativeVerdict {

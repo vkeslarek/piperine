@@ -65,7 +65,7 @@ Notes on single rows:
 
 ## C.2 Reference implementation
 
-How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`, and a transient request's `max_step`, which is a run key too); the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
+How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`, and a transient request's `max_step`, which is a run key too; `z0` and `harmonics` are run keys of the `sp` analysis and of the Fourier table); the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
 
 The device contract the solver runs against is the device ABI of [`docs/abi/`](../abi/index.md).
 
@@ -120,7 +120,16 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
 | maximum time step | the stop time divided by 100, rounded to the nearest tick and never below one; the run key is `max_step`, read by a transient request. A `max_step` and a stop time are each the nearest tick, and only zero ticks is refused (PARA REVISAO) | §15, §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
+| ports of an `sp` run | none, required; the run key is `ports`, a list of nodes of the top, numbered by their place from 1. Each port is a node to `gnd` terminated in its `z0`, at the operating point too | §16.3 |
+| reference impedance of a port | 50 Ω; the run key is `z0`, one number for every port or one per port, each above 0 | §16.3 |
+| fundamental of a Fourier table | none: no table is computed; the run key is `fourier`, in hertz, read by a `transient` and a `pss` run | §16.3 |
+| harmonics of a Fourier table | 9; the run key is `harmonics`, a whole number from 1 to 99, read with `fourier` | §16.3 |
 | `temperature` | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` | §14 |
+| a sweep over several axes | none: one run; the run key is `sweeps`, a list of axes, the outermost first, each a `param` with `from`, `to` and `step`, or with `values`, or with `from`, `to`, `points` and `scale = "log"` | §23.1 rule 1 |
+| a Monte Carlo run | none; the run key is `mc`, a table of `draws` (at least 1), `seed` (0 when not given) and `constraints` | §23.1 rule 5 |
+| the params a Monte Carlo run draws | none, required with `mc`; the run key is `vary`, a list of entries, each a `param` (a path, or `Module::param`), a `dist` (`normal` or `uniform`), its spread (`rel`, `sigma`, or `lo` with `hi`) and `per` (`instance` or `global`) | §23.1 rule 5 |
+| an optimization | none; the run key is `optimize`, a table of `vary`, `objectives`, `constraints`, `combine` (`worst` or `sum`), `method` (`nelder-mead`; `gradient` is refused), `objective` (`targets` or `yield`) and `max_iterations` (200 for each varied param) | §23.2 |
+| points of a sweep, draws or candidates run at once | one for each core, and one alone for a design that places a firmware; the run key is `jobs`, a whole number of at least 1. The results do not depend on it | §23.1 |
 
 ### C.2.2 What the defaults may not change
 
