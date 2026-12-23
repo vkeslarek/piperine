@@ -3730,6 +3730,7 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
     wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -3750,6 +3751,7 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
     dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -4094,6 +4096,7 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
     pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
+        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -4559,6 +4562,7 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
     wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -4579,6 +4583,7 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
     dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -4923,6 +4928,7 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
     pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
+        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -5388,6 +5394,7 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
     wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -5408,6 +5415,7 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
     dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -5752,6 +5760,7 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
     pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
+        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -6215,6 +6224,7 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
     wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -6235,6 +6245,7 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
     dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -6579,6 +6590,7 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
     pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
+        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -7042,6 +7054,7 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
     wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -7062,6 +7075,7 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
     dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -7406,6 +7420,7 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
     pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
+        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -7869,6 +7884,7 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
     wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -7889,6 +7905,7 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
     dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
+        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -8233,6 +8250,7 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
     pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
+        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].

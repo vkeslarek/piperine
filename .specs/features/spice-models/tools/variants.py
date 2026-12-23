@@ -155,15 +155,26 @@ class DeviceFile:
         lines = self.head.split("\n")
         start = next(index for index, line in enumerate(lines) if re.match(rf"^\s*module {self.module}Device\(", line))
         depth, docs, found = 0, [], []
+        declaration = []
         for line in lines[start:]:
             stripped = line.strip()
+            if declaration:
+                # the next line of a param written over several: the declaration ends at its `;`
+                declaration.append(line)
+                if stripped.endswith(";"):
+                    found[-1].line = "\n".join(declaration)
+                    declaration = []
+                continue
             if depth == 1:
                 if stripped.startswith("///"):
                     docs.append(line)
                 elif re.match(r"^[a-z_][a-z0-9_]*\s*:", stripped) and not stripped.startswith("signal"):
                     param = Param(docs, line)
-                    if param.name not in structural:
+                    if param.name in structural:
+                        assert stripped.split("//")[0].rstrip().endswith(";"), f"the structural param {param.name} is one line"
+                    else:
                         found.append(param)
+                        declaration = [] if stripped.split("//")[0].rstrip().endswith(";") else [line]
                     docs = []
                 elif stripped:
                     docs = []
