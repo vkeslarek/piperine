@@ -249,8 +249,7 @@ impl Session {
         let mut paths = Vec::new();
         for wait in waits {
             if let Wait::Record(stream) = wait {
-                // a stream the design does not have is refused already, but for the reserved one, which the host writes too
-                paths.extend(self.streams.pins_named(stream).unwrap_or_default());
+                paths.extend(self.streams.pins_named(stream)?);
             }
         }
         if paths.is_empty() || !self.streams.awaits_external() {

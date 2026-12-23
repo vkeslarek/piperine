@@ -291,13 +291,13 @@ impl Streams {
     }
 
     /// The pin paths of the streams `entry` names: a stream's name, of every instance, or one stream's full path. `E0801` when
-    /// it names none.
+    /// it names none; the reserved `sim` is a stream of every design, for the simulator and the host write it, and may have no pin.
     pub(crate) fn pins_named(&self, entry: &str) -> Result<Vec<String>, Failure> {
         let table = self.ir.stream_table();
         let named = table.writers(entry).iter().map(|instance| format!("{instance}.{entry}"));
         let external = self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry)).cloned();
         let matched: Vec<String> = named.chain([entry.to_string()]).filter(|pin| self.pins.contains_key(pin)).chain(external).collect();
-        if matched.is_empty() {
+        if matched.is_empty() && !ReservedStream::Simulation.is(entry) {
             let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
             return Err(Failure::Host { code: "E0801", message });
         }
