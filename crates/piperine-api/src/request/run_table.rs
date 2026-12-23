@@ -113,6 +113,7 @@ impl RequestSource {
             "harmonics" => keys.harmonics = Some(count()?),
             "nodeset" => keys.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),
             "simparam" => keys.simparam.extend(self.simparam_table(v, &wrong)?),
+            "sweeps" | "mc" | "vary" | "optimize" | "jobs" => keys.batch.read(self, key, value)?,
             _ => return Err(self.unknown_key(key)),
         }
         Ok(())

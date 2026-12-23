@@ -59,7 +59,7 @@ impl SweptFixture {
     /// The table of the run alone with `values` as params.
     fn alone(&self, values: &[(&str, HostValue)]) -> Table {
         let values: Vec<(String, HostValue)> = values.iter().map(|(path, value)| (path.to_string(), value.clone())).collect();
-        let spec = self.spec.with_values(&values).unwrap_or_else(|f| panic!("{f}"));
+        let spec = self.spec.with_values(&self.design, &values).unwrap_or_else(|f| panic!("{f}"));
         let design = self.design.variant(&spec).unwrap_or_else(|f| panic!("{f}"));
         let mut session = design.session(&spec).unwrap_or_else(|f| panic!("{f}"));
         session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))

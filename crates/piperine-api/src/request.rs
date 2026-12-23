@@ -9,6 +9,7 @@ use piperine_ir::Ir;
 use piperine_language::msl::Span;
 use toml::de::DeTable;
 
+mod batch_keys;
 mod grid;
 mod options;
 mod overrides;
@@ -19,6 +20,7 @@ pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
 
+use batch_keys::BatchKeys;
 use crate::batch::{MonteCarlo, Optimize, Sweep};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
@@ -283,6 +285,8 @@ struct Keys {
     z0: Option<RequestGiven<Vec<f64>>>,
     fourier: Option<RequestGiven<f64>>,
     harmonics: Option<RequestGiven<u32>>,
+    /// The batch keys of the run table, typed as they were read.
+    batch: BatchKeys,
     /// The batch flags as given, which `BatchKeys` types.
     sweeps: Vec<String>,
     mc: Option<String>,
@@ -298,11 +302,11 @@ const ABSOLUTE_ZERO: f64 = -273.15;
 
 /// The keys of a run table, in the order of the request spec, then the session options of
 /// a session.
-const RUN_KEYS: [&str; 41] = [
+const RUN_KEYS: [&str; 46] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "csv", "records", "plot", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
     "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "simparam",
-    "ports", "z0", "fourier", "harmonics",
+    "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs",
 ];
 
 /// The keys whose meaning belongs to an analysis; each analysis reads the ones `reads` lists.
@@ -338,13 +342,13 @@ impl RunSpec {
     /// A request made from flags alone: a lone file's run, named `name`.
     pub fn from_flags(name: &str, overrides: &RequestOverrides) -> Result<RunSpec, Failure> {
         let keys = Keys::default().with(overrides);
-        keys.spec(name.to_string(), None)
+        keys.spec(name.to_string(), None)?.with_whole_batch()
     }
 
     /// This request with `overrides` applied (a flag over the key it shares), validated again.
     pub fn merged(&self, overrides: &RequestOverrides) -> Result<RunSpec, Failure> {
         let keys = self.keys.clone().with(overrides);
-        keys.spec(self.name.clone(), self.source.clone())
+        keys.spec(self.name.clone(), self.source.clone())?.with_whole_batch()
     }
 
     /// This request with `values` added to its params, validated again: a real as a number, any other as its text. `design` says
@@ -530,21 +534,22 @@ points = 5
         assert_eq!(runs[2].analysis, RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(10) });
         assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
         // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
-        // (CLI-06 AC 7) and the nine session options of HII-01 and `max_steps` (HII-01 amendment), no more
-        assert_eq!(RUN_KEYS.len(), 41);
+        // (CLI-06 AC 7), the nine session options of HII-01, `max_steps` (HII-01 amendment), the four of `sp` and `fourier` and the five batch
+        // keys (SMO), no more
+        assert_eq!(RUN_KEYS.len(), 46);
         // a manifest with no run table has no run
         assert_eq!(RunManifest::read("").map(|r| r.len()).ok(), Some(0));
     }
 
     #[test]
     fn a_run_key_named_backend_is_an_unknown_key() {
-        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 41 keys
+        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 46 keys
         let f = RunManifest::fault("[run.x]\nanalysis = \"op\"\nbackend = \"rust\"\n");
         let (code, message, at) = RunManifest::located(&f);
         assert_eq!((code, at), ("P0010", "backend"));
         assert!(message.contains("unknown key `backend`"), "{message}");
         assert!(message.ends_with(&format!("a run takes {}", RUN_KEYS.join(", "))), "{message}");
-        assert_eq!(RUN_KEYS.len(), 41);
+        assert_eq!(RUN_KEYS.len(), 46);
         assert!(!RUN_KEYS.contains(&"backend"), "{message}");
     }
 

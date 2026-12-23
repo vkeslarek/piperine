@@ -261,7 +261,8 @@ pub enum Batch {
     YieldOptimize { optimize: Optimize, monte_carlo: MonteCarlo },
 }
 pub enum BatchReport { Sweep(Table), MonteCarlo(MonteCarloReport), SweptMonteCarlo(Vec<SweptReport>), Optimize(OptimizeReport) }
-pub struct SweptReport { pub values: Vec<(String, HostValue)>, pub report: MonteCarloReport }
+pub struct SweptReport { pub values: Vec<(String, HostValue)>, pub report: Result<MonteCarloReport, Failure> }   // a point that fails does not stop the sweep
+impl SweptReport { pub fn passed(&self) -> bool; }   // the point has a report and it passed; a swept run passes when every point does
 impl Batch {
     /// The batch `spec` asks, `None` for a request with no batch key; `P0010` for keys that do not go together.
     pub fn of(spec: &RunSpec) -> Result<Option<Batch>, Failure>;
@@ -474,12 +475,14 @@ optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area
 | Key | Type | Default | Flag |
 | --- | --- | --- | --- |
 | `sweeps` | array of tables: `param` and (`from`, `to`, `step`) or `values` or (`from`, `to`, `points`, `scale = "log"`) | none | `--sweeps <path>=<from>:<to>:<step>` or `--sweeps <path>=<v1>,<v2>,..`, repeatable; a flag list replaces the key |
-| `mc` | table: `draws` (whole, at least 1), `seed` (whole, default 0), `constraints` (array of strings, default none) | none | `--mc draws=<n>,seed=<s>` |
+| `mc` | table: `draws` (whole, at least 1), `seed` (whole, default 0), `constraints` (array of strings, default none) | none | `--mc draws=<n>,seed=<s>`: sets the entries it names, keeping the table's others |
 | `vary` | array of tables: `param`, `dist` (`normal` or `uniform`), one of `rel`, `sigma`, or `lo` with `hi`; `per` (`instance` or `global`, only with `Module::param`, default `instance`) | none | `--vary <param>=<dist>,<key>=<value>,..`, repeatable; a flag list replaces the key |
 | `optimize` | table: `vary`, `objectives`, `constraints`, `combine` (`worst` or `sum`), `method` (`nelder-mead` or `gradient`), `objective` (`targets` or `yield`), `max_iterations` (default 200 per varied param) | none | none (U2) |
 | `jobs` | whole, at least 1 | one per core (U1); 1 for a design that places an `extern "cosim"` device | `--jobs <n>` |
 
 - **One rule for a table flag**: the entries of the table as `key=value`, separated by commas. `--sweeps` keeps the spelling the spec approved.
+- **A flag replaces its key**, except for a table-valued key with named entries (`mc`): there the flag sets the entries it names and keeps the table's others, `constraints` among them, so that no flag changes a yield in silence. A flag list (`sweeps`, `vary`) replaces the key.
+- `mc` without `vary` is judged after the flags are merged, so `--vary` can complete a table's `mc`.
 - `BatchKeys` (`src/request/batch_keys.rs`) reads the five keys from the run table (with spans) and from the flag texts (without), and types them into `Sweep`, `MonteCarlo`, `Optimize`. Every fault is a `P0010` at the key, as the other keys'.
 - The five keys are read for every analysis (they are not in `ANALYSIS_KEYS`).
 - `Batch::of` refuses the combinations: `optimize` with `sweeps`; `optimize` with `mc` unless `objective = "yield"`; `objective = "yield"` without `mc`; `mc` without `vary` and `vary` without `mc`; a `plot`, a `csv` or a `records` file with `mc` or `optimize` (they have no single table of the analysis: refused by name, not dropped). A sweep's table takes `csv` and `plot` as any table does.

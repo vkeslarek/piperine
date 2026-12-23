@@ -85,6 +85,7 @@ impl Keys {
         };
         let fourier = rules.fourier(&parsed)?;
         let options = rules.options();
+        let batch = self.batch_request(&name, &source)?;
         Ok(RunSpec {
             name,
             bench: self.bench.as_ref().map(|g| g.value.clone()),
@@ -100,10 +101,10 @@ impl Keys {
             all_checks: self.all_checks.as_ref().is_some_and(|g| g.value),
             options,
             fourier,
-            sweep: None,
-            monte_carlo: None,
-            optimize: None,
-            jobs: None,
+            sweep: batch.sweep,
+            monte_carlo: batch.monte_carlo,
+            optimize: batch.optimize,
+            jobs: batch.jobs,
             keys: self,
             source,
         })

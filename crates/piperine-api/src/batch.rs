@@ -334,8 +334,8 @@ pub enum BatchReport {
 pub struct SweptReport {
     /// The value of each axis at the point, by full path.
     pub values: Vec<(String, HostValue)>,
-    /// The run there.
-    pub report: MonteCarloReport,
+    /// The run there, or why the point has none: a point that fails does not stop the others.
+    pub report: Result<MonteCarloReport, Failure>,
 }
 
 #[cfg(test)]
