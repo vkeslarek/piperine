@@ -1,8 +1,8 @@
 //! One point of a batch, run: a session of its design opened, its values written, its analysis run and judged.
 //!
 //! This is the one place a value of a batch is written: a structural value is a param of the point's request, which its design
-//! was built with; a value the library of an extern module reads when the instance is created is a param of the request too, and
-//! builds nothing; every other is a `set` before the run, which the param's `where` may refuse.
+//! was built with; every other is written with the request's own params as the session opens, all of them together, so each
+//! `where` is judged on the values the point runs with.
 
 use piperine_ir::Ir;
 
@@ -71,35 +71,18 @@ impl BatchPoint {
     /// [`BatchPoint::run`] up to its first failure.
     fn simulate(&self, design: &CompiledDesign, spec: &RunSpec, cancel: Option<&CancelToken>) -> Result<PointResult, Failure> {
         let structural = StructuralValues::of(design.ir(), &self.values)?;
-        let created = self.values_at_creation(design)?;
-        let mut request = structural.request_on(design, spec)?.with_values_in(design.ir(), &created)?;
+        let mut request = structural.request_on(design, spec)?;
         if let Some(token) = cancel {
             request.options.cancel = Some(token.clone());
         }
         if request.options.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
             return Err(Failure::Cancelled);
         }
-        let mut session = design.session(&request)?;
-        for (path, value) in self.values.iter().filter(|(path, _)| !structural.gives(path) && !created.iter().any(|(given, _)| given == path)) {
-            session.set_value(path, value)?;
-        }
+        let written: Vec<(String, HostValue)> = self.values.iter().filter(|(path, _)| !structural.gives(path)).cloned().collect();
+        let mut session = design.session_at(&request, &written)?;
         let mut kept = PointRecords::default();
         let table = session.run(&mut kept)?;
         Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records })
-    }
-
-    /// The values whose param does not select a body of `design` and is structural all the same: the descriptor of its extern
-    /// module marks it, so only a request gives it (Part III §8.5.10).
-    fn values_at_creation(&self, design: &CompiledDesign) -> Result<Vec<(String, HostValue)>, Failure> {
-        let (ir, external) = (design.ir(), design.compiled().external_structure());
-        let mut created = Vec::new();
-        for (path, value) in &self.values {
-            let param = StructuralValue::target_of(ir, path, value)?.param;
-            if !param.selects_body(ir) && param.is_structural(ir, external) {
-                created.push((path.clone(), value.clone()));
-            }
-        }
-        Ok(created)
     }
 }
 

@@ -99,7 +99,9 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    instance or globally, and sets the values before elaboration. A value of a non-structural
    param is a `set` before the run, which rule 4 makes the same thing.
 6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is
-   refused (`E0802`) and changes nothing.
+   refused (`E0802`) and changes nothing. The params of a run request, and the values of a point of
+   a sweep, of a draw or of a candidate, are **one** write: every `where` is judged on the values the
+   run starts with, so the order they are given in never decides whether they are taken.
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
    (§8.1.2). A `set` that would change the structure of an extern module (§8.5.10) is
    refused the same way, with `E0803`; in a `Dc` sweep that point re-elaborates the instance.

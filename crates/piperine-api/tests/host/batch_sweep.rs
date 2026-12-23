@@ -203,3 +203,17 @@ fn smo02_ac8_a_point_failing_where_is_skipped_with_e0802() {
     assert!(SweptFixture::same_rows(&SweptFixture::family(&table, &[2e3]), &alone.rows));
     assert_eq!(table.rows.len(), alone.rows.len(), "the rows of `r = 2e3` alone");
 }
+
+#[test]
+fn the_values_of_a_point_are_judged_together_in_either_order_of_the_axes() {
+    // `v_release < v_pick`, from 1.2 and 2: a pick of 1 is taken beside a release of 0.5 and refused beside one of 1.5
+    let rest = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("bounded_params.msl", &rest);
+    let (pick, release) = (SweptFixture::values("t.v_pick", &[1.0]), SweptFixture::values("t.v_release", &[0.5, 1.5]));
+    for axes in [vec![pick.clone(), release.clone()], vec![release, pick]] {
+        let mut seen = SeenPoints::default();
+        fixture.sweep(axes, &mut seen).unwrap_or_else(|f| panic!("{f}"));
+        let ends: Vec<Option<&str>> = seen.0.iter().map(|point| point.result.as_ref().err().map(String::as_str)).collect();
+        assert_eq!(ends, [None, Some("E0802")]);
+    }
+}

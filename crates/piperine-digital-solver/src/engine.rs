@@ -598,22 +598,33 @@ impl EngineDigital {
     /// the write and names the pin; a `RESHAPE` names the instance. Nothing of the engine changes.
     /// A write of a member net of a fused unit that `host_commit` would refuse is refused here, the same way.
     pub fn shadow(&self, net: DigitalNetId, offset: u32, bytes: &[u8]) -> Result<EngineShadow, DigitalError> {
-        if (net.0 as usize) < self.plan.nets.len() {
-            self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
+        self.shadow_together(&[(net, offset, bytes)])
+    }
+
+    /// [`EngineDigital::shadow`] of several writes made together: every net holds its new value before any function runs, so a
+    /// `where` over several params is judged on the values the writes leave and never on some of them.
+    pub fn shadow_together(&self, writes: &[(DigitalNetId, u32, &[u8])]) -> Result<EngineShadow, DigitalError> {
+        for (net, offset, bytes) in writes {
+            if (net.0 as usize) < self.plan.nets.len() {
+                self.plan.fused.host_target(&self.plan.nets, *net, *offset, bytes.len())?;
+            }
         }
         let analysis = self.plan.analysis();
-        if !analysis.is_param_net(net) || analysis.writer(net) != NetWriter::Host {
+        let judged: Vec<_> = writes.iter().filter(|(net, ..)| analysis.is_param_net(*net) && analysis.writer(*net) == NetWriter::Host).collect();
+        if judged.is_empty() {
             return Ok(EngineShadow::Accept);
         }
         let mut store = self.store.clone();
-        // The functions still waiting for a first evaluation run too, and the cone of the written
+        // The functions still waiting for a first evaluation run too, and the cone of a written
         // net runs whether or not the value changed: a check reads the other params as they are
         // now, so a write of the value a param already holds is still checked against them.
         let mut dirty = self.dirty.clone();
         let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
         let here = (self.now, 0);
-        FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).write_net(net, offset, bytes, here);
-        dirty.mark_net(&self.plan, net);
+        for (net, offset, bytes) in judged {
+            FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).write_net(*net, *offset, bytes, here);
+            dirty.mark_net(&self.plan, *net);
+        }
         let ambient = self.ambient(self.now);
         if let Some(instance) = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone(here, &ambient)? {
             return Ok(EngineShadow::Reshape { instance });

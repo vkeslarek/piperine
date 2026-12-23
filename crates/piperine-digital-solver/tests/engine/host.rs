@@ -96,6 +96,23 @@ fn a_false_check_refuses_the_write_and_changes_nothing() {
 }
 
 #[test]
+fn writes_made_together_are_judged_on_the_values_they_leave() {
+    let placed = vec![("c", CheckedParameter::handle(), vec![]), ("d", CheckedParameter::handle(), vec![])];
+    let d = EngineBinding::started(HostEngine::engine_with(placed, |_| {}));
+    let (first, second) = (EngineBinding::net(&d, "c.r"), EngineBinding::net(&d, "d.r"));
+    let [good, bad] = [2.0, -1.0].map(HostEngine::f64_bytes);
+    let before = d.checkpoint();
+    assert_eq!(d.shadow_together(&[(first, 0, good.as_slice()), (second, 0, good.as_slice())]).unwrap(), EngineShadow::Accept);
+    for writes in [[(first, 0, good.as_slice()), (second, 0, bad.as_slice())], [(second, 0, bad.as_slice()), (first, 0, good.as_slice())]] {
+        assert_eq!(d.shadow_together(&writes).unwrap(), EngineShadow::Refused { check: "d.ok".into() });
+    }
+    // a value a later write replaces is judged by none
+    assert_eq!(d.shadow_together(&[(first, 0, bad.as_slice()), (first, 0, good.as_slice())]).unwrap(), EngineShadow::Accept);
+    assert_eq!(d.shadow_together(&[]).unwrap(), EngineShadow::Accept);
+    assert_eq!(d.checkpoint(), before, "the shadow changed nothing");
+}
+
+#[test]
 fn reshape_on_the_shadow_names_the_instance_and_changes_nothing() {
     // C42
     let d = EngineBinding::started(HostEngine::engine_with(vec![("c", CheckedParameter::handle(), vec![])], |_| {}));

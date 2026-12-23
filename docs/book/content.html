@@ -8187,7 +8187,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <pre data-lang="sh">piperine run step --param r1.r=2200 --param c1.c=2.2e-9</pre>
 
-<p>The entries of the <code>params</code> key are applied first, then the flags, in the order given. A path that names nothing is E0801. A value the design refuses, such as one that fails the param's <code>where</code>, is E0802: no analysis runs. The same paths serve <code>--sweep</code> in a DC sweep.</p>
+<p>The entries of the <code>params</code> key are applied first, then the flags, in the order given. A path that names nothing is E0801. A value the design refuses, such as one that fails the param's <code>where</code>, is E0802: no analysis runs. The params go in together and each <code>where</code> is judged on their final values, so two params bound by one <code>where</code> can move in one command, in either order. The same paths serve <code>--sweep</code> in a DC sweep.</p>
 
 <h3>The solver's options</h3>
 
