@@ -44,6 +44,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run parity-control**: `cargo test -p piperine-parity --test buck_control`
 **Run parity-twins**: `cargo test -p piperine-parity --test parity`
 **Run parity-values**: `cargo test -p piperine-parity --test source_values`
+**Run parity-source**: `cargo test -p piperine-parity --test source_execution`
 **Run plan-circuit**: `cargo test -p piperine-plan --test circuit`
 **Run plan-shape**: `cargo test -p piperine-plan --test shape`
 **Run project**: `cargo test -p piperine-project --test project`
@@ -14985,7 +14986,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 #### T436: The Part V rules U6 lists
 
 **What**: A test from source per rule: record order in a microstep, tick rounding T2 to T4, `E0502`, `E0506`, a crossing between sweep points, a rejected step leaving no record. Lands the text (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) of Part V §15's new Resolution that T2 to T4 are held by tests (draft `amendment/part_v_execution.md`), held back from phase 0.
-**Where**: `crates/piperine-solver/tests/transient/part_v_rules.rs`
+**Where**: `crates/piperine-parity/tests/source_execution/part_v_rules.rs`
 **Depends on**: T417
 **Requirement**: PROOF-02
 **Touches**: proof (SOLVER)
@@ -14993,10 +14994,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C363 (PROOF-02 AC 3): `part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule` passes (`solver-transient`)
+- [ ] C363 (PROOF-02 AC 3): `part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule` passes (`parity-source`)
 
-**Tests**: integration: `crates/piperine-solver/tests/transient/part_v_rules.rs`
-**Gate**: Build; Run solver-transient
+**Tests**: integration: `crates/piperine-parity/tests/source_execution/part_v_rules.rs`
+**Gate**: Build; Run parity-source
 **Commit**: `test(solver): the part v rules from source`
 
 ---
@@ -16693,7 +16694,7 @@ Proof: run parity-twins | test corpus::proof02_ac1_feature_merges_remaining_cir_
 Proof: run lang-std | test galleries::proof02_ac2_feature_merges_buck_s_s1_3_3 ... ok
 
 **C363** - The system SHALL hold a test from source naming each Part V rule U6 lists (record order in a microstep, tick rounding T2 to T4, `E0502`, `E0506`, a crossing between sweep points, a rejected step leaving no record). (PROOF-02, AC 3)
-Proof: run solver-transient | test part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule ... ok
+Proof: run parity-source | test part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule ... ok
 
 **C364** - WHEN `ac` runs a design with a digital part, and a `dc` sweep crosses a threshold THEN the results SHALL match the analytic values the tests state. (PROOF-02, AC 4)
 Proof: run api-analyses | test mixed_analyses::proof02_ac4_ac_runs_design_digital_part_dc_sweep ... ok

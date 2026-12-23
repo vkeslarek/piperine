@@ -58,6 +58,10 @@ when §17.2.2 makes it one.
 > **Resolution.** Tick counts are signed integers of at least 64 bits. A scheduled time
 > outside that range is error `E0502`.
 
+> **Resolution.** T2 to T4 are held by one test from source each (PROOF-02 AC 3): a half-tick
+> tie, a due time `t + d` that lies between two ticks, a delay that rounds to no advance, a
+> crossing rounded up, a stop time between two ticks and a time out of range.
+
 ### Solves
 
 A **solve** determines the analog unknowns while every discrete carrier and param is held
