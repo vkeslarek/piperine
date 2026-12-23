@@ -217,8 +217,10 @@ argument, a generation range or condition, an array length, a param default and 
   when what it reads is a function of stage `analysis` (§14.4: `temperature()`, `simparam(..)`). It
   **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result. A bound value
   of an elaboration-value type is legal when its content stage is at most `param`: a text, a
-  template, a closure over params and constants; a closure that probes and a reference are no param
-  values (`E0321`), a reference being passed by a port. The host cannot `set` a param of such a
+  template, a closure over params and constants; a closure that probes a node it captured and a reference are no param
+  values (`E0321`), a reference being passed by a port, and a closure that probes only its own parameters is one
+  ([§3](part_i_values.md#3-functions) rule 7). A bound closure's environment is recomputed at a host `set` of a param it captured
+  (§8.1.23); the leaf is fixed. The host cannot `set` a param of such a
   type: the metadata lists it as not settable, and a `set` of it is `E0803` (§23.1 rule 7).
 - **§8.1.20** Params **MUST** be declared at the top level of the body, never inside generation.
 - **§8.1.21** The environment functions of §14.4 whose stage is `analysis` or later **MUST NOT**
