@@ -86,6 +86,8 @@ pub struct ConstEval<'d, 't> {
     wides: Vec<piperine_ir::WideData>,
     /// How many of them the elaborator has copied into the IR (`take_new_wides`).
     wides_taken: usize,
+    /// The handle of each of them.
+    wide_handles: std::collections::HashMap<Vec<u64>, u32>,
     /// What the generic parameters of the function instance being lowered are replaced by: empty outside an instance. Every read of the type table goes through it.
     substitution: crate::types::Substitution,
     /// The level count of each type parameter known by it alone (`over_numbers`): what its `T::WIDTH` reads.
@@ -190,13 +192,24 @@ impl<'d, 't> ConstEval<'d, 't> {
             return None;
         }
         self.types.value_type(expr)?;
-        let mut apart = ConstEval::new(self.design, self.types);
-        apart.set_limits(self.limits);
-        apart.depth = self.depth + 1;
-        apart.substitution = self.substitution.clone();
-        apart.given_levels = self.given_levels.clone();
-        apart.frame_params = self.frame_params.clone();
-        apart.counted(expr)
+        self.types.folded_once(expr, |read| self.parameter_number(read), || {
+            let mut apart = ConstEval::new(self.design, self.types);
+            apart.set_limits(self.limits);
+            apart.depth = self.depth + 1;
+            apart.substitution = self.substitution.clone();
+            apart.given_levels = self.given_levels.clone();
+            apart.frame_params = self.frame_params.clone();
+            apart.counted(expr)
+        })
+    }
+
+    /// The integer the const parameter or the param `parameter` is here.
+    fn parameter_number(&self, parameter: DeclarationId) -> Option<i128> {
+        match (self.substitution.get(parameter), self.frame_params.get(parameter)) {
+            (Some(GenericValue::Const(ConstTerm::Value(number))), _) => Some(*number),
+            (None, Some(TypeConstant::Integer(number))) => Some(number),
+            _ => None,
+        }
     }
 
     /// The value of the const expression `expr` over the params of the frame, when it is a non-negative integer of up to 128 bits.
@@ -317,7 +330,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, wide_handles: std::collections::HashMap::new(), substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
     }
 
     /// Remembers that a `str` param bound to `index` holds `text`.

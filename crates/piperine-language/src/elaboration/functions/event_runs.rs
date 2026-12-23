@@ -29,7 +29,7 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{BlockNode, BodyArm, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk};
 use crate::stack::Stack;
 use crate::types::CheckedType;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, UnaryOp, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, UnaryOp, ValueType};
 
 /// The most passes of a loop that only computes which are run one by one when it does not fold: past it the loop is lowered.
 const PASSES: usize = 64;
