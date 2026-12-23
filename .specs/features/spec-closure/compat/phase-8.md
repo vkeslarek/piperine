@@ -62,3 +62,18 @@ A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the p
 Read at the head of this lane: `docs/spec/part_viii_host.md` holds one row `E0802`, the one of `main` ("a `set` gives a value of
 the wrong type, or one that fails the param's `where`"). It does not hold the sentence the amendment writes for §23.1 rule 6 (a
 `set` re-checks every `where` it reaches, the leaf of a composite param and the `where` of a module included), which lands with T348, the task that raises it. The only text of Part VIII that lands in 8a is §23.1 rule 9, with T340.
+
+## 8b and 8c as landed (lane sc-8b, read, not run)
+
+| Test (or fixture) | Row | Task | What changes |
+| --- | --- | --- | --- |
+| `api/tests/host/composites.rs::a_host_sets_a_composite_param_by_leaf_and_checks_its_where` | refused-after: a host `set` that fails a param's `where`, in every path | T348 | a leaf write that fails the composite's `where` is `E0802`, where it was `E0317` |
+| `lang-elab-values` (`option` rows, `an_expect_of_a_none_says_its_message_at_elaboration`), `lang-types-patterns`, `parity` `source_stdlib::catalogue` | removed: `Option::expect` | T350, T352 | the tests of `expect` are gone or call `unwrap` |
+| `types_analog/stages.rs::the_position_table_is_the_spec_table` | none (no program changes) | T346 | row 11 of T1 names `E0231` |
+
+One program stops being accepted with no row of its own, for review: a module `where` that reads a param and is false for the
+params a run starts with (the top's defaults, or a `--param`) was not judged at all, and is `E0317` when the run starts
+(T348). The row of 8b speaks of a `set`; no test, listing or example of the tree writes such a module.
+
+Open for the close of the phase (T358): the pinning tests of the two `8a` rows (T341) and the refusal rows and
+`unswept_count.txt` of T343 are lane sc-8a's.
