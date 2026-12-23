@@ -1,0 +1,8 @@
+* NMOS level 2 fixed gate bias, a drain load: the drain-current equation (tests/e2e/twins/nmos2_fixed.cir)
+VDD supply 0 DC 10.0
+VG g 0 DC 2.0
+RD supply d 100000.0
+M1 d g 0 0 nmod l=2e-06 w=1e-05
+.model nmod NMOS (level=2 vto=1.0 kp=2e-05 lambda=0.0)
+.op
+.end

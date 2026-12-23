@@ -1,0 +1,7 @@
+* the transfer curve of a p-channel jfet at vds = -3 V: cutoff below the threshold, saturation above it
+V1 g 0 DC 0
+V2 d 0 DC -3
+J1 d g 0 jp
+.model jp pjf (vt0=-2 beta=1e-3 lambda=0.02 b=0.8)
+.dc v1 3 -0.3 -0.1
+.end

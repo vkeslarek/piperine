@@ -306,7 +306,7 @@ mod map {
     #[test]
     fn every_row_is_a_param_or_a_row_of_the_closed_list_and_never_neither() {
         let ids = ClosedList::ids();
-        assert_eq!(ids.len(), 16, "the closed list of design section 3.9: {ids:?}");
+        assert_eq!(ids.len(), 17, "the closed list of design section 3.9: {ids:?}");
         let rows = ParameterRow::all();
         let mut used = BTreeSet::new();
         for row in &rows {

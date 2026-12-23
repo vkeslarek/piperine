@@ -1,0 +1,8 @@
+* the flicker noise 1overf of the base current beside its shot noise: kf and af, at 10 Hz and 10 kHz
+V1 vin 0 DC 2 AC 1
+R1 vin b 100k noisy=0
+V2 c 0 DC 3
+Q1 c b 0 0 qn
+.model qn NPN (is=1e-16 bf=100 kf=1e-14 af=1.2)
+.noise v(b) V1 lin 2 10 10k
+.end

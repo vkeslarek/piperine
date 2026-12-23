@@ -1,0 +1,9 @@
+* the charges at 100 C by the linear law tlevc 1 with tlev 1, tnom 20 C, of a conducting device: cts, tvjs, ttf1, ttr1
+V1 vin 0 DC 2 AC 1
+R1 vin b 10k
+V2 c 0 DC 3
+Q1 c b 0 0 qt
+.model qt NPN (is=1e-16 bf=100 tlev=1 xtb=1.5 tlevc=1 rb=50 re=1 rc=10 cje=1p vje=0.8 mje=0.35 cte=2e-3 tvje=1e-3 cjc=0.5p vjc=0.7 mjc=0.4 ctc=1.5e-3 tvjc=1.2e-3 cjs=0.3p vjs=0.6 mjs=0.3 cts=1e-3 tvjs=8e-4 tf=0.3n ttf1=2e-3 tr=10n ttr1=3e-3 tnom=20)
+.options temp=100
+.ac dec 10 1Meg 10G
+.end

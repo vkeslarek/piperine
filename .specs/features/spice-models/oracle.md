@@ -103,3 +103,55 @@ same in both.
 `@d1[capcur] = 2.6055467444e-10`, equal to `@d1[cd]`. The library's `capcur` is the capacitive current
 `ddt(charge)`, 0 at an operating point; it has a meaning only in a transient, which the walker does not read variables
 in. No cell compares `capcur`.
+
+## Defects of ngspice-47 met by lane b's matrices (recorded 2026-12-22, fix round 1)
+
+Each is a recorded deviation (design §6.5, spec SPM-28): the cell is a reason cell that cites the lines, the case is kept
+as written, and the library computes the consistent value. The user is informed in the phase report.
+
+| Cell | ngspice-47 source | What ngspice computes | Size, measured with the installed ngspice-47 |
+| --- | --- | --- | --- |
+| `bipolar/characteristics/quasi_saturation_transient` (`TRAN_VOLTAGE`) | `bjt/bjtload.c` 956-957 (the charge integrated at 813-816) | the right-hand side of the external epitaxial charge `Qbcx` is `-m cbcx`, without `-gbcx vbcx` and without the type factor | against a copy of the build patched to `type (cbcx - gbcx vbcx)` (kept at `/var/tmp/sm-b-fix1-ngspice/`): `v(out)` up to 0.308 V at 300 ns (0.4326 stock, 0.1246 patched), `v(b)` up to 2.15 mV; the stock error grows as the step shrinks (`gbcx = ag0 C`); with `pw` 100 ns the stock build stops at the falling edge (112 ns), the patched one does not |
+| `mesfet/mesa/ac_level4` (`AC_MAGNITUDE`, `AC_PHASE`) | `mesa/mesaacl.c` 46-50; `mesa/mesaload.c` ~900-990 (`mesa3`) | the small-signal `gm`, `gds` are rebuilt from fields `mesa3` never stores (zero-allocated), so the level-4 AC has `gm = gds = 0` | `vm(d)` = 1.77e-5 at 1 kHz, where ngspice's own `@z1[gm]` = 2.93e-3 S and `@z1[gds]` = 3.63e-4 S give about 2.1 V/V: five orders |
+| `jfet/jfet2/dispersion_ac_inverse` (`AC_MAGNITUDE`) | `jfet2/jfet2load.c` 202-206; `jfet2/jfet2acld.c` 50-53 | the operating point folds `gm`, `gds` for the inverse mode, but `PSacload` reads the unswapped `vgs`, `vgd` | against ngspice with drain and source swapped (an exact mirror: `rd = rs`, `cgs = cgd`, `acgam = 0`): up to 1.30 % on `v(g)` at 100 MHz, 0.98 % on `v(s)` at 25 MHz; phase 0.0065 and 0.0109 rad |
+
+Inconsistencies of ngspice that no cell meets today (no ledger entry; an entry is due when a cell reaches them):
+- Mesa level 2 with `alpha != 0`: `mesaacl.c` 51 drops `gmmadd dvgtvgs` from `gm` (`mesaload.c` 668-682); only DC twins set `alpha`.
+- `ggs`/`ggd` of Mesa and the HFETs use `(1 - arg)` where the derivative is `(1 + arg)` (`mesaload.c` 304, 311; `hfetload.c` 286, 295; `hfet2load.c` 193, 197): measured below the contracts (`mesa/ac_level2` `AC_PHASE` 9.2e-5 rad against the 1e-4 abstol: at risk; the others 1e-5 relative or less).
+- HFET inverse-mode `gm` not negated (`hfetload.c` 302-305): every AC cell is forward.
+- Vdmos `dbetapdvgs` below threshold (`vdmosload.c` 373, 383): about `-0.5 theta ksubthres` relative on `gm` in weak inversion; no AC/noise twin sets `theta` there.
+- Vdmos reverse-mode `gds` carries the `lambda` term with the raw `vds` (`vdmosload.c` 365-367, 379-384); every `lambda` twin is forward.
+- Bjt reported `is` is 0 in an equilibrium solve (`bjtask.c` 248-252) though `ie` holds `cdsub`; an SC3 reason cell today.
+- Bjt `bfactor` declared once per `BJTtemp` call (`bjttemp.c` 31): an unknown `tlev` inherits the previous instance's factor.
+
+### The library's differences with no failing cell (ledger BJT-2, VDMOS-1, BJT-3)
+
+- **BJT-2.** `bjtask.c` 248-252: `@q1[is]` in an operating point is 0 (the field is filled only in a transient), while
+  `@q1[ie]` includes `cdsub`; read off the source, not run: the value has no cell until SC3.
+- **VDMOS-1.** `vdmosload.c` 638-643: `VdevTemp` takes the thermal nodes as absolute degrees Celsius, so a resistor
+  from `tcase` to ground pins the case near 0 °C (`examples/vdmos/self-heating.sp`); the library's nodes carry the rise
+  over the ambient, so the same circuit holds the case at the ambient. Every electrical value agrees for a network
+  that refers its thermal nodes to the ambient; the node values differ by the ambient in degrees Celsius.
+- **BJT-3.** Run with the installed ngspice-47 (fix round 1): a card with `tlev=2` gives at `.op` only the `gmin`
+  currents (`v(c)` = 5.0 in `temperature_law_outside`), and `tlevc=2` an operating point of the currents alone
+  (`capacitance_law_outside`). The `tlevc=2` card run in `.ac dec 2 1k 1meg` prints `vm(c)` = nan at every point, and in
+  `.tran 1n 20n` stops: "Timestep too small; initial timepoint: trouble with qm-instance q1" (checked 2026-12-22).
+
+## The HFET one-point charge step against `c * ddt(v)` (round 2, 2026-12-22, by hand)
+
+ngspice (`hfet1/hfetload.c` 321-336, `hfet2/hfet2load.c` 225-234) steps the gate charge from the last accepted point,
+`q_n = q_{n-1} + C_n (v_n - v_{n-1})` with `C_n = C(v_n)`, and the integrator turns the state `q` into the current
+(`NIintegrate`, 362-367). The candidate restatement `c * ddt(v)`, with `c = ddx(q_model, v)` in `analog`, gives the
+current `C_n D[v]_n`, where `D` is the solver's discrete derivative. Write `Δv_n = v_n - v_{n-1}`, so `Δq_n = C_n Δv_n`.
+
+- **Backward Euler** (`D[x]_n = Δx_n / h`): `D[q]_n = C_n Δv_n / h = C_n D[v]_n`. Exact, as is any first step.
+- **Trapezoid** (`D[x]_n = 2 Δx_n / h - D[x]_{n-1}`): `D[q]_n = 2 C_n Δv_n / h - D[q]_{n-1}`, and
+  `C_n D[v]_n = 2 C_n Δv_n / h - C_n D[v]_{n-1}`. With `D[q]_{n-1} = C_{n-1} D[v]_{n-1}` (induction) the difference is
+  `(C_n - C_{n-1}) D[v]_{n-1}`: the previous current is taken at the far end of the step.
+- **BDF2**, TR-BDF2's second stage (`D[x]_n = a0 x_n + a1 x_{n-1} + a2 x_{n-2}`, `a0 + a1 + a2 = 0`, so
+  `D[x]_n = a0 Δx_n - a2 Δx_{n-1}`): `D[q]_n = a0 C_n Δv_n - a2 C_{n-1} Δv_{n-1}`, `C_n D[v]_n = a0 C_n Δv_n - a2 C_n Δv_{n-1}`;
+  the difference is `a2 (C_n - C_{n-1}) Δv_{n-1}`.
+
+So `c * ddt(v)` equals the one-point step only where `C` does not move over a step or the rule looks back one point; the
+HFET gate capacitance moves with `v(gate, source)` through every transient twin, so it is not ngspice's number, and
+SC24 stays (tasks.md, the row's round-2 note).

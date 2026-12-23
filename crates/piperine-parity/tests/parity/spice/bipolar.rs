@@ -26,5 +26,17 @@ impl BipolarMatrix {
 #[test]
 fn the_transistor_currents_match_ngspice_in_every_cell_of_their_matrix() {
     let (cells, comparisons) = BipolarMatrix::walk("currents");
-    assert!(cells >= 16 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 26 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_transistor_charges_and_noise_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = BipolarMatrix::walk("charges");
+    assert!(cells >= 12 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_bipolar_characteristics_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = BipolarMatrix::walk("characteristics");
+    assert!(cells >= 21 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

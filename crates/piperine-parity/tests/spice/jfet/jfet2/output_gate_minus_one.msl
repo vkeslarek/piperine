@@ -1,0 +1,12 @@
+//! Twin of `output_gate_minus_one.cir`: the output curve at a gate voltage of -1 V, the drain swept from 0 to 25 V on the grid of ngspice's jfet_vds-vgs deck, with the drain feedback, the subthreshold, the early saturation, the breakdown and the thermal reduction.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet2;
+
+module OutputGateMinusOne() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 25.0 }(d, gnd);
+    let vg = Source { dc: -1.0 }(g, gnd);
+    let j1 = Jfet2 { beta: 4.1e-4, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0, is: 1e-14, n: 1.2, vbi: 0.8, q: 2.2, xi: 10.0, z: 0.5, mxi: 0.05, vst: 0.1, mvst: 0.01, delta: 1.0, lfgam: 0.01, lfg1: 0.002, lfg2: 0.0001, ibd: 1e-12, vbd: 2.0 }(d, g, gnd);
+}

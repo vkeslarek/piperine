@@ -1,0 +1,8 @@
+* an n-channel transistor started off, through a 10 kOhm load: the operating point by the Newton path from zero junction voltages
+V1 g 0 DC 2.0
+V2 vdd 0 DC 5.0
+R1 vdd d 10000.0
+M1 d g 0 0 nm1 w=2e-05 l=2e-06 off
+.model nm1 nmos (level=9 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=550.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 rd=20.0 rs=10.0)
+.op
+.end

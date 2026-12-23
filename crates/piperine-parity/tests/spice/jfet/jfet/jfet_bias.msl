@@ -1,0 +1,12 @@
+//! Twin of `jfet_bias.cir`: N-JFET self-bias (tests/e2e/twins/jfet_bias.cir).
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module JfetBias() {
+    signal supply: Electrical;
+    signal d: Electrical;
+    let vdd = Source { dc: 5.0 }(supply, gnd);
+    let rd = Resistor { r: 1000.0 }(supply, d);
+    let j1 = Jfet { vt0: -2.0, beta: 1e-3, lambda: 0.0 }(d, gnd, gnd);
+}

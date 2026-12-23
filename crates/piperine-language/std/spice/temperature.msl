@@ -1,8 +1,8 @@
 // Derived from ngspice-47: src/spicelib/devices/res/restemp.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
-//! The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13 rule 10). Every model calls
-//! `device_kelvin`; none reads `temperature()` itself.
+//! The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13 rule 10). A model that reads a
+//! temperature calls `device_kelvin` and never `temperature()`.
 
 use std::spice::constants::REFERENCE_TEMPERATURE;
 

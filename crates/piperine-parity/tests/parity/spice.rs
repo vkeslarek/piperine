@@ -4,10 +4,12 @@
 mod controlled;
 mod diode;
 mod function_grid;
+mod jfet;
 mod gates;
 mod mosfet;
 mod bipolar;
 mod line;
+mod mesfet;
 mod passive;
 mod scaffold;
 mod source;

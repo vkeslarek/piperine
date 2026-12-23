@@ -1,0 +1,188 @@
+# The parity matrix of the transistor characteristics (design §6.2, T65): the library's Bjt against ngspice-47.
+
+[[cell]]
+condition = "the output curves of an npn with the Early effect: saturation, the knee and forward active, the collector current against vce"
+analysis = "dc"
+case = "output_npn"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a pnp with the Early effect: saturation, the knee and forward active, the collector current against vce"
+analysis = "dc"
+case = "output_pnp"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the reverse active region: the collector grounded, the emitter at 2 V, the base swept over the base-collector junction"
+analysis = "dc"
+case = "reverse_active"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "cut-off: the base swept from -2 V to 0.3 V under a collector at 5 V, the leakage and the reverse cubic currents"
+analysis = "dc"
+case = "cut_off"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "NPN common-emitter, from tests/e2e/twins/bjt_ce.cir"
+analysis = "op"
+case = "bjt_ce"
+quantities = ["v(col)", "v(base)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "NPN current mirror, from tests/e2e/twins/bjt_mirror.cir"
+analysis = "op"
+case = "bjt_mirror"
+quantities = ["v(ref)", "v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the Early voltages and their temperature coefficients at -25 C, the base currents forced, from tests/e2e/twins/temp_bjt.cir"
+analysis = "op"
+case = "temp_bjt_cold"
+quantities = ["v(c)", "v(c2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the Early voltages and their temperature coefficients at 100 C, the base currents forced, from tests/e2e/twins/temp_bjt.cir"
+analysis = "op"
+case = "temp_bjt_hot"
+quantities = ["v(c)", "v(c2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the safe-operating-area limits all exceeded with tnom and rth0 given: ngspice only warns, so the answer is the one without limits"
+analysis = "op"
+case = "soa_limits"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quasi-saturation of an npn driven deeper by a base step, conducting throughout (vrci > 0): rco, vo, gamma and the epitaxial charges qco; ngspice stamps the external charge Qbcx without gbcx vbcx and the type in its right-hand side (bjtload.c 956-957), the module integrates the charge (a recorded deviation); switched from cut-off, ngspice-47 stops at the switch with Timestep too small, the charges jumping by qco where vrci crosses 0 (bjtload.c 508, 541-559)"
+analysis = "tran"
+reason = "recorded deviation of ngspice-47, not of the library (TRAN_VOLTAGE of the case quasi_saturation_transient, kept as written): bjtload.c 956-957 stamp the right-hand side of the external epitaxial charge Qbcx as -m cbcx with neither -gbcx vbcx nor the type factor, while the charge is integrated at 813-816; a build patched to type (cbcx - gbcx vbcx) moves v(out) by up to 0.308 V at 300 ns (0.4326 stock, 0.1246 corrected) and v(b) by 2.15 mV, the stock error growing as the step shrinks; the module integrates ddt(Qbcx); ledger BJT-1 in .specs/features/spice-models/deviations.md, the measurements in oracle.md"
+
+[[cell]]
+condition = "the storage time of a saturated npn switched off by a negative base pulse: the reverse transit time tr against br"
+analysis = "tran"
+case = "storage_time"
+quantities = ["v(out)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the substrate capacitance of a vertical npn in AC: cjs, vjs, mjs on the collector, the substrate reverse biased"
+analysis = "ac"
+case = "substrate_vertical_ac"
+quantities = ["i(v2)", "i(v3)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the substrate capacitance of a lateral pnp in AC: cjs, vjs, mjs on the base, the substrate reverse biased"
+analysis = "ac"
+case = "substrate_lateral_ac"
+quantities = ["i(v1)", "i(v3)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ft against ic of a pnp at a middle collector current: the base and the collector current from 1 MHz to 10 GHz"
+analysis = "ac"
+case = "ft_pnp"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at -25 C by the SPICE law tlevc 0, tnom 50 C: every capacitance and transit-time temperature coefficient, ft from the base and the collector current"
+analysis = "ac"
+case = "charges_cold"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at 27 C by the SPICE law tlevc 0, tnom 50 C: every capacitance and transit-time temperature coefficient, ft from the base and the collector current"
+analysis = "ac"
+case = "charges_nominal"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at 100 C by the SPICE law tlevc 0, tnom 50 C: every capacitance and transit-time temperature coefficient, ft from the base and the collector current"
+analysis = "ac"
+case = "charges_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at 100 C by the linear law tlevc 1 with tlev 1, tnom 20 C, of a conducting device: cts, tvjs, ttf1, ttr1"
+analysis = "ac"
+case = "charges_linear_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at -25 C of a cut-off device by the linear law tlevc 1 with tlev 1, tnom 20 C: cte, ctc, cts, tvje, tvjc, tvjs"
+analysis = "ac"
+case = "charges_linear_cold"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges and currents at 70 C under the power law tlev 3 of the currents with tlevc 0"
+analysis = "ac"
+case = "charges_power_law"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the six noise sources of a pnp together, the base fed through a noiseless 50 kOhm, at 100 Hz and 100 kHz"
+analysis = "noise"
+case = "noise_pnp"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the six noise sources of two npn in parallel (m) at 100 C: the thermal noise at the device's temperature and the multiplicity in every density, at 100 Hz and 100 kHz"
+analysis = "noise"
+case = "noise_hot_multiplier"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the reported voltages vbe and vbc against ngspice's @q1[vbe], @q1[vbc]"
+analysis = "op"
+reason = "need SC3 of tasks.md: the host reads no operating-point variable of an analog block or a body let (--print B.q1.vbe is E0801), so no twin compares a reported quantity; the lets are written in bjt.msl"
+
+[[cell]]
+condition = "the reported currents and power ic, ib, ie, p against ngspice's @q1[ic], @q1[ib], @q1[ie], @q1[p]"
+analysis = "op"
+reason = "need SC3 of tasks.md: the host reads no operating-point variable, so no twin compares a reported quantity; the lets are written in bjt.msl"
+
+[[cell]]
+condition = "the reported conductances gm, gpi, gmu, go, gx, gdsub against ngspice's @q1[gm] and the others"
+analysis = "op"
+reason = "need SC3 of tasks.md (the host reads no operating-point variable) and SC2 (ddx through a limit); the lets are written in bjt.msl"
+
+[[cell]]
+condition = "the reported capacitances cpi, cmu, cbx, csub against ngspice's @q1[cpi] and the others"
+analysis = "op"
+reason = "need SC3 of tasks.md (the host reads no operating-point variable) and SC2 (ddx through a limit); the lets are written in bjt.msl"
+
+[[cell]]
+condition = "the reported charges and charge slots qbe, qbc, qbx, qsub, cqbe, cqbc, cqbx, cqsub, cexbc against ngspice's @q1[qbe] and the others"
+analysis = "tran"
+reason = "need SC3 of tasks.md: the host reads no operating-point variable, so no twin compares a reported quantity; the lets are written in bjt.msl"
+
+[[cell]]
+condition = "the reported substrate current is, and the companion conductances geqcb, gcsub, geqbx"
+analysis = "op"
+reason = "need SC3 of tasks.md for is, written in bjt.msl as the last let of analog, shadowing the param (need SC22 for its name); it is the substrate current in every solve, where bjtask.c reports 0 in an equilibrium solve; geqcb, gcsub, geqbx are the integrator's coefficient CKTag[0] times a capacitance in ngspice (bjtload.c), which no form of the language reads"
+
+[[cell]]
+condition = "the safe-operating-area warnings of bjtsoachk.c"
+analysis = "op"
+reason = "ngspice prints a warning and the walker compares no record of the log stream; the unchanged answer under every limit is the twin soa_limits"

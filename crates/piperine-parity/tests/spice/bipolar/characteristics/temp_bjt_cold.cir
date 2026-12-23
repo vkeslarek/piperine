@@ -1,0 +1,12 @@
+* the Early voltages and their temperature coefficients at -25 C, the base currents forced, from tests/e2e/twins/temp_bjt.cir
+Ib 0 b DC 2u
+Ib2 0 b2 DC 200u
+Vcc vcc 0 DC 10
+Rc vcc c 20k
+Rc2 vcc c2 20k
+Q1 c b 0 QMOD
+Q2 c2 b2 0 QMOD
+.model QMOD NPN (is=1e-16 bf=100 vaf=50 tvaf1=-5e-3 var=20 tvar1=-5e-3)
+.options temp=-25
+.op
+.end

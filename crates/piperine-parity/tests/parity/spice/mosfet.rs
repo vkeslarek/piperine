@@ -51,3 +51,39 @@ fn the_gate_of_the_meyer_parts_solves_its_operating_point_as_ngspice_does() {
     let (cells, comparisons) = MosfetMatrix::walk("gate_charging");
     assert!(cells == 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
+
+#[test]
+fn the_level_one_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = MosfetMatrix::walk("mos1");
+    assert!(cells >= 67 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_level_six_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = MosfetMatrix::walk("mos6");
+    assert!(cells >= 42 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_level_two_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = MosfetMatrix::walk("mos2");
+    assert!(cells >= 85 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_power_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = MosfetMatrix::walk("vdmos");
+    assert!(cells >= 35 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_level_three_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = MosfetMatrix::walk("mos3");
+    assert!(cells >= 69 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_level_nine_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = MosfetMatrix::walk("mos9");
+    assert!(cells >= 65 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}

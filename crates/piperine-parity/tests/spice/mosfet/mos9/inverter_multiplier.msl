@@ -1,0 +1,19 @@
+//! Twin of `inverter_multiplier.cir`: a CMOS inverter of level-9 transistors of multiplier m = 2 driven by a pulse through 1 kOhm into a 200 fF load: the Meyer and junction charges and the currents scaled by m in transient.
+mod devices;
+use devices::*;
+use std::spice::passive::Capacitor;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module InverterMultiplier() {
+    signal vdd: Electrical;
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal r#out: Electrical;
+    let vsupply = Source { dc: 3.0 }(vdd, gnd);
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 3.0, td: 1e-08, tr: 5e-09, tf: 5e-09, pw: Some(6e-08), per: Some(1.2e-07) } };
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let cl = Capacitor { c: 2e-13 }(r#out, gnd);
+    let mn = Mos9 { polarity: MosfetPolarity::Nmos, m: Some(2.0), w: Some(1e-05), l: Some(2e-06), ad: Some(2e-11), as_: Some(2e-11), pd: 1.4e-05, ps: 1.4e-05, vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), u0: 550.0, nsub: Some(1e16), tox: 2.5e-08, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, cj: Some(0.0002), cjsw: Some(3e-10) }(r#out, g, gnd, gnd);
+    let mp = Mos9 { polarity: MosfetPolarity::Pmos, m: Some(2.0), w: Some(2e-05), l: Some(2e-06), ad: Some(4e-11), as_: Some(4e-11), pd: 2.4e-05, ps: 2.4e-05, vto: Some(-0.7), kp: Some(3e-05), gamma: Some(0.45), phi: Some(0.7), u0: 250.0, nsub: Some(1e16), tox: 2.5e-08, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, cj: Some(0.0002), cjsw: Some(3e-10) }(r#out, g, vdd, vdd);
+}

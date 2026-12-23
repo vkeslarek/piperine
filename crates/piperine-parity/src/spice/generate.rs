@@ -10,7 +10,7 @@ pub struct RenameTable;
 
 impl RenameTable {
     /// `(device, ngspice name, MSL name)`; the device `*` is every device.
-    const ROWS: [(&'static str, &'static str, &'static str); 10] = [
+    const ROWS: [(&'static str, &'static str, &'static str); 11] = [
         ("*", "as", "as_"),
         ("*", "pub", "pub_"),
         ("*", "ic-vds", "icvds"),
@@ -18,6 +18,7 @@ impl RenameTable {
         ("dio", "m", "mj"),
         ("vdmos", "m", "mj"),
         ("mesa", "m", "m_knee"),
+        ("mesa", "d", "d_active"),
         ("hfet1", "m", "m_knee"),
         ("hfet2", "m", "m_knee"),
         ("mos6", "ps", "ps_sat"),

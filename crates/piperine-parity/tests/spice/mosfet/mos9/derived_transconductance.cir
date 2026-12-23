@@ -1,0 +1,7 @@
+* the transconductance of an n-channel transistor derived from tox with the default u0, its threshold, body coefficient and surface potential given: the transfer curve in saturation
+V1 g 0 DC 0.0
+V2 d 0 DC 3.0
+M1 d g 0 0 nm1 w=1e-05 l=3e-06
+.model nm1 nmos (level=9 vto=0.7 gamma=0.3 phi=0.7 tox=5e-08 ld=2e-07 theta=0.05)
+.dc v1 0.0 3.0 0.05
+.end

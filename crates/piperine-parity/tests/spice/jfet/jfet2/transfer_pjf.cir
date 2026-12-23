@@ -1,0 +1,8 @@
+* the transfer curve of a p-channel transistor at a drain of -10 V, the gate swept through pinch-off, the subthreshold region (vst, mvst) and saturation
+VD d 0 DC -10
+VG g 0 DC 0
+J1 d g 0 mj
+.model mj pjf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 rd=200 rs=50 vst=0.05 mvst=0.02
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc vg 0 5 0.1
+.end

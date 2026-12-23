@@ -1,0 +1,7 @@
+* a p-channel jfet in reverse at vds = 1 V, the gate swept: inverse cutoff, inverse saturation and the inverse linear region
+V1 g 0 DC 0
+V2 d 0 DC 1
+J1 d g 0 jp
+.model jp pjf (vt0=-2 beta=1e-3 lambda=0.02 b=0.8)
+.dc v1 3.5 0.8 -0.05
+.end

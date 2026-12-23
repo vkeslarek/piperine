@@ -1,0 +1,223 @@
+# The parity matrix of the junction field-effect transistor (design §6.2): the library's Jfet against ngspice-47.
+
+[[cell]]
+condition = "an n-channel jfet of area 2 with its drain and source resistances, in saturation through a load"
+analysis = "op"
+case = "smoke_njf"
+quantities = ["v(d)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel jfet of multiplier 2 with its drain and source resistances, in saturation through a load"
+analysis = "op"
+case = "smoke_pjf"
+quantities = ["v(d)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the drain current in the linear region and in saturation: the output curve at vgs = -1 V"
+analysis = "dc"
+case = "output_njf"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in cutoff and in saturation: the transfer curve at vds = 3 V"
+analysis = "dc"
+case = "transfer_njf"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in reverse: inverse cutoff, inverse saturation and the inverse linear region at vds = -1 V"
+analysis = "dc"
+case = "reverse_njf"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "noise with nlev=0: the channel noise of 2/3 gm and the flicker noise"
+analysis = "noise"
+case = "noise_nlev0"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noise with nlev=1: the channel noise of 2/3 gm and the flicker noise"
+analysis = "noise"
+case = "noise_nlev1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noise with nlev left at 2, with the thermal noise of rd and rs"
+analysis = "noise"
+case = "noise_nlev2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noise with nlev=3 and gdsnoi=1.5 in the linear region: the noise of the channel charge"
+analysis = "noise"
+case = "noise_nlev3"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the reported quantities gm, gds, ggs, ggd, ig, id, igd, is, qgs, qgd, p compared with ngspice's @j1[...]"
+analysis = "op"
+reason = "need SC3: the walker and the host read no operating-point variable of an instance yet"
+
+[[cell]]
+condition = "the pinch-off at vgs = -1 V: vds stepped finely across vgs - vt0, where the linear region meets saturation"
+analysis = "dc"
+case = "pinch_off_njf"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a p-channel jfet in the linear region and in saturation: the output curve at vgs = 1 V"
+analysis = "dc"
+case = "output_pjf"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a p-channel jfet in cutoff and in saturation: the transfer curve at vds = -3 V"
+analysis = "dc"
+case = "transfer_pjf"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a p-channel jfet in reverse: inverse cutoff, inverse saturation and the inverse linear region at vds = 1 V"
+analysis = "dc"
+case = "reverse_pjf"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate junctions in forward conduction up to 0.8 V, with is and n"
+analysis = "dc"
+case = "gate_forward"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate capacitances, the gate-source charge above fc pb and the gate-drain charge below it: the magnitude"
+analysis = "ac"
+case = "capacitances"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate capacitances, the gate-source charge above fc pb and the gate-drain charge below it: the phase"
+analysis = "ac"
+case = "capacitances"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "at -40 C: the transfer curve and the forward gate current with tcv, bex, xti, eg, n and pb"
+analysis = "dc"
+case = "temperature_cold"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 100 C: the transfer curve and the forward gate current with tcv, bex, xti, eg, n and pb"
+analysis = "dc"
+case = "temperature_hot"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 100 C with tnom = 50 C: the alternative coefficients vtotc and betatce, xti left out"
+analysis = "dc"
+case = "temperature_alternatives"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the instance temperature: one transistor at temp = 60 C, one at dtemp = 30 K"
+analysis = "op"
+case = "instance_temperature"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a transistor started off: the operating point of smoke_njf by another Newton path"
+analysis = "op"
+case = "smoke_njf_off"
+quantities = ["v(d)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the initial conditions icvds and icvgs held in the operating point of a transient and released (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's deck tests/jfet/jfet_vds-vgs.cir at VG = -2 V"
+analysis = "dc"
+case = "ngspice_deck_vg2"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's deck tests/jfet/jfet_vds-vgs.cir at VG = 0 V"
+analysis = "dc"
+case = "ngspice_deck_vg0"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "N-JFET self-bias (tests/e2e/twins/jfet_bias.cir)"
+analysis = "op"
+case = "jfet_bias"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "N-JFET Id-Vds sweep with rd and rs (tests/e2e/twins/jfet_id_vds.cir)"
+analysis = "dc"
+case = "jfet_id_vds"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "channel noise in the linear region, nlev below 3 (tests/e2e/twins/noise_jfet.cir, Rd noiseless)"
+analysis = "noise"
+case = "noise_jfet"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "channel noise in the linear region, nlev=3 (tests/e2e/twins/noise_jfet_nlev3.cir, Rd noiseless)"
+analysis = "noise"
+case = "noise_jfet_nlev3"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the initial conditions icvds and icvgs of a p-channel jfet held in the operating point of a transient and released: the held node differences are the params themselves, unsigned (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_pjf"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "noise with nlev=4, outside the documented 0 to 3, and gdsnoi=1.5 in the linear region: ngspice accepts it and, testing only nlev < 3, gives the noise of the channel charge"
+analysis = "noise"
+case = "noise_nlev4"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "fc = 0.98 above the clamp, taken as 0.95 as jfettemp.c does: the gate-source junction forward biased between 0.95 pb and 0.98 pb, on the linearized charge"
+analysis = "ac"
+case = "capacitance_fc_clamped"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"

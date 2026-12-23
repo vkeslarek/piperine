@@ -1,0 +1,9 @@
+* a p-channel jfet of multiplier 2 with its drain and source resistances, in saturation through a load
+V1 g 0 DC 0.5
+V2 vss 0 DC -10
+R1 d vss 2000
+R2 s 0 100
+J1 d g s jp m=2
+.model jp pjf (vt0=-2 beta=1e-3 lambda=0.02 b=0.8 rd=20 rs=10 is=1e-14)
+.op
+.end

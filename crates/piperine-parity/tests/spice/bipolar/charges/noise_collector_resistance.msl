@@ -1,0 +1,14 @@
+//! Twin of `noise_collector_resistance.cir`: the thermal noise rc of the collector resistance of a saturated transistor: a 200 Ohm rc, a noiseless load, at 1 kHz and 1 MHz.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module NoiseCollectorResistance() {
+    signal b: Electrical;
+    signal vcc: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.85, ac: 1.0 }(b, gnd);
+    let v2 = Source { dc: 5.0 }(vcc, gnd);
+    let r1 = Resistor { r: 1k }(vcc, r#out);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, rc: Some(200.0), cjc: 1p }(r#out, b, gnd, gnd);
+}

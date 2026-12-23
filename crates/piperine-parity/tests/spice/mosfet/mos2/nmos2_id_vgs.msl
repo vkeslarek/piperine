@@ -1,0 +1,12 @@
+//! Twin of `nmos2_id_vgs.cir`: NMOS level 2 Id-Vgs sweep at a drain of 3 V, the body effect from nsub and the subthreshold of nfs (tests/e2e/twins/nmos2_id_vgs.cir).
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+
+module Nmos2IdVgs() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 3.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let m1 = Mos2 { l: Some(2e-06), w: Some(1e-05), vto: Some(1.0), kp: Some(2e-05), nsub: Some(1000000000000000.0), nfs: 100000000000.0, lambda: 0.02, rd: Some(100.0), rs: Some(100.0) }(d, g, gnd, gnd);
+}

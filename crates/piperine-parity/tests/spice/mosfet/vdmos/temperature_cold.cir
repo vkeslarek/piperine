@@ -1,0 +1,9 @@
+* at -40 C: the curve from the body diode's forward conduction to the channel's triode region, with the temperature laws of rd, rs, rb, the threshold, the gain and the diode's xti and eg
+V1 vin 0 DC 0
+R1 vin d 1
+V2 g 0 DC 5.5
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=8 lambda=0.01 mtriode=0.7 rd=0.05 rs=0.02 rb=0.05 trd1=4e-3 trd2=1e-5 trs1=3e-3 trs2=2e-5 trb1=5e-3 trb2=1e-5 tcvth=-4e-3 mu=-1.3 is=1e-11 n=1.2 xti=6 eg=1.2)
+.options temp=-40
+.dc v1 -19.75 20 0.5
+.end

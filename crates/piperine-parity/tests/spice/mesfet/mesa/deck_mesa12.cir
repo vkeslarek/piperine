@@ -1,0 +1,9 @@
+* ngspice's deck tests/mesa/mesa12.cir: a level 2 inverter with a 10 kOhm load switched by a gate pulse, from -1.4 V and not the deck's -3 V, where ngspice ends no operating point
+RD supply d 10000
+Z1 d g 0 mesa1 l=1u w=20u
+VGS g 0 DC 0 PULSE(-1.4 0 0 0.5n 0.5n 2n 4n)
+VDD supply 0 DC 5
+.model mesa1 nmf level=2 rd=31 rs=31
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.1n 5n 0 200f
+.end

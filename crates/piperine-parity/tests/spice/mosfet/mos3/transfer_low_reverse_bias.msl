@@ -1,0 +1,14 @@
+//! Twin of `transfer_low_reverse_bias.cir`: the transfer curve of an n-channel level-3 transistor at vds = 0.1 V and vbs = -2 V, the bulk junction in reverse: weak inversion (nfs) and the linear region.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos3, MosfetPolarity};
+
+module TransferLowReverseBias() {
+    signal g: Electrical;
+    signal d: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 0.1 }(d, gnd);
+    let v3 = Source { dc: -2.0 }(b, gnd);
+    let m1 = Mos3 { polarity: MosfetPolarity::Nmos, w: Some(2e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07 }(d, g, gnd, b);
+}

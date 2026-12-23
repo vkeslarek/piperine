@@ -1,0 +1,12 @@
+//! Twin of `level2_output.cir`: level 2 output curve at vgs = -0.4 V (ngspice tests/mesa/mesa11.cir).
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel};
+
+module Level2Output() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: -0.4 }(g, gnd);
+    let z1 = Mesa { level: MesaLevel::Level2, l: 1e-6, w: 2e-5 }(d, g, gnd);
+}

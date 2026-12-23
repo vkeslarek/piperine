@@ -1,0 +1,14 @@
+//! Twin of `noise_mos9_linear.cir`: the level-9 card of the e2e fixture noise_mos3_linear: the channel noise deep in the linear region, gm = beta vds, kf = 0, with the thermal noise of the 6.2 kOhm load.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+
+module NoiseMos9Linear() {
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let vg = Source { dc: 3.0, ac: 1.0 }(g, gnd);
+    let rd = NoisyResistor { r: 6200.0 }(vdd, d);
+    let m1 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(0.0001), l: Some(1e-06), vto: Some(1.0), kp: Some(2e-05), kf: 0.0 }(d, g, gnd, gnd);
+}

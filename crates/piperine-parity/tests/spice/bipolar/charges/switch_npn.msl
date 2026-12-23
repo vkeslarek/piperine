@@ -1,0 +1,17 @@
+//! Twin of `switch_npn.cir`: an npn switch driven through 5 kOhm by a base pulse: the junction and diffusion charges, the excess phase and the storage time.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module SwitchNpn() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal vcc: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 2.0, td: 10n, tr: 2n, tf: 2n, pw: Some(100n) } };
+    let r1 = Resistor { r: 5k }(vin, b);
+    let v2 = Source { dc: 5.0 }(vcc, gnd);
+    let r2 = Resistor { r: 1k }(vcc, r#out);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, br: 2.0, vaf: Some(80.0), rb: 20.0, cje: 2p, cjc: 1p, cjs: 1p, tf: 0.5n, xtf: 1.0, vtf: Some(3.0), itf: 0.02, ptf: 20.0, tr: 20n }(r#out, b, gnd, gnd);
+}

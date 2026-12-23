@@ -13,7 +13,7 @@ use crate::msl::parser::{ParseResult, SourceParser};
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 48] = [
+pub(crate) const EMBEDDED: [(&str, &str); 64] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -60,9 +60,21 @@ pub(crate) const EMBEDDED: [(&str, &str); 48] = [
     ("std/spice/bipolar/mod.msl", include_str!("../../std/spice/bipolar/mod.msl")),
     ("std/spice/bipolar/bjt.msl", include_str!("../../std/spice/bipolar/bjt.msl")),
     ("std/spice/jfet/mod.msl", include_str!("../../std/spice/jfet/mod.msl")),
+    ("std/spice/jfet/jfet.msl", include_str!("../../std/spice/jfet/jfet.msl")),
+    ("std/spice/jfet/jfet2.msl", include_str!("../../std/spice/jfet/jfet2.msl")),
     ("std/spice/mesfet/mod.msl", include_str!("../../std/spice/mesfet/mod.msl")),
+    ("std/spice/mesfet/mesfet.msl", include_str!("../../std/spice/mesfet/mesfet.msl")),
+    ("std/spice/mesfet/mesa.msl", include_str!("../../std/spice/mesfet/mesa.msl")),
+    ("std/spice/mesfet/hfet1.msl", include_str!("../../std/spice/mesfet/hfet1.msl")),
+    ("std/spice/mesfet/hfet2.msl", include_str!("../../std/spice/mesfet/hfet2.msl")),
     ("std/spice/mosfet/mod.msl", include_str!("../../std/spice/mosfet/mod.msl")),
     ("std/spice/mosfet/meyer.msl", include_str!("../../std/spice/mosfet/meyer.msl")),
+    ("std/spice/mosfet/mos1.msl", include_str!("../../std/spice/mosfet/mos1.msl")),
+    ("std/spice/mosfet/mos6.msl", include_str!("../../std/spice/mosfet/mos6.msl")),
+    ("std/spice/mosfet/mos2.msl", include_str!("../../std/spice/mosfet/mos2.msl")),
+    ("std/spice/mosfet/vdmos.msl", include_str!("../../std/spice/mosfet/vdmos.msl")),
+    ("std/spice/mosfet/mos3.msl", include_str!("../../std/spice/mosfet/mos3.msl")),
+    ("std/spice/mosfet/mos9.msl", include_str!("../../std/spice/mosfet/mos9.msl")),
     ("std/spice/bsim/mod.msl", include_str!("../../std/spice/bsim/mod.msl")),
     ("std/spice/soi/mod.msl", include_str!("../../std/spice/soi/mod.msl")),
     ("std/spice/hisim/mod.msl", include_str!("../../std/spice/hisim/mod.msl")),

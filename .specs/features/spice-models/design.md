@@ -101,7 +101,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 ### 3.2 Names
 
 1. A param's name is the name of the first entry of the ngspice table for that quantity, in lower case. Aliases (the entries ngspice marks redundant) are not names.
-2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); Mos6's model `ps` to `ps_sat`; `on` and `off` of the switches to `initial`; the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
+2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); MESA's model `d` to `d_active` (it would take the name of the port `d` of rule 5, §8.2.11; a word, like `m_knee` and `ps_sat`, since a trailing `_` is only for a keyword; ruling 2026-12-22, PARA REVISÃO, pending user review); Mos6's model `ps` to `ps_sat`; `on` and `off` of the switches to `initial`; the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
 3. Where a name is in both the instance and the model table with one meaning (some 130 cases, most of them in BSIM4 and HiSIM_HV), the module has one param.
 4. Module names, port names, namespaces, enums, variants and functions are full words, or the device's established name written as a word.
 5. Ports: `p, n` for two-terminal elements; `a, k` for diodes; `c, b, e, s` for bipolar transistors; `d, g, s, b` for MOSFETs; `d, g, s` for JFETs and MESFETs; `cp, cn` for a controlling voltage; `sp, sn` for a current-sensing branch; `p1, n1, p2, n2` for a two-port line; `tj`, `dt`, `tcase` for thermal terminals, as their model names them.
@@ -112,7 +112,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 | --- | --- |
 | real | `f64` or `Option<f64>` |
 | integer that counts (`n` of URC, `np` of a pulse) | `u32` or `Option<u32>` |
-| integer that selects (`capmod`, `mobmod`, `tlev`, `nlev`, `noimod`) | `i32`, with a `where` listing the values the model accepts. An enum per selector would give 200 enums whose variants are numbers; the numbers are the documented vocabulary of each model. |
+| integer that selects (`capmod`, `mobmod`, `tlev`, `nlev`, `noimod`) | `i32`. A `where` lists the values only where ngspice's setup refuses the others (§3.5 rule 1); where ngspice accepts any integer, the model restates what ngspice computes for every value (ruling 2026-12-22). An enum per selector would give 200 enums whose variants are numbers; the numbers are the documented vocabulary of each model. |
 | flag | `bool` |
 | a group of exclusive flags | one enum param |
 | real vector that is a list of scalars (`ic`) | the scalar params that already exist |
@@ -150,7 +150,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 
 ### 3.7 Temperature, multiplicity, initial state
 
-1. `spice::temperature::device_kelvin(temp, dtemp)` returns the instance temperature in kelvin: `temp + 273.15` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Every model calls it; none reads `temperature()` itself.
+1. `spice::temperature::device_kelvin(temp, dtemp)` returns the instance temperature in kelvin: `temp + 273.15` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. A device has those of `temp`, `dtemp` that its ngspice model has, and `tnom` where its model has it or reads the circuit's nominal temperature (the option's built-in 27 °C is the default). A device that reads a temperature and has no instance temperature (the Statz MESFET's noise) reads `device_kelvin(None, 0.0)`. A model that reads a temperature calls `device_kelvin` and never `temperature()`. (§22.13 rule 10)
 2. Every temperature-dependent quantity is a body `let` over params and that temperature. It is a discrete expression (§8.2), so it is evaluated when a param or the run changes, not at every Newton iteration: this is ngspice's temperature function.
 3. A self-heating variant computes the same quantities from `device_kelvin(…) + potential(tj)`; they are then continuous expressions, differentiated like any other, and the thermal node receives the dissipated power.
 4. `m` follows §8.5.5: `m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY)`.
@@ -171,6 +171,7 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | Id | Parameters | Devices | In MSL |
 | --- | --- | --- | --- |
 | `sens` | `sens_*` | every device | the host's gradients over every param (§21 rule 7) |
+| `refused-by-ngspice` | `xd`, `alpha`, `input_delta` | MOSFET levels 3 and 9 | none: `mos3.c` 150-154 and `mos9.c` 151-155 list them, but `mos3mpar.c` (202-203) and `mos9mpar.c` (194-195) have no case for them, so a card that sets one fails (`E_BADPARM`, `inpgmod.c` 148-150); a param that could never be bound is not declared (ruling 2026-12-22, pending user review) |
 | `level-version` | `level`, `version` | diode, BJT, JFET, MESFET, MOSFET | the module (§3.1) |
 | `type-keyword` | type keywords (`npn`, `pnp`, `nmos`, `pmos`, `njf`, `pjf`, `nmf`, `pmf`, `nhfet`, `phfet`, `vdmosn`, `vdmosp`, `nsoi`, `psoi`) | transistors | `polarity` |
 | `model-keyword` | model keywords that only name the device (`d`, `r`, `c`, `l`, `sw`, `csw`, `ltra`, `txl`, `cpl`, `urc`) | their devices | the module |

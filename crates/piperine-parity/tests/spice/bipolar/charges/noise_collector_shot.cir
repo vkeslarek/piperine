@@ -1,0 +1,8 @@
+* the shot noise ic of the collector current alone: the base held by an ideal source, a noiseless load, at 1 kHz and 1 MHz
+V1 b 0 DC 0.7 AC 1
+V2 vcc 0 DC 5
+R1 vcc out 10k noisy=0
+Q1 out b 0 0 qn
+.model qn NPN (is=1e-16 bf=100 cje=1p cjc=0.5p tf=0.5n)
+.noise v(out) V1 lin 2 1k 1Meg
+.end

@@ -1,0 +1,145 @@
+# The parity matrix of the Statz MESFET (design §6.2): the library's Mesfet against ngspice-47.
+
+[[cell]]
+condition = "the subthreshold characteristics of ngspice's tests/mes deck"
+analysis = "dc"
+case = "subthreshold"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of an nmf across the knee, from the inverse mode to saturation"
+analysis = "dc"
+case = "output_nmf"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of a pmf across the knee, from the inverse mode to saturation"
+analysis = "dc"
+case = "output_pmf"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate capacitances below the knee"
+analysis = "ac"
+case = "capacitance_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate capacitances above the knee, in saturation"
+analysis = "ac"
+case = "capacitance_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a gate pulsed from below pinch-off to 0 V: Statz's gate charge stepped between accepted points, in the linear region and in saturation"
+analysis = "tran"
+case = "gate_charge_tran"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the gate forward biased to 0.8 V: the gate junction current and the drain current"
+analysis = "dc"
+case = "forward_gate"
+quantities = ["i(vgs)", "i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate capacitances with the gate forward biased above 0.5 V, where Statz's depletion charge turns linear"
+analysis = "ac"
+case = "capacitance_forward"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate capacitances of a pmf in saturation, fc set (ngspice-47 reads it into no current or charge)"
+analysis = "ac"
+case = "capacitance_pmf"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise at 27 C: rd, rs, id and the flicker noise of kf and af"
+analysis = "noise"
+case = "noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise at -20 C: the thermal sources read the run's temperature, the currents do not"
+analysis = "noise"
+case = "noise_cold"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise at 100 C: the thermal sources read the run's temperature, the currents do not"
+analysis = "noise"
+case = "noise_hot"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output curve at 100 C equals the one at 27 C: the MESFET has no temperature law, its thermal voltage is the one at 27 C"
+analysis = "dc"
+case = "output_hot"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a tnom other than 27 C"
+analysis = "op"
+reason = "ngspice-47's MESFET has no tnom (nor temp, dtemp): mes.c's tables hold none and mestemp.c reads no temperature, so no tnom can be set on either side"
+
+[[cell]]
+condition = "a device marked off reaches the operating point it has without off"
+analysis = "op"
+case = "off"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an area of 1.5 and a multiplier of 2"
+analysis = "op"
+case = "area_and_multiplier"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the gate and the drain held at icvgs and icvds in the operating point of a transient, then released"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported conductances and voltages: gm, gds, ggs, ggd, vgs, vgd"
+analysis = "op"
+reason = "blocked on need SC3 of tasks.md: the walker and the host read no operating-point variable (`@z1[gm]` has no MSL reading: `--print B.z1.gm` is E0801)"
+
+[[cell]]
+condition = "the reported currents and power: cg, cd, p"
+analysis = "op"
+reason = "blocked on need SC3 of tasks.md: the walker and the host read no operating-point variable"
+
+[[cell]]
+condition = "the reported gate-drain current cgd and source current is"
+analysis = "op"
+reason = "blocked on need SC3 of tasks.md, and their ngspice names are the params `cgd` and `is`: a `let` of an `analog` block that has a param's name is not listed, the param keeps the path (Part VI §21 rule 5), so no path reaches them under ngspice's names"
+
+[[cell]]
+condition = "the reported charges and charge currents: qgs, qgd, cqgs, cqgd"
+analysis = "tran"
+reason = "blocked on need SC3 of tasks.md, and a `let` whose value places a `ddt` is not read by the host (GAPS.md L105); besides, ngspice's `qgs`, `qgd` hold the small-signal capacitances after an `ac` and are never written by an `op` (mesload.c 369-374), so only a transient compares charges"
+
+[[cell]]
+condition = "a pmf with its gate and drain held at icvgs 1 V and icvds -1 V in the operating point of a transient, then released: the node differences held are the ic values themselves (mesload.c 116-117 sets the device frame to type * ic)"
+analysis = "tran"
+case = "initial_conditions_pmf"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"

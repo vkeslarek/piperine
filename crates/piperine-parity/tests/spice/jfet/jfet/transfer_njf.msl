@@ -1,0 +1,12 @@
+//! Twin of `transfer_njf.cir`: the transfer curve of an n-channel jfet at vds = 3 V: cutoff below the threshold, saturation above it.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module TransferNjf() {
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 3.0 }(d, gnd);
+    let j1 = Jfet { vt0: -2.0, beta: 1e-3, lambda: 0.02, b: 0.8 }(d, g, gnd);
+}

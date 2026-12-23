@@ -17,21 +17,21 @@ txl	line	10
 cpl	line	10	
 ltra	line	10	
 dio	diode	4	Diode,GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating
-jfet	jfet	5	
-jfet2	jfet	5	
-mes	mesfet	5	
-bjt	bipolar	6	
+jfet	jfet	5	Jfet
+jfet2	jfet	5	Jfet2
+mes	mesfet	5	Mesfet
+bjt	bipolar	6	Bjt
 vbic	bipolar	13	
 hicum2	bipolar	13	
-mos1	mosfet	7	
-mos2	mosfet	7	
-mos3	mosfet	7	
-mos6	mosfet	7	
-mos9	mosfet	7	
-vdmos	mosfet	8	
-mesa	mesfet	8	
-hfet1	mesfet	8	
-hfet2	mesfet	8	
+mos1	mosfet	7	Mos1
+mos2	mosfet	7	Mos2
+mos3	mosfet	7	Mos3
+mos6	mosfet	7	Mos6
+mos9	mosfet	7	Mos9
+vdmos	mosfet	8	Vdmos,VdmosSelfHeating
+mesa	mesfet	8	Mesa
+hfet1	mesfet	8	Hfet1
+hfet2	mesfet	8	Hfet2
 bsim1	bsim	11	
 bsim2	bsim	11	
 bsim3	bsim	12	

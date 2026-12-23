@@ -1,0 +1,14 @@
+//! Twin of `noise_cold.cir`: the noise at -20 C: the thermal sources read the run's temperature, the currents do not.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesfet, MesfetPolarity};
+
+module NoiseCold() {
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -0.5, ac: 1.0 }(g, gnd);
+    let v2 = Source { dc: 3.0 }(vdd, gnd);
+    let r2 = Resistor { r: 1000.0 }(vdd, d);
+    let z1 = Mesfet { polarity: MesfetPolarity::Nmf, vt0: -1.3, alpha: 3.0, beta: 1.4e-3, lambda: 0.03, rd: 10.0, rs: 10.0, kf: 1e-14, af: 1.2 }(d, g, gnd);
+}

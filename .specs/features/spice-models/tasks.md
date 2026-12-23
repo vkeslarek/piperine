@@ -149,7 +149,7 @@ The forms of the language and of the core the models need and `main` does not ha
 | **SC2** | `ddx` of a value that passes through a `limit` | `let vd = limit(v(a, k), ..); let id = is * ((vd / nvt).exp() - 1.0); let gd = ddx(id, v(a, k));` is `P0004` "internal error: elaboration produced an ill-formed IR: limit site 0 is used by 2 expressions, once is allowed" | the reported conductances and capacitances (SPM-17) of every device that limits a voltage: `dio` (`gd`, `cd`), `bjt` (`gm`, `gpi`, `go`, ..), `jfet`, `jfet2`, `mes`, `mesa`, `hfet1`, `hfet2`, `mos1` to `mos9`, `vdmos`, every BSIM model, `soi3`, `vbic`, `hicum2`, the HiSIM models | T49 | none |
 | **SC3** | The host reads an operating-point variable: a named `let` of an `analog` block by its path, in a table and in a record (§11 rule 6, §21) | `--print B.m1.id` is `E0801` "names nothing in the design: no node, net, param or `i(<instance>)` of that path"; a parent's `m1.id` is `E0343` | the proof of SPM-17 by value (a twin compares `gm`, `gds`, `vth`, `vdsat`, `cgs` with what ngspice prints for `@m1[gm]`), and the part "Reading it back" of every device section of the Book. The names alone are proven without it | T49 (the first "reported quantities" task); T29 for the Book | H4 (owner `host-analyses`) |
 | **SC4** | An array param of a placed module whose value reads a param: `laplace_nd::<1, 2>(x) { num: [1.0], den: [1.0, tau] }` with `tau` a body `let` | `P0001` "a param value of a placed module that reads a param is not supported yet" | `txl` and `cpl`: the coefficients of their rational approximations are computed from the line's params (`txlsetup.c`, `cplsetup.c`) | T90 | L101 (owner written as `spice-models` T149: handed over) |
-| **SC5** | `ddx` through a `fn` whose body iterates (`while`, `loop`, `break`) | `P0001` "a `while` or `loop` in a `fn` called inside a `ddx`: it has no finite symbolic reading" | the reported `gm`, `gds` and capacitances of the models that solve by iteration: `hisim2`, `hisimhv1`, `hisimhv2` (the surface potentials of `hsm2eval.c`, `hsmhveval.c`, `hsmhv2eval.c`), `hicum2` (the charge iteration of `hicumL2.cpp`). Their currents, charges and Jacobian run today: the iteration itself is differentiated by the generated code | T115 | L74 |
+| **SC5** | `ddx` through a `fn` whose body iterates (`while`, `loop`, `break`) | `P0001` "a `while` or `loop` in a `fn` called inside a `ddx`: it has no finite symbolic reading" | the reported `gm`, `gds` and capacitances of the models that solve by iteration: `hisim2`, `hisimhv1`, `hisimhv2` (the surface potentials of `hsm2eval.c`, `hsmhveval.c`, `hsmhv2eval.c`), `hicum2` (the charge iteration of `hicumL2.cpp`). Their currents, charges and Jacobian run today: the iteration itself is differentiated by the generated code; and `VdmosSelfHeating` (T78), whose breakdown voltage follows the junction temperature through the iterating `matched_breakdown_voltage` under `ddx` | T115 | L74 |
 | **SC6** | An array param whose length is an expression of a const generic: `l: [f64; N * (N + 1) / 2]` | `P0001` "a composite value of a type that has no value type in a param value" at the placement | `cpl`, if its page keeps ngspice's form of `r`, `l`, `g`, `c` (the triangle of an `N` by `N` matrix as one list). `[f64; N]` and `[[f64; N]; N]` run, so a page that gives `l` and `c` as full matrices does not need this row; T89 decides and says why | T91 | none |
 | **SC7** | The derivative of a result against a param through a `CONVOLUTION` term | the analog solver's error "a parameter's derivative through a CONVOLUTION term is not computed yet (GAPS.md L102)" | no parity cell (ngspice has no sensitivity for `ltra`); the host's `sens` and gradients over a param of a `LossyTransmissionLine` (N20) | none blocked | L102 (owner written as `spice-models` T150: handed over) |
 | **SC8** | A closure or an `Option` binding inside the input or the `steady` of a `convolve` | `P0001` "a closure or an `Option` binding inside a `convolve` input" | no model as designed (the line's inputs are port quantities); it is the same cause as SC1 and is handed over with it | none blocked | L103 (owner written as `spice-models` T151: handed over) |
@@ -164,6 +164,8 @@ The forms of the language and of the core the models need and `main` does not ha
 | **SC17** (handed over to spec-closure SM-17, 2026-12-11: now a spec-closure requirement) | A function of the library that calls a method (`.sin()`, `.ln()`), evaluated in the param value of a placed module, or a method in a `const` expression of a twin | `P0001` "this method in a const expression in a param value of a placed module is not supported yet" | the density of the bank of 1/f sections is read by an analog block of a twin (the twin `FlickerRun::density_source` of `tests/parity/spice/source.rs` writes) and its values are literals | T35 | none |
 | **SC20** | The second integral of a kernel with no closed form: the `h2` and `h3'` of the RLC case, and ngspice's number for them | `ltramisc.c` has closed forms for the twice-integral of `h1'` and the single integral of `h3'` only; for `h2` and the second integral of `h3'` it integrates, per step, a linear interpolation of the kernel between the accepted time points (`twiceintlinfunc`, `intlinfunc`), so ngspice's number depends on its own step grid. **This is not a missing form**: a `second_integral` computed by quadrature in a `fn` (or a closure over one) is MSL today and `convolve` accepts it. It is not written because (1) the cost: `convolve` evaluates `K` at the lags to each history sample and its neighbours (§14.14.6), so a quadrature inside `K` runs once per history sample per step, quadratic in the length of the run times the quadrature order, for a line whose history is the whole run; and (2) the parity: ngspice's integral is the grid-dependent one, so even an exact quadrature differs from ngspice by its discretization error, which the twin cannot match without ngspice's grid. The alternative is a **recorded deviation** (`deviation.rs`, with `ltramisc.c`'s `twiceintlinfunc` and `intlinfunc` lines) from ngspice's grid-dependent integral, with the exact one; whether to pay the cost, or to record the deviation, or to widen nothing and leave the RLC case out, is the user's choice | the RLC case of `LossyTransmissionLine` (T92), and its parity with ngspice | T92 | none (not a form of the language: a decision for the user) |
 | **SC21** (handed over to spec-closure SM-18 `last_accepted`, 2026-12-11: now a spec-closure requirement) | The value of an analog expression at the previous accepted time point, read without a jump: ngspice's Meyer charge `q_n = q_{n-1} + (v_n - v_{n-1})(c_n + c_{n-1})/2` (`mos1load.c` 778-822, `DEVqmeyer`, `CKTstate1`) needs `c_{n-1}` and `v_{n-1}` | no form gives it. A carrier written in `on settle()` and read by `analog` holds the value but §15 and §15.2 make each step that reads it a jump (a first-order restart, rule 6), so every step would be first order; `limit`'s `old` is the last value returned, the previous iterate after the first iteration (§14.7.3, §18 rules 1, 5, 8); `delay(x, td)` is by time with a constant `td` (§14.6); `ddt`, `idt`, `laplace_*` and `convolve` keep the solver's own history, and `ddt(c * v)` is `c dv/dt + v dc/dt`. Measured 2026-12-11 on `gate_charging` with `c * ddt(v)`: the RC start differs by 4 to 8 percent and is gone by about 4 ns; from a 4 ns start the cell fails at 19 to 20 ns, `v(g)` 0.41 to 0.44 V, at 1.2 to 1.8 times `TRAN_VOLTAGE` | the Meyer gate charges of `Mos1` to `Mos9` (T69 to T75) and T68's gate-charging box (the shared `std::spice::mosfet` functions are done; the transient cell is blocked) | T68 | none (a form of the language). **The alternative is a recorded deviation** (`deviation.rs`, citing `mos1load.c` 778-822) from ngspice's averaged charge with `c * ddt(v)`; whether to add the form or to record the deviation is the user's choice, not made here |
+| **SC22** | A reported operating-point quantity whose name is also a param's (`cgs`, `rd`, …) is read by the host in its own namespace, as ngspice's `@inst[name]` does: `Top.m1.rd` the param, and the quantity `rd` of `mos1ask.c` by a path of its own | §21 rule 5 (`part_vi_io.md`): a `let` of an `analog` block named like a param, a port, a signal or a body `let` "does not rename the item: the item of the body keeps the path and the shadowing `let` is not listed", so the host reads the param under the quantity's name and the quantity is not readable; renaming the quantity would be a workaround (coordinator ruling 2026-12-22) | the reported quantities of ngspice's `*ask.c` that share a param's name: `Jfet` (`is`), `Jfet2` (`is`, `p`), `Mesfet` (`cgd`, `is`), `Hfet1` and `Hfet2` (`p`), `Bjt` (`is`), `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9` (`cbd`, `cbs`, `is`, `rd`, `rs`), `Vdmos` (`cgs`, `is`, `rd`, `rs`) | T56 | none (a form of the host) |
+| **SC24** | `ddx(e, probe)` admitted in a module-body `let` as a plain `continuous` `f64`, the partial derivative at the present iterate, so that a `let` that `last_accepted` carries may read it, and an outer `ddx` differentiates it as any value of the iterate (a second derivative) | §14.2.1: `ddx` is stage `linearized`, written in `analog` only; in a body `let` it is `E0450`. ngspice's HFET gate charge is stepped, `q_n = q_{n-1} + C(v_n) (v_n - v_{n-1})` (`hfetload.c` 321-336, `hfet2load.c`), with `C` built from `d ns / d vgs` (`delnsnsm * delnsmvgt * delvgtvgs`); the stepped charge must be a body `let` reading itself (§14.15.3), so `C` must be readable there. Carrying only voltages through `last_accepted` cannot rebuild `q_{n-1}`, and `C * ddt(v)` integrates differently. Writing `d ns / d vgs` by hand would be a hand-written derivative (review finding 14), so the models write `ddx(sheet_density, v(gate, source))` in the body and are refused (`E0450`) until this row is met. **Round 2 (2026-12-22), `c * ddt(v)` checked by hand and not exact** (proof in `oracle.md`, "The HFET one-point charge step against `c * ddt(v)`"): with `c = ddx` in `analog` the current at step n is `C_n · D[v]_n`, while ngspice's is `D[q]_n` of the stepped `q`; under a one-step rule (backward Euler, the first step) the two are equal, under trapezoid and under BDF2 (TR-BDF2's second stage) the history term differs by `(C_n − C_{n−1})` times the previous step's voltage increment or rate, so `c * ddt(v)` is not ngspice's number wherever `C` moves. The reviewer's points stay open for the user: (1) §14.2.1's rule was kept because the user decided it (exception 12), so this row reverses a recorded user decision and makes one function (`ddx`) two stages by position; (2) `c * ddt(v)` (design §5.1 row 3) needs nothing new and differs from the one-point `C(v_n) Δv` only by which end of the step the previous current used (the proof above); (3) the alternative, `last_accepted` of a linearized input plus a self-read in an analog `let`, is two changes, this row is one. **Until this row is met `std::spice::mesfet` does not load**: the family is one namespace, `E0450` in `hfet1.msl` and `hfet2.msl` is a diagnostic of the embedded library (`crates/piperine-language/tests/std/library.rs` `embedded_std_has_no_diagnostics`, `embedded_std_passes_check`, the assertion at 1553), and every `Mesfet`, `Mesa`, `Hfet1`, `Hfet2` cell fails with it | `Hfet1`, `Hfet2` (their gate charges, so every cell of both), and the load of `std::spice::mesfet` (every `Mesfet` and `Mesa` cell) | T80 | none (a form of the language) |
 
 **Needs from `front-end-scaling`** (performance of the front end and of the generated code; its phase 7, `compact-model-scale`, on `feature/front-end-scaling`, T43 to T55 of its tasks.md):
 
@@ -1775,6 +1777,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-jfet; Run stdlib
 **Commit**: `feat(std): spice Jfet`
 
+**Fix round 1 (2026-12-22)**: reports `is` (SC22); twins `initial_conditions_pjf`, `noise_nlev4`, `capacitance_fc_clamped`.
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/jfet/jfet.msl` (`Jfet`, `JfetPolarity`), the matrix `tests/spice/jfet/jfet/` (9 twins and an SC3 reason cell), `parity/spice/jfet.rs`; needs SC1 (every noise density), SC2 (`gm`, `gds`, `ggs`, `ggd` through the gate limits), SC3 (the reported quantities).
+
 #### T57: `Jfet2`
 
 **What**: The Parker-Skellern model: `psmodel.c`'s current and charge, its 39 params. Written from `jfet2/{jfet2set,jfet2temp,jfet2load,jfet2noi,psmodel}.c`, `jfet2parm.h`; the file's header names those files and carries the notice reference.
@@ -1794,6 +1802,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-jfet; Run stdlib
 **Commit**: `feat(std): spice Jfet2`
 
+**Fix round 1 (2026-12-22)**: reports `is`, `p` (SC22); the operating-point capacitances under `!analysis(Transient)`; twins `initial_conditions_pjf`, `capacitance_fc_clamped`, `dispersion_ac` phase; `dispersion_ac_inverse` is a recorded deviation (`jfet2acld.c` 50-53, `oracle.md`).
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/jfet/jfet2.msl` (`Jfet2`), the matrix `tests/spice/jfet/jfet2/` (11 twins and an SC3 reason cell); needs SC1 (the noise densities), SC2 (`gm`, `gds`, `ggs`, `ggd` and the capacitances through the limits), SC3 (the reported quantities), SC21 (`last_accepted`: the time step, the trap and power states and the gate charges of `psmodel.c`). The AC dispersion is three internal `State` nodes under `!analysis(Transient)` (§11.1.6).
+
 #### T58: `Mesfet`
 
 **What**: The Statz model: current, the gate charge model, noise. Written from `mes/{messetup,mestemp,mesload,mesnoise,mesask}.c`; the file's header names those files and carries the notice reference.
@@ -1812,6 +1826,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/mesfet/`
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Mesfet`
+
+**Fix round 1 (2026-12-22)**: the charge current is `C ddt(v)` outside a transient (one guard idiom); twin `initial_conditions_pmf`.
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/mesfet/mesfet.msl` (`Mesfet`, `MesfetPolarity`), the matrix `tests/spice/mesfet/mesfet/` (5 twins), `parity/spice/mesfet.rs`; needs SC1 (the noise densities), SC2 (`gm`, `gds`, `ggs`, `ggd`, the capacitances through the limits), SC3 (the reported quantities), SC21 (`last_accepted`, the stepped gate charges of `mesload.c` 346-362).
 
 #### T59: Parity matrix: the JFETs
 
@@ -1833,6 +1853,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-jfet; Run gates
 **Commit**: `test(parity): spice the JFETs matrix`
 
+**Written, untested (2026-12-22)**: `tests/spice/jfet/jfet/` (29 cells: regions and reverse of both polarities, pinch-off, gate forward, AC capacitances, noise per `nlev`, three temperatures and `tnom` 50, `vtotc`, `betatce`, instance `temp`/`dtemp`, `off`, `ic` holds, ngspice's `tests/jfet` deck, the e2e decks `jfet_bias`, `jfet_id_vds`, `noise_jfet`, `noise_jfet_nlev3`) and `tests/spice/jfet/jfet2/` (30 cells: the same rows, the dispersion params in AC and transient, `ver`); every param of both set by a twin (ceilings 0); needs SC1, SC3, SC21.
+
 #### T60: Parity matrix: the MESFET
 
 **What**: Fill the parity matrix of the MESFET (design §6.2): transfer and output curves; both polarities; AC; noise; ngspice's `tests/mes` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
@@ -1852,6 +1874,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-mesfet; Run gates
 **Commit**: `test(parity): spice the MESFET matrix`
+
+**Written, untested (2026-12-22)**: 16 more cells in `tests/spice/mesfet/mesfet/` (21 in all; the stepped gate charge in a transient, forward gate, AC above `vmax` and of a pmf, noise at three run temperatures, `off`, `area` and `m`, the `ic` holds, four SC3 reason cells, and a reason cell for `tnom`: ngspice-47's MES has no `tnom`, `temp` or `dtemp`); every param set by a twin (ceiling 0); needs SC1, SC3, SC21.
 
 #### T61: Book and close: phase 5
 
@@ -1876,6 +1900,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-jfet; Run gates; Run spec
 **Commit**: `docs(book): spice phase 5`
+
+**Not written (2026-12-22, lane b)**: the sections state values a run gives, and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when the phase's needs are met and its matrices run.
 
 ---
 
@@ -1943,6 +1969,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Bjt: charge, noise, reported quantities`
 
+**Fix round 1 (2026-12-22)**: `gx` a `ddx` constant in the small-signal sweep (`bjtacld.c` 64), twins `base_crowding_ac`, `base_minimum_ac`; no `where` on `tlev`, `tlevc`, `quasimod`; reports `is` (SC22); twin `initial_conditions_pnp`; `quasi_saturation_transient` is a recorded deviation (`bjtload.c` 956-957, `oracle.md`).
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/bipolar/bjt.msl` (the load moved to module-body `let`s: the temperature update of the capacitances for `tlevc` 0 and 1, the junction, diffusion, substrate and epitaxial charges, the `xcjc` split, the excess phase by `last_accepted`, the six noise sources, the reported quantities, the six safe-operating-area checks of `bjtsoachk.c` in `on settle()`; T63's `ic` holds lose their wrong polarity sign), the matrix `tests/spice/bipolar/charges/` (11 twins: `ft` at three biases, each noise source, switching npn and pnp); needs SC1 (the six densities), SC2 (`go`, `gm`, `gpi`, `gmu`, `cpi`, `cmu`, `cbx`, `csub`, `gdsub`, `cexbc`), SC3, SC21 (the Weil excess-phase filter).
+
 #### T65: Parity matrix: the bipolar transistor
 
 **What**: Fill the parity matrix of the bipolar transistor (design §6.2): Gummel plot; output curves with Early effect; forward and reverse active, saturation, cut-off; quasi-saturation; both polarities; lateral and vertical; AC and `ft`; storage time; each noise source; three temperatures; each `tlev`. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. Reuse `bjt_ce`, `bjt_mirror`, `temp_bjt`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
@@ -1962,6 +1994,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice the bipolar transistor matrix`
+
+**Written, untested (2026-12-22)**: `tests/spice/bipolar/characteristics/` (22 twins: output curves of both polarities with the Early effect, reverse active, cut-off, the e2e `bjt_ce`/`bjt_mirror`/`temp_bjt` decks at two temperatures, SOA limits, quasi-saturation and storage-time transients, substrate AC vertical and lateral, pnp ft, three temperatures per `tlevc`, `tlev` 3, noise of a pnp and hot with `m`; 7 reason cells: SC3 reported quantities, the integrator companions, SOA logs). With `currents/` and `charges/` every `Bjt` param is set by some twin; needs SC1, SC2, SC3, SC21. Expected deviation: `quasi_saturation_transient` (the `Qbcx` stamp of `bjtload.c` ~945-950).
 
 #### T66: Book and close: phase 6
 
@@ -1986,6 +2020,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-bipolar; Run gates; Run spec
 **Commit**: `docs(book): spice phase 6`
+
+**Not written (2026-12-22, lane b)**: the sections state values a run gives, and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when the phase's needs are met and its matrices run.
 
 ---
 
@@ -2031,6 +2067,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Shared MOS parts: Meyer capacitances, bulk junctions`
 
+**Written, untested (2026-12-22)**: R4 decided for the form, SC21 being now in the spec (§14.15 `last_accepted`): the Meyer charges of `Mos1` to `Mos9` average the capacitance over two accepted points as `DEVqmeyer`. The gate-charging twin moved from `tests/spice/pending/mosfet_gate_charging` to `tests/spice/mosfet/gate_charging/` and now places the library `Mos1`; its reason cell became a `TRAN_VOLTAGE` cell. The box stays open until the cell runs; needs SC21 (and SC1, SC2 for `Mos1`).
+
 **Done (T68)**: `std/spice/mosfet/meyer.msl`: `meyer_gate_source_capacitance`, `meyer_gate_drain_capacitance`, `meyer_gate_bulk_capacitance` (the halves `DEVqmeyer` keeps), `limit_drain_source_voltage` (`DEVlimvds`), `limit_gate_source_voltage` (`DEVfetlim`), `bulk_junction_current`, `bulk_junction_charge`, `bulk_junction_capacitance` (area and perimeter parts, over `std::spice::junction`), `overlap_capacitance`, `resistance_conductance`, `sheet_conductance`; each equals its C original to 1e-12 relative on the 4556-row grid of `tests/spice/mosfet/functions` (`reference.c`, `grid.tsv`). R4 is **not decided** (spike.md: the form `c * ddt(v)` fails the gate-charging twin from the end of the RC start, about 4 ns, at 19 to 20 ns; it waits for SC21 or a recorded deviation, the user's choice); the gate-charging cell is a recorded reason in `tests/spice/mosfet/gate_charging/matrix.toml` and its twin is kept in `tests/spice/pending/mosfet_gate_charging` (no test runs it), and the operating-point cell `gate_operating_point` holds only that the parts elaborate, compile and solve (every `ddt` is zero there, so it reads no Meyer value). The smoke-twin box rests on the sensitive 4556-row grid, as for T47: the module is pure functions with no params and no polarity (verification round 3, R3-1). The module is a set of functions, so it has no params and no polarity; the one smoke twin is the n-channel gate, and the p-channel sign belongs to T69. `FunctionGrid` moved from `diode.rs` to `function_grid.rs`, shared by both families; the coverage gate accepts a matrix with no module.
 
 #### T69: `Mos1`
@@ -2053,6 +2091,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos1`
 
+**Fix round 1 (2026-12-22)**: one AC guard idiom; twins `initial_conditions_pmos`, `uic_ideal_gate` (no `rs`: the holds meet loops of potential sources, design §3.7 rule 6 to settle at the run), `noise_nlev4`, `noise_nlev_minus1`, `derived_gate_type_two`, `multiplier_transient`, `multiplier_noise`.
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos1.msl` (`Mos1`, `MosfetPolarity`), the matrix `tests/spice/mosfet/mos1/` (14 twins and an SC3 reason cell); needs SC1 (the noise densities), SC2 (`gm`, `gmb`, `gds`, `gbd`, `gbs`, `cbd`, `cbs` through the limits), SC3 (the reported quantities), SC21 (`last_accepted`, the Meyer gate charges of `mos1load.c`). The bias-dependent core is in body `let`s (§14.15.3 grants the self-read to a body `let`).
+
 #### T70: `Mos2`
 
 **What**: Grove-Frohman: the saturation voltage by ngspice's quartic solution, velocity saturation, narrow- and short-channel terms, subthreshold with `nfs`. Written from `mos2/{mos2set,mos2temp,mos2load,mos2noi}.c`; the file's header names those files and carries the notice reference.
@@ -2073,6 +2117,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos2`
 
+**Fix round 1 (2026-12-22)**: reported `cgs`/`cgd` without overlap (`MOS2_CGS`); bulk charges guarded; one AC guard idiom; twins as Mos1 (p-type ic, nlev 4 and -1, tpg 2, `m` in transient and noise).
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos2.msl` (`Mos2`), the matrix `tests/spice/mosfet/mos2/` (9 twin cells and an SC3 reason cell for `vdsat`); needs SC1 (the noise densities), SC2 (`gm`, `gmb`, `gds`, `gbd`, `gbs`, `cbd`, `cbs` through the limits), SC3 (the reported quantities, `vdsat`), SC21 (`last_accepted`, the Meyer gate charges).
+
 #### T71: `Mos3`
 
 **What**: The semi-empirical model: `theta`, `eta`, `kappa`, `delta`, `vmax`, `xj`. Written from `mos3/*`; the file's header names those files and carries the notice reference.
@@ -2091,6 +2141,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/mosfet/`
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos3`
+
+**Fix round 1 (2026-12-22)**: ngspice's `line900` conductance at `vds = 0`, no NaN tangent when `kappa alpha = 0`; `xd`, `alpha`, `input_delta` removed (design §3.9 `refused-by-ngspice`); `mos3_` prefix on the shared functions; twins `channel_ac_zero_drain`, `initial_conditions_pmos`, `inverter_multiplier`, `noise_multiplier`.
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos3.msl` (`Mos3` and the channel functions `Mos9` shares), the matrix `tests/spice/mosfet/mos3/` (3 twins and an SC3 reason cell for `vdsat`); needs SC1 (the noise densities), SC2 (`gm`, `gds`, `gmb`, `gbd`, `gbs`, `cbd`, `cbs`), SC3, SC21 (the Meyer charges; the evaluation is body `let`s). `xd`, `alpha`, `input_delta` have `where x.is_none()`: `mos3mpar.c` has no case for them, so ngspice refuses the card.
 
 #### T72: `Mos6`
 
@@ -2112,6 +2168,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos6`
 
+**Fix round 1 (2026-12-22)**: `ic` holds without `polarity_sign`; reported `cgs`/`cgd` as `MOS6_CGS`; the Meyer small-signal branch of Mos1; twins `initial_conditions_pmos`, `multiplier_transient`.
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos6.msl` (`Mos6`), the matrix `tests/spice/mosfet/mos6/` (9 twins from the N10L5 and P12L5 cards of `tests/mos6`, a reason cell for noise); needs SC2 (`gm`, `gds`, `gmbs`, `gbd`, `gbs`, `cbd`, `cbs` through the limits), SC3 (the reported quantities), SC21 (`last_accepted`, the Meyer gate charges). No noise source (ngspice-47 has none).
+
 #### T73: `Mos9`
 
 **What**: The modified level 3. Written from `mos9/*`; the file's header names those files and carries the notice reference.
@@ -2130,6 +2192,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/mosfet/`
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos9`
+
+**Fix round 1 (2026-12-22)**: as Mos3.
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos9.msl` (`Mos9`, over the channel functions of `mos3.msl` where `mos9load.c` equals `mos3load.c` line for line), the matrix `tests/spice/mosfet/mos9/` (3 twins and an SC3 reason cell); needs SC1, SC2, SC3, SC21.
 
 #### T74: Parity matrix: `Mos1`, `Mos2`, `Mos3`
 
@@ -2151,6 +2219,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run gates
 **Commit**: `test(parity): spice Mos1, Mos2, Mos3 matrix`
 
+**Written, untested (2026-12-22)**: `tests/spice/mosfet/mos1/` (63 cells), `mos2/` (89), `mos3/` (67): transfer and output families at three body biases, subthreshold (level 2, 3), reverse mode, both polarities, derived vs given (`tpg` 1/-1/0, `nss`, `nsub`, `tox`, `u0`; `delvto`, `xl`, `xw`, `wd` at level 3), junctions forward, reverse and AC with every junction param, `rsh`/`nrd`/`nrs`, AC at five biases, inverter and ring oscillator, noise per `nlev` (and outside 0..3 at level 3), three temperatures and `tnom`, `temp`/`dtemp`, `m`, `off`, ic holds, the e2e `nmos*` and `noise_mos*` decks; SC3 reason cells. Ceilings 0 except `Mos3` 3 (`xd`, `alpha`, `input_delta`: ngspice refuses a card that sets them). Needs SC1, SC2, SC3, SC21. The `tpg`/`nlev` `where`s were dropped (ngspice raises no error).
+
 #### T75: Parity matrix: `Mos6`, `Mos9`
 
 **What**: Fill the parity matrix of `Mos6`, `Mos9` (design §6.2): the same rows, and ngspice's `tests/mos6` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
@@ -2170,6 +2240,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-mosfet; Run gates
 **Commit**: `test(parity): spice Mos6, Mos9 matrix`
+
+**Written, untested (2026-12-22)**: `tests/spice/mosfet/mos6/` (45 cells: body biases, reverse, derived vs given, junctions, sheet resistance, temperatures and `tnom`, `temp`/`dtemp`, `off`, `m`, `.tf`, switching of both polarities, ic holds, the `tests/mos6` inverter decks, a ring oscillator; reasons: no AC, pz or sensitivity load in ngspice-47 level 6, SC3), `mos9/` (63 cells: as level 3, noise at the circuit temperature, the level-9 e2e cards). Ceilings 0 except `Mos9` 3 (`xd`, `alpha`, `input_delta`). Needs SC1 (Mos9), SC2, SC3, SC21.
 
 #### T76: Book and close: phase 7
 
@@ -2194,6 +2266,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-mosfet; Run gates; Run spec
 **Commit**: `docs(book): spice phase 7`
+
+**Not written (2026-12-22, lane b)**: the sections state values a run gives, and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when the phase's needs are met and its matrices run.
 
 ---
 
@@ -2239,6 +2313,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Vdmos and VdmosSelfHeating`
 
+**Fix round 1 (2026-12-22)**: reverse-mode `gm`/`gds` folded; the drain conductance a `ddx` constant in the sweep (`vdmosacld.c` 101-107), twin `quasi_saturation_ac`; reports `cgs`, `is`, `rd`, `rs` (SC22); `temp` dropped when `dtemp` is given, twin `instance_temperature_both`; twin `initial_conditions_pchan`.
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/mosfet/vdmos.msl` (`Vdmos`, `VdmosSelfHeating`, `VdmosPolarity`), the matrix `tests/spice/mosfet/vdmos/` (8 cells: output of both polarities, AC capacitances, the body diode into breakdown, the self-heating module held and free); needs SC1 (the noise densities), SC2 (`gm`, `gds`, `cds`), SC3, SC5 (the self-heating breakdown voltage through the iterating `matched_breakdown_voltage`), SC21 (the averaged gate-drain charge).
+
 #### T79: `Mesa`
 
 **What**: The three levels selected by `level: MesaLevel`; ngspice has no noise entry: none placed. Written from `mesa/{mesasetup,mesatemp,mesaload}.c`; the file's header names those files and carries the notice reference.
@@ -2257,6 +2337,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/mesfet/`
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Mesa`
+
+**Fix round 1 (2026-12-22)**: ports `d, g, s` and the param `d_active` (design §3.2 rule 2; round 2 renamed `d_`); `off`; `tnom` (design §3.4 rule 6) with a twin in place of its reason cell; `ac_level4` is a recorded deviation (`mesaacl.c` 46-50, `oracle.md`).
+
+**Written, untested (2026-12-22)**: `std/spice/mesfet/mesa.msl` (`Mesa`, `MesaLevel`), the matrix `tests/spice/mesfet/mesa/` (8 twins and an SC3 reason cell); needs SC2 (`gm`, `gds`, `ggs`, `ggd` through the limits), SC3 (the reported quantities), SC21 (`last_accepted`, the gate charges of `mesaload.c` 341-351). The ports are `drain, gate, source`: the model param `d` takes the name `d` (§8.2.11, `E0330`).
 
 #### T80: `Hfet1`
 
@@ -2277,6 +2361,12 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Hfet1`
 
+**Fix round 1 (2026-12-22)**: the AC `gds` rise with `ddx` in the sweep (no new form); `tnom` with a twin; reports `p`; twin `initial_conditions_phfet`; needs SC24.
+
+**Needs SC22 (2026-12-22)**: `p` is read by the host once SC22 is met. The small-signal rise of `gds` (`kappa`, `delf`, `fgds`, `tf`, `hfetacl.c` 43-46) is written with the spec's forms (fix round 1): in the sweep, `(Ac || Noise) && !is_static()`, a `ddx` value is the operating point's constant (part V table); SC23 is withdrawn. **Needs SC24** (fix round 1): the gate capacitance of the stepped charge is `ddx(sheet_density, v(gate, source))` in a body `let`, refused (`E0450`) until SC24 is met; no hand-written derivative. Round 2: `c * ddt(v)` is not the one-point step (SC24 row, `oracle.md`); until SC24 is met `std::spice::mesfet` does not load, so the `Mesfet` and `Mesa` cells wait on it too.
+
+**Written, untested (2026-12-22)**: `std/spice/mesfet/hfet1.msl` (`Hfet1`, `HfetPolarity`, the channel functions `Hfet2` shares), the matrix `tests/spice/mesfet/hfet1/` (5 twins); needs SC2 (`gm`, `gds`, `ggs`, `ggd`), SC3, SC21 (the gate charges of `hfetload.c` 321-336). **Missing form, in no SC row**: the AC-only output-conductance factor of `hfetacl.c` 45-48 (`kappa`, `delf`, `fgds`, `tf`), a conductance that exists in the small-signal sweep alone; those four params are declared and read nowhere.
+
 #### T81: `Hfet2`
 
 **What**: The simplified HFET. Written from `hfet2/*`; the file's header names those files and carries the notice reference.
@@ -2295,6 +2385,14 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/mesfet/`
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Hfet2`
+
+**Fix round 1 (2026-12-22)**: `tnom` with a twin; `l`, `w` plain defaults; reports `p`; twin `initial_conditions_phfet`; needs SC24.
+
+**Needs SC24 (fix round 1)**: as `Hfet1`, the gate capacitance of the stepped charge is `ddx` in a body `let`. Round 2: `c * ddt(v)` is not the one-point step (SC24 row, `oracle.md`); until SC24 is met `std::spice::mesfet` does not load.
+
+**Needs SC22 (2026-12-22)**: the reported quantities that share a param's name are read by the host only once SC22 is met; they are not renamed.
+
+**Written, untested (2026-12-22)**: `std/spice/mesfet/hfet2.msl` (`Hfet2`), the matrix `tests/spice/mesfet/hfet2/` (5 twins); needs SC2 (`gm`, `gds`, `ggs`, `ggd`), SC3, SC21 (the gate charges of `hfet2load.c`).
 
 #### T82: Parity matrix: `Vdmos`, `Mesa`, `Hfet1`, `Hfet2`
 
@@ -2315,6 +2413,10 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-mesfet; Run gates
 **Commit**: `test(parity): spice Vdmos, Mesa, Hfet1, Hfet2 matrix`
+
+**Fix round 1 (2026-12-22)**: the `Hfet1` reason cell for `kappa`, `delf`, `fgds`, `tf` became two cells of the twin `ac_output_conductance` (magnitude and phase); the `Hfet1` ceiling is 0; the rise of `gds` is written with `ddx` in the small-signal sweep (no new form; SC23 withdrawn).
+
+**Written, untested (2026-12-22)**: `tests/spice/mosfet/vdmos/` (34 cells: subthreshold, quasi-saturation, temperature coefficients at -40/75/100/125 C and `tnom` 50, body-diode recovery and transit, switching of both polarities, noise cold, hot and self-heating, `m`, `off`, ic holds, SOA limits with and without self-heating, the `examples/vdmos` decks; reasons: SOA warnings, `self-heating.sp` (ngspice thermal nodes carry absolute Celsius), SC3), `tests/spice/mesfet/mesa/` (44 cells: each level's shape params, gate leakage, temperatures, AC per level, transients, `ic`, the `tests/mesa` decks), `hfet1/` (23), `hfet2/` (21) (both polarities, gate junctions, AC, three temperatures, `temp`/`dtemp`, two layers, `m`/`off`, ic holds, the `tests/hfet` decks). Ceilings 0 except `Hfet1` 3 (`kappa`, `delf`, `fgds`: the AC factor of `hfetacl.c` 45-48 is a missing form in no SC row). `tnom` cells of Mesa/Hfet are reasons (no `tnom` param; `CKTnomTemp`). Needs SC1, SC2, SC3, SC5, SC21.
 
 #### T83: Book and close: phase 8
 
@@ -2339,6 +2441,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-mesfet; Run gates; Run spec
 **Commit**: `docs(book): spice phase 8`
+
+**Not written (2026-12-22, lane b)**: the sections state values a run gives, and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when the phase's needs are met and its matrices run.
 
 ---
 

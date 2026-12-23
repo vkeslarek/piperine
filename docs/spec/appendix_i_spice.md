@@ -29,7 +29,7 @@ ngspice-47's physical constants (`src/include/ngspice/const.h`, `src/main.c`), w
 
 ## I.3 `std::spice::temperature`
 
-The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13 rule 10). Every model calls `device_kelvin`; none reads `temperature()` itself.
+The instance temperature of a device of `std::spice`, by ngspice's rule (§22.13 rule 10). A model that reads a temperature calls `device_kelvin` and never `temperature()`.
 
 | Function | Meaning |
 | --- | --- |
