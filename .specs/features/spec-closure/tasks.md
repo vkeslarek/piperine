@@ -16158,10 +16158,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `galleries::every_fence_of_d_runs` passes (`lang-std`)
+- [ ] `galleries::every_fence_of_d_runs` passes (`api-session`)
 
-**Tests**: integration: `crates/piperine-language/tests/std/galleries.rs`
-**Gate**: Build; Run lang-std
+**Tests**: integration: `crates/piperine-api/tests/session/galleries.rs`
+**Gate**: Build; Run api-session
 **Commit**: `test(lang): gallery d runs`
 
 ---
@@ -16177,10 +16177,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `galleries::every_fence_of_e_runs` passes (`lang-std`)
+- [ ] `galleries::every_fence_of_e_runs` passes (`api-session`)
 
-**Tests**: integration: `crates/piperine-language/tests/std/galleries.rs`
-**Gate**: Build; Run lang-std
+**Tests**: integration: `crates/piperine-api/tests/session/galleries.rs`
+**Gate**: Build; Run api-session
 **Commit**: `test(lang): gallery e runs`
 
 ---
@@ -16196,10 +16196,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C362 (PROOF-02 AC 2): `galleries::proof02_ac2_feature_merges_buck_s_s1_3_3` passes (`lang-std`)
+- [ ] C362 (PROOF-02 AC 2): `galleries::proof02_ac2_feature_merges_buck_s_s1_3_3` passes (`api-session`)
 
-**Tests**: integration: `crates/piperine-language/tests/std/galleries.rs`
-**Gate**: Build; Run lang-std
+**Tests**: integration: `crates/piperine-api/tests/session/galleries.rs`
+**Gate**: Build; Run api-session
 **Commit**: `test(lang): gallery f runs`
 
 ---
@@ -17912,7 +17912,7 @@ Proof: run parity-values | test reruns::proof01_ac1_ackwithin_limvds_function_va
 Proof: run parity-twins | test corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl ... ok
 
 **C362** - WHEN the feature merges THEN the buck's S1 at 3.3 V and S1b SHALL run, and the galleries of Appendices D, E and F SHALL be checked, elaborated and run, `Dram1T1C` with its `analog` block included. (PROOF-02, AC 2)
-Proof: run lang-std | test galleries::proof02_ac2_feature_merges_buck_s_s1_3_3 ... ok
+Proof: run api-session | test galleries::proof02_ac2_feature_merges_buck_s_s1_3_3 ... ok
 
 **C363** - The system SHALL hold a test from source naming each Part V rule U6 lists (record order in a microstep, tick rounding T2 to T4, `E0502`, `E0506`, a crossing between sweep points, a rejected step leaving no record). (PROOF-02, AC 3)
 Proof: run parity-source | test part_v_rules::proof02_ac3_hold_test_source_naming_part_v_rule ... ok
