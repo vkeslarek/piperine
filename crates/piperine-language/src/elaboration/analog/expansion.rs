@@ -261,7 +261,12 @@ impl AnalogLowering<'_, '_, '_> {
         let shape = std::mem::replace(&mut scope.analog.result_shape, shape);
         let symbolic = scope.analog.symbolic_calls;
         scope.analog.symbolic_calls = symbolic || scope.analog.differentiated || self.function_reach(function).differentiates;
+        // the body is run in the file the function is written in; a fault in another than the call's is labelled with it
+        let caller = scope.values.enter_callee(data.file, span);
+        let (reported, site) = (self.state.diagnostics.len(), scope.values.called_from);
         let value = crate::stack::Stack::deep(|| self.run_body(scope, &body, span));
+        scope.values.leave_callee(caller);
+        self.label_call(reported, data.file, site);
         scope.analog.symbolic_calls = symbolic;
         scope.analog.result_shape = shape;
         scope.analog.expanding.pop();

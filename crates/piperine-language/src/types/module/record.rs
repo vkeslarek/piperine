@@ -3,7 +3,7 @@
 //! and in `analog`; a `fn` that reaches one is callable only there, so a definition, a body `let` or a const context
 //! that reaches one is `E0601`. A site reached from `analog` that writes `sim` or `checks` (through `finish` or
 //! `check`), and an `emit` whose stream is one of them, is `E0603`. A field name is distinct in one site (`E0604`); a
-//! field has one type per stream in a module (`E0605`); a field's type implements `RecordValue` (`E0606`, §3.2.13).
+//! field has one type per stream in the design (`E0605`, `types/streams.rs`); a field's type implements `RecordValue` (`E0606`, §3.2.13).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +14,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use crate::types::RecordArgument;
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stream_names::StreamName;
 use super::ModuleTyping;
 use crate::types::CheckedType;
 
@@ -35,17 +36,20 @@ impl WrittenStream {
 }
 
 /// One site of the reachable set whose stream is a literal: where it is written, its stream and its typed fields.
-#[derive(Debug)]
-struct TypedRecordSite {
-    owner: DeclarationId,
-    stream: String,
-    fields: Vec<(String, CheckedType, Span, FileId)>,
+#[derive(Debug, Clone)]
+pub(in crate::types) struct TypedRecordSite {
+    /// The module or function the site is written in.
+    pub(in crate::types) owner: DeclarationId,
+    /// The stream it writes.
+    pub(in crate::types) stream: String,
+    /// Its fields: name, type, and where each is written.
+    pub(in crate::types) fields: Vec<(String, CheckedType, Span, FileId)>,
 }
 
 /// What the checker knows of `emit`.
 #[derive(Debug, Default)]
-pub(super) struct Records {
-    sites: Vec<TypedRecordSite>,
+pub(in crate::types) struct Records {
+    pub(in crate::types) sites: Vec<TypedRecordSite>,
     /// The emitting functions each module or function calls, in call order.
     calls: BTreeMap<DeclarationId, Vec<DeclarationId>>,
     /// The streams each function writes, directly or through the functions it calls.
@@ -89,6 +93,11 @@ impl ModuleTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let Some(name) = stream else { return };
+        let spelled = StreamName::new(&name);
+        if !spelled.is_well_formed() {
+            self.coded(file, "E0607", span, spelled.refusal(), "not identifiers joined by `.`");
+            return;
+        }
         // `sim` and `checks` are written by `finish` and `check` alone (§19 rule 4)
         if ReservedStream::named(&name).is_some() {
             self.emit_writes_reserved(file, span, &name);
@@ -169,41 +178,9 @@ impl ModuleTyping<'_, '_> {
         found
     }
 
-    /// One field has one type per stream in a module, the sites of the functions it calls
-    /// included (`E0605`, §19 rule 12): the library's sites are read first, so the one that
-    /// disagrees is the module's own.
-    pub(in crate::types) fn record_conflicts(&mut self) {
-        let modules: Vec<DeclarationId> = self.state.result.reached.iter().copied().filter(|d| matches!(self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();
-        for module in modules {
-            let mut owners = Vec::new();
-            self.called_from(module, &mut owners, &mut vec![module]);
-            owners.push(module);
-            let mut types: BTreeMap<(String, String), CheckedType> = BTreeMap::new();
-            for owner in owners {
-                let sites: Vec<(String, Vec<(String, CheckedType, Span, FileId)>)> = self.state.modules.records.sites.iter().filter(|s| s.owner == owner).map(|s| (s.stream.clone(), s.fields.clone())).collect();
-                for (stream, fields) in sites {
-                    for (field, ty, span, file) in fields {
-                        // a float literal's width is settled once every declaration is checked (§1.4.4)
-                        let ty = self.state.literals.with_widths(&ty);
-                        match types.get(&(stream.clone(), field.clone())) {
-                            Some(first) if *first != ty => {
-                                let message = format!("the field `{field}` of the stream `{stream}` has type `{}` here and `{}` at another site (§19 rule 12)", ty.name(self.state.design), first.name(self.state.design));
-                                self.coded(file, "E0605", span, message, "a field with two types");
-                            }
-                            Some(_) => {}
-                            None => {
-                                types.insert((stream.clone(), field), ty);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// The functions `owner` calls that reach `emit`, transitively, the deepest first. `entered` are the functions the walk has
     /// started on, so a call cycle (a function that calls itself, or two that call each other) is walked once.
-    fn called_from(&self, owner: DeclarationId, out: &mut Vec<DeclarationId>, entered: &mut Vec<DeclarationId>) {
+    pub(in crate::types) fn called_from(&self, owner: DeclarationId, out: &mut Vec<DeclarationId>, entered: &mut Vec<DeclarationId>) {
         for callee in self.state.modules.records.calls.get(&owner).into_iter().flatten() {
             if !out.contains(callee) && !entered.contains(callee) {
                 entered.push(*callee);

@@ -384,3 +384,28 @@ fn a_long_transient_at_the_default_resolution_lands_its_crossings() {
     let timing = |line: &str| line.split_whitespace().filter(|c| c.starts_with("t_on=") || c.starts_with("t_off=") || c.starts_with("run_on=")).map(str::to_string).collect::<Vec<_>>();
     assert_eq!(timing(metrics), timing(reference), "the same edges at both resolutions");
 }
+
+#[test]
+fn diag03_ac2_where_deny_warnings_given_treat_warning_error() {
+    // DIAG-03 AC 2: a cast to the same type is `W0101`, printed with its exit status and result unchanged; `--deny-warnings`
+    // makes it an error of `check` and of `run`
+    let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule Top() {\n    signal a: Electrical;\n    let same = 1u8 as u8;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("cast.msl");
+    std::fs::write(&file, text).expect("write");
+    let file = file.to_str().expect("utf-8 path");
+
+    let checked = PiperineProcess::piperine_in(dir.path(), &["check", file]);
+    assert!(PiperineProcess::stdout_of(&checked).starts_with("ok: cast "));
+    assert!(PiperineProcess::text(&checked.stderr).contains("W0101"), "{}", PiperineProcess::text(&checked.stderr));
+    let denied = PiperineProcess::failed(&PiperineProcess::piperine_in(dir.path(), &["check", file, "--deny-warnings"]), 1);
+    assert!(denied.contains("W0101") && denied.contains("error: typeck failed with 1 diagnostic(s)"), "{denied}");
+
+    let ran = PiperineProcess::piperine_in(dir.path(), &["run", file, "--analysis", "op"]);
+    assert!(PiperineProcess::stdout_of(&ran).starts_with("run cast: op, top Top\n"));
+    assert!(PiperineProcess::text(&ran.stderr).contains("W0101"), "{}", PiperineProcess::text(&ran.stderr));
+    let refused = PiperineProcess::piperine_in(dir.path(), &["run", file, "--analysis", "op", "--deny-warnings"]);
+    assert!(refused.stdout.is_empty(), "{}", PiperineProcess::text(&refused.stdout));
+    let refused = PiperineProcess::failed(&refused, 1);
+    assert!(refused.contains("W0101"), "{refused}");
+}

@@ -10,7 +10,7 @@
 //! "Places" column is read the same way: a row whose rule says `judges_placements` has each instance placed in its position
 //! reported with the code of its cell.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, FileId, PomResolution};
@@ -406,7 +406,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             if reach.call.is_none() && !(reach.written && judges_written) {
                 return false;
             }
-            table.chain(site.expression)
+            self.chain_left(table, site.expression, limit)
         };
         if self.already_said(site) {
             return false;
@@ -531,6 +531,34 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             pending.extend(BodyWalk::new(design).expression_children(&design.expression_node(at).kind));
         }
         reach
+    }
+
+    /// The chain from `root` to what is later than `limit` in it and not said yet: the table's own, unless that reads through
+    /// a `let` already reported, when it is the chain of the first later part that does not.
+    fn chain_left(&self, table: &StageTable, root: BodyExpressionId, limit: Stage) -> Vec<StageLink> {
+        let chain = table.chain(root);
+        if !self.through_reported(table, &chain) {
+            return chain;
+        }
+        let design = self.checker.state.design;
+        let walk = BodyWalk::new(design);
+        let mut pending = VecDeque::from(walk.expression_children(&design.expression_node(root).kind));
+        while let Some(at) = pending.pop_front() {
+            if table.stage(at).is_none_or(|stage| stage <= limit) {
+                continue;
+            }
+            let left = table.chain(at);
+            if !left.is_empty() && !self.through_reported(table, &left) {
+                return left;
+            }
+            pending.extend(walk.expression_children(&design.expression_node(at).kind));
+        }
+        chain
+    }
+
+    /// Whether `chain` is read through a `let` whose value was reported at its own position.
+    fn through_reported(&self, table: &StageTable, chain: &[StageLink]) -> bool {
+        chain.iter().any(|link| matches!(link, StageLink::Through(declaration) if table.value_root(*declaration).is_some_and(|value| self.reported_values.contains(&value))))
     }
 
     /// Whether `chain` is read through a `const`.

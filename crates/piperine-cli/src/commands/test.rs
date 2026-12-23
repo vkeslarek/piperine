@@ -14,7 +14,7 @@ use piperine_transpile::Settings;
 
 use crate::cli::Out;
 use crate::commands::run::RunCommand;
-use crate::commands::{Locate, Select};
+use crate::commands::{Locate, Select, Warnings};
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
@@ -25,6 +25,8 @@ pub struct TestCommand {
     pub project: Option<PathBuf>,
     /// Run names; an empty list selects all runs.
     pub runs: Vec<String>,
+    /// Treat every warning as an error.
+    pub deny_warnings: bool,
 }
 
 impl TestCommand {
@@ -32,7 +34,7 @@ impl TestCommand {
     /// run, 2 for a run name that is none.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let selected = Locate::package(self.project.as_deref()).and_then(|project| Select::runs(&project, &self.runs).map(|specs| (project, specs)));
-        let (project, specs) = match selected {
+        let (mut project, specs) = match selected {
             Ok(found) => found,
             Err(failure) => {
                 // a closed standard error leaves nothing to tell; the command fails either way
@@ -40,6 +42,7 @@ impl TestCommand {
                 return if matches!(failure, Failure::NoRun { .. }) { CliExit::Usage } else { CliExit::Failed };
             }
         };
+        project.set_deny_warnings(self.deny_warnings);
         let settings = Settings::from_environment().map_err(|e| Failure::Backend(e.to_string()));
         let (mut passed, mut failed) = (0usize, 0usize);
         for spec in &specs {
@@ -104,6 +107,7 @@ impl TestCommand {
         spec.plot = None;
         spec.streams = Vec::new();
         let mut session = Session::open_announced(project, &spec, settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
+        Warnings::write(session.warnings(), err);
         let verdict = Rc::new(RefCell::new(ApiVerdict::new()));
         let ran = session.run(verdict.clone());
         let verdict = verdict.borrow().clone();

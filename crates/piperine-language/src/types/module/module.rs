@@ -78,6 +78,11 @@ impl ModuleTyping<'_, '_> {
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
+            (Some(continuous), _) if matches!(continuous.innermost(), CheckedType::Node(_)) => {
+                let span = self.state.design.expression_node(default).span;
+                self.coded(file, "E0311", span, "a port of a continuous nature takes no initial value (§8.1.7)".to_string(), "no initial value here");
+                self.expressions().infer(default);
+            }
             _ => {
                 let span = self.state.design.expression_node(default).span;
                 self.refuse(file, span, StructureForm::PortDefaultValue);
@@ -447,6 +452,9 @@ impl ModuleTyping<'_, '_> {
                 self.connect_bundle(value, port_decl);
                 continue;
             }
+            if kind.as_ref().is_some_and(|k| self.is_carrier_port_type(k)) {
+                self.discarded_port_value(value, port_decl);
+            }
             match kind {
                 Some(carrier @ CheckedType::Carrier { .. }) => self.connect_carrier(value, dir, &carrier),
                 Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.connect_array(value, dir, &array),
@@ -473,6 +481,21 @@ impl ModuleTyping<'_, '_> {
             }
         }
         Some(slots)
+    }
+
+    /// `W0301` at the connection `value` of an `in` port written with `= value`: the connection gives the value and the
+    /// written one is discarded (§8.1.7).
+    fn discarded_port_value(&mut self, value: BodyExpressionId, port: DeclarationId) {
+        let data = self.state.design.declaration_data(port);
+        let DeclarationKind::Port(written) = &data.kind else { return };
+        if written.direction != Some(crate::msl::ast::Direction::In) || written.default.is_none() {
+            return;
+        }
+        let name = data.name.as_ref().map_or("", |n| n.text.as_str());
+        let message = format!("the `= value` of the `in` port `{name}` is discarded: this connection gives its value (§8.1.7)");
+        let file = self.file_of_expression(value);
+        let span = self.state.design.expression_node(value).span;
+        self.checker.warn(file, "W0301", span, message, "gives the port's value");
     }
 
     /// The argument `value` of the placement `call` to the value input `port` of type `operand`: any expression of its type, a

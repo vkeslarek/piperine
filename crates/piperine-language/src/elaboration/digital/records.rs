@@ -20,6 +20,7 @@ use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BinaryOperator, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::types::stream_names::StreamName;
 use crate::types::{Callee, RecordArgument, CheckedType};
 
 /// One field of a record site, in the order written (§19): one the site writes, or one a forwarded named variadic was
@@ -172,6 +173,11 @@ impl DigitalLowering<'_, '_, '_> {
             self.report(scope.values.file, Diagnostic::new("E0602", message, span, "a stream named by no text"));
             return false;
         };
+        let spelled = StreamName::new(&name);
+        if !spelled.is_well_formed() {
+            self.report(scope.values.file, Diagnostic::new("E0607", spelled.refusal(), span, "not identifiers joined by `.`"));
+            return false;
+        }
         if ReservedStream::named(&name).is_some() {
             let message = format!("`emit` writes the stream `{name}`, which only `finish` and `check` write (§19 rule 4)");
             self.report(scope.values.file, Diagnostic::new("E0603", message, span, "a reserved stream written by `emit`"));
@@ -220,6 +226,8 @@ impl DigitalLowering<'_, '_, '_> {
     /// (§19 rule 2; `Body::stream_instance`).
     fn lower_site(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId, name: String, fields: Vec<SiteField>) -> bool {
         let frame = scope.values.frame;
+        // the design types a field of a stream by the name the code writes, whatever instance writes it (§19 rule 12)
+        let written = name.clone();
         let name = if self.structure().is_operator(frame) { format!("{}{name}", self.state.structure.frames[frame].prefix) } else { name };
         let index = match self.state.digital.structure.streams.iter().position(|s| s.name == name) {
             Some(at) => at,
@@ -231,6 +239,7 @@ impl DigitalLowering<'_, '_, '_> {
         let lowered: Vec<Option<EmitField>> = fields.into_iter().map(|field| self.lower_site_field(scope, index, expr, field)).collect();
         let ok = lowered.iter().all(Option::is_some);
         let lowered: Vec<EmitField> = lowered.into_iter().flatten().collect();
+        let ok = ok && (scope.values.in_replay || self.fields_agree(scope, &written, expr, &lowered, index));
         if ok && scope.values.in_replay {
             // the replay of a loop (`replays.rs`) reads the values of the loop, and the loop it replays has made its site: nothing is
             // written twice, and no second site is declared
@@ -244,6 +253,23 @@ impl DigitalLowering<'_, '_, '_> {
             out.push(self.statement(Statement::Emit { stream: index as u32, fields: lowered }));
         }
         ok
+    }
+
+    /// Whether each of the `fields` of the site `expr` of the stream written `stream` (the body's stream at `index`) has the
+    /// type the design gave that field (`E0605`, §19 rule 12).
+    fn fields_agree(&mut self, scope: &ElaboratorScope, stream: &str, expr: BodyExpressionId, fields: &[EmitField], index: usize) -> bool {
+        let at = (scope.values.file, self.state.design.expression_node(expr).span);
+        let typed: Vec<(String, ValueType)> = fields
+            .iter()
+            .filter_map(|field| match field {
+                EmitField::Text { name, .. } => Some((name.clone(), ValueType::Text)),
+                EmitField::Value { field, value } => {
+                    let name = self.state.digital.structure.streams[index].fields.get(*field as usize)?.name.clone();
+                    Some((name, self.type_of(*value)))
+                }
+            })
+            .collect();
+        typed.into_iter().fold(true, |agree, (name, value_type)| self.one_type_per_field((stream.to_string(), name), value_type, at) && agree)
     }
 
     /// One field of the site `expr` of the stream at `index`: a text kept on the site, or a value field of the stream.
@@ -480,7 +506,7 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.expression_origin(call);
         // the value the host reads holds no local of its own, but the body inlined into it binds real locals of the body
         let alone = scope.analog.observed.then(|| (std::mem::replace(&mut scope.digital.no_locals, false), std::mem::replace(&mut scope.values.inline_lets, false)));
-        let lowered = self.values().lower_inlined_body_value(scope, &body, function, origin);
+        let lowered = self.lower_callee(scope, call, function, &body, origin);
         if let Some((no_locals, inline_lets)) = alone {
             scope.digital.no_locals = no_locals;
             scope.values.inline_lets = inline_lets;
@@ -489,6 +515,19 @@ impl DigitalLowering<'_, '_, '_> {
         let (stmts, value) = lowered?;
         out.extend(stmts);
         Some((out, value))
+    }
+
+    /// The statements of `body`, the body of `function` inlined for the call `call`, lowered in the file the function
+    /// is written in; a diagnostic of another file than the call's is labelled with the call. `None` after a diagnostic.
+    fn lower_callee(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, body: &BlockNode, origin: IrOrigin) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+        let file = self.state.design.declaration_data(function).file;
+        let span = self.state.design.expression_node(call).span;
+        let caller = scope.values.enter_callee(file, span);
+        let (before, site) = (self.state.diagnostics.len(), scope.values.called_from);
+        let lowered = self.values().lower_inlined_body_value(scope, body, function, origin);
+        scope.values.leave_callee(caller);
+        self.label_call(before, file, site);
+        lowered
     }
 
     /// The `let`s that bind the params of `function` for the call `call` (each `str` param to its
@@ -615,7 +654,7 @@ impl DigitalLowering<'_, '_, '_> {
         let (mut out, body) = self.bind_variadic_arguments(scope, call, function)?;
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
         let origin = self.expression_origin(call);
-        let lowered = self.values().lower_inlined_body_value(scope, &body, function, origin);
+        let lowered = self.lower_callee(scope, call, function, &body, origin);
         self.state.constants.set_substitution(outer);
         let (stmts, value) = lowered?;
         out.extend(stmts);
@@ -634,7 +673,7 @@ impl DigitalLowering<'_, '_, '_> {
         let variadic = self.state.design.named_variadic(function)?;
         let Some(slots) = self.state.types.binding(call).map(<[_]>::to_vec) else {
             let span = self.state.design.expression_node(call).span;
-            self.refuse(scope.values.file, span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
+            self.broken_invariant(scope.values.file, span, "a call whose arguments the checker did not bind");
             return None;
         };
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());

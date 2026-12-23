@@ -47,6 +47,12 @@ across files. Appendices are lettered A–I; their items are cited as `A.2`, `B.
 Rule numbers are identifiers. Within a section the rules are grouped under *Static semantics*
 and *Dynamic semantics*, so they need not appear in ascending order. Each rule appears once.
 
+**Warning codes.** A warning is a diagnostic of severity `warning`. It has a code `Wppnn`, with
+the same `pp` as an error of the same part, and is listed in the table of the part that states
+it: `W0101` (`x as T` with `x: T`, §1.4.5), `W0301` (a connected `in` port discards its `= value`,
+§8.1.7), `W0501` (a non-finite value of a `cross` expression, §17.3). A warning changes no result
+and no exit status; with `--deny-warnings` the implementation treats each as an error.
+
 **Code font.** `monospace` marks source text: keywords, operators, names, literals and
 grammar symbols. An example block is MSL source unless it is labelled otherwise.
 

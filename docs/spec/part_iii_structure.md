@@ -142,7 +142,9 @@ argument, a generation range or condition, an array length, a param default and 
 - **§8.1.6** `in` is read. `out` is driven by this module and is read inside it like any of its
   carriers. A module **MUST NOT** write an `in` port (§5.2).
 - **§8.1.7** `= expr` in a port is the first commit of this module's drive of that port (§5.2). It
-  is allowed on an `out` port and on a port of a resolved nature. It is an error on an `in` port, a
+  is allowed on an `out` port and on a port of a resolved nature. On an `in` port it is the value used
+  when no instance connects it, which is the top; where an instance connects it, the connection gives
+  the value, the `= value` is discarded and the report, naming the port, is the warning `W0301`. It is an error on an
   operand, a bundle port and a port of a continuous nature. It is an expression of stage `param`
   (Appendix B.2.1, row 10) over constants, const generics and the module's params: `E0210` when it
   reads a carrier or a probe, `E0323` when it reads an `analysis`-stage function.
@@ -270,7 +272,8 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0323` | a function of stage `analysis` where the position's row of Appendix B.2.1 gives `E0323` (the default of a param, a bound param value, an initial value: rows 7, 8, 10; §8.1.21); rows 1 and 9 give `E0188` and `E0318` | elaboration |
 | `E0324` | a parameter of a value type in the port list of a module with no result | elaboration |
 | §5.2 | a second drive of a one-driver carrier (`E0220`); a write to an `in` port (`E0222`) | elaboration |
-| §23.1 | a host `set` that violates `where` (`E0802`), or that targets a structural param during a run (`E0803`) | host |
+| §23.1 rule 6 | a host `set` that makes a `where` false (`E0802`); a `set` that targets a structural param during a run is `E0803` | host |
+| `W0301` | a warning: an `in` port with `= value` that an instance connects; the connection gives the value (§8.1.7) | elaboration |
 
 **Examples**
 

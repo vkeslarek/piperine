@@ -573,6 +573,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         }
         // Step 5: accept, fire the crossings at (t_c, 0).
         let accepted = self.analog.accept().map_err(|e| Self::at(t_c, e))?;
+        self.keep_analog_warnings(SideAnalysisKind::Transient);
         self.settle_delivered = false;
         for net in &accepted.fired {
             self.discrete.fire(*net, tick_c).map_err(|e| Self::at(t_c, e))?;

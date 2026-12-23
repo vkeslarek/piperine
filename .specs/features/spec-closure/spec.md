@@ -1824,7 +1824,7 @@ to a task: `tasks.md` is not written before approval.
 | PROOF-04 | P2: Proof and records | 11 | Pending |
 | COMPAT-01 | P1: Changes to programs accepted today | every phase | Pending |
 | COMPAT-02 | P1: Changes to programs accepted today | every phase | Pending |
-| MEM-01 | P1: A finished parse holds no memory | 6i | Pending |
+| MEM-01 | P1: A finished parse holds no memory | 6j | Pending |
 
 **Coverage:** 123 requirements, 437 acceptance criteria (amendment A4 added 14 requirements and 60 criteria, two and thirteen of them by its decision A4.7); 0 mapped to tasks (spec and design only).
 

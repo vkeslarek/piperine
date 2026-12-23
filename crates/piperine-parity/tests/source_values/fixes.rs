@@ -264,16 +264,14 @@ fn absdelta_fires_every_two_tenths_of_a_volt() {
 }
 
 #[test]
-fn a_cross_over_a_nan_of_known_values_fails_the_solve() {
-    // FIX-05 (Q2 amends ABI §9.5 for an unknown value only): only an unknown value is NaN to the solver; `ln` of a negative
-    // number, from known inputs, is a defect and fails the transient loud, naming the watch.
-    let built = BuiltDesign::of(&FixesModels::project("cross_nan.msl"), "NanBench");
-    let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
-    let mut options = piperine_solver::prelude::TransientAnalysisOptions::new(0.5e-6, 0.1e-6);
-    options.max_time_step = 0.1e-6;
-    let mut solver = piperine_solver::prelude::Solver::new(circuit).with_tran_opts(options).build();
-    let err = solver.tran().and_then(|mut t| t.solve()).err().expect("the run fails").to_string();
-    assert!(err.contains("not finite") && err.contains("ABI §9.5"), "{err}");
+fn a_cross_over_a_nan_of_known_values_warns_and_the_run_goes_on() {
+    // DIAG-03 AC 4 (§17.3, ABI §9.5): `ln` of a negative number at every solution is no failure: the crossing never fires,
+    // the transient completes, and each accepted solution raises `W0501` under the instance.
+    let seen = BuiltDesign::of(&FixesModels::project("cross_nan.msl"), "NanBench").run(0.5e-6, 0.1e-6);
+    let warnings: Vec<_> = seen.all().iter().filter(|o| matches!(o.kind, ObservationKind::Warning { .. })).cloned().collect();
+    assert!(!warnings.is_empty(), "the run warns");
+    assert!(warnings.iter().all(|o| o.path == "NanBench.w" && matches!(o.kind, ObservationKind::Warning { code: "W0501", .. })), "{warnings:?}");
+    assert!(NetChanges::transient(&seen, "NanBench.hit").is_empty(), "the crossing never fires");
 }
 
 #[test]

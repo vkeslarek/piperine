@@ -24,11 +24,16 @@ impl<'d> CrateCheck<'d> {
         CrateCheck { design }
     }
 
-    /// Every seeded item checked: `Ok` when none has a diagnostic.
-    pub(super) fn run(self) -> Result<(), Vec<DesignDiagnostic>> {
+    /// Every seeded item checked: the warnings when no item has an error, else the errors and the warnings in source order.
+    pub(super) fn run(self) -> Result<Vec<DesignDiagnostic>, Vec<DesignDiagnostic>> {
         let items = self.items();
-        let diagnostics = Checker::new(self.design).run_model(&items);
-        if diagnostics.is_empty() { Ok(()) } else { Err(diagnostics) }
+        let (mut errors, mut warnings) = Checker::new(self.design).run_model(&items);
+        if errors.is_empty() {
+            return Ok(warnings);
+        }
+        errors.append(&mut warnings);
+        errors.sort_by_key(|d| (d.file, d.diagnostic.span().start));
+        Err(errors)
     }
 
     /// The items the check starts from, in declaration order.

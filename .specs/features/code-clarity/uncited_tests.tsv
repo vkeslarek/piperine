@@ -1116,3 +1116,7 @@ piperine-api	analyses	pss_keeps_its_period_with_a_clock_edge_on_the_last_tick	ke
 piperine-api	analyses	pss_of_an_rc_a_clock_drives_is_the_analytic_orbit	kept: the orbit of an RC a clock drives is the analytic one at periods off the tick grid, with and without a warm-up
 piperine-api	analyses	a_reaction_on_the_last_tick_of_a_period_reads_the_solution_at_the_period_itself	kept: a reaction due on the last tick of a period reads the solution at the exact period
 piperine-solver	transient	runs_to_exact_stops_one_after_another_run_every_instant_once	kept: runs to exact stops, each continuing the one before, run every instant once and end at the stops themselves
+piperine-analog-solver	assembly	an_infinite_cross_watch_warns_and_never_fires	kept: an infinite watch value warns W0501 once, never fires and fails no solve
+piperine-language	msl	diag04_ac1_a_function_expanded_for_ddx_labels_the_call	kept: a diagnostic inside a function expanded for `ddx` labels the call in the user file
+piperine-language	msl	diag04_ac1_an_option_function_of_another_file_labels_the_call	kept: a diagnostic inside an inlined function of another file that returns an `Option` labels the call
+piperine-parity	source_values	a_cross_over_a_nan_of_known_values_warns_and_the_run_goes_on	kept: a `cross` over a NaN of known values warns and the run completes

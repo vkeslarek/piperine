@@ -128,7 +128,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 2 | integer or float width † | `const` | no | no | `E0103` |
 | 3 | range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation) † | `const` | no | no | `E0340` |
 | 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
-| 5 | stream name of `emit` | `const` | n/a | no | `E0602` |
+| 5 | stream name of `emit` | `const` | n/a | no | `E0602`; `E0607` for a name that is not identifiers joined by `.` |
 | 6 | argument of `include_str` | `const` | no | no | `E0611` (reworded: "not a `str` known at elaboration") |
 | 7 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |
 | 8 | bound param value (a placement's block, an alias's block, a template) | `param` | no | no (`E0352`) | `E0321`; `E0323` likewise |
@@ -192,7 +192,7 @@ The notation is that of the index (§0). In addition:
 3. `( X ',' )*` denotes a comma-separated list of `X`. The comma after the last element is optional.
 4. `gen<X>` is a production parameterized by the production `X`.
 
-> **Resolution.** Convention 3 fixes the reading of every list in this grammar. Read literally, the design's productions would require a comma after the last element, which its own examples omit.
+> **Resolution.** Convention 3 fixes the reading of every list in this grammar. **A list with no element has no comma: `(,)` and `f(,)` are not derived and are `E0900`. The same holds for the field list of a struct expression and the names of a behavior block.** Read literally, the design's productions would require a comma after the last element, which its own examples omit.
 
 ### B.3.2 Productions
 
@@ -236,9 +236,9 @@ alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? (
 
 // ---- behavior -------------------------------------------------------------------------------
 
-behavior_block ::= 'analog'  names? 'for' path generic_args? '{' ( stmt | contribution )* '}'
-                 | 'digital' names? 'for' path generic_args? '{' digital_item* '}'
-names          ::= '<' IDENT ( ',' IDENT )* '>'
+behavior_block ::= attrs 'analog'  names? 'for' path generic_args? '{' ( stmt | contribution )* '}'     // `attrs`, so a doc comment is legal here
+                 | attrs 'digital' names? 'for' path generic_args? '{' digital_item* '}'
+names          ::= '<' IDENT ( ',' IDENT )* '>'                                  // no trailing comma
 digital_item   ::= reaction | gen<digital_item>
 gen<X>         ::= attrs 'for' pat 'in' expr '{' X* '}'
                  | attrs 'if' expr '{' X* '}' ( 'else' ( '{' X* '}' | gen<X> ) )?
@@ -250,17 +250,24 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 
 // ---- attributes -------------------------------------------------------------------------------
 
+// the closed table of A.1, one production per row
+attr_derive     ::= '#' '[' 'derive' '(' ( path ',' )* ')' ']'                   // the derivable set of A.1; `RecordValue` is never written
+attr_repr       ::= '#' '[' 'repr' '(' UINT_TYPE ')' ']'                         // UINT_TYPE: `uN`; on an enum
 attr_derivative ::= '#' '[' 'derivative' '(' ( path ',' )* ')' ']'               // on an extern "C" fn
-attr_derive     ::= '#' '[' 'derive' '(' ( path ',' )* ')' ']'                   // Repr is derivable
 attr_link       ::= '#' '[' 'link' '(' STRING ( ',' IDENT '=' STRING )* ')' ']'  // on an extern module
+attr_doc        ::= '#' '[' 'doc' '=' STRING ']'                                  // the form of a doc comment (A.4)
+attr_stage      ::= '#' '[' 'stage' '(' STAGE ')' ']'                            // on an extern "intrinsic" item or its parameter, in `std` alone
+STAGE           ::= 'const' | 'param' | 'analysis' | 'discrete' | 'solve' | 'continuous' | 'linearized'
 ```
+
+`names` repeats the module's generics: B.3.3 item 14 is the check that `names` is the module's list. A doc comment or an attribute before `analog for` or `digital for` is legal and is kept in the metadata of the block (A.4 rule 1); the trailing comma in `analog<T, U,>`, `flip flip B` and a trailing expression in an `analog` block are `E0900`.
 
 ### B.3.3 Reading the grammar
 
 1. `where` and `;` end a param's default without lookahead.
 2. `flip` belongs to the type, so `rx: flip Stream<T>` and `[flip Stream<T>; N]` both parse.
 3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(e) { … }` is a reaction.
-4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
+4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too, and all four forms give the one message "expected a place", whether the statement stands in a module body or in a block. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
 6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above. (`const fn` is not among them: `const` begins a `const_item` only.)
 
@@ -321,6 +328,11 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | 12 | `type`, `cast_expr` | new: the type form `T?` and its reading after `as` (B.3.7) | §1.2.8 |
 | 13 | `impl_block` | `type`, not `path generic_args?`, after `impl` and `for` | `impl<T, const N: usize> [T; N]` |
 | 14 | `args`, `callee`, `template`, `struct_expr`, `module_item`, `file` | six corrections to what the parser does: the forwarded `..name` in `args`; no `generic_args?` after a `path` that carries its own; `pat1` in the `let` of a module body; the inner docs of the file | the parser's behavior (A.9 rule 5, §3.2.15) |
+| 15 | `behavior_block` | `attrs` in front | A.4 rule 1 |
+| 16 | `attr_repr`, `attr_doc`, `attr_stage` | new: one production per attribute row | A.1 |
+| 17 | `postfix` | the tuple index is the token `TUPLE_INDEX` of A.8 rule 17 | A.8 rule 17 |
+
+> **Resolution.** Rows 11 to 17 add no construct to B.1: the first is a form of a declaration `std` already makes, the second is type syntax for `Option<T>`, and the rest make the grammar say what the parser reads.
 
 > **Resolution.** Amendments 1–9, 13 and 14 complete the grammar so that every example of this specification parses. None adds a construct to B.1. Amendment 10 is a change to the language, not to the design's listing: it adds row 59 of B.1.2.
 
@@ -368,7 +380,7 @@ Two forms that look absent are part of the language:
 - function-pointer types `fn(T, ..) -> U` (§1.2.10);
 - a negative literal as a const generic argument (`Int< -1 >`, `Int<{ -1 }>`; `Int<-1>` is reported at the `<-` token).
 
-A front end cannot reject struct-update syntax in a template (§8.4) or a blocking write, `wait` or `sleep` (§12.2) at parse: the grammar has no production for them, so they are ordinary syntax errors.
+A front end cannot reject struct-update syntax in a template (§8.4) or a blocking write, `wait` or `sleep` (§12.2) at parse: the grammar has no production for them, so they are ordinary syntax errors. A struct expression with `..` (`S { a, .., }`) is `E0900` at parse like any form the grammar does not derive.
 
 > **Resolution.** `static` items are in the table because a model keeps state only in signals (§0). The design names `const` as the only constant form and does not mention `static`.
 
@@ -460,7 +472,7 @@ cast_expr      ::= unary_expr ( 'as' type_base '?'* )*                        //
 unary_expr     ::= ( '-' | '!' ) unary_expr | postfix_expr
 postfix_expr   ::= primary postfix*
 postfix        ::= '.' IDENT                                                   // a field
-                 | '.' INT_LITERAL                                             // a tuple index
+                 | '.' TUPLE_INDEX                                             // a tuple index (A.8 rule 17)
                  | '.' IDENT generic_args? args                                // method_call (B.3.2); generic_args after '::'
                  | args ( '{' ( IDENT ( ':' expr )? ',' )* '}' )?               // call; with the braces, an instance (B.3.2)
                  | '[' expr ']'
@@ -497,9 +509,10 @@ Reading the value grammar:
 4. A struct expression, and the param block of an instance, are not allowed at the top level of the expression in the head of `if`, `while`, `match`, `for` and `on`, where the `{` opens the body (B.3.3 item 3).
 5. A `block_expr` at the start of a statement is the whole statement: `{ a } - b;` is a block and then the statement `-b;`. Parenthesize a block that is an operand.
 6. The operand of `return` and `break`, and the body of a closure without `-> type`, extend as far to the right as an `expr` can.
-7. `>=`, `>>` and `>>=` are formed as A.10 rule 2 says. `t.0.1` is two tuple indexes.
+7. `>=`, `>>` and `>>=` are formed as A.10 rule 2 says. A tuple index is the token of A.8 rule 17, so `t.0.1` is two tuple indexes and `t.01` is `E0900`.
 8. At the start of an operand `||` opens a closure without parameters. A `&`, `&&` or `*` at the start of an operand is not an operator: it is a reference form (B.3.6).
-9. `(e)` is a parenthesized expression, `(e,)` a tuple of one field. `(T)` is the type `T`, `(T,)` a tuple type. `(p)` is the pattern `p`.
+9. `(e)` is a parenthesized expression, `(e,)` a tuple of one field, and `(,)` is `E0900`. `(T)` is the type `T`, `(T,)` a tuple type. `(p)` is the pattern `p`.
+10. `range_expr` derives no `a..=` without an upper bound: `1..=` is `E0900`.
 10. In a `stmt`, the `;` after an expression may be left out only before the `}` that closes the block: the expression is then the value of the block (§1.7.1).
 11. `signal` and `on` are items of a module body and of a `digital` block (B.3.2), never statements; written in another block they are reported by §10 rule 8.
 12. A `value_item` in a `stmt` carries its own `attrs`.

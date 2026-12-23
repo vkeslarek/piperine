@@ -97,14 +97,36 @@ impl ExpressionTyping<'_, '_> {
                 // a `const`, a `let` item or a param that holds a function value is called as any value is, by its type: calling it
                 // calls the function it holds (§1.2.10, §3.9); a value of another type is `E0180` (§1.5)
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) => self.value_call(expr, *callee, args),
-                _ => {
-                    self.refuse(file, node.span, ValueForm::CallOfThisDeclaration);
-                    None
+                other => {
+                    let what = RefusedForm::declaration_name(other);
+                    let names_nothing = matches!(other, DeclarationKind::Namespace(_) | DeclarationKind::Use(_) | DeclarationKind::Trait(_));
+                    self.not_callable(expr, *callee, args, what, names_nothing)
                 }
             },
             // the callee is an expression, not a name (Part III `callee ::= path | call | '(' expr ')'`)
             _ => self.value_call(expr, *callee, args),
         }
+    }
+
+    /// A call of the path `callee` that names a declaration nothing calls, `what` in words: `E0161` when the path names no
+    /// thing a value position takes (`names_nothing`: a namespace, a trait), else `E0180`, a value that is no function (§1.5).
+    /// The arguments are typed all the same.
+    fn not_callable(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument], what: &str, names_nothing: bool) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
+        let span = self.state.design.expression_node(callee).span;
+        let written = match &self.state.design.expression_node(callee).kind {
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::"),
+            _ => String::new(),
+        };
+        if names_nothing {
+            self.coded(file, "E0161", span, format!("`{written}` names no function: it is a {what} (§1.5)"), "names no function");
+        } else {
+            self.coded(file, "E0180", span, format!("mismatched types: expected a function, found `{written}`, a {what}"), "a call of what is no function");
+        }
+        for argument in args {
+            self.infer(argument.value);
+        }
+        None
     }
 
     /// Whether a callee resolved to a type the checker holds as its own (`bool`, `u8`, `UInt`) or to `gnd`: no function.
@@ -568,7 +590,9 @@ impl ExpressionTyping<'_, '_> {
         if self.modules().bundle_named_type(*recv).is_some() {
             return ControlFlow::Continue(CarrierCall::NoCarrier);
         }
-        let Some(mut carrier) = self.modules().carrier_named(*recv) else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
+        // `gnd` is a node and no port: a method of the carrier traits on it is refused by its own row (`gnd.inflow()` is `E0243`)
+        let ground = matches!(self.callee_resolution(*recv), Some(PomResolution::Ground)).then_some(CheckedType::AnyNode);
+        let Some(mut carrier) = self.modules().carrier_named(*recv).or(ground) else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
         let mut on_array = false;
         while let CheckedType::Array(element, _) = carrier {
             carrier = *element;

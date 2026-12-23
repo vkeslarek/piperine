@@ -78,8 +78,7 @@ impl<'a> DigitalPrinter<'a> {
             t.line("// the evaluation at the iterate");
             t.line(&format!("let at_iterate_ = Self::{name}_block({});", args.join(", ")));
             t.line(&format!("// the watch `{write}`: its value"));
-            t.line("// a NaN computed from known values is a defect: an infinity, which fails the solve (ABI §9.5)");
-            t.line(&FrameAccess::write(0, "if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value }"));
+            t.line(&FrameAccess::write(0, "at_iterate_.value"));
             for (p, (_, slot)) in f.partials.iter().enumerate() {
                 t.line(&format!("// partial {p}: d {write} / d {}", names[*slot]));
                 t.line(&FrameAccess::partial(p, &format!("at_iterate_.derivatives[{slot}]")));
@@ -130,8 +129,7 @@ fn cross0(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     // the evaluation at the iterate
     let at_iterate_ = Self::cross0_block(RealDual::<1>::seeded(a, 0), RealDual::<1>::constant(vth), RealDual::<1>::constant(hyst));
     // the watch `cross:0`: its value
-    // a NaN computed from known values is a defect: an infinity, which fails the solve (ABI §9.5)
-    cx_.write(WritePosition::at(0), &(if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value }))?;
+    cx_.write(WritePosition::at(0), &at_iterate_.value)?;
     // partial 0: d cross:0 / d a
     if cx_.wanted(0) {
         cx_.partial(0, at_iterate_.derivatives[0])?;
@@ -155,8 +153,7 @@ fn cross1(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     // the evaluation at the iterate
     let at_iterate_ = Self::cross1_block(RealDual::<1>::seeded(a, 0), RealDual::<1>::constant(vth), RealDual::<1>::constant(hyst));
     // the watch `cross:1`: its value
-    // a NaN computed from known values is a defect: an infinity, which fails the solve (ABI §9.5)
-    cx_.write(WritePosition::at(0), &(if at_iterate_.value.is_nan() { f64::INFINITY } else { at_iterate_.value }))?;
+    cx_.write(WritePosition::at(0), &at_iterate_.value)?;
     // partial 0: d cross:1 / d a
     if cx_.wanted(0) {
         cx_.partial(0, at_iterate_.derivatives[0])?;

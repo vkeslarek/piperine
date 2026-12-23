@@ -52,7 +52,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(found) => (found.index, found.reversed),
             None => (scope.analog.branches.add(frame, Branch { plus, minus, kind }), false),
         };
-        scope.analog.contributions.push(ContributionRecord { branch, quantity: role, conditions: scope.analog.conditions.clone(), file: scope.values.file, span });
+        scope.analog.contributions.push(ContributionRecord { branch, quantity: role, conditions: scope.analog.conditions.clone(), file: scope.values.file, span, called_from: scope.values.called_from });
         // A potential contribution is split like a flow one: its `ddt` leaves are `Ddt` addends
         // (amendment A5; ABI §6.1 hoists them onto the branch's equation row).
         let mut leaves = Vec::new();

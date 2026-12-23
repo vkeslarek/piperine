@@ -133,6 +133,24 @@ pub struct Session {
     fusion: FusionRunReport,
     /// What the source of the design declares, for the metadata's lists of aliases and of `pub` items.
     declared: DeclaredItems,
+    /// The warnings of the check, each rendered against its file.
+    warnings: Vec<String>,
+    /// Whether a warning of the run fails it.
+    deny_warnings: bool,
+}
+
+/// What the front end made of a run: the elaborated design and what it warned about.
+pub(crate) struct FrontEnd {
+    /// The elaborated design.
+    pub(crate) ir: Arc<Ir>,
+    /// The name of the top module.
+    pub(crate) top: String,
+    /// What the source of the design declares.
+    pub(crate) declared: DeclaredItems,
+    /// The warnings of the check, each rendered against its file.
+    pub(crate) warnings: Vec<String>,
+    /// The time of the load, check and elaboration stages.
+    pub(crate) timing: FrontEndTiming,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -469,7 +487,7 @@ impl Session {
     /// while the build runs, not after.
     pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
         let opening = std::time::Instant::now();
-        let (ir, top, declared, front) = Session::elaborate_timed(project, spec)?;
+        let FrontEnd { ir, top, declared, warnings, timing: front } = Session::elaborate(project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
         let ir = Session::with_observed(ir, &probes);
         let mut streams = Streams::of(ir.clone());
@@ -498,7 +516,7 @@ impl Session {
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, &compiled, &mut circuit)?;
         let compile_timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, declared })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, declared, warnings, deny_warnings: project.denies_warnings() })
     }
 
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.
@@ -732,37 +750,50 @@ impl Session {
     /// The stages before the design is built: the design of `spec` read, every item type-checked, its top
     /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
     /// finds what a run would.
-    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
-        let (ir, top, declared, _) = Session::elaborate_timed(project, spec)?;
-        Ok((ir, top, declared))
-    }
-
-    /// [`Session::elaborate`], with the time of its load, check and elaboration stages.
-    pub(crate) fn elaborate_timed(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems, FrontEndTiming), Failure> {
+    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<FrontEnd, Failure> {
         let mut clock = StageClock::start();
         let design = project.design(spec)?;
         let load = clock.since_last();
-        let (design, top) = Session::checked_design(design, spec)?;
+        let (design, top, warnings) = Session::checked_design(design, spec, project.denies_warnings())?;
         let check = clock.since_last();
         let (ir, top, declared) = Session::elaborated(design, top, spec)?;
-        Ok((ir, top, declared, FrontEndTiming { load, check, elaborate: clock.since_last() }))
+        Ok(FrontEnd { ir, top, declared, warnings, timing: FrontEndTiming { load, check, elaborate: clock.since_last() } })
     }
 
     /// A loaded design checked: its diagnostics empty, every item typed (reached from the top or not: a run fails as a
-    /// check does), its top chosen and checked. The design and its top.
-    fn checked_design(design: Design, spec: &RunSpec) -> Result<(Design, String), Failure> {
+    /// check does), its top chosen and checked. The design, its top and its rendered warnings, which are the errors of the
+    /// failure when `deny_warnings`.
+    fn checked_design(design: Design, spec: &RunSpec, deny_warnings: bool) -> Result<(Design, String, Vec<String>), Failure> {
         if !design.diagnostics().is_empty() {
             let found = design.diagnostics().to_vec();
             return Err(Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
         }
-        if let Err(found) = Types::check_model(&design) {
-            return Err(Session::diagnosed("typeck", design, found));
-        }
+        let warnings = match Types::review_model(&design) {
+            Ok(warnings) => warnings,
+            Err(found) => return Err(Session::diagnosed("typeck", design, found)),
+        };
         let top = Session::top_of(&design, spec)?;
         if let Err(found) = Types::check(&design, &top) {
             return Err(Session::diagnosed("typeck", design, found));
         }
-        Ok((design, top))
+        let (design, warnings) = Session::warned(design, warnings, deny_warnings)?;
+        Ok((design, top, warnings))
+    }
+
+    /// The warnings of a checked design, each rendered against its file; a failure of the `typeck` stage that holds them as
+    /// errors when `deny` and there is one (§0.2).
+    pub(crate) fn warned(design: Design, found: Vec<DesignDiagnostic>, deny: bool) -> Result<(Design, Vec<String>), Failure> {
+        if deny && !found.is_empty() {
+            let denied = found.into_iter().map(|d| DesignDiagnostic { file: d.file, diagnostic: d.diagnostic.denied() }).collect();
+            return Err(Session::diagnosed("typeck", design, denied));
+        }
+        let rendered = found.iter().map(|d| Failure::rendered(&design, d)).collect();
+        Ok((design, rendered))
+    }
+
+    /// The warnings of the check of this session's design, each rendered against its file.
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
     }
 
     /// A checked design elaborated at `top`. The before-run bindings of key params are elaboration inputs: the
@@ -789,7 +820,7 @@ impl Session {
         if last == CompileStage::Load {
             return Ok(timing);
         }
-        let (design, top) = Session::checked_design(design, spec)?;
+        let (design, top, _) = Session::checked_design(design, spec, project.denies_warnings())?;
         timing.set(CompileStage::Check, clock.since_last());
         if last == CompileStage::Check {
             return Ok(timing);
@@ -890,7 +921,7 @@ impl Session {
             Some(file) => file.clone(),
             None => sink,
         };
-        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty() });
+        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty(), deny_warnings: self.deny_warnings });
         let table = self.analysis(circuit, delivery);
         let table = self.write_files(table, records);
         if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {
@@ -1060,7 +1091,7 @@ impl Session {
     /// otherwise, and nothing is built. Diagnostics are the `Failure` of a design that does not elaborate, as `Session::open`
     /// gives them.
     pub fn describe(project: &ApiProject, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
-        let (ir, top, declared) = Session::elaborate(project, spec)?;
+        let FrontEnd { ir, top, declared, .. } = Session::elaborate(project, spec)?;
         let mut table = Params::of(&ir);
         let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
         let compiled = if sets_a_param && !table.plan().bindings().is_empty() {

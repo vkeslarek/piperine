@@ -306,7 +306,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_omitted(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, slot: usize) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(call).span;
         let Some(omission) = self.state.types.omitted(call, slot).cloned() else {
-            self.elaboration.refuse(scope.values.file, span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
+            self.elaboration.broken_invariant(scope.values.file, span, "a parameter left out whose default the checker did not name");
             return None;
         };
         let origin = self.expression_origin(call);

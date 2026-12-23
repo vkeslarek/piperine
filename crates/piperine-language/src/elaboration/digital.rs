@@ -17,6 +17,7 @@ pub(super) mod loops;
 mod reactions;
 mod records;
 pub(super) mod references;
+pub(super) mod stream_fields;
 pub(super) mod resolvers;
 pub(super) mod state;
 

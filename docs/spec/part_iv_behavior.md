@@ -1173,6 +1173,8 @@ Per analysis, all four follow §13 rule 19.
 - **§14.9.1** A located `cross` makes its instant a time point. It makes a jump only if what
   `analog` reads changes (§17.2).
 - **§14.9.2** An `at` time is a scheduled time. It is a time point only under §17.2.2.
+- **§14.9.3** A `cross` whose `e` is not finite in a solution fires no crossing, raises the warning `W0501` and the
+  analysis goes on (§17.3).
 
 ### 14.10 `bound_step`
 

@@ -28,6 +28,7 @@ ApiProject::faults	-	exception	check and request already return the structured f
 ApiProject::file	Project.open	bound	the Python constructor opens a lone file
 ApiProject::name	Project.name	bound	a property
 ApiProject::request	Project.session	bound	selects the run and opens a session
+ApiProject::set_deny_warnings	-	exception	the command line's --deny-warnings flag; the Python host has no warning switch yet
 ApiProject::runs	Project.runs	bound	a property listing the run names
 ApiRecordField	-	exception	record fields arrive as typed Python values, not mirror classes
 ApiVerdict	Verdict	bound	the judged verdict
@@ -66,6 +67,7 @@ Checked	Checked.crates	bound	a dataclass field of the checked result
 Checked	Checked.package	bound	a dataclass field of the checked result
 Checked	Checked.runs	bound	a dataclass field of the checked result
 Checked	Checked.typed	bound	a dataclass field of the checked result
+Checked	Checked.warnings	bound	a dataclass field of the checked result: the rendered warnings
 Column	-	exception	probe column classification is internal to the result runner
 CompositeCell	-	exception	composite values are converted to Python tuples and mappings
 CompositeCell::json	-	exception	composite values are converted to Python tuples and mappings
@@ -191,6 +193,7 @@ Record	Record.analysis	bound	a field of the delivered record
 Record	Record.fields	bound	a field of the delivered record
 Record	Record.instance	bound	a field of the delivered record
 Record	Record.iteration	bound	a field of the delivered record
+Record	Record.microstep	bound	a field of the delivered record
 Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
@@ -252,6 +255,7 @@ Session::run_timing	-	exception	the timing of a run's phases is the Rust bench's
 Session::statistics	Session.statistics	bound	a property: the transient's step counts, `None` before the run and for another analysis
 Session::table_file_rows	-	exception	the table of a run that wrote its rows to the `table_file` keyword's file holds none; the file is the Python host's to read
 Session::subscribe	Session.subscribe	bound	the stream subscription
+Session::warnings	-	exception	the command line prints the warnings of a session; a Python host reads them from `Project.check`
 Session::top	Session.top	bound	a property
 SessionBuilt	Built	bound	the build-provenance dataclass
 SessionBuilt	Built.kind	bound	compiled or cached

@@ -412,8 +412,16 @@ impl BindBound {
                 path: format!("{}.{}", t.instance, t.watch),
                 analysis: Default::default(),
                 time,
+                microstep: 0,
                 kind: ObservationKind::Trace { iteration: t.iteration as u32, bytes: t.bytes },
             });
+        }
+    }
+
+    /// The warnings of the assembly, as the sink reads them.
+    pub(crate) fn drain_warnings(&mut self, time: f64, out: &mut Vec<SideObservation>) {
+        for warning in self.analog.drain_warnings() {
+            out.push(SideObservation { path: warning.instance, analysis: Default::default(), time, microstep: 0, kind: ObservationKind::Warning { code: warning.code, message: warning.message } });
         }
     }
 

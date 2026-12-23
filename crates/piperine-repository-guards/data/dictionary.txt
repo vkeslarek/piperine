@@ -776,6 +776,7 @@ delivery
 delta
 demand
 demands
+denied
 denies
 denominator
 dense
@@ -826,6 +827,7 @@ deviation
 deviations
 device
 devices
+diag
 diagnose
 diagnosed
 diagnoses
@@ -870,6 +872,7 @@ disabled
 disagreements
 disagrees
 discard
+discarded
 discards
 discharge
 discharged
@@ -1438,6 +1441,7 @@ identical
 identically
 identifier
 identifiers
+identify
 identity
 idle
 ieee
@@ -2621,6 +2625,7 @@ reuses
 reverse
 reversed
 reversible
+review
 revoke
 rewind
 rewinds
@@ -2974,6 +2979,7 @@ string
 strings
 strip
 stripped
+strm
 strobe
 strong
 stronger
@@ -3353,6 +3359,7 @@ unwritten
 up
 update
 upper
+uppercase
 upstream
 upward
 urls
@@ -3430,8 +3437,11 @@ want
 wanted
 wants
 warm
+warn
+warned
 warning
 warnings
+warns
 was
 watch
 watchdog

@@ -9,7 +9,7 @@ use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId
 use crate::model::{ParamOrigin, UnlistedObservable, 
     CarrierWindow, ElementNames, EmptyArray, NodeArray,
     BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
-    IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
+    IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
 use crate::statements::Statements;
@@ -102,18 +102,9 @@ impl Ir {
         }
     }
 
-    /// `value_type` as the source writes it: `f64`, `u8`, `Gains` for a struct (its bare name), `[f64; 3]`,
-    /// `(u8, bool)`, `Option<u8>`. A type the source cannot write is spelt as `Display` spells it.
+    /// `value_type` as the source writes it (`TypeNames::written`).
     pub fn written(&self, value_type: &ValueType) -> String {
-        match value_type {
-            ValueType::Tuple(parts) => {
-                let parts: Vec<String> = parts.iter().map(|part| self.written(part)).collect();
-                if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
-            }
-            ValueType::Array(element, length) => format!("[{}; {length}]", self.written(element)),
-            ValueType::Struct(id) | ValueType::Enum(id) => self.types[id.index()].name.clone(),
-            other => other.to_string(),
-        }
+        TypeNames::of(&self.types).written(value_type)
     }
 
     /// Whether a value of `value_type` is a whole of parts a param or a pin holds as bytes: a tuple, an array, a struct, an `Option`

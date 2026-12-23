@@ -31,6 +31,8 @@ pub struct Checked {
     pub runs: usize,
     /// Whether the package was type-checked: every item of every crate for a package with no run (S3), the top of each run otherwise.
     pub typed: bool,
+    /// Every warning of the check, each rendered against its file once.
+    pub warnings: Vec<String>,
 }
 
 /// A package, or a lone file, ready to run.
@@ -47,6 +49,8 @@ pub struct ApiProject {
     runs: Vec<RunSpec>,
     /// The file `ApiProject::file` was given: the bench of every request.
     lone: Option<PathBuf>,
+    /// Whether every warning is an error (`--deny-warnings`, §0.2).
+    deny_warnings: bool,
 }
 
 impl ApiProject {
@@ -76,6 +80,7 @@ impl ApiProject {
             manifest: Some(text),
             packages: Some(packages),
             lone: None,
+            deny_warnings: false,
         })
     }
 
@@ -86,7 +91,7 @@ impl ApiProject {
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let Some(root) = ProjectRoot::find_root(&dir) else {
-            return Ok(ApiProject { name: stem, directory: dir, packages: None, manifest: None, runs: Vec::new(), lone: Some(file) });
+            return Ok(ApiProject { name: stem, directory: dir, packages: None, manifest: None, runs: Vec::new(), lone: Some(file), deny_warnings: false });
         };
         let mut project = ApiProject::at(&root)?;
         if file.starts_with(project.directory.join("src")) {
@@ -101,6 +106,16 @@ impl ApiProject {
         project.runs = Vec::new();
         project.lone = Some(file);
         Ok(project)
+    }
+
+    /// Makes every warning of this project an error (§0.2): a check, an open and a run fail on it.
+    pub fn set_deny_warnings(&mut self, deny: bool) {
+        self.deny_warnings = deny;
+    }
+
+    /// Whether every warning of this project is an error.
+    pub(crate) fn denies_warnings(&self) -> bool {
+        self.deny_warnings
     }
 
     /// The package's name; a lone file's stem.
@@ -133,12 +148,16 @@ impl ApiProject {
     /// (an operating point) so that the top rule of a session applies. No compiler is invoked.
     /// Every failure of every run is collected.
     pub fn check(&self) -> Result<Checked, Vec<Failure>> {
-        let done = |runs: usize| Checked { package: self.name.clone(), crates: self.packages.as_ref().map_or(2, |p| p.graph.crates().len() + 1), runs, typed: true };
+        let done = |runs: usize, warnings: Vec<String>| Checked { package: self.name.clone(), crates: self.packages.as_ref().map_or(2, |p| p.graph.crates().len() + 1), runs, typed: true, warnings };
+        let mut warnings = Vec::new();
         let mut failures = self.faults();
         if self.lone.is_some() {
-            let probe = RunSpec::from_flags(&self.name, &RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).and_then(|spec| Session::elaborate(self, &spec).map(|_| ()));
-            failures.extend(probe.err());
-            return if failures.is_empty() { Ok(done(0)) } else { Err(failures) };
+            let probe = RunSpec::from_flags(&self.name, &RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).and_then(|spec| Session::elaborate(self, &spec));
+            match probe {
+                Ok(front) => warnings.extend(front.warnings),
+                Err(failure) => failures.push(failure),
+            }
+            return if failures.is_empty() { Ok(done(0, warnings)) } else { Err(failures) };
         }
         if self.runs.is_empty() && failures.is_empty() {
             if let Some(packages) = &self.packages {
@@ -146,18 +165,34 @@ impl ApiProject {
                 if !design.diagnostics().is_empty() {
                     let found = design.diagnostics().to_vec();
                     failures.push(Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
-                } else if let Err(found) = Types::check_model(&design) {
+                } else {
                     // a library has no top to reach: every item is typed (S3, GN-08)
-                    failures.push(Failure::Diagnostics { stage: "typeck", design: Box::new(design), found });
+                    match Types::review_model(&design) {
+                        Err(found) => failures.push(Failure::Diagnostics { stage: "typeck", design: Box::new(design), found }),
+                        Ok(found) => match Session::warned(design, found, self.deny_warnings) {
+                            Ok((_, rendered)) => warnings.extend(rendered),
+                            Err(failure) => failures.push(failure),
+                        },
+                    }
                 }
             }
-            return if failures.is_empty() { Ok(done(0)) } else { Err(failures) };
+            return if failures.is_empty() { Ok(done(0, warnings)) } else { Err(failures) };
         }
         for run in &self.runs {
-            let checked = self.request(Some(&run.name), &RequestOverrides::default()).and_then(|spec| Session::elaborate(self, &spec).map(|_| ()));
-            failures.extend(checked.err());
+            let checked = self.request(Some(&run.name), &RequestOverrides::default()).and_then(|spec| Session::elaborate(self, &spec));
+            match checked {
+                Ok(front) => {
+                    for warning in front.warnings {
+                        // runs that share a source find the same warning
+                        if !warnings.contains(&warning) {
+                            warnings.push(warning);
+                        }
+                    }
+                }
+                Err(failure) => failures.push(failure),
+            }
         }
-        if failures.is_empty() { Ok(done(self.runs.len())) } else { Err(failures) }
+        if failures.is_empty() { Ok(done(self.runs.len(), warnings)) } else { Err(failures) }
     }
 
     /// The run `name` (the only run when `name` is `None`) with `overrides` applied, validated;

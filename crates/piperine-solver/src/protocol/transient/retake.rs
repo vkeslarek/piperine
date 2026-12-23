@@ -182,6 +182,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         round: &mut Round,
     ) -> Result<AcceptedSolution> {
         let time = self.time(tick);
+        // the solution this round accepts replaces the one there, and its warnings with it
+        self.delivery.revoke_warnings();
         let accepted = match reading {
             RetakeReading::Retake => {
                 readings.retaken.extend(std::mem::take(&mut round.boundary));
@@ -203,8 +205,15 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
                 solved.ok_or_else(|| self.zero_width_failed(time, &values))?
             }
         };
+        self.keep_analog_warnings(SideAnalysisKind::Transient);
         readings.reads_jump = true;
         Ok(accepted)
+    }
+
+    /// Keeps the warnings of the solution just accepted.
+    pub(super) fn keep_analog_warnings(&mut self, analysis: SideAnalysisKind) {
+        let analog = &mut self.analog;
+        self.delivery.keep_warnings(analysis, |out| analog.drain_warnings(out));
     }
 
     /// Keeps the trace records of the solve just made.

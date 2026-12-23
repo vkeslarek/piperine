@@ -24,12 +24,14 @@ use crate::failure::Failure;
 use crate::recorder::Recorder;
 use crate::table::TableCell;
 
-/// One `emit` record: when, which instance's site, which stream, and its fields in source
-/// order.
+/// One `emit` record: when (the time of its point and the microstep), which instance's site, which stream, and its
+/// fields in source order (§19 rule 1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
     /// Simulation time of the observation.
     pub time: f64,
+    /// The microstep of the instant at `time` in which the record was written; 0 for a record the analog side writes.
+    pub microstep: u32,
     /// Path of the emitting instance.
     pub instance: String,
     /// Name of the emitted stream.
@@ -46,7 +48,7 @@ pub struct Record {
 impl Record {
     /// A record with no field, at time 0: what `Streams::decode_into` fills.
     pub(crate) fn empty() -> Record {
-        Record { time: 0.0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
+        Record { time: 0.0, microstep: 0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
     }
 
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
@@ -210,13 +212,15 @@ impl Streams {
             return Ok(());
         }
         let mut kept = HashSet::new();
+        let table = self.ir.stream_table();
         for entry in entries {
-            let matched: Vec<&String> = self.pins.iter().filter(|(pin, (_, stream, _))| *pin == entry || stream.name == *entry).map(|(pin, _)| pin).collect();
+            let named = table.writers(entry).iter().map(|instance| format!("{instance}.{entry}"));
+            let matched: Vec<String> = named.chain([entry.clone()]).filter(|pin| self.pins.contains_key(pin)).collect();
             if matched.is_empty() {
                 let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
                 return Err(Failure::Host { code: "E0801", message });
             }
-            kept.extend(matched.into_iter().cloned());
+            kept.extend(matched);
         }
         self.kept = Some(kept);
         Ok(())
@@ -254,6 +258,10 @@ impl Streams {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
             return self.trace(o, *iteration, bytes).map(|decoded| decoded.map(|trace| *record = trace));
         }
+        if let ObservationKind::Warning { code, message } = &o.kind {
+            *record = Streams::warning_record(o, code, message);
+            return Some(Ok(()));
+        }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         if self.kept.as_ref().is_some_and(|kept| !kept.contains(&o.path)) {
             return None;
@@ -261,6 +269,13 @@ impl Streams {
         let decoded = self.record_into(o, *site, bytes, record);
         record.analysis = Some(o.analysis);
         Some(decoded)
+    }
+
+    /// The `sim` record of a run-time warning (§19 rule 15): delivered whatever streams the run names.
+    fn warning_record(o: &SideObservation, code: &str, message: &str) -> Record {
+        let text = |value: &str| ApiRecordField::Text(value.to_string());
+        let fields = vec![("kind".to_string(), text("warning")), ("code".to_string(), text(code)), ("msg".to_string(), text(message))];
+        Record { time: o.time, microstep: o.microstep, instance: o.path.clone(), stream: ReservedStream::Simulation.name().to_string(), fields, iteration: None, analysis: Some(o.analysis) }
     }
 
     /// The record of a `TRACE` write `o` (Newton iteration `iteration`): the site's stream and
@@ -298,7 +313,7 @@ impl Streams {
         let written = (0..stream.fields.len() as u32).filter(|field| stream.fields.get(*field as usize).is_none_or(|f| texts.iter().all(|(name, _)| *name != f.name)));
         let mut fields = written.map(value).collect::<Result<Vec<_>, Failure>>()?;
         fields.extend(texts.into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
-        Ok(Record { time: o.time, instance: writer.clone(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
+        Ok(Record { time: o.time, microstep: o.microstep, instance: writer.clone(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
     }
 
     /// The value of a record field of type `value_type` held in `slice`. A `str` chosen at run time is the text its index
@@ -367,6 +382,7 @@ impl Streams {
         }
         fill.finish();
         record.time = o.time;
+        record.microstep = o.microstep;
         record.instance.clear();
         record.instance.push_str(instance);
         record.stream.clear();
@@ -415,6 +431,8 @@ pub(crate) struct RecordDelivery {
     pub(crate) finished: Rc<RefCell<Option<f64>>>,
     /// The record each delivered one is decoded into, reused from record to record.
     pub(crate) decoded: Record,
+    /// Whether a warning of the run fails it (`--deny-warnings`): the record is delivered and the run reports it.
+    pub(crate) deny_warnings: bool,
 }
 
 impl Sink for RecordDelivery {
@@ -434,6 +452,10 @@ impl Sink for RecordDelivery {
         }
         if let Some(at) = self.streams.finish_of(o) {
             *self.finished.borrow_mut() = Some(at);
+        }
+        if let (true, ObservationKind::Warning { code, message }) = (self.deny_warnings, &o.kind) {
+            let message = format!("`{}` at {}: {message} (denied by --deny-warnings)", o.path, o.time);
+            self.failure.borrow_mut().get_or_insert(Failure::Host { code: *code, message });
         }
         match self.streams.decode_into(o, &mut self.decoded) {
             Some(Ok(())) => self.sink.borrow_mut().record(&self.decoded),

@@ -333,8 +333,9 @@ fn a_capturing_closure_is_not_a_function_pointer() {
     CheckedSource::assert_refused(&CheckedSource::source("", "let k = 2.0; let g: fn(f64) -> f64 = |x: f64| x * k;"), "E0180", "captures");
 }
 
-/// The refusal of a value whose type may be that of a closure that captures, where a function pointer is wanted (§1.2.11).
-const CAPTURING_POINTER: &str = "mismatched types: a closure that captures is no function pointer `fn(..) -> R`: only a closure that captures nothing coerces to one (§1.2.11)";
+/// What the `E0180` of a value whose type may be that of a closure that captures says, where a function pointer is wanted
+/// (§1.2.11): the type found, after the type the position requires.
+const CAPTURING_POINTER: &str = "a closure that captures, which has no function pointer type";
 
 /// The items of the capture cases: a function pointer parameter, a struct with a function pointer field, a struct generic over
 /// its field, a generic function over two values of one type, and a named function.
@@ -349,9 +350,15 @@ impl CaptureCases {
         CheckedSource::outcome(&CheckedSource::source(CAPTURE_ITEMS, body))
     }
 
-    /// `body` is refused once, by the capture refusal with its exact message.
+    /// `found` is one `E0180` saying the value captures; `what` names the case.
+    fn assert_capture_mismatch(found: &[(String, String)], what: &str) {
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{what}: {found:?}");
+        assert!(found[0].1.contains(CAPTURING_POINTER), "{what}: {found:?}");
+    }
+
+    /// `body` is refused once, as a capturing closure where a function pointer is wanted.
     fn assert_refused(body: &str) {
-        assert_eq!(CaptureCases::outcome(body), [("E0180".to_string(), CAPTURING_POINTER.to_string())], "{body}");
+        CaptureCases::assert_capture_mismatch(&CaptureCases::outcome(body), body);
     }
 }
 
@@ -453,9 +460,9 @@ fn a_closure_that_captures_returned_through_a_function_pointer_result_is_refused
     // §1.2.10, §1.2.11 (re-pinned from `P0001`: T288 gives the refusal its code): a result of type `fn(f64) -> f64` is a function pointer, so a closure that captures returned
     // through it is refused by name, the value of the body or a `return`; one that captures nothing is returned
     let returned = CheckedSource::outcome(&CheckedSource::source("fn scaled(k: f64) -> fn(f64) -> f64 { |y: f64| y * k }", "let r = scaled(0.49)(2.0);"));
-    assert_eq!(returned, [("E0180".to_string(), CAPTURING_POINTER.to_string())]);
+    CaptureCases::assert_capture_mismatch(&returned, "the body's value");
     let early = CheckedSource::outcome(&CheckedSource::source("fn scaled(k: f64) -> fn(f64) -> f64 { if k > 1.0 { return |y: f64| y * k; } |y: f64| y }", "let r = scaled(0.49)(2.0);"));
-    assert_eq!(early, [("E0180".to_string(), CAPTURING_POINTER.to_string())]);
+    CaptureCases::assert_capture_mismatch(&early, "an early return");
     CheckedSource::assert_clean(&CheckedSource::source("fn quadrupler() -> fn(f64) -> f64 { |y: f64| y * 4.0 }", "let r = quadrupler()(2.0);"));
 }
 

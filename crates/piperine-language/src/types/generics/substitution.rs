@@ -567,11 +567,17 @@ impl GenericsSolver<'_, '_> {
         match self.expressions().evaluated_integer(file, expr, position) {
             EvaluatedInteger::Value(value) => return i128::try_from(value).ok().map(ConstTerm::Value),
             EvaluatedInteger::Reported => return None,
+            // a negative width was folded: the caller says a width is `>= 1`, not that the checker cannot fold it
+            EvaluatedInteger::Negative(value) if matches!(position, ConstPosition::Width) => return Some(ConstTerm::Value(value)),
             EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {}
         }
         let what = self.expressions().expression_name(expr);
         if let Some(code) = position.row().code() {
-            self.coded(file, code, node.span, format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"), "not a constant");
+            let message = match position {
+                ConstPosition::Width => format!("the width of a number type must be a constant the checker folds, and {what} is not (Appendix B.2.1 row 2)"),
+                _ => format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"),
+            };
+            self.coded(file, code, node.span, message, "not a constant");
         }
         None
     }

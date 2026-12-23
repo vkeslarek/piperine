@@ -33,7 +33,6 @@ use super::constants::{Bindings};
 use super::digital::loops::DriveLoops;
 use super::analog::signal_flow::SignalFlowCheck;
 use super::structure::structural::{BodyKey, BodyVariants, StructuralOverrides};
-use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic};
 use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
 use crate::types::{Types};
@@ -193,7 +192,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
             let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
-            self.refuse_silent_failure(file, span, ValueForm::TopModuleItsElaborationFailedWithoutDiagnostic);
+            self.broken_invariant(file, span, "the elaboration of the top module placed no instance and reported nothing");
         }
         match top_instance {
             Some(instance) if self.state.diagnostics.is_empty() => {

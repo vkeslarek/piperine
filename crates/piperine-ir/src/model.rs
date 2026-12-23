@@ -24,6 +24,7 @@ mod instance_path;
 mod leaf_enums;
 mod observables;
 mod operators;
+mod streams;
 mod types;
 mod value;
 
@@ -36,7 +37,9 @@ pub use operators::{Hoisted, HoistedParam, OperatorHandle};
 pub use function::{FunctionData, GenericInstance};
 pub use function_names::FunctionName;
 pub use instance_path::InstancePathComponent;
+pub use streams::StreamTable;
 pub use leaf_enums::{DispatchArm, LeafEnum};
+pub(crate) use types::TypeNames;
 pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, ValueType, TypeVariantData, WideData};
 pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, PresencePart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};
 

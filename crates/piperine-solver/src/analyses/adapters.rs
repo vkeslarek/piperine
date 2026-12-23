@@ -446,25 +446,26 @@ impl DigitalSide for DigitalSolverAdapter {
             let mut o = out.reused();
             let mut bytes = o.take_bytes();
             names.write_name(&event, &mut o.path);
-            let (at, kind) = match event {
+            let (instant, kind) = match event {
                 ObservedEvent::Change { at, bytes: changed, .. } => {
                     bytes.extend_from_slice(changed);
-                    (at.0, ObservationKind::Change { bytes })
+                    (at, ObservationKind::Change { bytes })
                 }
                 // a firing is a crossing when its net is a crossing's
-                ObservedEvent::Fire { net, at } if plan.nets[net.0 as usize].crossing => (at.0, ObservationKind::Crossing),
-                ObservedEvent::Fire { at, .. } => (at.0, ObservationKind::Change { bytes }),
+                ObservedEvent::Fire { net, at } if plan.nets[net.0 as usize].crossing => (at, ObservationKind::Crossing),
+                ObservedEvent::Fire { at, .. } => (at, ObservationKind::Change { bytes }),
                 ObservedEvent::Commit { reaction, statement, made, due, .. } => {
                     let due = due.map_or(Tick::MAX, |d| d.0.0);
-                    (made.0, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes })
+                    (made, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes })
                 }
                 ObservedEvent::Record { reaction, statement, at, bytes: recorded, .. } => {
                     bytes.extend_from_slice(recorded);
-                    (at.0, ObservationKind::Record { site: Some((reaction, statement)), bytes })
+                    (at, ObservationKind::Record { site: Some((reaction, statement)), bytes })
                 }
             };
             o.analysis = Default::default();
-            o.time = at.0 as f64 * seconds_per_tick;
+            o.time = instant.0 .0 as f64 * seconds_per_tick;
+            o.microstep = instant.1;
             o.kind = kind;
             out.push(o);
         });
@@ -536,6 +537,10 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
 
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         self.bound().drain_traces(0.0, out);
+    }
+
+    fn drain_warnings(&mut self, out: &mut Vec<SideObservation>) {
+        self.bound().drain_warnings(0.0, out);
     }
 }
 
@@ -631,6 +636,11 @@ impl AnalogSide for TransientSide<'_, '_> {
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         let time = self.run.attempted();
         self.tran.device_bound().drain_traces(time, out);
+    }
+
+    fn drain_warnings(&mut self, out: &mut Vec<SideObservation>) {
+        let time = self.run.attempted();
+        self.tran.device_bound().drain_warnings(time, out);
     }
 
     fn solution(&self) -> &[f64] {

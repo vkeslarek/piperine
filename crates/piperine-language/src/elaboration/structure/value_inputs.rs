@@ -39,10 +39,17 @@ impl StructureLowering<'_, '_, '_> {
         let loop_ordinals = self.state.structure.frames[scope.values.frame].loop_ordinals.clone();
         let entry = self.enter_frame(scope, parent);
         scope.values.loop_ordinals = loop_ordinals;
+        // the caller's expression is read in the caller's file
+        let caller_file = self.state.design.declaration_data(self.state.structure.frames[parent].module).file;
+        let (callee_file, callee_site) = (scope.values.file, scope.values.called_from);
+        scope.values.file = caller_file;
+        scope.values.called_from = None;
         let outer_unrolled = std::mem::replace(&mut scope.values.unrolled, seen);
         let outer_ordinals = std::mem::replace(&mut scope.digital.ordinals, iteration);
         let lowered = lower(self, scope);
         self.leave_frame(scope, entry);
+        scope.values.file = callee_file;
+        scope.values.called_from = callee_site;
         scope.values.unrolled = outer_unrolled;
         scope.digital.ordinals = outer_ordinals;
         lowered

@@ -36,7 +36,7 @@ pub use ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, N
 pub use model::{
     Addend, AggregateData, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, ObservableScope, UnlistedObservable, UnlistedPlacement, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,
     DispatchArm, ExpressionData, FunctionData, FunctionName, GenericInstance, Hoisted, HoistedParam, OperatorHandle, InstancePathComponent, InstanceData, FrozenParam, Inflow, Merge, Reach, ReachedItem, Ir, LeafEnum, PresencePart, Local, MathFn, ValueMethod, IrNatureData, NetData, Holder, IrResolution, NodeAlias, NodeData, NodeRef,
-    NodeRole, Operator, IrOrigin, ParamOrigin, BodyParam, Place, Projection, IrQuantity, QuantityRole, DigitalReaction, AnalogSite, Statement, Stream, StreamField, Terminal, UnaryOp,
+    NodeRole, Operator, IrOrigin, ParamOrigin, BodyParam, Place, Projection, IrQuantity, QuantityRole, DigitalReaction, AnalogSite, Statement, Stream, StreamField, StreamTable, Terminal, UnaryOp,
     ValueType, ValueExtrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, ElementNames, EmptyArray, NodeArray,
 };
 pub use real::IrReal;

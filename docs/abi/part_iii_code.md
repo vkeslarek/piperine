@@ -365,4 +365,4 @@ write is refused, nothing changes, and the refusal names the instance and the co
 **9.5 Finite values.** A value that is not finite, in anything the present solve reads (a term, a
 delay, a limit, a wanted partial, a kernel value, a steady gain, a response), fails the solve with the
 instance, the entry and its origin. A
-crossing value that is not a number does not fire; an infinite one fails the solve.
+crossing value that is not finite fails nothing: it does not fire and the solver warns (`W0501`).

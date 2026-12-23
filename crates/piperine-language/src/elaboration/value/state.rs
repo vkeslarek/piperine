@@ -13,6 +13,7 @@ use super::exits::Divergences;
 use super::returns::{FunctionResult, InlineExit};
 use super::types::TypeArena;
 use super::bound_lets::NamedValues;
+use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 
 /// What one run learns of the value code it adds to the IR: the type, continuity and origin of every expression, the
@@ -78,6 +79,40 @@ pub(in crate::elaboration) enum UnrolledExit {
     Continue,
 }
 
+/// A call written in one file of a function or module of another.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::elaboration) struct OuterCall {
+    /// The file the call is written in.
+    pub(in crate::elaboration) file: FileId,
+    /// The call.
+    pub(in crate::elaboration) span: Span,
+}
+
+/// The file and call site of the caller, restored when the body called is lowered.
+pub(in crate::elaboration) struct CallerFile {
+    file: FileId,
+    called_from: Option<OuterCall>,
+}
+
+impl ValueScope {
+    /// Lowers from now on the body written in `file` that the call at `span` of the current file reaches. The site kept
+    /// is that of the first call that left a file, so a chain of `std` calls keeps the user's.
+    pub(in crate::elaboration) fn enter_callee(&mut self, file: FileId, span: Span) -> CallerFile {
+        let caller = CallerFile { file: self.file, called_from: self.called_from };
+        if file != self.file && self.called_from.is_none() {
+            self.called_from = Some(OuterCall { file: self.file, span });
+        }
+        self.file = file;
+        caller
+    }
+
+    /// Back to the caller.
+    pub(in crate::elaboration) fn leave_callee(&mut self, caller: CallerFile) {
+        self.file = caller.file;
+        self.called_from = caller.called_from;
+    }
+}
+
 /// The value a `loop` gives by `break`, replayed for code that stands alone.
 #[derive(Debug, Clone)]
 pub(in crate::elaboration) struct HeldLoopValue {
@@ -92,6 +127,9 @@ pub(in crate::elaboration) struct HeldLoopValue {
 pub(in crate::elaboration) struct ValueScope {
     /// The file of the code being lowered.
     pub(in crate::elaboration) file: FileId,
+    /// The call that led out of the file it is written in, to the body now in `file`: the user's call of a `std`
+    /// function or module (`ValueScope::enter_callee`).
+    pub(in crate::elaboration) called_from: Option<OuterCall>,
     /// The row of T1 the code being lowered stands in: what the evaluator reads to know whether an expression there asks a
     /// known value (`Evaluator::residual`).
     pub(in crate::elaboration) position: &'static crate::types::PositionRow,
@@ -198,6 +236,7 @@ impl ValueScope {
         ValueScope {
             param_locals: BTreeMap::new(),
             file,
+            called_from: None,
             position: crate::types::PositionRow::numbered(20),
             params: BTreeMap::new(),
             locals: Vec::new(),

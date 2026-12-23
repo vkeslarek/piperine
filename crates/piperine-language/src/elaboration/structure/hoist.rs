@@ -25,6 +25,7 @@ use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementRe
 use crate::elaboration::constants::Bindings;
 use super::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::state::CallerFile;
 use super::reach::placement_params::PlacementSite;
 use crate::msl::Diagnostic;
 use crate::stack::Stack;
@@ -489,7 +490,15 @@ impl StructureLowering<'_, '_, '_> {
             }
             let module = self.state.structure.frames[frame].module;
             let entry = self.enter_frame(scope, frame);
+            // the block is read in the module's own file; a fault in a `std` one is labelled with the placement
+            let file = self.state.design.declaration_data(module).file;
+            let caller = self.enter_placement(scope, frame, file);
+            let (before, site) = (self.state.diagnostics.len(), scope.values.called_from);
             let lowered = self.analog().lower_analog(scope, module);
+            if let Some(caller) = caller {
+                scope.values.leave_callee(caller);
+            }
+            self.label_call(before, file, site);
             self.leave_frame(scope, entry);
             if let Some(lowered) = lowered {
                 stmts.get_or_insert_with(Vec::new).extend(lowered);
@@ -497,6 +506,14 @@ impl StructureLowering<'_, '_, '_> {
             frame += 1;
         }
         stmts
+    }
+
+    /// Reads from now on the file `file` of the module of the frame `frame`, reached by the outermost placement of its
+    /// chain, the one the body's own module writes.
+    fn enter_placement(&mut self, scope: &mut ElaboratorScope, frame: usize, file: crate::pom::FileId) -> Option<CallerFile> {
+        let call = *self.placement_chain(frame).first()?;
+        let node = self.state.design.expression_node(call);
+        Some(scope.values.enter_callee(file, node.span))
     }
 
     /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and

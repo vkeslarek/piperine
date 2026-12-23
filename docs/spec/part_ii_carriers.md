@@ -74,7 +74,7 @@ impl<Q, N: Flow<Q>> Conservative for N {}
   quantity's unknowns and residuals, [§17.1](part_v_execution.md#171-convergence), and the default `etol` of crossings,
   [§17.3](part_v_execution.md#173-locating-crossings)) are associated constants of the `impl`, with the defaults of
   [Appendix C.2](appendix_c_implementation.md). A `UNITS` that is not a string literal and an `ABSTOL` that is not
-  positive are `E0204`; a constant of the wrong type is the type error of any associated constant. Two crates that each declare their own `Voltage` declare two quantities: a quantity
+  positive are `E0204`, as is either constant written twice in one `impl`; a constant of the wrong type is the type error of any associated constant. Two crates that each declare their own `Voltage` declare two quantities: a quantity
   is shared by importing it.
 - **§4 rule 8.** `Resolve` is the capability of taking several drives
   ([§3.7.13](part_i_values.md#37-traits)):
@@ -155,7 +155,7 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 | `E0201` | a nature that implements both `Discrete<V>` and `Potential<Q>`, neither, `Discrete` for two `V`, `Potential` for two `Q`, `Flow` for two `Q`, or `Flow` without `Potential` | elaboration |
 | [§2](part_i_values.md#2-repr) | a `V` of `Discrete<V>` that does not implement `Repr` (`E0112`) | elaboration |
 | `E0203` | an `impl Resolve<X, V>` whose `V` is not the `V` of the nature's `Discrete<V>`, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
-| `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, or an `ABSTOL` that is not positive | elaboration |
+| `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, an `ABSTOL` that is not positive, or either written twice | elaboration |
 
 **Examples**
 
