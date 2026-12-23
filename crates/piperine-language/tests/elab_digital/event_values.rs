@@ -42,3 +42,24 @@ fn elab06_ac4_cross_placed_analog_block_accept_e0443_retired() {
         assert_eq!(EventValueSource::events(&printed), Vec::<&str>::new(), "{placed}: {printed}");
     }
 }
+
+#[test]
+fn an_event_placed_in_an_analog_block_is_judged_where_it_is_placed() {
+    // §13 rule 10, §17.3: a tolerance known to be out of range is `E0510` though no reaction watches the event, in an `analog` block and
+    // in a module body; a `cross` in a loop with no trip count is `E0416` (Appendix B.2.1, row 18), and in a `for` it is placed once per
+    // iteration. A `fn` places its `cross` where it is called, which is judged alike.
+    let source = |module: &str, analog: &str| format!("fn crossed(x: f64) -> Event {{ cross(x) }}\nfn wrong(x: f64) -> Event {{ cross(x, -1.0) }}\nmodule Top(p: Electrical) {{ {module} }}\nanalog for Top {{ {analog} i(p) +> v(p); }}\n");
+    for (module, analog, codes) in [
+        ("", "let c = cross(v(p), -1.0);", vec!["E0510"]),
+        ("", "cross(v(p), 1n, 0.0);", vec!["E0510"]),
+        ("let c = cross(v(p), -1.0);", "", vec!["E0510"]),
+        ("", "let c = wrong(v(p));", vec!["E0510"]),
+        ("", "let n = 0; while n < 2 { let c = cross(v(p)); n += 1; }", vec!["E0416"]),
+        ("", "let n = 0; while n < 2 { at(1u); n += 1; }", vec!["E0416"]),
+        ("", "let n = 0; while n < 2 { crossed(v(p)); n += 1; }", vec!["E0416"]),
+        ("let c = cross(v(p), 1n);", "let d = crossed(v(p)); crossed(v(p)); for k in 0..2 { let e = cross(v(p)); }", vec![]),
+    ] {
+        let found = SourceElaboration::run(&source(module, analog), "Top").err().unwrap_or_default();
+        assert_eq!(SourceElaboration::codes(&found), codes, "{module} {analog}: {found:?}");
+    }
+}

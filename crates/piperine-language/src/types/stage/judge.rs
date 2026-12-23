@@ -73,6 +73,9 @@ pub(in crate::types) struct PositionSites {
     /// The value inputs whose written default was refused (`E0311`): what a position of the callee reads through them is
     /// derived from that fault and not said again at a caller's argument.
     refused_inputs: BTreeSet<DeclarationId>,
+    /// The events a reaction body reads, each the whole expression read: a call in one that places a `cross` or an `at` is
+    /// judged once every call has its callee (§13 rule 10).
+    reaction_events: BTreeSet<BodyExpressionId>,
 }
 
 /// What a placement gave one value input of its module: an argument, or nothing when it was left out.
@@ -190,6 +193,11 @@ impl PositionSites {
         self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code: position.code(), words, placed: true, input: None, when_none: None });
     }
 
+    /// Record that a reaction body reads the event `expression`.
+    pub(in crate::types) fn note_reaction_event(&mut self, expression: BodyExpressionId) {
+        self.reaction_events.insert(expression);
+    }
+
     /// Whether `expression` is already recorded as a placement where none may be (a reaction body, row 22, or a function body,
     /// row 24): the judge reports it, wherever it is typed again.
     pub(in crate::types) fn holds_misplaced(&self, expression: BodyExpressionId) -> bool {
@@ -246,6 +254,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
         // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)
         self.checker.state.positions.given_inputs = given;
+        self.judge_reaction_events(&taken);
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;
@@ -334,6 +343,23 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             self.checker.coded(file, code, span, message, "an instance where none may be placed");
         }
         !placed.is_empty()
+    }
+
+    /// `E0350` for each call, in an event a reaction body reads, that places a `cross` or an `at` there: one a `fn` with an `Event`
+    /// result places where it is called (§13 rule 10), and one written as an operand. One recorded as a placement of `taken` is
+    /// reported there.
+    fn judge_reaction_events(&mut self, taken: &PositionSites) {
+        let sources = self.checker.state.result.event_sources();
+        let placed: BTreeSet<BodyExpressionId> = taken.reaction_events.iter().flat_map(|read| sources.placed_in(*read)).collect();
+        for call in placed {
+            if taken.sites.get(&call).is_some_and(|site| site.placed) {
+                continue;
+            }
+            let file = self.checker.file_of_expression(call);
+            let span = self.checker.state.design.expression_node(call).span;
+            let message = "this call places a `cross` or an `at` in a reaction body, which admits no instance (§13 rule 10, Appendix B.2.1, row 22)".to_string();
+            self.checker.coded(file, "E0350", span, message, "an instance where none may be placed");
+        }
     }
 
     /// The placement `expression` is itself, with the name of the module it places.

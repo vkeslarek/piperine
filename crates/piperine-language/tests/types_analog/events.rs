@@ -375,6 +375,28 @@ fn a_placement_in_a_reaction_is_e0350() {
 }
 
 #[test]
+fn a_call_of_a_function_that_places_an_event_source_in_a_reaction_is_e0350() {
+    // §13 rule 10: a `fn` whose result is an `Event` places its `cross` where it is called, and a reaction body admits no placement: at
+    // the call, through another `fn`, as an operand and in a condition; a `cross` that is an operand is no other. A `fn` that places
+    // none is read as the `bool` of its event (rule 2), and a head and an `analog` block admit the placement.
+    let items = "fn crossed(x: f64) -> Event { cross(x) }\nfn through(x: f64) -> Event { crossed(x) }\nfn risen(c: Bit, e: Bit) -> Event { c.rise() && e }\nmodule Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit = false) { }\n";
+    for (body, at) in [
+        ("q <- crossed(v(p));", "crossed(v(p))"),
+        ("let c = through(v(p)); q <- c;", "through(v(p))"),
+        ("if clk.rise() || crossed(v(p)) { q <- true; }", "crossed(v(p))"),
+        ("if clk.rise() || cross(v(p)) { q <- true; }", "cross(v(p))"),
+    ] {
+        let src = format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}");
+        let d = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&d), ["E0350"], "{body}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{body}");
+    }
+    for body in ["digital for Top { on clk.rise() { q <- risen(clk, en); } }", "digital for Top { on through(v(p)) { q <- true; } }", "analog for Top { let c = through(v(p)); crossed(v(p)); }"] {
+        CheckedSource::assert_standard_top_clean(&format!("{items}{body}"), "Top");
+    }
+}
+
+#[test]
 fn emit_is_typed_in_a_reaction() {
     // DIG-05 AC 11 (§19 rules 10 and 11): `emit("conv", code: q, ok: true)` in a reaction has the
     // fields of a value type; `log` and `require` of the stdlib type-check when a reaction calls

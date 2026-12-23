@@ -8,6 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic, BodyE
 use super::check;
 use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee};
+use super::carrier::event_sources::EventSources;
 use crate::pom::CalleeMethod;
 use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
 
@@ -574,6 +575,11 @@ impl<'d> Types<'d> {
     /// What a call or a placement refers to.
     pub fn callee(&self, expr: BodyExpressionId) -> Option<Callee> {
         self.callees.get(&expr).copied()
+    }
+
+    /// The calls of the checked design that place a `cross` or an `at` (Part IV §13 rule 10).
+    pub(crate) fn event_sources(&self) -> EventSources<'_, 'd> {
+        EventSources::new(self.design, &self.callees)
     }
 
     /// The language item of the core module or core function of `std/core.msl` (§14) the call or placement `expr` calls; `None`

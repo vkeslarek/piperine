@@ -6,6 +6,7 @@ pub(super) mod coverage;
 pub(super) mod definition;
 pub(super) mod element_target;
 mod event;
+pub(super) mod event_sources;
 mod reaction;
 pub(super) mod nature_identity;
 pub(super) mod resolve_choice;

@@ -147,7 +147,7 @@ impl AnalogLowering<'_, '_, '_> {
         self.assigns_a_let_a_primitive_reads(module, body).then_some(Unrolling::NamesAssignedValues)
     }
 
-    /// Whether `body` contributes, places a module or a core site, or reads an element of an array of nodes (the node an index
+    /// Whether `body` contributes, places a module, a core site or an event source (§13 rule 10), or reads an element of an array of nodes (the node an index
     /// names is fixed at elaboration, `elements.rs`).
     fn adds_structure(&self, body: &BlockNode) -> bool {
         if crate::pom::BodyWalk::new(self.state.design).nested_statements(&body.statements).iter().any(|s| matches!(self.state.design.statement_node(*s).kind, BodyStatementKind::Contribution { .. })) {
@@ -160,7 +160,8 @@ impl AnalogLowering<'_, '_, '_> {
             },
             _ => false,
         };
-        !self.placements_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some())
+        let events = self.state.types.event_sources();
+        !self.placements_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some() || events.places(*expr))
     }
 
     /// Whether `body` assigns a `let` that a primitive of the module (`ddx`, `ddt`, `delay`, `noise`, `convolve`, `limit`)

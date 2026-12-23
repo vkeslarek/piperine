@@ -7,11 +7,11 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
-use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
+use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 
 use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
-use crate::types::{Builtin, Callee, CheckedType};
+use crate::types::{Builtin, CheckedType};
 
 impl CarrierTyping<'_, '_> {
     /// `infer` of an expression written in an event position: an `Event` is allowed there.
@@ -45,6 +45,10 @@ impl CarrierTyping<'_, '_> {
     /// read is recorded for the elaborator (`Types::event_read`).
     pub(in crate::types) fn event_read_as_bool(&mut self, expr: BodyExpressionId) -> CheckedType {
         self.state.result.event_reads.insert(expr);
+        // in a reaction body what the read places is judged once every call has its callee (`E0350`, §13 rule 10)
+        if self.state.values.context() == TypeCheckContext::Reaction && !self.state.values.in_guard() {
+            self.state.positions.note_reaction_event(expr);
+        }
         CheckedType::Bool
     }
 
@@ -188,8 +192,8 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// Whether `expr`, through parentheses, is a `cross` or an `at` placed in an `analog` block, which is a placement like
-    /// any other there (§13 rule 10): its `Event` is no value out of place.
+    /// Whether `expr`, through parentheses, is a `cross` or an `at` placed in an `analog` block, or a call of a `fn` that places
+    /// one, which is a placement like any other there (§13 rule 10): its `Event` is no value out of place.
     pub(in crate::types) fn is_analog_event_placement(&self, expr: BodyExpressionId) -> bool {
         if self.state.values.context() != TypeCheckContext::Analog {
             return false;
@@ -198,7 +202,7 @@ impl CarrierTyping<'_, '_> {
         while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(placed).kind {
             placed = *inner;
         }
-        matches!(self.state.result.callees.get(&placed), Some(Callee::Core(LanguageItem::Cross | LanguageItem::At)))
+        self.state.result.event_sources().places(placed)
     }
 
     /// The `digital` block `behavior`: the head of each reaction is an `Event` (`E0430`), and a generation `for`/`if` around

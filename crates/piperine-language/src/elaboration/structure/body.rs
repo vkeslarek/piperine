@@ -240,6 +240,7 @@ impl StructureLowering<'_, '_, '_> {
         scope.analog.merged = self.merged_branches(&scope, module);
         self.digital().lower_carriers(0, module);
         self.lower_nested_carrier_demands(&scope, module);
+        self.digital().judge_placed_events(&mut scope, module);
         self.digital().lower_definitions(&mut scope);
         self.hoist_placements(&mut scope);
         scope.analog.addend_lets = self.analog().addend_only_ddt_lets(&scope, module);

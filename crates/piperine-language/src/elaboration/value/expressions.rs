@@ -956,7 +956,7 @@ impl ValueLowering<'_, '_, '_> {
             // `bound_step(dt);` is a statement of the analog block (`analog.rs`).
             BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, out, *expr) => ok &= lowered,
             // A `cross` or an `at` that stands alone in an `analog` block is watched by no reaction: it holds no value (§13 rule 10)
-            BodyStatementKind::Expression { expression: expr, .. } if scope.analog.in_analog_block && matches!(self.typed(*expr), Some(CheckedType::Event)) => {}
+            BodyStatementKind::Expression { expression: expr, .. } if scope.analog.in_analog_block && matches!(self.typed(*expr), Some(CheckedType::Event)) => ok &= self.digital().judge_unwatched_event(scope, *expr),
             BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {
                 Some(lowered) if i + 1 == count && !semi => *value = Some(lowered),
                 Some(lowered) => out.push(self.statement(Statement::Expression(lowered))),
@@ -1002,7 +1002,7 @@ impl ValueLowering<'_, '_, '_> {
             // A `cross` or an `at` placed in an `analog` block is watched by no reaction: the name holds no value (§13 rule 10)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Event)) => {
                 self.bind_source(scope, binding, init);
-                true
+                self.digital().judge_unwatched_event(scope, init)
             }
             // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),

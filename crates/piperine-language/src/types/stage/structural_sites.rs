@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::elaboration::{CoreSite, ProbeChoices};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design, LanguageItem};
+use crate::types::carrier::event_sources::EventSources;
 use crate::types::{Callee, CheckedType};
 
 use super::judge::GivenInput;
@@ -76,7 +77,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         contributes || self.places(statements, roots) || self.places_core_sites(statements)
     }
 
-    /// Whether `statements` place a core site (§8.3.6): each is a placement, one copy per iteration of the loop around it.
+    /// Whether `statements` place a core site (§8.3.6) or an event source (§13 rule 10): each is a placement, one copy per iteration of the loop around it.
     fn places_core_sites(&self, statements: &[crate::pom::BodyStatementId]) -> bool {
         let walk = BodyWalk::new(self.design);
         let mut below = Vec::new();
@@ -85,7 +86,8 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
                 walk.descendants_depth_first(expression, &mut below);
             }
         }
-        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()))
+        let sources = EventSources::new(self.design, self.callees);
+        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()) || sources.places(expression))
     }
 
     /// Whether `statements` and `roots` place an instance: a call whose callee the check recorded as a module.

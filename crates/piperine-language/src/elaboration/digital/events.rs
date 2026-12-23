@@ -170,6 +170,32 @@ impl DigitalLowering<'_, '_, '_> {
         Some(vec![self.statement(Statement::Expression(whole))])
     }
 
+    /// Judges the event `placed`, which no reaction watches, as a watched one is judged (§13 rule 10): the tolerances of a `cross`
+    /// (`E0510`), and what a `fn` that places one computes. It leaves nothing in the IR; whether it stands.
+    pub(in crate::elaboration) fn judge_unwatched_event(&mut self, scope: &mut ElaboratorScope, placed: BodyExpressionId) -> bool {
+        let placed = self.peel_parentheses(placed);
+        match self.state.types.core_item(placed) {
+            Some(LanguageItem::Cross) => {
+                let reported = self.state.diagnostics.len();
+                let slots = self.state.types.binding(placed).map_or_else(Vec::new, <[_]>::to_vec);
+                slots.into_iter().skip(1).all(|tolerance| self.tolerance(scope, tolerance).is_some()) && self.state.diagnostics.len() == reported
+            }
+            Some(_) => true,
+            None => self.disjuncts(scope, placed).is_some(),
+        }
+    }
+
+    /// Judges the event sources the `let`s of `module` place, watched or not: the tolerances of each `cross` (`E0510`, §17.3).
+    pub(in crate::elaboration) fn judge_placed_events(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) {
+        for child in self.state.design.declaration_data(module).children.clone() {
+            let DeclarationKind::Let(declared) = &self.state.design.declaration_data(child).kind else { continue };
+            let value = declared.value;
+            if self.state.types.core_item(self.peel_parentheses(value)) == Some(LanguageItem::Cross) {
+                self.judge_unwatched_event(scope, value);
+            }
+        }
+    }
+
     /// The disjuncts of the head `expr`. `None` after a diagnostic.
     pub(in crate::elaboration) fn disjuncts(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<Vec<Disjunct>> {
         let node = self.state.design.expression_node(expr).clone();
