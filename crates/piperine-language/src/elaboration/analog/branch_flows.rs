@@ -4,7 +4,7 @@
 //! (`flow_order.rs`), so the read sees the sum of every contribution wherever it stands.
 
 use super::AnalogLowering;
-use super::state::{FlowRead, FlowSum, FlowTerm};
+use super::state::{FlowRead, FlowSum, ContributionTerm};
 use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -180,7 +180,7 @@ impl AnalogLowering<'_, '_, '_> {
         let reported = self.state.diagnostics.len();
         let term = self.standalone_term(scope, rhs, span, sum.plus != plus);
         self.state.diagnostics.truncate(reported);
-        self.state.analog.flow_terms.push(FlowTerm { plus: sum.plus, minus: sum.minus, term });
+        self.state.analog.flow_terms.push(ContributionTerm { plus: sum.plus, minus: sum.minus, term });
     }
 
     /// The right side `rhs` of a contribution lowered with no local in reach, guarded, negated when `negated`.
@@ -206,7 +206,7 @@ impl AnalogLowering<'_, '_, '_> {
         let pending_reads: std::collections::BTreeMap<LoweredExpr, usize> = reads.iter().enumerate().map(|(at, read)| (read.pending, at)).collect();
         let mut broken = vec![false; reads.len()];
         for (at, read) in reads.iter().enumerate() {
-            let own: Vec<&FlowTerm> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).collect();
+            let own: Vec<&ContributionTerm> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).collect();
             if own.iter().any(|term| term.term.is_none()) {
                 self.refuse(read.file, read.span, crate::refusal::forms::AnalogForm::FlowSumContributionThatBindsLocal);
                 broken[at] = true;
@@ -226,7 +226,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Whether the terms of the branch `read` names reach, through the pending_reads they hold, a read of the same branch.
-    fn sum_reads_itself(&self, read: &FlowRead, terms: &[FlowTerm], reads: &[FlowRead], pending_reads: &std::collections::BTreeMap<LoweredExpr, usize>) -> bool {
+    fn sum_reads_itself(&self, read: &FlowRead, terms: &[ContributionTerm], reads: &[FlowRead], pending_reads: &std::collections::BTreeMap<LoweredExpr, usize>) -> bool {
         let mut pending = vec![(read.plus, read.minus)];
         let mut visited: Vec<(Terminal, Terminal)> = Vec::new();
         while let Some(ends) = pending.pop() {
@@ -281,7 +281,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Gives the pending of `read` the sum of the terms of its branch, negated when the read names the branch the other
     /// way round than the sum.
-    fn patch_flow_read(&mut self, read: &FlowRead, terms: &[FlowTerm]) {
+    fn patch_flow_read(&mut self, read: &FlowRead, terms: &[ContributionTerm]) {
         let origin = self.state.builder.expression_origin(read.pending).cloned();
         let Some(origin) = origin else { return };
         let own: Vec<(Terminal, LoweredExpr)> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).filter_map(|term| term.term.map(|value| (term.plus, value))).collect();

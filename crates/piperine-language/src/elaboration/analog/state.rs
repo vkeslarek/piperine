@@ -29,7 +29,7 @@ pub(in crate::elaboration) struct AnalogSites {
     /// into the sum of the contributions as the code that stands alone reads them (`branch_flows.rs`).
     pub(in crate::elaboration) flow_reads: Vec<FlowRead>,
     /// The contributions to a branch whose flow sum is read where code stands alone, each as that code reads it.
-    pub(in crate::elaboration) flow_terms: Vec<FlowTerm>,
+    pub(in crate::elaboration) flow_terms: Vec<ContributionTerm>,
     /// The branches whose flow the module reads inside the input of a primitive that evaluates it where code stands alone.
     pub(in crate::elaboration) standalone_flows: Vec<(Terminal, Terminal)>,
 }
@@ -51,7 +51,7 @@ pub(in crate::elaboration) struct FlowRead {
 
 /// A contribution to a branch whose flow sum is read where code stands alone.
 #[derive(Clone, Copy)]
-pub(in crate::elaboration) struct FlowTerm {
+pub(in crate::elaboration) struct ContributionTerm {
     /// The branch as the contribution names it.
     pub(in crate::elaboration) plus: Terminal,
     /// The second terminal of the contribution.
