@@ -243,14 +243,6 @@ fn ref01_ac1_row_constant_family_reached_evaluate_form_type() {
 }
 
 #[test]
-fn an_expect_of_a_none_says_its_message_at_elaboration() {
-    // H.4 rule 2 (T264): the diagnostic of `expect` carries its message, `E0104` at elaboration
-    let source = "fn o() -> u8? { None }\nconst K: u8 = o().expect(\"no tap\");\nmodule Top() { p: u8 = K; }";
-    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
-    assert!(found.iter().any(|(code, message)| code == "E0104" && message.contains("`expect` of a `None`: no tap")), "{found:?}");
-}
-
-#[test]
 fn a_str_literal_pattern_is_refused_by_name() {
     // REF-01 (T264): a `str` literal pattern over a `str` inside a tuple is `P0001` naming the form, never a type mismatch
     // of `str` with `str`

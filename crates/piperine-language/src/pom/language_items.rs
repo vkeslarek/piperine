@@ -433,8 +433,6 @@ pub enum LanguageItem {
     OptionIsNone,
     /// `std::option::Option::unwrap`, the payload of a `Some`; panics on `None` (§1 rule 11) (H.4).
     OptionUnwrap,
-    /// `std::option::Option::expect`, the payload of a `Some`; panics on `None` with `msg` (H.4).
-    OptionExpect,
     /// `std::option::Option::unwrap_or`, the payload of a `Some`, `d` on `None`; `d` is always evaluated (H.4).
     OptionUnwrapOr,
     /// `std::option::Option::unwrap_or_else`, the payload of a `Some`, `f()` on `None`; `f` is called only then (H.4).
@@ -743,7 +741,6 @@ impl LanguageItem {
         (LanguageItem::OptionIsSome, "option::Option::is_some", ItemShape::Method),
         (LanguageItem::OptionIsNone, "option::Option::is_none", ItemShape::Method),
         (LanguageItem::OptionUnwrap, "option::Option::unwrap", ItemShape::Method),
-        (LanguageItem::OptionExpect, "option::Option::expect", ItemShape::Method),
         (LanguageItem::OptionUnwrapOr, "option::Option::unwrap_or", ItemShape::Method),
         (LanguageItem::OptionUnwrapOrElse, "option::Option::unwrap_or_else", ItemShape::Method),
         (LanguageItem::OptionMap, "option::Option::map", ItemShape::Method),

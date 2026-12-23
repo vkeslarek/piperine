@@ -301,10 +301,9 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
     // payload as its parameter and its body's type is the result's.
     // the second field of each row is the intrinsic row the call is, `None` for a method `std/option.msl` writes in MSL, whose
     // call is the method of the project it resolves to (re-pinned by T250, C148: `Option`'s methods are ordinary ones, and only
-    // `unwrap` and `expect` are `extern "intrinsic"`); the fourth says whether the result is the optional of the type
-    let rows: [(&str, Option<CalleeMethod>, CheckedType, bool); 12] = [
+    // `unwrap` is `extern "intrinsic"`); the fourth says whether the result is the optional of the type
+    let rows: [(&str, Option<CalleeMethod>, CheckedType, bool); 11] = [
         ("o.unwrap()", Some(CalleeMethod::Unwrap), CheckedType::UnsignedInteger(8), false),
-        ("o.expect(\"it is there\")", Some(CalleeMethod::Expect), CheckedType::UnsignedInteger(8), false),
         ("o.unwrap_or(4)", None, CheckedType::UnsignedInteger(8), false),
         ("o.unwrap_or_else(|| 4)", None, CheckedType::UnsignedInteger(8), false),
         ("o.map(|x| x + 1)", None, CheckedType::UnsignedInteger(8), true),

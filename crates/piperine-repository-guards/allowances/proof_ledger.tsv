@@ -239,3 +239,6 @@ composite-values	C28	run elabctl names no test a_recursion_reached_from_analog_i
 composite-values	C29	run elabctl names no test an_unfoldable_recursion_from_analog_is_e0126
 generics	C117	run elabhandles names no test a_node_chosen_through_a_function_that_reads_the_run_is_e0133
 msl-digital	C43	run tev names no test cross_or_at_outside_an_event_position_is_e0443
+# spec-closure T350 (CHK-01 AC 6): `Option::expect` left the library, so the msl-fixes proofs of its payload and its message have no test of those names; the `unwrap` test is renamed to what it proves now, unwrap_of_some_gives_the_payload.
+msl-fixes	C65	run scat names no test unwrap_and_expect_of_some_give_the_payload
+msl-fixes	C67	run scat names no test expect_of_none_faults_with_its_message

@@ -411,10 +411,7 @@ impl ValueLowering<'_, '_, '_> {
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
                 return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
             }
-            CalleeMethod::Unwrap | CalleeMethod::Expect => {
-                let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
-                return self.lower_unwrap(scope, method, recv, &args, ty, origin);
-            }
+            CalleeMethod::Unwrap => return self.lower_unwrap(scope, recv, ty, origin),
             // the rows whose result is a `T?` (`checked_*`, `then`, `then_some`, `first`, `last`, `get`)
             _ => {
                 let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
