@@ -311,8 +311,8 @@ impl Table {
                         continue;
                     }
                     let phasor = match probe {
-                        Probe::Node { id, .. } => step.get_node(id),
-                        Probe::Flow { branch, .. } => step.get_branch(branch.clone()),
+                        Probe::Node { id, .. } => step.get_node(id).copied(),
+                        Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
                         Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
                         Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::OperatingPointVariable { .. } => None,
                     };
