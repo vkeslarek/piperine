@@ -265,7 +265,7 @@ fn an_element_index_that_is_a_loop_variable_folds_per_iteration() {
     // and consumer and the probe records (1, 0, 1): the producer of lane 1 drives `false`.
     let built = Model::of("array.msl").built("LoopBench");
     let seen = built.run(20e-9, 1e-9);
-    let lanes = Model::records(&built, &seen, "loop");
+    let lanes = Model::records(&built, &seen, "lanes");
     assert_eq!(lanes.first(), Some(&vec![("first".to_string(), 1), ("second".to_string(), 0), ("third".to_string(), 1)]), "lane 1 is low: {lanes:?}");
 }
 
@@ -299,7 +299,7 @@ fn an_array_of_bundles_of_a_generic_length_runs_with_each_length() {
     assert_eq!(lanes.first(), Some(&vec![("first".to_string(), 1), ("second".to_string(), 0)]), "N = 2: {lanes:?}");
     let three = Model::of("array.msl").built("BankBench3");
     let seen = three.run(20e-9, 1e-9);
-    let lanes = Model::records(&three, &seen, "loop");
+    let lanes = Model::records(&three, &seen, "lanes");
     assert_eq!(lanes.first(), Some(&vec![("first".to_string(), 1), ("second".to_string(), 0), ("third".to_string(), 1)]), "N = 3: {lanes:?}");
 }
 
@@ -308,7 +308,7 @@ fn a_generation_loop_drives_each_element_of_an_array_of_bundles_by_its_index() {
     // §7 rule 11, §8.2.23: `for k in 0..N { ts[k].a = k == N - 1; }` with `N = 3` drives only the last lane high: (0, 0, 1)
     let built = Model::of("array.msl").built("DirectBench");
     let seen = built.run(20e-9, 1e-9);
-    let lanes = Model::records(&built, &seen, "loop");
+    let lanes = Model::records(&built, &seen, "lanes");
     assert_eq!(lanes.first(), Some(&vec![("first".to_string(), 0), ("second".to_string(), 0), ("third".to_string(), 1)]), "{lanes:?}");
 }
 
@@ -317,7 +317,7 @@ fn an_array_of_bundles_of_a_computed_length_runs() {
     // §7 rule 11, §1.2: `[Lane; N + 1]` with `N = 2` is three lanes, of which only lane 0 is driven high: (1, 0, 0)
     let built = Model::of("array.msl").built("WideBench");
     let seen = built.run(20e-9, 1e-9);
-    let lanes = Model::records(&built, &seen, "loop");
+    let lanes = Model::records(&built, &seen, "lanes");
     assert_eq!(lanes.first(), Some(&vec![("first".to_string(), 1), ("second".to_string(), 0), ("third".to_string(), 0)]), "{lanes:?}");
 }
 

@@ -51,7 +51,7 @@ module ColumnBench() {
 
 /// Records the `b` of three lanes at each rising edge.
 module Probe3(in clk: Bit, in ps: [Lane; 3]) { }
-digital for Probe3 { on clk.rise() { emit("loop", first: ps[0].b, second: ps[1].b, third: ps[2].b); } }
+digital for Probe3 { on clk.rise() { emit("lanes", first: ps[0].b, second: ps[1].b, third: ps[2].b); } }
 
 /// Three lanes in one array, each given to a producer and a consumer by a generation loop over the element index: the producer of
 /// the middle lane drives `false`, the others `true`.

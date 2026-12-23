@@ -216,7 +216,7 @@ module Watch() { r: f64 = 2.0; }
 digital for Watch {
     on r.changed() { emit(\"changed\", t: now()); }
     on at(0.5m) { emit(\"before\", prev: r.prev(), value: r); }
-    on at(2m) { emit(\"after\", prev: r.prev(), value: r); }
+    on at(2m) { emit(\"later\", prev: r.prev(), value: r); }
 }
 module Top() {
     signal a: Electrical;
@@ -246,7 +246,7 @@ fn prev_of_a_param_reads_its_own_value_then_the_value_before_a_set() {
     let records = BoundSession::watched(vec![], Some((5.0, 1e-3)));
     let at = |stream: &str| records.iter().find(|(_, s, _)| s == stream).map(|(_, _, fields)| (ValueReading::field(fields, "prev"), ValueReading::field(fields, "value"))).unwrap_or_else(|| panic!("no `{stream}` record in {records:?}"));
     assert_eq!(at("before"), (2.0, 2.0), "before any set: its own value");
-    assert_eq!(at("after"), (2.0, 5.0), "after the set: the value before it");
+    assert_eq!(at("later"), (2.0, 5.0), "after the set: the value before it");
 }
 
 #[test]

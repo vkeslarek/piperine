@@ -48,7 +48,7 @@ print = ["StateMachine.cap", "StateMachine.phase", "StateMachine.fault", "StateM
 streams = ["phase", "trips"]
 
 # The closed loop: PWM, 10 us RC, 8-bit ADC at each wrap, a Q6 PI in a reaction; 100 samples in 100 us, a
-# row every 10 ns. `loop` records the controller's decisions, `checks` the monitors and `regulated`.
+# row every 10 ns. `control` records the controller's decisions, `checks` the monitors and `regulated`.
 [run.pi_loop]
 top = "PiLoop"
 analysis = "transient"
@@ -56,7 +56,7 @@ stop = 100e-6
 max_step = 1e-8
 print_step = 1e-8
 print = ["PiLoop.code", "PiLoop.duty", "PiLoop.filtered"]
-streams = ["loop", "checks"]
+streams = ["control", "checks"]
 
 # A half-bridge two levels deep (HalfBridge, Leg, GateDriver): 1 us commands behind 50 ns drivers into a 1 us RL
 # load, the host ramping the supply from 0.5 to 1 V; `checks` holds the interlock's `Never` records.

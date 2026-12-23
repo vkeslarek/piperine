@@ -81,7 +81,7 @@ impl PiController {
     }
 }
 
-/// The run read as samples: the table's committed codes and duties, the `loop` and `checks` records.
+/// The run read as samples: the table's committed codes and duties, the `control` and `checks` records.
 struct Samples;
 
 impl Samples {
@@ -102,9 +102,9 @@ impl Samples {
         PrintedColumn::integers(&ran.table, name).into_iter().map(|(_, value)| value as i64).collect()
     }
 
-    /// The `loop` records, in delivery order.
+    /// The `control` records, in delivery order.
     fn loop_records(ran: &CompletedRun) -> Vec<&Record> {
-        ran.records.iter().filter(|record| record.stream == "loop").collect()
+        ran.records.iter().filter(|record| record.stream == "control").collect()
     }
 
     /// The integer field `name` of `record`.
@@ -126,7 +126,7 @@ impl Samples {
 #[test]
 fn every_duty_follows_the_pi_reference() {
     // IT-08 AC 1: for each of the 100 samples the duty the run committed equals the Q6 PI reference's on the
-    // committed codes, bit for bit, in the table and in the `loop` record
+    // committed codes, bit for bit, in the table and in the `control` record
     let ran = Suite::get().ran(PiLoopScenario::RUN);
     let (code, duty) = (Samples::column(ran, "code"), Samples::column(ran, "duty"));
     let records = Samples::loop_records(ran);
@@ -167,7 +167,7 @@ fn every_regulated_check_passes_after_50_microseconds() {
 
 #[test]
 fn one_loop_record_per_sample() {
-    // IT-08 AC 4: the `loop` stream holds exactly 100 records, each with the sample's code, error and duty, one
+    // IT-08 AC 4: the `control` stream holds exactly 100 records, each with the sample's code, error and duty, one
     // per wrap, 205 ns after it (the end of the conversion)
     let ran = Suite::get().ran(PiLoopScenario::RUN);
     let records = Samples::loop_records(ran);
@@ -197,7 +197,7 @@ fn the_table_has_10001_rows_on_the_10_nanoseconds_grid() {
 #[test]
 fn the_duty_saturates_and_the_integrator_holds() {
     // IT-08 AC 6: the first samples see the full error: the duty saturates at 100 and the integral holds while
-    // the output is saturated in the error's direction: the run's own integral, read from its `loop` records
+    // the output is saturated in the error's direction: the run's own integral, read from its `control` records
     // (the term the sample saw, before its update), does not move across a saturated sample
     let ran = Suite::get().ran(PiLoopScenario::RUN);
     let reference = Samples::reference(ran);
