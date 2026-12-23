@@ -254,8 +254,8 @@ impl<'a> DcSolver<'a> {
         self
     }
 
-    /// The solve as a point of a DC sweep (§11.1.1): `analysis(Analysis::DcSweep)` holds in it beside
-    /// `analysis(Analysis::Dc)`, where an operating point alone holds `Dc` only.
+    /// The solve as a point of a DC sweep (§11.1.1): the session net of linkage `ANALYSIS_DC_SWEEP` holds in it beside
+    /// that of `ANALYSIS_DC`, so `is_operating_point()` is false here and true at an operating point alone.
     pub fn as_a_sweep_point(mut self) -> Self {
         self.sweep_point = true;
         self

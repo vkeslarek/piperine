@@ -82,7 +82,7 @@ the analog solver (a node potential or a branch flow), a store of bytes in the d
 | private | the instance's own; nothing else reaches it |
 | **port** | the one the netlist connects, by position |
 | **parameter** | one that the host writes under the pin's name |
-| ten **session nets** | one that the session provides for the whole design: the temperature, whether it was given, the time resolution, the four kinds of analysis, the events `START` and `SETTLE`, and a named *session parameter* |
+| eleven **session nets** | one that the session provides for the whole design: the temperature, whether it was given, the time resolution, the five kinds of analysis, the events `START` and `SETTLE`, and a named *session parameter* |
 
 **The catalogue of analog tables.**
 
