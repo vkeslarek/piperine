@@ -16,10 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BinaryOp, DispatchArm, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
+use crate::model::{Expression, IrOrigin, Local, Projection, Statement, ValueType};
 
 use super::block::Written;
-use super::dispatch::Dispatch;
 use super::need::Need;
 use super::point::HeldAtPoint;
 use super::shape::{Part, Tangent, TangentShape};
@@ -206,7 +205,7 @@ pub(crate) struct TangentFrame {
 impl TangentFrame {
     /// The frame of a function with the locals `locals` whose body is `body`.
     pub(crate) fn of_function(builder: &IrBuilder, locals: Vec<Local>, body: ExpressionId) -> Self {
-        let mut frame = Self::scanned(builder, FrameKind::Function, locals, &[], Some(body));
+        let frame = Self::scanned(builder, FrameKind::Function, locals, &[], Some(body));
         frame
     }
 
@@ -527,11 +526,6 @@ impl Differentiation<'_> {
             Tangent::Zero => None,
             Tangent::Of(tangent) => Some(tangent),
         })
-    }
-
-    /// The type a loop or a choice yields when its value carries a tangent: the value and its tangent, a pair.
-    fn yield_type(&self, value_type: &ValueType) -> ValueType {
-        if self.carries(value_type) { ValueType::Tuple(vec![value_type.clone(), value_type.clone()]) } else { value_type.clone() }
     }
 
     /// The locals the statements `body` bind or assign, the bodies of the closures written in them included.

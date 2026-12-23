@@ -731,8 +731,9 @@ impl Block {
         let t_squared = s.binary(BinaryOp::Mul, t, again);
         let sum = s.binary(BinaryOp::Add, m, t_squared);
         let bind_u = s.bind(2, sum);
-        let contribute = Operators::contribute(builder, t);
-        let bound = builder.statement(Statement::BoundStep { site: 0, value: t, when: None });
+        let [contributed, step] = [(); 2].map(|()| Writer::new(builder).local(0, ValueType::F64));
+        let contribute = Operators::contribute(builder, contributed);
+        let bound = builder.statement(Statement::BoundStep { site: 0, value: step, when: None });
         let local = |name: &str, mutable: bool| Local { name: name.into(), value_type: ValueType::F64, mutable };
         let u = Writer::new(builder).local(2, ValueType::F64);
         Block { prefix: vec![bind_t, bind_m, contribute, bound, scale, bind_u], value: u, locals: vec![local("t", false), local("m", true), local("u", false)] }
@@ -1127,14 +1128,23 @@ fn the_tangent_of_abs_is_signum_times_the_tangent_at_negative_zero_and_nan() {
 
 #[test]
 fn a_call_through_a_fn_pointer_has_a_tangent_only_when_no_argument_moves() {
-    // `f(1.5)` with `f` a `fn` pointer the block does not know: its argument is constant, so the call is constant
-    let constant = Captured::tangent(0.7, |b| {
+    // `g(1.5)` with `g` a `fn` pointer the run chooses: its argument is constant, so the call is constant; the call whose argument
+    // moves is refused (`a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused`)
+    let constant = TangentPass::derivative(0.7, |b| {
         let mut s = Writer::new(b);
-        let callee = s.local(2, ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)));
-        let argument = s.real(1.5);
-        s.add(Expression::CallValue { callee, arguments: vec![argument] }, ValueType::F64)
+        let functions = [Callees::product(&mut s), Callees::product(&mut s)];
+        let pointer = ValueType::Fn(vec![ValueType::F64, ValueType::F64], Box::new(ValueType::F64));
+        let [first, second] = functions.map(|function| s.add(Expression::FunctionRef(function), pointer.clone()));
+        let (x, zero) = (s.variable(), s.real(0.0));
+        let positive = s.binary(BinaryOp::GreaterThan, x, zero);
+        let chosen = s.choice(positive, first, second);
+        let bind = s.bind(0, chosen);
+        let callee = s.local(0, pointer.clone());
+        let (left, right) = (s.real(1.5), s.real(2.0));
+        let value = s.add(Expression::CallValue { callee, arguments: vec![left, right] }, ValueType::F64);
+        Program { locals: vec![Program::local("g", pointer, false)], statements: vec![bind], value }
     });
-    assert_eq!(constant, 0.0, "a call whose arguments do not move has the tangent 0");
+    assert_eq!(constant.real(), 0.0, "a call whose arguments do not move has the tangent 0");
 }
 
 #[test]

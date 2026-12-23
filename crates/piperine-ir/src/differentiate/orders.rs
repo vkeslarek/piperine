@@ -67,7 +67,7 @@ pub(crate) struct Orders<'b> {
     /// The values the `return`s of each dispatch around the point give, innermost last.
     returns: Vec<Made>,
     /// The `ddx` of the source met, by the place they stand at.
-    sources: BTreeMap<(String, u32, u32), usize>,
+    sources: BTreeMap<(std::sync::Arc<str>, u32, u32), usize>,
     /// The copies met of each of them.
     copies: Vec<BTreeSet<ExpressionId>>,
     /// The `ddx` looked for.

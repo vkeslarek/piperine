@@ -3485,7 +3485,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `check::a_result_read_by_two_expressions_checks` passes (`ir-model`)
+- [x] `check::a_result_read_by_two_expressions_has_two_parents` passes (`ir-model`; T778 amends the rule of this task)
 - [x] `cargo test -p piperine-transpile` passes (R-6: no other code leaned on the check)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/check.rs`

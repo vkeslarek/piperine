@@ -2,7 +2,7 @@
 //! binding, and an `analog` `let` that shadows a param, a port, a signal or a body `let`
 //! is listed under `analog.<name>` alone (D-14). Each test builds a body by hand and reads its table.
 
-use piperine_ir::{BodyId, BodySpec, BodyNode, BodyParam, Ir, IrBuilder, IrOrigin, Expression, Observable, ObservableScope, NodeRole, Local, Statement, ValueType};
+use piperine_ir::{BodyId, BodySpec, BodyNode, BodyParam, Ir, InstanceSpec, IrBuilder, IrOrigin, NodeRef, TypeConstant, Expression, Observable, ObservableScope, NodeRole, Local, Statement, ValueType};
 use piperine_ir_fixtures::devices::Devices;
 
 /// One body `Shape(p)` with a param `gain`, a port `p`, and the means to list `let`s.
@@ -120,7 +120,15 @@ fn the_statements_of_the_observation_bind_what_two_observables_read() {
         let observable = Observable { name: name.into(), scope: ObservableScope::Body, expression, origin: Shape::origin(), observed: false, shadowed: false };
         assert!(shape.builder.observable(shape.body, observable).expect("body in range"));
     }
-    let top = Devices::alone(&mut shape.builder, shape.body, "Shape", 1, vec![]);
+    let top = shape.builder.instance(InstanceSpec {
+        path: "Shape".into(),
+        name: "Shape".into(),
+        body: shape.body,
+        parent: None,
+        nodes: vec![NodeRef::Ground],
+        params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))],
+        origin: Shape::origin(),
+    });
     let ir: Ir = shape.builder.finish(top);
     assert_eq!(ir.check(), vec![], "{ir}");
     let body = ir.bodies().next().expect("body");

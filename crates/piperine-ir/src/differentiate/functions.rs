@@ -17,7 +17,7 @@ use crate::build::BuildFunctionSpec;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
 use crate::model::{DispatchArm, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
-use super::shape::{Part, Tangent};
+use super::shape::Tangent;
 use super::statements::TangentFrame;
 use super::{Differentiation, NotDifferentiable};
 

@@ -33,7 +33,6 @@
 //! A zero is folded as it is built (`0 + x`, `0 · x`), so the derivative of an expression that
 //! does not read the variable is the literal `0.0`.
 
-use std::collections::BTreeMap;
 use std::fmt;
 
 mod block;
@@ -54,8 +53,8 @@ use statements::TangentFrame;
 use serde::{Deserialize, Serialize};
 
 use crate::build::IrBuilder;
-use crate::ids::{BodyId, ExpressionId, StatementId};
-use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, Local, MathFn, Statement, Terminal, UnaryOp, ValueMethod, ValueType};
+use crate::ids::{ExpressionId, StatementId};
+use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, MathFn, Statement, Terminal, UnaryOp, ValueMethod, ValueType};
 use crate::real::IrReal;
 
 /// What an expression is differentiated against.

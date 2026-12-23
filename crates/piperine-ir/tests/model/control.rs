@@ -374,11 +374,12 @@ impl Counting {
         let mut x = Shape::digital_expression_builder(b, 9);
         let (read, zero, one) = (x.local(0, ValueType::F64), x.real(0.0), x.real(1.0));
         let positive = x.bin(BinaryOp::GreaterThan, read, zero, ValueType::Bool);
-        let below = x.bin(BinaryOp::Sub, read, one, ValueType::F64);
+        let (from, last) = (x.local(0, ValueType::F64), x.local(0, ValueType::F64));
+        let below = x.bin(BinaryOp::Sub, from, one, ValueType::F64);
         let again = x.call(me, vec![below], ValueType::F64);
         let temperature = Shape::temperature(b, 9);
         let sum = Shape::digital_expression_builder(b, 9).bin(BinaryOp::Add, again, temperature, ValueType::F64);
-        let body = Shape::digital_expression_builder(b, 9).if_(positive, sum, read, ValueType::F64);
+        let body = Shape::digital_expression_builder(b, 9).if_(positive, sum, last, ValueType::F64);
         Shape::function(b, name, body)
     }
 }

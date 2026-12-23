@@ -35,8 +35,9 @@ impl Shape {
             let table: Vec<(IrReal, IrReal)> = samples.iter().map(|(a, v)| (IrReal::new(*a), IrReal::new(*v))).collect();
             let control = TableControl { degree: TableDegree::Linear, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
             let value = b.expression(Expression::Table { abscissa: x, table: table.clone(), control }, ValueType::F64, Shape::origin());
-            let slope = b.expression(Expression::TableSlope { abscissa: x, table: table.clone(), control }, ValueType::F64, Shape::origin());
-            let curvature = b.expression(Expression::TableDerivative { abscissa: x, order: 2, table, control }, ValueType::F64, Shape::origin());
+            let (again, last) = (ExpressionBuilder::copy(b, x), ExpressionBuilder::copy(b, x));
+            let slope = b.expression(Expression::TableSlope { abscissa: again, table: table.clone(), control }, ValueType::F64, Shape::origin());
+            let curvature = b.expression(Expression::TableDerivative { abscissa: last, order: 2, table, control }, ValueType::F64, Shape::origin());
             let sum = Shape::expression_builder(b).binary(BinaryOp::Add, value, slope);
             let sum = Shape::expression_builder(b).binary(BinaryOp::Add, sum, curvature);
             (vec![], sum)
@@ -201,9 +202,10 @@ fn a_built_ir_checks_clean() {
     for terms in [300, 10_000] {
         assert_eq!(Shape::deep_sum(terms).check(), Vec::<Broken>::new(), "a sum of {terms} terms");
     }
-    // An expression id shared by both operands, 40 times over, is checked once per id.
+    // An expression id shared by both operands, 40 times over, is checked once per id: each is named once, for its second parent.
     let started = std::time::Instant::now();
-    assert_eq!(Shape::shared_sum(40).check(), Vec::<Broken>::new());
+    let shared = Shape::shared_sum(40).check();
+    assert_eq!((shared.len(), Entries::with(&shared, "has two parents").len()), (40, 40), "{shared:?}");
     assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
 }
 
@@ -265,9 +267,9 @@ fn an_instance_with_wrong_arity_is_named() {
     assert_eq!(hits[0].item, "instance Divider.r2");
 }
 
-/// A result is a named value: one `ac_stim` node read by two parent expressions is one site, and the whole check is clean.
+/// A value used twice is a local: one `ac_stim` node under two parent expressions is one site, and is refused for its second parent.
 #[test]
-fn a_result_read_by_two_expressions_checks() {
+fn a_result_read_by_two_expressions_has_two_parents() {
     let clean = Json::broken(Corpus::value());
     assert_eq!(clean, Vec::new(), "the corpus itself checks clean");
     let mut v = Corpus::value();
@@ -276,7 +278,8 @@ fn a_result_read_by_two_expressions_checks() {
     // a second parent of the one `ac_stim` node: a negation of it stands where a real did
     Json::set_kind(&mut v, reals[0], json!({"Unary": {"operator": "Neg", "expression": stimulus}}));
     let broken = Json::broken(v);
-    assert_eq!(broken, Vec::new(), "{broken:?}");
+    assert_eq!(broken.len(), 1, "{broken:?}");
+    assert_eq!(broken[0].what, format!("expression {stimulus} has two parents: a value used twice is a local"));
 }
 
 #[test]
@@ -349,7 +352,13 @@ impl Observables {
         let origin = v["expressions"][0]["origin"].clone();
         v["bodies"][body]["observables"] = json!([]);
         for (name, scope, expression) in entries {
-            let entry = json!({"name": name, "scope": scope, "expression": expression, "origin": origin});
+            // an observable holds its own expression: a copy of the one named, when the arena has it
+            let arena = v["expressions"].as_array_mut().expect("the arena");
+            let place = arena.get(*expression).cloned().map_or(*expression, |own| {
+                arena.push(own);
+                arena.len() - 1
+            });
+            let entry = json!({"name": name, "scope": scope, "expression": place, "origin": origin});
             v["bodies"][body]["observables"].as_array_mut().expect("the table").push(entry);
         }
         Json::broken(v)

@@ -23,8 +23,8 @@ use devices::Devices;
 use crate::machine::{Machine, Point};
 use crate::tangents::Bench;
 use piperine_ir::{
-    BodySpec, Branch, BranchKind, ConvolutionSite, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, BodyId, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
+    BodySpec, Branch, BranchKind, ConvolutionSite, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, IrReal, Statement, DependencyTarget, Terminal, ValueType,
+    BodyNode, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
 };
 
 #[test]

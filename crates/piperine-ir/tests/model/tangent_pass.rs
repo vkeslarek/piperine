@@ -22,7 +22,7 @@ pub(crate) struct Program {
 
 impl Program {
     /// The local `name` of type `value_type`.
-    fn local(name: &str, value_type: ValueType, mutable: bool) -> Local {
+    pub(crate) fn local(name: &str, value_type: ValueType, mutable: bool) -> Local {
         Local { name: name.into(), value_type, mutable }
     }
 

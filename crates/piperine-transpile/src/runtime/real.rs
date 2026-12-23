@@ -1002,7 +1002,7 @@ mod tests {
     #[test]
     fn a_finite_value_stays_and_any_other_is_zero_with_no_tangent() {
         for (point, kept) in [(2.5, 2.5), (-0.0, -0.0), (f64::NAN, 0.0), (f64::INFINITY, 0.0), (f64::NEG_INFINITY, 0.0)] {
-            assert_eq!(RuntimeReal::finite_or_zero(point).to_bits(), kept.to_bits(), "{point}");
+            assert_eq!(RuntimeReal::finite_or_zero(point).to_bits(), f64::to_bits(kept), "{point}");
         }
         let finite = RealDual::<2>::seeded(2.5, 1).finite_or_zero();
         assert_eq!((finite.value, finite.derivatives), (2.5, [0.0, 1.0]));

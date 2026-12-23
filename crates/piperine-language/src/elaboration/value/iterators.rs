@@ -277,7 +277,8 @@ impl ValueLowering<'_, '_, '_> {
         let Some(form) = self.state.builder.expression_kind(value).cloned() else { return value };
         let operands: Vec<LoweredExpr> = form.operands().into_iter().map(|operand| self.read_again(operand)).collect();
         let origin = self.state.values.expression_origins[value.index()].clone();
-        self.emit(form.with_operands(&operands).unwrap_or(form), self.type_of(value), origin)
+        let value_type = self.type_of(value);
+        self.emit(form.with_operands(&operands).unwrap_or(form), value_type, origin)
     }
 
     /// `value` to be read more than once with [`Self::read_again`]: itself when it reads a place or is a constant, else a read of a
