@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Child, ChildValue, TypeConstant, NodeRole, Terminal};
 
+use super::anonymous::WrittenPlacements;
 use super::bundles::PortBindings;
 use super::frame_params::FrameParams;
 use super::hoist::PlacementKey;
@@ -136,23 +137,10 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.generated.of(self.state.design.expression_node(call).owner).cloned().unwrap_or_else(|| vec![Iteration::default()])
     }
 
-    /// The behavior block `call` is written in; `None` for a placement of a module body.
-    fn block_around(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        let mut at = Some(self.state.design.expression_node(call).owner);
-        while let Some(declaration) = at {
-            match self.state.design.declaration_data(declaration).kind {
-                DeclarationKind::Behavior(_) => return Some(declaration),
-                DeclarationKind::Module(_) => return None,
-                _ => at = self.state.design.declaration_data(declaration).parent,
-            }
-        }
-        None
-    }
-
     /// Whether the placement `call` is written in an `analog` block: a statement of the block, lowered with it, so a loop around
     /// it places one instance for each iteration it is unrolled into.
     fn is_written_in_analog(&self, call: BodyExpressionId) -> bool {
-        self.block_around(call).is_some_and(|block| matches!(&self.state.design.declaration_data(block).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog))
+        WrittenPlacements::block_around(self.state.design, call).is_some_and(|block| matches!(&self.state.design.declaration_data(block).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog))
     }
 
     /// Lowers the placements of `module`, the module of the frame `scope.frame`, that are children of the body, in source order:

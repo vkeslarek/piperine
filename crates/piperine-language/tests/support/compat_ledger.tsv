@@ -20,10 +20,10 @@ refused-after	4e	crates/piperine-language/tests/types_generics/lookup.rs::name06
 refused-after	9c		Two sites anywhere in the design that write one stream with a same-named field of different types (`emit("log", msg: 3u8)` beside `std`'s `log(severity, msg: str)`, probe `s1`, legal today because streams are per instance)
 refused-after	8b		A host `set` that fails a param's `where`, in every path
 refused-after	10b		Hand-written devices: `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a wrong `size`, an invalid default shape
-behaves-otherwise	7a		An anonymous instance has its own path and params, and its records carry its path (they were its placer's); `<module>$<k>` becomes `<module>#[<k>]`; the default table of `run` hides anonymous instances
+behaves-otherwise	7a	crates/piperine-language/tests/elab_structure/anonymous.rs::gen03_ac1_placement_has_no_let_own_path_component	An anonymous instance has its own path and params, and its records carry its path (they were its placer's); `<module>$<k>` becomes `<module>#[<k>]`; the default table of `run` hides anonymous instances
 behaves-otherwise	9c		A stream is one for the design, addressed by name, not per instance
 behaves-otherwise	9c		A record carries `t` and `n` (the tick is printed today): every record golden moves
-behaves-otherwise	7b		The instance of an arm not taken by a `const` `if`/`match` does not exist: its reactions no longer run or emit
+behaves-otherwise	7b	crates/piperine-language/tests/elab_structure/choices.rs::eval06_ac1_match_whose_arm_makes_structure_has_const	The instance of an arm not taken by a `const` `if`/`match` does not exist: its reactions no longer run or emit
 behaves-otherwise	9a		`x as T` with `x: T` warns (`W0101`); a non-finite `cross` expression warns (`W0501`); an `in` port whose `= value` a connection discards warns (`W0301`)
 behaves-otherwise	4e	crates/piperine-language/tests/types_generics/lookup.rs::edge9_tr_f_x_written_x_carrier_tr	`Tr::f(c)` with `c` a discrete carrier and `Tr` implemented for both the nature and its value calls the nature's impl; today it calls the value's (probe `r2`: `Tw::twice(c)` is 2 today, 1 after, as `c.twice()` already is)
 behaves-otherwise	6b	crates/piperine-api/tests/session/metadata.rs::elab02_ac6_param_only_chooses_node_probe_reads_v	A param read only by a condition or index that chooses which node a probe reads is structural today and settable after: `info` prints `structural false` and a host `set` stops being `E0803` (probe `q3`). A relaxation

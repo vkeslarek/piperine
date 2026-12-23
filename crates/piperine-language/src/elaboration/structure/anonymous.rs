@@ -66,7 +66,7 @@ impl WrittenPlacements {
     }
 
     /// The behavior block `call` is written in; `None` for a placement of a module body.
-    fn block_around(design: &Design, call: BodyExpressionId) -> Option<DeclarationId> {
+    pub(super) fn block_around(design: &Design, call: BodyExpressionId) -> Option<DeclarationId> {
         let mut at = Some(design.expression_node(call).owner);
         while let Some(declaration) = at {
             match design.declaration_data(declaration).kind {
