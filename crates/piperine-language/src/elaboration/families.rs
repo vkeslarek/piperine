@@ -80,12 +80,12 @@ impl FamilyTable {
     /// The rows, in the order of [`PositionFamily::ALL`].
     pub const ROWS: [FamilyRow; 9] = [
         FamilyRow { family: PositionFamily::ConstContexts, position_rows: &[1, 2, 5, 6], through_evaluator: &[1, 2, 5, 6], lowering: FamilyLowering::Evaluator, old_path: "", flipped_by: "T253" },
-        FamilyRow { family: PositionFamily::LoopUnroll, position_rows: &[18], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/unroll.rs", flipped_by: "T266" },
+        FamilyRow { family: PositionFamily::LoopUnroll, position_rows: &[18], through_evaluator: &[18], lowering: FamilyLowering::Evaluator, old_path: "", flipped_by: "T266" },
         FamilyRow { family: PositionFamily::Definitions, position_rows: &[12], through_evaluator: &[12], lowering: FamilyLowering::OldPath, old_path: "elaboration/digital/drives.rs", flipped_by: "T269" },
         FamilyRow { family: PositionFamily::GuardsAndEventArguments, position_rows: &[13, 14], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/digital/events.rs", flipped_by: "T270" },
         FamilyRow { family: PositionFamily::Selectors, position_rows: &[16], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/selectors.rs", flipped_by: "T290" },
         FamilyRow { family: PositionFamily::CoreModuleInputs, position_rows: &[15, 19, 20], through_evaluator: &[20], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/noise.rs", flipped_by: "T291" },
-        FamilyRow { family: PositionFamily::Generation, position_rows: &[3, 4, 21], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/structure/generation.rs", flipped_by: "T294" },
+        FamilyRow { family: PositionFamily::Generation, position_rows: &[3, 4, 21], through_evaluator: &[3, 4, 21], lowering: FamilyLowering::Evaluator, old_path: "", flipped_by: "T294" },
         FamilyRow { family: PositionFamily::ParamsAndInitialValues, position_rows: &[7, 8, 9, 10, 11, 17], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/structure/body.rs", flipped_by: "T295" },
         FamilyRow { family: PositionFamily::ValueBodies, position_rows: &[22, 23, 24], through_evaluator: &[22, 23, 24], lowering: FamilyLowering::Evaluator, old_path: "", flipped_by: "T242" },
     ];
