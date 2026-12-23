@@ -13,6 +13,7 @@ use super::exits::Divergences;
 use super::returns::{FunctionResult, InlineExit};
 use super::types::TypeArena;
 use super::bound_lets::NamedValues;
+use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 
 /// What one run learns of the value code it adds to the IR: the type, continuity and origin of every expression, the

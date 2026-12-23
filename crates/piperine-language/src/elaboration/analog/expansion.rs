@@ -191,10 +191,10 @@ impl AnalogLowering<'_, '_, '_> {
         scope.analog.expanding.push(Expansion::begin(function, scope.values.decisions));
         // the body is run in the file the function is written in; a fault in another than the call's is labelled with it
         let caller = scope.values.enter_callee(data.file, span);
-        let (before, site) = (self.state.diagnostics.len(), scope.values.called_from);
+        let (reported, site) = (self.state.diagnostics.len(), scope.values.called_from);
         let value = crate::stack::Stack::deep(|| self.run_body(scope, &body, span));
         scope.values.leave_callee(caller);
-        self.label_call(before, data.file, site);
+        self.label_call(reported, data.file, site);
         scope.analog.expanding.pop();
         before.restore(scope);
         value
