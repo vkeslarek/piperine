@@ -6,5 +6,6 @@ RD vdd d 1000.0
 V3 b 0 DC 0.0
 M1 d g 0 b ncard w=2e-06 l=5e-07
 .model ncard nmos (level=8 version=3.3.0 paramchk=1 capmod=1 nch=1.7e17 toxm=1.5e-08 xl=-3e-08 vth0=0.7 k1=0.5 k2=0.0 dsub=0.56 vfb=-0.6 u0=670.0 uc=-4.65e-11 rsh=10.0 rdsw=100.0 cgbo=2e-09 cgdl=3e-10 cgsl=3e-10 ckappa=0.8 acde=0.4 moin=8.0 noff=1.2 voffcv=0.05 kt2=-0.022 ute=-1.48 uc1=-5.6e-11 pbswg=1.0 cjswg=5e-10 mjswg=0.33 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001 tpbswg=0.005 tcjswg=0.001 cgso=3e-10 cgdo=3e-10 cf=5e-11 dlc=3e-08 dwc=2e-08 llc=1e-14 lwc=1e-14 lwlc=1e-20 wlc=1e-14 wwc=5e-14 wwlc=5e-20 clc=1e-06 cle=0.8 lcgsl=2.8199999999999997e-11 wcgsl=-1.2e-10 pcgsl=5.6399999999999994e-11 lcgdl=2.8199999999999997e-11 wcgdl=-1.2e-10 pcgdl=5.6399999999999994e-11 lckappa=0.188 wckappa=-0.8 pckappa=0.376 lcf=4.7000000000000006e-12 wcf=-2.0000000000000002e-11 pcf=9.400000000000001e-12 lclc=2.3499999999999997e-07 wclc=-1e-06 pclc=4.6999999999999995e-07 lcle=0.188 wcle=-0.8 pcle=0.376 lacde=0.376 wacde=-1.6 pacde=0.752 lmoin=11.28 wmoin=-48.0 pmoin=22.56 lnoff=0.564 wnoff=-2.4 pnoff=1.128 lvoffcv=0.0235 wvoffcv=-0.1 pvoffcv=0.047)
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 10 1e6 1e10
 .end

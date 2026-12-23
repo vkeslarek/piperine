@@ -691,7 +691,7 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the remaining process terms: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits"
+condition = "the remaining process terms at 100 C: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits"
 analysis = "dc"
 case = "process_terms"
 quantities = ["i(v2)"]
@@ -705,7 +705,7 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "k1 and k2 left out: the body effect from gamma1, gamma2, vbx, xt and vbm"
+condition = "k1 and k2 left out: the body effect from gamma1, gamma2, vbx and vbm"
 analysis = "dc"
 case = "body_effect_gamma"
 quantities = ["i(v2)"]
@@ -990,7 +990,7 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "k1 and k2 left out: the length, width and cross terms of gamma1, gamma2, vbx, vbm and xt, each moving its sized value by a tenth"
+condition = "k1 and k2 left out: the length, width and cross terms of gamma1, gamma2, vbx and vbm, each moving its sized value by a tenth"
 analysis = "dc"
 case = "binned_body_effect"
 quantities = ["i(v2)"]

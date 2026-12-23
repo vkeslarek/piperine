@@ -12,6 +12,6 @@ module Temperatureminus50() {
     signal g: Electrical;
     let v1 = Source { dc: 0.0 }(g, gnd);
     let v2 = Source { dc: 1.8 }(d, gnd);
-    let v3 = Source { dc: 0.0 }(b, gnd);
+    let v3 = Source { dc: -3.0 }(b, gnd);
     let m1 = Card { w: 1e-05, l: 1e-06 }(d, g, gnd, b);
 }

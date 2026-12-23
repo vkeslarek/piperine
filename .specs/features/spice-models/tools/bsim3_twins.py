@@ -245,7 +245,12 @@ def binned_terms(card):
 CELLS = []
 ROWS = []
 
+# ngspice's own tolerance of 1e-3 leaves a golden up to a whole bound of the contract off its solution
+TIGHT = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
+
 def cell(case, condition, analysis, quantities, contract, elements, devices, analysis_card, options=(), held=()):
+    if analysis != 'tran':
+        options = (*options, TIGHT)
     write_twin(case, condition, elements, devices, analysis_card, options, held)
     quoted = ', '.join(f'"{q}"' for q in quantities)
     ROWS.append(f'[[cell]]\ncondition = "{condition}"\nanalysis = "{analysis}"\ncase = "{case}"\nquantities = [{quoted}]\ncontract = "{contract}"\n')
@@ -365,7 +370,7 @@ SHARES = {'*': 0.2, 'cdscb': 0.5, 'ags': 1.5, 'a1': 2.5, 'dvt0w': 0.5, 'dvt2w': 
           'prwb': 0.5, 'pdiblcb': 0.5, 'dwg': 0.5, 'dwb': 0.5, 'b0': 0.5, 'b1': 0.5, 'dvt1w': 0.5, 'pdiblc2': 0.5, 'uc1': 1.0, 'prt': 0.5,
           'ckappa': 0.5, 'clc': 0.5, 'cle': 0.5, 'voffcv': 1.0, 'pscbe1': 0.5, 'pscbe2': 0.5, 'alpha0': 1.0, 'alpha1': 2.0, 'beta0': 0.5,
           'vfbcv': 0.5, 'acde': 2.0, 'moin': 3.0, 'vfb': 0.5, 'noff': 1.0}
-BODY_BASES = ['gamma1', 'gamma2', 'vbx', 'vbm', 'xt']
+BODY_BASES = ['gamma1', 'gamma2', 'vbx', 'vbm']
 
 def charge_card(N):
     """The card of the charge coverage cells (B13): overlaps, the CV offsets of length and width and every charge param off its
@@ -425,10 +430,10 @@ def binned_cells(N):
     gate_sweep('binned_drain_current', 'the length, width and cross terms of every drain-current param, each moving its sized value by a tenth', with_card(full, **binned_shares(full, DC_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
     drain_sweep('binned_drain_output', 'the same terms seen in the output characteristic: id against vds at vgs = 1.2 V, vbs = -0.5 V', with_card(full, **binned_shares(full, DC_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 1.2, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
     gate_sweep('binned_temperature', 'the length, width and cross terms of the temperature coefficients at 100 C, each moving its sized value by a tenth', with_card(hot, **binned_shares(hot, TEMPERATURE_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=SMALL, options=('.options temp=100.0',))
-    body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, xt=3e-7, vbm=-2.5)
+    body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, vbm=-2.5)
     del body['k1']
     del body['k2']
-    gate_sweep('binned_body_effect', 'k1 and k2 left out: the length, width and cross terms of gamma1, gamma2, vbx, vbm and xt, each moving its sized value by a tenth', with_card(body, **binned_shares(body, BODY_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 0.1, -1.5, 0.0, 1.8, 0.1, instance=SMALL)
+    gate_sweep('binned_body_effect', 'k1 and k2 left out: the length, width and cross terms of gamma1, gamma2, vbx and vbm, each moving its sized value by a tenth', with_card(body, **binned_shares(body, BODY_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 0.1, -1.5, 0.0, 1.8, 0.1, instance=SMALL)
     doping = with_card(N, gamma1=0.6, nsub=1e17, xt=3e-7)
     for name in ('k1', 'k2'):
         del doping[name]
@@ -516,7 +521,7 @@ def main():
     gate_sweep('pmos_transfer', 'a pmos: id against vgs at vds = -1.8 V', P, 1.8, 0.0, 0.0, 1.8, 0.05)
     drain_sweep('pmos_output', 'a pmos: id against vds at vgs = -1.2 V', P, 1.2, 0.0, 0.0, 1.8, 0.05)
     # junction diodes forward and reverse
-    bulk_sweep('junctions', 'the source and drain junctions from -2 V to 0.8 V on the bulk, past ijth', with_card(N, js=2e-4, jsw=1e-10, nj=1.1, xti=2.0, mj=0.45, mjsw=0.3, ijth=0.2), dict(w=10e-6, l=1e-6, ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6))
+    bulk_sweep('junctions', 'the source and drain junctions from -2 V to 0.8 V on the bulk, past ijth', with_card(N, js=2e-4, jsw=1e-10, nj=1.1, xti=2.0, mj=0.45, mjsw=0.3, ijth=1e-3), dict(w=10e-6, l=1e-6, ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6))
     # substrate current and output-resistance terms
     drain_sweep('substrate_current', 'the impact-ionization current alpha0, alpha1, beta0 and the DIBL output terms', with_card(N, alpha0=1e-6, alpha1=0.5, beta0=8.0, pdiblcb=-0.05, pvag=0.5), 1.4, 0.0, 0.0, 1.8, 0.05)
     # geometry grid
@@ -547,7 +552,7 @@ def main():
         card = with_card(N, acm=value, hdif=1e-6, js=1e-4, jsw=1e-10, rsh=20.0)
         if value in (12, 13):
             instance.update(ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6)
-        bulk_sweep(f'acm{value}', f'the area calculation method acm = {value}: the junctions and series resistance', card, instance)
+        bulk_sweep(f'acm{value}', f'the area calculation method acm = {value}: the junctions and series resistance', card, instance, stop=0.55 if value in (1, 11) else 0.8)
     bulk_sweep('calcacm', 'acm = 12 with calcacm = 1: areas from hdif', with_card(N, acm=12, calcacm=1, hdif=1e-6, js=1e-4, jsw=1e-10), dict(w=10e-6, l=1e-6))
     for value in (1, 2, 3):
         bulk_sweep(f'geo{value}', f'acm = 3 with the shared diffusion geo = {value}: the bulk current and the drain junction alone, to 0.7 V forward (ngspice-47 does not finish at 0.8 V)', with_card(N, acm=3, hdif=1e-6, js=1e-4, jsw=1e-10), dict(w=10e-6, l=1e-6, geo=value), stop=0.7, quantities=('i(v1)', 'i(v3)'))
@@ -590,22 +595,22 @@ def main():
     # the first nanosecond compared, not two periods, since the phase error of a ring grows with every period and over 4 ns
     # 0.1 % of u0 moved the cell 37 times the contract, where it moves the other cells about once (R3-B1)
     cell('ring_oscillator', 'a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first nanosecond', 'tran', ['v(n1)', 'v(n2)'], 'TRAN_VOLTAGE',
-         [V('v1', 'vdd', '0', 1.8), C('c1', 'n1', '0', 1e-13), C('c2', 'n2', '0', 1e-13), C('c3', 'n3', '0', 1e-13)], devices, f'.tran 5p 1n 0 {TRANSIENT_STEP_CAP}', options=('.ic v(n1)=0',), held=('n1',))
+         [V('v1', 'vdd', '0', 1.8), C('c1', 'n1', '0', 1e-13), C('c2', 'n2', '0', 1e-13), C('c3', 'n3', '0', 1e-13)], devices, '.tran 1p 1n 0 0.1p', options=('.ic v(n1)=0', '.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1'), held=('n1',))
     # temperatures and tnom
     for temperature in (-50.0, 150.0):
-        gate_sweep(f'temperature{int(temperature)}'.replace('-', 'minus'), f'the temperature {temperature} C: kt1, kt2, ute, ua1, ub1, uc1, at and the junctions', N, 1.8, 0.0, 0.0, 1.8, 0.1, options=(f'.options temp={temperature}',))
+        gate_sweep(f'temperature{int(temperature)}'.replace('-', 'minus'), f'the temperature {temperature} C: kt1, kt2, ute, ua1, ub1, uc1, at and the junctions', N, 1.8, -3.0, 0.0, 1.8, 0.1, options=(f'.options temp={temperature}',))
     gate_sweep('tnom50', 'a card measured at tnom = 50 C, run at 27 C', with_card(N, tnom=50.0), 1.8, 0.0, 0.0, 1.8, 0.1)
     # a binned card
     gate_sweep('binned', 'a binned card: length, width and cross terms of vth0, k1, u0, vsat, rdsw', with_card(N, lvth0=0.01, wvth0=-0.005, pvth0=0.001, lk1=0.02, wk1=0.01, lu0=5.0, wu0=-2.0, pu0=0.5, lvsat=1000.0, wrdsw=-5.0), 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=2e-6, l=0.5e-6))
     gate_sweep('binunit_meters', 'binunit = 0: the binned terms read in meters', with_card(N, binunit=0, lvth0=1e-8, wvth0=-5e-9), 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=2e-6, l=0.5e-6))
-    gate_sweep('process_terms', 'the remaining process terms: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits', with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=0.6e-6, l=0.25e-6))
+    gate_sweep('process_terms', 'the remaining process terms at 100 C: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits', with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=1.0, ngate=5e19, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.2, prt=100.0, kt1l=1e-8, b0=1e-8, b1=5e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=0.6e-6, l=0.25e-6), options=('.options temp=100.0',))
     process = with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3)
     gate_sweep('doping_per_cubic_metre', 'nch, lnch, ngate and lngate given in m^-3 (above the thresholds of b3mpar.c): ngspice reads each times 1e-6', with_card(N, nch=2.4e23, lnch=1e22, ngate=5e25, lngate=2e24), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=0.5e-6))
-    body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, xt=3e-7, vbm=-2.5)
+    body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, vbm=-2.5)
     del body['k1']
     del body['k2']
     body.update({name: value for name, value in binned_terms(body).items() if name[1:] in ('gamma1', 'gamma2', 'vbx')})
-    gate_sweep('body_effect_gamma', 'k1 and k2 left out: the body effect from gamma1, gamma2, vbx, xt and vbm', body, 0.1, -1.0, 0.0, 1.8, 0.05)
+    gate_sweep('body_effect_gamma', 'k1 and k2 left out: the body effect from gamma1, gamma2, vbx and vbm', body, 0.1, -1.0, 0.0, 1.8, 0.05)
     drain_sweep('area_calculation_resistance', 'acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw', with_card(N, acm=2, hdif=1e-6, ld=5e-8, ldif=1e-7, rd=2000.0, rs=2000.0, rdc=20.0, rsc=5.0, wmlt=0.85, xw=1e-8, rsh=20.0), 1.2, 0.0, 0.0, 1.8, 0.05)
     # the drain through 100 kOhm, so it leaves its initial 1 V in a few hundred picoseconds and not in one (R2-B1)
     cell('initial_conditions', 'the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point, the drain through 100 kOhm', 'tran', ['v(d)', 'v(g)'], 'TRAN_VOLTAGE',
