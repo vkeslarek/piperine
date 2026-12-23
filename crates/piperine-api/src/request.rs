@@ -18,7 +18,9 @@ pub use grid::RequestGrid;
 pub use options::RequestOptions;
 pub use overrides::RequestOverrides;
 
+use crate::batch::{MonteCarlo, Optimize, Sweep};
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 
 /// The analysis of a run, with the numbers it reads.
 #[derive(Debug, Clone, PartialEq)]
@@ -157,6 +159,15 @@ pub struct RunSpec {
     pub all_checks: bool,
     /// The session options, read for every analysis.
     pub options: RequestOptions,
+    /// The sweep of a batch over this request; `None` for one run. A session refuses a request that has it (`Batch::run`).
+    pub sweep: Option<Sweep>,
+    /// The Monte Carlo run of a batch over this request.
+    pub monte_carlo: Option<MonteCarlo>,
+    /// The optimization of a batch over this request.
+    pub optimize: Option<Optimize>,
+    /// How many points of a batch run at once. `None` is one for each core, and one alone for a design that places an
+    /// `extern "cosim"` device, whose firmware's mutable `static`s every session of the process shares (`BatchOptions::jobs`).
+    pub jobs: Option<usize>,
     /// What spelled the request, kept so that flags can be merged and validated again.
     keys: Keys,
     /// The manifest the keys were read from; `None` for a request made from flags.
@@ -284,6 +295,37 @@ impl RunSpec {
     pub fn merged(&self, overrides: &RequestOverrides) -> Result<RunSpec, Failure> {
         let keys = self.keys.clone().with(overrides);
         keys.spec(self.name.clone(), self.source.clone())
+    }
+
+    /// This request with `values` added to its params (a real as a number, any other as its text), validated again. A value
+    /// takes the place of what the request gave the same param, as a number or as text. Everything else is as it was, the
+    /// host's own options included.
+    pub fn with_values(&self, values: &[(String, HostValue)]) -> Result<RunSpec, Failure> {
+        let mut given = self.clone();
+        for (path, value) in values {
+            given.params.retain(|(entry, _)| !self.names_same_param(entry, path));
+            given.param_texts.retain(|(entry, _)| !self.names_same_param(entry, path));
+            match value {
+                HostValue::Real(real) => given.params.push((path.clone(), *real)),
+                other => given.param_texts.push((path.clone(), other.shown())),
+            }
+        }
+        given.keys.params = given.params.clone();
+        given.keys.param_texts = given.param_texts.clone();
+        // the rules of `Project::request`, over the keys as they are now
+        given.keys.clone().spec(given.name.clone(), given.source.clone())?;
+        Ok(given)
+    }
+
+    /// This request without its batch keys: what one point runs.
+    pub fn point(&self) -> RunSpec {
+        RunSpec { sweep: None, monte_carlo: None, optimize: None, jobs: None, ..self.clone() }
+    }
+
+    /// Whether two param paths name the same param: one may be in full and the other relative to the `top` this request names.
+    fn names_same_param(&self, one: &str, other: &str) -> bool {
+        let relative = |path: &str| self.top.as_deref().and_then(|top| path.strip_prefix(top)?.strip_prefix('.')).unwrap_or(path).to_string();
+        relative(one) == relative(other)
     }
 
     /// Where the manifest wrote the `bench` value; `None` when a flag gave it or there is none.
@@ -807,5 +849,35 @@ points = 5
             assert_eq!((code, spanned), ("P0010", "\"p.svg\""), "{analysis}");
             assert!(message.contains("`plot`") && message.contains(&format!("`{analysis}`")), "{message}");
         }
+    }
+
+    #[test]
+    fn the_values_of_a_point_replace_the_params_they_name() {
+        let base = RunSpec::from_flags("a", &RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        let given = |spec: &RunSpec, values: &[(&str, HostValue)]| {
+            let values: Vec<(String, HostValue)> = values.iter().map(|(path, value)| (path.to_string(), value.clone())).collect();
+            spec.with_values(&values).unwrap_or_else(|f| panic!("{f}"))
+        };
+        let first = given(&base, &[("r1.r", HostValue::Real(2e3)), ("sections", HostValue::Integer(3))]);
+        assert_eq!(first.params, [("r1.r".to_string(), 2000.0)]);
+        assert_eq!(first.param_texts, [("sections".to_string(), "3".to_string())]);
+        let second = given(&first, &[("r1.r", HostValue::Real(4e3))]);
+        assert_eq!(second.params, [("r1.r".to_string(), 4000.0)]);
+        // the full path names the same param, and a number replaces the text given before
+        let third = given(&second, &[("Top.r1.r", HostValue::Real(5e3)), ("Top.sections", HostValue::Real(4.0))]);
+        assert_eq!(third.params, [("Top.r1.r".to_string(), 5000.0), ("Top.sections".to_string(), 4.0)]);
+        assert!(third.param_texts.is_empty(), "{:?}", third.param_texts);
+        // flags merged later start from the values
+        let merged = third.merged(&RequestOverrides { reltol: Some(1e-4), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(merged.params, third.params);
+    }
+
+    #[test]
+    fn a_point_is_the_request_without_its_batch() {
+        let base = RunSpec::from_flags("a", &RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        let monte_carlo = MonteCarlo { draws: 2, seed: 7, vary: Vec::new(), constraints: Vec::new() };
+        let batch = RunSpec { sweep: Some(Sweep { axes: Vec::new() }), monte_carlo: Some(monte_carlo), jobs: Some(4), ..base.clone() };
+        assert_eq!(batch.point().sweep, None);
+        assert_eq!(batch.point(), base);
     }
 }
