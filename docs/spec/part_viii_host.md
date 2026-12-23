@@ -190,7 +190,7 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   | State | It takes |
   | --- | --- |
   | **ready**: not run, or asked to suspend inside its operating point (W8) | host sources and subscriptions, the nodes to be forced, actions, a read of a param or of a carrier that has a value, the run |
-  | **suspended** at `(t, n)` | reads, actions at `(t, n + 1)` or at a later time, going on |
+  | **suspended** at `(t, n)` | reads, actions at `(t, n + 1)` or at a later time, going on. No action when the model finished the run at that instant and the wait was told first (W3) |
   | **finished** at its last instant | reads, actions, a continuation, and an analysis there (§16.4) when no action is still due at the instant. After a `finish` record, no action and no continuation |
   | **failed** | nothing: the refusal names the failure |
 

@@ -87,6 +87,9 @@ const RESTLESS: &str = "module Top(in level: Bit<u8> = 0) { signal x: Bit = fals
 /// A model that ends the run at 2 us.
 const FINISHING: &str = "module Top() { signal x: Bit = false; }\ndigital for Top { on at(2u) { finish(); } }\n";
 
+/// A model that ends the run at its operating point, by a flag it raises there, beside a port the host drives.
+const FINISHING_AT_ONCE: &str = "module Top(in level: Bit<u8> = 0) { signal ready: Bit = false; }\ndigital for Top { on init() { ready <- true; } on ready.rise() { finish(); } }\n";
+
 /// The interface of the serial firmware of the fixtures, as a bundle.
 const MCU_IO: &str = "\
 struct McuIo {
@@ -381,6 +384,31 @@ fn a_finish_record_ends_the_wait() {
     assert!(record.fields.contains(&("finish".to_string(), RecordField::Bool(true))), "{record:?}");
     assert!(Pieces::is_at(record.time, 2e-6) && Pieces::is_at(stop.at.time, 2e-6), "{stop:?}");
     assert_eq!(session.state(), SessionState::Finished(stop.at));
+}
+
+#[test]
+fn an_action_after_a_finish_is_p0012_before_the_host_was_told_too() {
+    // HIII-16 AC 58 and §23.1 W3: the wait at time 0 is told before the `finish` of that instant. The run is over for the
+    // model, so no action is taken, and the next call gives the finish
+    let mut session = Pieces::open(FINISHING_AT_ONCE, Pieces::transient(1e-6, 1e-7, &["ready"]), |_| {});
+    let stop = Pieces::until(&mut session, &[Wait::Equals("ready".into(), HostValue::Bool(true))], None, &mut Ignore);
+    assert_eq!((&stop.reason, stop.at.time), (&StopReason::Wait { index: 0, record: None }, 0.0));
+    assert_eq!(session.state(), SessionState::Suspended(stop.at));
+    let actions = |session: &mut Session| {
+        vec![
+            ("set", session.set("level", HostValue::Integer(1), At::Now)),
+            ("drive", session.drive("level", HostValue::Integer(1), At::Now)),
+            ("drive", session.drive("level", HostValue::Integer(1), At::Time(5e-7))),
+            ("force", session.force("level", HostValue::Integer(1), At::Now)),
+            ("release", session.release("level", At::Now)),
+        ]
+    };
+    Pieces::assert_not_taken(actions(&mut session), "`finish`");
+    assert_eq!(session.read("level").unwrap_or_else(|f| panic!("{f}")), TableCell::Integer(0));
+    let end = Pieces::until(&mut session, &[], None, &mut Ignore);
+    assert!(matches!(&end.reason, StopReason::Finished { record } if record.time == 0.0), "{end:?}");
+    assert_eq!(session.state(), SessionState::Finished(end.at));
+    Pieces::assert_not_taken(actions(&mut session), "`finish`");
 }
 
 #[test]

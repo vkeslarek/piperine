@@ -60,15 +60,21 @@ pub(crate) struct LiveRun {
 }
 
 impl LiveRun {
-    /// What a refusal by state needs of the run. A param `set` at the last instant is due there whether or not a net holds it.
+    /// What a refusal by state needs of the run. A wait told before the `finish` of the same instant leaves a run suspended
+    /// that the model finished, while one inside an instant still going on has its record and no end yet. A param `set` at the last instant is due there whether or not a net holds it.
     fn past(&self) -> RunPast {
         RunPast {
             is_transient: true,
             stop_moved: self.stop_moved,
-            finish: self.finish.as_ref().map(|record| record.time),
+            finish: self.finish.as_ref().filter(|_| self.is_over_for_the_model()).map(|record| record.time),
             still_due: !self.transient.is_instant_over() || self.before_set.is_some(),
             failure: None,
         }
+    }
+
+    /// Whether a `finish` of the model ended the run, told to the host or not.
+    fn is_over_for_the_model(&self) -> bool {
+        matches!(self.state, SessionState::Finished(_)) || self.transient.is_finished()
     }
 }
 

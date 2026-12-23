@@ -37,6 +37,11 @@ impl LiveTransient {
         StopTick::new(stop, self.digital_plan().resolution)
     }
 
+    /// Whether the model finished the run: no action is taken any more, and the next call says so when none did yet.
+    pub fn is_finished(&self) -> bool {
+        self.parts.as_ref().is_some_and(|parts| parts.protocol.is_finished())
+    }
+
     /// Whether the instant the run is at is over: the run is not paused inside it, and no commit, of the host's or of the model's,
     /// is still due at it. An analysis is run nowhere else (`analyze`).
     pub fn is_instant_over(&self) -> bool {
