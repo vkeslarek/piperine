@@ -993,6 +993,8 @@ claim	core-std~be29c0f5	be29c0f57d1e311a	holds	piperine/book::core_std::the_conv
 claim	core-std~bf666c08	bf666c08ba067cbb	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	In an AC sweep at 1/(2π·tau), about 159 Hz, its gain is 1/√2 and its phase −45°, as the RC network's.
 claim	core-std~8a52b690	8a52b690bbed4d77	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	A closure that reads now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is zero until a lag T looks back exactly T, and a model that needs its steps short caps them with bound_step.
 claim	core-std~54d7bc1d	54d7bc1dcbbfdb79	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	E0458
+claim	core-std~dcd47b1a	dcd47b1a69dacf84	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	In std::core: fails the run with its message.
+claim	core-std~a1e1672e	a1e1672e501dbb89	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	Fails the run with its message.
 claim	errors~cc8e3f8d	cc8e3f8daf5d3ebb	holds	piperine/book::errors::e0210_is_found_on_the_initial_value_of_the_worked_example	-	E0210 on = 0.
 claim	errors~4a35ef2c	4a35ef2c052036a9	prose	-	-	A reaction on q.changed() that emits the inputs of q.
 claim	errors~39ba3a1d	39ba3a1dbc121c32	holds	piperine/book::errors::e0187_names_the_signal_and_default_when_a_real_has_no_first_value	-	E0187
