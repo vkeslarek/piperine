@@ -146,6 +146,7 @@ impl EveryDevice {
             ListedDevice::of_implemented::<circuit::RampSource>(circuit::RampSource::module(), Check::Generic),
             ListedDevice::of_implemented::<circuit::Resistor>(circuit::Resistor::module(), Check::Generic),
             ListedDevice::of_implemented::<circuit::SineSource>(circuit::SineSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::TripWire>(circuit::TripWire::module(), Check::Generic),
             ListedDevice::of_implemented::<circuit::VoltageSource>(circuit::VoltageSource::module(), Check::Generic),
         ]
     }

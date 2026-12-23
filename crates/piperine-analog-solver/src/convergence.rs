@@ -19,7 +19,7 @@ use crate::netlist::AnalogNetlist;
 use crate::math::circular_array::CircularArrayBuffer2;
 use crate::configuration::{Schedules, StepperGains, TraceFlags};
 use crate::tolerances::{Policy, Tolerances};
-use crate::error::Result;
+use crate::error::{AnalogError, Result};
 
 /// Numerical caps honored across drivers. Replaces the literals that used to
 /// live inline in DC.
@@ -470,6 +470,10 @@ impl ConvergencePlan {
             Err(err) => err,
         };
         driver.restore_devices();
+        // a cancel is not a failure to converge: no homotopy is tried after it
+        if matches!(last, AnalogError::Cancelled { .. }) {
+            return Err(last);
+        }
         for strategy in &self.strategies {
             driver.checkpoint_devices();
             match strategy.converge(driver, &self.schedules, trace.clone()) {
@@ -481,6 +485,9 @@ impl ConvergencePlan {
             // Strategy fell through — restore device state before the next
             // attempt so its limiter starts clean (ABI-07).
             driver.restore_devices();
+            if matches!(last, AnalogError::Cancelled { .. }) {
+                break;
+            }
         }
         Err(last)
     }

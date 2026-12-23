@@ -4,12 +4,14 @@
 //! shared immutable bundle handed to every analysis, and the owner of the
 //! one-time process init, MD-06).
 
+use piperine_analog_solver::error::AnalogError;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::Tolerances;
 use faer::{Par, set_global_parallelism};
 use std::num::NonZeroUsize;
-use std::sync::Once;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Once};
 
 static INIT: Once = Once::new();
 
@@ -59,6 +61,10 @@ pub struct AnalysisContext {
     /// host's `nodeset` gives (ngspice `.nodeset`). Empty leaves the solver's own start. The
     /// solution still converges to the circuit's own equation; only the start moves.
     pub nodeset: Vec<InitialValue<AnalogReference, f64>>,
+    /// The host's flag that stops the analysis: once set, the next Newton attempt of an operating point, the next
+    /// frequency of a sweep or the next accepted step of a transient ends it with `AnalogError::Cancelled`. `None`
+    /// reads nothing.
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 impl std::fmt::Debug for AnalysisContext {
@@ -67,6 +73,7 @@ impl std::fmt::Debug for AnalysisContext {
             .field("tolerances", &self.tolerances)
             .field("max_rounds", &self.max_rounds)
             .field("nodeset", &self.nodeset.len())
+            .field("cancel", &self.cancel)
             .finish()
     }
 }
@@ -77,6 +84,7 @@ impl Default for AnalysisContext {
             tolerances: Tolerances::default(),
             max_rounds: Self::DEFAULT_MAX_ROUNDS,
             nodeset: Vec::new(),
+            cancel: None,
         }
     }
 }
@@ -84,6 +92,14 @@ impl Default for AnalysisContext {
 impl AnalysisContext {
     /// The default bound on the rounds of an operating point.
     pub const DEFAULT_MAX_ROUNDS: u32 = 20;
+
+    /// `AnalogError::Cancelled` at `time` when the host's flag is set.
+    pub(crate) fn refuse_cancelled(&self, time: f64) -> crate::circuit::result::Result<()> {
+        match &self.cancel {
+            Some(flag) if flag.load(Ordering::Relaxed) => Err(AnalogError::Cancelled { time }),
+            _ => Ok(()),
+        }
+    }
 
     /// Initializes process-wide tracing and linear algebra parallelism once.
     pub fn initialize_global() {
