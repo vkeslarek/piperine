@@ -32,9 +32,9 @@ analog for Summed {
     v(o, gnd) +> s;
 }
 
-/// `ddx` of `d²(1 µ·v(a))/dt² · v(a)` against `v(a)`: the result of the `ddt` is a constant leaf (§14.2.3).
+/// `d²(1 µ·v(a))/dt²` times the `ddx` of `v(a)²` against `v(a)`: the chain stands beside the derivative, not in it (§14.2.3).
 module Partial(a: Electrical, o: Electrical) { signal rate: Charge; signal q: Charge; }
-analog for Partial { charge(q) +> v(a, gnd) * 1u; charge(rate) +> ddt(q); v(o, gnd) +> ddx(ddt(rate) * v(a, gnd), v(a, gnd)); }
+analog for Partial { charge(q) +> v(a, gnd) * 1u; charge(rate) +> ddt(q); v(o, gnd) +> ddt(rate) * ddx(v(a, gnd) * v(a, gnd), v(a, gnd)); }
 
 /// A potential, the derivative of `1m·v(a)`, on `o`: one differentiator.
 module Differentiator(a: Electrical, o: Electrical) { signal q: Charge; }

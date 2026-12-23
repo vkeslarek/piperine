@@ -11,10 +11,13 @@
 //!
 //! A signal whose contribution depends on its own potential within the solve is an unknown of its own, constant to any other
 //! derivative. A value that cannot be named where a derivative reads it is refused, never taken as 0.
+//!
+//! The pass is told what each `ddt` and `delay` of the body reads too: a `delay` by zero moves as its operand, and a `ddt`, a site or a
+//! term of a signal, of a value that moves with the probe is refused (§14.2.3).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrBuilder, Local, Operator, Place, QuantityRole, SignalValues, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
+use piperine_ir::{Addend, BinaryOp, DelayedValue, Expression, ExpressionId as LoweredExpr, IrBuilder, Local, Operator, Place, QuantityRole, SignalValues, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
 use super::AnalogLowering;
 use super::branches::BranchTable;
@@ -42,6 +45,15 @@ struct NodeContribution {
     is_whole_potential: bool,
 }
 
+/// The locals that hold the sums of the terms of a contribution.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct HeldTerms {
+    /// That of the direct terms.
+    value: Option<u32>,
+    /// That of the values its `ddt` terms differentiate.
+    rate: Option<u32>,
+}
+
 /// What a walk over the code of a body finds for the derivatives in it.
 #[derive(Default)]
 struct SignalReads {
@@ -53,12 +65,16 @@ struct SignalReads {
     differentiated: Vec<LoweredExpr>,
     /// The nodes the probes of the statement at each position read.
     probed: BTreeMap<usize, BTreeSet<u32>>,
+    /// The nodes the sites whose results the statement at each position reads take their inputs from.
+    sampled: BTreeMap<usize, BTreeSet<u32>>,
 }
 
 /// The walk that fills a [`SignalReads`].
 struct SignalWalk<'a> {
     /// The builder that holds the code.
     builder: &'a IrBuilder,
+    /// The sites of the body.
+    sites: &'a Structure,
     /// The branches of the body.
     branches: &'a BranchTable,
     /// The locals that are flow sums: a derivative reads one as the flow of its branch, not as the terms added to it.
@@ -112,6 +128,14 @@ impl SignalWalk<'_> {
             match kind {
                 Expression::Ddx { value, .. } => self.reads.differentiated.push(*value),
                 Expression::Probe { plus, minus } => self.reads.probed.entry(at).or_default().extend(SignalReads::nodes_of([*plus, *minus])),
+                Expression::Derivative(_) | Expression::Delay(_) => {
+                    let inputs = FactsWalk::inputs_read_by(self.sites, kind);
+                    for input in inputs.into_iter().flat_map(|input| SiteUses::expressions_in(self.builder, input)) {
+                        if let Some(Expression::Probe { plus, minus }) = self.builder.expression_kind(input) {
+                            self.reads.sampled.entry(at).or_default().extend(SignalReads::nodes_of([*plus, *minus]));
+                        }
+                    }
+                }
                 _ => {}
             }
             let (decides, chosen) = match kind {
@@ -142,9 +166,10 @@ impl SignalWalk<'_> {
 }
 
 impl SignalReads {
-    /// What the code `statements` of a body whose branches are `branches` and whose flow sums are the locals `flows` holds.
-    fn of(builder: &IrBuilder, (branches, flows): (&BranchTable, &[u32]), statements: &[LoweredStmt]) -> SignalReads {
-        let mut walk = SignalWalk { builder, branches, flows, reads: SignalReads::default(), conditions: Vec::new() };
+    /// What the code `statements` of a body whose branches are `branches`, whose flow sums are the locals `flows` and whose sites are
+    /// `sites` holds.
+    fn of((builder, sites): (&IrBuilder, &Structure), (branches, flows): (&BranchTable, &[u32]), statements: &[LoweredStmt]) -> SignalReads {
+        let mut walk = SignalWalk { builder, sites, branches, flows, reads: SignalReads::default(), conditions: Vec::new() };
         for (at, statement) in statements.iter().enumerate() {
             walk.statement(at, *statement, None);
         }
@@ -159,8 +184,9 @@ impl SignalReads {
         })
     }
 
-    /// The nodes of `signals` a derivative of the code reads, through locals and through each other.
-    fn differentiated_through(&self, builder: &IrBuilder, signals: &BTreeMap<u32, NodeContribution>) -> BTreeSet<u32> {
+    /// The nodes of `signals` a derivative of the code reads, through locals, through each other and through what a `ddt` or a `delay`
+    /// reads.
+    fn differentiated_through(&self, (builder, sites): (&IrBuilder, &Structure), signals: &BTreeMap<u32, NodeContribution>) -> BTreeSet<u32> {
         let (mut nodes, mut locals) = (BTreeSet::new(), BTreeSet::new());
         let mut open = self.differentiated.clone();
         while let Some(value) = open.pop() {
@@ -175,6 +201,7 @@ impl SignalReads {
                             }
                         }
                     }
+                    Expression::Derivative(_) | Expression::Delay(_) => open.extend(FactsWalk::inputs_read_by(sites, kind)),
                     _ => {}
                 }
             }
@@ -258,11 +285,11 @@ impl AnalogLowering<'_, '_, '_> {
     /// `statements`, the code of a body, where the value of every explicit signal a `ddx` of it reads the unknown of is held by a
     /// local bound ahead of the reads, and the locals, by node.
     pub(super) fn bind_signal_values(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>) -> (Vec<LoweredStmt>, SignalValues) {
-        let mut values = SignalValues { held: BTreeMap::new(), out_of_reach: scope.analog.out_of_reach.clone() };
+        let mut values = self.values_of_sites(scope.analog.out_of_reach.clone());
         let flows: Vec<u32> = scope.analog.flow_sums.iter().map(|sum| sum.local).collect();
-        let reads = SignalReads::of(&self.state.builder, (&scope.analog.branches, &flows), &statements);
+        let reads = SignalReads::of((&self.state.builder, &self.state.digital.structure), (&scope.analog.branches, &flows), &statements);
         let signals = self.whole_potentials(&scope.analog.branches, &reads);
-        let differentiated = reads.differentiated_through(&self.state.builder, &signals);
+        let differentiated = reads.differentiated_through((&self.state.builder, &self.state.digital.structure), &signals);
         let sites = &self.state.digital.structure;
         let explicit: Vec<u32> = differentiated.into_iter().filter(|node| !reads.depends_on_itself((&self.state.builder, sites), &signals, *node)).collect();
         if explicit.is_empty() {
@@ -272,34 +299,28 @@ impl AnalogLowering<'_, '_, '_> {
         let mut statements = statements;
         for node in explicit {
             let contribution = &signals[&node];
-            if !contribution.addends.iter().any(|addend| addend.operator == Operator::Direct) {
-                // `ddt` terms alone: constant to every derivative (§14.2.3)
-                continue;
-            }
             let before = ahead.entry(contribution.at).or_default();
             let held = match contribution.within {
                 None => {
                     let (held, contribute) = self.hold_contribution(scope, before, contribution);
                     statements[contribution.at] = contribute;
-                    Some(held)
+                    held
                 }
                 // the statement that holds the contribution reads the signal itself: no place in it is known to come after
-                Some(_) if reads.probed.get(&contribution.at).is_some_and(|probed| probed.contains(&node)) => None,
+                Some(_) if reads.probed.get(&contribution.at).is_some_and(|probed| probed.contains(&node)) => HeldTerms::default(),
                 Some(block) => self.hold_nested_contribution(scope, before, contribution, block),
             };
-            match held {
-                Some(local) => {
-                    // an operator of the body has a node a reader of its `analog` `let`s may have noted (`reach/analog_reads.rs`)
-                    values.out_of_reach.remove(&node);
-                    values.held.insert(node, local);
-                }
-                None => {
-                    values.out_of_reach.insert(node);
-                }
+            if held == HeldTerms::default() {
+                values.out_of_reach.insert(node);
+                continue;
             }
+            // an operator of the body has a node a reader of its `analog` `let`s may have noted (`reach/analog_reads.rs`)
+            values.out_of_reach.remove(&node);
+            values.held.extend(held.value.map(|local| (node, local)));
+            values.rates.extend(held.rate.map(|local| (node, local)));
         }
         let bound = statements.into_iter().enumerate().flat_map(|(at, statement)| ahead.remove(&at).unwrap_or_default().into_iter().chain([statement])).collect();
-        (self.order_signal_reads(scope, bound, &values.held), values)
+        (self.order_signal_reads(scope, bound, &[&values.held, &values.rates]), values)
     }
 
     /// The nodes of the signals the body declares whose potential one contribution of the module that declares them gives, each with that
@@ -327,25 +348,48 @@ impl AnalogLowering<'_, '_, '_> {
         single || frame.node_elements.iter().any(|(declaration, elements)| elements.contains(&Terminal::Node(node)) && is_signal(*declaration))
     }
 
-    /// Binds in `before` the terms of `contribution` and their sum: the local that holds the sum, and the contribution that reads the
-    /// terms.
-    fn hold_contribution(&mut self, scope: &mut ElaboratorScope, before: &mut Vec<LoweredStmt>, contribution: &NodeContribution) -> (u32, LoweredStmt) {
-        let (sum, contribute) = self.hold_terms(scope, before, contribution);
-        let held = match self.state.builder.expression_kind(sum) {
-            Some(Expression::Local(term)) => *term,
-            _ => self.digital().store_local(scope, before, "signal".to_string(), sum),
-        };
-        (held, contribute)
+    /// The values of the body the pass over it is told beside those of its signals: what each `ddt` and `delay` reads, and the signals
+    /// `out_of_reach`.
+    fn values_of_sites(&self, out_of_reach: BTreeSet<u32>) -> SignalValues {
+        let sites = &self.state.digital.structure;
+        let states = sites.derivatives.iter().map(|site| site.state).collect();
+        let delays = sites.delays.iter().map(|site| DelayedValue { input: site.input, time: site.time }).collect();
+        SignalValues { out_of_reach, states, delays, ..SignalValues::default() }
     }
 
-    /// Binds in `before` the direct terms of `contribution`: their sum, and the contribution that reads the terms.
-    fn hold_terms(&mut self, scope: &mut ElaboratorScope, before: &mut Vec<LoweredStmt>, contribution: &NodeContribution) -> (LoweredExpr, LoweredStmt) {
+    /// Binds in `before` the terms of `contribution` and their sums: the locals that hold the sums, and the contribution that reads the
+    /// terms.
+    fn hold_contribution(&mut self, scope: &mut ElaboratorScope, before: &mut Vec<LoweredStmt>, contribution: &NodeContribution) -> (HeldTerms, LoweredStmt) {
+        let (sums, contribute) = self.hold_terms(scope, before, contribution);
+        let [value, rate] = sums.map(|sum| {
+            sum.map(|sum| match self.state.builder.expression_kind(sum) {
+                Some(Expression::Local(term)) => *term,
+                _ => self.digital().store_local(scope, before, "signal".to_string(), sum),
+            })
+        });
+        (HeldTerms { value, rate }, contribute)
+    }
+
+    /// Binds in `before` the terms of `contribution`: the sum of the direct ones and that of the values the `ddt` ones differentiate, and
+    /// the contribution that reads the terms.
+    fn hold_terms(&mut self, scope: &mut ElaboratorScope, before: &mut Vec<LoweredStmt>, contribution: &NodeContribution) -> ([Option<LoweredExpr>; 2], LoweredStmt) {
         let mut addends = contribution.addends.clone();
+        let sums = [Operator::Direct, Operator::Ddt].map(|operator| self.hold_terms_of(scope, before, &mut addends, operator));
+        (sums, self.statement(Statement::Contribute { branch: contribution.branch, quantity: QuantityRole::Potential, addends }))
+    }
+
+    /// Binds in `before` the terms of `addends` with the operator `operator`, which then read their locals: their sum, `None` for no term.
+    fn hold_terms_of(&mut self, scope: &mut ElaboratorScope, before: &mut Vec<LoweredStmt>, addends: &mut [Addend], operator: Operator) -> Option<LoweredExpr> {
         let mut sum = None;
-        for addend in addends.iter_mut().filter(|addend| addend.operator == Operator::Direct) {
+        for addend in addends.iter_mut().filter(|addend| addend.operator == operator) {
             let origin = self.state.values.expression_origins[addend.value.index()].clone();
             let local = self.digital().store_local(scope, before, "signal".to_string(), addend.value);
-            addend.value = self.emit(Expression::Local(local), ValueType::F64, origin.clone());
+            let read = self.emit(Expression::Local(local), ValueType::F64, origin.clone());
+            // a report finds where a `ddt` was written by the value of its addend
+            if let Some(written) = self.state.digital.structure.whole_derivatives.iter_mut().rev().find(|written| operator == Operator::Ddt && written.value == addend.value) {
+                written.value = read;
+            }
+            addend.value = read;
             let term = self.emit(Expression::Local(local), ValueType::F64, origin.clone());
             let next = match (sum, addend.negated) {
                 (None, false) => term,
@@ -357,44 +401,48 @@ impl AnalogLowering<'_, '_, '_> {
             };
             sum = Some(next);
         }
-        let contribute = self.statement(Statement::Contribute { branch: contribution.branch, quantity: QuantityRole::Potential, addends });
-        // the caller holds a contribution that has a direct term
-        let sum = sum.unwrap_or(contribution.addends[0].value);
-        (sum, contribute)
+        sum
     }
 
-    /// The local that holds the value of `contribution`, one of the statements of `block`: 0 from `before` on, given its value where the
-    /// contribution runs. `None` when `block` is no block of statements.
-    fn hold_nested_contribution(&mut self, scope: &mut ElaboratorScope, before: &mut Vec<LoweredStmt>, contribution: &NodeContribution, block: LoweredExpr) -> Option<u32> {
-        let Some(Expression::Block { mut statements, value }) = self.state.builder.expression_kind(block).cloned() else { return None };
-        let at = statements.iter().position(|statement| *statement == contribution.statement)?;
+    /// The locals that hold the sums of the terms of `contribution`, one of the statements of `block`: 0 from `before` on, given their
+    /// values where the contribution runs. None when `block` is no block of statements.
+    fn hold_nested_contribution(&mut self, scope: &mut ElaboratorScope, before: &mut Vec<LoweredStmt>, contribution: &NodeContribution, block: LoweredExpr) -> HeldTerms {
+        let Some(Expression::Block { mut statements, value }) = self.state.builder.expression_kind(block).cloned() else { return HeldTerms::default() };
+        let Some(at) = statements.iter().position(|statement| *statement == contribution.statement) else { return HeldTerms::default() };
         let mut terms = Vec::new();
-        let (sum, contribute) = self.hold_terms(scope, &mut terms, contribution);
+        let (sums, contribute) = self.hold_terms(scope, &mut terms, contribution);
         let origin = self.state.values.expression_origins[block.index()].clone();
+        let [held, rate] = sums.map(|sum| sum.map(|sum| self.hold_from(scope, before, &mut terms, (sum, origin.clone()))));
+        terms.push(contribute);
+        statements.splice(at..=at, terms);
+        self.state.builder.replace_expression(block, Expression::Block { statements, value });
+        HeldTerms { value: held, rate }
+    }
+
+    /// A local that is 0 from `before` on and is given the value `sum` at the end of `terms`.
+    fn hold_from(&mut self, scope: &mut ElaboratorScope, before: &mut Vec<LoweredStmt>, terms: &mut Vec<LoweredStmt>, (sum, origin): (LoweredExpr, piperine_ir::IrOrigin)) -> u32 {
         let held = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name: "signal".to_string(), value_type: ValueType::F64, mutable: true });
         let zero = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin);
         before.push(self.statement(Statement::Let { local: held, initial_value: zero }));
         terms.push(self.statement(Statement::Assign { place: Place { local: held, path: Vec::new() }, operator: None, value: sum }));
-        terms.push(contribute);
-        statements.splice(at..=at, terms);
-        self.state.builder.replace_expression(block, Expression::Block { statements, value });
-        Some(held)
+        held
     }
 
-    /// `statements` with the value of each signal of `held` computed ahead of the first statement that reads the signal, where the value
+    /// `statements` with the value of each signal of the tables `held` computed ahead of the first statement that reads the signal, where the value
     /// does not depend on that statement.
-    fn order_signal_reads(&mut self, scope: &ElaboratorScope, statements: Vec<LoweredStmt>, held: &BTreeMap<u32, u32>) -> Vec<LoweredStmt> {
+    fn order_signal_reads(&mut self, scope: &ElaboratorScope, statements: Vec<LoweredStmt>, held: &[&BTreeMap<u32, u32>]) -> Vec<LoweredStmt> {
         let flows: Vec<u32> = scope.analog.flow_sums.iter().map(|sum| sum.local).collect();
-        let probed = SignalReads::of(&self.state.builder, (&scope.analog.branches, &flows), &statements).probed;
+        let SignalReads { probed, sampled, .. } = SignalReads::of((&self.state.builder, &self.state.digital.structure), (&scope.analog.branches, &flows), &statements);
+        let locals: BTreeSet<u32> = held.iter().flat_map(|table| table.values().copied()).collect();
         let mut ordered: Vec<OrderedStatement> = statements.into_iter().enumerate().map(|(at, statement)| {
-            let signals = probed.get(&at).into_iter().flatten().filter_map(|node| held.get(node).copied()).collect();
+            let signals = [&probed, &sampled].into_iter().filter_map(|nodes| nodes.get(&at)).flatten().flat_map(|node| held.iter().filter_map(|table| table.get(node).copied())).collect();
             OrderedStatement { statement, facts: FactsWalk::of(&self.state, &flows, statement), signals }
         }).collect();
         let mut settled = BTreeSet::new();
         // a move puts the reads of the value moved ahead of other values: each pass of the loop settles one more
-        for _ in 0..held.len() * held.len() {
-            let early = held.values().filter(|local| !settled.contains(*local)).find_map(|local| {
+        for _ in 0..locals.len() * locals.len() {
+            let early = locals.iter().filter(|local| !settled.contains(*local)).find_map(|local| {
                 let last = ordered.iter().rposition(|statement| statement.facts.writes.contains(local))?;
                 let first = ordered.iter().position(|statement| statement.signals.contains(local))?;
                 (first < last).then_some((*local, first, last))
@@ -414,7 +462,7 @@ impl AnalogLowering<'_, '_, '_> {
         if followed.is_empty() {
             return statements;
         }
-        let statements = self.order_signal_reads(scope, statements, followed);
+        let statements = self.order_signal_reads(scope, statements, &[followed]);
         let mut bound: BTreeMap<u32, u32> = BTreeMap::new();
         for statement in &statements {
             let Some(kind) = self.state.builder.statement_kind(*statement).cloned() else { continue };
@@ -472,7 +520,7 @@ impl AnalogLowering<'_, '_, '_> {
                 }
             }
         }
-        SignalValues { held: BTreeMap::new(), out_of_reach }
+        self.values_of_sites(out_of_reach)
     }
 
     /// The contribution `target +> value` of a child whose `analog` `let`s a reader computes: the local that holds the value, read in the
