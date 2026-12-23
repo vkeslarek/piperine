@@ -118,6 +118,15 @@ mod tests {
     }
 
     #[test]
+    fn a_pattern_a_point_gives_a_number_is_refused_as_a_set_refuses_it() {
+        // `1` would read as the number 1: a pattern is a value of `Logic<N>` alone
+        match BoundedParams::at(&[("t.x", HostValue::Pattern("1".into()))]) {
+            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("a four-state pattern is a value of `Logic<N>`"), "{message}"),
+            other => panic!("E0802, found {:?}", other.map(|_| "a session")),
+        }
+    }
+
+    #[test]
     fn values_given_together_are_judged_together() {
         // `v_release` is 1.2 under a pick of 2: the pick alone at 1 is refused, and beside a release of 0.5 it is not, in
         // either order
