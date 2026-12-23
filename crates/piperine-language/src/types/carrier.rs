@@ -4,6 +4,7 @@ mod carrier;
 pub(super) mod book;
 pub(super) mod coverage;
 pub(super) mod definition;
+pub(super) mod drives;
 pub(super) mod element_target;
 mod event;
 mod reaction;

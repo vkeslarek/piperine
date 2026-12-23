@@ -39,23 +39,7 @@ impl ModuleTyping<'_, '_> {
             self.state.result.carriers.insert(decl, carrier);
         }
         let span = self.state.design.type_node(port.value_type).span;
-        // an array of carriers is directed as its element is (CV-23): the direction is the array's
-        let kind = ty.as_ref().map(|t| t.innermost().clone());
-        match (&kind, port.direction) {
-            (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).one_driver => {
-                self.coded(file, "E0310", span, "a port of a discrete nature takes `in` or `out` (§8.1.5)".to_string(), "no direction");
-            }
-            (Some(CheckedType::Carrier { nature, .. }), Some(_)) if NatureRules::of(self.state.design, *nature).resolved => {
-                self.coded(file, "E0310", span, "a port of a resolved nature takes no direction: its drives are combined by `resolve` (§8.1.5)".to_string(), "unexpected direction");
-            }
-            (Some(CheckedType::Node(_)), Some(_)) => {
-                self.coded(file, "E0310", span, "a port of a continuous nature takes no direction (§8.1.5)".to_string(), "unexpected direction");
-            }
-            (Some(value), Some(_)) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
-                self.coded(file, "E0310", span, "a value input takes no direction (§8.1.5)".to_string(), "unexpected direction");
-            }
-            _ => {}
-        }
+        self.carriers().port_direction(ty.as_ref(), port.direction, file, span);
         let Some(default) = port.default else { return };
         match (&ty, port.direction) {
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
