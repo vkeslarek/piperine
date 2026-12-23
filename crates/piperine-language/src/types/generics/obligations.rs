@@ -136,6 +136,6 @@ impl GenericsSolver<'_, '_> {
     /// `ty` with the arguments of `substitution` replaced, and each const term that is an expression over const parameters
     /// folded now that their values are known ([`Substitution::instantiate`]).
     pub(in crate::types) fn substitute(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
-        substitution.instantiate(self.state.design, ty)
+        substitution.instantiate(&self.state.result, ty)
     }
 }

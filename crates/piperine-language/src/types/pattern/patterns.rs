@@ -99,7 +99,7 @@ impl PatternTyping<'_, '_> {
     /// value it does not match.
     pub(in crate::types) fn irrefutable_pattern(&mut self, file: FileId, pat: PatternId, ty: &CheckedType, what: &str) -> Option<Matched> {
         let matched = self.pattern(file, pat, ty)?;
-        let missing = Coverage::new(self.state.design, &self.state.result.layouts).missing(ty, &matched.covers);
+        let missing = Coverage::new(&self.state.result).missing(ty, &matched.covers);
         if let Some(missing) = missing {
             let span = self.state.design.pattern_node(pat).span;
             let message = format!("{what} takes an irrefutable pattern: this one does not match `{missing}` (§1.6.11)");

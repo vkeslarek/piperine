@@ -222,7 +222,7 @@ impl ModuleTyping<'_, '_> {
             None => return Some(CosimPortFault::NotACarrier),
         };
         match element {
-            CheckedType::Carrier { nature, value } if !NatureRules::of_carrier(self.state.design, *nature, value).one_driver => Some(CosimPortFault::NotOneDriver),
+            CheckedType::Carrier { nature, value } if !NatureRules::of_carrier(&self.state.traits, *nature, value).one_driver => Some(CosimPortFault::NotOneDriver),
             CheckedType::Carrier { .. } => None,
             CheckedType::Array(..) => Some(CosimPortFault::NestedArray),
             _ => Some(CosimPortFault::NotACarrier),

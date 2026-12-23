@@ -498,3 +498,11 @@ fn an_event_function_chooses_between_events_by_a_value_read_at_the_instant() {
     assert_eq!(run.instants(SideAnalysisKind::Transient, "chosen"), [20 * NS, 30 * NS], "a `match` over a flag");
     assert_eq!(run.instants(SideAnalysisKind::Transient, "counted"), [20 * NS, 30 * NS], "an `if` over a `let` reassigned by a `for`");
 }
+
+#[test]
+fn an_operator_assigned_to_a_part_beside_an_event_applies_to_what_the_part_held() {
+    // §1.5.12: `p.level += 1.0` over 1.0 is 2.0, above 1.5, so the event is the rise, at 10 ns and 30 ns; `*= 3.0` over that is 6.0
+    let run = Scenario::of("event_functions.msl", "PartsBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "raised"), [10 * NS, 30 * NS], "one operator");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "scaled"), [10 * NS, 30 * NS], "two, one over the other");
+}

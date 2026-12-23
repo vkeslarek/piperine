@@ -313,11 +313,11 @@ impl RefusalLedger {
     /// and T757), plus the one they added: a `ddx` in a closure held as a value that reads a local around it. Less the whole `Pattern`
     /// family, which T271 emptied. Less the nineteen T278 emptied: the whole `EventFunction` family, the nine forms of a body run at
     /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
-    /// expression like any other.
+    /// expression like any other. Less the two of L114 and L115, which T753 emptied, and the one of L110, which T715 emptied.
     /// Less the whole `Item` family (an item the grammar does not place is a parse error, `E0383`, `E0121`, `E0303` or `E0404`), the
     /// seven forms of a statement the checker types or the parser refuses, and the seventeen operators, which are trait calls.
     fn family_sums() -> [(&'static str, usize); 3] {
-        [("Value", 124), ("Analog", 41), ("Structure", 1)]
+        [("Value", 121), ("Analog", 41), ("Structure", 1)]
     }
 }
 
@@ -334,7 +334,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 166, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 163, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -346,7 +346,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 166, "the three sums add up to 166 = 124 + 41 + 1; the table had 510 rows");
+    assert_eq!(total, 163, "the three sums add up to 163 = 121 + 41 + 1; the table had 510 rows");
 }
 
 /// The sixteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow`, `ThatIsNotConstantOrParam`,

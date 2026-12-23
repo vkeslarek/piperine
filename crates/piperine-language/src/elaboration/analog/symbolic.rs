@@ -306,7 +306,7 @@ impl AnalogLowering<'_, '_, '_> {
         if let (Some(name), None) = (whole, op) {
             return self.bind_name(scope, name, right);
         }
-        if whole.is_none() && let Some(assigned) = self.digital().assign_event_part(scope, target, right) {
+        if whole.is_none() && let Some(assigned) = self.digital().assign_event_part(scope, assignment) {
             return assigned;
         }
         if self.run_folded(scope, assignment)? {

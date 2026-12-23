@@ -272,7 +272,7 @@ impl CarrierTyping<'_, '_> {
 
     /// Whether `carrier` is a carrier of a nature with no `impl Resolve`: one drive, no combination (§5.2.1).
     fn is_one_driver_carrier(&self, carrier: DeclarationId) -> bool {
-        matches!(self.state.result.carriers.get(&carrier).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(self.state.design, *nature, value).one_driver)
+        matches!(self.state.result.carriers.get(&carrier).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(&self.state.traits, *nature, value).one_driver)
     }
 
     /// `E0339` once per loop of undelayed definitions: a drive that depends on itself with no

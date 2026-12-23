@@ -148,7 +148,7 @@ impl FunctionLowering<'_, '_, '_> {
             given @ (ConstTerm::Given(_) | ConstTerm::Placed(_)) => {
                 let folded = self.number_of(&given, &self.enclosing_values());
                 if folded.is_none() {
-                    self.report(file, Diagnostic::new("E0104", "a const argument does not fold: it underflows, overflows or divides by zero for these arguments".to_string(), span, "panics"));
+                    self.report(file, Diagnostic::new("E0104", "a const argument does not fold: it is negative, divides by zero or panics for these arguments".to_string(), span, "panics"));
                 }
                 folded.map(ConcreteValue::Const)
             }
@@ -315,7 +315,7 @@ impl FunctionLowering<'_, '_, '_> {
             Obligation::Where { .. } => None,
             Obligation::SameLength { file, span, expected, found, under } => {
                 if [expected, found].into_iter().any(|length| self.is_length_given_what_does_not_fold(length, values)) {
-                    let message = format!("an array length in `{name}` does not fold: it underflows, overflows or divides by zero for these arguments");
+                    let message = format!("an array length in `{name}` does not fold: it is negative, divides by zero or panics for these arguments");
                     return Some((*file, Diagnostic::new("E0104", message, *span, "panics")));
                 }
                 // a length given its arguments reads them in the definition, whatever the callee's params stand for
@@ -327,10 +327,12 @@ impl FunctionLowering<'_, '_, '_> {
                 (wanted != given).then(|| (*file, Self::lengths_differ(name, wanted, given, *span)))
             }
             Obligation::Constant { expression, file, span, under } => {
-                if self.state.types.fold_with(*expression, self.values_under(under, values)).is_some() {
-                    return None;
-                }
-                let message = format!("a const expression of `{name}` does not fold: it underflows, overflows or divides by zero for these arguments");
+                let message = match self.state.types.fold_with(*expression, self.values_under(under, values)) {
+                    // a length or a width: `N - 1` wraps to one past the limit where `N` is 0 (§1 rule 6, Appendix C.2.1)
+                    Some(value) if value > u128::from(Length::LIMIT) => format!("a length or a width of `{name}` is {value} for these arguments, past the limit of 2^32 (Appendix C.2.1)"),
+                    Some(_) => return None,
+                    None => format!("a const expression of `{name}` does not fold: it is negative, divides by zero or panics for these arguments"),
+                };
                 Some((*file, Diagnostic::new("E0104", message, *span, "panics")))
             }
         }

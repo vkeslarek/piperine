@@ -1020,8 +1020,15 @@ impl<'a> ExpressionPrinter<'a> {
                 format!("{}::from_bool({argument})", self.integer_path(target, e)?)
             }
             // an enum without fields converts to its discriminant, which Rust gives as the enum cast to an integer
-            (ValueType::Enum(_), ValueType::UnsignedInteger(_)) => format!("{}::new(({operand} as i64) as u64)", self.integer_path(target, e)?),
-            (ValueType::Enum(_), ValueType::Integer(_)) => format!("{}::new({operand} as i64)", self.integer_path(target, e)?),
+            // a tag over 64 levels is read as its `u128` pattern, of which the target keeps its low bits
+            (ValueType::Enum(id), ValueType::UnsignedInteger(_)) => {
+                let read = if self.holds_wide_tag(*id) { format!("({operand} as u128) as u64") } else { format!("({operand} as i64) as u64") };
+                format!("{}::new({read})", self.integer_path(target, e)?)
+            }
+            (ValueType::Enum(id), ValueType::Integer(_)) => {
+                let read = if self.holds_wide_tag(*id) { format!("({operand} as u128) as i64") } else { format!("{operand} as i64") };
+                format!("{}::new({read})", self.integer_path(target, e)?)
+            }
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::F64) => {
                 self.integer_path(source, e)?;
                 if self.plain { format!("{operand}.to_f64()") } else { format!("R::constant({operand}.to_f64())") }
@@ -1030,6 +1037,11 @@ impl<'a> ExpressionPrinter<'a> {
             _ => return Err(self.unsupported(e, &format!("a cast from {from} to {to}"))),
         };
         Ok(ExpressionPiece::new(converted, Precedence::Atom))
+    }
+
+    /// Whether the tag of the enum `id` has more than 64 levels, so that its Rust discriminant is a `u128`.
+    fn holds_wide_tag(&self, id: piperine_ir::IrTypeId) -> bool {
+        matches!(&self.ir.type_data(id).kind, piperine_ir::ModelTypeKind::Enum { tag_levels, .. } if *tag_levels > 64)
     }
 
     /// The width of integer type `ty`, checked to be in 1..=64.

@@ -223,7 +223,18 @@ impl ValueLowering<'_, '_, '_> {
             return self.analog().lower_chosen_node(scope, expr);
         }
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
-        let ty = match self.typed(expr) {
+        let typed = match self.typed(expr) {
+            // a cast to a width a call computes over a const parameter has its type once the call is evaluated
+            Some(CheckedType::GenericInteger { .. }) => match self.state.constants.settled_type(expr) {
+                Ok(settled) => settled,
+                Err(fault) => {
+                    self.const_fault(&fault, "the width of a cast");
+                    return None;
+                }
+            },
+            typed => typed,
+        };
+        let ty = match typed {
             _ if chosen.is_some() => chosen,
             _ if selects == Some(true) => Some(ReferenceSelection::value_type()),
             Some(CheckedType::Never) => Some(ValueType::Unit),
@@ -1219,7 +1230,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The read `expr` of the `const` item `decl`, folded under the substitution in force: a composite one written out where it
     /// is read (`consts/imported.rs`).
-    fn lower_constant(&mut self, scope: &mut ElaboratorScope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_constant(&mut self, scope: &mut ElaboratorScope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         // a value that holds a function value has no constant form: the `const` is read as its expression, which gives the
         // value it folds to wherever it is evaluated (§3.9.2)
         if let Some(value) = self.state.constants.function_constant_expression(decl) {

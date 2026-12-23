@@ -10469,7 +10469,7 @@ A function with no `self` and a constant of a trait reached through a type param
 - [ ] `fixes::min_and_max_order_the_signed_zeros_in_every_float` passes: a const as the run for `min` and `max` of signed zeros in the four float types (`parity-values`)
 - [ ] `fixes::a_wide_integer_has_its_layout_in_a_const` passes: `encode` of a wide integer and `decode` with the top bit set, a const as the run (`parity-values`)
 - [ ] `fixes::a_template_value_takes_a_const_expression_argument` passes: `R::<{N + 1}>` as a value (`parity-values`)
-- [ ] `fixes::a_const_takes_the_forms_a_run_takes`, `fixes::a_const_computes_over_wide_ranges_and_written_sums` and `fixes::a_form_no_run_writes_is_refused_by_name` pass (`parity-values`)
+- [ ] `fixes::a_const_takes_the_forms_a_run_takes`, `fixes::a_const_computes_over_wide_ranges_and_written_sums` pass (`parity-values`)
 - [ ] `constants::an_expect_of_a_none_says_its_message_at_elaboration` passes (`lang-elab-values`)
 - [ ] `constants::a_str_literal_pattern_matches_by_text` passes (`lang-elab-values`)
 - [ ] `constants::a_call_in_a_const_argument_over_a_generic_parameter_is_typed` passes: `R::<{two() * N + 1}>` inside a generic module elaborates with `n = 5` (`lang-elab-values`)
@@ -10757,6 +10757,8 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `fixes::a_sum_through_a_written_add_and_a_cast_to_a_const_width_run` passes and closes L114 and L115: each gives in an analog body and a reaction the value a const gives (`parity-values`)
+- [ ] `constants::a_const_argument_is_one_value_in_every_position` passes: a const argument over a generic parameter is one value as a field length, at a call from a const and in a function value held, given and returned (`lang-elab-values`)
+- [ ] `constants::a_length_and_a_local_type_over_a_call_are_the_value_of_the_call` passes: an array length and a declared local type over a call of a generic parameter are evaluated per instantiation (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
