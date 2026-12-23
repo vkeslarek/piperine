@@ -50,7 +50,7 @@ mod tests {
     #[test]
     fn a_cell_with_a_comma_or_a_quote_is_quoted() {
         // RFC 4180: the cell is wrapped in quotes and its quotes are doubled
-        let table = Table { columns: vec!["a,b".into(), "say \"x\"".into()], rows: vec![vec![TableCell::Real(1.0), TableCell::Bool(true)]] };
+        let table = Table { columns: vec!["a,b".into(), "say \"x\"".into()], rows: vec![vec![TableCell::Real(1.0), TableCell::Bool(true)]].into() };
         let mut out = Vec::new();
         CsvTable::write(&table, &mut out).expect("a vector takes writes");
         assert_eq!(String::from_utf8(out).expect("text"), "\"a,b\",\"say \"\"x\"\"\"\n1.000000e0,true\n");
@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn a_file_written_a_row_at_a_time_is_the_file_of_the_whole_table() {
         // DP-38: the header and the rows, one call each, make the bytes `write` makes for a table of scalar columns
-        let table = Table { columns: vec!["time".into(), "T.q".into()], rows: vec![vec![TableCell::Real(0.0), TableCell::Bool(false)], vec![TableCell::Real(1e-9), TableCell::Bool(true)]] };
+        let table = Table { columns: vec!["time".into(), "T.q".into()], rows: vec![vec![TableCell::Real(0.0), TableCell::Bool(false)], vec![TableCell::Real(1e-9), TableCell::Bool(true)]].into() };
         let mut whole = Vec::new();
         CsvTable::write(&table, &mut whole).expect("a vector takes writes");
         let mut streamed = Vec::new();

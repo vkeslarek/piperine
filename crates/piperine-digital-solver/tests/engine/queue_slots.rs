@@ -2,7 +2,7 @@
 //! pending, pushing the commits of a clock edge, transporting them and taking them due grows none of its room.
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_digital_solver::queue::{Pending, Queue, QueueWriter};
+use piperine_digital_solver::queue::{Pending, PendingKind, Queue, QueueWriter};
 use piperine_digital_solver::tick::DigitalTick;
 
 /// The commits of a design of `FLOPS` flip-flops, edge after edge.
@@ -16,6 +16,7 @@ impl FlopEdges {
     /// commit of the same statement and byte that transports the first away (C3).
     fn commit(flop: u32, edge: i64, value: u8) -> Pending {
         Pending {
+            kind: PendingKind::Commit,
             net: DigitalNetId(flop),
             element: None,
             offset: 0,

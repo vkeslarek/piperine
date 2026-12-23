@@ -10,7 +10,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 
 use super::ExpressionTyping;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::{GenericSignature, RecordArgument, RecordField, RecordType, CheckedType};
+use crate::types::{GenericSignature, RecordArgument, RecordTypeField, RecordType, CheckedType};
 
 /// Where one argument of a call of a function with a named variadic stands (§3.2.12).
 enum FieldPosition {
@@ -122,7 +122,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The field `name` the argument `arg` writes, typed: a name already in `record` is `E0604`, a type that does not
     /// implement `RecordValue` `E0606` (§3.2.12, §3.2.13). `None` after a diagnostic.
-    fn typed_field(&mut self, file: FileId, arg: &BodyArgument, name: String, record: &RecordType) -> Option<RecordField> {
+    fn typed_field(&mut self, file: FileId, arg: &BodyArgument, name: String, record: &RecordType) -> Option<RecordTypeField> {
         let typed = self.infer(arg.value);
         if record.fields.iter().any(|field| field.name == name) {
             let message = format!("the field `{name}` is written twice in one call (§3.2.12)");
@@ -135,7 +135,7 @@ impl ExpressionTyping<'_, '_> {
             self.coded(file, "E0606", arg.span, message, "no field type");
             return None;
         }
-        Some(RecordField { name, value_type: ty })
+        Some(RecordTypeField { name, value_type: ty })
     }
 
     /// The name of `value` when it is a bare identifier, a path of one segment and no generic arguments (§3.2.12).

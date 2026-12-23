@@ -1,10 +1,7 @@
 //! A `set` a `where` refuses (docs/spec part VIII §23.1 rule 6): the param's own, the `where` of a composite param set by
 //! a leaf and the `where` of the module that reads it are each `E0802`, and a refused write changes nothing.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, ApiRecordField, Failure, ParamValue, RequestOverrides, Session};
+use piperine_api::{At, Failure, HostValue, Project, RecordField, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -46,35 +43,35 @@ impl WhereHost {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let params = params.iter().map(|(path, value)| (path.to_string(), *value)).collect();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
-        session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
+        session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+        session.drive("clk", HostValue::Bool(true), At::Time(1e-7)).expect("drive clk high");
         Ok(WhereHost { session })
     }
 
     /// The `set` of `path` to `value` is `E0802`.
     fn refused(&mut self, path: &str, value: f64) {
-        match self.session.set_at(path, value, 0.0) {
+        match self.session.set(path, HostValue::Real(value), At::Start) {
             Err(Failure::Host { code: "E0802", .. }) => {}
             other => panic!("`{path}` = {value} is refused with E0802: {other:?}"),
         }
     }
 
     /// The fields of the first record of each of `streams` in one run.
-    fn records_of(&mut self, streams: &[&str]) -> Vec<Vec<(String, ApiRecordField)>> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        self.session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+    fn records_of(&mut self, streams: &[&str]) -> Vec<Vec<(String, RecordField)>> {
+        let mut kept = Kept::default();
+        self.session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0.clone();
         let first = |stream: &&str| records.iter().find(|record| record.stream == *stream).map(|record| record.fields.clone()).unwrap_or_else(|| panic!("no `{stream}` record: {records:?}"));
         streams.iter().map(first).collect()
     }
 
     /// The fields of the `seen` record of the run.
-    fn seen(&mut self) -> Vec<(String, ApiRecordField)> {
+    fn seen(&mut self) -> Vec<(String, RecordField)> {
         self.records_of(&["seen"]).remove(0)
     }
 }
@@ -88,16 +85,16 @@ fn chk01_ac4_host_set_gives_param_value_fails_where() {
     host.refused("Top.low", 5.0);
     host.refused("Top.high", 0.5);
     // a write the module's `where` holds for is made, and the next is judged against it
-    host.session.set_at("Top.high", 10.0, 0.0).expect("high above low");
-    host.session.set_at("Top.low", 5.0, 0.0).expect("low below the new high");
+    host.session.set("Top.high", HostValue::Real(10.0), At::Start).expect("high above low");
+    host.session.set("Top.low", HostValue::Real(5.0), At::Start).expect("low below the new high");
     host.refused("Top.high", 4.0);
     assert_eq!(
         host.seen(),
         [
-            ("low".to_string(), ApiRecordField::Real(5.0)),
-            ("high".to_string(), ApiRecordField::Real(10.0)),
-            ("r".to_string(), ApiRecordField::Real(1.0)),
-            ("a".to_string(), ApiRecordField::Integer(3)),
+            ("low".to_string(), RecordField::Real(5.0)),
+            ("high".to_string(), RecordField::Real(10.0)),
+            ("r".to_string(), RecordField::Real(1.0)),
+            ("a".to_string(), RecordField::Integer(3)),
         ]
     );
 }
@@ -113,11 +110,11 @@ fn chk01_ac4_host_set_reaches_where_of_param_no_device_reads() {
     // a param nothing reads
     host.refused("Top.lone.k", -1.0);
     // each accepts a value its `where`s hold for
-    host.session.set_at("Top.middle.g", 4.0, 0.0).expect("g below 5, the child's r above 0");
-    host.session.set_at("Top.lone.k", 2.0, 0.0).expect("k above 0");
-    host.session.set_at("Top.x", 3.0, 0.0).expect("the derived r is above 0");
+    host.session.set("Top.middle.g", HostValue::Real(4.0), At::Start).expect("g below 5, the child's r above 0");
+    host.session.set("Top.lone.k", HostValue::Real(2.0), At::Start).expect("k above 0");
+    host.session.set("Top.x", HostValue::Real(3.0), At::Start).expect("the derived r is above 0");
     host.refused("Top.x", 0.5);
-    assert_eq!(host.seen(), [("x".to_string(), ApiRecordField::Real(3.0))]);
+    assert_eq!(host.seen(), [("x".to_string(), RecordField::Real(3.0))]);
 }
 
 /// The real fields `values` of a record.
@@ -125,8 +122,8 @@ struct Reals;
 
 impl Reals {
     /// The fields a record of `values` holds.
-    fn of(values: &[(&str, f64)]) -> Vec<(String, ApiRecordField)> {
-        values.iter().map(|(name, value)| (name.to_string(), ApiRecordField::Real(*value))).collect()
+    fn of(values: &[(&str, f64)]) -> Vec<(String, RecordField)> {
+        values.iter().map(|(name, value)| (name.to_string(), RecordField::Real(*value))).collect()
     }
 }
 
@@ -150,8 +147,8 @@ fn params_false_together_are_refused_naming_the_where_and_each_entry() {
     }
     // two `set`s are two writes: `high = 3` holds, and `low = 5` is then false by itself
     let mut host = WhereHost::open(DESIGN);
-    host.session.set_at("Top.high", 3.0, 0.0).expect("high above low");
-    match host.session.set_at("Top.low", 5.0, 0.0) {
+    host.session.set("Top.high", HostValue::Real(3.0), At::Start).expect("high above low");
+    match host.session.set("Top.low", HostValue::Real(5.0), At::Start) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("`Top.low` refuses the value 5") && !message.contains("`Top.high`"), "{message}"),
         other => panic!("E0802, found {other:?}"),
     }
@@ -161,7 +158,7 @@ fn params_false_together_are_refused_naming_the_where_and_each_entry() {
 fn one_set_that_moves_two_derived_params_is_judged_on_both_new_values() {
     // `x = 5` gives `lo = 5`, false against the old `hi = 2`, and `hi = 6`: the final values hold
     let mut host = WhereHost::open(MOVED);
-    host.session.set_at("Top.x", 5.0, 0.0).expect("lo = 5 below hi = 6, v = 5 below 8");
+    host.session.set("Top.x", HostValue::Real(5.0), At::Start).expect("lo = 5 below hi = 6, v = 5 below 8");
     assert_eq!(
         host.records_of(&["seen", "band", "cap"]),
         [Reals::of(&[("x", 5.0)]), Reals::of(&[("lo", 5.0), ("hi", 6.0)]), Reals::of(&[("v", 5.0)])]
@@ -172,7 +169,7 @@ fn one_set_that_moves_two_derived_params_is_judged_on_both_new_values() {
 fn a_refused_write_undoes_every_param_it_moves() {
     // `x = 10` moves `lo`, `hi` and `v`; `v < 8` is false, so not even `x` changes
     let mut host = WhereHost::open(MOVED);
-    match host.session.set_at("Top.x", 10.0, 0.0) {
+    match host.session.set("Top.x", HostValue::Real(10.0), At::Start) {
         Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("`Top.x`") && message.contains("Top.cap.v"), "{message}"),
         other => panic!("E0802, found {other:?}"),
     }

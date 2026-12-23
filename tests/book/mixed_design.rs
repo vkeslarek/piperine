@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{TableCell, ApiRecordField, RequestOverrides};
+use piperine::{TableCell, RecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -85,7 +85,7 @@ fn the_cycle_counter_counts_the_located_crossings_of_the_sine() {
     assert_eq!(pulses.len(), 3, "three record lines");
     for ((record, count), instant) in pulses.iter().zip(1..).zip(["1.594214e-5", "1.015942e-3", "2.015942e-3"]) {
         assert_eq!(record.instance, "CycleCounter.ctr");
-        assert_eq!(Fields::of(record, "n"), &piperine::ApiRecordField::Integer(count), "n counts the pulses");
+        assert_eq!(Fields::of(record, "n"), &piperine::RecordField::Integer(count), "n counts the pulses");
         Printed::holds(instant, record.time.expect("a time"), "the located crossing");
         Printed::holds(instant, Fields::real(record, "t"), "the record's own `t`");
     }
@@ -165,11 +165,11 @@ fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     with_checks.streams.push("checks".to_string());
     let checked = chapter.marked("buck.msl", "mixed#14").run(with_checks).unwrap_or_else(|failure| panic!("mixed#14, the converter with its `settle` check: {failure}"));
     // UE-06 AC 2: every `regulated` check record after 10 ms is a pass (the bound is 50 mV, the Book's own)
-    let regulated: Vec<&_> = checked.stream("checks").into_iter().filter(|record| matches!(Fields::of(record, "name"), ApiRecordField::Text(name) if name == "regulated")).collect();
+    let regulated: Vec<&_> = checked.stream("checks").into_iter().filter(|record| matches!(Fields::of(record, "name"), RecordField::Text(name) if name == "regulated")).collect();
     assert!(!regulated.is_empty(), "the check runs at the time points after 10 ms");
     for record in &regulated {
         assert!(record.time.expect("a time") > 10e-3, "the check is guarded by now() > 10m: {}", record.time.expect("a time"));
-        assert_eq!(Fields::of(record, "pass"), &ApiRecordField::Bool(true), "regulated at {:e} s: {:?}", record.time.expect("a time"), record.fields);
+        assert_eq!(Fields::of(record, "pass"), &RecordField::Bool(true), "regulated at {:e} s: {:?}", record.time.expect("a time"), record.fields);
     }
     let records = Buck::loop_records(&chapter.marked("buck.msl", "mixed#12"));
     assert_eq!(records.len(), 1201, "one record per switching period of 10 us over 12 ms, the first at 0");

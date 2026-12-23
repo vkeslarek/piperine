@@ -4,10 +4,8 @@
 //! ngspice's models report at `.op` and not along a sweep, written
 //! `if analysis(Analysis::Dc) && is_operating_point() { 2.0 * v(a) } else { 0.0 }`.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -38,11 +36,11 @@ impl OperatingPointRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("operating.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = ["dc", "operating", "reported"].iter().map(|name| format!("Top.m.{name}")).collect();
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), print, ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The cells of `row` after its first: `dc`, `operating` and `reported`.

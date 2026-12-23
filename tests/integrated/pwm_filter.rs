@@ -4,7 +4,7 @@
 //! with [`PwmReference`], written from the counter's rules; the filter with [`PiecewiseRc`] under
 //! TRAN_VOLTAGE, its breakpoints at the edges of the reference's high side.
 
-use piperine::ParamValue;
+use piperine::HostValue;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::scenario::Stimulus;
 
@@ -22,7 +22,7 @@ impl PwmHost {
 
     /// The schedule the run takes.
     fn stimulus() -> Stimulus {
-        PwmHost::DUTIES.iter().fold(Stimulus::new(), |stimulus, (at, duty)| stimulus.drive("duty", ParamValue::Integer(*duty), *at))
+        PwmHost::DUTIES.iter().fold(Stimulus::new(), |stimulus, (at, duty)| stimulus.drive("duty", HostValue::Integer(i128::from(*duty)), *at))
     }
 }
 

@@ -10,17 +10,25 @@
 //!
 //! One file per responsibility: `options` (what a run asks for), `system` (the stage's nonlinear
 //! system), `scheduled_sets` (the host's timed writes), `step_control` (the
-//! step, its error test and the next step's size), `attempt` (the analog side the protocol calls);
+//! step, its error test and the next step's size), `attempt` (the analog side the protocol calls),
+//! `host_crossing` (the crossings a host waits for), `live` (a run that lives between two calls of its host),
+//! `solver_parts` (what the solver keeps between two of them), `record_waits` (the records a host waits for);
 //! this file holds the solver, its setup and `solve`'s stages.
 
 mod attempt;
+mod host_crossing;
+mod live;
 mod options;
+mod record_waits;
 mod scheduled_sets;
 mod step_control;
 mod stop;
+mod solver_parts;
 mod system;
 
 pub(crate) use attempt::{DeviceMark, DeviceRun};
+pub(crate) use live::RunParts;
+pub use live::{ActAt, HostHands, HostWait, LiveAction, LiveInstant, LiveOptions, LiveReason, LiveStop, LiveTransient, Until};
 pub use options::{ExactStop, Keep, Reentry, TransientAnalysisOptions};
 pub use stop::StopTick;
 pub use scheduled_sets::ScheduledSet;
@@ -108,8 +116,13 @@ pub struct TransientSolver<'a> {
     /// Full-state re-entry point (PSS shooting enabler): when set, the run
     /// starts from this captured step instead of a DC operating point.
     reentry_state: Option<TransientStep>,
+    /// Whether the assembly's terms were last evaluated at the last accepted solution: not so at the start of a run
+    /// re-entered from a captured step, whose terms hold the last evaluation of an earlier run.
+    terms_evaluated: bool,
+    /// Whether a host pauses the run (`LiveTransient`): a cancel then never interrupts a solve.
+    pauses: bool,
     /// The host's sink and waiters, for a circuit of devices.
-    pub(crate) host: crate::analyses::adapters::HostHooks,
+    pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
 }
 
 impl<'a> TransientSolver<'a> {
@@ -141,6 +154,9 @@ impl<'a> TransientSolver<'a> {
             ));
         }
         Self::validate_probe_selection(circuit, &options.probe_selection)?;
+        for asked in &options.record_terms {
+            circuit.abi.analog.term_index(&asked.instance, &asked.term)?;
+        }
 
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
 
@@ -178,6 +194,8 @@ impl<'a> TransientSolver<'a> {
             sets: Vec::new(),
             net_writes: Vec::new(),
             reentry_state: None,
+            terms_evaluated: false,
+            pauses: false,
             host: Default::default(),
         })
     }
@@ -187,6 +205,11 @@ impl<'a> TransientSolver<'a> {
     /// Kept for a host that sets the convergence plan of a transient (`tests/stepper_fold.rs`).
     pub fn set_plan(&mut self, plan: piperine_analog_solver::convergence::ConvergencePlan) {
         self.plan = plan;
+    }
+
+    /// The flag that stops this run: the options' own, or else the context's.
+    fn cancel_flag(&self) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+        self.options.cancel.clone().or_else(|| self.system.context.cancel.clone())
     }
 
     /// Validate the `ProbeSelection` against the assembled circuit at setup
@@ -245,7 +268,7 @@ impl<'a> TransientSolver<'a> {
     fn push_initial(&mut self, ivs: Vec<InitialValue<AnalogReference, f64>>) -> crate::circuit::result::Result<()> {
         self.solver.push_initial_conditions(ivs);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
-        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
+        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() };
         let bound = &mut self.system.circuit.abi;
         bound.analog.push_stage(&x, amb)?;
         Ok(())
@@ -253,7 +276,7 @@ impl<'a> TransientSolver<'a> {
 
     /// The circuit's held nodes and the potential each is held at (a continuous pin's `init`, ABI §4), as initial values.
     fn held_values(&self) -> Vec<InitialValue<AnalogReference, f64>> {
-        self.system.circuit.abi.holds.iter().map(|hold| InitialValue { reference: hold.reference.clone(), value: hold.value }).collect()
+        self.system.circuit.abi.initial_holds().into_iter().map(|hold| InitialValue { reference: hold.reference, value: hold.value }).collect()
     }
 
     /// Record an accepted step's snapshot when it falls inside the
@@ -279,21 +302,7 @@ impl<'a> TransientSolver<'a> {
     /// accumulated by the Newton solver and the time loop.
     fn finish_run(&self, st: &TimeLoop, steps: Vec<TransientStep>) -> TransientAnalysisResult {
         let mut result = TransientAnalysisResult::new(steps);
-        result.stats.newton_iterations = self.solver.total_iterations();
-        result.stats.converged = true;
-        result.stats.steps_accepted = st.steps_accepted;
-        result.stats.steps_rejected = st.steps_rejected();
-        result.stats.rejected_truncation = st.rejected_truncation;
-        result.stats.rejected_newton = st.rejected_newton;
-        result.stats.jump_steps = st.jump_steps;
-        result.stats.jump_retakes = st.jump_retakes;
-        result.stats.steps_at_max_step = st.steps_at_max_step;
-        result.stats.min_time_step_floor_hits = st.min_time_step_floor_hits;
-        result.stats.floor_accepts = st.floor_accepts;
-        result.stats.min_time_step = if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 };
-        result.stats.max_time_step = st.max_time_step_seen;
-        result.stats.assembly_time_nanoseconds = self.solver.assembly_time_nanoseconds();
-        result.stats.solve_time_nanoseconds = self.solver.solve_time_nanoseconds();
+        result.stats = st.counts(&self.solver);
         result
     }
 
@@ -336,6 +345,19 @@ impl<'a> TransientSolver<'a> {
         }
         if let Some(step) = steps.pop() {
             steps.push(step.with_operating_point_variables(self.collect_variables()));
+        }
+    }
+
+    /// The last of `steps`, when it is the step at `time`, with the flows at the solution just accepted of the terms the
+    /// options ask for.
+    pub(super) fn keep_terms(&self, steps: &mut Vec<TransientStep>, time: f64) {
+        if self.options.record_terms.is_empty() || steps.last().is_none_or(|step| step.time() != time) {
+            return;
+        }
+        if let Some(step) = steps.pop() {
+            let asked = self.options.record_terms.iter();
+            let flows = asked.filter_map(|asked| Some((asked.clone(), self.device_flow(&asked.instance, &asked.term)?))).collect();
+            steps.push(step.with_term_values(flows));
         }
     }
 
@@ -397,7 +419,7 @@ impl<'a> TransientSolver<'a> {
 }
 
 /// The protocol a transient of devices runs: the discrete side and this solver's analog side.
-type TransientProtocol<'s, 'a> = Protocol<DigitalSolverAdapter, TransientSide<'s, 'a>>;
+type TransientProtocol<'h, 's, 'a> = Protocol<'h, DigitalSolverAdapter, TransientSide<'s, 'a>>;
 
 /// Where a run starts: a captured step and the state of the instances it carries (a re-entry), or
 /// nothing (an operating point at the start time); and the host writes made since the capture,
@@ -412,7 +434,7 @@ struct RunStart {
 impl RunStart {
     /// Enters the run at `start`: the operating point and the analog side's beginning, or the
     /// re-entry with its rewrites; then the start's marks and its observed step.
-    fn enter(&self, protocol: &mut TransientProtocol<'_, '_>, start: f64) -> Result<()> {
+    fn enter(&self, protocol: &mut TransientProtocol<'_, '_, '_>, start: f64) -> Result<()> {
         match &self.resume {
             None => {
                 protocol.begin_at(start);
@@ -454,6 +476,14 @@ impl TransientSolver<'_> {
     /// step loop. The digital engine leaves the circuit for the run and comes
     /// back after it, whatever the outcome.
     pub fn solve(&mut self) -> Result<TransientAnalysisResult> {
+        let prepared = self.prepare()?;
+        let end = self.run_protocol(prepared);
+        self.finish_solve(end)
+    }
+
+    /// What comes before the first solve of a run: its refusals, its times on the tick grid, the host's scheduled writes
+    /// in their nets' layouts and the two sides, with the digital engine taken out of the circuit.
+    fn prepare(&mut self) -> Result<PreparedRun> {
         self.refuse_chain()?;
         // the steps first: the default largest step is known by the stop as given
         self.round_steps()?;
@@ -462,8 +492,12 @@ impl TransientSolver<'_> {
         let commits = self.scheduled_commits()?;
         self.check_reentry_binding(&resume)?;
         let (side, run, settled, start) = self.sides(resume)?;
-        let end = self.run_protocol(side, TransientRun { run, settled }, &start, &commits);
-        self.finish_solve(end)
+        Ok(PreparedRun { side, analog: TransientRun { run, settled }, start, commits })
+    }
+
+    /// How the protocol of `run` maps time and bounds its loops.
+    fn protocol_options(&self, run: &DeviceRun) -> ProtocolOptions {
+        ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) }
     }
 
     /// The stop of the run on its tick grid: after [`TransientSolver::solve`], the stop the run ended at.
@@ -507,16 +541,8 @@ impl TransientSolver<'_> {
     /// smallest step follows a largest step under it (a resolution finer than 1 fs).
     fn round_steps(&mut self) -> Result<()> {
         let resolution = self.system.circuit.abi.digital.plan().resolution;
-        let spt = resolution.seconds_per_tick;
         let given = self.options.max_time_step;
-        let written = given.to_bits() != (self.options.stop_time / 100.0).to_bits();
-        if written && (given.is_nan() || resolution.tick_of(given).is_ok_and(|ticks| ticks.0 < 1)) {
-            return Err(AnalogError::simple(
-                SolverDomain::Transient,
-                format!("the largest step, {given:e} s, is zero ticks of {spt:e} s"),
-            ));
-        }
-        let largest = TransientAnalysisOptions::grid_time(given, spt).max(spt);
+        let largest = StopTick::largest_step(given, self.options.writes_max_time_step(), resolution)?;
         if self.options.time_step.to_bits() == given.to_bits() {
             self.options.time_step = largest;
         }
@@ -617,17 +643,22 @@ impl TransientSolver<'_> {
         Ok((side, run, settled, RunStart { resume, rewrites }))
     }
 
-    /// Runs the protocol from `start` to the stop time, the scheduled `commits` committed after the
+    /// Runs the protocol of `prepared` from its start to the stop time, the scheduled writes committed after the
     /// start; the digital engine comes back to the circuit whatever the outcome.
-    fn run_protocol(&mut self, side: DigitalSolverAdapter, analog: TransientRun, start: &RunStart, commits: &HostCommits) -> RunEnd {
+    fn run_protocol(&mut self, prepared: PreparedRun) -> RunEnd {
+        let PreparedRun { side, analog, start, commits } = prepared;
         // the protocol runs to the stop's tick; the analog side ends the step to it at the stop itself (§15)
         let (begin, stop) = (self.options.start_time, analog.run.time_loop.stop_instant);
         let hooks = self.host.clone();
         let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;
-        let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) };
+        let options = self.protocol_options(&run);
+        let cancel = self.cancel_flag();
         let protocol = Protocol::new(side, TransientSide { tran: self, run, settled }, options);
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
+        if let Some(flag) = cancel {
+            protocol = protocol.with_cancel(flag);
+        }
         let outcome = nets
             .and_then(|_| start.enter(&mut protocol, begin))
             .and_then(|_| commits.commit(&mut protocol))
@@ -646,7 +677,9 @@ impl TransientSolver<'_> {
         let RunEnd { outcome, statistics, mut run } = end;
         outcome.map_err(|error| self.system.circuit.name_error(error))?;
         if self.options.keep == Keep::Last {
-            run.steps.push(self.full_snapshot(run.time_loop.origin + run.time_loop.current_time));
+            let time = run.time_loop.origin + run.time_loop.current_time;
+            run.steps.push(self.full_snapshot(time));
+            self.keep_terms(&mut run.steps, time);
         }
         let bound = &self.system.circuit.abi;
         let nets = (0..bound.digital.plan().nets.len())
@@ -666,6 +699,18 @@ impl TransientSolver<'_> {
         result.set_statistics(statistics);
         Ok(result)
     }
+}
+
+/// A run before its first solve.
+struct PreparedRun {
+    /// The discrete side.
+    side: DigitalSolverAdapter,
+    /// The analog side's state.
+    analog: TransientRun,
+    /// Where the run starts.
+    start: RunStart,
+    /// The host's scheduled writes that come after the start.
+    commits: HostCommits,
 }
 
 /// The analog side's state a run hands the protocol: its run and the discrete side's settled state.

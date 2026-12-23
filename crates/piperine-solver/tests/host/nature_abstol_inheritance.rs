@@ -22,7 +22,7 @@
 //! disciplines with which it is associated." `Tolerances::has_converged`/
 //! `residual_test` used to read one flat `vntol` scalar for every node,
 //! with no way to carry a per-node value at all. `Tolerances::
-//! node_vntol_overrides` (an `Rc<HashMap<NodeIdentifier, f64>>`) is the
+//! node_vntol_overrides` (an `Arc<HashMap<NodeIdentifier, f64>>`) is the
 //! carrying mechanism this task adds — this file proves it is
 //! *discriminating*, not just stored: the same voltage-step update
 //! passes the convergence test under the default `vntol` and fails it
@@ -31,7 +31,7 @@
 
 use piperine_solver::prelude::{NodeIdentifier, AnalogNetlist, Tolerances};
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 
 /// Default `vntol` (1e-6): a 5e-7 V step is within tolerance — converged.
 #[test]
@@ -54,7 +54,7 @@ fn tightened_node_vntol_rejects_the_same_step() {
     let (netlist, old, new) = OneNodeStep::one_node_step();
     let mut overrides = HashMap::new();
     overrides.insert(NodeIdentifier::Anonymous(0), 1e-9);
-    let tol = Tolerances { node_vntol_overrides: Rc::new(overrides), ..Tolerances::default() };
+    let tol = Tolerances { node_vntol_overrides: Arc::new(overrides), ..Tolerances::default() };
     assert!(
         !tol.has_converged(Some(old.view()), &new.view(), &netlist),
         "the same 5e-7 V step must fail once this node's vntol is tightened to 1e-9 V"
@@ -74,7 +74,7 @@ fn an_unrelated_node_is_unaffected_by_another_nodes_override() {
 
     let mut overrides = HashMap::new();
     overrides.insert(NodeIdentifier::Anonymous(0), 1e-9); // tighten only node 0
-    let tol = Tolerances { node_vntol_overrides: Rc::new(overrides), ..Tolerances::default() };
+    let tol = Tolerances { node_vntol_overrides: Arc::new(overrides), ..Tolerances::default() };
 
     // Node 0 alone (its own netlist, same tightened value) fails, proving
     // the override reaches it; node 1's default-vntol reference passing

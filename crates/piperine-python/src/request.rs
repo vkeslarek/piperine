@@ -5,10 +5,11 @@
 
 use std::path::PathBuf;
 
-use piperine_api::{Failure, RequestOverrides};
+use piperine_api::{CancelToken, Failure, Project, RequestAnalysis, RequestOverrides, RunSpec};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyInt};
 
+use crate::design::NativeCancelToken;
 use crate::failure::FailureMap;
 
 /// One value of the numeric `params` map: a real the Rust request holds, or an integer no `f64`
@@ -32,17 +33,22 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 37] = [
+const KEYS: [&str; 46] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
-    "table_file", "record_file",
+    "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "sweeps", "mc", "vary", "jobs", "cancel",
 ];
+
+/// The keys `analyze_here` takes: the analysis and what `dc`, `ac` and `noise` read.
+const ANALYSIS_KEYS: [&str; 9] = ["analysis", "sweep", "from", "to", "step", "per_decade", "points", "output", "input"];
 
 /// The request a Python keyword mapping describes.
 pub(crate) struct KeywordOverrides {
     /// The overrides the keywords name.
     pub(crate) overrides: RequestOverrides,
+    /// The token `cancel` names: a host option, which no run key and no flag gives.
+    pub(crate) cancel: Option<CancelToken>,
 }
 
 impl KeywordOverrides {
@@ -51,15 +57,61 @@ impl KeywordOverrides {
     pub(crate) fn read(py: Python<'_>, keywords: &Bound<'_, PyDict>) -> PyResult<KeywordOverrides> {
         let mut request = RequestOverrides::default();
         let mut state = KeywordState::default();
+        let mut cancel = None;
         for (key, value) in keywords.iter() {
             let key: String = key.extract().map_err(|_| KeywordOverrides::unknown(py, "<key>"))?;
+            if key == "cancel" {
+                cancel = Some(KeywordOverrides::token(py, &value)?);
+                continue;
+            }
             KeywordOverrides::assign(py, &mut request, &mut state, &key, &value)?;
         }
         if !state.exact.is_empty() {
             state.exact.append(&mut request.param_texts);
             request.param_texts = state.exact;
         }
-        Ok(KeywordOverrides { overrides: request })
+        Ok(KeywordOverrides { overrides: request, cancel })
+    }
+
+    /// The request of the run `run` of `project` these keywords make; a refusal is the facade's `RequestError`.
+    pub(crate) fn requested(self, py: Python<'_>, project: &Project, run: Option<&str>) -> PyResult<RunSpec> {
+        let mut spec = project.request(run, &self.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        spec.options.cancel = self.cancel;
+        Ok(spec)
+    }
+
+    /// The analysis `analyze_here` runs, of these keywords alone: its name and the keys that analysis reads. Any other key is
+    /// `P0010` naming it, since the run it joins keeps its own.
+    pub(crate) fn analysis(self, py: Python<'_>) -> PyResult<RequestAnalysis> {
+        let spec = RunSpec::from_flags("analyze_here", &self.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        Ok(spec.analysis)
+    }
+
+    /// Refuses a key of `keywords` that no analysis at the last instant reads.
+    pub(crate) fn analysis_keys(py: Python<'_>, keywords: &Bound<'_, PyDict>) -> PyResult<()> {
+        for key in keywords.keys() {
+            let key: String = key.extract().map_err(|_| KeywordOverrides::unknown(py, "<key>"))?;
+            if !ANALYSIS_KEYS.contains(&key.as_str()) {
+                let message = format!("`analyze_here` takes the keys of its analysis ({}), not `{key}`", ANALYSIS_KEYS[1..].join(", "));
+                return Err(FailureMap::keyword(py, &Failure::Host { code: "P0010", message }));
+            }
+        }
+        Ok(())
+    }
+
+    /// `spec` with these keywords over it; it keeps its own token when they name none.
+    pub(crate) fn merged(self, py: Python<'_>, spec: &RunSpec) -> PyResult<RunSpec> {
+        let mut merged = spec.merged(&self.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        merged.options.cancel = self.cancel.or_else(|| spec.options.cancel.clone());
+        Ok(merged)
+    }
+
+    /// The token of a `piperine.CancelToken`.
+    fn token(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<CancelToken> {
+        let native = value.getattr("_native").map_err(|_| KeywordOverrides::wrong(py, "cancel", "a piperine.CancelToken"))?;
+        let held = native.downcast::<NativeCancelToken>().map_err(|_| KeywordOverrides::wrong(py, "cancel", "a piperine.CancelToken"))?;
+        let token = held.borrow().token.clone();
+        Ok(token)
     }
 
     /// Stores the keyword `key` into `request` (or `state`), refusing an unknown key or a wrong shape.
@@ -74,6 +126,8 @@ impl KeywordOverrides {
             "wrt" => request.with_respect_to = KeywordOverrides::strings(py, key, value)?,
             "input" => request.input = Some(KeywordOverrides::string(py, key, value)?),
             "output" => request.output = Some(KeywordOverrides::string(py, key, value)?),
+            "ports" => request.ports = Some(KeywordOverrides::strings(py, key, value)?),
+            "z0" => request.z0 = Some(KeywordOverrides::one_or_more(py, key, value)?),
             "params" => {
                 let (numbers, texts) = KeywordOverrides::params(py, key, value)?;
                 request.params = numbers;
@@ -86,6 +140,11 @@ impl KeywordOverrides {
             "record_file" => request.record_file = Some(KeywordOverrides::path(py, key, value)?),
             "csv" | "records" | "plot" | "all_checks" => return Err(KeywordOverrides::command_line_only(py, key)),
             "resolution" | "time_resolution" => KeywordOverrides::resolution(py, request, state, key, value)?,
+            // the batch flags; `optimize` has no flag, so it is a key of a run table and the arguments of `Project.optimize`
+            "sweeps" => request.sweeps = KeywordOverrides::strings(py, key, value)?,
+            "mc" => request.mc = Some(KeywordOverrides::string(py, key, value)?),
+            "vary" => request.vary = KeywordOverrides::strings(py, key, value)?,
+            "jobs" => request.jobs = Some(KeywordOverrides::integer(py, key, value)? as usize),
             other => KeywordOverrides::quantity(py, request, other, value)?,
         }
         Ok(())
@@ -114,6 +173,8 @@ impl KeywordOverrides {
             "max_steps" => request.max_steps = Some(KeywordOverrides::integer(py, key, value)?),
             "period" => request.period = Some(KeywordOverrides::number(py, key, value)?),
             "tstab" => request.tstab = Some(KeywordOverrides::number(py, key, value)?),
+            "fourier" => request.fourier = Some(KeywordOverrides::number(py, key, value)?),
+            "harmonics" => request.harmonics = Some(KeywordOverrides::integer(py, key, value)?),
             other => return Err(KeywordOverrides::unknown(py, other)),
         }
         Ok(())
@@ -166,6 +227,14 @@ impl KeywordOverrides {
     /// One real value.
     fn number(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<f64> {
         value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number"))
+    }
+
+    /// One real value, or a sequence of them.
+    fn one_or_more(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
+        if let Ok(one) = value.extract::<f64>() {
+            return Ok(vec![one]);
+        }
+        value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number or a list of numbers"))
     }
 
     /// One whole-number value.

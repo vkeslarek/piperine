@@ -3,10 +3,7 @@
 //! `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };`, the library's source with its waveform template left out (the
 //! fixture placed a copy of `main`'s before, whose waveform was a value input).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -23,10 +20,10 @@ impl ValueInputRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The real a cell holds.
@@ -98,7 +95,7 @@ fn a_device_that_lists_a_value_type_is_e0324() {
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("sensed.msl");
     std::fs::write(&file, SENSED).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], ..RequestOverrides::default() };
     let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
     match refused {
@@ -130,7 +127,7 @@ fn a_param_of_an_instance_of_a_module_with_a_result_is_fixed_at_elaboration() {
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("with_result.msl");
     std::fs::write(&file, WITH_RESULT).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     for (param, expected) in [("l.r", "E0803"), ("l.nope", "E0801")] {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), params: vec![(param.into(), 2000.0)], print: vec!["a".into()], ..RequestOverrides::default() };
         let refused = project.request(None, &overrides).and_then(|spec| Session::open(&project, &spec, &CompileCache::shared().settings()).map(|_| ()));
@@ -182,11 +179,11 @@ impl PlacerRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("placer.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: print.iter().map(|p| p.to_string()).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 }
 
@@ -237,11 +234,11 @@ fn a_source_whose_potential_contribution_is_conditional_is_read_and_named_as_the
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("conditional.msl");
     std::fs::write(&file, CONDITIONAL_SOURCE).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let transfer = RequestOverrides { top: Some("Top".into()), analysis: Some("tf".into()), input: Some("v1".into()), output: Some("mid".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &transfer).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("tf input v1: {f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert!((ValueInputRun::value(&table, "gain") - 0.75).abs() < 1e-9, "{table:?}");
     assert!((ValueInputRun::value(&table, "input_impedance") - 4000.0).abs() < 1e-6, "{table:?}");
 }
@@ -284,11 +281,11 @@ impl TransferRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("transfer.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), input: Some(input.into()), output: Some("a".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The code and message of the host refusal `result` is.

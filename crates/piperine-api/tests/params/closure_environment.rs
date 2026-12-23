@@ -1,9 +1,7 @@
 //! The environment of a closure bound to a param follows a host `set` of the param it captured.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
@@ -41,14 +39,14 @@ impl ClosureEnvironmentRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("design.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         for (params, wanted) in [(Vec::new(), -18.0), (vec![("k".to_string(), 3.0)], -27.0)] {
             let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["o".into()], params, ..RequestOverrides::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
             let k = session.metadata().params.into_iter().find(|param| param.path == "Top.k").expect("`k` is listed");
             assert!(!k.structural, "the captured param stays settable");
-            let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+            let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
             let TableCell::Real(found) = table.rows[0][1] else { panic!("a real in {table:?}") };
             ToleranceContract::DC_VOLTAGE.assert(&Point::new("closure environment", "v(o)", Coordinate::OperatingPoint), wanted, found);
         }

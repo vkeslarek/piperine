@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, RequestOverrides, Record};
+use piperine::{RecordField, RequestOverrides, Record};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::printed::Printed;
@@ -97,7 +97,7 @@ impl AlarmLine {
     /// The text of the variant the field `name` of `record` holds.
     fn variant(record: &Record, name: &str) -> String {
         match Fields::of(record, name) {
-            ApiRecordField::Variant(text) => text.to_string(),
+            RecordField::Variant(text) => text.to_string(),
             other => panic!("field `{name}`: a variant, found {other:?}"),
         }
     }
@@ -170,8 +170,8 @@ fn the_stream_bundle_and_its_slice_run() {
     let harness = "module Producer(in clk: Bit, tx: Stream<Logic<4>>) {\n    signal go: Bit = true;\n    signal word: Bit<Logic<4>> = Logic::<4> { binary: 15, value: 5 };\n    tx.valid = go;\n    tx.data = word;\n}\nmodule Consumer(in clk: Bit, rx: flip Stream<Logic<4>>) {\n    signal ok: Bit = true;\n    rx.ready = ok;\n}\ndigital for Consumer { on rx.beat(clk) { emit(\"beat\", level: rx.data.value); } }\nmodule Top() {\n    signal clk: Bit = false;\n    signal b: Stream<Logic<4>>;\n    signal d: Stream<Logic<4>>;\n    let p = Producer(clk, b);\n    let s = Slice::<Logic<4>>(clk, b, d);\n    let c = Consumer(clk, d);\n}\ndigital for Top { on at(1u) { clk <- true; } on at(2u) { clk <- false; } on at(3u) { clk <- true; } on at(4u) { clk <- false; } on at(5u) { clk <- true; } }\n";
     let ran = chapter.wrapped("bundle.msl", "", "natures#8", harness).run(Faulty::transient_of_top(6e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     // the first edge (1u) loads the slice; the edges at 3u and 5u are the two transfers the consumer sees, the word `0101` each
-    let beats: Vec<(f64, Vec<(String, ApiRecordField)>)> = ran.stream("beat").iter().map(|record| (record.time.expect("a time"), record.fields.clone())).collect();
-    assert_eq!(beats, [(3e-6, vec![("level".to_string(), ApiRecordField::Integer(5))]), (5e-6, vec![("level".to_string(), ApiRecordField::Integer(5))])], "two transfers cross the slice");
+    let beats: Vec<(f64, Vec<(String, RecordField)>)> = ran.stream("beat").iter().map(|record| (record.time.expect("a time"), record.fields.clone())).collect();
+    assert_eq!(beats, [(3e-6, vec![("level".to_string(), RecordField::Integer(5))]), (5e-6, vec![("level".to_string(), RecordField::Integer(5))])], "two transfers cross the slice");
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn an_out_port_gives_the_initial_value() {
     let source = "module Src(out q: Bit<u8> = 5) { }\nmodule Top() { signal s: Bit<u8>; let a = Src(s); }\ndigital for Top { on at(1u) { emit(\"q\", q: s); } }\n";
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let ran = Model::written("initial.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    assert_eq!(ran.stream("q")[0].fields, [("q".to_string(), ApiRecordField::Integer(5))], "the carrier starts at the out port's value");
+    assert_eq!(ran.stream("q")[0].fields, [("q".to_string(), RecordField::Integer(5))], "the carrier starts at the out port's value");
 }
 
 #[test]

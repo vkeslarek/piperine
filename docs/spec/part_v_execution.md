@@ -221,7 +221,8 @@ next microstep under T3. It is an ordinary commit with one fixed due instant.
   ordinary delayed commit. It is not a settle commit, and S2–S3 do not apply to it.
 
 > **Resolution.** S7 and the second sentence of S6 are stated here. A settle commit made in an
-> analysis without time that is run at a transient's last instant is open (G.34).
+> analysis without time that is run at a transient's last instant is gone with that analysis
+> (§16.4 rule 3).
 
 ### What each kind of code reads
 
@@ -560,7 +561,7 @@ not executed.
 | `freq()` | 0 | 0 | 0 | the frequency of the point |
 | `gmin()` | the session `gmin`; the shunt of the step in a gmin-stepping solve | the session `gmin` | the session `gmin` | the session `gmin` |
 | `source_scale()` | 1.0; the scale of the step in a source-stepping solve | 1.0 | 1.0 | 1.0 |
-| `is_static()` | true | false | false | false |
+| `is_static()` | true; false in an analysis run at a transient's last instant (§16.4 rule 2) | false | false | false |
 | `is_operating_point()` | true; false at a point of a DC sweep (§11.1.1) | false | false | false: true at the operating point the sweep is linearized at |
 | `temperature()`, `simparam`, `analysis` of a kind | constant | constant | constant | constant |
 | a discrete carrier, a param | constant | constant | constant: its change is why the solve runs | constant: no response |
@@ -591,9 +592,9 @@ to a model an analysis kind outside the table's last column.
 
 | Host analysis | Built from | The model sees |
 | --- | --- | --- |
-| transfer function, poles and zeros, S-parameters, AC sensitivity | an operating point and the sweep's linearization, with the host's own stimulus, ports or eigenproblem in place of `ac_stim` | `Ac` |
+| transfer function, poles and zeros, S-parameters (the analysis `sp`, with the run keys `ports` and `z0`), AC sensitivity | an operating point and the sweep's linearization, with the host's own stimulus, ports or eigenproblem in place of `ac_stim` | `Ac` |
 | DC sensitivity | `Dc` and the gradients of §21 | `Dc` |
-| distortion, harmonic measures | a transient, and the host's Fourier analysis of its records | `Transient` |
+| distortion, harmonic measures (the run keys `fourier` and `harmonics` of a `transient` or a `pss` run) | a transient, and the host's Fourier analysis of its records | `Transient` |
 | periodic steady state | transients, each continued from the last (§16.4), until the state at the end of a period equals the state at its start | `Transient` |
 | periodic small-signal and periodic noise | a periodic steady state, then the small-signal rule (§11.1) at each point of it | `Transient` for the trajectory, `Ac` or `Noise` for the linearization |
 
@@ -625,18 +626,49 @@ An analysis starts from the declared initial values (§16) unless the host runs 
 instant of a transient.
 
 **An analysis run at a transient's last instant keeps everything**: time, the event queue
-(pending commits, armed `at`s), discrete state, instance state and the analog history. It has
-no operating point of its own. No initial value is committed again, nothing is held, no
-`changed()` fires and `init()` does not.
+(pending commits, armed `at`s), discrete state, instance state, the analog history and what the
+host forces (§23.1 rule 3). It has no operating point of its own. No initial value is committed
+again, nothing is held, no `changed()` fires and `init()` does not.
 
 1. **A `Transient` run there is the same transient with a later stop time**: a **continued
    transient**. `is_static()` is never true in it. The old stop time remains a time
-   point. Whatever the host `set` or drove between the two runs is a commit collected at
-   that instant (§15 step 2), not an initial value.
+   point. Whatever the host `set` or drove between the two runs is a commit at the next
+   microstep of that instant (§23.1 W6), not an initial value. Where the host gave no largest
+   step, it is the new stop time over 100 from there on (PARA REVISAO).
 2. **An analysis without time (`Dc`, `Ac`, `Noise`) run there is one more instant of that
    transient, at which time does not advance** (§16.1). `now()` stays. The queue stays and
-   nothing in it comes due. Newton starts from the transient's final solution. The transient
-   can be continued after it.
+   nothing in it comes due.
+   - `is_static()` is false in it, in `analog` and in reactions, although its solves are
+     equilibrium solves: nothing is seeded over the state the transient built. `analysis(kind)`
+     answers for the analysis that runs, and `analysis(Analysis::Transient)` is false (PARA
+     REVISAO).
+   - Its microsteps start at 0 again, at every point it solves (PARA REVISAO).
+   - `Ac` and `Noise` are linearized around the transient's final solution, and solve no point.
+   - `Dc` starts Newton from the transient's final solution. In a sweep that is the first point; each
+     later one starts from the point before (§16.1 rule 5) and, when Newton does not converge from
+     there, from the transient's final solution. The continuation methods of §16 step 3 come only
+     after that (PARA REVISAO).
+3. **Nothing such an analysis does survives it.** When it ends, fails or is cancelled, the
+   transient is as it was before it, and its continuation gives what it would have given without
+   it. The commits the analysis made are gone with it, the delayed ones and those of its settle
+   phase included. A settle commit the transient made at its last instant is neither read nor
+   applied in the analysis: it applies in the continued transient (§15 S6; PARA REVISAO).
+4. **What cannot be taken back is refused, before anything runs** (PARA REVISAO): an operating
+   point or a `Dc` sweep of a design with an `extern "cosim"` module (§8.5), whose reactions act
+   outside the simulator, and a sweep of a structural param. `Ac` and `Noise` run no reaction and
+   are not refused for one.
+5. **A transient that a `finish` record ended is not continued**, `fatal` included (§19 rule 5),
+   nor is one that failed. Rule 2 holds at the instant of the `finish` record as at a stop time;
+   a transient that failed has no last instant, and every analysis there is refused.
+
+> **Resolution.** `is_static()` false in rule 2 has these consequences, and no further rule:
+>
+> | Item | In an analysis of rule 2 |
+> | --- | --- |
+> | `idt` with an `ic` (§22.2.8) | not held at `ic`: its row is `x = 0`, as with no `ic`, so outside a feedback loop the solve is singular (`E0503`) |
+> | `transition`, `inertial` (§22.2.11, §22.5.8) | keep the value they have, and do not follow a change of their input |
+> | `zi_nd` (§22.2.12) | gives `H(1)·x`, the form of every solve that is no transient, and leaves its samples as they are |
+> | `CapIc` (§16) | a capacitor: open |
 
 **A `Transient` whose start time is later than zero, with no such last instant to start from,
 starts from an operating point at `(t_start, 0)`**: the operating point of §16 is solved at
@@ -646,9 +678,6 @@ A start time that is not finite or is negative fails before the operating point.
 
 `ClockGen` (Appendix D.2) keeps ticking across a continuation, and a `transition` mid-ramp
 finishes its edge. A periodic steady state is continued transients only (§16.3).
-
-Three points are open: that `is_static()` is true in an analysis of rule 2 (G.33), which
-commits made during it survive (G.34), and continuing after a `finish` record (G.35).
 
 ---
 

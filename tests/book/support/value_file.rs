@@ -2,7 +2,7 @@
 //! with no ports and a reaction at 1 us that writes one record), so their targets run a statement and
 //! read the record it wrote the same way.
 
-use piperine::{ApiRecordField, RequestOverrides, Record};
+use piperine::{RecordField, RequestOverrides, Record};
 
 use super::faulty::Faulty;
 use super::model::{Model, Ran};
@@ -44,16 +44,16 @@ impl ValueFile {
 
     /// Asserts that the field `name` of `record` is the integer `value`.
     pub fn integer(record: &Record, name: &str, value: i128) {
-        assert_eq!(Fields::of(record, name), &ApiRecordField::Integer(value), "the field `{name}`");
+        assert_eq!(Fields::of(record, name), &RecordField::Integer(value), "the field `{name}`");
     }
 
     /// Asserts that the field `name` of `record` is the variant named `variant` of an enum with no payload.
     pub fn variant(record: &Record, name: &str, variant: &str) {
-        assert_eq!(Fields::of(record, name), &ApiRecordField::Variant(variant.to_string()), "the field `{name}`");
+        assert_eq!(Fields::of(record, name), &RecordField::Variant(variant.to_string()), "the field `{name}`");
     }
 
     /// Asserts that the field `name` of `record` is the bool `value`.
     pub fn flag(record: &Record, name: &str, value: bool) {
-        assert_eq!(Fields::of(record, name), &ApiRecordField::Bool(value), "the field `{name}`");
+        assert_eq!(Fields::of(record, name), &RecordField::Bool(value), "the field `{name}`");
     }
 }

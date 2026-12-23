@@ -19,8 +19,8 @@ fn the_operating_point_follows_the_call_sequence() {
     let mut d = ScriptedDiscrete::new(&log);
     let mut a = ScriptedAnalog::new(&log);
     d.instants.push_back(OperatingPointSequences::changing());
-    a.equilibria.push_back(AcceptedSolution { fired: vec![], samples: vec![0.5] });
-    a.equilibria.push_back(AcceptedSolution { fired: vec![EventNetId(9)], samples: vec![0.75] });
+    a.equilibria.push_back(AcceptedSolution { fired: vec![], samples: vec![0.5], ..AcceptedSolution::default() });
+    a.equilibria.push_back(AcceptedSolution { fired: vec![EventNetId(9)], samples: vec![0.75], ..AcceptedSolution::default() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(1e-12));
     p.operating_point().unwrap();
     assert_eq!(

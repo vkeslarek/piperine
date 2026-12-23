@@ -1,85 +1,101 @@
 # Host III Specification
 
-> **Refine before execution (user, 2026-11-29).** Written before `code-clarity` (renamed crates and types, no language special cases, `std` declarations), before `device-abi-simplification` and the other features queued ahead of it; re-read it against the code of the day and amend it before planning tasks. V1 position: 10 in the order of `ROADMAP.md`.
+> **Refreshed 2026-12-23** against the branch `plan-host-iii` (`e361d89ba`: the plans of `sweeps-montecarlo-optimization` and `host-analyses` are its base) and against the host API the user approved after this spec was written. The approved answers below stand. Every change is listed in "What this refresh changed"; what the planner decided is in "Decisions for the user's review". The refresh itself is not approved yet.
 
-**Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option; exceptions noted where the user decided otherwise)
+**Approved**: 2026-11-18 - user: "Sobre as open questions, vou de aceito todas ok?" (every open question takes its recommended option)
 
-**Size:** L, about 32 tasks (this spec). The whole host-iii group (this spec and the four sibling specs below) is several features: about 150 tasks.
+**Size:** L, 38 tasks in five phases (`tasks.md`).
 
-## Questions answered (user, 2026-11-18: every recommendation accepted - "Sobre as open questions, vou de aceito todas ok?")
+## Questions answered (user, 2026-11-18)
 
-None of these is decided. Each lists the options and the planner's recommendation; the criteria below are written for the recommended option and name what changes otherwise.
+| # | Question | Answer |
+| - | -------- | ------ |
+| Q1 | How does a Rust host sequence a run? | **(a) pull**: `Session::run_until` runs the transient to the first wait that fires or to a stop, suspends it there and returns; the host reads and acts, then calls again. |
+| Q2 | What can a host wait on? | **(c)**: a carrier's change, an edge, a record, a time and a host-armed crossing now; the model's own events by name later, as a spec change of its own. |
+| Q3 | When may a host force a node? | **(b)**: only a node named by `Session::forceable` before the run. A discrete carrier can be forced at any time. |
+| Q4 | The open points of §16.4 | **G.33 (a)**: `is_static()` is false in an analysis run at a transient's last instant. **G.34 (a)**: nothing made during it survives; the transient's state is restored. **G.35 (a)**: no continuation after a `finish` record. |
 
-| # | Question | Options | Recommendation |
-| - | -------- | ------- | -------------- |
-| Q1 | How does a Rust host sequence a run: wait for something, act, go on? | (a) **pull**: `Session::run_until(&[Wait]) -> Stop` runs the transient until the first wait fires (or the stop time), suspends it at that instant and returns; the host reads, drives, sets, forces, then calls again; (b) **push**: callbacks registered before the run (`on(wait, \|cx\| ..)`) run inside the instant, as the solver's `HostCx` does today; (c) both, push written on top of pull | **(a)**. One mechanism gives waits, reads at an instant, `fork`/`join` (a list of waits, the first that fires), and the continued transient of §16.4 (a later `until` time). It maps onto Python's `await` (`python-host`) and keeps host code out of the solver's instant. With (b), HIII-05 to HIII-08 are rewritten as callbacks and HIII-09 stays |
-| Q2 | What can a host wait on? §23.1 rule 2 says "any event of the model", but §21 gives no path to an event: a reaction or a `cross` has no name | (a) carriers, records and time: a change of a carrier, a rising or falling edge of a `Bit<bool>`, a record on a stream, a time, and a crossing of a probe (`v(<path>)` through a level, with a direction) armed by the host and located like `cross`; §23.1 rule 2 is amended to say so; (b) also the model's own events, named by a new rule of §21 (for example `<instance>.on#<k>` in source order, or the reaction's `///` name); (c) (a) now, and (b) later as a spec change of its own | **(c)**. (a) is what the buck's scenarios and the spec's UART sketch actually wait on (`dv`, `pgood`, `mode`); (b) needs a naming rule the spec does not have and should be written in `spec-closure` first. With (b) now, HIII-06 gains a criterion and §21 gains a rule |
-| Q3 | When may a host force a **node** (a potential source to `gnd`, §23.1's second resolution)? | (a) any node, at any time: the bind adds a switchable host source on every node, one more MNA row each; (b) a node is forced only if the host names it before the run (`Session::forceable(path)`, or a force scheduled before the run), which binds its source at open; a force of an unnamed node during the run is refused naming the node and `forceable`; a discrete carrier can be forced at any time | **(b)**. (a) grows every matrix by one row per node to serve a debug action. (b) keeps the bind fixed (MD-18) and costs nothing to a run that forces nothing |
-| Q4 | The three open points of §16.4 (G.33, G.34, G.35) | G.33, is `analysis(Static)` true in an analysis run at a transient's last instant: (a) false, (b) true. G.34, which commits made during that analysis survive: (a) none, the transient's state is restored after it, (b) all. G.35, can a transient be continued after a `finish` record: (a) no, refused naming the record, (b) yes | **G.33 (a)**: §16.4 says the analysis "has no operating point of its own". **G.34 (a)**: an analysis at the last instant observes; the continuation is then the same with or without it (§23.1 rule 2, reading never changes the result). **G.35 (a)**: `finish` ends the run (X4), a continuation would resurrect it. Each answer becomes a sentence of `docs/spec/part_v_execution.md` §16.4 in this feature |
+Added by the approved host API: `Wait::Equals` (the carrier changes and takes the given value); "pull controls, push observes" (`RunSink` sees rows, records and progress, read only); a cancel is a stop the run can go on from; one `set` and one `drive` taking a `HostValue` and an `At`.
+
+## Decisions for the user's review
+
+Each is written into the plan on the choice shown. The last column names the tasks another answer changes.
+
+| # | In plain words | Options | Chosen, and why | Tasks |
+| - | -------------- | ------- | --------------- | ----- |
+| R1 | **Does stopping to look change the analog waveform in the last digits?** The approved text says a run that is suspended and resumed gives "the same rows". A stop must be a point the solver really solved, so an analog run that stops takes its steps at slightly different times. | (a) discrete values and records are identical, analog values agree within the ngspice tolerance (`TRAN_VOLTAGE`); (b) bit for bit: when the host does nothing at the stop, the solver throws the stop away and takes the step it would have taken, at a cost of about three more delicate tasks and a second solve per stop | **(a) - approved by the user, 2026-12-23 ("Pode seguir")**. It narrows an approved sentence (HIII-05) and the "byte a byte" of the approved API, so it needed the user's yes. It is what §17.2 already says of a scheduled time, and nothing accepted is ever solved twice | T9, T12, check C19 |
+| R2 | **A run you interact with is not fused.** The digital speed-up runs several microsteps of a block in one call, and a host cannot stop inside one. | (a) `run()` stays fused; a run started with a wait, a stop or a carrier force runs block by block, and a wait on a carrier in a run already started fused is refused, naming the option; (b) always refuse and ask for `fusion = Members`; (c) unfuse only the blocks the host touches | **(a)**: one rule, nothing to configure in the common case, results equal either way. (c) needs the waits to be known before the run and belongs to `fusion-widening` | T20, T21 |
+| R3 | **The buck start-up (S1) test does not run in every `cargo test`.** It simulates 1.2 ms of the closed loop, minutes of machine time; the approved text put it in the default run. | (a) S1 joins the other nine scenarios in the buck stage of the gate, and a small design with the same mode/power-good sequence runs by default; (b) S1 by default | **(a)**: the user's gate policy keeps the buck runs in their own stage | T28, T29 |
+| R4 | **Step size after continuing.** The default largest step is the stop over 100. | (a) after `continue_to(t2)` the default becomes `t2 / 100`; (b) it stays what it was | **(a)**: §16.4 says it is the same transient with a later stop. A `max_step` the user wrote never changes | T13 |
+| R5 | **At time 0 a wait is reported after the operating point has settled**, not between its rounds. | (a) as said; (b) inside the rounds | **(a)**: between rounds the node voltages are iterates, not values | T10 |
+| R6 | **Which other approved API changes land here.** This feature already breaks `set_at`, `set_text`, `drive_pattern` and `source_at`. | (a) also move `Session::circuit` and `Session::ir` to `piperine::advanced` and give failures one `Code` type, so hosts are broken once; the single `RequestKey` table stays out, since this feature adds no key; (b) leave all three out | **(a)** | T23 |
+| R7 | **What a force leaves in the records.** `spec-closure` settles the stream (`sim`) and two fields: `kind` and `target`. The approved criterion here also asks for the value. | (a) a third field, `value`, on a `force` record; (b) `kind` and `target` alone | **(a)**: without the value the record does not say what was done to the design | T22, T32, check C5 |
+
+## What this refresh changed
+
+| Was | Is | Why |
+| --- | -- | --- |
+| `host-ii`, `solver-hygiene`, `msl-fixes` "in flight" | delivered; exact re-entry (`ReentryState` with the step controller and Newton history) exists and is not used by a live session | code of the branch |
+| a live solver "or re-entry when the session was closed" | the live solver only; a closed session is gone | one mechanism |
+| noise at a last instant "once it exists", blocked by L45 | unconditional (AC 53): `analysis = "noise"` was delivered by `analog-operators` | `GAPS.md` H2 |
+| H14, H16, H17, operating-point variables, S-parameters, Fourier | owned by `host-analyses`; sweeps and Monte Carlo by its sibling | both plans |
+| H19 (the overlay of `force`) not listed | closed here | `GAPS.md` H19 |
+| `analysis(Static)` | `is_static()` | Part V of the day |
+| waits: five kinds | six: `Wait::Equals` added (AC 21) | approved API |
+| calls `drive`, `set_at`, `set_text`, `drive_pattern`, `source_at` | `set` and `drive` with `HostValue` and `At`; the old four are removed (HIII-16) | approved API |
+| no session states | `Ready`, `Suspended`, `Finished`, `Failed`, each with the calls it takes (HIII-16) | approved API |
+| no cancel, no row or progress observation | HIII-17 | approved API; the sibling left them to this feature |
+| Python "is `python-host`" | HIII-18, in the same branch | PYH-16, PYH-10.2 to 10.4, PYH-13.2 |
+| `Session` on one thread | `Session: Send` (HIII-19) | approved API; the sibling left it to this feature |
+| nothing said of fusion | HIII-20 | fusion was delivered since |
+| HIII-05 "the same rows and records" | discrete values and records exact, analog under `TRAN_VOLTAGE` | R1 |
+| "removes the source's branch from the equations" at a release | the branch stays in the matrix and carries no current | a fixed bind (MD-18); the solution is the same |
+| node release and "same matrix" (AC 14) | unchanged for a design that names no forceable node | - |
+| buck S1 in a new target `buck_s1` | `tests/buck_scenarios.rs` | R3; no new test target |
+| Book test `piperine-cli --test docs` | `cargo test -p piperine --test book` | the Book's tests moved |
+| `engine.rs:199`, `digital.rs:339`, `protocol/host.rs` | the files named in `design.md` | code moved |
+| "V1 position: 10" | item 9 of `ROADMAP.md` | roadmap |
+| refusals "`P00xx`, in design" | `P0012` (the session's state does not take the call), `P0013` (a node not named forceable), `P0014` (a carrier wait or force in a fused run) | assigned; free in the code and in both plans |
+| a force and a release recorded on `log` | on `sim`, with `kind`, `target` and `value`; this is `spec-closure` STRM-01 AC 5, check C270, and the rest of its T383, moved here | `spec-closure`, D-12: the simulator's own records go to `sim`; `log` is an ordinary stream |
+| a cancel, no mechanism | the flag of the siblings (`CancelToken`, `AnalogError::Cancelled` in every analysis) pauses a session's transient instead of failing it; `CancelToken::reset` is added, since a cancelled token stays so | `origin/hw-solver`, `origin/hw-core` |
+| rows of a continuation | also hold the flow of a term, which a run re-entered from a captured step did not have at its first step (AC 47) | `origin/hw-solver`, `origin/hw-terms` |
+| criteria numbered per story | numbered once through the spec, 1 to 75 | so a check names one criterion |
 
 ## Problem Statement
 
-`host-ii` gives a Rust host drives of the top's discrete `in` ports and timed `set`s, both scheduled before the run (`Session::drive`, `Session::set_at`). Part VIII §23.1 also gives the host `force` and `release` of any carrier, waits on the running design, reads at an instant, and (§16.4) a transient continued to a later stop or followed by an analysis at its last instant. None of that exists: the digital engine has no override of a carrier's drives (`piperine-digital-solver/src/engine.rs:199` queues a host commit only), the events of a model are private pins a host cannot name (`event:<k>`, `piperine-plan/src/digital.rs:339`), a session runs once (`msl-cli` CLI-04), and re-entry is approximate (`GAPS.md` V8, owned by `solver-hygiene`). The buck's scenarios S1 to S9 (`examples/buck/README.md`) need exactly these waits and forces.
-
-This spec also opens the host-iii group: it holds the "Gaps closed" table for every gap assigned to host-iii and points at the sibling specs that close the rest.
-
-## The host-iii group
-
-| Spec | Closes | Size |
-| ---- | ------ | ---- |
-| `host-iii` (this) | H1 rest (`force`, `release`, waits, reads at an instant), H6 | L, about 32 tasks |
-| `host-analyses` | H2 rest (S-parameters, Fourier, distortion), operating-point variables | M, about 24 tasks |
-| `sweeps-montecarlo-optimization` | H2 rest (more than one sweep axis), H7 | L, about 34 tasks |
-| `gradients` | H8 | L, about 40 tasks |
-| `cli-packages` | H10 | M, about 26 tasks |
+A Rust host schedules drives and param sets before a run and then waits for the end. Part VIII §23.1 also gives it `force` and `release`, waits on the running design, reads at an instant and, through §16.4, a transient continued to a later stop or followed by an analysis at its last instant. None exists: the digital engine has no override of a net's writers, the protocol's host waiters serve event nets only and run a callback inside the instant, and `Session::run` gives its circuit away and returns when the transient is over.
 
 ## Gaps closed
 
-Every id the coverage map gives host-iii, with the requirement that closes it. No id is left open.
-
 | Gap (`GAPS.md`) | What of it | Closed by |
 | --------------- | ---------- | --------- |
-| H1 | `force` and `release` of a discrete carrier | HIII-01, HIII-03, HIII-04 |
-| H1 | `force` and `release` of a node | HIII-02, HIII-04 |
-| H19 | the record of a host `force` or `release` on the stream `sim` (Part VI §19 rules 2, 4 and 14; `spec-closure` STRM-01 AC 5, its check C270 and the rest of its T383, moved here on 2026-12-23, PARA REVISAO) | HIII-03 (criterion 5 of the first story), whose stream is therefore `sim` and not `log`: WHEN a host forces or releases a carrier THEN the system SHALL write the record on `sim` |
-| H1 | a host wait on an event of the running design; `fork`/`join` | HIII-05, HIII-06, HIII-07 |
-| H1 | read at an instant | HIII-08 |
-| H1 | `drive` of a top port, `set` at a time (scheduled before the run) | `host-ii` HII-12, HII-13; during a suspended run: HIII-09 |
-| H1 | "The buck's scenarios S1 to S9 have no host" | the host is HIII-05 to HIII-09; the scenarios themselves are `buck-scenarios` (U3) |
-| H2 | S-parameters | `host-analyses` HAN-01 to HAN-04 |
-| H2 | Fourier and distortion (moved out of `host-ii`, unassigned elsewhere) | `host-analyses` HAN-05 to HAN-08 |
-| H2 | more than one sweep axis (moved out of `host-ii`, unassigned elsewhere) | `sweeps-montecarlo-optimization` SMO-01 to SMO-03 |
-| H2 | `Noise` | not here: `analog-operators` (blocked by L45). HIII-12 runs it at a transient's last instant once it exists |
-| H6 | continued transients | HIII-10, HIII-11 |
-| H6 | an analysis at a transient's last instant | HIII-12, HIII-13 |
-| H7 | Monte Carlo, optimization, objectives and constraints from `target`s, bounds from `where` | `sweeps-montecarlo-optimization` SMO-04 to SMO-14 |
-| H8 | gradient params, `∂(record)/∂p`, saltation, `E0807` to `E0809` | `gradients` GRD-01 to GRD-14 |
-| H10 | `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot | `cli-packages` CLP-01 to CLP-12 |
-| H4 (part) | operating-point variables (`--print Top.g.id` is `E0801`) | `host-analyses` HAN-09 to HAN-11 |
+| H1 | `force`, `release` of a carrier and of a node | HIII-01 to HIII-04 |
+| H1 | a wait, `fork`/`join`, a read at an instant, acting while suspended | HIII-05 to HIII-09 |
+| H1 | the buck's S1 | HIII-14 |
+| H6 | continued transients; an analysis at a last instant | HIII-10 to HIII-13 |
+| H19 | the owner's overlay on a net | HIII-01, HIII-02 |
+| `spec-closure` C270, T383 | the simulator's `force` and `release` records on `sim` | HIII-03 |
+| B4 (rest), PYH-10.2 to 10.4, PYH-13.2 | the Python counterpart and the interrupt | HIII-17, HIII-18 |
 
 ## Goals
 
-- [ ] A Rust host forces and releases a discrete carrier and a node during a transient, each change on `log`, as §23.1's resolution says.
-- [ ] A Rust host runs a transient until a carrier changes, an edge, a record, a time or a crossing, reads anything at that instant, acts, and goes on; the first of several waits wins.
-- [ ] A transient continued to a later stop gives the same rows as one run to that stop, apart from the old stop being a time point.
-- [ ] `op`, `dc` and `ac` run at a transient's last instant, from its final state, and the transient continues after them unchanged.
-- [ ] The buck's S1 (start-up timing) runs as a Rust host test through these calls.
+- [ ] A host forces and releases a discrete carrier and a node during a transient, each action on `sim`.
+- [ ] A host runs a transient until a carrier changes, an edge, a value, a record, a time or a crossing, reads anything there, acts, and goes on.
+- [ ] A transient continued to a later stop gives what one run to that stop gives.
+- [ ] `op`, `dc`, `ac` and `noise` run at a transient's last instant and leave the transient as it was.
+- [ ] A Python host does all of it with the same calls.
 
 ## Out of Scope
 
 | Feature | Reason |
 | ------- | ------ |
-| Drives and timed `set`s scheduled before the run, `E0803` to `E0806` | `host-ii` (HII-12 to HII-14). This spec reuses them during a suspended run |
-| Noise analysis, also at a transient's last instant | `analog-operators` (L45, H2 `Noise`). HIII-12 AC 4 runs it there once it exists |
-| S-parameters, Fourier, distortion, operating-point variables | `host-analyses` |
-| Sweeps over more than one axis, Monte Carlo, optimization | `sweeps-montecarlo-optimization` |
-| Gradients | `gradients` |
-| The buck's scenarios S1 to S9 as tests of record | `buck-scenarios` (U3). This spec proves S1 only, as the end-to-end check of its calls |
-| Python's `async`/`await` surface | `python-host`, over the calls of this spec |
-| Waiting on the model's own reactions by name | Q2 (c): a spec change of `spec-closure` first |
-| A top with a continuous port | L39, `params-and-io` (X8 left it) |
-| A `force` or a wait from the command line or the manifest | X8: the host acts on a running design through `piperine-api` only; benches stay the command-line path |
-| Exact re-entry of the solver | `solver-hygiene` HYG-04, a dependency |
+| Waiting on the model's own events by name | Q2 (c): §21 gives them no path; a spec change of its own |
+| An `async` host over `run_until` | a later layer over the pull calls; nothing here prevents it |
+| `force`, a wait or a sequence from the command line or the manifest | decision X8: a bench in MSL is the command line's stimulus |
+| `tf`, `pz`, `sens`, `sp`, `pss` at a last instant | §16.4 rule 2 names `Dc`, `Ac` and `Noise` |
+| Unfusing only what a host touches | `fusion-widening` (GAPS V21, V22) |
+| One `RequestKey` table for the run keys | this feature adds no key (R6) |
+| Saving a suspended run to disk | not asked |
 
 ---
 
@@ -87,19 +103,20 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 
 | Assumption / decision | Chosen default | Rationale | Confirmed? |
 | --------------------- | -------------- | --------- | ---------- |
-| Sequencing model | pull: `run_until` suspends and returns (Q1 (a)) | Q1 recommendation | n - open (Q1) |
-| What a wait names | carrier change, edge, record, time, host-armed crossing (Q2 (c)) | Q2 recommendation | n - open (Q2) |
-| Node force | named before the run (Q3 (b)) | Q3 recommendation | n - open (Q3) |
-| §16.4 open points | G.33 false, G.34 none survive, G.35 refused (Q4) | Q4 recommendation | n - open (Q4) |
-| A suspended run's host actions | a drive, a `set`, a `force` or a `release` made while suspended at `(t, n)` is due at `(t, n + 1)` | §23.1's first resolution: an action in response to an observed event, with no wait, is due at the next microstep | n - planner |
-| Refusals with no spec code | a host failure naming the item, with an implementation code `P00xx` assigned in design and listed in the Book's error table | §23.1 gives `E0801` to `E0806` only; a refusal is loud with or without a spec code | n - planner |
-| Where a wait is located | a carrier change, edge or record at the exact instant `(t, n)` it happens; a host crossing by the same secant location as `cross` (`piperine-analog-solver/src/crossing.rs`), with the run's `ttol` | the engine's host waiter already stops an instant (`protocol/host.rs` `on_event`); a crossing must be a time point (§17.2.6) | n - planner |
-| How a continued transient keeps its state | the session keeps the live solver suspended; when a session was closed, it re-enters from the last step's re-entry state (`solver-hygiene` HYG-13 `Reentry::LastStep`) | a live solver is exact by construction; re-entry is exact once HYG-04 lands | n - planner |
-| The forced value of a node | a voltage, `f64`, through an ideal source to `gnd` | §23.1's second resolution | y - spec |
+| Sequencing, waits, node force, §16.4 points | Q1 (a), Q2 (c), Q3 (b), Q4 (a, a, a) | the user's answers | y - user, 2026-11-18 |
+| A host action made while suspended at `(t, n)` | due at `(t, n + 1)` | §23.1, first resolution | y - spec |
+| What a wait on a change sees | what the model's `changed()` sees, the initial value at time 0 included | §5.3: an initial value is a change; one rule for model and host | n - planner |
+| An edge at time 0 | none: the first value has no value before it | "from false to true" needs both | n - planner |
+| A stop given to `run_until` before the run's own stop | the run is suspended after the whole instant there; at the run's own stop it is finished | a read at a stop shows the settled instant | n - planner |
+| A stop given to `run_until` after the run's own stop | `E0806` naming `continue_to` | the approved API: only `continue_to` moves the stop | n - planner |
+| What can be forced | a whole carrier, or one element of a carrier array, whose value a `HostValue` can say; and a named node | one reader with `drive` | n - planner |
+| A forced node | an ideal potential source to `gnd` | §23.1, second resolution | y - spec |
+| R1 | (a): discrete values and records exact after a stop, analog within the ngspice tolerance | given there | y - user, 2026-12-23 |
+| R2 to R7 | the choice in "Decisions for the user's review" | given there | n - the recommendation is followed, for the user's review |
 
-**Open questions:** none - answered 2026-11-18, every recommendation accepted (see the top of this file).
+**Open questions:** none - R1 is approved; R2 to R7 are settled by the planner and wait for the user's review.
 
-**Implicit-requirement dimensions.** Input validation and bounds: HIII-04, HIII-06 AC 4, HIII-10 AC 3. Failure and partial-failure states: HIII-07 AC 3 (a wait never fires), HIII-02 AC 4 (a singular force). Idempotency and retry: HIII-01 AC 4 (a second force of the same carrier replaces the first). Auth boundaries and rate limits: N/A because the host is a local library. Concurrency and ordering: HIII-07 (several waits, the first wins; ties by the order given), HIII-09 AC 1. Data lifecycle: HIII-11 AC 2 (the rows of a continuation append). Observability: HIII-03 (force on `log`). External-dependency failure: N/A because no external service is called. State-transition integrity: HIII-10 AC 3 and AC 4 (no continuation after a failure or a `finish`), HIII-13 (the state is restored after an analysis at the last instant).
+**Implicit-requirement dimensions.** Input validation: HIII-04, AC 26, HIII-16. Failure states: AC 29, AC 30, AC 54. Idempotency: AC 4. Auth and rate limits: N/A, a local library. Concurrency and ordering: AC 27, HIII-19. Data lifecycle: AC 47. Observability: HIII-03, HIII-17. External dependencies: N/A, no service is called. State transitions: HIII-16, HIII-10, HIII-13.
 
 ---
 
@@ -109,21 +126,21 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 
 **User Story**: As a verification engineer, I want to force a carrier to a value and later release it, so that I can inject a fault or hold a control line without editing the model.
 
-**Why P1**: §23.1 rule 3; a debug action every HDL host has, and the buck's fault scenarios need it.
+**Why P1**: §23.1 rule 3.
 
 **Acceptance Criteria**:
 
 1. WHEN a host forces a discrete carrier to a value at time `t` THEN the system SHALL give the carrier the forced value from microstep 0 of `t`, whatever its drives write, until it is released (HIII-01)
-2. WHEN a forced carrier's value changes at the force or at the release THEN the system SHALL fire `changed()` of that carrier at that instant (HIII-01)
+2. WHEN a carrier's value changes at a force or at a release THEN the system SHALL fire `changed()` of that carrier at that instant (HIII-01)
 3. WHEN a host releases a forced carrier THEN the system SHALL give it the value its drives resolve to at that instant, the drives having gone on updating while it was forced (HIII-01)
-4. WHEN a host forces a carrier that is already forced THEN the system SHALL replace the forced value with the new one (HIII-01)
-5. WHEN a host forces or releases a carrier THEN the system SHALL write one record on the `log` stream naming the action, the path, the value and the time (HIII-03)
-6. IF a host releases a carrier that is not forced THEN the system SHALL refuse with a host failure naming the carrier, and change nothing (HIII-04)
-7. IF a host forces a path that is not in the metadata THEN the system SHALL refuse with `E0801` naming the path (HIII-04)
-8. IF a host forces a carrier with a value whose type is not the carrier's THEN the system SHALL refuse with `E0802` naming the carrier and the value (HIII-04)
-9. IF a host schedules a force or a release at a time before the current time of the run THEN the system SHALL refuse with `E0806` naming the action (HIII-04)
+4. WHEN a host forces a carrier that is already forced THEN the system SHALL replace the forced value with the new one, and one release SHALL end the force (HIII-01)
+5. WHEN a force or a release takes effect THEN the system SHALL deliver one record on the `sim` stream, whether or not the run names `sim`, with the action as `kind`, the path as `target`, the value of a force as `value`, and the time (HIII-03; `spec-closure` STRM-01 AC 5, C270)
+6. IF a host releases a carrier or a node that is not forced and has no force scheduled before that time THEN the system SHALL refuse with `P0010` naming it, and change nothing (HIII-04)
+7. IF a host forces a path that names no carrier and no node THEN the system SHALL refuse with `E0801` naming the path (HIII-04)
+8. IF a host forces a carrier with a value that is not of the carrier's type THEN the system SHALL refuse with `E0802` naming the carrier and the value (HIII-04)
+9. IF a host schedules a force or a release before the current time of the run, or after its stop THEN the system SHALL refuse with `E0806` naming the action (HIII-04)
 
-**Independent Test**: a counter whose enable is forced low from 1 µs to 2 µs holds its count over that interval and counts again after the release, and `log` has two records.
+**Independent Test**: a counter clocked every 100 ns whose enable is forced low from 1 µs to 2 µs holds its count over that interval and counts again after the release, and `sim` has two records.
 
 ---
 
@@ -131,18 +148,19 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 
 **User Story**: As a designer, I want to pin a node to a voltage for a while, so that I can break a loop or hold a reference during a test.
 
-**Why P1**: §23.1's second resolution gives the node form.
+**Why P1**: §23.1's second resolution.
 
 **Acceptance Criteria**:
 
-1. WHEN a host forces a node named before the run (Q3 (b)) to a voltage at time `t` THEN the system SHALL hold `v` of the node at that voltage from `t` until the release, through a potential source to `gnd` (HIII-02)
-2. WHEN a node force is applied or released THEN the system SHALL make that time a time point of the transient and treat it as a jump (§15.2) (HIII-02)
-3. WHEN a node force is released THEN the system SHALL remove the source's branch from the equations from that time on (HIII-02)
-4. IF a node force closes a loop of potential contributions THEN the system SHALL fail the run with `E0503` naming the node (HIII-02)
-5. IF a host forces, during a run, a node not named before the run THEN the system SHALL refuse with a host failure naming the node and `forceable` (HIII-04)
-6. The system SHALL give a design in which no node is named forceable the same matrix and the same rows as before this feature (HIII-02)
+10. WHEN a host forces a node named by `forceable` to a voltage at time `t` THEN the system SHALL hold the node at that voltage from the first step after `t` until the release, through a potential source to `gnd` (HIII-02)
+11. WHEN a node force is applied or released THEN the system SHALL make that time a time point and a jump (§15.2) (HIII-02)
+12. WHILE a node named forceable is not forced the system SHALL let the source carry no current (HIII-02)
+13. IF a node force closes a loop of potential contributions THEN the system SHALL fail the run with `E0503` naming the node (HIII-02)
+14. The system SHALL give a design in which no node is named forceable the same matrix and the same rows as before this feature (HIII-02)
+15. IF a host forces a node that was not named before the run THEN the system SHALL refuse with `P0013` naming the node and `forceable` (HIII-04)
+16. IF a host names `gnd`, or a path that is no node, forceable THEN the system SHALL refuse with `P0010` for `gnd` and `E0801` for the path (HIII-04)
 
-**Independent Test**: an RC whose capacitor node is forced to 0 V from 1 ms to 2 ms reads 0 V over that interval and recharges after with the RC time constant.
+**Independent Test**: an RC (1 kΩ, 1 µF, 1 V) whose capacitor node is forced to 0 V from 1 ms to 2 ms reads 0 V over that interval, and `1 - exp(-(t - 2 ms) / 1 ms)` after it.
 
 ---
 
@@ -150,24 +168,27 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 
 **User Story**: As a verification engineer, I want to run a transient until something happens, look, act and continue, so that I can write the interactive sequences of §23.1 in a host test.
 
-**Why P1**: §23.1 rule 2 and the host column of its table; the buck's scenarios wait on `mode` and `pgood`.
+**Why P1**: §23.1 rule 2.
 
 **Acceptance Criteria**:
 
-1. WHEN a host calls `run_until` with waits THEN the system SHALL run the transient until the first instant at which one of the waits fires, suspend it there and return which wait fired and the instant `(t, n)` (HIII-05)
-2. WHEN a host calls `run_until` again on a suspended session THEN the system SHALL continue the same transient from the suspended instant, with no step repeated and none skipped (HIII-05)
-3. WHEN a run is suspended and resumed any number of times with no host action THEN the system SHALL give the same rows and records as the same run with no wait (HIII-05)
-4. WHEN a host waits on a carrier's change THEN the system SHALL fire the wait at the instant the carrier's value changes (HIII-06)
-5. WHEN a host waits on a rising or a falling edge of a `Bit<bool>` carrier THEN the system SHALL fire the wait at the instant the value goes from false to true, or from true to false (HIII-06)
-6. WHEN a host waits on a stream THEN the system SHALL fire the wait at the instant a record of that stream is emitted, and give the record (HIII-06)
-7. WHEN a host waits on a time `t` THEN the system SHALL fire the wait at microstep 0 of `t`, making it a time point (HIII-06)
-8. WHEN a host waits on a crossing of `v(<path>)` through a level with a direction THEN the system SHALL locate the crossing time within the run's `ttol` as `cross` does, make it a time point, and fire the wait there (HIII-06)
-9. IF a wait names a path that is not in the metadata THEN the system SHALL refuse with `E0801` naming the path (HIII-06)
-10. WHEN several waits fire at the same instant THEN the system SHALL report the first in the order the host gave them (HIII-07)
-11. WHEN a host gives `run_until` a stop time and no wait fires before it THEN the system SHALL suspend the transient at that time and report that the stop was reached (HIII-07)
-12. IF the transient fails while a host waits THEN the system SHALL return the solver's failure, and refuse any later `run_until` on that session naming the failure (HIII-07)
+17. WHEN a host calls `run_until` with waits THEN the system SHALL run the transient until the first instant at which one of the waits fires, suspend it there and return the index of the wait and the instant `(t, n)` (HIII-05)
+18. WHEN a host calls `run_until` on a suspended session THEN the system SHALL continue the same transient from the suspended instant, with no accepted step taken again (HIII-05)
+19. WHEN a run is suspended and resumed any number of times with no host action THEN the system SHALL give the discrete values and the records of the same run with no wait exactly, and its analog values under `ToleranceContract::TRAN_VOLTAGE` (HIII-05)
+20. WHEN a host waits on a carrier's change, a rising edge or a falling edge THEN the system SHALL fire the wait at the instant `(t, n)` at which the value changes, goes from false to true, or goes from true to false (HIII-06)
+21. WHEN a host waits on a carrier taking a value THEN the system SHALL fire the wait at the instant the carrier changes to that value (HIII-06)
+22. WHEN a host waits on a stream THEN the system SHALL fire the wait at the instant a record of that stream is written, and give the record (HIII-06)
+23. WHEN a host waits on a time `t` THEN the system SHALL fire the wait at microstep 0 of `t` and make `t` a time point (HIII-06)
+24. WHEN a host waits on a crossing of `v(<path>)` through a level in a direction THEN the system SHALL locate the crossing within the run's `ttol` as `cross` does, make it a time point, and fire the wait there (HIII-06)
+25. IF a wait names a path or a stream that is not in the metadata THEN the system SHALL refuse with `E0801` naming it (HIII-06)
+26. IF a wait does not fit what it names (an edge of a carrier that is no `Bit<bool>`, a value that is not of the carrier's type) THEN the system SHALL refuse with `E0802` naming the wait (HIII-06)
+27. WHEN several waits fire at the same instant `(t, n)` THEN the system SHALL report the first in the order the host gave them (HIII-07)
+28. WHEN no wait fires before the stop given to `run_until` THEN the system SHALL suspend the transient after that instant and report that the stop was reached (HIII-07)
+29. IF the transient fails while a host waits THEN the system SHALL return the solver's failure (HIII-07)
+30. IF a host calls any method that runs or acts on a failed session THEN the system SHALL refuse, naming the failure the session ended with (HIII-07)
+31. WHEN the model finishes the run before a wait fires THEN the system SHALL return the `finish` record as the reason of the stop (HIII-07)
 
-**Independent Test**: the buck host test waits on `mode == Regulate`, then on a rising edge of `pgood`, and checks the two times against `examples/buck/SPEC.md` S1.
+**Independent Test**: the RC of the node story, waited on `v(out)` rising through 0.5 V, stops at `ln 2` ms within `ttol` plus one tick.
 
 ---
 
@@ -179,13 +200,14 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 
 **Acceptance Criteria**:
 
-1. WHEN a host reads a carrier or probes a node of a suspended session THEN the system SHALL give its value at the suspended instant `(t, n)` (HIII-08)
-2. The system SHALL leave the rows, records and later values of a run unchanged by any number of reads (HIII-08)
-3. WHEN a host drives a top `in` port, sets a param, or forces or releases a carrier while suspended at `(t, n)` THEN the system SHALL apply it at `(t, n + 1)` (HIII-09)
-4. WHEN a host schedules such an action at a later time while suspended THEN the system SHALL apply it as `host-ii` HII-12 and HII-13 say for that time (HIII-09)
-5. IF a host sets a structural param while suspended THEN the system SHALL refuse with `E0803` naming the param (HIII-09)
+32. WHEN a host reads a carrier, a param or a node of a suspended session THEN the system SHALL give its value at the suspended instant `(t, n)`, whether or not the run prints it (HIII-08)
+33. The system SHALL leave the rows, records and later values of a run unchanged by any number of reads (HIII-08)
+34. WHEN a host drives a port, sets a param, or forces or releases a carrier at `At::Now` while suspended at `(t, n)` THEN the system SHALL apply it at `(t, n + 1)` (HIII-09)
+35. WHEN a host schedules such an action at a later time while suspended THEN the system SHALL apply it at microstep 0 of that time, as one scheduled before the run (HIII-09)
+36. IF a host sets a structural param while suspended THEN the system SHALL refuse with `E0803` naming the param (HIII-09)
+37. WHEN a host reads a session that has not run THEN the system SHALL give a param or a carrier its value before the run, and refuse a node, or a carrier with no value yet, with `P0012` naming the missing operating point (HIII-08)
 
-**Independent Test**: suspended at a rising edge of `dv`, the host reads `byte` and finds the value the bench sent.
+**Independent Test**: suspended at the rising edge of `valid` of a serial receiver, the host reads `byte` and finds the value the bench sent.
 
 ---
 
@@ -197,49 +219,121 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 
 **Acceptance Criteria**:
 
-1. WHEN a host continues a finished transient to a later stop THEN the system SHALL go on from the last instant with its time, event queue, discrete state, instance state and analog history, commit no initial value again, and fire neither `changed()` nor `init()` for the continuation itself (HIII-10)
-2. WHEN a transient is continued from stop `t1` to `t2` THEN every row and record after `t1` SHALL equal the same run's from `t1` to `t2` run in one go with `t1` made a time point, under `ToleranceContract::TRAN_VOLTAGE` for analog values and exactly for discrete values and records (HIII-11)
-3. IF a host continues a transient with a stop not after the last instant THEN the system SHALL refuse with `E0806` naming the stop (HIII-10)
-4. IF a host continues a transient that failed, or that delivered a `finish` record (Q4, G.35 (a)) THEN the system SHALL refuse with a host failure naming the failure or the record (HIII-10)
-5. WHEN a host set a param or drove a port between the two runs THEN the system SHALL apply it as a commit collected at the old stop's instant, not as an initial value (§23.1 rule 11) (HIII-10)
-6. WHEN a continued transient runs THEN `analysis(Static)` SHALL be false in it (HIII-10)
-7. WHEN a run with `print_step` is continued THEN the system SHALL append the rows of the continuation to the same table, on the same grid, with no row repeated (HIII-11)
+38. WHEN a host continues a finished transient to a later stop and runs it THEN the system SHALL go on from the last instant with its time, event queue, discrete state, instance state and analog history (HIII-10)
+39. WHEN a transient is continued THEN the system SHALL commit no initial value again and fire neither `changed()` nor `init()` for the continuation itself (HIII-10)
+40. WHEN a transient is continued THEN `is_static()` SHALL be false in it (HIII-10)
+41. WHEN a settle commit was made at the old stop THEN the system SHALL apply it at microstep 0 of the first time point after that stop (§15 S6) (HIII-10)
+42. WHEN a host sets a param or drives a port at `At::Now` between the two runs THEN the system SHALL apply it as a commit at the old stop's instant, not as an initial value (§23.1 rule 11) (HIII-10)
+43. IF a host continues to a stop that is not after the last instant THEN the system SHALL refuse with `E0806` naming the stop (HIII-10)
+44. IF a host continues a transient that failed, or that a `finish` record ended THEN the system SHALL refuse with `P0012` naming the failure or the record (HIII-10)
+45. WHEN a transient is continued from `t1` to `t2` THEN every discrete value and record after `t1` SHALL equal exactly, and every analog value under `ToleranceContract::TRAN_VOLTAGE`, those of one run to `t2` with `t1` made a time point (HIII-11)
+46. WHERE no `max_step` was given the system SHALL take the new stop over 100 as the largest step of the continuation (HIII-11)
+47. WHEN a run with `print_step` is continued THEN the system SHALL append the rows of the continuation to the same table, on the same grid, with no row repeated and no cell absent that the run in one go has, the flow of a term at the first step included (HIII-11)
 
-**Independent Test**: `ClockGen` run to 1 µs then continued to 3 µs prints the same edges as one run to 3 µs.
+**Independent Test**: `ClockGen` run to 1 µs then continued to 3 µs prints the edges of one run to 3 µs.
 
 ---
 
 ### P2: An analysis at a transient's last instant
 
-**User Story**: As a designer, I want an operating point, a DC sweep or an AC sweep taken from the state a transient reached, so that I linearize around where the circuit actually is.
+**User Story**: As a designer, I want an operating point, a DC sweep, an AC sweep or a noise run taken from the state a transient reached, so that I linearize around where the circuit actually is.
 
 **Why P2**: H6; §16.4 rule 2.
 
 **Acceptance Criteria**:
 
-1. WHEN a host runs `op` at a transient's last instant THEN the system SHALL solve one more instant at that time, `now()` staying, starting Newton from the transient's final solution, with nothing in the queue coming due (HIII-12)
-2. WHEN a host runs `dc` or `ac` at a transient's last instant THEN the system SHALL linearize around, or sweep from, that instant's solution, and give the table as `host-ii` gives it (HIII-12)
-3. WHEN an analysis runs at a transient's last instant THEN `analysis(Static)` SHALL be false in it (Q4, G.33 (a)) (HIII-12)
-4. WHERE `analog-operators` has given the `Noise` analysis the system SHALL also run it at a transient's last instant by the same rule (HIII-12)
-5. WHEN an analysis at a transient's last instant ends THEN the system SHALL restore the transient's state, so that a continuation after it gives the same rows as a continuation without it (Q4, G.34 (a)) (HIII-13)
-6. WHEN `tran_rc` is run to 5 time constants and then `ac` runs at its last instant THEN the AC table SHALL agree with ngspice's `.ac` at the operating point of the same circuit under `ToleranceContract`'s AC constant (HIII-12)
+48. WHEN a host runs `op` at a transient's last instant THEN the system SHALL solve one more instant at that time, `now()` staying, with Newton started from the transient's final solution and nothing in the queue coming due (HIII-12)
+49. WHEN a host runs `dc` at a transient's last instant THEN the system SHALL sweep from that instant's discrete state (HIII-12)
+50. WHEN a host runs `ac` at a transient's last instant THEN the system SHALL linearize around that instant's solution (HIII-12)
+51. WHEN an analysis runs at a transient's last instant THEN `is_static()` SHALL be false in it (HIII-12)
+52. WHEN `tran_rc` has run to 5 time constants and `ac` runs at its last instant THEN the table SHALL agree with ngspice's `.ac` of the same circuit under `ToleranceContract::AC_MAGNITUDE` and `AC_PHASE` (HIII-12)
+53. WHEN a host runs `noise` at a transient's last instant THEN the system SHALL run it by the same rule (HIII-12)
+54. WHEN an analysis at a transient's last instant ends, or fails THEN the system SHALL restore the transient's state, so that a continuation gives the bytes of a continuation without it (HIII-13)
+55. IF a host asks any other analysis at a last instant, or a last instant of a run that is not a finished transient THEN the system SHALL refuse with `P0010` naming the analysis or `P0012` naming the state (HIII-12)
 
-**Independent Test**: a diode circuit driven by a ramp, `ac` at the last instant, equals `ac` around an operating point at the ramp's final value.
+**Independent Test**: a diode fed through a resistor by a ramp, `ac` at the last instant, equals `ac` around the operating point at the ramp's final value.
+
+---
+
+### P1: One set of calls, with states ⭐ MVP
+
+**User Story**: As a host author, I want one `set` and one `drive` that take a value and a time, and a session that says what it accepts now, so that I do not learn five methods for two actions.
+
+**Why P1**: the approved host API; every other story is written on these calls.
+
+**Acceptance Criteria**:
+
+56. The system SHALL set a param through `set(path, HostValue, At)` and drive a port or a sourced node port through `drive(port, HostValue, At)`, with the checks, codes and order `set_at`, `set_text`, `drive_pattern` and `source_at` have, and SHALL no longer have those four (HIII-16)
+57. The system SHALL report one of `Ready`, `Suspended`, `Finished` and `Failed` as the state of a session, with the instant of the second and third (HIII-16)
+58. IF a host calls a method the session's state does not take THEN the system SHALL refuse with `P0012` naming the call and the state, and change nothing; a late subscription stays `E0805` (HIII-16)
+59. WHEN a host calls `run` THEN the system SHALL give the table `run_until` with no wait and no stop gives, for every analysis (HIII-16)
+60. IF a host calls `run_until` with a wait or a stop on an analysis that is no transient THEN the system SHALL refuse with `P0010` naming the analysis (HIII-16)
+61. The system SHALL give each failure that has a code that code as a `Code` through `Failure::code()`, and SHALL give the bound circuit and the IR of a session only through `piperine::advanced` (HIII-21)
+
+**Independent Test**: each call in each state, against the table of `design.md`.
+
+---
+
+### P1: Watch a run and stop it ⭐ MVP
+
+**User Story**: As a host author, I want to see rows and progress while a run goes and to stop it from another thread, so that a long run is not a black box.
+
+**Why P1**: PYH-13.2; the sibling left both to this feature.
+
+**Acceptance Criteria**:
+
+62. WHEN a row of a transient's table is settled THEN the system SHALL hand it to the sink, so that the rows the sink received are the rows of the table, in order (HIII-17)
+63. WHEN a step of a transient is accepted THEN the system SHALL hand the sink the instant, the stop and the count of steps (HIII-17)
+64. WHEN the run's `CancelToken` is cancelled THEN the system SHALL suspend the transient after the step being taken and return the reason `Cancelled`; a later `run_until` SHALL go on once the token is reset (HIII-17)
+65. The system SHALL let a `Session` be moved to another thread, suspended or not (HIII-19)
+
+**Independent Test**: a run cancelled from a second thread, resumed, gives the discrete values of one never cancelled.
+
+---
+
+### P1: An interactive run is not fused ⭐ MVP
+
+**User Story**: As a host author, I want waits and forces to work on any design, so that a speed-up I did not ask for does not refuse them.
+
+**Why P1**: without it a wait on a counter's output is refused in the default configuration.
+
+**Acceptance Criteria**:
+
+66. WHEN a run starts with a wait or a stop given to `run_until`, or with a carrier force already given THEN the system SHALL run every instance as its own device and say so in the fusion report (HIII-20)
+67. IF a host waits on a carrier or a stream, or forces a carrier, in a run that started fused and holds a fused unit THEN the system SHALL refuse with `P0014` naming the `fusion` option (HIII-20)
+
+**Independent Test**: the same counter run by `run` and by `run_until` gives the same table and two different fusion reports.
+
+---
+
+### P1: The same calls from Python ⭐ MVP
+
+**User Story**: As a Python user, I want `run_until`, `read`, `force` and the rest, so that a test bench in Python does what one in Rust does.
+
+**Why P1**: PYH-16.4: the same branch.
+
+**Acceptance Criteria**:
+
+68. The Python host SHALL have every call, wait, reason and state of HIII-01 to HIII-17 with the same values, codes and order, held by `host_surface.tsv` and `api_cases.tsv` (HIII-18)
+69. WHEN a user interrupts a running call with Ctrl-C THEN the Python host SHALL suspend the run, raise `KeyboardInterrupt`, and leave a session that can go on (HIII-18)
+70. IF a Python sink calls the session it is observing THEN the Python host SHALL raise `HostError` naming the rule (HIII-18)
+
+**Independent Test**: the RC crossing of the wait story from Python stops at the time the Rust host gives, bit for bit.
 
 ---
 
 ### P2: The buck's first scenario through the host
 
-**User Story**: As the owner of the buck prototype, I want S1 written as a Rust host test, so that the calls of this spec are proven on the flagship design.
+**User Story**: As the owner of the buck prototype, I want S1 written as a Rust host test, so that these calls are proven on the flagship design.
 
-**Why P2**: H1's "the buck's scenarios have no host"; the rest is `buck-scenarios`.
+**Why P2**: the other scenarios already run.
 
 **Acceptance Criteria**:
 
-1. WHEN a Rust host test drives `en` high at 100 µs, waits on `mode == Regulate` and on a rising edge of `pgood` THEN the system SHALL report the two times within the limits of `examples/buck/SPEC.md` §10 S1 (HIII-14)
-2. The system SHALL hold the host test in `crates/piperine-api/tests/` and run it in the default `cargo test` (HIII-14)
+71. WHEN a Rust host test drives `en` high, waits on `mode` taking `Regulate` and on a rising edge of `pgood` THEN the system SHALL give times and a waveform within every limit of `examples/buck/SPEC.md` §10 S1 (HIII-14)
+72. The system SHALL run the same sequence on a small design in the default `cargo test` (HIII-14)
 
-**Independent Test**: `cargo test -p piperine-api --test buck_s1`.
+**Independent Test**: `cargo test -p piperine --test buck_scenarios startup`.
 
 ---
 
@@ -251,46 +345,52 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 
 **Acceptance Criteria**:
 
-1. WHEN this feature merges THEN `docs/spec/part_v_execution.md` §16.4 SHALL state the answers to G.33, G.34 and G.35, and `docs/spec/part_viii_host.md` §23.1 rule 2 SHALL state what a host waits on (Q2) (HIII-15)
-2. WHEN this feature merges THEN `GAPS.md` SHALL no longer list H6 nor the `force`, wait and read parts of H1 (HIII-15)
-3. WHEN this feature merges THEN the Book SHALL show one Rust host test that waits, reads and forces, with its output held to a test (HIII-15)
+73. WHEN this feature merges THEN Part V §16.4 and Appendix G SHALL state the answers to G.33, G.34 and G.35, and Part VIII §23.1 SHALL state what a host waits on and hold no `await` sketch (HIII-15)
+74. WHEN this feature merges THEN `GAPS.md` SHALL list neither H6 nor H19, nor a force, a wait or a read under H1 (HIII-15)
+75. WHEN this feature merges THEN the Book SHALL show one sequence that waits, reads and forces, in Rust and in Python, each held to its output (HIII-15)
 
-**Independent Test**: `cargo test -p piperine-cli --test docs`.
+**Independent Test**: `cargo test -p piperine --test book`.
 
 ---
 
 ## Edge Cases
 
-- WHEN a wait fires at the instant a run is first started (time 0) THEN the system SHALL suspend at `(0, n)` after the initial values are committed.
-- IF a host calls `run_until` with no wait and no stop time THEN the system SHALL refuse with a host failure naming the missing stop.
-- WHEN a forced carrier is a top `in` port that the host also drives THEN the system SHALL show the forced value until the release and the driven value after it.
-- IF a force targets an `out` port of the top THEN the system SHALL force the carrier, as any other carrier.
-- WHEN the stop time of `run_until` equals a wait's time THEN the system SHALL report the wait.
-- IF a host reads a session that was never run THEN the system SHALL give each carrier's initial value and each node's operating-point value, or a host failure naming the missing operating point when none was taken.
+- WHEN a wait fires at time 0 THEN the system SHALL suspend at `(0, n)` after the operating point has settled (AC 17).
+- IF a host calls `run_until` with no wait and no stop THEN the system SHALL run to the run's own stop (AC 59); the approved API makes this `run`, where the first text of this spec refused it.
+- WHEN a forced carrier is a top `in` port that the host also drives THEN the system SHALL show the forced value until the release and the driven value after it (AC 3).
+- WHEN the stop given to `run_until` equals a wait's time THEN the system SHALL report the wait (AC 28).
+- WHEN a host forces a carrier inside a combinational cycle THEN the system SHALL settle the rest of the cycle on the forced value (AC 1).
+- WHEN a step is rejected after a force became due in it THEN the system SHALL deliver the force's record once (AC 5).
 
 ---
 
 ## Requirement Traceability
 
-| Requirement ID | Story | Phase | Status |
-| -------------- | ----- | ----- | ------ |
-| HIII-01 | P1: Force a discrete carrier | - | Pending |
-| HIII-02 | P1: Force a node | - | Pending |
-| HIII-03 | P1: Force a discrete carrier | - | Pending |
-| HIII-04 | P1: Force (refusals) | - | Pending |
-| HIII-05 | P1: Wait on the running design | - | Pending |
-| HIII-06 | P1: Wait on the running design | - | Pending |
-| HIII-07 | P1: Wait on the running design | - | Pending |
-| HIII-08 | P1: Read and act at an instant | - | Pending |
-| HIII-09 | P1: Read and act at an instant | - | Pending |
-| HIII-10 | P1: Continued transients | - | Pending |
-| HIII-11 | P1: Continued transients | - | Pending |
-| HIII-12 | P2: An analysis at a transient's last instant | - | Pending |
-| HIII-13 | P2: An analysis at a transient's last instant | - | Pending |
-| HIII-14 | P2: The buck's first scenario | - | Pending |
-| HIII-15 | P3: The documents | - | Pending |
+| Requirement ID | Criteria | Tasks | Status |
+| -------------- | -------- | ----- | ------ |
+| HIII-01 | 1 to 4 | T5, T6 | Pending |
+| HIII-02 | 10 to 14 | T14, T15 | Pending |
+| HIII-03 | 5 | T6, T22, T32 | Pending |
+| HIII-04 | 6 to 9, 15, 16 | T19 | Pending |
+| HIII-05 | 17 to 19 | T9, T12, T21 | Pending |
+| HIII-06 | 20 to 26 | T7, T8, T11, T20 | Pending |
+| HIII-07 | 27 to 31 | T10, T21 | Pending |
+| HIII-08 | 32, 33, 37 | T25 | Pending |
+| HIII-09 | 34 to 36 | T18 | Pending |
+| HIII-10 | 38 to 44 | T10, T13, T21 | Pending |
+| HIII-11 | 45 to 47 | T13, T22, T26 | Pending |
+| HIII-12 | 48 to 53, 55 | T16, T17, T24, T26 | Pending |
+| HIII-13 | 54 | T16, T24 | Pending |
+| HIII-14 | 71, 72 | T28, T29 | Pending |
+| HIII-15 | 73 to 75 | T32, T33, T35 | Pending |
+| HIII-16 | 56 to 60 | T2, T18, T21, T27 | Pending |
+| HIII-17 | 62 to 64 | T10, T12, T22 | Pending |
+| HIII-18 | 68 to 70 | T30, T31 | Pending |
+| HIII-19 | 65 | T3, T21 | Pending |
+| HIII-20 | 66, 67 | T21 | Pending |
+| HIII-21 | 61 | T23 | Pending |
 
-**Coverage:** 15 total, 0 mapped to tasks (spec only).
+**Coverage:** 21 total, 21 mapped to tasks.
 
 ---
 
@@ -298,27 +398,23 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 
 | Depends on | For |
 | ---------- | --- |
-| `host-ii` (in flight) | `Session::drive`, `Session::set_at`, the host-action list, `E0802` to `E0806`, the session options (`ttol` default), metadata (`E0801`) |
-| `solver-hygiene` HYG-04, HYG-13 (in flight) | exact re-entry, so a continuation from a closed session equals the continuous run (HIII-11) |
-| `msl-fixes` S1 (in flight) | `finish` ends the analysis, which HIII-10 AC 4 reads |
-| `analog-operators` (spec) | `Noise`, for HIII-12 AC 4 only |
-
-Solver touches named for design: an override layer on the digital engine's resolved values (`piperine-digital-solver`), a switchable host source on a named node (`piperine-solver` bind), a suspend point of the transient driver at a host waiter (`protocol/host.rs` already stops an instant), and host-armed crossing watches (`piperine-analog-solver/src/crossing.rs`).
+| `sweeps-montecarlo-optimization` phases 0 and 1 | `Project`, `Verdict`, `RunSink`, `CancelToken`, `HostValue`, `CompiledDesign`, `Solver<'s>` |
+| `spec-closure` | streams are global, `sim` is reserved, a run-time warning is a `sim` record (T366): the force record is the second of its kind |
+| `host-analyses` phase 1 | `RunOutcome`, `RequestAnalysis::Sp`, `Probe::OperatingPointVariable` |
+| the lanes of both, merged | `session.rs`, `session/transient.rs`, `recorder.rs` and the Python session are edited by both plans; this feature starts after them |
 
 ## Sources
 
-- The user, 2026-11-17 (through the orchestrator): "gostaria que abrisse feature e escrevesse a spec para todos esses gaps [...] Preciso que TODOS os gaps estejam endereçados".
-- `GAPS.md` (audit of 2026-11-17): H1, H2, H4, H6, H7, H8, H10, V8, L39, U3; the coverage map of 2026-11-17.
-- `.specs/features/host-ii/spec.md` and `context.md` (branch `feature/host-ii`): what host-ii covers and its Deferred Ideas; X3, X4, X7, X8, X9.
-- `docs/spec/part_viii_host.md` §23, §23.1 (rules 1 to 12 and the three resolutions); `docs/spec/part_v_execution.md` §15, §16.4; `docs/spec/part_vi_io.md` §19 rule 2, §21.
-- `.specs/STATE.md` MD-18, MD-38, MD-65, MD-66.
-- `crates/piperine-digital-solver/src/engine.rs:199` (host commit), `crates/piperine-plan/src/digital.rs:339` (private event pins), `crates/piperine-solver/src/protocol/host.rs` (host waiters).
-- `examples/buck/README.md` (the Python sketch of S1, S3, S5).
+- The user, 2026-11-17 and 2026-11-18 (approval above), and the host API approved after it (session states, waits, sink, `HostValue`, `At`).
+- `docs/spec/` Part V §15, §16.1, §16.4, §17.2, §17.3; Part VI §19; Part VIII §23.1; Appendix G G.33 to G.35; `docs/abi/` Annex D.
+- `spec-closure`: STRM-01, D-12, C270, T383 (`origin/sc-join`); `origin/hw-solver` and `origin/hw-terms`, the first tasks of the siblings.
+- `GAPS.md` H1, H6, H19, V21 to V23; `.specs/features/python-host/spec.md` PYH-10, PYH-13, PYH-16.
+- The code cited in `design.md`.
 
 ---
 
 ## Success Criteria
 
-- [ ] The buck's S1 runs as a Rust host test with the two times inside SPEC §10's limits.
-- [ ] A continued transient equals the one-go run under the contract.
-- [ ] No existing row moves: the 7 twins print the bytes they printed.
+- [ ] The buck's S1 runs as a Rust host test inside SPEC §10's limits.
+- [ ] A continued transient equals the run in one go under the contract.
+- [ ] No existing row moves: the twins print the bytes they printed.

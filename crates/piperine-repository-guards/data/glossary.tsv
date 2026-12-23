@@ -340,3 +340,15 @@ vss	the reference node of `std::mcu::GenericMcu`: its ADC, DACs and pull-downs (
 ron	the on resistance of a driving pad, a param of `std::mcu::GenericMcu` (mcu-cosim)
 rpull	the resistance of a pull-up or pull-down, a param of `std::mcu::GenericMcu` (mcu-cosim)
 rdac	the output resistance of a DAC, a param of `std::mcu::GenericMcu` (mcu-cosim)
+disto	the distortion analysis of ngspice, its `.disto`, as a request that names it is refused (host-analyses)
+hd	a harmonic distortion: `hd2` and `hd3` are those of the second and the third harmonic, in percent (host-analyses)
+hi	the upper bound of a uniform distribution, the run key `hi` (sweeps-montecarlo-optimization)
+horner	Horner's scheme, which evaluates a polynomial by nested products
+lo	the lower bound of a uniform distribution, the run key `lo` (sweeps-montecarlo-optimization)
+lpf	a low-pass filter, in the name of the fixture `sp_lpf`
+mc	the Monte Carlo block of a run, the run key `mc` (sweeps-montecarlo-optimization)
+opvars	the table of operating-point variables `piperine info` prints, under that heading (host-analyses)
+smo	a requirement of sweeps-montecarlo-optimization (SMO-01), the way the names of its checks cite it, as `sm` cites a need of spice-models
+strm	a requirement of the record streams (STRM-01), the way the names of its checks cite it, as `sm` cites a need of spice-models
+thd	the total harmonic distortion, in percent (host-analyses)
+z	an impedance: `z0` is the characteristic impedance of a port (host-analyses)

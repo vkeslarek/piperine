@@ -1,0 +1,16 @@
+//! A threshold to centre: a comparator trips at `vth` plus its own offset, which must lie within 15 mV of 0.5 V.
+
+/// A comparator: its trip level is the threshold it is given plus its offset.
+pub module Comparator(out trip: Bit<f64> = 0.0) { vth: f64 = 0.5; offset: f64 = 0.0; }
+digital for Comparator {
+    on at(1u) {
+        trip <- vth + offset;
+        require("trip_window", (vth + offset - 0.5).abs() < 0.015);
+    }
+}
+
+module Centre() {
+    vth: f64 = 0.49 where vth >= 0.0 && vth <= 1.0;
+    signal trip: Bit<f64>;
+    let cmp = Comparator(trip) { vth: vth };
+}

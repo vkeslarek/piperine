@@ -2,10 +2,7 @@
 //! instance with no potential contribution and one flow contribution prints that flow at each
 //! solution; several flow contributions are `E0801`. The designs are written here from their parts.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -26,10 +23,10 @@ impl MetadataRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     fn op(print: &[&str]) -> RequestOverrides {
@@ -40,7 +37,7 @@ impl MetadataRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -138,7 +135,7 @@ fn metadata_lists_ports_and_streams() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, PORTS).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &RequestOverrides { ..as_top }).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let ports = session.metadata().ports;
@@ -151,7 +148,7 @@ fn metadata_runs_no_analysis() {
     let mut session = MetadataRun::opened(DESIGN, MetadataRun::op(&["mid"]));
     let before = session.metadata();
     assert!(!before.params.is_empty());
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 1);
 }
 
@@ -176,7 +173,7 @@ fn a_bundle_field_is_named_by_its_dotted_path() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, STREAM).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &RequestOverrides { top: Some("Prod".into()), ..MetadataRun::op(&[]) }).unwrap_or_else(|f| panic!("{f}"));
     let ports = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).metadata().ports;
     assert_eq!(
@@ -222,7 +219,7 @@ fn elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata() {
     let mut session = MetadataRun::opened(text, MetadataRun::op(&["t.label"]));
     let label = session.metadata().params.into_iter().find(|param| param.path == "Top.t.label").expect("the param is listed");
     assert_eq!((label.value_type.as_str(), label.value, label.structural), ("str", TableCell::Text("fast".into()), true));
-    for refused in [session.set_at("t.label", 1.0, 0.0).err(), session.set_text("t.label", "slow").err()] {
+    for refused in [session.set("t.label", HostValue::Real(1.0), At::Start).err(), session.set("t.label", HostValue::Text("slow".into()), At::Start).err()] {
         assert!(matches!(refused, Some(Failure::Host { code: "E0803", .. })), "{refused:?}");
     }
     let given = RequestOverrides { param_texts: vec![("Top.t.label".into(), "slow".into())], ..MetadataRun::op(&["t.label"]) };
@@ -282,4 +279,61 @@ fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
     assert_eq!(metadata.sites[0].stream, "Top.d.tick");
     assert_eq!(metadata.sites[0].fields, [("n".to_string(), "u8".to_string()), ("note".to_string(), "str".to_string())]);
     assert_eq!(metadata.streams[0].fields, [("n".to_string(), "u8".to_string())], "a stream has the fields that cross the device's boundary");
+}
+
+/// Two devices `g1` and `g2` of a module whose body binds `conducting` and whose `analog` block binds `id`.
+const VARIABLES: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting: bool = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
+
+/// A device whose `analog` block binds a `let` with the name of one of its params.
+const SHADOWED: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { gm: f64 = 1e-3; }\nanalog for G { let gm = 2.0 * v(d, s); i(d, s) +> gm * 1e-3; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g = G(a, gnd);\n}\n";
+
+/// A diode of the standard library behind a source.
+const DIODE: &str = "use std::spice::diode::Diode;\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 0.6 };\n    let d1 = Diode(a, gnd);\n}\n";
+
+/// The operating-point variables a session of a design lists.
+struct ListedVariables;
+
+impl ListedVariables {
+    /// The path and type of each variable `text` lists, in the order listed.
+    fn of(text: &str) -> Vec<(String, String)> {
+        let session = MetadataRun::opened(text, MetadataRun::op(&[]));
+        session.metadata().operating_point_variables.into_iter().map(|variable| (variable.path, variable.value_type)).collect()
+    }
+}
+
+#[test]
+fn operating_point_variables_are_listed_in_instance_order_with_their_types() {
+    // HAN-10 AC 1: instance order, then the order the body lists them: its body `let`s, then those of `analog`
+    let want = [("Top.g1.conducting", "bool"), ("Top.g1.id", "f64"), ("Top.g2.conducting", "bool"), ("Top.g2.id", "f64")];
+    assert_eq!(ListedVariables::of(VARIABLES), want.map(|(path, ty)| (path.to_string(), ty.to_string())));
+}
+
+#[test]
+fn a_shadowing_analog_let_is_listed_under_analog() {
+    // HAN-10 AC 2: `Top.g.gm` is the param, so the `let` is `Top.g.analog.gm`
+    assert_eq!(ListedVariables::of(SHADOWED), [("Top.g.analog.gm".to_string(), "f64".to_string())]);
+}
+
+#[test]
+fn every_listed_operating_point_variable_prints() {
+    // HAN-10 AC 4: each listed path, named by `print`, is a row of the operating point
+    for design in [VARIABLES, SHADOWED, DIODE] {
+        let paths: Vec<String> = ListedVariables::of(design).into_iter().map(|(path, _)| path).collect();
+        assert!(!paths.is_empty(), "{design}");
+        let print: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let table = MetadataRun::run_text(design, MetadataRun::op(&print)).unwrap_or_else(|f| panic!("{f}"));
+        let printed: Vec<TableCell> = table.rows.iter().map(|row| row[0].clone()).collect();
+        assert_eq!(printed, paths.iter().cloned().map(TableCell::Text).collect::<Vec<_>>(), "{design}");
+    }
+}
+
+#[test]
+fn a_design_without_variables_lists_none() {
+    // HAN-10 AC 5: the parts of `tran_rc` bind no `let` in their bodies or their `analog` blocks
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("TranRc".into()), ..MetadataRun::op(&[]) };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(session.metadata().operating_point_variables, []);
 }

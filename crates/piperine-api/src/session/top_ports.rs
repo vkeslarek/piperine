@@ -13,7 +13,7 @@ impl Session {
     /// initial value (`= value`, or the `Default` of its type) and no value the host wrote before
     /// the run (`drive` at 0). Nothing writes such a port, so it has no value to start from.
     pub(super) fn require_inputs(&self, circuit: &CircuitInstance) -> Result<(), Failure> {
-        let top = self.ir.top();
+        let top = self.ir().top();
         let silent = top.body().carriers().iter().find(|c| c.role == CarrierRole::In && c.initial_value.is_none() && !circuit.net_written(&format!("{}.{}", top.path(), c.name)));
         match silent {
             Some(port) => Err(Failure::Host {

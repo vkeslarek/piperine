@@ -1,9 +1,52 @@
 //! The analysis results beyond the table: the Rust `NoiseReport` a noise run keeps, with its
-//! frequencies, densities, band totals, groups and unit. The facade `piperine.session` exposes it
-//! beside the table; this module only moves the host's report across the boundary.
+//! frequencies, densities, band totals, groups and unit, and the Fourier tables of a run with the key
+//! `fourier`. The facade `piperine.session` and `piperine.fourier` expose them; this module only moves
+//! the host's reports across the boundary.
 
 use piperine_api::noise::NoiseReport;
+use piperine_api::{Fourier, FourierRequest, FourierTable};
 use pyo3::prelude::*;
+
+use crate::failure::FailureMap;
+use crate::table::NativeTable;
+
+/// One row of a Fourier table: index, frequency, magnitude, phase, normalized magnitude, normalized phase.
+type HarmonicRow = (u32, f64, f64, f64, f64, f64);
+
+/// One Fourier table as the facade reads it: signal, rows, `thd`, `hd2` and `hd3`.
+pub(crate) type FourierSections = (String, Vec<HarmonicRow>, f64, f64, f64);
+
+/// The Fourier computation of the Rust host, and the crossing of its tables.
+#[pyclass(module = "piperine._piperine", name = "_Fourier")]
+pub(crate) struct NativeFourier;
+
+impl NativeFourier {
+    /// Registers the class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativeFourier>()
+    }
+
+    /// The values of `table`, bit for bit.
+    pub(crate) fn sections(table: &FourierTable) -> FourierSections {
+        let rows = table
+            .harmonics
+            .iter()
+            .map(|row| (row.index, row.frequency, row.magnitude, row.phase, row.normalized_magnitude, row.normalized_phase))
+            .collect();
+        (table.signal.clone(), rows, table.thd, table.hd2, table.hd3)
+    }
+}
+
+#[pymethods]
+impl NativeFourier {
+    /// The Fourier table of the column `signal` of `table` over the last period of `fundamental`.
+    #[staticmethod]
+    fn of(py: Python<'_>, table: PyRef<'_, NativeTable>, signal: &str, fundamental: f64, harmonics: u32) -> PyResult<FourierSections> {
+        let mut request = FourierRequest::new(fundamental);
+        request.harmonics = harmonics;
+        Fourier::of(&table.table, signal, &request).map(|found| NativeFourier::sections(&found)).map_err(|failure| FailureMap::raised(py, &failure))
+    }
+}
 
 /// The native mirror of a noise run's report.
 #[pyclass(module = "piperine._piperine", name = "_NoiseReport")]

@@ -7,7 +7,7 @@ mod items;
 
 use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
-use piperine_plan::PinLayout;
+use piperine_plan::{BodyPlan, PinLayout};
 
 pub(crate) use items::DeclaredItems;
 pub use items::{ItemInfo, SiteInfo};
@@ -135,6 +135,15 @@ pub struct StreamInfo {
     pub fields: Vec<(String, String)>,
 }
 
+/// An operating-point variable of the design: an observable `let` a run can print (§21 rule 6).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OperatingPointVariableInfo {
+    /// The path a `print` entry names it by: the instance's full path and the name of the `let`.
+    pub path: String,
+    /// The type as the language writes it.
+    pub value_type: String,
+}
+
 /// What a session's design declares.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Metadata {
@@ -146,6 +155,8 @@ pub struct Metadata {
     pub streams: Vec<StreamInfo>,
     /// Every alias of the design with the instances placed through it.
     pub aliases: Vec<AliasInfo>,
+    /// Operating-point variables of all instances.
+    pub operating_point_variables: Vec<OperatingPointVariableInfo>,
     /// The `pub` items of all instances.
     pub items: Vec<ItemInfo>,
     /// Every `emit` site of all instances.
@@ -164,7 +175,15 @@ impl Metadata {
     /// The metadata of `ir`, each param shown with its value in `held`, the table a run starts
     /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param.
     pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems) -> Metadata {
-        Metadata { params: Self::params_of(ir, held), ports: Self::ports_of(ir), streams: Self::streams_of(ir), aliases: Self::aliases(ir, &declared.aliases), items: declared.items(ir), sites: SiteInfo::of(ir) }
+        Metadata {
+            params: Self::params_of(ir, held),
+            ports: Self::ports_of(ir),
+            streams: Self::streams_of(ir),
+            aliases: Self::aliases(ir, &declared.aliases),
+            operating_point_variables: Self::operating_point_variables(ir),
+            items: declared.items(ir),
+            sites: SiteInfo::of(ir),
+        }
     }
 
     /// Every param of every instance, in instance and declaration order.
@@ -280,6 +299,23 @@ impl Metadata {
             }
         }
         streams
+    }
+
+    /// The `let`s a `print` reads, in instance order and then in the order the body lists them. A `let` the device
+    /// library does not carry is left out: a `print` of its path is refused (`ObservablePath::resolve`).
+    fn operating_point_variables(ir: &Ir) -> Vec<OperatingPointVariableInfo> {
+        let mut variables = Vec::new();
+        for instance in ir.instances() {
+            let body = instance.body();
+            for (k, observable) in body.observables().iter().enumerate() {
+                if !BodyPlan::can_carry_observable(body, k) {
+                    continue;
+                }
+                let path = format!("{}.{}", instance.path(), observable.host_name());
+                variables.push(OperatingPointVariableInfo { path, value_type: ir.written(ir.expression_type(observable.expression)) });
+            }
+        }
+        variables
     }
 
     /// Each declared alias with the instances placed through it: through its own name, or through an alias whose chain reaches it.

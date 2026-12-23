@@ -201,6 +201,15 @@ impl ToleranceContract {
                     2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
     };
 
+    /// Agreement bound of an optimum a derivative-free search finds with its closed form (SMO-14; the class is the recommended
+    /// option of U3).
+    pub const OPTIMUM: Self = Self {
+        reltol: 1e-2,
+        abstol: 0.0,
+        class: ContractClass::Point,
+        rationale: "SMO-14: a derivative-free search is held to 1 % of its closed-form optimum",
+    };
+
     /// Agreement bound of a function of the library with its C original in ngspice, compared on the same arguments.
     pub const FUNCTION_GRID: Self = Self {
         reltol: 1e-12,
@@ -434,6 +443,7 @@ mod tests {
             ("TF_RATIO", ToleranceContract::TF_RATIO, 1e-6, 1e-12),
             ("PZ_ROOT", ToleranceContract::PZ_ROOT, 1e-9, 1e-8),
             ("SENSITIVITY", ToleranceContract::SENSITIVITY, 1e-5, 1e-12),
+            ("OPTIMUM", ToleranceContract::OPTIMUM, 1e-2, 0.0),
         ] {
             assert_eq!(contract.reltol(), reltol, "{name} reltol");
             assert_eq!(contract.abstol(), abstol, "{name} abstol");
@@ -459,7 +469,7 @@ mod tests {
     fn the_class_is_a_field_and_statistical_alone_is_of_the_statistical_class() {
         assert_eq!(ToleranceContract::STATISTICAL.class(), ContractClass::Statistical);
         assert!(ToleranceContract::STATISTICAL.is_statistical());
-        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID, ToleranceContract::COUPLED_LINE_FIT, ToleranceContract::COUPLED_LINE_ASYMMETRIC, ToleranceContract::COUPLED_LINE_LOSSY, ToleranceContract::COUPLED_LINE_LEAKY, ToleranceContract::COUPLED_LINE_TRANSIENT, ToleranceContract::COUPLED_LINE_SHARED_RETURN, ToleranceContract::COUPLED_LINE_LEAKY_SHARED_RETURN, ToleranceContract::COUPLED_LINE_DISTORTIONLESS_MODE, ToleranceContract::COUPLED_LINE_OPEN_ENDS];
+        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID, ToleranceContract::COUPLED_LINE_FIT, ToleranceContract::COUPLED_LINE_ASYMMETRIC, ToleranceContract::COUPLED_LINE_LOSSY, ToleranceContract::COUPLED_LINE_LEAKY, ToleranceContract::COUPLED_LINE_TRANSIENT, ToleranceContract::COUPLED_LINE_SHARED_RETURN, ToleranceContract::COUPLED_LINE_LEAKY_SHARED_RETURN, ToleranceContract::COUPLED_LINE_DISTORTIONLESS_MODE, ToleranceContract::COUPLED_LINE_OPEN_ENDS, ToleranceContract::OPTIMUM];
         assert!(points.iter().all(|contract| contract.class() == ContractClass::Point && !contract.is_statistical()));
         let same_prose = ToleranceContract { class: ContractClass::Point, ..ToleranceContract::STATISTICAL };
         assert!(!same_prose.is_statistical(), "the class, not the rationale, says what a contract compares");

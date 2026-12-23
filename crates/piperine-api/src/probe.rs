@@ -3,13 +3,14 @@
 //! is written in full or relative to the top; one that names nothing is `E0801`, before any
 //! analysis runs.
 
+use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
-use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::table::TableCell;
-use crate::held::ApiHeld;
+use crate::held::Held;
 use crate::session::paths::PrunedPlacement;
 
 /// A column's signal, with its full path and what the solver knows it by.
@@ -78,7 +79,7 @@ pub enum Probe {
     },
     /// The operating-point variable `name` of the instance `instance` (§21 rule 6): the value of its observable `let`
     /// at each accepted solution.
-    Variable {
+    OperatingPointVariable {
         /// Full path: the instance's and the `let`'s name.
         path: String,
         /// Full path of the instance.
@@ -146,7 +147,7 @@ pub enum Column {
     /// A param no net holds, read from the host's table over the run.
     Held {
         /// Value held in the host's table over the run.
-        held: ApiHeld,
+        held: Held,
     },
     /// The array of no element: the same empty array at every step.
     Empty,
@@ -154,6 +155,13 @@ pub enum Column {
     Constant {
         /// The value.
         cell: TableCell,
+    },
+    /// The current of a branch that is no potential branch: the flows of its terms at each accepted step, added up.
+    Term {
+        /// Full path of the instance.
+        instance: String,
+        /// The terms of the branch the device has (`Probe::flow_terms`); never empty.
+        terms: Vec<String>,
     },
     /// An operating-point variable, read from the analog side at each accepted step.
     Variable {
@@ -317,7 +325,7 @@ impl Probe {
     /// element move after the field's path (`Top.lanes[1].a` is `Top.lanes.a[1]`, `Top.tx[1].bits[0]` is `Top.tx.bits[1][0]`).
     /// The subscripts of the instances the path goes through (`Top.cells[0]`, `Top.Cell#[0]`) stay where they are. `None` when no
     /// subscript of `entry` is followed by a field.
-    fn field_first(ir: &Ir, top: &str, entry: &str) -> Option<String> {
+    pub(crate) fn field_first(ir: &Ir, top: &str, entry: &str) -> Option<String> {
         let instance = |path: &str| [path.to_string(), format!("{top}.{path}")].iter().any(|path| ir.instance_at(path).is_some() || ir.operator_at(path).is_some());
         let below = entry.rmatch_indices('.').map(|(dot, _)| dot).find(|dot| instance(&entry[..*dot])).unwrap_or(0);
         let (base, rest) = entry.split_at(below + entry[below..].find('[')?);
@@ -347,7 +355,7 @@ impl Probe {
     }
 
     /// The names of the elements of the net `net` when it is an array of carriers a generation made with a gap (Part III §8.2.7).
-    fn gapped<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<&'ir piperine_ir::ElementNames> {
+    pub(crate) fn gapped<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<&'ir piperine_ir::ElementNames> {
         let (declared, carrier) = Probe::declaration(net)?;
         declared.body().element_names(&carrier.name).filter(|names| names.held.is_some())
     }
@@ -483,7 +491,7 @@ impl Probe {
 
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
     /// names it.
-    fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
+    pub(crate) fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
         let declared = net.declared_by();
         declared.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.role == piperine_ir::CarrierRole::Internal && declared.net(c).is_some_and(|n| n.path() == net.path()))
     }
@@ -491,7 +499,7 @@ impl Probe {
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
     /// them, every element in order (`Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf), one level inside another for a
     /// nested array (`Top.grid[1][0]`). The elements of an array with a gap stand one after another.
-    fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
+    pub(crate) fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
         let element = net.value_type().clone();
         let Some((declared, carrier)) = Probe::declaration(net) else { return element };
         let Some(count) = carrier.count else { return element };
@@ -499,6 +507,20 @@ impl Probe {
             Some(names) => names.lengths.iter().rev().fold(element, |inner, length| ValueType::Array(Box::new(inner), *length)),
             None => ValueType::Array(Box::new(element), count),
         }
+    }
+
+    /// The place, in the net of an array of carriers, of the one its subscripts `leaf` name (`[2]`, `[1][0]` of a nested array):
+    /// `None` for the net of one carrier, for an element there is not and for a part of an element.
+    pub(crate) fn element_place(net: &piperine_ir::NetHandle<'_>, leaf: &str) -> Option<u64> {
+        let (declared, carrier) = Probe::declaration(net)?;
+        let count = carrier.count?;
+        let inner = leaf.strip_prefix('[')?.strip_suffix(']')?;
+        let indexes: Vec<u64> = inner.split("][").map(|index| index.trim().parse().ok()).collect::<Option<_>>()?;
+        let place = match declared.body().element_names(&carrier.name) {
+            Some(names) => names.stored(&indexes)?,
+            None => *indexes.first().filter(|_| indexes.len() == 1)?,
+        };
+        (place < count).then_some(place)
     }
 
     /// The probe of the discrete net `path` of type `ty`: a plain one for a scalar, a shaped one for an
@@ -514,7 +536,7 @@ impl Probe {
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
     /// `Top.v[2]` the leaf `[2]` of `Top.v`, `Top.pin[1].level` the leaf `level` of the element `Top.pin[1]` of an array of
     /// resolved carriers, a net of its own. The longest net path wins.
-    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
+    pub(crate) fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
         entry.rmatch_indices(['.', '[']).find_map(|(at, mark)| {
             let leaf = if mark == "[" { &entry[at..] } else { &entry[at + 1..] };
             Some((ir.net_at(&entry[..at])?, leaf.to_string()))
@@ -579,10 +601,34 @@ impl Probe {
         Ok(Probe::Constant { path, cell: TableCell::Text(text.clone()) })
     }
 
+    /// Whether this is an analog signal, which has a value at every step of the continuous side and a Fourier table: a node,
+    /// a flow, or an `f64` operating-point variable. A discrete net and a param are not.
+    pub(crate) fn is_analog_signal(&self) -> bool {
+        matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
+    }
+
+    /// Why an `ac` run prints no column of this probe: a discrete net or a param has no phasor (`E0801`); `None` for
+    /// anything it prints.
+    pub(crate) fn without_phasor(&self) -> Option<Failure> {
+        let (Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Shaped { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. }) = self else { return None };
+        let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
+        Some(Failure::Host { code: "E0801", message })
+    }
+
+    /// Why a `noise` run prints no column of this probe, which `entry` of `print` names: it prints its densities and
+    /// operating-point variables only (`P0010`); `None` for an operating-point variable.
+    pub(crate) fn outside_noise(&self, entry: &str) -> Option<Failure> {
+        if matches!(self, Probe::OperatingPointVariable { .. }) {
+            return None;
+        }
+        let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
+        Some(Failure::Host { code: "P0010", message })
+    }
+
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {
-            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } | Probe::Variable { path, .. } => path.clone(),
+            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } | Probe::OperatingPointVariable { path, .. } => path.clone(),
             Probe::Shaped { written: Some(written), .. } => written.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
@@ -595,46 +641,71 @@ impl Probe {
     /// solution, a discrete net to its id in the digital plan. A probe with neither is a
     /// `Failure::Backend` naming its label, before any step.
     pub fn column(&self, circuit: &CircuitInstance) -> Result<Column, Failure> {
+        self.column_in(circuit, circuit.bound().digital.plan())
+    }
+
+    /// [`Probe::column`] with the digital plan given: a live transient holds the engine, and its plan, outside the circuit
+    /// (`Session::digital_plan`).
+    pub(crate) fn column_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan) -> Result<Column, Failure> {
         let none = |why: &str| Failure::Backend(format!("`{}` has no value in the circuit: {why}", self.label()));
         match self {
             Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
             Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
-            Probe::Term { path, .. } => Err(Failure::Host {
-                code: "E0801",
-                message: format!("`i({path})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
-            }),
+            Probe::Term { instance, .. } => Ok(Column::Term { instance: instance.clone(), terms: self.flow_terms(circuit)? }),
             Probe::Empty { .. } => Ok(Column::Empty),
             Probe::Constant { cell, .. } => Ok(Column::Constant { cell: cell.clone() }),
-            Probe::Variable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
+            Probe::OperatingPointVariable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
-                let bound = circuit.bound();
-                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
-                if bound.digital.plan().nets[at as usize].count > 0 {
+                let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
+                if plan.nets[at as usize].count > 0 {
                     return Ok(Column::Array { id: at, shape: shape.clone(), leaf: leaf.clone() });
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
             Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
-                let bound = circuit.bound();
-                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
+                let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }
         }
     }
 
     /// [`Probe::column`], a param the circuit has no net for read from `held`.
-    pub fn column_with(&self, circuit: &CircuitInstance, held: &[ApiHeld]) -> Result<Column, Failure> {
-        match self {
-            Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {
-                Some(found) => Ok(Column::Held { held: found.clone() }),
-                None => self.column(circuit),
-            },
-            Probe::Shaped { path, leaf, .. } => match held.iter().find(|h| h.shows(path, leaf.as_deref())) {
-                Some(found) => Ok(Column::Held { held: found.clone() }),
-                None => self.column(circuit),
-            },
-            _ => self.column(circuit),
+    pub fn column_with(&self, circuit: &CircuitInstance, held: &[Held]) -> Result<Column, Failure> {
+        self.column_with_in(circuit, circuit.bound().digital.plan(), held)
+    }
+
+    /// [`Probe::column_with`] with the digital plan given, as [`Probe::column_in`] takes it.
+    pub(crate) fn column_with_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan, held: &[Held]) -> Result<Column, Failure> {
+        let found = match self {
+            Probe::Param { path, .. } => held.iter().find(|h| h.path == *path),
+            Probe::Shaped { path, leaf, .. } => held.iter().find(|h| h.shows(path, leaf.as_deref())),
+            _ => None,
+        };
+        match found {
+            Some(found) => Ok(Column::Held { held: found.clone() }),
+            None => self.column_in(circuit, plan),
         }
+    }
+
+    /// The terms of the branch a `Probe::Term` names whose flows add up to its current: `b<k>.flow`, `b<k>.charge` or both, those the
+    /// device of `circuit` has (a resistor has no charge, a capacitor no flow, a diode both). Asking the solver for a term
+    /// the device does not have is an error, so a run asks for these and adds them. Empty for a probe of any other kind;
+    /// `E0801` for a branch with neither.
+    pub fn flow_terms(&self, circuit: &CircuitInstance) -> Result<Vec<String>, Failure> {
+        let Probe::Term { instance, term, .. } = self else { return Ok(Vec::new()) };
+        let branch = term.split_once('.').map_or(term.as_str(), |(branch, _)| branch);
+        let (declared, _) = circuit.bound().analog.observable_names(instance).ok_or_else(|| Failure::Backend(format!("the circuit has no instance `{instance}`")))?;
+        let found: Vec<String> = [format!("{branch}.flow"), format!("{branch}.charge")].into_iter().filter(|name| declared.contains(&name.as_str())).collect();
+        if found.is_empty() {
+            return Err(Probe::nothing(&self.label(), &format!("the branch `{branch}` of `{instance}` has no flow and no charge")));
+        }
+        Ok(found)
+    }
+
+    /// [`Probe::flow_terms`] as the solver is asked for them: empty for a probe of any other kind than a flow term.
+    pub(crate) fn flow_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
+        let Probe::Term { instance, .. } = self else { return Ok(Vec::new()) };
+        Ok(self.flow_terms(circuit)?.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect())
     }
 
     /// Resolves an analog variable to its circuit unknown column, if present.

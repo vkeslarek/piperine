@@ -2,10 +2,8 @@
 //! `vdmos`, `hisim_hv1`, `hisim_hv2` and `soi3` models write, run to their operating point. Limiting changes the path and
 //! never the answer, so every limited voltage converges to the voltage it limits.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -78,11 +76,11 @@ module Top() {{
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["og".to_string(), "od".to_string()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let table: Table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table: Table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         [0, 1].map(|row| match &table.rows[row][1] {
             TableCell::Real(value) => *value,
             other => panic!("not a real: {other:?}"),

@@ -1,10 +1,8 @@
 //! A param of a placer that an operand of one of its operators reads (Part III §8.3.1): the operand is the placer's
 //! expression, so the param stays settable, and a `set` of it reaches the operator without another elaboration.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -22,7 +20,7 @@ impl OperandRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("operand.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into()], params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
@@ -36,7 +34,7 @@ fn call07_ac2_operand_reads_param_placer_host_sets_it() {
     let k = listed.iter().find(|param| param.path == "Top.s.k").unwrap_or_else(|| panic!("no Top.s.k in {listed:?}"));
     assert!(!k.structural, "`k` stays settable");
     for (params, expected) in [(Vec::new(), 3.0), (vec![("s.k".to_string(), 2.0)], 5.0)] {
-        let table = OperandRun::session(params).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table = OperandRun::session(params).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let TableCell::Real(found) = table.rows[0][1] else { panic!("a real, found {:?}", table.rows[0]) };
         assert!((found - expected).abs() < 1e-9, "a = {found}, expected {expected}");
     }

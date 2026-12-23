@@ -8,10 +8,7 @@ use piperine_parity::probe::NodeVoltages;
 use piperine_parity::source::fields::RecordFields;
 use std::path::{Path, PathBuf};
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{RecordField, RequestOverrides, Project as HostProject, Record, RunSink, Session, Streams};
 use piperine_parity::project::ParityProject;
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::compile_cache::CompileCache;
@@ -42,7 +39,7 @@ impl StdModels {
     /// The real field `name` of `record`.
     fn real(record: &Record, name: &str) -> f64 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Real(value))) => *value,
+            Some((_, RecordField::Real(value))) => *value,
             other => panic!("{name} is a real: {other:?}"),
         }
     }
@@ -50,7 +47,7 @@ impl StdModels {
     /// The integer field `name` of `record`.
     fn integer(record: &Record, name: &str) -> i128 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Integer(value))) => (*value).into(),
+            Some((_, RecordField::Integer(value))) => (*value).into(),
             other => panic!("{name} is an integer: {other:?}"),
         }
     }
@@ -59,7 +56,7 @@ impl StdModels {
     fn checks_named(records: &[Record], name: &str) -> Vec<(f64, bool)> {
         Self::of_stream(records, "checks")
             .into_iter()
-            .filter(|record| matches!(record.fields.iter().find(|(field, _)| field == "name"), Some((_, ApiRecordField::Text(text))) if text == name))
+            .filter(|record| matches!(record.fields.iter().find(|(field, _)| field == "name"), Some((_, RecordField::Text(text))) if text == name))
             .map(|record| (record.time.expect("a time"), RecordFields::boolean(record, "pass")))
             .collect()
     }
@@ -242,7 +239,7 @@ impl InertialLabels {
     /// The variant name the `y` record holds.
     fn recorded(record: &Record) -> String {
         match record.fields.iter().find(|(field, _)| field == "value") {
-            Some((_, ApiRecordField::Variant(name))) => name.clone(),
+            Some((_, RecordField::Variant(name))) => name.clone(),
             other => panic!("a y record holds a variant: {other:?}"),
         }
     }
@@ -303,7 +300,7 @@ fn the_water_model_boils_and_vaporizes() {
     let phases: Vec<(f64, String)> = StdModels::of_stream(&records, "phase")
         .iter()
         .map(|record| match record.fields.iter().find(|(field, _)| field == "value") {
-            Some((_, ApiRecordField::Variant(name))) => (record.time.expect("a time"), name.clone()),
+            Some((_, RecordField::Variant(name))) => (record.time.expect("a time"), name.clone()),
             other => panic!("a phase record holds a variant: {other:?}"),
         })
         .collect();
@@ -480,7 +477,7 @@ fn an_unpaired_zi_pole_is_refused() {
 /// A record sink that keeps nothing: the noise test reads the report.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -513,8 +510,8 @@ fn noise_table_gives_the_interpolated_psd() {
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let settings = CompileCache::shared().settings();
     let mut session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
-    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-    let output = session.noise_report().expect("a report").output.clone();
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let output = session.outcome().noise.as_ref().expect("a report").output.clone();
     let frequencies = [1e3, 1e4, 1e5, 1e6];
     assert_eq!(output.len(), frequencies.len());
     for (seen, f) in output.iter().zip(frequencies) {

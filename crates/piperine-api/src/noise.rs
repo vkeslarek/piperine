@@ -2,7 +2,7 @@
 //! a name that matches nothing is `E0801`, never a solver fault.
 
 use piperine_ir::Ir;
-use piperine_solver::prelude::{FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisResult};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 use crate::failure::Failure;
 use crate::probe::Probe;
@@ -38,6 +38,15 @@ impl NoiseProbe {
     /// path that matches nothing.
     pub fn resolve(ir: &Ir, top: &str, output: &str, input: Option<&str>) -> Result<NoiseProbe, Failure> {
         Ok(NoiseProbe { label: output.to_string(), output: NoiseProbe::output_of(ir, top, output)?, input: input.map(|path| NoiseProbe::input_of(ir, top, path)).transpose()? })
+    }
+
+    /// What the solver is asked for this run over `sweep_options`.
+    pub(crate) fn options(&self, sweep_options: AcSweepAnalysisOptions) -> NoiseAnalysisOptions {
+        let (output_node, reference_node, output_flow) = match &self.output {
+            NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
+            NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
+        };
+        NoiseAnalysisOptions { sweep_options, output_node, reference_node, input_source_name: self.input.clone(), output_flow }
     }
 
     /// The unit of the output density: volts or amperes per root hertz.

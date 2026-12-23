@@ -4,10 +4,7 @@
 //! from `docs/spec/part_viii_host.md` §23.1, cited at each assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, Failure, ApiRecordField, RequestOverrides, ParamPath, ParamValue, ApiProject, Record, Session, Table};
+use piperine_api::{TableCell, Failure, RecordField, RequestOverrides, ParamPath, Project, Record, Session, Table, Advanced, At, HostValue};
 use piperine_transpile::ExternalStructure;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -24,7 +21,7 @@ impl ActionSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
@@ -35,9 +32,9 @@ impl ActionSession {
     }
 
     fn run(session: &mut Session) -> Result<(Table, Vec<Record>), Failure> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        let records = kept.0;
         Ok((table, records))
     }
 
@@ -47,9 +44,9 @@ impl ActionSession {
 
     /// A run whose clock rises once, at 1 us, so each of the counter's two streams holds one record.
     fn clocked(session: &mut Session) {
-        session.drive("clk", ParamValue::Bool(false), 0.0).expect("clk low");
-        session.drive("level", ParamValue::Integer(1), 0.0).expect("level");
-        session.drive("clk", ParamValue::Bool(true), 1e-6).expect("clk high");
+        session.drive("clk", HostValue::Bool(false), At::Start).expect("clk low");
+        session.drive("level", HostValue::Integer(1), At::Start).expect("level");
+        session.drive("clk", HostValue::Bool(true), At::Time(1e-6)).expect("clk high");
     }
 }
 
@@ -68,7 +65,7 @@ impl ActionOutput {
         records.iter().filter(|r| r.stream == "edge").collect()
     }
 
-    fn field<'a>(record: &'a Record, name: &str) -> &'a ApiRecordField {
+    fn field<'a>(record: &'a Record, name: &str) -> &'a RecordField {
         &record.fields.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no field {name} in {record:?}")).1
     }
 
@@ -87,8 +84,8 @@ fn a_drive_at_zero_is_the_initial_value() {
     // an operating point reads it; HII-12 AC 5 (rule 9): a port never driven keeps the initial
     // value its declaration gives
     let mut driven = ActionSession::session("op", RequestOverrides { print: vec!["clk".into(), "level".into()], ..RequestOverrides::default() });
-    driven.drive("clk", ParamValue::Bool(true), 0.0).expect("drive clk");
-    driven.drive("Top.level", ParamValue::Integer(5), 0.0).expect("drive level, written in full");
+    driven.drive("clk", HostValue::Bool(true), At::Start).expect("drive clk");
+    driven.drive("Top.level", HostValue::Integer(5), At::Start).expect("drive level, written in full");
     let (table, _) = ActionSession::run(&mut driven).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows[0][1], TableCell::Bool(true));
     assert_eq!(table.rows[1][1], TableCell::Integer(5));
@@ -103,17 +100,17 @@ fn a_drive_later_fires_a_reaction_at_its_time() {
     // reaction fires at that instant, so its `edge` record is stamped 1 us and carries the level
     // driven at 0
     let mut s = ActionSession::transient(2e-6, &[]);
-    s.drive("clk", ParamValue::Bool(false), 0.0).expect("clk low");
-    s.drive("level", ParamValue::Integer(7), 0.0).expect("level");
-    s.drive("clk", ParamValue::Bool(true), 1e-6).expect("clk high at 1 us");
+    s.drive("clk", HostValue::Bool(false), At::Start).expect("clk low");
+    s.drive("level", HostValue::Integer(7), At::Start).expect("level");
+    s.drive("clk", HostValue::Bool(true), At::Time(1e-6)).expect("clk high at 1 us");
     let (_, records) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     let edges = ActionOutput::edges(&records);
     assert_eq!(edges.len(), 1, "{records:?}");
     assert!((edges[0].time.expect("a time") - 1e-6).abs() < 1e-12, "{:?}", edges[0]);
-    assert_eq!(ActionOutput::field(edges[0], "level"), &ApiRecordField::Integer(7));
+    assert_eq!(ActionOutput::field(edges[0], "level"), &RecordField::Integer(7));
     // the record reads `count` before its non-blocking assignment lands (the Book's Blinky prints
     // `count=0` at its first edge)
-    assert_eq!(ActionOutput::field(edges[0], "count"), &ApiRecordField::Integer(0));
+    assert_eq!(ActionOutput::field(edges[0], "count"), &RecordField::Integer(0));
 }
 
 #[test]
@@ -122,10 +119,10 @@ fn driving_a_carrier_that_is_not_a_top_input_is_e0804() {
     // host holds no drive of; none changes the session, and a path that names nothing is E0801
     let mut s = ActionSession::transient(1e-6, &[]);
     for path in ["count", "Top.a", "armed"] {
-        let failure = s.drive(path, ParamValue::Bool(true), 0.0).expect_err(path);
+        let failure = s.drive(path, HostValue::Bool(true), At::Start).expect_err(path);
         assert_eq!(ActionOutput::code(failure), "E0804", "{path}");
     }
-    assert_eq!(ActionOutput::code(s.drive("nothing", ParamValue::Bool(true), 0.0).expect_err("no such carrier")), "E0801");
+    assert_eq!(ActionOutput::code(s.drive("nothing", HostValue::Bool(true), At::Start).expect_err("no such carrier")), "E0801");
     let (_, records) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     assert!(ActionOutput::edges(&records).is_empty(), "the refused drives changed nothing: {records:?}");
 }
@@ -135,8 +132,8 @@ fn a_drive_of_the_wrong_type_is_e0802() {
     // HII-12 AC 4: `clk` is a bit and `level` a u8: a real, an integer for the bit and 300 for
     // the u8 are not their types; the refusal names the port
     let mut s = ActionSession::transient(1e-6, &[]);
-    for (port, value) in [("clk", ParamValue::Real(1.0)), ("clk", ParamValue::Integer(1)), ("level", ParamValue::Integer(300)), ("level", ParamValue::Bool(true)), ("level", ParamValue::Bytes(vec![1]))] {
-        match s.drive(port, value, 0.0).expect_err(port) {
+    for (port, value) in [("clk", HostValue::Real(1.0)), ("clk", HostValue::Integer(1)), ("level", HostValue::Integer(300)), ("level", HostValue::Bool(true)), ("level", HostValue::Pattern("1".into()))] {
+        match s.drive(port, value, At::Start).expect_err(port) {
             Failure::Host { code: "E0802", message } => assert!(message.contains(port), "{message}"),
             other => panic!("E0802, found {other}"),
         }
@@ -148,7 +145,7 @@ fn an_undriven_top_input_keeps_its_initial_value() {
     // HII-12 AC 5 (§23.1 rule 9): a transient whose host drives `level` and never `clk` has no
     // edge on `clk`, and `clk` keeps its initial value in every row
     let mut s = ActionSession::transient(1e-6, &["clk", "level"]);
-    s.drive("level", ParamValue::Integer(3), 0.0).expect("level");
+    s.drive("level", HostValue::Integer(3), At::Start).expect("level");
     let (table, records) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     assert!(ActionOutput::edges(&records).is_empty(), "{records:?}");
     assert!(table.rows.iter().all(|row| row[1] == TableCell::Bool(false) && row[2] == TableCell::Integer(3)), "{table:?}");
@@ -158,11 +155,11 @@ fn an_undriven_top_input_keeps_its_initial_value() {
 fn a_negative_at_is_e0806() {
     // HII-13 AC 4: a drive and a set at a negative time are refused, naming the action
     let mut s = ActionSession::transient(1e-6, &[]);
-    match s.drive("clk", ParamValue::Bool(true), -1e-9).expect_err("past") {
+    match s.drive("clk", HostValue::Bool(true), At::Time(-1e-9)).expect_err("past") {
         Failure::Host { code: "E0806", message } => assert!(message.contains("`clk`"), "{message}"),
         other => panic!("E0806, found {other}"),
     }
-    match s.set_at("v1.dc", 2.0, -1e-9).expect_err("past") {
+    match s.set("v1.dc", HostValue::Real(2.0), At::Time(-1e-9)).expect_err("past") {
         Failure::Host { code: "E0806", message } => assert!(message.contains("`v1.dc`"), "{message}"),
         other => panic!("E0806, found {other}"),
     }
@@ -175,16 +172,16 @@ fn an_action_past_the_stop_is_e0806_at_the_call() {
     // the stop, where they were accepted and silently never applied; one at the stop is a time
     // the run reaches and is accepted
     let mut s = ActionSession::transient(1e-6, &[]);
-    match s.drive("clk", ParamValue::Bool(true), 5e-6).expect_err("past the stop") {
+    match s.drive("clk", HostValue::Bool(true), At::Time(5e-6)).expect_err("past the stop") {
         Failure::Host { code: "E0806", message } => assert!(message.contains("`clk`") && message.contains("stop"), "{message}"),
         other => panic!("E0806, found {other}"),
     }
-    match s.set_at("v1.dc", 2.0, 5e-6).expect_err("past the stop") {
+    match s.set("v1.dc", HostValue::Real(2.0), At::Time(5e-6)).expect_err("past the stop") {
         Failure::Host { code: "E0806", message } => assert!(message.contains("`v1.dc`") && message.contains("stop"), "{message}"),
         other => panic!("E0806, found {other}"),
     }
-    s.drive("clk", ParamValue::Bool(true), 1e-6).expect("a drive at the stop");
-    s.set_at("v1.dc", 2.0, 1e-6).expect("a set at the stop");
+    s.drive("clk", HostValue::Bool(true), At::Time(1e-6)).expect("a drive at the stop");
+    s.set("v1.dc", HostValue::Real(2.0), At::Time(1e-6)).expect("a set at the stop");
 }
 
 #[test]
@@ -192,7 +189,7 @@ fn a_set_at_zero_applies_before_the_analysis() {
     // HII-13 AC 1 (§23.1 rule 4): a `set` at 0 binds the param before the run, so the source holds
     // 2 V from the first row
     let mut s = ActionSession::grid(&["a"]);
-    s.set_at("v1.dc", 2.0, 0.0).expect("set");
+    s.set("v1.dc", HostValue::Real(2.0), At::Start).expect("set");
     let (table, _) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     for v in ActionOutput::column(&table, 1) {
         assert!((v - 2.0).abs() < 1e-9, "{table:?}");
@@ -205,7 +202,7 @@ fn a_timed_set_applies_after_the_step_to_its_time() {
     // that behavior and keeps 1 V at 0.5 us (the step to it is accepted before the set applies),
     // and holds 2 V at 1 us
     let mut s = ActionSession::grid(&["a"]);
-    s.set_at("v1.dc", 2.0, 5e-7).expect("set");
+    s.set("v1.dc", HostValue::Real(2.0), At::Time(5e-7)).expect("set");
     let (table, _) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     let a = ActionOutput::column(&table, 1);
     assert_eq!(a.len(), 3, "{table:?}");
@@ -220,15 +217,15 @@ fn a_timed_set_of_a_structural_param_is_e0803() {
     // is structural, and a set of it at 0.5 us is refused naming it, while a set of a param that is
     // not structural is not
     let s = ActionSession::grid(&["a"]);
-    let marked = serde_json::to_string(s.ir()).expect("serialize").replace("\"structural\":false", "\"structural\":true");
+    let marked = serde_json::to_string(Advanced::ir(&s)).expect("serialize").replace("\"structural\":false", "\"structural\":true");
     let ir: piperine_ir::Ir = serde_json::from_str(&marked).expect("deserialize");
     let r = ParamPath::resolve(&ir, ir.top().path(), "r1.r").expect("resolves");
     match r.refuse_structural(&ir, &ExternalStructure::NONE).expect_err("structural") {
         Failure::Host { code: "E0803", message } => assert!(message.contains("Top.r1.r"), "{message}"),
         other => panic!("E0803, found {other}"),
     }
-    let plain = ParamPath::resolve(s.ir(), s.ir().top().path(), "r1.r").expect("resolves");
-    plain.refuse_structural(s.ir(), &ExternalStructure::NONE).expect("a param the elaborator leaves unmarked is not refused");
+    let plain = ParamPath::resolve(Advanced::ir(&s), Advanced::ir(&s).top().path(), "r1.r").expect("resolves");
+    plain.refuse_structural(Advanced::ir(&s), &ExternalStructure::NONE).expect("a param the elaborator leaves unmarked is not refused");
 }
 
 #[test]
@@ -236,13 +233,13 @@ fn a_timed_set_failing_where_is_e0802() {
     // HII-13 AC 5 (§23.1 rule 6): `r > 0.0`: -1 fails it at 0.5 us and is refused naming the
     // param, with no analysis run; a value that passes is accepted
     let mut s = ActionSession::grid(&["a"]);
-    match s.set_at("r1.r", -1.0, 5e-7).expect_err("where") {
+    match s.set("r1.r", HostValue::Real(-1.0), At::Time(5e-7)).expect_err("where") {
         Failure::Host { code: "E0802", message } => assert!(message.contains("Top.r1.r"), "{message}"),
         other => panic!("E0802, found {other}"),
     }
-    s.set_at("r1.r", 2000.0, 5e-7).expect("a value that passes the where");
-    assert!(s.circuit().is_some(), "no analysis ran");
-    assert_eq!(ActionOutput::code(s.set_at("r1.nothing", 1.0, 5e-7).expect_err("no such param")), "E0801");
+    s.set("r1.r", HostValue::Real(2000.0), At::Time(5e-7)).expect("a value that passes the where");
+    assert!(Advanced::circuit(&mut s).is_some(), "no analysis ran");
+    assert_eq!(ActionOutput::code(s.set("r1.nothing", HostValue::Real(1.0), At::Time(5e-7)).expect_err("no such param")), "E0801");
 }
 
 #[test]

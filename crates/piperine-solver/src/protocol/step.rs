@@ -17,7 +17,7 @@ pub trait StepObserver {
 
 /// A reader of discrete nets by id, over a `DigitalSide`. Kept: it erases the side's type behind `StepView`,
 /// which a host names without parameters; `DigitalSide` has an associated `Mark` and is not object safe.
-pub(super) trait NetRead {
+pub(crate) trait NetRead {
     /// The current bytes of a discrete net, if the side knows its identifier.
     fn net(&self, id: NetId) -> Option<&[u8]>;
     /// The net's bytes as printed (`DigitalSide::net_bytes`).
@@ -39,7 +39,7 @@ impl<D: DigitalSide> NetRead for StepNets<'_, D> {
 
 /// A reader of the operating-point variables of an analog side, by instance path and name. Kept: it erases the side's
 /// type behind `StepView`, as `NetRead` does; `AnalogSide` has an associated `Mark` and is not object safe.
-pub(super) trait VariableRead {
+pub(crate) trait VariableRead {
     /// The bytes of the variable at the last accepted solution, if the side keeps it.
     fn variable(&self, instance: &str, name: &str) -> Option<&[u8]>;
 }
@@ -53,8 +53,30 @@ impl<A: AnalogSide> VariableRead for StepVariables<'_, A> {
     }
 }
 
-/// The reader of a step that has no analog side to read: no variable.
+/// The flow of an instance's term at one accepted step. It erases the analog side's type behind `StepView`, as
+/// `VariableRead` does.
+pub trait TermRead {
+    /// The flow of term `term` of instance `instance` at the step; `None` for a term the side does not know.
+    fn term_value(&self, instance: &str, term: &str) -> Option<f64>;
+}
+
+/// Adapts an analog side to the type-erased step term reader.
+pub(super) struct StepTerms<'a, A: AnalogSide>(pub(super) &'a A);
+
+impl<A: AnalogSide> TermRead for StepTerms<'_, A> {
+    fn term_value(&self, instance: &str, term: &str) -> Option<f64> {
+        self.0.term_value(instance, term)
+    }
+}
+
+/// The reader of a step that has no analog side to read: no variable and no term.
 pub(super) struct NoVariables;
+
+impl TermRead for NoVariables {
+    fn term_value(&self, _instance: &str, _term: &str) -> Option<f64> {
+        None
+    }
+}
 
 impl VariableRead for NoVariables {
     fn variable(&self, _instance: &str, _name: &str) -> Option<&[u8]> {
@@ -68,31 +90,49 @@ pub struct StepView<'a> {
     solution: &'a [f64],
     nets: &'a dyn NetRead,
     variables: &'a dyn VariableRead,
+    terms: &'a dyn TermRead,
+    microstep: u32,
 }
 
 impl<'a> StepView<'a> {
     /// The call both sites make: the observer, if any, sees the sides at `time` (the owner's).
     pub(super) fn observe<D: DigitalSide, A: AnalogSide>(
-        observer: &mut Option<Box<dyn StepObserver>>,
+        observer: &mut Option<Box<dyn StepObserver + '_>>,
         time: f64,
         discrete: &D,
         analog: &A,
     ) {
         if let Some(observer) = observer {
             let nets = StepNets(discrete);
-            let variables = StepVariables(analog);
-            observer.step(&StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets).with_variables(&variables));
+            let (variables, terms) = (StepVariables(analog), StepTerms(analog));
+            let step = StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets);
+            observer.step(&step.with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms));
         }
     }
 
     /// Borrows the analog solution and discrete nets at an accepted time.
-    pub(super) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
-        StepView { time, solution, nets, variables: &NoVariables }
+    pub(crate) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
+        StepView { time, solution, nets, variables: &NoVariables, terms: &NoVariables, microstep: 0 }
+    }
+
+    /// The same view, of an instant whose last microstep is `microstep`.
+    pub(crate) fn with_microstep(self, microstep: u32) -> StepView<'a> {
+        StepView { microstep, ..self }
+    }
+
+    /// The last microstep of the instant of the step.
+    pub fn microstep(&self) -> u32 {
+        self.microstep
     }
 
     /// The same view, reading operating-point variables through `variables`.
-    pub(super) fn with_variables(self, variables: &'a dyn VariableRead) -> StepView<'a> {
+    pub(crate) fn with_variables(self, variables: &'a dyn VariableRead) -> StepView<'a> {
         StepView { variables, ..self }
+    }
+
+    /// The same view, reading the flows of terms through `terms`.
+    pub(crate) fn with_terms(self, terms: &'a dyn TermRead) -> StepView<'a> {
+        StepView { terms, ..self }
     }
 
     /// The step's time in seconds: the analog side's own time of the step when it keeps one (the
@@ -121,5 +161,12 @@ impl<'a> StepView<'a> {
     /// variable the analog side does not keep.
     pub fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
         self.variables.variable(instance, name)
+    }
+
+    /// The flow of term `term` of instance `instance` at this step: the value of a `FLOW` term, the companion current
+    /// of a `DDT` term (0 at a start from an operating point). `None` for a term the analog side does not know, and at
+    /// the start of a run re-entered from a captured step unless the run records terms.
+    pub fn term_value(&self, instance: &str, term: &str) -> Option<f64> {
+        self.terms.term_value(instance, term)
     }
 }

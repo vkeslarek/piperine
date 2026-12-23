@@ -377,7 +377,7 @@ impl<'a> ParamStampCollector<'a> {
         let ref_map = Self::index_refs(self.circuit.netlist().all_references());
         let bound = &mut self.circuit.abi;
         let net = Self::requested_net(bound, req)?;
-        let amb = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: tolerances.gmin, source_scale: 1.0 };
+        let amb = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: tolerances.gmin, source_scale: 1.0 };
 
         if !self.force_fallback {
             let (stamps, differenced) = Self::analytic_stamps(bound, net, op, amb)?;

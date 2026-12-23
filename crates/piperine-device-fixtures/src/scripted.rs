@@ -8,10 +8,12 @@
 use std::cell::{Cell as StdCell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
+    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, HostCrossing, HostPlace, HostWork, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
     ProposalBound, Restart, ShadowOutcome, Tick,
 };
 
@@ -64,6 +66,16 @@ pub enum Call {
     },
     /// A host waiter was registered.
     Wait(u32),
+    /// What the host waits for on the discrete side was given.
+    WatchHost(DigitalWaits),
+    /// The instant at a tick is to suspend after its microstep 0.
+    StopFirstMicrostep(Tick),
+    /// A place was forced to bytes at a tick.
+    Force(HostPlace, Vec<u8>, Tick),
+    /// A place was released at a tick.
+    ReleaseForce(HostPlace, Tick),
+    /// The crossings the host waits for were given.
+    WatchCrossings(Vec<(u32, HostCrossing)>),
     /// The observation buffer was drained.
     Drain,
     /// The analog side proposed a step.
@@ -254,6 +266,26 @@ impl DigitalSide for ScriptedDiscrete {
     fn wait(&mut self, net: EventNetId) {
         self.record(Call::Wait(net.0));
     }
+    fn watch_host(&mut self, waits: &DigitalWaits) {
+        self.record(Call::WatchHost(waits.clone()));
+    }
+    /// The script says where `advance` lands, so the flag is not read.
+    fn heed_cancel(&mut self, _flag: Option<Arc<AtomicBool>>) {}
+    fn stop_first_microstep(&mut self, tick: Tick) {
+        self.record(Call::StopFirstMicrostep(tick));
+    }
+    /// The script refuses nothing.
+    fn check_host(&self, _work: &HostWork, _at: Tick) -> Result<()> {
+        Ok(())
+    }
+    fn force(&mut self, place: HostPlace, bytes: &[u8], at: Tick) -> Result<()> {
+        self.record(Call::Force(place, bytes.to_vec(), at));
+        Ok(())
+    }
+    fn release_force(&mut self, place: HostPlace, at: Tick) -> Result<()> {
+        self.record(Call::ReleaseForce(place, at));
+        Ok(())
+    }
     fn drain(&mut self, out: &mut SideObservations) {
         self.record(Call::Drain);
         out.append(&mut self.buffer);
@@ -355,6 +387,9 @@ impl AnalogSide for ScriptedAnalog {
     }
     fn restore(&mut self, mark: &u32) {
         self.record(Call::AnalogRestore(*mark));
+    }
+    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]) {
+        self.record(Call::WatchCrossings(watches.to_vec()));
     }
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         self.record(Call::DrainTraces);

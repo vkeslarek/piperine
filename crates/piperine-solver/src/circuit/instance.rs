@@ -13,6 +13,9 @@ use crate::analyses::dc::DcSolver;
 use crate::analyses::noise::NoiseSolver;
 use crate::analyses::tf::TransferFunctionSolver;
 use crate::analyses::transient::TransientSolver;
+use crate::circuit::bind::ParamValue;
+use crate::circuit::forceable::ForceableNode;
+use crate::circuit::ground::GroundName;
 
 
 /// One param of a write: the instance's path, the param and its value.
@@ -52,11 +55,24 @@ pub enum WriteRefusal {
 
 impl WriteRefusal {
     /// This refusal of the single write `write`, as the error a `set` of one param gives.
-    fn of(self, write: &ParamWrite) -> AnalogError {
+    pub(crate) fn of(self, write: &ParamWrite) -> AnalogError {
         match self {
             WriteRefusal::Value { error, .. } | WriteRefusal::Failed(error) => error,
             WriteRefusal::Where { check } => AnalogError::simple(SolverDomain::Device, format!("`{}.{}`: the write is refused, where condition {check} is false", write.path, write.param)),
             WriteRefusal::Reshape { instance } => AnalogError::simple(SolverDomain::Device, format!("`{}.{}`: the write would need instance {instance} in another shape", write.path, write.param)),
+        }
+    }
+
+    /// This refusal of `writes`, made as one, as an error that names the params.
+    pub(crate) fn of_all(self, writes: &[ParamWrite]) -> AnalogError {
+        if let [write] = writes {
+            return self.of(write);
+        }
+        let named = writes.iter().map(|write| format!("`{}.{}`", write.path, write.param)).collect::<Vec<_>>().join(", ");
+        match self {
+            WriteRefusal::Value { error, .. } | WriteRefusal::Failed(error) => error,
+            WriteRefusal::Where { check } => AnalogError::simple(SolverDomain::Device, format!("{named}: the write is refused, where condition {check} is false")),
+            WriteRefusal::Reshape { instance } => AnalogError::simple(SolverDomain::Device, format!("{named}: the write would need instance {instance} in another shape")),
         }
     }
 }
@@ -125,9 +141,12 @@ impl CircuitInstance {
     /// Every solved signal in the circuit — analog nodes and analog branch
     /// currents — as one unified `Net` list. A node given a name to
     /// `CircuitBuilder::node` is labelled `v(<name>)`. A design's discrete nets
-    /// are the bound plan's (`bound().names.nets`).
+    /// are the bound plan's (`bound().names.nets`). The row of a node named
+    /// [`forceable`](Self::forceable) is the host's, no signal of the circuit: it is not listed.
     pub fn nets(&self) -> Vec<crate::circuit::net::CircuitNet> {
         let mut nets = crate::circuit::net::CircuitNet::analog_nets(&self.netlist);
+        let forces = &self.abi.names.forces;
+        nets.retain(|net| !forces.iter().any(|force| net.analog_variable() == Some(force.current.variable())));
         for net in &mut nets {
             let named = self.node_names.iter().find(|(_, r)| net.analog_variable() == Some(r.variable()));
             if let Some((name, _)) = named {
@@ -246,23 +265,53 @@ impl CircuitInstance {
     /// Sets the bound devices' temperature once before analysis.
     pub(crate) fn setup_all(&mut self, ctx: &AnalysisContext) -> crate::circuit::result::Result<()> {
         if self.is_set_up { return Ok(()); }
-        self.abi.set_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
+        self.say_temperature(ctx.tolerances.temperature, ctx.tolerances.temperature_given);
         self.is_set_up = true;
         Ok(())
+    }
+
+    /// Gives the node named `node` (`CircuitBuilder::node`) a row of its own, through which a host holds it at a voltage
+    /// during a transient (`LiveAction::ForceNode`): the circuit is bound again with one unknown more, the last, and
+    /// what the host set and wrote before stays. Until the host forces the node the row is `i = 0`, apart from the rest
+    /// of the system. Called before a run; a node named twice has one row. `gnd` and a name that is no node are refused,
+    /// and nothing changes.
+    pub fn forceable(&mut self, node: &str) -> crate::circuit::result::Result<()> {
+        if GroundName::names(node) {
+            return Err(AnalogError::simple(SolverDomain::Device, format!("`{node}` is the reference node: it cannot be forced")));
+        }
+        let Some(reference) = self.node(node).cloned() else {
+            return Err(AnalogError::simple(SolverDomain::Device, format!("`{node}` cannot be made forceable: no node has that name")));
+        };
+        if self.recipe.forceable.iter().any(|named| named.node == reference) {
+            return Ok(());
+        }
+        self.recipe.forceable.push(ForceableNode { name: node.to_string(), node: reference });
+        self.rebind().inspect_err(|_| {
+            self.recipe.forceable.pop();
+        })
     }
 
     /// Sets the run temperature: the `TEMPERATURE` global holds `t`
     /// from the next analysis on, `TEMPERATURE_GIVEN` says the run set it, and a
     /// device that reads them recomputes.
     pub fn set_temperature(&mut self, t: f64) {
-        self.abi.set_temperature(t, true);
+        self.say_temperature(t, true);
+    }
+
+    /// Writes the run's temperature `t`, which the run gave or not (`given`), and keeps it in the recipe, so a circuit
+    /// bound again runs at it.
+    fn say_temperature(&mut self, t: f64, given: bool) {
+        self.recipe.run_temperature = Some((t, given));
+        self.abi.set_temperature(t, given);
     }
 
     /// Sets `param` of the device instance at `path` to `value` between
     /// analyses (ABI Annex D, §5.2, §9.3, §9.4): the parameter cone runs on
     /// a shadow first. A false `check` refuses the write and nothing changes; a
     /// `RESHAPE`, or a `STRUCTURAL` param, re-creates and re-binds the instances
-    /// with the new value (every param keeps its value); otherwise the write is
+    /// with the new value: every param, the run's temperature and every net the
+    /// host wrote keep their values, and when a written net is not in the new
+    /// structure the `set` is refused, naming it, and nothing changes. Otherwise the write is
     /// one of the host's initial writes of every later analysis, and the
     /// analog copy reads it at once.
     pub fn set(
@@ -276,42 +325,38 @@ impl CircuitInstance {
     }
 
     /// [`CircuitInstance::set`] of several params that are one write (§23.1 rule 6): every value is put in place on one
-    /// shadow, each `where` they reach is judged once over the final values, and only then are they written. A refusal
-    /// writes none of them.
+    /// shadow, each `where` they reach is judged once over the final values, in whatever order they are listed, and only
+    /// then are they written. A refusal writes none of them. The instances are re-created once, however many writes need it.
     pub fn set_together(&mut self, writes: &[ParamWrite]) -> std::result::Result<(), WriteRefusal> {
+        use piperine_digital_solver::engine::EngineShadow;
         let (targets, shadow) = self.shadowed(writes)?;
+        let bound = &mut self.abi;
         let reshaped = match shadow {
-            piperine_digital_solver::engine::EngineShadow::Refused { check } => return Err(WriteRefusal::Where { check }),
-            piperine_digital_solver::engine::EngineShadow::Reshape { .. } => true,
-            piperine_digital_solver::engine::EngineShadow::Accept => false,
+            EngineShadow::Refused { check } => return Err(WriteRefusal::Where { check }),
+            EngineShadow::Reshape { .. } => true,
+            EngineShadow::Accept => targets.iter().any(|(net, _)| bound.digital.plan().nets[net.0 as usize].structural),
         };
-        let mut structural = false;
-        for (write, (net, bytes)) in writes.iter().zip(targets) {
-            let bound = &mut self.abi;
-            let seed = bytes.clone();
-            let fixes_shape = bound.digital.plan().nets[net.0 as usize].structural;
-            structural |= fixes_shape;
-            if !reshaped && !fixes_shape {
-                bound.host_writes.retain(|(n, _)| *n != net);
-                if let Some(slot) = bound.names.slots.get(&net) {
-                    bound.analog.set_discrete(*slot, &bytes);
-                }
-                if !bound.host_changes.iter().any(|(n, _)| *n == net) {
-                    let before = bound.digital.read(net).to_vec();
-                    bound.host_changes.push((net, before));
-                }
-                // The idle engine holds the value too, so the next write's `where` reads it.
-                if bound.digital.plan().nets[net.0 as usize].param {
-                    bound.digital.seed_param(net, &bytes);
-                }
-                bound.host_writes.push((net, bytes));
+        if !reshaped {
+            for (net, bytes) in &targets {
+                bound.take_write(*net, bytes.clone());
             }
+        }
+        let recipe = reshaped.then(|| self.recipe.clone());
+        for (write, (_, seed)) in writes.iter().zip(targets) {
             self.keep_value(&write.path, &write.param, write.value.clone(), seed).map_err(WriteRefusal::Failed)?;
         }
-        if structural || reshaped {
-            self.rebind().map_err(WriteRefusal::Failed)?;
+        if let Some(recipe) = recipe
+            && let Err(refused) = self.rebind()
+        {
+            self.recipe = recipe;
+            return Err(WriteRefusal::Failed(refused));
         }
         Ok(())
+    }
+
+    /// Whether `param` of the instance at `path` is a param a host writes and `value` fits its layout; its `where` is not judged.
+    pub fn check_fits(&self, path: &str, param: &str, value: &crate::circuit::bind::ParamValue) -> crate::circuit::result::Result<()> {
+        self.abi.param_bytes(path, param, value).map(|_| ())
     }
 
     /// The net and the bytes of each of `writes`, and the answer of one shadow of them all.
@@ -328,9 +373,18 @@ impl CircuitInstance {
     }
 
     /// Keeps `value` of `param` of the instance at `path` in the recipe, so a re-bind places it with it: in the
-    /// instance's own values, or for a member of a fused unit as the seed (`seed`, the value's bytes) of the unit's port.
+    /// instance's own values, in the shared param net the instance's param is bound to, or for a member of a fused unit as
+    /// the seed (`seed`, the value's bytes) of the unit's port.
     fn keep_value(&mut self, path: &str, param: &str, value: crate::circuit::bind::ParamValue, seed: Vec<u8>) -> crate::circuit::result::Result<()> {
         if let Some(spec) = self.recipe.specs.iter_mut().find(|s| s.path == path) {
+            let shared = spec.values.iter().find_map(|(name, given)| match given {
+                ParamValue::Shared(net) if name == param => Some(net.clone()),
+                _ => None,
+            });
+            if let Some(net) = shared {
+                self.recipe.shared.iter_mut().filter(|(name, _)| *name == net).for_each(|(_, held)| *held = value.clone());
+                return Ok(());
+            }
             spec.values.retain(|(n, _)| n != param);
             spec.values.push((param.to_string(), value));
             return Ok(());
@@ -374,38 +428,21 @@ impl CircuitInstance {
     /// analysis, which the analog copy reads at once. The value is encoded in the net's layout,
     /// its value bytes only.
     pub fn write_net(&mut self, net: &str, value: crate::circuit::bind::ParamValue) -> crate::circuit::result::Result<()> {
-        use piperine_digital_solver::engine::EngineShadow;
-        let bound = &mut self.abi;
-        let (id, bytes) = bound.net_bytes(net, &value)?;
-        let shadow = bound
-            .digital
-            .shadow(id, 0, &bytes)
-            .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
-        match shadow {
-            EngineShadow::Accept => {
-                if !bound.host_changes.iter().any(|(n, _)| *n == id) {
-                    let before = bound.digital.read(id).to_vec();
-                    bound.host_changes.push((id, before));
-                }
-                bound.host_writes.retain(|(n, _)| *n != id);
-                if let Some(slot) = bound.names.slots.get(&id) {
-                    bound.analog.set_discrete(*slot, &bytes);
-                }
-                bound.host_writes.push((id, bytes));
-                Ok(())
+        let (id, bytes) = self.abi.net_bytes(net, &value)?;
+        self.abi.write_checked(net, id, bytes.clone())?;
+        // a param's value lives in the recipe, whichever call wrote it
+        if self.abi.digital.plan().nets[id.0 as usize].param {
+            let holder = self.abi.names.params.iter().find(|(_, held)| **held == id).map(|(holder, _)| holder.clone());
+            if let Some((path, param)) = holder {
+                return self.keep_value(&path, &param, value, bytes);
             }
-            EngineShadow::Refused { check } => {
-                Err(AnalogError::simple(SolverDomain::Device, format!("`{net}`: the write is refused, where condition {check} is false")))
-            }
-            EngineShadow::Reshape { instance } => Err(AnalogError::simple(
-                SolverDomain::Device,
-                format!("`{net}`: the write would need instance {instance} in another shape"),
-            )),
         }
+        Ok(())
     }
 
     /// Destroys every device instance and creates and binds them again from
-    /// the recipe, over the circuit's own nodes.
+    /// the recipe, over the circuit's own nodes. What the host said before stays: the run's temperature, and every net it
+    /// wrote. An error leaves the binding as it was.
     fn rebind(&mut self) -> crate::circuit::result::Result<()> {
         use piperine_analog_solver::netlist::AnalogVariable;
         let recipe = self.recipe.clone();
@@ -425,7 +462,7 @@ impl CircuitInstance {
                 return Err(AnalogError::simple(SolverDomain::Device, "a node was allocated after bind; cannot bind again"));
             }
         }
-        let bound = crate::circuit::bind::Bind::run(crate::circuit::bind::BindInput {
+        let mut bound = crate::circuit::bind::Bind::run(crate::circuit::bind::BindInput {
             specs: recipe.specs,
             arrays: recipe.arrays,
             shared: recipe.shared,
@@ -435,7 +472,12 @@ impl CircuitInstance {
             microsteps: recipe.microsteps,
             time_point_rule: recipe.time_point_rule,
             temperature: recipe.temperature,
+            forceable: recipe.forceable,
         })?;
+        if let Some((t, given)) = recipe.run_temperature {
+            bound.set_temperature(t, given);
+        }
+        bound.keep_writes(&self.abi)?;
         self.netlist = netlist;
         self.abi = bound;
         Ok(())

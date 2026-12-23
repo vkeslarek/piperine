@@ -2,10 +2,8 @@
 //! (Part IV §14): each name is evaluated once per value, and the value is the one written directly. `x0 = v(a)` and
 //! `x{n} = (x{n-1} + x{n-1}) * 0.5` give `x40 = v(a)` exactly, and each partial along the chain is exactly 1.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -49,10 +47,10 @@ module Top() {{
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("chains.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The three runs of `source`: the operating point of `s`, the response of `t` and the noise at `o`.

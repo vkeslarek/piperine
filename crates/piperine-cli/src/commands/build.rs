@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{SessionBuilt, Failure, ApiProject, RunSpec, Session};
+use piperine_api::{SessionBuilt, Failure, Project, RunSpec, Session};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -69,7 +69,7 @@ impl BuildCommand {
 
     /// The lines one run prints: what the session did, and with `--verbose` the generated
     /// source after a compiled or cached line.
-    fn build(&self, project: &ApiProject, spec: &RunSpec, settings: &Settings, err: &mut dyn Write) -> Result<String, Failure> {
+    fn build(&self, project: &Project, spec: &RunSpec, settings: &Settings, err: &mut dyn Write) -> Result<String, Failure> {
         let session = Session::open(project, spec, settings)?;
         Warnings::write(session.warnings(), err);
         Ok(match session.built() {

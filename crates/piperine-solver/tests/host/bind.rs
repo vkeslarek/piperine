@@ -147,7 +147,7 @@ fn a_pin_abstol_tightens_its_node() {
     let mut overrides = std::collections::HashMap::new();
     overrides.insert(id(&n), 1.0e-3);
     overrides.insert(id(&m), 1.0e-12);
-    tol.node_vntol_overrides = std::rc::Rc::new(overrides);
+    tol.node_vntol_overrides = std::sync::Arc::new(overrides);
     bound.tighten(&mut tol);
     assert_eq!(tol.node_vntol_overrides[&id(&n)], 1.0e-9);
     assert_eq!(tol.node_vntol_overrides[&id(&m)], 1.0e-12);

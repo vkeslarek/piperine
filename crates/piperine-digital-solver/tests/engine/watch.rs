@@ -57,7 +57,7 @@ impl WatchedDesign {
         match observation {
             ObserveObservation::Change { net, .. } => net == "y",
             ObserveObservation::Record { stream, .. } => stream == "r.log",
-            ObserveObservation::Fire { .. } | ObserveObservation::Commit { .. } => false,
+            ObserveObservation::Fire { .. } | ObserveObservation::Commit { .. } | ObserveObservation::Force { .. } | ObserveObservation::Release { .. } => false,
         }
     }
 }

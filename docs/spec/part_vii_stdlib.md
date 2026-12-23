@@ -1469,7 +1469,7 @@ analog<N, D> for zi_nd<N, D> {
 | --- | --- | --- | --- | --- |
 | `zi_nd(x, period)` | `H(1)·x`: every `delay` is identity | `vout`, piecewise constant | `vout`, after the sample is applied | `H(exp(jω·period))·x` |
 
-The behavior of `zi_nd` in a `Dc` analysis run at a transient's last instant is open (Appendix G.33).
+In an analysis run at a transient's last instant rule 7 holds and rule 8 does not: §16.4 rule 2.
 
 #### 22.2.13 `zi_np`, `zi_zd`, `zi_zp`
 
@@ -2398,7 +2398,7 @@ pub fn fatal(msg: str) {
 2. That instant is the last time point (§17.2.2).
 3. `finish` writes the field `finish: true`, then the fields `failed` and `msg` it is given. `fatal` marks the run as failed, with a message.
 4. Both are callable from reactions only. A call from `analog` is an elaboration error (§19 rule 4), and so is an `emit` whose stream is `sim`.
-5. Whether a run ended by `finish` can be continued is open (Appendix G.35).
+5. A run ended by `finish` is not continued (§16.4 rule 5).
 
 #### 22.6.3 `check`, `require`, `cover`, `target`
 

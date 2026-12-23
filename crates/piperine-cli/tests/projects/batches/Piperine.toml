@@ -1,0 +1,111 @@
+[package]
+name = "batches"
+version = "0.1.0"
+
+[run.family]
+bench = "benches/family.msl"
+top = "Rc"
+analysis = "ac"
+from = 1e3
+to = 1e6
+per_decade = 1
+print = ["out"]
+sweeps = [{ param = "r1.r", values = [1e3, 2e3, 4e3] }]
+
+[run.family_alone]
+bench = "benches/family.msl"
+top = "Rc"
+analysis = "ac"
+from = 1e3
+to = 1e6
+per_decade = 1
+print = ["out"]
+
+[run.yield]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 64, seed = 7 }
+vary = [{ param = "Resistor::r", dist = "normal", rel = 0.01, per = "instance" }]
+
+[run.refused_sweep]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "r1.r", values = [-1.0, -2.0] }]
+
+[run.refused_draws]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "r1.r", dist = "uniform", lo = -2.0, hi = -1.0 }]
+
+[run.refused_swept_draws]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "r1.r", values = [-1.0, -2.0] }]
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "r2.r", dist = "normal", rel = 0.01 }]
+
+[run.steady]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "r1.r", dist = "uniform", lo = 999.0, hi = 1001.0 }]
+
+[run.breaking]
+bench = "benches/brittle.msl"
+top = "Brittle"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "strain", dist = "uniform", lo = 2.0, hi = 3.0 }]
+
+[run.stalling]
+bench = "benches/brittle.msl"
+top = "Brittle"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "gain", dist = "uniform", lo = 1.0, hi = 2.0 }]
+
+[run.centre]
+bench = "benches/centre.msl"
+top = "Centre"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 40, seed = 11 }
+vary = [{ param = "cmp.offset", dist = "normal", sigma = 0.01 }]
+optimize = { vary = ["vth"], objective = "yield", max_iterations = 1 }
+
+[run.off_centre]
+bench = "benches/centre.msl"
+top = "Centre"
+analysis = "transient"
+stop = 2e-6
+params = { vth = 0.9 }
+mc = { draws = 4, seed = 11 }
+vary = [{ param = "cmp.offset", dist = "normal", sigma = 0.01 }]
+optimize = { vary = ["vth"], objective = "yield", max_iterations = 1 }
+
+[run.size_rc]
+bench = "benches/size_rc.msl"
+top = "SizeRc"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area_margin"], combine = "worst", method = "nelder-mead", max_iterations = 400 }
+
+[run.swept_divider]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "r1.r", values = [1e3, 2e3] }]

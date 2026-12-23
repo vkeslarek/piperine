@@ -5,8 +5,9 @@ use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
+use crate::fourier::Fourier;
 
 /// The rules of one run: its keys, its name, and the manifest a fault points into.
 struct Rules<'k> {
@@ -34,6 +35,8 @@ impl Keys {
             "wrt" => self.with_respect_to.as_ref().and_then(|g| g.at),
             "period" => self.period.as_ref().and_then(|g| g.at),
             "tstab" => self.tstab.as_ref().and_then(|g| g.at),
+            "ports" => self.ports.as_ref().and_then(|g| g.at),
+            "z0" => self.z0.as_ref().and_then(|g| g.at),
             _ => None,
         }
     }
@@ -56,6 +59,8 @@ impl Keys {
             "wrt" => self.with_respect_to.is_some(),
             "period" => self.period.is_some(),
             "tstab" => self.tstab.is_some(),
+            "ports" => self.ports.is_some(),
+            "z0" => self.z0.is_some(),
             _ => false,
         }
     }
@@ -75,9 +80,12 @@ impl Keys {
             "tf" | "pz" => rules.transfer(analysis)?,
             "sens" => rules.sensitivity()?,
             "pss" => rules.periodic()?,
+            "sp" => rules.scattering(analysis)?,
             _ => rules.transient()?,
         };
+        let fourier = rules.fourier(&parsed)?;
         let options = rules.options();
+        let batch = self.batch_request(&name, &source)?;
         Ok(RunSpec {
             name,
             bench: self.bench.as_ref().map(|g| g.value.clone()),
@@ -92,6 +100,11 @@ impl Keys {
             plot: self.plot.as_ref().map(|g| g.value.clone()),
             all_checks: self.all_checks.as_ref().is_some_and(|g| g.value),
             options,
+            fourier,
+            sweep: batch.sweep,
+            monte_carlo: batch.monte_carlo,
+            optimize: batch.optimize,
+            jobs: batch.jobs,
             keys: self,
             source,
         })
@@ -99,6 +112,9 @@ impl Keys {
 }
 
 impl Rules<'_> {
+    /// The reference impedance of a port of a run that gives no `z0`, in ohms.
+    const REFERENCE_IMPEDANCE: f64 = 50.0;
+
     /// A `P0010` at `at` in the manifest, or with no span when a flag gave the key.
     fn fault(&self, at: Option<Span>, message: String, label: &str) -> Failure {
         RequestSource::fault_in(self.source.as_ref(), at, message, label)
@@ -174,6 +190,11 @@ impl Rules<'_> {
             "tf" | "pz" => &["input", "output"],
             "sens" => &["wrt"],
             "pss" => &["period", "tstab", "max_step", "print_step", "plot"],
+            "sp" => &["ports", "z0", "from", "to", "per_decade", "points"],
+            "disto" => {
+                let message = "`disto` is not an analysis: distortion is the `fourier` key on a `pss` or a `transient` run (hd2, hd3, thd)".to_string();
+                return Err(self.fault(analysis.at, message, "not an analysis"));
+            }
             other => {
                 let message = format!("unknown analysis `{other}`: the analyses are {}", RequestAnalysis::listed());
                 return Err(self.fault(analysis.at, message, "not an analysis"));
@@ -242,6 +263,7 @@ impl Rules<'_> {
             fusion_mode: None,
             table_file: keys.table_file.clone(),
             record_file: keys.record_file.clone(),
+            cancel: None,
         }
     }
 
@@ -262,11 +284,11 @@ impl Rules<'_> {
         Ok(RequestAnalysis::Dc { sweep: sweep.value.clone(), from: from.value, to: to.value, step: step.value })
     }
 
-    /// The frequency grid of an `ac` or a `noise` run: exactly one of `per_decade` and `points`.
+    /// The frequency grid of an `ac`, a `noise` or an `sp` run: exactly one of `per_decade` and `points`.
     fn grid(&self, analysis: &RequestGiven<String>) -> Result<RequestGrid, Failure> {
         let keys = self.keys;
-        // The article the analysis name takes in a message: "an `ac` run", "a `noise` run".
-        let article = if analysis.value == "ac" { "an" } else { "a" };
+        // The article the analysis name takes in a message: "an `ac` run", "a `noise` run", "an `sp` run".
+        let article = if matches!(analysis.value.as_str(), "ac" | "sp") { "an" } else { "a" };
         match (&keys.per_decade, &keys.points) {
             (Some(n), None) if n.value > 0 => Ok(RequestGrid::PerDecade(n.value)),
             (None, Some(n)) if n.value > 0 => Ok(RequestGrid::Points(n.value)),
@@ -284,10 +306,9 @@ impl Rules<'_> {
         }
     }
 
-    /// An `ac` or a `noise` run: a grid, and a range from above 0 up.
-    fn frequency(&self, analysis: &RequestGiven<String>) -> Result<RequestAnalysis, Failure> {
+    /// The range of a sweep over frequency, `from` and `to`: from above 0 up.
+    fn frequency_range(&self, analysis: &RequestGiven<String>) -> Result<(f64, f64), Failure> {
         let keys = self.keys;
-        let grid = self.grid(analysis)?;
         let from = keys.from.as_ref().ok_or_else(|| self.missing("from", &analysis.value))?;
         let to = keys.to.as_ref().ok_or_else(|| self.missing("to", &analysis.value))?;
         if !(from.value > 0.0) {
@@ -297,11 +318,93 @@ impl Rules<'_> {
             let message = format!("run `{}`: `to` ({}) is less than `from` ({})", self.name, to.value, from.value);
             return Err(self.fault(to.at, message, "less than `from`"));
         }
+        Ok((from.value, to.value))
+    }
+
+    /// An `ac` or a `noise` run: a grid and a range.
+    fn frequency(&self, analysis: &RequestGiven<String>) -> Result<RequestAnalysis, Failure> {
+        let keys = self.keys;
+        let grid = self.grid(analysis)?;
+        let (from, to) = self.frequency_range(analysis)?;
         if analysis.value == "ac" {
-            return Ok(RequestAnalysis::Ac { from: from.value, to: to.value, grid });
+            return Ok(RequestAnalysis::Ac { from, to, grid });
         }
         let output = keys.output.as_ref().ok_or_else(|| self.missing("output", "noise"))?;
-        Ok(RequestAnalysis::Noise { output: output.value.clone(), input: keys.input.as_ref().map(|g| g.value.clone()), from: from.value, to: to.value, grid })
+        Ok(RequestAnalysis::Noise { output: output.value.clone(), input: keys.input.as_ref().map(|g| g.value.clone()), from, to, grid })
+    }
+
+    /// An `sp` run: at least one port, a reference impedance above 0 for each, a grid and a range.
+    fn scattering(&self, analysis: &RequestGiven<String>) -> Result<RequestAnalysis, Failure> {
+        let keys = self.keys;
+        let ports = keys.ports.as_ref().ok_or_else(|| self.missing("ports", "sp"))?;
+        if ports.value.is_empty() {
+            return Err(self.fault(ports.at.or(keys.name_at), format!("run `{}`: `ports` of an `sp` run must name at least one node", self.name), "empty"));
+        }
+        let z0 = self.impedances(ports.value.len())?;
+        let grid = self.grid(analysis)?;
+        let (from, to) = self.frequency_range(analysis)?;
+        Ok(RequestAnalysis::Sp { ports: ports.value.clone(), z0, from, to, grid })
+    }
+
+    /// The reference impedance of each of `count` ports: the one given for all, one for each, or 50 ohms.
+    fn impedances(&self, count: usize) -> Result<Vec<f64>, Failure> {
+        let Some(given) = &self.keys.z0 else { return Ok(vec![Rules::REFERENCE_IMPEDANCE; count]) };
+        if let Some(value) = given.value.iter().find(|value| !(value.is_finite() && **value > 0.0)) {
+            let message = format!("run `{}`: `z0` must be a finite number greater than 0, found {value}", self.name);
+            return Err(self.fault(given.at, message, "not finite and positive"));
+        }
+        match given.value.as_slice() {
+            [one] => Ok(vec![*one; count]),
+            each if each.len() == count => Ok(each.to_vec()),
+            each => {
+                let message = format!("run `{}`: `z0` gives {} impedances for {count} ports: give one for all, or one for each", self.name, each.len());
+                Err(self.fault(given.at, message, "not one for each port"))
+            }
+        }
+    }
+
+    /// The Fourier table the run asks of `analysis`: a transient or a periodic run that spans one period of the fundamental,
+    /// and a count of harmonics in range.
+    fn fourier(&self, analysis: &RequestAnalysis) -> Result<Option<FourierRequest>, Failure> {
+        let keys = self.keys;
+        let Some(fundamental) = &keys.fourier else {
+            return match &keys.harmonics {
+                Some(given) => {
+                    let message = format!("run `{}`: `harmonics` counts the harmonics of `fourier`, which the run does not give", self.name);
+                    Err(self.fault(given.at, message, "no `fourier`"))
+                }
+                None => Ok(None),
+            };
+        };
+        let (span, spanning) = match analysis {
+            RequestAnalysis::Transient { stop, from, .. } => (stop - from.unwrap_or(0.0), "`stop` less `from`"),
+            RequestAnalysis::Pss { period, .. } => (*period, "`period`"),
+            other => {
+                let message = format!("run `{}`: `fourier` is not read by a `{}` run", self.name, other.name());
+                return Err(self.fault(fundamental.at, message, &format!("not a key of `{}`", other.name())));
+            }
+        };
+        self.finite_positive("fourier", &keys.fourier)?;
+        let harmonics = self.harmonics()?;
+        let period = 1.0 / fundamental.value;
+        if span + Fourier::SPAN_SLACK * period < period {
+            let message = format!("run `{}`: one period of `fourier` is {period:e} s, and {spanning} is only {span:e} s", self.name);
+            return Err(self.fault(fundamental.at, message, "a period longer than the run"));
+        }
+        Ok(Some(FourierRequest { fundamental: fundamental.value, harmonics }))
+    }
+
+    /// The harmonics of a Fourier table: 9 when not given, else a whole number from 1 to 99.
+    fn harmonics(&self) -> Result<u32, Failure> {
+        let most = FourierRequest::MOST_HARMONICS;
+        match &self.keys.harmonics {
+            None => Ok(FourierRequest::DEFAULT_HARMONICS),
+            Some(given) if (1..=most).contains(&given.value) => Ok(given.value),
+            Some(given) => {
+                let message = format!("run `{}`: `harmonics` must be a whole number from 1 to {most}, found {}", self.name, given.value);
+                Err(self.fault(given.at, message, "out of range"))
+            }
+        }
     }
 
     /// A `tf` or a `pz` run: the source and the node.

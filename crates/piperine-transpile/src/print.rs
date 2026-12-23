@@ -44,7 +44,7 @@ pub use record::RecordPrinter;
 pub use lift::RealLift;
 pub use shape::ShapePrinter;
 pub use statement::StatementPrinter;
-pub use tables::{TableRows, TableWriter};
+pub use tables::{SectionRows, TableWriter};
 pub use text::Text;
 pub use trace::TracePrinter;
 pub use types::TypeItems;

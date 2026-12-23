@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, Failure, RequestOverrides, TableCell};
+use piperine::{At, RecordField, Failure, HostValue, RequestOverrides, TableCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -90,8 +90,8 @@ fn the_half_reactions_report_each_stage_in_time_order() {
     let ran = model.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(20e-6), streams: vec!["half".to_string()], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "modules#2")));
     let half = ran.stream("half");
     assert_eq!(half.len(), 3, "one record per tap: {:?}", half.iter().map(|record| &record.fields).collect::<Vec<_>>());
-    let stages: Vec<ApiRecordField> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
-    assert_eq!(stages, [ApiRecordField::Integer(1), ApiRecordField::Integer(2), ApiRecordField::Integer(3)], "the stages in order");
+    let stages: Vec<RecordField> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
+    assert_eq!(stages, [RecordField::Integer(1), RecordField::Integer(2), RecordField::Integer(3)], "the stages in order");
     let times: Vec<f64> = half.iter().map(|record| Fields::real(record, "t")).collect();
     assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "the edge reaches the taps one after another: {times:?}");
     // 0.69 times the Elmore delay of 3, 5 and 6 times r * c after the step at 1 us: the rule over-estimates a ladder
@@ -468,9 +468,9 @@ fn the_host_reads_the_origin_of_a_param_and_the_instances_of_an_alias() {
     assert_eq!(kilo.instances, ["Divider.top", "Divider.bottom"]);
     let listed = |name: &str| metadata.aliases.iter().find(|alias| alias.path == name).map(|alias| alias.instances.clone());
     assert_eq!(listed("Hundred"), Some(Vec::new()), "no placement of Hundred in Divider");
-    let Err(refused) = session.set_at("top.r", -1.0, 0.0) else { panic!("a negative resistance breaks the where") };
+    let Err(refused) = session.set("top.r", HostValue::Real(-1.0), At::Start) else { panic!("a negative resistance breaks the where") };
     assert!(matches!(refused, Failure::Host { code: "E0802", .. }), "{refused}");
-    session.set_at("top.r", 2000.0, 0.0).unwrap_or_else(|failure| panic!("{failure}"));
+    session.set("top.r", HostValue::Real(2000.0), At::Start).unwrap_or_else(|failure| panic!("{failure}"));
     let moved = session.metadata().params.into_iter().find(|param| param.path == "Divider.top.r").expect("the param");
     assert_eq!(moved.origin.to_string(), "host");
     // the other tops list the chain: `Bank` places `KiloQuad` and `Hundred`, both reaching `Kilo`

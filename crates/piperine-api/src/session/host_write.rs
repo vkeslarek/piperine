@@ -50,9 +50,14 @@ impl HostWrite {
         }
     }
 
+    /// What the values given change in `table`, each param derived from them after them; nothing is written.
+    pub(crate) fn changes(&self, table: &Params, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
+        table.changes_together(self.given.iter().map(|(_, _, change)| change.clone()).collect(), derive)
+    }
+
     /// Writes the given params and every param derived from them to `circuit` as one, and takes them into `table`.
     pub(crate) fn commit(self, table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins) -> Result<(), Failure> {
-        let changes = table.changes_together(self.given.iter().map(|(_, _, change)| change.clone()).collect(), derive)?;
+        let changes = self.changes(table, derive)?;
         let written: Vec<Changed> = changes.iter().filter(|change| !Session::unwritten(circuit, change, table.absorbs(&change.instance, &change.param))).cloned().collect();
         let writes: Vec<ParamWrite> = written.iter().map(HostWrite::param_write).collect();
         circuit.write_together(&writes).map_err(|refusal| HostWrite::refused(refusal, &written, &self.given, table))?;
@@ -66,7 +71,8 @@ impl HostWrite {
     }
 
     /// The `E0802` of a refused write of `written`, of which the host gave `given`: a false `where` is named with the
-    /// entries that reach it.
+    /// entries that reach it. A library that does not take the values its instances are created with is no refusal of the
+    /// design: `Failure::Backend`.
     pub(crate) fn refused(refusal: WriteRefusal, written: &[Changed], given: &[(String, String, Changed)], table: &Params) -> Failure {
         let message = match refusal {
             WriteRefusal::Where { check } => {
@@ -94,7 +100,7 @@ impl HostWrite {
                 }
             }
             WriteRefusal::Reshape { instance } => format!("{} would need instance {instance} in another shape", HostWrite::labels(given)),
-            WriteRefusal::Failed(error) => format!("{} cannot be written: {error}", HostWrite::labels(given)),
+            WriteRefusal::Failed(error) => return Failure::Backend(format!("{} cannot be written: {error}", HostWrite::labels(given))),
         };
         Failure::Host { code: "E0802", message }
     }

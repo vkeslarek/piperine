@@ -5,10 +5,8 @@
 //! small integer computed exactly: `3 v² / 2 = 6`, `3 v = 6`, and `carried = rate · v`, which `last_accepted` carries, holds
 //! `6 · 2 = 12` while `v` does not move.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{Failure, ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Failure, Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -53,10 +51,10 @@ impl IntrinsicRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("intrinsics.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The values `op` gives the operating-point variables `names` of `Top.d`, in order.
@@ -133,10 +131,10 @@ impl CalleeRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("callees.msl");
         std::fs::write(&file, format!("{CALLEES}{items}")).expect("write");
-        let project = ApiProject::file(&file).map_err(Self::message)?;
+        let project = Project::file(&file).map_err(Self::message)?;
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).map_err(Self::message)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).map_err(Self::message)?;
-        session.run(Rc::new(RefCell::new(Ignore))).map_err(Self::message)
+        session.run(&mut Ignore).map_err(Self::message)
     }
 
     /// What `failure` says: each diagnostic with its code, else its own words.

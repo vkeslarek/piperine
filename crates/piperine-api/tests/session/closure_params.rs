@@ -1,10 +1,7 @@
 //! The values of a param of closure type called in the `analog` block, each computed by hand, of a
 //! commit to an element a run-time index chooses, and of a drive whose definition loops at run time.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, ApiRecordField, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RecordField, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::{Ignore, Kept};
@@ -18,17 +15,16 @@ impl WrittenDesign {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("design.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        let silent = Rc::new(RefCell::new(Ignore));
+        let mut kept = Kept(Vec::new());
         let transient = overrides.analysis.as_deref() == Some("transient");
         let outcome = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| match transient {
-            true => session.run(kept.clone()),
-            false => session.run(silent),
+            true => session.run(&mut kept),
+            false => session.run(&mut Ignore),
         });
-        let values = kept.borrow().0.iter().flat_map(|record| record.fields.iter().map(|(_, field)| match field {
-            ApiRecordField::Real(value) => *value,
+        let values = kept.0.iter().flat_map(|record| record.fields.iter().map(|(_, field)| match field {
+            RecordField::Real(value) => *value,
             other => panic!("a real field, found {other:?}"),
         })).collect();
         (outcome, values)

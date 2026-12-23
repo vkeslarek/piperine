@@ -1,4 +1,4 @@
-"""Verdicts: the Rust `ApiVerdict` of a completed run, with its checks, failures, fatal, targets and covers."""
+"""Verdicts: the Rust `Verdict` of a completed run, with its checks, failures, fatal, targets and covers."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from .record import Record
 
 @dataclass(frozen=True)
 class Verdict:
-    """The outcome of a completed run; a target's margin informs and never fails a check."""
+    """The outcome of a completed run; a target's margin informs and never fails a check.
+
+    ``targets`` pairs the full path of each target, its instance's and its name (``Top.mon.gain``), with its last margin."""
 
     passed: bool
     checks: int

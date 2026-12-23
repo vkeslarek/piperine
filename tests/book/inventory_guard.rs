@@ -231,12 +231,12 @@ impl Tree {
 
 #[test]
 fn the_book_reads_every_block() {
-    // RE-01 AC 1: the Book has 25 chapters and 407 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape, 375 with the alias section's three listings and the alias card of the cheat sheet, 376 with the low-pass of `convolve`, 390 with chapter 24, "Bipolar transistors", the first of Part 3, whose 18 blocks are 7 `msl` listings and 11 commands and equations, 406 with chapter 25, "MOSFETs: BSIM", whose 16 blocks are 11 `msl` listings and 5 commands) (a mermaid diagram is not one), 151 of
+    // RE-01 AC 1: the Book has 25 chapters and 444 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps four scenarios: 61 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape, 375 with the alias section's three listings and the alias card of the cheat sheet, 376 with the low-pass of `convolve`, 394 with the sweep, the Monte Carlo run and the sizing of chapter 11, 403 with the current of a part, the Fourier table, the two-port of `sp` and the operating-point variables of chapter 15, 409 with the outcome of chapter 23, 427 with chapter 24, "Bipolar transistors", the first of Part 3, whose 18 blocks are 7 `msl` listings and 11 commands and equations, 443 with chapter 25, "MOSFETs: BSIM", whose 16 blocks are 11 `msl` listings and 5 commands, 444 with the unnamed instance of chapter 15) (a mermaid diagram is not one), 157 of
     // them `msl`; every block has a distinct id that reads back, and every chapter has prose
     let book = Book::read();
     assert_eq!(book.chapters().len(), 25, "the chapters of the Book: {:?}", book.chapters());
-    assert_eq!(book.blocks().len(), 407, "the code blocks of the Book");
-    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 152, "the `msl` blocks of the Book");
+    assert_eq!(book.blocks().len(), 444, "the code blocks of the Book");
+    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 157, "the `msl` blocks of the Book");
     let mut seen = Vec::new();
     for block in book.blocks() {
         let id = block.id().to_string();
@@ -633,7 +633,7 @@ fn every_listing_that_does_not_run_names_its_gap() {
     let tree = Tree::read();
     let mut offences = Vec::new();
     // faulty models the Book teaches are refused by design and have no gap (GAPS.md section 11 says so)
-    const REFUSED_BY_DESIGN: [&str; 5] = ["packages#17", "errors#3", "errors#5", "simulation#9", "spice-bsim#10"];
+    const REFUSED_BY_DESIGN: [&str; 5] = ["packages#17", "errors#3", "errors#5", "simulation#31", "spice-bsim#10"];
     for row in tree.inventory.rows().iter().filter(|row| matches!(row.verdict, Verdict::Refused | Verdict::Unraised) && !REFUSED_BY_DESIGN.contains(&row.id.as_str())) {
         if row.gap == "-" {
             offences.push(format!("{}: a `{}` row names no gap", row.id, row.verdict.word()));

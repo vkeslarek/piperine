@@ -1,10 +1,8 @@
 //! `InstanceMultiplicity` in an analysis (Part III §8.5.6): a `count` that is no number of copies ends it, and the unit a
 //! `tf` or a `pz` run excites its input with is not multiplied (§8.3).
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -33,10 +31,10 @@ impl CountRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("count.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides })?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The numbers of the table of `analysis` over `PARALLEL_SOURCES` with `copies` sources, row by row.

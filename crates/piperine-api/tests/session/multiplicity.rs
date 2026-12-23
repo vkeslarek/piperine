@@ -1,10 +1,8 @@
 //! What a host reads of an instance that stands for several copies (Part III §8.5.6): the total at its ports, and
 //! one copy in its named `let`s.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -26,13 +24,13 @@ impl MultipliedRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("multiplied.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: print.iter().map(|name| name.to_string()).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         let listed: Vec<String> = session.metadata().params.iter().map(|param| param.path.clone()).collect();
         assert!(listed.iter().all(|path| !path.contains('$')), "a param an ancestor gives to count its copies is no param of the instance: {listed:?}");
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         table.rows.iter().map(|row| match row[1] { TableCell::Real(value) => value, ref other => panic!("a real, found {other:?}") }).collect()
     }
 }

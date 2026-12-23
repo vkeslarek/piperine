@@ -3,10 +3,8 @@
 //! drawn it. `Load` computes `twice` from `v(a)` through a `let` assigned under an `if`; every number here has a closed form. A
 //! write of a child's param the read took at elaboration is refused, and a run param reaches the read.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, Failure, RequestOverrides, RunSpec, Session, Table, TableCell};
+use piperine_api::{At, Failure, HostValue, Project, RequestOverrides, RunSpec, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
@@ -52,7 +50,7 @@ impl Bench {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, &self.text).expect("write");
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let mut spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides })?;
         options(&mut spec);
         Session::open(&project, &spec, &CompileCache::shared().settings())
@@ -66,7 +64,7 @@ impl Bench {
     /// The table of a run of `overrides`, its spec changed by `options`.
     fn run(&self, overrides: RequestOverrides, options: impl FnOnce(&mut RunSpec)) -> Result<Table, Failure> {
         let mut session = self.open_with(overrides, options)?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The table of `analysis` printing `print`.
@@ -100,8 +98,8 @@ impl Bench {
     /// `v(s)` of the operating point after the write of `value` to `path`, or why the write is refused.
     fn after_a_write(&self, path: &str, value: f64) -> Result<f64, String> {
         let mut session = self.open(RequestOverrides { analysis: Some("op".into()), print: vec!["s".into()], ..RequestOverrides::default() }).map_err(|f| Bench::message(&f))?;
-        session.set_at(path, value, 0.0).map_err(|f| Bench::message(&f))?;
-        let table = session.run(Rc::new(RefCell::new(Ignore))).map_err(|f| Bench::message(&f))?;
+        session.set(path, HostValue::Real(value), At::Start).map_err(|f| Bench::message(&f))?;
+        let table = session.run(&mut Ignore).map_err(|f| Bench::message(&f))?;
         Ok(Bench::real(&table.rows[0][1]))
     }
 
@@ -223,8 +221,8 @@ fn sm29_ac3_a_hoisted_or_fused_child_reads_the_same() {
     assert!(report.plan.domains.iter().any(|domain| domain.members == ["Top.counter", "Top.mix"]), "{}", report.text());
     assert!(report.plan.left.contains(&("Top.src".to_string(), FusionExclusion::AnalogPart)), "{}", report.text());
     assert!(!members.fusion_report().decision.is_fused(), "{}", members.fusion_report().text());
-    let found = Bench::column(&fused.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}")), "Top.s");
-    assert_eq!(found, Bench::column(&members.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}")), "Top.s"));
+    let found = Bench::column(&fused.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")), "Top.s");
+    assert_eq!(found, Bench::column(&members.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")), "Top.s"));
     for value in found {
         Bench::assert_close("mixed child", 5.0, value);
     }

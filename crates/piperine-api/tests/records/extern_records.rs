@@ -2,11 +2,9 @@
 //! descriptor gives the pin, on the stream `<instance path>.serial`, a `TEXT` field as its text up to the first zero, each
 //! stamped at the instant its commit comes due, and none that comes due after the transient stops.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session};
+use piperine_api::{Project, RecordField, Record, RequestOverrides, Session};
 use piperine_mcu_fixtures::cosim_device::READY_LINE;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
@@ -42,14 +40,13 @@ struct McuIo {
         let directory = tempfile::tempdir().expect("a directory for the design");
         let file = directory.path().join("top.msl");
         std::fs::write(&file, source).expect("the design is written");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{}", f.report()));
-        let records = kept.borrow().0.clone();
-        records
+        let mut kept = Kept::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{}", f.report()));
+        kept.0
     }
 
     /// The time and the text of each record of `records`, after checking each is a `serial` record of `Top.core` with
@@ -60,7 +57,7 @@ struct McuIo {
             .map(|record| {
                 assert_eq!((record.instance.as_str(), record.stream.as_str()), ("Top.core", "serial"), "{record:?}");
                 match record.fields.as_slice() {
-                    [(name, ApiRecordField::Text(text))] if name == "text" => (record.time.expect("a record of a transient has a time"), text.clone()),
+                    [(name, RecordField::Text(text))] if name == "text" => (record.time.expect("a record of a transient has a time"), text.clone()),
                     other => panic!("one text field, not {other:?}"),
                 }
             })

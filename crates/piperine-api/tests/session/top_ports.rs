@@ -3,10 +3,8 @@
 //! the connection. The design is MSL written by the test; each expected value is one the source or the test writes.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, Failure, ParamValue, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, Failure, ParamValue, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -19,13 +17,13 @@ impl TopPort {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("top.msl");
         std::fs::write(&file, design).expect("write the design");
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["q".into()], ..RequestOverrides::default() };
         let mut session = Session::open(&project, &project.request(None, &overrides)?, &CompileCache::shared().settings())?;
         if let Some(value) = given {
             session.drive("x", ParamValue::Integer(value), 0.0)?;
         }
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = session.run(&mut Ignore)?;
         Ok(table.rows[0][1].clone())
     }
 

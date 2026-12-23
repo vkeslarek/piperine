@@ -261,6 +261,8 @@ argument, a generation range or condition, an array length, a param default and 
   a host `set` (§9 rule 4).
 - **§8.1.23** When a host `set` changes a param, every value bound from it (§8.1.19) is recomputed
   and every dependent `where` is checked again. A `set` that violates a `where` is refused (§23).
+  Params given together (those of one run request, or of one point of a batch) are written together:
+  each `where` is checked once, on the values they leave (§23.1 rule 6).
 - **§8.1.24** A host `set` of a structural param during a run is refused. The host re-elaborates.
 - **§8.1.25** An operand is evaluated as §8.3.1 states. It has no storage and no events.
 

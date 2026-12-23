@@ -1,0 +1,140 @@
+//! What a protocol keeps between two calls of its host: everything it holds but its two sides and what the host lends to
+//! one call. A protocol is made from them and taken apart into them by moves, and these two places are the only ones that
+//! list its fields, so a field added later does not compile until it is placed.
+
+use super::super::sides::{AnalogSide, DigitalSide, Tick};
+use super::super::sink::SinkDelivery;
+use super::super::statistics::StepStatistics;
+use super::host_run::RunHost;
+use super::instant_stage::StepInProgress;
+use super::retake::JumpRetake;
+use super::{Protocol, ProtocolOptions};
+
+/// The state of a protocol whose sides are elsewhere; each field is the protocol's own of the same name.
+pub(crate) struct ProtocolParts<D, A> {
+    options: ProtocolOptions,
+    now: f64,
+    now_tick: Tick,
+    epoch: Tick,
+    delivery: SinkDelivery<'static>,
+    finished: Option<f64>,
+    started: bool,
+    samples: Vec<f64>,
+    settle_delivered: bool,
+    statistics: StepStatistics,
+    jump: JumpRetake,
+    step: Option<StepInProgress<D, A>>,
+    host: Option<RunHost>,
+}
+
+impl<D, A> ProtocolParts<D, A> {
+    /// The state of a protocol before anything ran, at time zero.
+    pub(crate) fn new(options: ProtocolOptions) -> ProtocolParts<D, A> {
+        ProtocolParts {
+            options,
+            now: 0.0,
+            now_tick: 0,
+            epoch: 0,
+            delivery: SinkDelivery::default(),
+            finished: None,
+            started: false,
+            samples: Vec::new(),
+            settle_delivered: false,
+            statistics: StepStatistics::default(),
+            jump: JumpRetake::new(false),
+            step: None,
+            host: None,
+        }
+    }
+
+    /// The time and the tick of the instant the run is at: the one it is suspended in, else the last one run.
+    pub(crate) fn instant(&self) -> (f64, Tick) {
+        self.step.as_ref().map_or((self.now, self.now_tick), |progress| (progress.step.time, progress.step.tick))
+    }
+
+    /// Whether the run is suspended inside an instant, so its step is not over.
+    pub(crate) fn is_inside_an_instant(&self) -> bool {
+        self.step.is_some()
+    }
+
+    /// The time `time` of the tick `tick` as the analog side counts it: from the epoch, once a run past 2^52 ticks has one.
+    pub(crate) fn from_epoch(&self, time: f64, tick: Tick) -> f64 {
+        if self.epoch == 0 { time } else { (tick - self.epoch) as f64 * self.options.seconds_per_tick }
+    }
+
+    /// Whether the model finished the run.
+    pub(crate) fn is_finished(&self) -> bool {
+        self.finished.is_some()
+    }
+
+    /// How the steps so far ended.
+    pub(crate) fn statistics(&self) -> &StepStatistics {
+        &self.statistics
+    }
+
+    /// The run is over: the checkpoint of a suspended step ends and the settle commits held are dropped (§15 S6). Gives
+    /// what its steps came to.
+    pub(crate) fn close(self, discrete: &mut impl DigitalSide<Mark = D>) -> StepStatistics {
+        if let Some(mark) = self.step.and_then(|progress| progress.checkpoint.discrete) {
+            discrete.release(mark);
+        }
+        discrete.drop_settle_commits();
+        self.statistics
+    }
+}
+
+impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
+    /// The protocol over its sides in the state `parts`, with no sink, waiter, observer or cancel flag.
+    pub(crate) fn from_parts(discrete: D, analog: A, parts: ProtocolParts<D::Mark, A::Mark>) -> Protocol<'s, D, A> {
+        let ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, statistics, jump, step, host } = parts;
+        Protocol {
+            discrete,
+            analog,
+            options,
+            now,
+            now_tick,
+            epoch,
+            in_transient: false,
+            delivery,
+            finished,
+            started,
+            samples,
+            waiters: Vec::new(),
+            observer: None,
+            cancel: None,
+            settle_delivered,
+            statistics,
+            jump,
+            step,
+            host,
+        }
+    }
+
+    /// Both sides and the state between two calls; what the host lent goes back to it.
+    pub(crate) fn into_parts(self) -> (D, A, ProtocolParts<D::Mark, A::Mark>) {
+        let Protocol {
+            discrete,
+            analog,
+            options,
+            now,
+            now_tick,
+            epoch,
+            in_transient: _,
+            delivery,
+            finished,
+            started,
+            samples,
+            waiters: _,
+            observer: _,
+            cancel: _,
+            settle_delivered,
+            statistics,
+            jump,
+            step,
+            host,
+        } = self;
+        let delivery = delivery.without_sink();
+        let parts = ProtocolParts { options, now, now_tick, epoch, delivery, finished, started, samples, settle_delivered, statistics, jump, step, host };
+        (discrete, analog, parts)
+    }
+}

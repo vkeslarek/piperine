@@ -131,6 +131,8 @@ fn a_drain_by_visit_hands_out_the_events_and_names_of_the_drain_by_vector() {
             ObservedEvent::Fire { net, at } => ObservedEvent::Fire { net, at },
             ObservedEvent::Commit { instance, reaction, statement, made, due } => ObservedEvent::Commit { instance, reaction, statement, made, due },
             ObservedEvent::Record { instance, pin, reaction, statement, at, bytes } => ObservedEvent::Record { instance, pin, reaction, statement, at, bytes: bytes.to_vec() },
+            ObservedEvent::Force { net, element, at, bytes } => ObservedEvent::Force { net, element, at, bytes: bytes.to_vec() },
+            ObservedEvent::Release { net, element, at } => ObservedEvent::Release { net, element, at },
         };
         visited.push((owned, name.clone()));
     });
@@ -139,7 +141,7 @@ fn a_drain_by_visit_hands_out_the_events_and_names_of_the_drain_by_vector() {
     assert_eq!(events, expected, "the same events in the same order");
     for (event, written) in visited {
         let named = match names.name(event) {
-            ObserveObservation::Change { net, .. } | ObserveObservation::Fire { net, .. } => net,
+            ObserveObservation::Change { net, .. } | ObserveObservation::Fire { net, .. } | ObserveObservation::Force { net, .. } | ObserveObservation::Release { net, .. } => net,
             ObserveObservation::Commit { instance, .. } => instance,
             ObserveObservation::Record { stream, .. } => stream,
         };
@@ -208,6 +210,7 @@ impl TextOrder {
             ObserveObservation::Fire { net, .. } => (1, net.clone(), 0),
             ObserveObservation::Commit { instance, statement, .. } => (2, instance.clone(), *statement),
             ObserveObservation::Record { stream, .. } => (3, stream.clone(), 0),
+            ObserveObservation::Force { net, .. } | ObserveObservation::Release { net, .. } => (4, net.clone(), 0),
         }
     }
 }
@@ -243,6 +246,7 @@ fn every_change_commit_and_record_is_observed_in_order() {
     for o in d.drain_observations() {
         let at = match o {
             ObserveObservation::Change { at, .. } | ObserveObservation::Fire { at, .. } | ObserveObservation::Record { at, .. } => at,
+            ObserveObservation::Force { at, .. } | ObserveObservation::Release { at, .. } => at,
             ObserveObservation::Commit { made, .. } => made,
         };
         assert!(at >= last, "{at:?} after {last:?}");

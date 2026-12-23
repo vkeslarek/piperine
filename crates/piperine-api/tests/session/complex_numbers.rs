@@ -3,10 +3,8 @@
 //! 2), and the four functions of a complex matrix. Every operand is chosen so that the arithmetic is exact in `f64`, and the
 //! iterative square root and the Taylor exponential are read against their closed forms within 1e-12.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -90,12 +88,12 @@ impl ComplexRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("complex.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = names.iter().map(|name| format!("Top.c.{name}")).collect();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let table: Table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table: Table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         table.rows.iter().map(|row| ComplexRun::real(&row[1])).collect()
     }
 

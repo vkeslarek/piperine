@@ -13,12 +13,15 @@ mod step;
 mod transient;
 
 pub use sides::{
-    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, InstantDelivery, SideHorizon, InstantMode, SideLandingCause,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatch,
+    DigitalWatchCondition, HostCrossing, HostPlace, HostStop, HostWork, InstantDelivery, SideHorizon, InstantMode, SideLandingCause,
     SideObservation, SideObservations, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Restart, ShadowOutcome, Tick,
     AnalogCopySlot, EventNetId, NetId, SampleIndex,
 };
 pub use transient::host::{HostContext, SetOutcome, Waiter};
 pub use sink::{Sink, SinkInterest};
 pub use statistics::{InstantCause, StepEnd, StepStatistics, ZeroWidthCause};
-pub use step::{StepObserver, StepView};
-pub use transient::{Ended, Protocol, ProtocolOptions};
+pub use step::{StepObserver, StepView, TermRead};
+pub(crate) use step::{NetRead, VariableRead};
+pub(crate) use transient::ProtocolParts;
+pub use transient::{Ended, PausedAt, PauseReason, Protocol, ProtocolOptions, ProtocolWaits};

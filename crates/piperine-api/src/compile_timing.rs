@@ -9,7 +9,7 @@ use piperine_transpile::CompiledReport;
 /// One stage of an open, in the order the open runs them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompileStage {
-    /// Reading the sources and resolving the design (`ApiProject::design`).
+    /// Reading the sources and resolving the design (`Project::design`).
     Load,
     /// Type checking the design and the top.
     Check,
@@ -76,6 +76,12 @@ impl CompileTiming {
     /// Whether `rustc` built something in this open: false when the cache held the design.
     pub fn compiler_ran(&self) -> bool {
         self.compiler_ran
+    }
+
+    /// This timing with `binding`, the open of one session, added to its bind stage: the design's build and that session.
+    pub(crate) fn with_bind(mut self, binding: Duration) -> CompileTiming {
+        self.stages[CompileStage::Bind as usize] += binding;
+        self
     }
 
     /// Notes the time of `stage`.

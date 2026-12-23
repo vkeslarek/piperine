@@ -78,7 +78,7 @@ fn a_landing_is_solved_on_the_left_value_then_its_instant_runs() {
     // An R4 landing at 1 s whose instant changes a value the analog side reads.
     d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
     d.instants.push_back(InstantOutcome { boundary: vec![TransientAttempts::boundary()], ..InstantOutcome::default() });
-    a.accepts.push_back(AcceptedSolution { fired: vec![], samples: vec![0.5] });
+    a.accepts.push_back(AcceptedSolution { fired: vec![], samples: vec![0.5], ..AcceptedSolution::default() });
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(3.0).unwrap();
@@ -172,7 +172,7 @@ fn an_earlier_landing_restores_and_replays() {
 fn acceptance_fires_crossings_runs_the_instant_and_asks_for_restart() {
     let (log, mut d, mut a) = TransientAttempts::sides();
     a.proposals.extend([1.0, 2.0]);
-    a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(5)], samples: vec![0.25] });
+    a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(5)], samples: vec![0.25], ..AcceptedSolution::default() });
     d.instants.push_back(InstantOutcome { boundary: vec![TransientAttempts::boundary()], ..InstantOutcome::default() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(2.0).unwrap();
@@ -199,7 +199,7 @@ fn a_host_param_write_asks_for_the_small_restart() {
         // a host `set` at 1 s runs: it changes a value the analog side reads.
         d.instants.extend([InstantOutcome::default(), InstantOutcome::default(), InstantOutcome::default()]);
         d.instants.push_back(InstantOutcome { boundary: vec![TransientAttempts::boundary()], host_param_write: param, ..InstantOutcome::default() });
-        a.accepts.push_back(AcceptedSolution { fired: vec![], samples: vec![0.25] });
+        a.accepts.push_back(AcceptedSolution { fired: vec![], samples: vec![0.25], ..AcceptedSolution::default() });
         a.proposals.extend([1.0, 2.0]);
         let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
         p.operating_point().unwrap();
@@ -678,7 +678,7 @@ fn a_value_passed_within_an_instant_is_read_by_a_zero_width_solve_and_settle_fol
         passing: vec![high.clone(), kept.clone()],
         ..InstantOutcome::default()
     });
-    a.accepts.extend([AcceptedSolution { fired: vec![], samples: vec![0.5] }, AcceptedSolution { fired: vec![], samples: vec![0.25] }]);
+    a.accepts.extend([AcceptedSolution { fired: vec![], samples: vec![0.5], ..AcceptedSolution::default() }, AcceptedSolution { fired: vec![], samples: vec![0.25], ..AcceptedSolution::default() }]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.transient(3.0).unwrap();
@@ -729,9 +729,9 @@ fn a_crossing_the_zero_width_solve_makes_is_read_by_another() {
     });
     d.instants.push_back(InstantOutcome { boundary: vec![made.clone()], ..InstantOutcome::default() });
     a.accepts.extend([
-        AcceptedSolution { fired: vec![], samples: vec![0.5] },
-        AcceptedSolution { fired: vec![EventNetId(7)], samples: vec![0.25] },
-        AcceptedSolution { fired: vec![EventNetId(7)], samples: vec![0.125] },
+        AcceptedSolution { fired: vec![], samples: vec![0.5], ..AcceptedSolution::default() },
+        AcceptedSolution { fired: vec![EventNetId(7)], samples: vec![0.25], ..AcceptedSolution::default() },
+        AcceptedSolution { fired: vec![EventNetId(7)], samples: vec![0.125], ..AcceptedSolution::default() },
     ]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
@@ -779,7 +779,7 @@ fn a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase() {
         passing: vec![high.clone(), kept.clone()],
         ..InstantOutcome::default()
     });
-    a.accepts.extend([AcceptedSolution { fired: vec![], samples: vec![0.5] }, AcceptedSolution { fired: vec![], samples: vec![0.25] }]);
+    a.accepts.extend([AcceptedSolution { fired: vec![], samples: vec![0.5], ..AcceptedSolution::default() }, AcceptedSolution { fired: vec![], samples: vec![0.25], ..AcceptedSolution::default() }]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     p.on_event(EventNetId(5), Box::new(|_| {}));

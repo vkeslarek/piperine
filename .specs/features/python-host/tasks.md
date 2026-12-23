@@ -1066,7 +1066,7 @@ Proof: run py | test_metadata.py::test_a_bool_is_no_number_for_a_real_param PASS
 Proof: run py | test_run.py::test_manifest_output_destinations_create_no_files PASSED
 Proof: run py | test_run.py::test_a_second_run_is_the_rust_refusal PASSED
 Proof: run py | test_errors.py::test_the_library_prints_nothing PASSED
-Proof: run py | test_book.py::test_a_second_run_is_a_backend_error_and_a_refused_keyword_is_a_request_error_of_the_host_stage PASSED
+Proof: run py | test_book.py::test_a_second_run_is_a_host_error_and_a_refused_keyword_is_a_request_error_of_the_host_stage PASSED
 
 **C7** - Every public Rust host item is bound or an exact reviewed exception, with the same parameters, defaults, fields and variants. (PYH-16.1)
 Proof: run py | test_host_surface.py::test_the_checked_in_table_covers_the_installed_host_surface PASSED

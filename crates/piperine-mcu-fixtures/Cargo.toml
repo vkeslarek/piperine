@@ -48,6 +48,10 @@ name = "mcu_pwm"
 crate-type = ["cdylib"]
 
 [[example]]
+name = "mcu_live"
+crate-type = ["cdylib"]
+
+[[example]]
 name = "mcu_serial"
 crate-type = ["cdylib"]
 

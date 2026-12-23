@@ -8,15 +8,15 @@ use piperine_language::pom::{Declaration, DeclarationKind, Design, DesignDiagnos
 use piperine_transpile::TranspileError;
 
 use crate::failure::Failure;
-use crate::project::ApiProject;
+use crate::project::Project;
 use crate::request::RunSpec;
 
 /// The sources a transpile failure points into: the project and the run whose design was compiled.
-pub(super) struct LinkFailure<'a> {
+pub(crate) struct LinkFailure<'a> {
     /// The project the design was loaded from.
-    pub(super) project: &'a ApiProject,
+    pub(crate) project: &'a Project,
     /// The run whose design was compiled.
-    pub(super) spec: &'a RunSpec,
+    pub(crate) spec: &'a RunSpec,
 }
 
 /// What an extern module's library failure says, without its position.
@@ -37,7 +37,7 @@ impl LinkFailure<'_> {
     const LABEL: &'static str = "the library of this module";
 
     /// `error` as the host reads it.
-    pub(super) fn of(&self, error: TranspileError) -> Failure {
+    pub(crate) fn of(&self, error: TranspileError) -> Failure {
         let written = error.to_string();
         match error {
             TranspileError::External { code, module, origin, path, cause } => {

@@ -4,10 +4,7 @@
 //! land at exact ticks, each printed line holds the level and the code the circuit gives at its read, each record is
 //! stamped where it comes due and none after the stop, and two runs are the same byte for byte.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine::{ApiProject, ApiRecordField, Record, RequestOverrides, Session, Table, TableCell};
+use piperine::{Project, RecordField, Record, RequestOverrides, Session, Table, TableCell};
 use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -46,15 +43,14 @@ impl ReaderBench {
 
     /// A transient to `stop` seconds printing GPIO 0's drive, GPIO 1 and ADC 0, with every record kept.
     fn run_to(&self, stop: f64) -> ReaderRun {
-        let project = ApiProject::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
         let print = ["Top.mcu.io.drive[0]", "Top.gpio[0]", "Top.gpio[1]", "Top.adc[0]"].map(String::from).to_vec();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), print, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone()).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
-        let records = kept.borrow().0.clone();
-        ReaderRun { table, records }
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+        ReaderRun { table, records: kept.0 }
     }
 }
 
@@ -102,7 +98,7 @@ impl ReaderRun {
             .map(|record| {
                 assert_eq!((record.instance.as_str(), record.stream.as_str()), ("Top.mcu.core", "serial"), "{record:?}");
                 match record.fields.as_slice() {
-                    [(name, ApiRecordField::Text(text))] if name == "text" => ((record.time.expect("a record of a transient has a time") * 1e15).round() as i64, text.clone()),
+                    [(name, RecordField::Text(text))] if name == "text" => ((record.time.expect("a record of a transient has a time") * 1e15).round() as i64, text.clone()),
                     other => panic!("one text field, not {other:?}"),
                 }
             })

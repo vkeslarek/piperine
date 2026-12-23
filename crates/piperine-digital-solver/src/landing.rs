@@ -18,16 +18,20 @@ pub enum DigitalLandingCause {
     DeclaredReach,
     /// A firing reaction is `IRREVERSIBLE` (R6).
     Irreversible,
-    /// A host waiter's event fired (R7).
+    /// A host waiter's event fired (R7), or a net the host watches for changed as its watch asks.
     HostWaiter,
+    /// The host waits for the instant's time (`EngineDigital::watch_host`): a time point.
+    HostStop,
+    /// The host's cancel flag is set (`EngineDigital::heed_cancel`), and no other cause makes the instant a landing.
+    HostCancel,
 }
 
 impl DigitalLandingCause {
-    /// Whether the instant is a time point of §17.2 rule 2 (R4). An `IRREVERSIBLE` reaction and a
-    /// host waiter land the step without making the instant a time point, so `settle` does not
+    /// Whether the instant is a time point of §17.2 rule 2 (R4). An `IRREVERSIBLE` reaction, a
+    /// host waiter and a cancel land the step without making the instant a time point, so `settle` does not
     /// run there.
     pub fn is_time_point(&self) -> bool {
-        !matches!(self, DigitalLandingCause::Irreversible | DigitalLandingCause::HostWaiter)
+        !matches!(self, DigitalLandingCause::Irreversible | DigitalLandingCause::HostWaiter | DigitalLandingCause::HostCancel)
     }
 }
 

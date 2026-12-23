@@ -2,11 +2,9 @@
 //! records its reactions write; the safe-operating-area records of the BSIM and BSIMSOI transistors held to the warnings
 //! ngspice-47 prints for the same deck.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RecordField, Record, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Kept;
@@ -24,7 +22,7 @@ impl HostOperatingPoint {
     /// the top, an instance's operating-point variable as `m1.<let>`).
     pub(super) fn run(matrix: &Path, case: &str, top: &str, values: &[&str]) -> HostOperatingPoint {
         let path = matrix.join(format!("{case}.msl"));
-        let project = ApiProject::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let project = Project::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
         let overrides = RequestOverrides {
             analysis: Some("op".to_string()),
             top: Some(top.to_string()),
@@ -33,9 +31,9 @@ impl HostOperatingPoint {
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{case}: {failure}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let records = kept.0;
         HostOperatingPoint { table, records }
     }
 
@@ -87,7 +85,7 @@ impl<'text> ExceededLimit<'text> {
     /// The real field `field` of `record`.
     fn real(record: &Record, field: &str) -> f64 {
         match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, ApiRecordField::Real(value))) => *value,
+            Some((_, RecordField::Real(value))) => *value,
             other => panic!("no real `{field}` in {record:?}: {other:?}"),
         }
     }
@@ -95,7 +93,7 @@ impl<'text> ExceededLimit<'text> {
     /// The text field `field` of `record`.
     fn text(record: &'text Record, field: &str) -> &'text str {
         match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, ApiRecordField::Text(value))) => value,
+            Some((_, RecordField::Text(value))) => value,
             other => panic!("no text `{field}` in {record:?}: {other:?}"),
         }
     }

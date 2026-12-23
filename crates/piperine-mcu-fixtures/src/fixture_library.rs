@@ -53,9 +53,11 @@ impl McuFixtureLibrary {
     pub const ABORT: &'static str = "mcu_abort";
     /// The firmware library `mcu_heartbeat`: the firmware written against the `embedded-hal` traits alone.
     pub const HEARTBEAT: &'static str = "mcu_heartbeat";
+    /// The firmware library `mcu_live`: prints how many firmwares of the library are alive in the process.
+    pub const LIVE: &'static str = "mcu_live";
     /// Every firmware library.
-    pub const FIRMWARES: [&'static str; 10] =
-        [Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC, Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT];
+    pub const FIRMWARES: [&'static str; 11] =
+        [Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC, Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT, Self::LIVE];
 
     /// The built file of the library `name` (an example of this package), built once per process. A build that fails
     /// panics with cargo's output: the fixture is broken, and a test of it cannot run.

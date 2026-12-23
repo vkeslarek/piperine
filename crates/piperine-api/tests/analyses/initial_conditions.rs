@@ -1,10 +1,8 @@
 //! The initial value of a node declared in a body, in a run (docs/spec §16, H1 to H5): a transient holds the node at it through
 //! its operating point, a loop of potential sources the hold closes is `E0503`, and an operating point holds nothing.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -23,9 +21,9 @@ impl HeldRun {
         let file = directory.path().join("held.msl");
         std::fs::write(&file, format!("{DEVICES}\nmodule Top() {{ {body} }}\n")).expect("write the design");
         let overrides = RequestOverrides { analysis: Some(analysis.into()), top: Some("Top".into()), stop, print: vec!["a".into()], ..RequestOverrides::default() };
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let mut session = Session::open(&project, &project.request(None, &overrides)?, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The transient of `body` to 1 us.

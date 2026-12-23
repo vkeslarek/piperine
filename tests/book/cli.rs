@@ -1,7 +1,8 @@
 //! Scope: chapter 15 of the Book, "The command line": the RC project
 //! the chapter prints file for file, the lowpass and the square-wave RC it saves, and the buck bench, run
 //! through `piperine::` with the keys and flags the chapter gives; the values and records a run gives (the
-//! `from` trim, the shapes of the tables, the derivatives of `sens`, the Bode exercise), the refusals the
+//! `from` trim, the shapes of the tables, the derivatives of `sens`, the harmonics of the square wave, the S matrix of a
+//! two-port, the operating-point variables, the Bode exercise), the refusals the
 //! mistakes table lists with their codes, and the bounds of the solver. What only the binary can state
 //! (the layout of a line, an exit code, a file written, the commands other than `run`) is a `binary` row
 //! naming a test of `piperine-cli`. Each test opens with the inventory ids it holds, from
@@ -9,8 +10,10 @@
 
 use crate::support;
 
-use piperine::{TableCell, Failure, RequestOverrides};
+use num_complex::Complex64;
+use piperine::{Failure, RequestOverrides, TableCell, Unobserved};
 use piperine_cli::{Cli, Invocation};
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::TransientAnalysisOptions;
 use support::chapter::Chapter;
 use support::faulty::Faulty;
@@ -43,14 +46,53 @@ impl RcProject {
 struct Lowpass;
 
 impl Lowpass {
-    /// The model: the block `cli#31`.
+    /// The model: the block `cli#33`.
     fn model(chapter: &Chapter) -> Model {
-        Model::written("lowpass.msl", &format!("{}\n", chapter.text("cli#31")))
+        Model::written("lowpass.msl", &format!("{}\n", chapter.text("cli#33")))
     }
 
     /// The run of the top `Lowpass` for `analysis`.
     fn overrides(analysis: &str) -> RequestOverrides {
         RequestOverrides { analysis: Some(analysis.to_string()), ..Faulty::operating_point_of("Lowpass") }
+    }
+}
+
+/// The square-wave RC the chapter asks to save as `pulse.msl`, and its orbit in closed form.
+struct SquareWaveOrbit;
+
+impl SquareWaveOrbit {
+    /// The points of the grid a Fourier table samples one period on.
+    const GRID: usize = 200;
+
+    /// The run of the chapter: `pss` over the 4 us period, five harmonics of 250 kHz of `vout`.
+    fn overrides() -> RequestOverrides {
+        RequestOverrides {
+            analysis: Some("pss".to_string()),
+            period: Some(4e-6),
+            tstab: Some(8e-6),
+            max_step: Some(1e-9),
+            print_step: Some(1e-6),
+            fourier: Some(250e3),
+            harmonics: Some(5),
+            print: vec!["vout".to_string()],
+            ..Faulty::operating_point_of("Steady")
+        }
+    }
+
+    /// The output at the point `index` of the grid. The drive is 1 V for two time constants and 0 V for two, so the output
+    /// starts each period at `1 / (1 + e^2)`, rises toward 1 V and falls back the same way.
+    fn output(index: usize) -> f64 {
+        let start = 1.0 / (1.0 + 2.0_f64.exp());
+        let elapsed = 4.0 * index as f64 / Self::GRID as f64;
+        if elapsed <= 2.0 { 1.0 - (1.0 - start) * (-elapsed).exp() } else { (1.0 - start) * (2.0 - elapsed).exp() }
+    }
+
+    /// The magnitude of the harmonic `order`, the sum over the grid; the mean for order 0.
+    fn magnitude(order: usize) -> f64 {
+        let turn = 2.0 * std::f64::consts::PI * order as f64 / Self::GRID as f64;
+        let sum = |wave: fn(f64) -> f64| (0..Self::GRID).map(|index| Self::output(index) * wave(turn * index as f64)).sum::<f64>();
+        let scale = if order == 0 { 1.0 } else { 2.0 } / Self::GRID as f64;
+        scale * sum(f64::sin).hypot(sum(f64::cos))
     }
 }
 
@@ -74,7 +116,7 @@ impl Codes {
 #[test]
 fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response() {
     // cli#3 and cli#4 (run): the library and the bench `piperine new rc` writes, with `[run.op]` and
-    // `[run.step]` of cli#2; cli#14 (fragment of cli#4): the monitor's `digital for`; cli~24bdf414 "one per
+    // `[run.step]` of cli#2; cli#16 (fragment of cli#4): the monitor's `digital for`; cli~24bdf414 "one per
     // printed signal": an operating point has one row per printed signal
     let chapter = Chapter::read();
     let op = RcProject::model(&chapter, "").of_run("op").run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
@@ -94,7 +136,7 @@ fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response(
 #[test]
 fn the_records_of_one_instant_come_in_the_order_the_solver_delivers_them() {
     // cli~18bf4b5d "At one instant the records come in the order the solver delivers them, not necessarily
-    // the order of the statements: here the check, written second, prints first." (cli#18's listing)
+    // the order of the statements: here the check, written second, prints first." (cli#20's listing)
     let chapter = Chapter::read();
     let step = RcProject::ran(&chapter, "step", RequestOverrides::default());
     let streams: Vec<&str> = step.records.iter().map(|record| record.stream.as_str()).collect();
@@ -134,21 +176,37 @@ fn a_node_gives_its_voltage_a_digital_signal_its_value_and_an_instance_its_curre
 
 #[test]
 fn an_instance_with_no_name_is_printed_and_recorded_by_its_place() {
-    // cli#13 (run): `Watched` placed twice in one expression is `m.Watched#[0]` and `m.Watched#[1]`; cli~342b7a5c "Its node is printed
+    // cli#15 (run): `Watched` placed twice in one expression is `m.Watched#[0]` and `m.Watched#[1]`; cli~342b7a5c "Its node is printed
     // with --print 'm.Watched#[0].y', and the records it writes carry that instance."
     let top = "\nmodule Ramp(p: Electrical) { slope: f64 = 0.0; }\nanalog for Ramp { v(p, gnd) +> slope * now(); }\nmodule Top() {\n    \
         signal a: Electrical;\n    signal b: Electrical;\n    signal d: Electrical;\n    let r1 = Ramp(a) { slope: 1e6 };\n    let r2 = Ramp(b);\n    let m = Meter(a, b, d);\n}\n";
     let print = ["m.Watched#[0].y", "m.Watched#[1].y"].map(str::to_string).to_vec();
     let overrides = RequestOverrides { print, print_step: Some(1e-6), ..Faulty::transient_of_top(2e-6, None) };
-    let ran = Chapter::read().wrapped("meter.msl", "", "cli#13", top).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Chapter::read().wrapped("meter.msl", "", "cli#15", top).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.columns, ["time", "Top.m.Watched#[0].y", "Top.m.Watched#[1].y"]);
     assert!((ran.real(2, "Top.m.Watched#[0].y") - 2.0).abs() < 1e-6 && ran.real(2, "Top.m.Watched#[1].y").abs() < 1e-6, "a is 2 V at 2 us and b is 0 V: {:?}", ran.table);
     // only the ramp passes 1 V
     let passed: Vec<&str> = ran.stream("passed").into_iter().map(|record| record.instance.as_str()).collect();
     assert_eq!(passed, ["Top.m.Watched#[0]"]);
     // without `print` neither is a column
-    let shown = Chapter::read().wrapped("meter.msl", "", "cli#13", top).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
+    let shown = Chapter::read().wrapped("meter.msl", "", "cli#15", top).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(!format!("{:?}", shown.table).contains('#'), "{:?}", shown.table);
+}
+
+#[test]
+fn the_current_of_the_resistor_dies_away_as_the_capacitor_fills() {
+    // cli~02df5422 "At time 0 the capacitor is empty, all of the 1 V stands across the 1 kΩ resistor, and 1 mA flows.":
+    // the current of a part that is no source is (vin - vout) / r on every row
+    let chapter = Chapter::read();
+    let step = RcProject::ran(&chapter, "step", RequestOverrides { print: vec!["vout".to_string(), "i(r1)".to_string()], ..RequestOverrides::default() });
+    assert_eq!(step.table.columns, ["time", "Step.vout", "i(Step.r1)"]);
+    assert_eq!(step.table.rows.len(), 6);
+    for row in 0..6 {
+        let at = Point::new("rc step", "i(Step.r1)", Coordinate::Time(step.real(row, "time")));
+        ToleranceContract::DC_CURRENT.assert(&at, (1.0 - step.real(row, "Step.vout")) / 1e3, step.real(row, "i(Step.r1)"));
+    }
+    Printed::holds("1.000000e-3", step.real(0, "i(Step.r1)"), "the current at time 0");
+    assert!((1..6).all(|row| step.real(row, "i(Step.r1)") < step.real(row - 1, "i(Step.r1)")), "it dies away: {:?}", step.table.rows);
 }
 
 #[test]
@@ -325,7 +383,7 @@ fn a_nodeset_seeds_the_operating_point_of_ac_and_transient() {
 
 #[test]
 fn the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider() {
-    // cli#31 (run): `lowpass.msl`: `--reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout` gives the
+    // cli#33 (run): `lowpass.msl`: `--reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout` gives the
     // divider's 7.5 V whatever the guess (cli~d3235913's "the iteration converges on the same point")
     let chapter = Chapter::read();
     let seeded = RequestOverrides { reltol: Some(1e-9), vntol: Some(1e-12), nodeset: vec![("vout".to_string(), 5.0)], print: vec!["vout".to_string()], ..Lowpass::overrides("op") };
@@ -371,16 +429,106 @@ fn sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_
 
 #[test]
 fn the_square_wave_rc_closes_its_orbit_over_one_period() {
-    // cli#40 (run): `pulse.msl`, a square wave over an RC: `pss` with `--period 4e-6 --tstab 8e-6 --max-step
+    // cli#42 (run): `pulse.msl`, a square wave over an RC: `pss` with `--period 4e-6 --tstab 8e-6 --max-step
     // 1e-9 --print-step 1e-6`: the chapter, "The first and last rows are equal: the circuit is back where the
     // period began."
     let chapter = Chapter::read();
     let overrides = RequestOverrides { period: Some(4e-6), tstab: Some(8e-6), max_step: Some(1e-9), print_step: Some(1e-6), print: vec!["vout".to_string()], ..Faulty::operating_point_of("Steady") };
-    let ran = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#40"))).run(RequestOverrides { analysis: Some("pss".to_string()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#42"))).run(RequestOverrides { analysis: Some("pss".to_string()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.columns, ["time", "Steady.vout"]);
     let last = ran.table.rows.len() - 1;
     assert_eq!(last, 4, "one row per microsecond across the 4 us period, both ends included");
     assert!((ran.real(0, "Steady.vout") - ran.real(last, "Steady.vout")).abs() < 1e-3, "the orbit closes: {} against {}", ran.real(0, "Steady.vout"), ran.real(last, "Steady.vout"));
+}
+
+#[test]
+fn the_fourier_run_of_the_chapter_prints_its_harmonics() {
+    // cli~9aef9134 "The fundamental, in hertz, of a Fourier table of every printed signal."; cli~174c5d51 "Give it the
+    // frequency of the first harmonic, the fundamental: the period here is 4 µs, so 250 kHz. harmonics says how many to
+    // list; left out, it is 9."; cli~1038f101 "The Fourier table comes after it, one for each printed signal."; cli~58465614
+    // "Row 0 is the mean: the drive is high half of the time, so the mean is 0.5 V."; solver~921f6266 "With fourier, here or on
+    // a transient, every printed signal also gets the table of its harmonics and its distortion."; the chapter: "the third
+    // harmonic is about 0.129 of it and the fifth about 0.047". The expected numbers are the harmonics of the closed-form orbit
+    let chapter = Chapter::read();
+    let model = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#42")));
+    let mut session = model.opened(SquareWaveOrbit::overrides()).unwrap_or_else(|failure| panic!("{failure}"));
+    let printed = session.run(&mut Unobserved).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(printed.rows.len(), 5, "the table of the run keeps its five rows");
+    assert_eq!(session.outcome().fourier.len(), 1, "one table for the one printed signal");
+    let found = session.outcome().fourier_of("Steady.vout").expect("the Fourier table of the printed signal");
+    assert_eq!(found.harmonics.len(), 6, "the mean and the five harmonics asked for");
+    let point = |quantity| Point::new("pulse.msl", quantity, Coordinate::Frequency(250e3));
+    for order in [0, 1, 3, 5] {
+        ToleranceContract::TRAN_VOLTAGE.assert(&point("magnitude of a harmonic"), SquareWaveOrbit::magnitude(order), found.harmonics[order].magnitude);
+        assert_eq!(found.harmonics[order].frequency, 250e3 * order as f64);
+    }
+    let fundamental = found.harmonics[1].magnitude;
+    for order in [2, 4] {
+        assert!(found.harmonics[order].magnitude < ToleranceContract::TRAN_VOLTAGE.reltol() * fundamental, "an even harmonic is nothing: {:?}", found.harmonics[order]);
+    }
+    Printed::holds("0.5", found.harmonics[0].magnitude, "the mean");
+    Printed::holds("0.129", found.harmonics[3].normalized_magnitude, "the third harmonic against the fundamental");
+    Printed::holds("0.047", found.harmonics[5].normalized_magnitude, "the fifth harmonic against the fundamental");
+    let ratio = |order| SquareWaveOrbit::magnitude(order) / SquareWaveOrbit::magnitude(1);
+    ToleranceContract::TRAN_VOLTAGE.assert(&point("hd3"), 100.0 * ratio(3), found.hd3);
+    ToleranceContract::TRAN_VOLTAGE.assert(&point("thd"), 100.0 * ratio(3).hypot(ratio(5)), found.thd);
+}
+
+#[test]
+fn a_current_through_a_capacitor_is_nothing_in_the_row_at_time_zero() {
+    // solver~def1ed2e "A current through a capacitor is 0 A in the row at time 0, which is the operating point's, as in ngspice; a
+    // window that begins at time 0 takes in that row, so ask for two periods or more.": 1 nF across a ramp of 1 V/us carries
+    // 1 mA in every row but the first
+    let text = "pub module Ramp(p: Electrical, n: Electrical) { }\nanalog for Ramp { v(p, n) +> 1.0e6 * now(); }\n\
+                pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+                module Top() {\n    signal a: Electrical;\n    let v1 = Ramp(a, gnd);\n    let c1 = Capacitor { c: 1n }(a, gnd);\n}\n";
+    let overrides = RequestOverrides { print: vec!["i(c1)".to_string()], ..Faulty::transient_of_top(4e-6, None) };
+    let ran = Model::written("ramp.msl", text).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!((ran.real(0, "time"), ran.real(0, "i(Top.c1)")), (0.0, 0.0), "the row of the operating point");
+    assert!(ran.table.rows.len() > 2);
+    for row in 1..ran.table.rows.len() {
+        ToleranceContract::DC_CURRENT.assert(&Point::new("ramp.msl", "i(c1)", Coordinate::Time(ran.real(row, "time"))), 1e-3, ran.real(row, "i(Top.c1)"));
+    }
+}
+
+#[test]
+fn the_sp_run_of_the_chapter_prints_its_s_matrix() {
+    // cli#47 (run): `twoport.msl`, 100 Ω in series and 1 nF to ground between two 50 Ω ports; cli~90f29435 "At 100 kHz the
+    // capacitor hardly counts, and half of the wave gets through the 100 Ω; at 10 MHz only 0.195 of it does."; cli~9b8119c8 "It
+    // climbs to 0.941: at 10 MHz the capacitor is almost a short, and it throws nearly everything back." With `y` the
+    // admittance of the capacitor and `d = 4 + 150 y`: S11 = (2 + 50 y) / d, S12 = S21 = 2 / d, S22 = (2 - 150 y) / d
+    let chapter = Chapter::read();
+    let overrides = RequestOverrides { analysis: Some("sp".to_string()), ports: Some(vec!["near".to_string(), "far".to_string()]), from: Some(1e5), to: Some(1e7), per_decade: Some(1), ..Faulty::operating_point_of("TwoPort") };
+    let ran = Model::written("twoport.msl", &format!("{}\n", chapter.text("cli#47"))).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(ran.table.columns, ["freq", "mag(S11)", "phase(S11)", "mag(S12)", "phase(S12)", "mag(S21)", "phase(S21)", "mag(S22)", "phase(S22)"]);
+    assert_eq!(ran.table.rows.len(), 3, "one row a decade from 100 kHz to 10 MHz");
+    for row in 0..3 {
+        let frequency = ran.real(row, "freq");
+        let admittance = Complex64::new(0.0, 2.0 * std::f64::consts::PI * frequency * 1e-9);
+        let denominator = 4.0 + 150.0 * admittance;
+        let through = 2.0 / denominator;
+        for (entry, expected) in [("S11", (2.0 + 50.0 * admittance) / denominator), ("S12", through), ("S21", through), ("S22", (2.0 - 150.0 * admittance) / denominator)] {
+            let at = Point::new("twoport.msl", entry, Coordinate::Frequency(frequency));
+            ToleranceContract::AC_MAGNITUDE.assert(&at, expected.norm(), ran.real(row, &format!("mag({entry})")));
+            ToleranceContract::AC_PHASE.assert(&at, expected.arg(), ran.real(row, &format!("phase({entry})")).to_radians());
+        }
+    }
+    Printed::holds("0.500", ran.real(0, "mag(S21)"), "half of the wave at 100 kHz");
+    Printed::holds("0.195", ran.real(2, "mag(S21)"), "the wave that gets through at 10 MHz");
+    Printed::holds("0.941", ran.real(2, "mag(S22)"), "the wave the far end throws back at 10 MHz");
+}
+
+#[test]
+fn info_of_the_chapter_lists_its_operating_point_variables() {
+    // cli~5a4e0d8a "The model computes it on the way to its currents, and a run prints it by its path, like any signal.";
+    // cli~0cb4981a "The 2.5 V across r1 cost it 6.25 mW, and the 7.5 V across r2 cost it 18.75 mW.": v * v / r
+    let chapter = Chapter::read();
+    let overrides = RequestOverrides { print: vec!["r1.power".to_string(), "r2.power".to_string()], ..Lowpass::overrides("op") };
+    let ran = Lowpass::model(&chapter).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    let listed: Vec<(&str, &str)> = ran.metadata.operating_point_variables.iter().map(|variable| (variable.path.as_str(), variable.value_type.as_str())).collect();
+    assert_eq!(listed, [("Lowpass.r1.power", "f64"), ("Lowpass.r2.power", "f64")], "the rows of `opvars`");
+    Printed::holds("6.250000e-3", ran.signal("Lowpass.r1.power"), "2.5 V across 1 kOhm");
+    Printed::holds("1.875000e-2", ran.signal("Lowpass.r2.power"), "7.5 V across 3 kOhm");
 }
 
 #[test]
@@ -408,9 +556,9 @@ fn the_bode_exercise_reads_0_707_and_minus_45_degrees_at_159_kilohertz() {
 
 #[test]
 fn the_buck_bench_of_the_chapter_is_the_example() {
-    // cli#54 (text): the chapter's listing is the buck's `benches/startup.msl`, which the package of
+    // cli#63 (text): the chapter's listing is the buck's `benches/startup.msl`, which the package of
     // examples/buck runs as `startup`; its short run is `book_buck` (on demand, MD-77)
     let chapter = Chapter::read();
     let buck = Model::example("buck");
-    assert_eq!(chapter.text("cli#54").trim_end(), buck.text_of("benches/startup.msl").trim_end(), "cli#54 is benches/startup.msl as it is");
+    assert_eq!(chapter.text("cli#63").trim_end(), buck.text_of("benches/startup.msl").trim_end(), "cli#63 is benches/startup.msl as it is");
 }

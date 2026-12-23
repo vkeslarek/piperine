@@ -355,7 +355,7 @@ print_step = 1e-6</pre>
 
 <p>One language covers the transistor-level analog model, the RTL-style digital block and the glue between them. A design is fixed at elaboration and then simulated by Piperine's native solver: DC, transient, AC and noise all come from the same source text. Every outcome is a function of the source and of what the host does. There are no races.</p>
 
-<p>A bench, with its sources, its stimulus and its monitors, is written in MSL, as you just did. What stays outside the language is the <em>host</em>: the program that picks the top module, sets parameters, runs analyses and reads the results, streams included. The <code>piperine</code> command is one host. Sweeps over many runs, Monte Carlo and optimization live in a host too, as a Python or a Rust program built on the same library.</p>
+<p>A bench, with its sources, its stimulus and its monitors, is written in MSL, as you just did. What stays outside the language is the <em>host</em>: the program that picks the top module, sets parameters, runs analyses and reads the results, streams included. The <code>piperine</code> command is one host. Sweeps over many points, Monte Carlo and optimization are the host's work too: the command and the Python and Rust programs built on the same library run them from keys of a run (chapter 11).</p>
 
 <h3>Run it from a program, in Python or in Rust</h3>
 
@@ -382,7 +382,7 @@ print(f"vout ends at {table['Step.vout'][-1]:.4f} V")</pre>
 <li><strong><code>import piperine</code></strong> loads the host library itself. The program does not call the <code>piperine</code> command, and does not need it installed.</li>
 <li><strong><code>piperine.Session(".", "step")</code></strong> opens a <strong>session</strong>: the project in this directory and its run <code>step</code>, as the manifest describes it. Opening does everything the command does before an analysis starts: it reads the sources, checks them and compiles the design.</li>
 <li><strong><code>with … as session:</code></strong> closes the session when the block ends, whatever happened inside.</li>
-<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second <code>run()</code> is a <code>BackendError</code> (<code>Failure::Backend</code> in Rust), and a second run is a second session.</li>
+<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second <code>run()</code> is refused with a <code>HostError</code> (<code>Failure::Host</code> in Rust), and a second run is a second session.</li>
 <li><strong><code>table.columns</code></strong> is the header you saw on the terminal and <code>len(table)</code> the number of rows. <code>table["Step.vout"]</code> is one column, as a NumPy array of numbers, not of text, so <code>[-1]</code> is its last value.</li>
 </ol>
 
@@ -397,17 +397,15 @@ piperine = { path = "/path/to/piperine" }    # the checkout the command was inst
 
 <p>This is <code>host/src/main.rs</code>:</p>
 
-<pre data-lang="rust" data-host-run="first" data-host-project="rc">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="first" data-host-project="rc">use std::path::Path;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::at(Path::new("."))?;
+    let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
 
     println!("{}", table.columns.join(", "));
     println!("{} rows", table.rows.len());
@@ -420,10 +418,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <p>The program in Rust spells out the steps that Python's one line takes together:</p>
 
 <ol class="steps">
-<li><strong><code>ApiProject::at(Path::new("."))</code></strong> opens the project of this directory.</li>
+<li><strong><code>Project::at(Path::new("."))</code></strong> opens the project of this directory.</li>
 <li><strong><code>project.request(Some("step"), …)</code></strong> selects the run by name and gives its description, a <code>RunSpec</code>. <code>RequestOverrides</code> is where a program changes the run, as flags do on the command line; its default changes nothing.</li>
 <li><strong><code>Session::open(…)</code></strong> checks and compiles, like the Python constructor. <code>Settings::from_environment()</code> finds the Rust compiler and the cache of compiled designs the way the command does.</li>
-<li><strong><code>session.run(…)</code></strong> runs the analysis. Its argument is a <strong>sink</strong>: the place the run hands each record to, at the moment it is written. <code>ApiVerdict</code> is the library's own sink, which counts the checks; chapter 5 writes another one.</li>
+<li><strong><code>session.run(…)</code></strong> runs the analysis. Its argument is a <strong>sink</strong>: the place the run hands each record to, at the moment it is written. <code>Verdict</code> is the library's own sink, which counts the checks; chapter 5 writes another one.</li>
 <li><strong><code>table.columns</code> and <code>table.rows</code></strong> are plain vectors. A cell is a <code>TableCell</code>, an enum with one variant per kind of value, and a real number is <code>TableCell::Real</code>.</li>
 <li><strong><code>?</code></strong> passes any failure on: a missing project, a wrong run name and an error in the sources are all the one type <code>Failure</code>.</li>
 </ol>
@@ -1674,31 +1672,29 @@ with piperine.Session("blinky.msl", analysis="transient", stop=3e-6) as session:
     session.run()
     for record in session.records:
         print(f"{record.instance} {record.stream} at {record.time * 1e6:.1f} us: count {record.field('count')}")</pre>
-<pre data-lang="rust" data-host-run="records" data-host-lines="7-30">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="records" data-host-lines="5-28">use std::path::Path;
 
-use piperine::{ApiProject, ApiRecordField, Record, RecordSink, RequestOverrides, Session, Settings};
+use piperine::{Project, RecordField, Record, RunSink, RequestOverrides, Session, Settings};
 
 /// A sink that keeps every record the run delivers, in order.
 struct Keep(Vec<Record>);
 
-impl RecordSink for Keep {
+impl RunSink for Keep {
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
     }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("blinky.msl"))?;
+    let project = Project::file(Path::new("blinky.msl"))?;
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let kept = Rc::new(RefCell::new(Keep(Vec::new())));
-    session.run(kept.clone())?;
+    let mut kept = Keep(Vec::new());
+    session.run(&mut kept)?;
 
-    for record in &kept.borrow().0 {
-        if let Some((_, ApiRecordField::Integer(count))) = record.fields.iter().find(|(name, _)| name == "count") {
+    for record in &kept.0 {
+        if let Some((_, RecordField::Integer(count))) = record.fields.iter().find(|(name, _)| name == "count") {
             println!("{} {} at {:.1} us: count {count}", record.instance, record.stream, record.time.expect("a time") * 1e6);
         }
     }
@@ -1709,9 +1705,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <p>Three things are new since chapter 1:</p>
 
 <ul>
-<li><strong>A lone file is opened by its path.</strong> Python takes the path where it took the project directory; in Rust it is <code>ApiProject::file</code>, beside <code>ApiProject::at</code>. A lone file has no run to name, so the run's name is left out.</li>
+<li><strong>A lone file is opened by its path.</strong> Python takes the path where it took the project directory; in Rust it is <code>Project::file</code>, beside <code>Project::at</code>. A lone file has no run to name, so the run's name is left out.</li>
 <li><strong>A flag is a keyword.</strong> <code>--analysis transient --stop 3e-6</code> becomes <code>analysis="transient", stop=3e-6</code> in Python and two fields of <code>RequestOverrides</code> in Rust. The names are the keys of the run table, the same in all three.</li>
-<li><strong>The records are values.</strong> Each has the four parts of the printed line: <code>time</code>, <code>instance</code>, <code>stream</code> and its fields, in the order they were written. In Python <code>session.records</code> holds them once the run is over, and <code>record.field("count")</code> is a Python <code>int</code>. In Rust the run hands every record to the sink at the moment it is written: <code>Keep</code> is a sink of five lines that stores them, and a field is an <code>ApiRecordField</code>, an enum like the table's cell.</li>
+<li><strong>The records are values.</strong> Each has the four parts of the printed line: <code>time</code>, <code>instance</code>, <code>stream</code> and its fields, in the order they were written. In Python <code>session.records</code> holds them once the run is over, and <code>record.field("count")</code> is a Python <code>int</code>. In Rust the run hands every record to the sink at the moment it is written: <code>Keep</code> is a sink of five lines that stores them, and a field is a <code>RecordField</code>, an enum like the table's cell.</li>
 </ul>
 
 <p>The two programs print the same three lines, formatted the way this program wanted them and not the way the terminal does:</p>
@@ -2989,14 +2985,12 @@ frame = table.to_pandas()
 print(f"{len(frame)} rows")
 print(f"vin peaks at {frame['Clipper.vin'].max():.2f} V, vout at {frame['Clipper.vout'].max():.2f} V")
 table.plot().figure.savefig("clipper.png")</pre>
-<pre data-lang="rust" data-host-run="frame" data-host-lines="8-25">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="frame" data-host-lines="6-23">use std::path::Path;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("clipper.msl"))?;
+    let project = Project::file(Path::new("clipper.msl"))?;
     let flags = RequestOverrides {
         analysis: Some("transient".into()),
         stop: Some(2e-3),
@@ -3006,7 +3000,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
 
     let peak = |name: &str| {
         let at = table.columns.iter().position(|column| column == name).expect("a printed column");
@@ -3485,20 +3479,17 @@ with piperine.Session(".", "step") as session:
     verdict = session.verdict()
 
 print("PASS" if verdict.passed else "FAIL", f"({verdict.checks} checks, {len(verdict.failed)} failed)")</pre>
-<pre data-lang="rust" data-host-run="verdict" data-host-project="rc" data-host-lines="11-15">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="verdict" data-host-project="rc" data-host-lines="9-12">use std::path::Path;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::at(Path::new("."))?;
+    let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let verdict = Rc::new(RefCell::new(ApiVerdict::new()));
-    session.run(verdict.clone())?;
+    let mut verdict = Verdict::new();
+    session.run(&mut verdict)?;
 
-    let verdict = verdict.borrow();
     println!("{} ({} checks, {} failed)", if verdict.passed() { "PASS" } else { "FAIL" }, verdict.checks(), verdict.failed().len());
     Ok(())
 }</pre>
@@ -3795,31 +3786,29 @@ with piperine.Session("cycles.msl", analysis="transient", stop=3e-3, streams=["p
 
 for earlier, later in zip(times, times[1:]):
     print(f"period {(later - earlier) * 1e3:.3f} ms")</pre>
-<pre data-lang="rust" data-host-run="period" data-host-lines="16-30">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="period" data-host-lines="14-28">use std::path::Path;
 
-use piperine::{ApiProject, ApiRecordField, Record, RecordSink, RequestOverrides, Session, Settings};
+use piperine::{Project, RecordField, Record, RunSink, RequestOverrides, Session, Settings};
 
 /// A sink that keeps every record the run delivers, in order.
 struct Keep(Vec<Record>);
 
-impl RecordSink for Keep {
+impl RunSink for Keep {
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
     }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("cycles.msl"))?;
+    let project = Project::file(Path::new("cycles.msl"))?;
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), streams: vec!["pulse".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let kept = Rc::new(RefCell::new(Keep(Vec::new())));
-    session.run(kept.clone())?;
+    let mut kept = Keep(Vec::new());
+    session.run(&mut kept)?;
 
-    let field = |record: &Record| record.fields.iter().find_map(|(name, value)| if let ("t", ApiRecordField::Real(t)) = (name.as_str(), value) { Some(*t) } else { None });
-    let times: Vec<f64> = kept.borrow().0.iter().filter_map(field).collect();
+    let field = |record: &Record| record.fields.iter().find_map(|(name, value)| if let ("t", RecordField::Real(t)) = (name.as_str(), value) { Some(*t) } else { None });
+    let times: Vec<f64> = kept.0.iter().filter_map(field).collect();
     for pair in times.windows(2) {
         println!("period {:.3} ms", (pair[1] - pair[0]) * 1e3);
     }
@@ -5512,20 +5501,18 @@ for ohms in (1e3, 4e3, 16e3):
     with piperine.Session("divider.msl", analysis="op", params={"r2.r": ohms}) as session:
         table = session.run()
     print(f"r2 = {ohms / 1e3:.0f} k: b = {table['value'][1]:.3f} V")</pre>
-<pre data-lang="rust" data-host-run="sweep" data-host-lines="8-18">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="sweep" data-host-lines="6-16">use std::path::Path;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("divider.msl"))?;
+    let project = Project::file(Path::new("divider.msl"))?;
     let settings = Settings::from_environment()?;
     for ohms in [1e3, 4e3, 16e3] {
         let flags = RequestOverrides { analysis: Some("op".into()), params: vec![("r2.r".into(), ohms)], ..RequestOverrides::default() };
         let spec = project.request(None, &flags)?;
         let mut session = Session::open(&project, &spec, &settings)?;
-        let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+        let table = session.run(&mut Verdict::new())?;
         if let TableCell::Real(b) = table.rows[1][1] {
             println!("r2 = {:.0} k: b = {b:.3} V", ohms / 1e3);
         }
@@ -5546,6 +5533,241 @@ r2 = 16 k: b = 4.706 V</pre>
   <p class="callout-label">Where the capacitor went</p>
   <p>At rest nothing changes, so every <code>ddt</code> is zero and a capacitor carries no current. An operating point solves the circuit with its capacitors open. That is why the matrix above has no entry for <code>c1</code>, and why the answer does not depend on its 10&nbsp;nF.</p>
 </div>
+
+<h3>Many points from one run</h3>
+
+<p>The loop above is yours, and it can do anything a program can. But most loops are one of three: the same analysis over a grid of values, the same analysis with parts that are not exact, and a search for the values that work best. For these you do not write the loop. You write a key in the run, and the command, the Python host and the Rust host all read it.</p>
+
+<h4>A grid of values</h4>
+
+<p>Put the divider in a project called <code>tune</code>. The parts go in the crate root:</p>
+
+<!-- cli-file: tune/src/lib.msl -->
+<pre data-lang="msl">/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }</pre>
+
+<!-- cli-file: tune/benches/divider.msl -->
+<pre data-lang="msl">use tune::{Resistor, Vsource};
+
+/// 5 V into 1 kΩ over 4 kΩ.
+module Divider() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 5.0 };
+    let r1 = Resistor(a, b) { r: 1k };
+    let r2 = Resistor(b, gnd) { r: 4k };
+}</pre>
+
+<p>Now ask for the sweep you wrote, and for a second thing at the same time: each value of <code>r2</code> with the source at 5&nbsp;V and at 10&nbsp;V. The manifest says it in one key, <code>sweeps</code>, a list with one entry for each <em>axis</em>:</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "tune"
+version = "0.1.0"
+
+[run.grid]
+bench = "benches/divider.msl"
+analysis = "op"
+print = ["b"]
+sweeps = [
+    { param = "r2.r", values = [1e3, 4e3, 16e3] },
+    { param = "v1.dc", from = 5.0, to = 10.0, step = 5.0 },
+]</pre>
+
+<div class="ways">
+<pre data-lang="sh">piperine run grid --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run grid --jobs 4" data-cli-project="tune">run grid: op, top Divider, 6 points, 4 at once
+Divider.r2.r  Divider.v1.dc  signal     value
+1.000000e3    5.000000e0     Divider.b  2.500000e0
+1.000000e3    1.000000e1     Divider.b  5.000000e0
+4.000000e3    5.000000e0     Divider.b  4.000000e0
+4.000000e3    1.000000e1     Divider.b  8.000000e0
+1.600000e4    5.000000e0     Divider.b  4.705882e0
+1.600000e4    1.000000e1     Divider.b  9.411765e0</pre>
+<pre data-lang="python" data-host-run="grid" data-host-project="tune">import piperine
+
+table = piperine.Project.open(".").sweep("grid")
+for r2, dc, b in zip(table["Divider.r2.r"], table["Divider.v1.dc"], table["value"]):
+    print(f"r2 = {r2 / 1e3:.0f} k, v1 = {dc:.0f} V: b = {b:.3f} V")</pre>
+<pre data-lang="rust" data-host-run="grid" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, TableCell, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("grid"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::Sweep(table) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for row in &table.rows {
+            if let (TableCell::Real(r2), TableCell::Real(dc), TableCell::Real(b)) = (&row[0], &row[1], &row[3]) {
+                println!("r2 = {:.0} k, v1 = {dc:.0} V: b = {b:.3} V", r2 / 1e3);
+            }
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>The two programs print:</p>
+
+<pre data-lang="text" data-host-output="grid">r2 = 1 k, v1 = 5 V: b = 2.500 V
+r2 = 1 k, v1 = 10 V: b = 5.000 V
+r2 = 4 k, v1 = 5 V: b = 4.000 V
+r2 = 4 k, v1 = 10 V: b = 8.000 V
+r2 = 16 k, v1 = 5 V: b = 4.706 V
+r2 = 16 k, v1 = 10 V: b = 9.412 V</pre>
+
+<p>Three values times two values make six points. The first axis is the outer one, so <code>r2</code> holds still while <code>v1</code> goes through its values. The answer is one table, with a column for each axis, named by the param's full path, in front of the columns the analysis always gives. On the command line a <code>--sweeps</code> flag per axis says the same, for example <code>--sweeps r2.r=1e3,4e3,16e3</code>.</p>
+
+<p>What does the key save over your own loop? The design is compiled once, each point only writes its values into that compiled design, and the points run side by side on the cores of the machine. A point whose value breaks a <code>where</code> is not simulated; it is reported, and the others go on. A value its param cannot hold at all is a mistake in the request, and you hear of it before any point runs. The same goes for one param on two axes, and for an axis over the param a DC sweep already steps. If every point was left out, <code>piperine test</code> does not pass the sweep: nothing was simulated. A param that chooses the structure, such as the number of stages of a ladder, costs more: each distinct value is elaborated and compiled once, and one its <code>where</code> rules out is skipped like any other. The number of points that run at once is the key <code>jobs</code>, or <code>--jobs</code>; without it there is one for each core (one alone for a design that places a firmware). There are never more threads than points, nor more than 256, and the results are the same whatever it is.</p>
+
+<h4>Parts that are not exact: Monte Carlo</h4>
+
+<p>A 1&nbsp;kΩ resistor from a drawer is not 1&nbsp;kΩ. Suppose each of the two is off by about 1&nbsp;%, and the node <code>b</code> has to stay within 20&nbsp;mV of 4&nbsp;V. How many of the dividers you build will? First let the design judge itself. Add this to <code>benches/divider.msl</code>:</p>
+
+<!-- cli-file: tune/benches/divider.msl -->
+<pre data-lang="msl">digital for Divider {
+    on at(1u) {
+        let away = (v(b) - 4.0).abs();
+        target("margin", 0.02 - away);
+        require("window", away < 0.02);
+    }
+}</pre>
+
+<p>One microsecond into a transient, <code>require</code> says pass or fail, and <code>target</code> says by how much: its number, the <em>margin</em>, is positive when there is room to spare. Then add a run that builds a thousand dividers:</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[run.yield]
+bench = "benches/divider.msl"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 1000, seed = 7 }
+vary = [{ param = "Resistor::r", dist = "normal", rel = 0.01, per = "instance" }]</pre>
+
+<p><code>vary</code> names what is not exact: the <code>r</code> of every <code>Resistor</code>, drawn from a normal distribution around the value the design gives it, with a standard deviation of 1&nbsp;% of that value. <code>per = "instance"</code> draws <code>r1</code> and <code>r2</code> apart, as two parts from a drawer are; <code>per = "global"</code> would move both by the same deviate, as two parts of one wafer move. Each build is a <em>draw</em>. A thousand rows are a lot to read, so ask the command for four:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run yield --mc draws=4,seed=7 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run yield --mc draws=4,seed=7 --jobs 4" data-cli-project="tune">run yield: transient, top Divider, 4 draws, seed 7, 4 at once
+draw  Divider.r1.r  Divider.r2.r  margin       window
+0     1.010344e3    4.036402e3    1.901416e-2  true
+1     1.022048e3    4.032464e3    8.974502e-3  true
+2     9.907955e2    3.964627e3    1.970844e-2  true
+3     9.867375e2    4.004563e3    8.457400e-3  true
+yield: 100 % (4 of 4 draws)</pre>
+<pre data-lang="python" data-host-run="tolerance" data-host-project="tune">import piperine
+
+report = piperine.Project.open(".").monte_carlo("yield")
+for path, value in report.draws[0].values.items():
+    print(f"draw 0: {path} = {value:.1f}")
+passed = round(report.yield_share * len(report.draws))
+print(f"{passed} of {len(report.draws)} draws pass: yield {100 * report.yield_share:.1f} %")</pre>
+<pre data-lang="rust" data-host-run="tolerance" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("yield"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::MonteCarlo(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for (path, value) in &report.draws[0].values {
+            println!("draw 0: {path} = {value:.1}");
+        }
+        let passed = report.draws.iter().filter(|draw| draw.passed(&[])).count();
+        println!("{passed} of {} draws pass: yield {:.1} %", report.draws.len(), 100.0 * report.yield_share);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="tolerance">draw 0: Divider.r1.r = 1010.3
+draw 0: Divider.r2.r = 4036.4
+935 of 1000 draws pass: yield 93.5 %</pre>
+
+<p>The <em>yield</em> is the share of the draws that pass: here 93.5&nbsp;%, so about one divider in fifteen misses the window. The <code>seed</code> is what makes this a result you can keep. The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.</p>
+
+<h4>Let the search choose the values</h4>
+
+<p>The third loop turns the question around: you know what you want, and not the values. Take a resistor and a capacitor that make a low-pass filter. Its corner frequency, 1&nbsp;/&nbsp;(2π&nbsp;<em>r</em>&nbsp;<em>c</em>), should be as low as you can get it, and at most 20&nbsp;kHz. Large parts cost board area: say <code>r / 20k + c / 2n</code> must not exceed 1.</p>
+
+<!-- cli-file: tune/benches/sizing.msl -->
+<pre data-lang="msl">use tune::{Capacitor, Resistor, Vsource};
+
+/// A low-pass whose two values are to be chosen.
+module Sizing() {
+    r: f64 = 2k where r >= 100.0 && r <= 100k;
+    c: f64 = 200p where c >= 1p && c <= 10n;
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let v1 = Vsource(vin, gnd);
+    let r1 = Resistor(vin, vout) { r: r };
+    let c1 = Capacitor(vout, gnd) { c: c };
+}
+
+digital for Sizing {
+    on at(1u) {
+        target("bw_margin", 20e3 * (2.0 * PI) * r * c - 1.0);
+        target("area_margin", 1.0 - (r / 20k + c / 2n));
+    }
+}</pre>
+
+<p>Each wish is a margin again. <code>bw_margin</code> is zero when the corner is at 20&nbsp;kHz and grows as the corner falls; <code>area_margin</code> is zero when the area is used up. If two instances write a margin of one name, the name stands for the worse of the two, and a path such as <code>left.area_margin</code> picks one. The run says which to make large and which to keep from going negative:</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[run.size_rc]
+bench = "benches/sizing.msl"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area_margin"] }</pre>
+
+<p>The search starts from the values the design has, tries others, and keeps what is better. It looks for <code>r</code> and <code>c</code> only inside their <code>where</code> clauses, which is why those are there. <code>piperine run size_rc</code> prints a line for every candidate it tries, some hundreds of them. <code>piperine test</code> prints only the end:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine test size_rc</pre>
+<pre data-lang="text" data-cli-output="piperine test size_rc" data-cli-project="tune">PASS size_rc (306 candidates)
+best: Sizing.r = 10000.401852743214, Sizing.c = 9.99959812928259e-10 | bw_margin = 2.566371e-1, area_margin = 8.987098e-10
+stopped: converged after 306 candidates</pre>
+<pre data-lang="python" data-host-run="sizing" data-host-project="tune">import piperine
+
+report = piperine.Project.open(".").optimize("size_rc")
+r, c = report.best["Sizing.r"], report.best["Sizing.c"]
+print(f"r = {r / 1e3:.1f} k, c = {c * 1e9:.2f} nF, bw_margin = {report.margins['bw_margin']:.3f}")</pre>
+<pre data-lang="rust" data-host-run="sizing" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("size_rc"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::Optimize(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        let margin = report.margins.iter().find(|(name, _)| name == "bw_margin").ok_or("no bw_margin")?.1;
+        if let [(_, r), (_, c)] = report.best.as_slice() {
+            println!("r = {:.1} k, c = {:.2} nF, bw_margin = {margin:.3}", r / 1e3, c * 1e9);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="sizing">r = 10.0 k, c = 1.00 nF, bw_margin = 0.257</pre>
+
+<p>You can check this one with a pencil. A lower corner needs a larger product <code>r · c</code>, and the area allows the two shares <code>r / 20k</code> and <code>c / 2n</code> a sum of 1. A product of two shares with a fixed sum is largest when they are equal, so each is one half: <code>r</code>&nbsp;=&nbsp;10&nbsp;kΩ and <code>c</code>&nbsp;=&nbsp;1&nbsp;nF. The search knew nothing of that, and found it.</p>
+
+<p>Give <code>mc</code> and <code>vary</code> to a run that has <code>optimize</code> with <code>objective = "yield"</code>, and the search looks for the values that make the most draws pass.</p>
 
 <h3>Circuits that are not straight lines: Newton's method</h3>
 
@@ -5870,7 +6092,7 @@ error: the op analysis failed: Newton: E0505: Newton failed to converge after 50
 
 <p>The gap between "aim for 1" and "reject above 7" is deliberate. The controller steers well inside the limit, so that throwing work away is rare.</p>
 
-<p>Two bounds frame all of this. The first step of a run is one thousandth of <code>stop</code>, and no step is longer than one hundredth of <code>stop</code>, unless the run gives <code>max_step</code>: then <code>max_step</code> is both the first step and the longest. At the other end, the shortest step is one femtosecond.</p>
+<p>Two bounds frame all of this. The first step of a run is one thousandth of <code>stop</code>, and no step is longer than one hundredth of <code>stop</code>, unless the run gives <code>max_step</code>: then <code>max_step</code> is both the first step and the longest. At the other end, the shortest step is one femtosecond, unless the run sets <code>dt_min</code>.</p>
 
 <p>Run the divider for 40&nbsp;µs. The node <code>b</code> starts at 0&nbsp;V, because its declaration says so, and charges toward 4&nbsp;V.</p>
 
@@ -6180,7 +6402,7 @@ time         Divider.b
 <figcaption>Locating a crossing. The first attempt overshoots the level. The solver draws a straight line through the two points it has, estimates where the level was crossed, goes back and retakes the step so that it ends there. It repeats until the step ends close enough to the crossing.</figcaption>
 </figure>
 
-<p>So the solver <strong>backs up</strong>. It estimates the crossing time from the points it has, returns to the checkpoint, and takes a shorter step that ends on the estimate. It repeats this until the step ends within <code>ttol</code> of the estimated crossing (1&nbsp;ps unless the <code>cross</code> sets its own) or the expression is within <code>etol</code> of zero. Only then is the step accepted and the event fired, so the reaction reads the solution at the crossing and not somewhere past it. There is one exception: in the step right after a jump (next section) a crossing is not located, and it fires at the end of that step.</p>
+<p>So the solver <strong>backs up</strong>. It estimates the crossing time from the points it has, returns to the checkpoint, and takes a shorter step that ends on the estimate. It repeats this until the step ends within <code>ttol</code> of the estimated crossing (1&nbsp;ps unless the run or the <code>cross</code> sets another) or the expression is within <code>etol</code> of zero. Only then is the step accepted and the event fired, so the reaction reads the solution at the crossing and not somewhere past it. There is one exception: in the step right after a jump (next section) a crossing is not located, and it fires at the end of that step.</p>
 
 <p>In the run above the record is stamped 5.544857&nbsp;µs. The formula for this circuit, 8&nbsp;µs&nbsp;·&nbsp;ln&nbsp;2, puts the crossing at 5.545177&nbsp;µs. The 0.32&nbsp;ns between them is not an error of the locating: it is the accuracy of the waveform itself, which was computed to <code>reltol</code>. The section on tolerances below shows it shrink.</p>
 
@@ -6449,10 +6671,7 @@ freq        mag(Divider.b)  phase(Divider.b)
 
 <p>The result is a curve of noise density over frequency, each source's share of it, and the total over the band, which is the area under the curve.</p>
 
-<div class="callout status">
-  <p class="callout-label">Status</p>
-  <p>The solver has this analysis. The <code>piperine</code> command does not offer it yet: its analyses are the eight of chapter 15.</p>
-</div>
+<p>A run asks for it with <code>analysis = "noise"</code>, an <code>output</code> and a band. Chapter 20 runs one on a resistor and a capacitor, small enough to check against the formula.</p>
 
 <h3>What this means for you</h3>
 
@@ -6675,21 +6894,19 @@ print(f"{project.name}: checked {checked.runs} runs: {', '.join(project.runs)}")
 with project.session("op") as session:
     table = session.run()
 print(f"{table['signal'][0]} = {table['value'][0]:.1f} V")</pre>
-<pre data-lang="rust" data-host-run="project" data-host-project="lowpass" data-host-lines="8-18">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="project" data-host-project="lowpass" data-host-lines="6-16">use std::path::Path;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::at(Path::new("."))?;
+    let project = Project::at(Path::new("."))?;
     let checked = project.check().map_err(|failures| failures.into_iter().next().expect("a failed check names a failure"))?;
     let runs: Vec<&str> = project.runs().iter().map(|run| run.name.as_str()).collect();
     println!("{}: checked {} runs: {}", project.name(), checked.runs, runs.join(", "));
 
     let spec = project.request(Some("op"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
     if let [TableCell::Text(signal), TableCell::Real(value)] = table.rows[0].as_slice() {
         println!("{signal} = {value:.1} V");
     }
@@ -7420,10 +7637,10 @@ except piperine.DiagnosticsError as error:
         print(f"{error.stage}: {found.code}: {found.message}")</pre>
 <pre data-lang="rust" data-host-run="diagnostics" data-host-lines="6-18">use std::path::Path;
 
-use piperine::{ApiProject, Failure, RequestOverrides, Session, Settings};
+use piperine::{Project, Failure, RequestOverrides, Session, Settings};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("broken.msl"))?;
+    let project = Project::file(Path::new("broken.msl"))?;
     let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     match Session::open(&project, &spec, &Settings::from_environment()?) {
@@ -7544,7 +7761,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>piperine build</code></td><td>Compiles the top of every run ahead of time.</td></tr>
 <tr><td><code>piperine fmt</code></td><td>Formats the sources, keeping every comment.</td></tr>
 <tr><td><code>piperine clean</code></td><td>Removes what the tool wrote.</td></tr>
-<tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports and record streams.</td></tr>
+<tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports, record streams, aliases and operating-point variables.</td></tr>
 <tr><td><code>piperine py init</code></td><td>Prepares the project for Python programs and tests.</td></tr>
 </tbody></table></div>
 
@@ -7655,21 +7872,21 @@ module Step() {
 
 <h3>The run table</h3>
 
-<p>A run is a table <code>[run.&lt;name&gt;]</code> in <code>Piperine.toml</code>. This one has every key; a real run uses a handful.</p>
+<p>A run is a table <code>[run.&lt;name&gt;]</code> in <code>Piperine.toml</code>. This one has every key of a single run; a real run uses a handful. The keys that turn one run into many, <code>sweeps</code>, <code>mc</code>, <code>vary</code>, <code>optimize</code> and <code>jobs</code>, are taught in chapter 11 and listed in the table below.</p>
 
 <pre data-lang="toml">[run.step]
 bench      = "benches/step.msl"   # the root crate is this file; without it, the library
 top        = "Step"               # needed only when the choice is not unique
-analysis   = "transient"          # op | dc | ac | transient | tf | pz | sens | pss
+analysis   = "transient"          # op | dc | ac | noise | transient | tf | pz | sens | pss | sp
 stop       = 10e-6                # transient
 max_step   = 10e-9                # transient, optional
 print_step = 1e-6                 # transient, optional
 sweep      = "v1.dc"              # dc: the path of a param
-from       = -1.0                 # dc, ac; transient: the first time kept
-to         = 0.8                  # dc, ac
+from       = -1.0                 # dc, ac, noise, sp; transient: the first time kept
+to         = 0.8                  # dc, ac, noise, sp
 step       = 0.05                 # dc
-per_decade = 10                   # ac, or:
-points     = 41                   # ac, linear
+per_decade = 10                   # ac, noise, sp, or:
+points     = 41                   # ac, noise, sp: linear
 print      = ["vout", "i(v1)"]    # what the table shows
 streams    = ["trip", "checks"]   # keep only these record streams
 params     = { "r1.r" = 2000.0 }  # set before the analysis
@@ -7681,17 +7898,24 @@ reltol     = 1e-3                 # the solver's options, for every analysis:
 abstol     = 1e-12                #   tolerances,
 vntol      = 1e-6
 trtol      = 7.0
+ttol       = 1e-12
+dt_min     = 1e-15                #   the shortest step,
 temp       = 27.0                 #   the temperature, in degrees Celsius,
 resolution = 1e-15                #   the digital engine's tick,
 maxrounds  = 20                   #   and the bounds the solver gives up at
 maxmicro   = 1000
 max_steps  = 2000000
-nodeset    = { "vout" = 0.5 }     # op, dc: the first guess of the operating point
-input      = "v1"                 # tf, pz: the source that excites
-output     = "vout"               # tf, pz: the node that is measured
+simparam   = { "corner" = 1.0 }   # numbers a model asks the session for, by name
+nodeset    = { "vout" = 0.5 }     # the first guess of the operating point
+input      = "v1"                 # tf, pz, noise: the source that excites
+output     = "vout"               # tf, pz, noise: the node that is measured
 wrt        = ["r1.r"]             # sens: the params to differentiate by
 period     = 4e-6                 # pss
-tstab      = 8e-6                 # pss: the transient before the orbit</pre>
+tstab      = 8e-6                 # pss: the transient before the orbit
+fourier    = 250e3                # transient, pss: the fundamental of the Fourier tables
+harmonics  = 5                    #   and how many harmonics they list
+ports      = ["near", "far"]      # sp: the nodes of the ports, in order
+z0         = 50.0                 # sp: the reference impedance, one or one per port</pre>
 
 <p>That listing shows the keys side by side; it is not a run you could execute, because each analysis reads only its own numbers and a key outside its analysis is an error. Numbers are TOML numbers: write <code>10e-6</code>, not <code>10u</code>.</p>
 
@@ -7700,16 +7924,16 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tbody>
 <tr><td><code>bench</code></td><td><code>--bench</code></td><td>all</td><td>The bench file, relative to the project.</td></tr>
 <tr><td><code>top</code></td><td><code>--top</code></td><td>all</td><td>The top module, by name.</td></tr>
-<tr><td><code>analysis</code></td><td><code>--analysis</code></td><td>all</td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>tf</code>, <code>pz</code>, <code>sens</code> or <code>pss</code>. Required.</td></tr>
+<tr><td><code>analysis</code></td><td><code>--analysis</code></td><td>all</td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>tf</code>, <code>pz</code>, <code>sens</code>, <code>pss</code> or <code>sp</code>. Required.</td></tr>
 <tr><td><code>stop</code></td><td><code>--stop</code></td><td><code>transient</code></td><td>The end time, in seconds. Required, greater than 0.</td></tr>
 <tr><td><code>max_step</code></td><td><code>--max-step</code></td><td><code>transient</code></td><td>The largest time step the solver may take.</td></tr>
 <tr><td><code>print_step</code></td><td><code>--print-step</code></td><td><code>transient</code></td><td>One table row per multiple of it, instead of one per solver step.</td></tr>
 <tr><td><code>from</code></td><td><code>--from</code></td><td><code>transient</code></td><td>The first time the result keeps, 0 by default. The solver still runs from 0; steps before it are computed and not kept.</td></tr>
 <tr><td><code>sweep</code></td><td><code>--sweep</code></td><td><code>dc</code></td><td>The param to step, by path.</td></tr>
-<tr><td><code>from</code>, <code>to</code></td><td><code>--from</code>, <code>--to</code></td><td><code>dc</code>, <code>ac</code>, <code>noise</code></td><td>The ends of the sweep: param values, or frequencies in hertz.</td></tr>
+<tr><td><code>from</code>, <code>to</code></td><td><code>--from</code>, <code>--to</code></td><td><code>dc</code>, <code>ac</code>, <code>noise</code>, <code>sp</code></td><td>The ends of the sweep: param values, or frequencies in hertz.</td></tr>
 <tr><td><code>step</code></td><td><code>--step</code></td><td><code>dc</code></td><td>The increment: points are <code>from + k · step</code> while not past <code>to</code>.</td></tr>
-<tr><td><code>per_decade</code></td><td><code>--per-decade</code></td><td><code>ac</code>, <code>noise</code></td><td>A logarithmic grid with this many points per decade.</td></tr>
-<tr><td><code>points</code></td><td><code>--points</code></td><td><code>ac</code>, <code>noise</code></td><td>A linear grid with this many points in all. Exactly one of the two.</td></tr>
+<tr><td><code>per_decade</code></td><td><code>--per-decade</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>A logarithmic grid with this many points per decade.</td></tr>
+<tr><td><code>points</code></td><td><code>--points</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>A linear grid with this many points in all. Exactly one of the two.</td></tr>
 <tr><td><code>print</code></td><td><code>--print</code>, repeatable</td><td>all</td><td>The signals of the table, in order.</td></tr>
 <tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td></tr>
 <tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td></tr>
@@ -7721,6 +7945,8 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tr><td><code>abstol</code></td><td><code>--abstol</code></td><td>all</td><td>The absolute tolerance of a current, in amperes.</td></tr>
 <tr><td><code>vntol</code></td><td><code>--vntol</code></td><td>all</td><td>The absolute tolerance of a voltage, in volts, 1e-6 by default.</td></tr>
 <tr><td><code>trtol</code></td><td><code>--trtol</code></td><td><code>transient</code></td><td>The factor on the truncation error a step may have and be accepted, 7 by default.</td></tr>
+<tr><td><code>ttol</code></td><td><code>--ttol</code></td><td><code>transient</code>, <code>pss</code></td><td>How close in time a crossing is located when its <code>cross</code> does not say, in seconds, 1e-12 by default.</td></tr>
+<tr><td><code>dt_min</code></td><td><code>--dt-min</code></td><td><code>transient</code>, <code>pss</code></td><td>The shortest step the solver may take, in seconds, 1e-15 by default.</td></tr>
 <tr><td><code>temp</code></td><td><code>--temp</code></td><td>all</td><td>The temperature of the run, in degrees Celsius; 27 by default.</td></tr>
 <tr><td><code>resolution</code></td><td><code>--resolution</code></td><td>all</td><td>The tick of the digital engine, in seconds.</td></tr>
 <tr><td><code>maxrounds</code></td><td><code>--maxrounds</code></td><td>all</td><td>The most rounds an operating point may take before it fails, 20 by default.</td></tr>
@@ -7732,6 +7958,15 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tr><td><code>wrt</code></td><td><code>--wrt</code>, repeatable</td><td><code>sens</code></td><td>A param to differentiate by, by path.</td></tr>
 <tr><td><code>period</code></td><td><code>--period</code></td><td><code>pss</code></td><td>The period of the drive, in seconds. Required.</td></tr>
 <tr><td><code>tstab</code></td><td><code>--tstab</code></td><td><code>pss</code></td><td>The length of the transient that comes before the orbit, 0 by default.</td></tr>
+<tr><td><code>fourier</code></td><td><code>--fourier</code></td><td><code>transient</code>, <code>pss</code></td><td>The fundamental, in hertz, of a Fourier table of every printed signal.</td></tr>
+<tr><td><code>harmonics</code></td><td><code>--harmonics</code></td><td><code>transient</code>, <code>pss</code></td><td>How many harmonics a Fourier table lists, from 1 to 99; 9 by default. It needs <code>fourier</code>.</td></tr>
+<tr><td><code>ports</code></td><td><code>--ports a,b</code></td><td><code>sp</code></td><td>The nodes of the ports, in order: port 1, port 2 and so on. Required.</td></tr>
+<tr><td><code>z0</code></td><td><code>--z0 50,75</code></td><td><code>sp</code></td><td>The reference impedance of the ports, in ohms, 50 by default: one number for all, or one for each.</td></tr>
+<tr><td><code>sweeps</code></td><td><code>--sweeps</code>, repeatable</td><td>all</td><td>The axes of a sweep over params; the flags replace the key.</td></tr>
+<tr><td><code>mc</code></td><td><code>--mc draws=n,seed=s</code></td><td>all</td><td>The draws, seed and constraints of a Monte Carlo run; the flag sets only the entries it names.</td></tr>
+<tr><td><code>vary</code></td><td><code>--vary</code>, repeatable</td><td>all</td><td>The params a Monte Carlo run draws, and their distributions; the flags replace the key.</td></tr>
+<tr><td><code>optimize</code></td><td>none</td><td>all</td><td>The params to size, with their objectives and constraints.</td></tr>
+<tr><td><code>jobs</code></td><td><code>--jobs</code></td><td>all</td><td>How many points run at once.</td></tr>
 </tbody></table></div>
 
 <h3>Three ways to ask for a run</h3>
@@ -7742,7 +7977,7 @@ piperine run benches/delayed.msl --analysis transient --stop 5e-6    # a file, d
 
 <ul>
 <li><strong>By name.</strong> With exactly one run in the manifest the name may be left out. With none or several, or a name that is no run, the command lists the run names and exits with status 2.</li>
-<li><strong>With flags.</strong> Every key is a flag, and a flag wins over the key of the same setting. Nothing is written back to the manifest.</li>
+<li><strong>With flags.</strong> Every key but <code>optimize</code> has a flag, and a flag wins over the key of the same setting. Nothing is written back to the manifest.</li>
 <li><strong>A lone file.</strong> A file run by its path needs at least <code>--analysis</code>. Where the file is decides what it is: with no <code>Piperine.toml</code> above it, it is a crate by itself; inside a project but outside <code>src/</code>, it is a bench of that project; under <code>src/</code> it is refused, because it is already part of the library. The header shows the file's name without its extension as the run's name.</li>
 </ul>
 
@@ -7783,11 +8018,13 @@ time         Step.vin    Step.vout
 <tr><td><code>op</code></td><td>one per printed signal</td><td><code>signal</code>, <code>value</code></td></tr>
 <tr><td><code>dc</code></td><td>one per point of the sweep; each point sets the param and solves an operating point. A design that writes records gives them point by point, in the order of the sweep, each stamped with its point, as in <code>@Step.v1.dc=5.000000e-1+0</code>, since a point of a sweep has no time</td><td>the swept param's full path, then one per signal</td></tr>
 <tr><td><code>ac</code></td><td>one per frequency</td><td><code>freq</code>, then <code>mag(&lt;path&gt;)</code> and <code>phase(&lt;path&gt;)</code> per signal, the phase in degrees</td></tr>
+<tr><td><code>noise</code></td><td>one per frequency; the totals of the band follow the table</td><td><code>freq</code>, <code>onoise</code>, and <code>inoise</code> with an <code>input</code></td></tr>
 <tr><td><code>transient</code></td><td>one per accepted solver step, or one per <code>print_step</code></td><td><code>time</code>, then one per signal</td></tr>
 <tr><td><code>tf</code></td><td>three: <code>gain</code>, <code>input_impedance</code>, <code>output_impedance</code></td><td><code>quantity</code>, <code>value</code></td></tr>
 <tr><td><code>pz</code></td><td>one per pole and zero</td><td><code>kind</code>, <code>real</code>, <code>imag</code></td></tr>
 <tr><td><code>sens</code></td><td>one per <code>wrt</code> param</td><td><code>param</code>, then <code>d(&lt;path&gt;)</code> per signal</td></tr>
 <tr><td><code>pss</code></td><td>one per <code>print_step</code> across one period of the orbit</td><td><code>time</code>, then one per signal</td></tr>
+<tr><td><code>sp</code></td><td>one per frequency</td><td><code>freq</code>, then <code>mag(S11)</code>, <code>phase(S11)</code>, <code>mag(S12)</code> and so on through the matrix, the phase in degrees</td></tr>
 </tbody></table></div>
 
 <p>With <code>print_step</code>, an analog value is interpolated linearly between the two solver steps around the row's time, and a digital value is the one it held at that time. Use it whenever a run takes many steps: the solver still computes all of its steps, but the table, the plot and the memory of the run hold only the rows of the grid.</p>
@@ -7795,6 +8032,23 @@ time         Step.vin    Step.vout
 <p>A long run with many unknowns would hold a great deal if it kept every step, so it does not: a run writes each row of its table as the solver reaches it and keeps none of the steps, which makes the memory of a run the size of its table, however long the run is. <code>from</code> trims the start of that table: the solver integrates from 0 as always, and the table starts at <code>from</code>. Records are not affected; every one prints. With <code>print_step</code> too, the first row is the first multiple of <code>print_step</code> at or after <code>from</code>, interpolated between the solver steps around it. The buck converter at the end of this chapter prints its whole start on a grid, with no <code>from</code> at all.</p>
 
 <p><strong>What you can print.</strong> A node gives its voltage, a digital signal its value, and <code>i(&lt;instance&gt;)</code> the current through an instance such as a source. Each is named by its path, written in full or relative to the top: <code>vout</code> and <code>Step.vout</code> are the same signal. A column is always headed by the full path. With no <code>print</code>, the table shows the top module's own signals and ports, in the order they are declared.</p>
+
+<p>The instance does not have to be a source. Any part that joins two nodes can be asked for its current, so there is no need to put a zero-volt source in series only to measure it. Here is the resistor of the step response, beside the voltage it is charging:</p>
+
+<pre data-lang="sh">piperine run step --print vout --print 'i(r1)'</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --print vout --print i(r1)" data-cli-project="rc">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vout    i(Step.r1)
+0.000000e0   0.000000e0   1.000000e-3
+1.000000e-6  6.320928e-1  3.679072e-4
+2.000000e-6  8.646682e-1  1.353318e-4
+3.000000e-6  9.502193e-1  4.978070e-5
+4.000000e-6  9.816886e-1  1.831140e-5
+5.000000e-6  9.932653e-1  6.734700e-6</pre>
+
+<p>Read the two columns against each other. At time 0 the capacitor is empty, all of the 1&nbsp;V stands across the 1&nbsp;kΩ resistor, and 1&nbsp;mA flows. As <code>vout</code> rises there is less left across the resistor, and the current dies away with it. A positive current goes from the first node of the branch to the second, here from <code>vin</code> to <code>vout</code>. In a capacitor it is the charging current, the part the model writes with <code>ddt</code>. The analyses that take <code>i(…)</code> of any part are <code>op</code>, <code>dc</code>, <code>transient</code>, <code>pss</code>, <code>ac</code>, where it has a magnitude and a phase, and <code>sens</code>.</p>
 
 <p><strong>An instance with no name.</strong> A module placed inside an expression, with no <code>let</code>, has a path all the same: the name of the module, <code>#</code>, and the place it has among the unnamed placements of that module, as they are written and from zero. In the <code>Meter</code> below, placed as <code>m</code>, the first <code>Watched</code> is <code>m.Watched#[0]</code> and the second <code>m.Watched#[1]</code>. Its node is printed with <code>--print 'm.Watched#[0].y'</code>, and the records it writes carry that instance. In a loop, the index of the iteration follows, as in <code>Watched#[0][2]</code>. The default table leaves such instances out.</p>
 
@@ -7990,17 +8244,15 @@ table.to_csv("step.csv")
 lines = open("step.csv").read().splitlines()
 print(lines[0])
 print(len(lines) - 1, "rows")</pre>
-<pre data-lang="rust" data-host-run="csv" data-host-project="rc" data-host-lines="13-21">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="csv" data-host-project="rc" data-host-lines="11-19">use std::path::Path;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::at(Path::new("."))?;
+    let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
 
     let mut csv = table.columns.join(",") + "\n";
     for row in &table.rows {
@@ -8026,15 +8278,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <pre data-lang="sh">piperine run step --param r1.r=2200 --param c1.c=2.2e-9</pre>
 
-<p>The entries of the <code>params</code> key are applied first, then the flags, in the order given. A path that names nothing is E0801. A value the design refuses, such as one that fails the param's <code>where</code>, is E0802: no analysis runs. The same paths serve <code>--sweep</code> in a DC sweep.</p>
+<p>The entries of the <code>params</code> key are applied first, then the flags, in the order given. A path that names nothing is E0801. A value the design refuses, such as one that fails the param's <code>where</code>, is E0802: no analysis runs. The params go in together and each <code>where</code> is judged on their final values, so two params bound by one <code>where</code> can move in one command, in either order. The same paths serve <code>--sweep</code> in a DC sweep.</p>
 
 <h3>The solver's options</h3>
 
-<p>Tolerances, the temperature and the bounds the solver gives up at are keys of a run too, each with its flag (table above). They carry the names ngspice gives its <code>.options</code>, in lowercase. A run that sets none behaves as it always has. <code>nodeset</code> seeds the first guess of an operating point; the iteration converges on the same point whatever the guess when the circuit has one, so a seed matters for a circuit that has several. Save this as <code>lowpass.msl</code>, a divider with a capacitor, anywhere:</p>
+<p>Tolerances, the temperature and the bounds the solver gives up at are keys of a run too, each with its flag (table above). They carry the names ngspice gives its <code>.options</code>, in lowercase. A run that sets none behaves as it always has. <code>nodeset</code> seeds the first guess of an operating point; the iteration converges on the same point whatever the guess when the circuit has one, so a seed matters for a circuit that has several. Save this as <code>lowpass.msl</code>, a divider with a capacitor, anywhere. Its resistor also works out the power it burns, in a <code>let</code> that nothing in the design reads yet:</p>
 
 <!-- cli-file: lowpass.msl -->
 <pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
-analog for Resistor { i(p, n) +> v(p, n) / r; }
+analog for Resistor {
+    let power = v(p, n) * v(p, n) / r;
+    i(p, n) +> v(p, n) / r;
+}
 
 pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; signal q: Charge; }
 analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
@@ -8060,9 +8315,9 @@ Lowpass.vout  7.500000e0</pre>
 
 <p>A <code>nodeset</code> seeds the operating point of every analysis, <code>ac</code> and <code>transient</code> included, which take their own inside the solver: where the circuit has more than one equilibrium, the run reaches the one the seed picks. A transient that needs more attempts than <code>max_steps</code> fails naming the budget; raise it and the same run succeeds.</p>
 
-<h3>Four more analyses</h3>
+<h3>Five more analyses</h3>
 
-<p>Beyond <code>op</code>, <code>dc</code>, <code>ac</code> and <code>transient</code>, a run can ask for the small-signal transfer function, the poles and zeros, the sensitivity of a node to params, and the periodic steady state. Each reads its own keys, and the table has its own shape (the table of shapes above).</p>
+<p>Beyond <code>op</code>, <code>dc</code>, <code>ac</code> and <code>transient</code>, a run can ask for the small-signal transfer function, the poles and zeros, the sensitivity of a node to params, the periodic steady state, and the scattering parameters. Each reads its own keys, and the table has its own shape (the table of shapes above).</p>
 
 <p><strong><code>tf</code></strong> excites a source and measures a node: the gain, the input resistance seen by the source and the output resistance seen at the node. The source is named by its instance, <code>v1</code> or in full, <code>Lowpass.v1</code>; the run drives the instance's potential branch, else its switch branch (a potential contribution under a condition), as a voltage source, else its one flow contribution by a unit current across that contribution's two nodes, the gain then in volts per ampere, and refuses with <code>E0801</code> an instance with neither branch and no flow contribution or several.</p>
 
@@ -8141,9 +8396,69 @@ time         Steady.vout
 
 <p>The first and last rows are equal: the circuit is back where the period began. The source's edges are a picosecond wide, so <code>max_step</code> is what keeps the solver from stepping over them.</p>
 
+<p><strong>What is the wave made of?</strong> A wave that repeats is a mean value plus sines at the frequency of the drive and at its multiples, the <em>harmonics</em>. <code>fourier</code> takes the wave apart for you. Give it the frequency of the first harmonic, the <em>fundamental</em>: the period here is 4&nbsp;µs, so 250&nbsp;kHz. <code>harmonics</code> says how many to list; left out, it is 9.</p>
+
+<pre data-lang="sh">piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier 250e3 --harmonics 5 --print vout</pre>
+
+<pre data-lang="text" data-cli-output="piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier 250e3 --harmonics 5 --print vout">run pulse: pss, top Steady
+
+time         Steady.vout
+8.000000e-6  1.192517e-1
+9.000000e-6  6.759907e-1
+1.000000e-5  8.808037e-1
+1.100000e-5  3.241597e-1
+1.200000e-5  1.192517e-1
+
+fourier Steady.vout
+harmonic  freq        mag          phase        norm_mag     norm_phase
+0         0.000000e0  5.000979e-1  0.000000e0   0.000000e0   0.000000e0
+1         2.500000e5  3.419099e-1  -5.753957e1  1.000000e0   0.000000e0
+2         5.000000e5  5.938205e-5  1.579017e1   1.736775e-4  7.332974e1
+3         7.500000e5  4.408145e-2  -7.808274e1  1.289271e-1  -2.054317e1
+4         1.000000e6  3.078993e-5  5.310068e0   9.005274e-5  6.284964e1
+5         1.250000e6  1.611275e-2  -8.284961e1  4.712570e-2  -2.531004e1
+thd  1.372700e1
+hd2  1.736775e-2
+hd3  1.289271e1</pre>
+
+<p>The table of the run is the one you know. The Fourier table comes after it, one for each printed signal. Row 0 is the mean: the drive is high half of the time, so the mean is 0.5&nbsp;V. Row 1 is the fundamental. For the others look at <code>norm_mag</code>, the size against the fundamental: the third harmonic is about 0.129 of it and the fifth about 0.047, already small, because the RC holds back the fast ones. The even rows are nothing. The second half of this wave mirrors the first, and such a wave has no even harmonics; what is left there is the error of the time steps, and the phase of a row that small has no meaning. Phases are in degrees.</p>
+
+<p><strong>Distortion is read here too.</strong> There is no analysis to ask it from; it is the last three lines. <code>hd2</code> and <code>hd3</code> are the second and the third harmonic in percent of the fundamental, and <code>thd</code> is all the listed harmonics above the first taken together. Feed an amplifier a clean sine, and these three numbers say how much of its output it added by itself. A <code>transient</code> takes the same two keys and uses the last period of its run, so give the circuit the time to settle before the end.</p>
+
+<p><strong><code>sp</code></strong> describes a circuit by what it does to waves. At high frequencies nobody touches a node with a probe. You send a wave down a cable into one port of the circuit, and you measure what comes back and what comes out of the other port. Those are the <em>scattering parameters</em>: S11 is the share that returns from port 1, and S21 is the share that went into port 1 and came out of port 2. Save a circuit with two ends as <code>twoport.msl</code>:</p>
+
+<!-- cli-file: twoport.msl -->
+<pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+
+module TwoPort() {
+    signal near: Electrical;
+    signal far: Electrical;
+    let r1 = Resistor(near, far) { r: 100.0 };
+    let c1 = Capacitor(far, gnd) { c: 1n };
+}</pre>
+
+<p>There is no source in it, because the analysis brings its own. <code>ports</code> names the nodes where the cables go, in order, and each is measured against ground:</p>
+
+<pre data-lang="sh">piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1</pre>
+
+<pre data-lang="text" data-cli-output="piperine run twoport.msl --analysis sp --ports near,far --from 1e5 --to 1e7 --per-decade 1">run twoport: sp, top TwoPort
+
+freq        mag(S11)     phase(S11)    mag(S12)     phase(S12)   mag(S21)     phase(S21)   mag(S22)     phase(S22)
+1.000000e5  4.999229e-1  -4.498243e-1  4.998613e-1  -1.349750e0  4.998613e-1  -1.349750e0  5.004160e-1  -4.047754e0
+1.000000e6  4.926408e-1  -4.331126e0   4.866733e-1  -1.325818e1  4.866733e-1  -1.325818e1  5.380032e-1  -3.848982e1
+1.000000e7  3.637447e-1  -9.484629e0   1.953415e-1  -6.700299e1  1.953415e-1  -6.700299e1  9.410234e-1  -1.450222e2</pre>
+
+<p>Look at <code>mag(S21)</code> first, down the rows: it is the filter. At 100&nbsp;kHz the capacitor hardly counts, and half of the wave gets through the 100&nbsp;Ω; at 10&nbsp;MHz only 0.195 of it does. Then look at <code>mag(S22)</code>, the wave sent into the far end. It climbs to 0.941: at 10&nbsp;MHz the capacitor is almost a short, and it throws nearly everything back. S12 equals S21, as in every circuit made only of resistors, capacitors and inductors: such a circuit passes a wave equally well in both directions.</p>
+
+<p>What returns depends on the cable, so the numbers mean something only together with its impedance, <code>z0</code>. It is 50&nbsp;Ω unless you say otherwise: <code>--z0 75</code> for every port, <code>--z0 50,75</code> for one each. The same impedance joins each port to ground while the operating point is found, so a port of an amplifier that must keep its bias needs a capacitor in series, as it does on the bench.</p>
+
 <h3>Describing a design: <code>piperine info</code></h3>
 
-<p><strong><code>piperine info [&lt;run&gt;]</code></strong> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, <code>where</code> condition, origin and whether they are structural; the ports; the record streams; the aliases with the instances placed through each; the <code>pub</code> items of every instance; and the <code>emit</code> sites with the fields each gives. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
+<p><strong><code>piperine info [&lt;run&gt;]</code></strong> elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, <code>where</code> condition, origin and whether they are structural; the ports; the record streams; the aliases with the instances placed through each; the operating-point variables; the <code>pub</code> items of every instance; and the <code>emit</code> sites with the fields each gives. With no run named it describes the only run, or the first when there are several; a lone <code>.msl</code> file works too. A design that does not elaborate gets the diagnostics <code>piperine check</code> prints, and exit 1.</p>
 
 <pre data-lang="sh">piperine info lowpass.msl</pre>
 
@@ -8165,6 +8480,11 @@ stream  fields
 aliases
 alias  target  bindings  instances
 
+opvars
+path              type
+Lowpass.r1.power  f64
+Lowpass.r2.power  f64
+
 items
 item  kind  type
 
@@ -8172,6 +8492,18 @@ sites
 site  fields</pre>
 
 <p>The top of <code>lowpass.msl</code> has no ports, and the design writes no records, places nothing through an alias and has no <code>pub</code> item, so those five tables are empty. The <code>origin</code> column says where each value came from: <code>default</code> is the module's default, <code>placement</code> is the block of the placement, <code>alias &lt;path&gt;</code> is the block of an alias, and <code>host</code> is a <code>set</code> made since the design was built.</p>
+
+<p>The last table is the one to look at when a model has more to tell than its voltages. <code>opvars</code> lists the <strong>operating-point variables</strong>: every <code>let</code> with a name at the top level of an <code>analog</code> block. The model computes it on the way to its currents, and a run prints it by its path, like any signal. Here is the <code>power</code> of the two resistors:</p>
+
+<pre data-lang="sh">piperine run lowpass.msl --analysis op --print r1.power --print r2.power</pre>
+
+<pre data-lang="text" data-cli-output="piperine run lowpass.msl --analysis op --print r1.power --print r2.power">run lowpass: op, top Lowpass
+
+signal            value
+Lowpass.r1.power  6.250000e-3
+Lowpass.r2.power  1.875000e-2</pre>
+
+<p>The 2.5&nbsp;V across <code>r1</code> cost it 6.25&nbsp;mW, and the 7.5&nbsp;V across <code>r2</code> cost it 18.75&nbsp;mW. You wired nothing and emitted nothing; you gave a value a name. A transistor model can name its transconductance and its threshold in this way, and they are the first things a designer asks of an operating point.</p>
 
 <p>What <code>info</code> prints, a program reads from a session as <strong>metadata</strong>, without running it:</p>
 
@@ -8184,10 +8516,10 @@ with piperine.Session("lowpass.msl", analysis="op") as session:
         print(f"{param.path}: {param.value_type}, where {param.check or '-'}")</pre>
 <pre data-lang="rust" data-host-run="metadata" data-host-lines="6-12">use std::path::Path;
 
-use piperine::{ApiProject, RequestOverrides, Session, Settings};
+use piperine::{Project, RequestOverrides, Session, Settings};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("lowpass.msl"))?;
+    let project = Project::file(Path::new("lowpass.msl"))?;
     let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let session = Session::open(&project, &spec, &Settings::from_environment()?)?;
@@ -8198,7 +8530,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }</pre>
 </div>
 
-<p>The metadata has the six tables of <code>info</code> as six lists, <code>params</code>, <code>ports</code>, <code>streams</code>, <code>aliases</code>, <code>items</code> and <code>sites</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
+<p>The metadata has the seven tables of <code>info</code> as seven lists, <code>params</code>, <code>ports</code>, <code>streams</code>, <code>aliases</code>, <code>operating_point_variables</code>, <code>items</code> and <code>sites</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
 
 <pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
 Lowpass.r1.r: f64, where (r > 0.0)
@@ -8251,7 +8583,7 @@ PASS step (1 checks)
 <tr><td><code>&lt;r&gt; runs, &lt;p&gt; passed, &lt;f&gt; failed</code></td><td>Always the last line.</td></tr>
 </tbody></table></div>
 
-<p>A <code>target</code> is an objective that reports and never fails. After the line of a run, <code>piperine test</code> prints one line per target, <code>  target &lt;name&gt; margin=&lt;value&gt;</code>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. A <code>require</code> is the constraint that fails.</p>
+<p>A <code>target</code> is an objective that reports and never fails. After the line of a run, <code>piperine test</code> prints one line per target, <code>  target &lt;name&gt; margin=&lt;value&gt;</code>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. The name is written with the path of the instance in front, as in <code>Top.mon.gain</code>, so two monitors of one kind have a line each. A <code>require</code> is the constraint that fails.</p>
 
 <p><strong><code>piperine py init</code></strong> prepares a project for the Python host of chapter 1. It creates the virtual environment <code>.venv</code> in the project, or reuses the one that is there, installs the <code>piperine</code> package and <code>pytest</code> into it, and writes a first test, <code>test_piperine.py</code> in the project's directory <code>tests</code>, unless the file exists. With <code>--run &lt;name&gt;</code> that test also runs the named run. It never changes <code>Piperine.toml</code> and never runs a test itself: <code>.venv/bin/python -m pytest</code> does. Chapter 23 has its other arguments.</p>
 
@@ -9560,12 +9892,12 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 <div class="table-wrap"><table>
 <thead><tr><th>To</th><th>Shell</th><th>In Python</th><th>In Rust</th><th>Chapter</th></tr></thead>
 <tbody>
-<tr><td>run a run of a project</td><td><code>piperine run step</code></td><td><code>Session(".", "step").run()</code></td><td><code>ApiProject::at</code>, <code>request</code>, <code>Session::open</code>, <code>run</code></td><td>1</td></tr>
-<tr><td>run a lone file</td><td><code>piperine run f.msl --analysis …</code></td><td><code>Session("f.msl", analysis=…)</code></td><td><code>ApiProject::file</code></td><td>5</td></tr>
+<tr><td>run a run of a project</td><td><code>piperine run step</code></td><td><code>Session(".", "step").run()</code></td><td><code>Project::at</code>, <code>request</code>, <code>Session::open</code>, <code>run</code></td><td>1</td></tr>
+<tr><td>run a lone file</td><td><code>piperine run f.msl --analysis …</code></td><td><code>Session("f.msl", analysis=…)</code></td><td><code>Project::file</code></td><td>5</td></tr>
 <tr><td>change a setting</td><td>a flag</td><td>a keyword</td><td>a field of <code>RequestOverrides</code></td><td>5</td></tr>
-<tr><td>read the records</td><td>the <code>@</code> lines, <code>--records</code></td><td><code>session.records</code></td><td>a <code>RecordSink</code></td><td>5</td></tr>
+<tr><td>read the records</td><td>the <code>@</code> lines, <code>--records</code></td><td><code>session.records</code></td><td>a <code>RunSink</code></td><td>5</td></tr>
 <tr><td>look at a waveform</td><td><code>--plot</code></td><td><code>table.to_pandas()</code>, <code>table.plot()</code></td><td>the rows of the table</td><td>8</td></tr>
-<tr><td>judge the checks</td><td><code>piperine test</code></td><td><code>session.verdict()</code></td><td><code>ApiVerdict</code></td><td>9</td></tr>
+<tr><td>judge the checks</td><td><code>piperine test</code></td><td><code>session.verdict()</code></td><td><code>Verdict</code></td><td>9</td></tr>
 <tr><td>keep one stream</td><td><code>--stream</code></td><td><code>streams=[…]</code></td><td><code>streams</code></td><td>10</td></tr>
 <tr><td>set a param</td><td><code>--param</code></td><td><code>params={…}</code></td><td><code>params</code></td><td>11</td></tr>
 <tr><td>check a project</td><td><code>piperine check</code></td><td><code>Project.open(…).check()</code></td><td><code>project.check()</code></td><td>12</td></tr>
@@ -9597,7 +9929,7 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
   <tbody>
   <tr><td>P0010</td><td><code>stopp = 1e-3</code> in a run table</td><td>An unknown key. The report points at it in <code>Piperine.toml</code>: <code>stop</code>.</td></tr>
   <tr><td>P0010</td><td><code>stop = "5u"</code></td><td>A value of the wrong type. Numbers are TOML numbers: <code>stop = 5e-6</code>.</td></tr>
-  <tr><td>P0010</td><td><code>analysis = "tran"</code>, or no <code>analysis</code></td><td>One of <code>op</code>, <code>dc</code>, <code>ac</code>, <code>transient</code>.</td></tr>
+  <tr><td>P0010</td><td><code>analysis = "tran"</code>, or no <code>analysis</code></td><td>One of <code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>tf</code>, <code>pz</code>, <code>sens</code>, <code>pss</code>, <code>sp</code>.</td></tr>
   <tr><td>P0010</td><td>a <code>transient</code> run with no <code>stop</code></td><td>Give the end time, greater than 0.</td></tr>
   <tr><td>P0010</td><td><code>analysis = "op"</code> with <code>stop = 1e-3</code>, or with <code>plot</code></td><td>A key its analysis does not read. Remove it, or change the analysis.</td></tr>
   <tr><td>P0010</td><td><code>per_decade</code> and <code>points</code> together, or neither</td><td>An AC grid is exactly one of the two.</td></tr>
@@ -9612,7 +9944,7 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
-  <p>The command line does four analyses and one top at a time, with the stimulus written in the bench. Sweeps over many runs, Monte Carlo and optimization are a host program's work, in Python or in Rust, on the same library the command is built on. The section before this one is the map, and chapter 23 the reference.</p>
+  <p>The command line takes one top at a time, with the stimulus written in the bench. It runs sweeps over many points, Monte Carlo and optimization from the keys of a run; what a loop of your own would do is a host program's work, in Python or in Rust, on the same library the command is built on. The section before this one is the map, and chapter 23 the reference.</p>
 </div>
 
 <div class="callout try">
@@ -11930,14 +12262,16 @@ flowchart LR
 <tr><td>Operating point</td><td><code>op</code></td><td>The equilibrium: every <code>ddt</code> is zero, digital settled.</td><td>none</td><td></td></tr>
 <tr><td>DC sweep</td><td><code>dc</code></td><td>An operating point at each value of one param.</td><td><code>sweep</code>, <code>from</code>, <code>to</code>, <code>step</code></td><td><code>plot</code></td></tr>
 <tr><td>AC</td><td><code>ac</code></td><td>The small-signal response over frequency, linearized at the operating point.</td><td><code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>plot</code></td></tr>
-<tr><td>Transient</td><td><code>transient</code></td><td>The response over time, with an adaptive step.</td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>plot</code></td></tr>
+<tr><td>Noise</td><td><code>noise</code></td><td>The noise density at one output over frequency, and its total over the band.</td><td><code>output</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>input</code></td></tr>
+<tr><td>Transient</td><td><code>transient</code></td><td>The response over time, with an adaptive step.</td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td></tr>
 <tr><td>Transfer function</td><td><code>tf</code></td><td>DC gain, input resistance and output resistance.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
 <tr><td>Pole-zero</td><td><code>pz</code></td><td>The poles and zeros of a transfer function.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
 <tr><td>Sensitivity</td><td><code>sens</code></td><td>How the printed signals move with each named param, at the operating point.</td><td><code>wrt</code></td><td></td></tr>
-<tr><td>Periodic steady state</td><td><code>pss</code></td><td>The state that repeats itself after one period, by shooting.</td><td><code>period</code></td><td><code>tstab</code>, <code>max_step</code>, <code>print_step</code>, <code>plot</code></td></tr>
+<tr><td>Periodic steady state</td><td><code>pss</code></td><td>The state that repeats itself after one period, by shooting.</td><td><code>period</code></td><td><code>tstab</code>, <code>max_step</code>, <code>print_step</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td></tr>
+<tr><td>Scattering parameters</td><td><code>sp</code></td><td>The S matrix of a circuit seen from its ports, over frequency.</td><td><code>ports</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>z0</code></td></tr>
 </tbody></table></div>
 
-<p>The solver has two more analyses that a run table does not name yet: S-parameters (the scattering matrix of an N-port), and sensitivity to many params at once by one adjoint solve. They are built and tested inside the solver, and a run cannot ask for them yet.</p>
+<p>The solver has one more analysis that a run table does not name yet: sensitivity to many params at once by one adjoint solve. It is built and tested inside the solver, and a run cannot ask for it yet.</p>
 
 <h3>Running each analysis</h3>
 
@@ -12071,7 +12405,9 @@ freq        onoise        inoise
 onoise_total  5.699734e-8
 inoise_total  4.069336e-7</pre>
 
-<p><strong>Periodic steady state.</strong> <code>period</code> is the period of the drive. The solver first runs a transient of length <code>tstab</code>, then repeats one period until the state at its end equals the state at its start; the table is one period of that orbit. It needs a circuit with a periodic source, and chapter 15 runs one.</p>
+<p><strong>Periodic steady state.</strong> <code>period</code> is the period of the drive. The solver first runs a transient of length <code>tstab</code>, then repeats one period until the state at its end equals the state at its start; the table is one period of that orbit. It needs a circuit with a periodic source, and chapter 15 runs one. With <code>fourier</code>, here or on a transient, every printed signal also gets the table of its harmonics and its distortion. A current through a capacitor is 0&nbsp;A in the row at time 0, which is the operating point's, as in ngspice; a window that begins at time 0 takes in that row, so ask for two periods or more.</p>
+
+<p><strong>Scattering parameters.</strong> <code>ports</code> names the nodes where waves enter and leave, and the grid is the one of AC. The circuit is linearized at its operating point, with each port joined to ground through its reference impedance <code>z0</code>, and excited one port at a time. Chapter 15 runs one and reads its table.</p>
 
 <h3>Finding the operating point</h3>
 
@@ -12153,9 +12489,11 @@ reltol   = 1e-4</pre>
 <tr><td><code>max_steps</code></td><td><code>transient</code>, <code>pss</code></td><td>2000000</td><td>≥ 1</td><td>The budget of step attempts, accepted or rejected. A run that uses it up stops with an error that says where it was.</td></tr>
 <tr><td><code>period</code></td><td><code>pss</code></td><td>required</td><td>&gt; 0</td><td>The period of the drive, in seconds.</td></tr>
 <tr><td><code>tstab</code></td><td><code>pss</code></td><td>0</td><td>≥ 0</td><td>The length of the transient that runs before the first period is tried.</td></tr>
+<tr><td><code>dt_min</code></td><td><code>transient</code>, <code>pss</code></td><td>1e-15 s (1 fs)</td><td>&gt; 0, and no longer than the longest step</td><td>The shortest step.</td></tr>
+<tr><td><code>ttol</code></td><td><code>transient</code>, <code>pss</code></td><td>1e-12 s (1 ps)</td><td>&gt; 0</td><td>How close in time a located crossing must be, for every <code>cross</code> that does not say. Per crossing: <code>cross(a, ttol: 1n)</code>.</td></tr>
 </tbody></table></div>
 
-<p>The shortest step is fixed at one femtosecond. A step that fails at that length ends the run with E0508, or E0504 when the step follows a digital change (chapter 14). This is what a run that exhausts a small budget prints:</p>
+<p>The shortest step is the last resort. A step that fails at that length ends the run with E0508, or E0504 when the step follows a digital change (chapter 14). This is what a run that exhausts a small budget prints:</p>
 
 <pre data-lang="sh">piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout</pre>
 <pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2-3">compiling run `filter` (top Filter) with rustc
@@ -12193,12 +12531,21 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tr><td><code>sweep</code></td><td><code>dc</code></td><td>the path of a param</td><td>The param the sweep steps.</td></tr>
 <tr><td><code>from</code>, <code>to</code></td><td><code>dc</code></td><td>any two values</td><td>The first value and the bound of the sweep.</td></tr>
 <tr><td><code>step</code></td><td><code>dc</code></td><td>not 0, and pointing from <code>from</code> toward <code>to</code></td><td>The increment. A negative step sweeps downward.</td></tr>
-<tr><td><code>from</code>, <code>to</code></td><td><code>ac</code></td><td><code>from</code> &gt; 0, <code>to</code> ≥ <code>from</code></td><td>The first and the last frequency, in hertz.</td></tr>
-<tr><td><code>per_decade</code></td><td><code>ac</code></td><td>&gt; 0</td><td>A logarithmic grid with this many points per decade.</td></tr>
-<tr><td><code>points</code></td><td><code>ac</code></td><td>&gt; 0</td><td>A linear grid with this many points in all. A run gives <code>per_decade</code> or <code>points</code>, never both.</td></tr>
-<tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code></td><td>an instance: a voltage source or a current source</td><td>The source that excites.</td></tr>
-<tr><td><code>output</code></td><td><code>tf</code>, <code>pz</code></td><td>the path of a node</td><td>The node that is measured.</td></tr>
+<tr><td><code>from</code>, <code>to</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td><code>from</code> &gt; 0, <code>to</code> ≥ <code>from</code></td><td>The first and the last frequency, in hertz.</td></tr>
+<tr><td><code>per_decade</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>&gt; 0</td><td>A logarithmic grid with this many points per decade.</td></tr>
+<tr><td><code>points</code></td><td><code>ac</code>, <code>noise</code>, <code>sp</code></td><td>&gt; 0</td><td>A linear grid with this many points in all. A run gives <code>per_decade</code> or <code>points</code>, never both.</td></tr>
+<tr><td><code>input</code></td><td><code>tf</code>, <code>pz</code>, <code>noise</code></td><td>an instance: a voltage source or a current source</td><td>The source that excites.</td></tr>
+<tr><td><code>output</code></td><td><code>tf</code>, <code>pz</code>, <code>noise</code></td><td>the path of a node; for <code>noise</code> also <code>v(a, b)</code> or <code>i(instance)</code></td><td>What is measured.</td></tr>
 <tr><td><code>wrt</code></td><td><code>sens</code></td><td>one or more param paths</td><td>The params to differentiate by.</td></tr>
+<tr><td><code>fourier</code></td><td><code>transient</code>, <code>pss</code></td><td>&gt; 0, and one period fits in the run</td><td>The fundamental of the Fourier tables, in hertz.</td></tr>
+<tr><td><code>harmonics</code></td><td><code>transient</code>, <code>pss</code></td><td>1 to 99</td><td>The harmonics each Fourier table lists, 9 by default. It needs <code>fourier</code>.</td></tr>
+<tr><td><code>ports</code></td><td><code>sp</code></td><td>one or more node paths</td><td>The ports, in order, each against ground.</td></tr>
+<tr><td><code>z0</code></td><td><code>sp</code></td><td>&gt; 0; one for all ports, or one for each</td><td>The reference impedance, in ohms, 50 by default.</td></tr>
+<tr><td><code>sweeps</code></td><td>all</td><td>an array of axes, each a <code>param</code> and its points</td><td>The params a sweep steps over.</td></tr>
+<tr><td><code>mc</code></td><td>all</td><td><code>draws</code> ≥ 1; <code>seed</code> 0 by default</td><td>A Monte Carlo run; it needs <code>vary</code>.</td></tr>
+<tr><td><code>vary</code></td><td>all</td><td><code>dist</code> is <code>normal</code> or <code>uniform</code></td><td>The params drawn; it needs <code>mc</code>.</td></tr>
+<tr><td><code>optimize</code></td><td>all</td><td><code>vary</code>, with objectives or constraints</td><td>The sizing of params.</td></tr>
+<tr><td><code>jobs</code></td><td>all</td><td>≥ 1</td><td>The points run at once; one per core by default.</td></tr>
 </tbody></table></div>
 
 <p>The remaining keys of a run choose the design and the output, and have nothing to do with the solver: <code>bench</code>, <code>top</code>, <code>params</code>, <code>print</code>, <code>streams</code>, <code>csv</code>, <code>records</code>, <code>plot</code>, <code>all_checks</code>. Chapter 15 documents each with an example.</p>
@@ -12211,8 +12558,6 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <thead><tr><th>Quantity</th><th>Value</th><th>Where a design can change it</th></tr></thead>
 <tbody>
 <tr><td><code>gmin</code></td><td>1e-12 S</td><td>Nowhere. It is the smallest conductance a junction model adds, and a model reads it with <code>gmin()</code>.</td></tr>
-<tr><td>shortest time step</td><td>1e-15 s (1 fs)</td><td>Nowhere.</td></tr>
-<tr><td><code>ttol</code></td><td>1e-12 s (1 ps)</td><td>Per crossing: <code>cross(a, ttol: 1n)</code>. How close in time a located crossing must be.</td></tr>
 <tr><td><code>etol</code></td><td>the run's <code>vntol</code></td><td>Per crossing: <code>cross(a, etol: 1m)</code>. How close to zero the potential must be.</td></tr>
 <tr><td>integration method</td><td>TR-BDF2</td><td>Nowhere. There is one method.</td></tr>
 <tr><td>rescue of an operating point</td><td>gmin stepping, then source stepping</td><td>Nowhere. Both are tried, in that order, whenever the direct solve fails.</td></tr>
@@ -12384,7 +12729,7 @@ flowchart TD
 <div class="table-wrap"><table>
 <thead><tr><th>Crate</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>piperine-cli</code></td><td>The <code>piperine</code> command of chapter 15 and its seven commands. It reads the command line, calls <code>piperine-api</code> and lays out the text; every rule of what a run prints and judges lives in the library.</td></tr>
+<tr><td><code>piperine-cli</code></td><td>The <code>piperine</code> command of chapter 15. It reads the command line, calls <code>piperine-api</code> and lays out the text; every rule of what a run prints and judges lives in the library.</td></tr>
 <tr><td><code>piperine-api</code></td><td>The library a Rust program uses to drive Piperine, small on purpose: a <code>Project</code> found from its <code>Piperine.toml</code>, the runs it describes, a <code>Session</code> that compiles one run's top and runs its analysis, and the result as a table of values and the records your models emit. The command line is built on it.</td></tr>
 <tr><td><code>piperine-project</code></td><td>Reads <code>Piperine.toml</code>, finds the crates your project depends on and pins them in the lockfile.</td></tr>
 <tr><td><code>piperine-language</code></td><td>The language. It parses your files, builds the object model of chapter 17 with every name resolved, checks types and places, and elaborates the design: parameters folded, instances walked, one body per variant. It also holds the formatter behind <code>piperine fmt</code>, which keeps every comment.</td></tr>
@@ -12414,7 +12759,7 @@ flowchart TD
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and what the library does not do yet.</p>
+  <p>By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and how a program stops a transient in the middle, acts on it and goes on.</p>
 </div>
 
 <p>Part 1 taught the host one run at a time, in the chapter where each thing was needed. This chapter is the reference behind those boxes. It repeats none of them; it gives the whole of each part, and the differences between the two languages.</p>
@@ -12442,13 +12787,15 @@ flowchart TD
 <div class="table-wrap"><table>
 <thead><tr><th>In Rust</th><th>In Python</th><th>What differs</th></tr></thead>
 <tbody>
-<tr><td><code>ApiProject::at</code>, <code>ApiProject::file</code></td><td><code>Project.open(path)</code></td><td>Python decides by the path: a directory is a project, a <code>.msl</code> file a lone file.</td></tr>
+<tr><td><code>Project::at</code>, <code>Project::file</code></td><td><code>Project.open(path)</code></td><td>Python decides by the path: a directory is a project, a <code>.msl</code> file a lone file.</td></tr>
 <tr><td><code>project.request(name, &amp;overrides)</code>, then <code>Session::open</code></td><td><code>project.session(name, **keywords)</code>, or <code>Session(path, name, **keywords)</code></td><td>Python selects the run and opens the session in one call.</td></tr>
 <tr><td><code>RequestOverrides { … }</code></td><td>keyword arguments</td><td>The same keys; three spellings differ (below).</td></tr>
 <tr><td><code>Settings</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
-<tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you.</td></tr>
+<tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you, and takes a sink if you give one.</td></tr>
+<tr><td><code>At::Start</code>, <code>At::Now</code>, <code>At::Time(t)</code></td><td><code>piperine.START</code>, <code>piperine.NOW</code>, a number of seconds</td><td>In Rust the time of an action is always written. In Python <code>set</code> and <code>drive</code> take <code>START</code> when you leave it out, <code>force</code> and <code>release</code> take <code>NOW</code>.</td></tr>
 <tr><td><code>Table</code>, <code>TableCell</code></td><td><code>Table</code>, NumPy arrays</td><td>Rows of cells in Rust, columns in Python.</td></tr>
-<tr><td><code>ApiVerdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
+<tr><td><code>Verdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
+<tr><td><code>session.outcome()</code></td><td><code>session.outcome</code></td><td>A method in Rust, a property in Python. <code>fourier</code> is a list in Rust, a mapping by signal in Python.</td></tr>
 <tr><td><code>Failure</code> and its variants</td><td><code>Failure</code> and its subclasses</td><td>A <code>Result</code> in Rust, an exception in Python.</td></tr>
 <tr><td><code>SessionBuilt</code></td><td><code>Built</code></td><td>An enum in Rust, a <code>kind</code> and a <code>source</code> in Python.</td></tr>
 <tr><td>methods: <code>project.name()</code>, <code>session.top()</code></td><td>properties: <code>project.name</code>, <code>session.top</code></td><td>Spelling only.</td></tr>
@@ -12478,9 +12825,9 @@ flowchart TD
 <div class="table-wrap"><table>
 <thead><tr><th>In Rust</th><th>In Python</th><th>What it is</th></tr></thead>
 <tbody>
-<tr><td><code>ApiProject::at(dir)</code></td><td><code>Project.open(dir)</code></td><td>The project whose <code>Piperine.toml</code> is in <code>dir</code>.</td></tr>
-<tr><td><code>ApiProject::file(path)</code></td><td><code>Project.open(path)</code></td><td>A lone <code>.msl</code> file, by the rules of chapter 15: a crate by itself, or a bench of the project around it.</td></tr>
-<tr><td><code>ApiProject::discover(start)</code></td><td>none</td><td>The project found upward from <code>start</code>, as the command finds it. Python opens the path it is given.</td></tr>
+<tr><td><code>Project::at(dir)</code></td><td><code>Project.open(dir)</code></td><td>The project whose <code>Piperine.toml</code> is in <code>dir</code>.</td></tr>
+<tr><td><code>Project::file(path)</code></td><td><code>Project.open(path)</code></td><td>A lone <code>.msl</code> file, by the rules of chapter 15: a crate by itself, or a bench of the project around it.</td></tr>
+<tr><td><code>Project::discover(start)</code></td><td>none</td><td>The project found upward from <code>start</code>, as the command finds it. Python opens the path it is given.</td></tr>
 <tr><td><code>name()</code>, <code>directory()</code></td><td><code>name</code>, <code>directory</code></td><td>The package's name, or the stem of a lone file; the directory.</td></tr>
 <tr><td><code>runs()</code></td><td><code>runs</code></td><td>The runs of the manifest in its order: each a <code>RunSpec</code> in Rust, its name in Python. Empty for a lone file.</td></tr>
 <tr><td><code>check()</code></td><td><code>check()</code></td><td>Every stage before the design is built, as <code>piperine check</code>. On success a <code>Checked</code>: the package, the number of crates and of runs, and whether a top was type-checked.</td></tr>
@@ -12497,10 +12844,16 @@ flowchart TD
 <tbody>
 <tr><td><code>bench</code>, <code>csv</code>, <code>records</code>, <code>plot</code></td><td>a path</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
 <tr><td><code>top</code>, <code>analysis</code>, <code>sweep</code>, <code>input</code>, <code>output</code></td><td>a string</td><td><code>Option&lt;String&gt;</code></td></tr>
-<tr><td><code>stop</code>, <code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>to</code>, <code>step</code>, <code>reltol</code>, <code>abstol</code>, <code>vntol</code>, <code>trtol</code>, <code>temp</code>, <code>resolution</code>, <code>period</code>, <code>tstab</code></td><td>a number</td><td><code>Option&lt;f64&gt;</code></td></tr>
-<tr><td><code>per_decade</code>, <code>points</code>, <code>maxrounds</code>, <code>maxmicro</code>, <code>max_steps</code></td><td>a whole number, zero or more</td><td><code>Option&lt;u32&gt;</code></td></tr>
+<tr><td><code>stop</code>, <code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>to</code>, <code>step</code>, <code>reltol</code>, <code>abstol</code>, <code>vntol</code>, <code>trtol</code>, <code>ttol</code>, <code>dt_min</code>, <code>temp</code>, <code>resolution</code>, <code>period</code>, <code>tstab</code>, <code>fourier</code></td><td>a number</td><td><code>Option&lt;f64&gt;</code></td></tr>
+<tr><td><code>per_decade</code>, <code>points</code>, <code>maxrounds</code>, <code>maxmicro</code>, <code>max_steps</code>, <code>harmonics</code></td><td>a whole number, zero or more</td><td><code>Option&lt;u32&gt;</code></td></tr>
 <tr><td><code>all_checks</code></td><td><code>True</code> or <code>False</code></td><td><code>Option&lt;bool&gt;</code></td></tr>
-<tr><td><code>print</code>, <code>streams</code></td><td>a list of strings</td><td><code>Vec&lt;String&gt;</code></td></tr>
+<tr><td><code>print</code>, <code>streams</code>, <code>sweeps</code>, <code>vary</code></td><td>a list of strings</td><td><code>Vec&lt;String&gt;</code></td></tr>
+<tr><td><code>ports</code></td><td>a list of strings</td><td><code>Option&lt;Vec&lt;String&gt;&gt;</code></td></tr>
+<tr><td><code>z0</code></td><td>a number for every port, or a list with one for each</td><td><code>Option&lt;Vec&lt;f64&gt;&gt;</code></td></tr>
+<tr><td><code>mc</code></td><td>a string, as the flag takes it</td><td><code>Option&lt;String&gt;</code></td></tr>
+<tr><td><code>jobs</code></td><td>a whole number</td><td><code>Option&lt;usize&gt;</code></td></tr>
+<tr><td><code>cancel</code></td><td>a <code>CancelToken</code> (below)</td><td>not a field here: <code>spec.options.cancel</code></td></tr>
+<tr><td><code>table_file</code>, <code>record_file</code></td><td>a path</td><td>not fields here: <code>spec.options.table_file</code>, <code>spec.options.record_file</code></td></tr>
 <tr><td><code>wrt</code></td><td><code>wrt</code>, a list of strings</td><td><code>with_respect_to</code>, a <code>Vec&lt;String&gt;</code></td></tr>
 <tr><td><code>params</code>, <code>nodeset</code>, <code>simparam</code></td><td>a dictionary from a name to a number, or a list of pairs</td><td><code>Vec&lt;(String, f64)&gt;</code></td></tr>
 <tr><td><code>param_texts</code></td><td>a dictionary from a param's path to a text</td><td><code>Vec&lt;(String, String)&gt;</code></td></tr>
@@ -12512,7 +12865,7 @@ flowchart TD
 <li><strong><code>from</code> is a word of Python.</strong> It cannot be written as a keyword, so it travels in a dictionary: <code>Session("divider.msl", analysis="ac", **{"from": 1e3, "to": 1e6}, per_decade=1)</code>.</li>
 <li><strong><code>time_resolution</code></strong> is a second name of <code>resolution</code> in Python only. Giving both is refused.</li>
 <li><strong><code>params</code> and <code>param_texts</code></strong> are the two halves of <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set.</li>
-<li><strong><code>csv</code>, <code>records</code> and <code>plot</code></strong> name files the command writes. They are part of a request, so a program may pass them, and the library writes no file for them: a host writes what it wants from the table and the records.</li>
+<li><strong><code>csv</code>, <code>records</code> and <code>plot</code></strong> name files the command writes. They are part of a request, so a program may pass them, and the library writes no file for them: a host writes what it wants from the table and the records. For a run too long to keep in memory, <code>table_file</code> and <code>record_file</code> have the library write the table as CSV and the records as JSON lines while the run goes. They belong to one run, so a batch does not take them.</li>
 </ul>
 
 <p>In Python a keyword the library does not know, or a value of the wrong kind, is refused with P0010 before anything is read; in Rust the compiler has already said so.</p>
@@ -12523,25 +12876,27 @@ flowchart TD
 
 <ol class="steps">
 <li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
-<li><strong>Prepare.</strong> Before the run, a program may read the metadata and schedule the actions of the table below.</li>
-<li><strong>Run, once.</strong> <code>run</code> executes the request's analysis and gives its table. A second <code>run</code> is refused with a <code>BackendError</code> (<code>Failure::Backend</code> in Rust): open another session, which costs no second compilation.</li>
-<li><strong>Read.</strong> The table, the records and the verdict of the completed run.</li>
+<li><strong>Prepare.</strong> Before the run, a program may read the metadata and give the actions of the table below.</li>
+<li><strong>Run.</strong> <code>run</code> executes the request's analysis and gives its table. A transient may also go in pieces, with <code>run_until</code> (next section). What has run does not run again: a second <code>run</code> is refused with P0012, a <code>HostError</code>. Open another session, which costs no second compilation.</li>
+<li><strong>Read.</strong> The table, the records, the verdict and the outcome of the completed run.</li>
 <li><strong>Close.</strong> In Rust the session is released when it goes out of scope. In Python <code>close()</code> releases it, a second <code>close()</code> does nothing, and <code>with</code> closes for you. A table, the records and the verdict you already hold stay valid after the close.</li>
 </ol>
 
-<p>The actions are the ways a program acts on a design from outside. Each is scheduled before the run and takes effect at the time it names; the solver lands exactly there.</p>
+<p>The actions are the ways a program acts on a design from outside. Each takes effect at the time it names; the solver lands exactly there.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Action, in both languages</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>source(port, source)</code></td><td>Gives a node port of the top a source to ground before the run: a <code>NodeSource</code> with a DC value, optionally an AC magnitude and phase (<code>with_ac</code>) and the corners of a piecewise-linear waveform (<code>with_corners</code>).</td></tr>
-<tr><td><code>source_at(port, value, at)</code></td><td>Changes that source's value at the time <code>at</code>.</td></tr>
-<tr><td><code>drive(port, value, at)</code></td><td>Drives a discrete <code>in</code> port of the top with a value at the time <code>at</code>.</td></tr>
-<tr><td><code>drive_pattern(port, pattern, at)</code></td><td>Drives a <code>Logic&lt;N&gt;</code> input with a four-state pattern such as <code>"10xz"</code>.</td></tr>
-<tr><td><code>set_at(path, value, at)</code></td><td>Sets a param to a value at the time <code>at</code>.</td></tr>
-<tr><td><code>set_text(path, text)</code></td><td>Sets a param from a text, read as its type reads it, before the run.</td></tr>
+<tr><td><code>drive(port, value, at)</code></td><td>Drives a discrete <code>in</code> port of the top, or changes the value of a source. A <code>Logic&lt;N&gt;</code> input takes a four-state pattern such as <code>"10xz"</code>.</td></tr>
+<tr><td><code>set(path, value, at)</code></td><td>Sets a param. A text is read as the param's type reads it.</td></tr>
+<tr><td><code>force(path, value, at)</code></td><td>Holds a carrier or a node at a value, whatever the design does to it.</td></tr>
+<tr><td><code>release(path, at)</code></td><td>Lets go of what was forced.</td></tr>
+<tr><td><code>forceable(node)</code></td><td>Names, before the run, a node you will force.</td></tr>
 <tr><td><code>subscribe(streams)</code></td><td>Narrows the record streams the session delivers.</td></tr>
 </tbody></table></div>
+
+<p>In Python a value is a plain <code>float</code>, <code>int</code>, <code>bool</code> or <code>str</code>. In Rust it is a <code>HostValue</code>, whose variants are those kinds: <code>HostValue::Real(1e3)</code>.</p>
 
 <p>An action is checked when it is given. A name that is no port, no param or no stream of the design is E0801, and a value the design refuses is E0802; a refused action changes nothing. Here is one of them at work on the divider of chapter 11: a transient in which the program sets <code>r2</code> from 4&nbsp;kΩ to 1&nbsp;kΩ at 20&nbsp;µs.</p>
 
@@ -12549,24 +12904,22 @@ flowchart TD
 <pre data-lang="python" data-host-run="actions">import piperine
 
 with piperine.Session("divider.msl", analysis="transient", stop=40e-6, print_step=10e-6, print=["b"]) as session:
-    session.set_at("r2.r", 1e3, 20e-6)
+    session.set("r2.r", 1e3, 20e-6)
     table = session.run()
 
 for time, b in zip(table["time"], table["Divider.b"]):
     print(f"{time * 1e6:.0f} us: b = {b:.3f} V")</pre>
-<pre data-lang="rust" data-host-run="actions" data-host-lines="8-19">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="actions" data-host-lines="6-17">use std::path::Path;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{At, HostValue, Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("divider.msl"))?;
+    let project = Project::file(Path::new("divider.msl"))?;
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(40e-6), print_step: Some(10e-6), print: vec!["b".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    session.set_at("r2.r", 1e3, 20e-6)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    session.set("r2.r", HostValue::Real(1e3), At::Time(20e-6))?;
+    let table = session.run(&mut Verdict::new())?;
 
     for row in &table.rows {
         if let [TableCell::Real(time), TableCell::Real(b)] = row.as_slice() {
@@ -12584,6 +12937,127 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 40 us: b = 2.521 V</pre>
 
 <p>Up to 20&nbsp;µs the node charges toward the 4&nbsp;V of chapter 11. From there it heads for 2.5&nbsp;V, the divider of two equal resistors.</p>
+
+<h3>A transient in pieces</h3>
+
+<p>Every action so far had a time you knew before the run. Some questions have no such time. Suppose you want to know how the divider recovers when something drags its output down just after it came up. "Just after it came up" is an event of the circuit, and only the run finds it.</p>
+
+<p>So you let the transient run until the event, and there it stands still. No simulated time passes while your program looks around, decides and acts. Then it goes on from the same instant. The sequence has four moves:</p>
+
+<ol class="steps">
+<li><strong>Wait.</strong> <code>run_until</code> runs the transient until something you name happens, and tells you where it stopped and why.</li>
+<li><strong>Look.</strong> <code>read</code> gives the value of any signal at that instant, whether the run prints it or not. Looking changes nothing.</li>
+<li><strong>Act.</strong> <code>force</code> takes hold of a signal, and <code>release</code> lets it go. <code>set</code> and <code>drive</code> work here too.</li>
+<li><strong>Go on.</strong> The next <code>run_until</code> continues the same transient. With nothing to wait for, it runs to the end.</li>
+</ol>
+
+<p>Here they are on the same divider. The program waits until <code>b</code> has climbed to 3&nbsp;V, holds it at 0.5&nbsp;V until 20&nbsp;µs, as a heavy load would, lets go, and waits for 3&nbsp;V again:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="sequence">import piperine
+from piperine import Wait
+
+with piperine.Session("divider.msl", analysis="transient", stop=50e-6, print=["b"]) as session:
+    def show(stop):
+        print(f"{stop.at.time * 1e6:.1f} us: b = {session.read('b'):.2f} V")
+
+    session.forceable("b")
+    up = Wait.cross("v(b)", 3.0, "rising")
+
+    show(session.run_until(up))
+    session.force("b", 0.5)
+    show(session.run_until(stop=20e-6))
+    session.release("b")
+    show(session.run_until(up))
+    show(session.run_until())</pre>
+<pre data-lang="rust" data-host-run="sequence" data-host-lines="6-30">use std::path::Path;
+
+use piperine::{At, CrossDirection, Failure, HostValue, Project, RequestOverrides, Session, Settings, Stop, TableCell, Unobserved, Wait};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("divider.msl"))?;
+    let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(50e-6), print: vec!["b".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let show = |session: &Session, stop: &Stop| -> Result<(), Failure> {
+        if let TableCell::Real(b) = session.read("b")? {
+            println!("{:.1} us: b = {b:.2} V", stop.at.time * 1e6);
+        }
+        Ok(())
+    };
+
+    session.forceable("b")?;
+    let up = [Wait::Cross { probe: "v(b)".into(), level: 3.0, direction: CrossDirection::Rising }];
+
+    let stop = session.run_until(&up, None, &mut Unobserved)?;
+    show(&session, &stop)?;
+    session.force("b", HostValue::Real(0.5), At::Now)?;
+    let stop = session.run_until(&[], Some(20e-6), &mut Unobserved)?;
+    show(&session, &stop)?;
+    session.release("b", At::Now)?;
+    let stop = session.run_until(&up, None, &mut Unobserved)?;
+    show(&session, &stop)?;
+    let stop = session.run_until(&[], None, &mut Unobserved)?;
+    show(&session, &stop)?;
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="sequence">11.1 us: b = 3.00 V
+20.0 us: b = 0.50 V
+30.0 us: b = 3.00 V
+50.0 us: b = 3.92 V</pre>
+
+<p>Read the output line by line:</p>
+
+<ul>
+<li><strong>The first line is the event.</strong> The program never said 11.1&nbsp;µs. The solver found the instant at which <code>v(b)</code> passed 3&nbsp;V, the way it locates a <code>cross</code> of the model.</li>
+<li><strong>The second line is the force at work.</strong> The divider pulls toward 4&nbsp;V, and the node stays at 0.5&nbsp;V. This stop came from a time, not from an event.</li>
+<li><strong>The third line is the answer.</strong> The output needed 10&nbsp;µs to come back to 3&nbsp;V. The first climb took 11.1&nbsp;µs, because it began at 0&nbsp;V and not at 0.5&nbsp;V.</li>
+<li><strong>The last line is the end of the run.</strong> The capacitor goes on charging as if nothing had happened.</li>
+</ul>
+
+<p>Three things in the program deserve a word.</p>
+
+<ul>
+<li><strong><code>forceable</code> comes before the run.</strong> To hold a node, the solver needs a source on it, and a design cannot gain a part while it runs. The source is there from the start and carries no current until you force the node. A node you did not name is refused with P0013. A <code>Bit</code>, or any other discrete signal, needs no such notice.</li>
+<li><strong>A force shows in the next step.</strong> Read <code>b</code> right after <code>force</code>, and it is still 3&nbsp;V: time has not moved, and nothing was solved. That is why the program runs on before it looks.</li>
+<li><strong>It is one run.</strong> <code>session.table()</code> gives the rows from 0&nbsp;s to where the run is now, in one table, with no gap at the stops. Each force and each release is also a record of the stream <code>sim</code>, with the fields <code>kind</code>, <code>target</code> and, for a force, <code>value</code>, so a saved run says what was done to the design.</li>
+</ul>
+
+<p>A crossing is one of the things to wait for. These are all of them:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Python</th><th>In Rust</th><th>The run stops when</th></tr></thead>
+<tbody>
+<tr><td><code>Wait.change(path)</code></td><td><code>Wait::Change(path)</code></td><td>a discrete signal changes; its first value, at time zero, is a change</td></tr>
+<tr><td><code>Wait.rise(path)</code>, <code>Wait.fall(path)</code></td><td><code>Wait::Rise(path)</code>, <code>Wait::Fall(path)</code></td><td>a <code>Bit</code> goes from false to true, or from true to false</td></tr>
+<tr><td><code>Wait.equals(path, value)</code></td><td><code>Wait::Equals(path, value)</code></td><td>a discrete signal changes to that value: the state of a machine, for one</td></tr>
+<tr><td><code>Wait.record(stream)</code></td><td><code>Wait::Record(stream)</code></td><td>the model writes a record to that stream; you get the record with the stop</td></tr>
+<tr><td><code>Wait.time(t)</code></td><td><code>Wait::Time(t)</code></td><td>that time comes</td></tr>
+<tr><td><code>Wait.cross(probe, level, direction)</code></td><td><code>Wait::Cross { probe, level, direction }</code></td><td>a voltage, <code>v(a)</code> or <code>v(a, b)</code>, passes the level, <code>"rising"</code>, <code>"falling"</code> or <code>"either"</code></td></tr>
+</tbody></table></div>
+
+<p>Give several waits in a list, and the run stops at the first that happens. The stop says which: <code>StopReason::Wait</code> in Rust holds the <code>index</code> of the wait in your list, and in Python <code>stop.reason</code> is <code>"wait"</code> and <code>stop.index</code> its place, counted from 0. If two happen at one instant, you get the one you listed first. Always give a <code>stop</code> as well when the event may never come, and look at the reason before you trust what you read.</p>
+
+<p>The session knows where it is, and <code>session.state</code>, a method in Rust, tells you:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>State</th><th>How it got there</th><th>What you can do</th></tr></thead>
+<tbody>
+<tr><td><code>Ready</code></td><td>opened, not run</td><td>Give sources and actions, name the nodes to force, run.</td></tr>
+<tr><td><code>Suspended</code></td><td>a wait, a stop or a cancel</td><td>Read, act, go on.</td></tr>
+<tr><td><code>Finished</code></td><td>the end of the run, or a <code>finish</code> of the model</td><td>Read. After a transient, <code>continue_to(t)</code> gives it a later end and the next <code>run_until</code> goes on. <code>analyze_here</code> runs an operating point, a DC sweep, an AC sweep or a noise run on the circuit as the transient left it, and changes nothing in the transient.</td></tr>
+<tr><td><code>Failed</code></td><td>the solver failed</td><td>Open another session. The refusals name the failure.</td></tr>
+</tbody></table></div>
+
+<p>A call the state does not take is refused with P0012, and the session stays as it was. After a <code>finish</code> of the model a run cannot be continued: the model said it was over.</p>
+
+<p><code>analyze_here</code> takes the names of the signals you want, the <code>print</code> of that analysis: <code>session.analyze_here("op", print=["b"])</code> in Python, <code>session.analyze_here(RequestAnalysis::Op, &amp;["b".to_string()], sink)</code> in Rust. A name the analysis cannot give is an error, a discrete signal in an AC sweep for one. Leave the list out, empty in Rust, and you get those signals of the run's own <code>print</code> that the analysis can give. A <code>let</code> of the model is there only if the <code>print</code> of the run names it.</p>
+
+<p>Two costs are worth knowing. The first is in the last digits. A stop at a time or at a crossing adds a time point, so the steps after it fall in slightly different places, and voltages may differ from the uninterrupted run in the last digits the tolerances allow. The second cost is speed. The simulator joins parts of a digital design into units that run as one piece, and it cannot stand still inside one. A run that begins with a wait, a stop or a forced discrete signal is made without them, so a large digital design runs slower. A run that began without any of these keeps its units, and a later wait on a discrete signal is refused with P0014.</p>
+
+<p>When should the sequence live in the bench instead? A bench written in MSL runs from the command line and at full speed, so a stimulus you can write there belongs there. Come to the program when the next move depends on something only the program knows, or when you want to break something the design would never break by itself.</p>
 
 <h3>The table and its values</h3>
 
@@ -12632,32 +13106,97 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>time</code></td><td>The instant, in seconds.</td></tr>
 <tr><td><code>instance</code></td><td>The path of the instance that wrote it.</td></tr>
 <tr><td><code>stream</code></td><td>The stream's name, as written in the <code>emit</code>.</td></tr>
-<tr><td><code>fields</code></td><td>The fields as pairs of a name and a typed value, in the order of the source. A value is an <code>ApiRecordField</code> in Rust, with the variants of a cell and <code>Variant</code> for an enum's variant name; in Python it is the value of the table above. Python adds <code>record.field(name)</code>.</td></tr>
+<tr><td><code>fields</code></td><td>The fields as pairs of a name and a typed value, in the order of the source. A value is a <code>RecordField</code> in Rust, with the variants of a cell and <code>Variant</code> for an enum's variant name; in Python it is the value of the table above. Python adds <code>record.field(name)</code>.</td></tr>
 <tr><td><code>iteration</code></td><td>The Newton iteration, for a record written from an <code>analog</code> block (chapter 8); none for the record of a reaction.</td></tr>
 <tr><td><code>analysis</code></td><td>The analysis that was running, when the record carries it.</td></tr>
 </tbody></table></div>
 
-<p>The two languages differ in when a program sees a record. In Rust, <code>run</code> takes a sink, any value that implements <code>RecordSink</code>, and calls its <code>record</code> for each record at the moment the solver accepts it, so a host in Rust can print or count while a long run is going. The sink is passed as <code>Rc&lt;RefCell&lt;…&gt;&gt;</code> so that the program keeps a handle on it. In Python the library is the sink: <code>session.records</code> is a list of everything delivered so far, in order, and reading it takes nothing away. No Python code of yours is called while the solver runs.</p>
+<p>The two languages differ in when a program sees a record. In Rust, <code>run</code> takes a sink, any value that implements <code>RunSink</code>, and calls its <code>record</code> for each record at the moment the solver accepts it, so a host in Rust can print or count while a long run is going. The sink is lent for that one call, as <code>&amp;mut</code>, so the program reads what it kept as soon as the run is over. In Python the library keeps them: <code>session.records</code> is a list of everything delivered so far, in order, and reading it takes nothing away.</p>
+
+<p>A sink sees more than records. During a transient its <code>row</code> gets each row of the table when nothing can change it any more, and its <code>progress</code> gets each accepted step: the instant, the stop of the run and the count of steps. This is how a long run draws its curve or its progress bar while it goes. In Python any object with one or more of the methods <code>record</code>, <code>row</code> and <code>progress</code> is a sink: <code>session.run_until(sink=mine)</code>. A sink watches and does nothing else. One that calls its own session gets a <code>HostError</code>.</p>
 
 <p>Both languages keep the records delivered before a failure. A run that fails gives no table, and what it wrote up to that instant is still there to read.</p>
 
 <h3>The verdict</h3>
 
 <div class="table-wrap"><table>
-<thead><tr><th>In Rust: <code>ApiVerdict</code></th><th>In Python: <code>Verdict</code></th><th>What it holds</th></tr></thead>
+<thead><tr><th>In Rust: <code>Verdict</code></th><th>In Python: <code>Verdict</code></th><th>What it holds</th></tr></thead>
 <tbody>
 <tr><td><code>passed()</code></td><td><code>passed</code></td><td>True when no check failed and the model called no <code>fatal</code>.</td></tr>
 <tr><td><code>checks()</code></td><td><code>checks</code></td><td>How many records the run wrote to <code>checks</code>, passing ones included.</td></tr>
 <tr><td><code>failed()</code></td><td><code>failed</code></td><td>The records of the checks whose <code>pass</code> was not true.</td></tr>
 <tr><td><code>fatal()</code></td><td><code>fatal</code></td><td>The record of the model's <code>fatal</code>, with its message among the fields, or none.</td></tr>
-<tr><td><code>targets()</code></td><td><code>targets</code></td><td>The last margin of each <code>target</code>, by name, in the order of first writing. A margin informs; it never fails a run.</td></tr>
+<tr><td><code>targets()</code></td><td><code>targets</code></td><td>The last margin of each <code>target</code> of each instance, by the target's full path, in the order of first writing. A margin informs; it never fails a run.</td></tr>
 </tbody></table></div>
 
-<p>In Rust a verdict is built in one of two ways: hand <code>ApiVerdict::new()</code> to <code>run</code> as the sink, as chapter 9 does, or call <code>ApiVerdict::judge(&amp;records)</code> on records another sink kept. As a sink it stores only the failures, so a long run with a million passing checks costs no memory. In Python <code>session.verdict()</code> is asked after the run; before one there is no verdict, and asking is an error.</p>
+<p>In Rust a verdict is built in one of two ways: hand <code>Verdict::new()</code> to <code>run</code> as the sink, as chapter 9 does, or call <code>Verdict::judge(&amp;records)</code> on records another sink kept. As a sink it stores only the failures, so a long run with a million passing checks costs no memory. In Python <code>session.verdict()</code> is asked after the run; before one there is no verdict, and asking is an error.</p>
+
+<h3>The outcome</h3>
+
+<p>Some of what a run finds does not fit in its table. The harmonics of a wave are one row per harmonic, not one per instant; the total noise of a band is a single number. The command shows such things under the table (chapter 15). A program reads them from the <strong>outcome</strong> of the session, after the run. Here is the square wave over an RC of chapter 15, <code>pulse.msl</code>, asked for the harmonics of its output:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="outcome">import piperine
+
+with piperine.Session("pulse.msl", analysis="pss", period=4e-6, tstab=8e-6, max_step=1e-9, print=["vout"], fourier=250e3) as session:
+    session.run()
+    found = session.outcome.fourier["Steady.vout"]
+
+for harmonic in found.harmonics[1:6:2]:
+    print(f"{harmonic.frequency / 1e3:.0f} kHz: {harmonic.magnitude:.3f} V")
+print(f"THD = {found.thd:.1f} %")</pre>
+<pre data-lang="rust" data-host-run="outcome" data-host-lines="7-24">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, Verdict};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("pulse.msl"))?;
+    let flags = RequestOverrides {
+        analysis: Some("pss".into()),
+        period: Some(4e-6),
+        tstab: Some(8e-6),
+        max_step: Some(1e-9),
+        print: vec!["vout".into()],
+        fourier: Some(250e3),
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    session.run(&mut Verdict::new())?;
+
+    let found = session.outcome().fourier_of("Steady.vout").ok_or("no Fourier table")?;
+    for harmonic in found.harmonics.iter().skip(1).step_by(2).take(3) {
+        println!("{:.0} kHz: {:.3} V", harmonic.frequency / 1e3, harmonic.magnitude);
+    }
+    println!("THD = {:.1} %", found.thd);
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="outcome">250 kHz: 0.342 V
+750 kHz: 0.044 V
+1250 kHz: 0.016 V
+THD = 14.0 %</pre>
+
+<p>The programs walk the odd harmonics, because this wave has no others. The distortion comes out a little above the 13.7&nbsp;% of chapter 15: with no <code>harmonics</code> in the request the table goes up to the ninth, and the seventh and the ninth add their share.</p>
+
+<p>The outcome has one section for each kind of report. A run fills the sections of its analysis and leaves the others empty, and before the run they are all empty, except <code>fusion</code>, which is settled when the session opens.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Section</th><th>Filled by</th><th>What it holds</th><th>In Python</th></tr></thead>
+<tbody>
+<tr><td><code>noise</code></td><td>a <code>noise</code> run</td><td>The densities by frequency, the totals of the band, and the share of each group of noise sources.</td><td>yes</td></tr>
+<tr><td><code>fourier</code></td><td>a <code>transient</code> or a <code>pss</code> with <code>fourier</code></td><td>A table for each printed signal: <code>harmonics</code>, with the mean at index 0, and <code>thd</code>, <code>hd2</code> and <code>hd3</code> in percent. A harmonic has <code>index</code>, <code>frequency</code>, <code>magnitude</code>, <code>phase</code>, <code>normalized_magnitude</code> and <code>normalized_phase</code>.</td><td>yes</td></tr>
+<tr><td><code>statistics</code></td><td>a <code>transient</code></td><td>How the time steps were spent: accepted, rejected and why.</td><td>yes</td></tr>
+<tr><td><code>timing</code></td><td>a <code>transient</code></td><td>How long the setup, the steps and the end of the run took.</td><td>no</td></tr>
+<tr><td><code>fusion</code></td><td>opening the session</td><td>Which instances run as one compiled unit, and why the others do not.</td><td>no</td></tr>
+</tbody></table></div>
+
+<p>If the run is over and you forgot to ask, the table is enough. <code>piperine.Fourier.of(table, "Steady.vout", 250e3)</code> in Python and <code>Fourier::of(&amp;table, "Steady.vout", &amp;FourierRequest::new(250e3))</code> in Rust compute the same thing from any table whose first column is the time. They see only the rows you kept, so keep them close together: a <code>print_step</code> of a quarter of a period has lost the harmonics.</p>
 
 <h3>The metadata</h3>
 
-<p><code>session.metadata()</code> describes the design of an open session, before or after its run, and is what <code>piperine info</code> prints (chapter 15). It has six lists, each in the order of the declarations:</p>
+<p><code>session.metadata()</code> describes the design of an open session, before or after its run, and is what <code>piperine info</code> prints (chapter 15). It has seven lists, each in the order of the declarations:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>List</th><th>Each entry has</th></tr></thead>
@@ -12666,6 +13205,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>ports</code></td><td>The ports of the top: <code>name</code>, <code>direction</code> (<code>in</code>, <code>out</code> or <code>inout</code>) and <code>value_type</code>, a type or a nature.</td></tr>
 <tr><td><code>streams</code></td><td><code>path</code>, the stream under its instance, and <code>fields</code>, each value field's name with its type.</td></tr>
 <tr><td><code>aliases</code></td><td>Each alias of the design: <code>path</code>, <code>target</code> as written, <code>bindings</code> of its own block as written (the param's name and the text of its value), and <code>instances</code>, the paths of the instances placed through it.</td></tr>
+<tr><td><code>operating_point_variables</code></td><td>The named values a model works out in its <code>analog</code> block (chapter 15): <code>path</code>, which a request may <code>print</code>, and <code>value_type</code>.</td></tr>
 <tr><td><code>items</code></td><td>Each <code>pub</code> item of each instance: <code>path</code>; <code>kind</code>, one of <code>node</code>, <code>carrier</code>, <code>let</code> and <code>instance</code>; and <code>value_type</code>, its nature, type or module. A probe reads the items that are not <code>pub</code> too.</td></tr>
 <tr><td><code>sites</code></td><td>Each <code>emit</code> of each instance: <code>stream</code>, the path of its stream, and <code>fields</code>, the fields of the site with their types, a text as <code>str</code>.</td></tr>
 </tbody></table></div>
@@ -12674,7 +13214,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <h3>The failures</h3>
 
-<p>Every way the library can refuse is one type, <code>Failure</code>. It has eight kinds. In Rust they are the variants of an enum; in Python, subclasses of the exception <code>piperine.Failure</code>, so <code>except piperine.Failure</code> catches all of them and <code>except piperine.SolverError</code> one.</p>
+<p>Every way the library can refuse is one type, <code>Failure</code>. It has eleven kinds. In Rust they are the variants of an enum; in Python, subclasses of the exception <code>piperine.Failure</code>, so <code>except piperine.Failure</code> catches all of them and <code>except piperine.SolverError</code> one.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Variant in Rust</th><th>Class in Python</th><th>Stage</th><th>When</th></tr></thead>
@@ -12687,6 +13227,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>Backend</code></td><td><code>BackendError</code></td><td><code>backend</code></td><td>The design cannot be built or run: a Rust compiler that is missing or fails.</td></tr>
 <tr><td><code>Solver</code></td><td><code>SolverError</code></td><td><code>solver</code></td><td>An analysis failed: no convergence, a step budget used up, a fault in a model.</td></tr>
 <tr><td><code>Io</code></td><td><code>IoError</code></td><td><code>io</code></td><td>A file cannot be read or written.</td></tr>
+<tr><td><code>Cancelled</code></td><td><code>CancelledError</code></td><td><code>cancelled</code></td><td>The program asked the run to stop (below). Nothing went wrong, so there is no code.</td></tr>
+<tr><td><code>Structure</code></td><td><code>StructureError</code></td><td>the stage of its cause</td><td>In a sweep, a Monte Carlo run or an optimization, the design of some points did not build. It names the values and carries the cause.</td></tr>
+<tr><td><code>Infeasible</code></td><td><code>InfeasibleError</code></td><td><code>optimize</code></td><td>An optimization ended and no candidate meets every constraint. It names the constraint missed by the most, with the best candidate.</td></tr>
 </tbody></table></div>
 
 <p>Whatever its kind, a failure has four things to read:</p>
@@ -12706,21 +13249,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <p>The library never falls back: if the compiler cannot be found or run, the failure is a <code>BackendError</code> with the compiler's own cause.</p>
 
-<p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver, and a call that has started cannot be interrupted: it ends when the analysis ends. A session does one thing at a time.</p>
+<p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver but the sink you gave it. A session does one thing at a time, and in Rust it may move from one thread to another between two calls, in the middle of a run too.</p>
 
-<h3>What the host does not do yet</h3>
-
-<p>A session today is prepared, run once to its end, and read. Everything a program decides, it decides before the run or after it. These belong to a later version of the host and are not in the library today, in either language:</p>
-
-<ul>
-<li>stopping a transient at a time or at a condition and going on from there;</li>
-<li>waiting for an event of the design and reacting to it while time stands still;</li>
-<li>forcing a carrier to a value and releasing it;</li>
-<li>reading a signal at an instant in the middle of a run;</li>
-<li>cancelling a run that has started.</li>
-</ul>
-
-<p>Until they arrive, a stimulus that depends on what the circuit does belongs in the bench, as a module written in MSL, and a decision between runs belongs in the program, as a loop over sessions like the sweep of chapter 11.</p>
+<p><strong>Stopping a run.</strong> A run you no longer want can be told to stop from another thread. You make a <code>CancelToken</code>, give it to the run, and keep it: calling <code>cancel()</code> on it is the request to stop. In Python the token is the keyword <code>cancel=token</code> of the session. In Rust it goes into the selected run, <code>spec.options.cancel = Some(token.clone())</code>, and a clone is the same token. A transient ends after the step it is accepting, any other analysis between two solves, and a batch between two points. A <code>run</code> then ends in the failure <code>Cancelled</code>, <code>piperine.CancelledError</code> in Python, and the records it delivered are still there. A <code>run_until</code> comes back with the reason <code>Cancelled</code> instead, and nothing is lost: call <code>reset()</code> on the token, and the next call goes on from there. In Python, Ctrl-C does the same and raises <code>KeyboardInterrupt</code>; the session can still go on.</p>
 </section>
 
 <!-- ##################################################### part 3 -->

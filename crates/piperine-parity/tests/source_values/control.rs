@@ -4,7 +4,7 @@
 //! cites, never read back from the model.
 #![cfg(unix)]
 
-use piperine_api::{ApiRecordField, Record};
+use piperine_api::{RecordField, Record};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier};
 
 use piperine_parity::source::bytes;
@@ -599,10 +599,10 @@ impl Emitted {
     }
 
     /// The text of a field that is a text or an integer.
-    fn text(value: &ApiRecordField) -> String {
+    fn text(value: &RecordField) -> String {
         match value {
-            ApiRecordField::Text(text) => text.clone(),
-            ApiRecordField::Integer(number) => number.to_string(),
+            RecordField::Text(text) => text.clone(),
+            RecordField::Integer(number) => number.to_string(),
             other => panic!("a text or an integer, not {other:?}"),
         }
     }

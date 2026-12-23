@@ -4,11 +4,9 @@
 //! circuit each source writes; the tolerances are the spec's (1e-9 for exact arithmetic, 1e-3
 //! for the RC step). Sessions build into a cache directory of this target.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -22,10 +20,10 @@ impl AnalysisRun {
 
     /// The run of the lone file `path` with `overrides`.
     fn run(path: &Path, overrides: RequestOverrides) -> Result<Table, Failure> {
-        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The lone file `text` run with `overrides`: a source over a divider, `Top`.
@@ -305,12 +303,38 @@ fn params_are_set_in_order_table_then_flags() {
 #[test]
 fn a_param_path_that_names_nothing_is_e0801() {
     // CLI-10 AC 2: E0801 naming the path, for a missing instance, a missing param and a path
-    // with no instance; a typo is found before anything compiles
+    // with no instance, which names no param of the top; a typo is found before anything compiles
     for path in ["r9.r", "r2.nothing", "r"] {
         match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::with_params(AnalysisOverrides::op(&[]), &[(path, 1.0)])) {
             Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(path), "{message}"),
             other => panic!("`{path}`: expected E0801, found {other:?}"),
         }
+    }
+}
+
+/// `Top`: 10 V over its own param `r` then 3 kOhm.
+const PARAM_OF_THE_TOP: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    r: f64 = 1k;\n    signal vin: Electrical;\n    signal mid: Electrical;\n    let v1 = Vsource(vin, gnd) { dc: 10.0 };\n    let r1 = Resistor(vin, mid) { r: r };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
+
+#[test]
+fn a_param_of_the_top_is_its_bare_name_or_its_full_path() {
+    // 23.1: `r` and `Top.r` are one param; `mid` is 10 * 3k / (r + 3k), so 5 V at 3 kOhm and 7.5 V at the default 1 kOhm
+    let near = |found: f64, want: f64, at: &str| assert!((found - want).abs() <= 1e-9, "{at}: {found}, not {want}");
+    for path in ["r", "Top.r"] {
+        let numbers = AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), &[(path, 3000.0)]);
+        let texts = RequestOverrides { param_texts: vec![(path.into(), "3k".into())], ..AnalysisOverrides::op(&["mid"]) };
+        for overrides in [numbers, texts] {
+            let table = AnalysisRun::run_text(PARAM_OF_THE_TOP, overrides).unwrap_or_else(|f| panic!("{path}: {f}"));
+            near(TableReading::real(TableReading::value(&table, "Top.mid")), 5.0, path);
+        }
+        let swept = AnalysisRun::run_text(PARAM_OF_THE_TOP, AnalysisOverrides::dc(path, 1000.0, 3000.0, 2000.0, &["mid"])).unwrap_or_else(|f| panic!("{path}: {f}"));
+        let mid = TableReading::column_of(&swept, "Top.mid");
+        near(TableReading::real(&swept.rows[0][mid]), 7.5, path);
+        near(TableReading::real(&swept.rows[1][mid]), 5.0, path);
+    }
+    // a name that is nothing in the top
+    match AnalysisRun::run_text(PARAM_OF_THE_TOP, AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), &[("mid", 1.0)])) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`mid`"), "{message}"),
+        other => panic!("expected E0801, found {other:?}"),
     }
 }
 
@@ -628,11 +652,11 @@ fn a_pss_orbit_that_does_not_close_at_the_step_says_so() {
 fn a_pss_plot_draws_its_rows() {
     // HII-07 AC 7: the plot of a pss run is drawn from its table, as a transient's
     let (_dir, file) = AnalysisRun::pss_file();
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { plot: Some("p.svg".into()), ..AnalysisOverrides::pss(4e-6, 8e-6, Some(4e-8)) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let plot = session.plot().unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 101);
     let points: usize = plot.panels.iter().flat_map(|p| &p.series).map(|s| s.runs.iter().map(Vec::len).sum::<usize>()).sum();
@@ -661,7 +685,7 @@ fn a_where_holds_at_equality_and_reads_the_other_params() {
     for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)]] {
         AnalysisRun::run(&file, overrides(accepted)).unwrap_or_else(|f| panic!("{accepted:?}: {f}"));
     }
-    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)]] {
+    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.5), ("Top.t.v_pick", 1.0)]] {
         match AnalysisRun::run(&file, overrides(refused)) {
             Err(Failure::Host { code: "E0802", .. }) => {}
             other => panic!("{refused:?}: expected E0802, found {other:?}"),

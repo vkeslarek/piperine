@@ -33,7 +33,7 @@ use crate::print::fused::layout::{BlockRegion, WorkLayout};
 use crate::print::fused::place_index::{NetPlace, PlaceIndex};
 use crate::print::fused::schedule::{RunKind, ScheduleTable, SchedulePrinter};
 use crate::print::fused::tracked_ranges::TrackedRanges;
-use crate::print::{LibraryPrinter, ShapePrinter, TableRows, Text};
+use crate::print::{LibraryPrinter, ShapePrinter, SectionRows, Text};
 use crate::runtime::fused::{OutputPlace, RegisterSlot, UnitPlaces};
 use crate::runtime::tables::TableSection;
 
@@ -47,7 +47,7 @@ pub struct FusedModule {
     /// The module's text.
     pub text: String,
     /// The run tables the module reads from the table file, each its section.
-    pub rows: Vec<TableRows>,
+    pub rows: Vec<SectionRows>,
 }
 
 /// Prints one fused unit.
@@ -387,7 +387,7 @@ impl<'a> FusedUnitPrinter<'a> {
     /// What a later pass moves, as the rows of the sections `LATER` (one row, `UnitPlaces::LATER_WIDTH`),
     /// `LATER_INPUTS` (the `CHANGED` byte of each boundary input) and `LATER_OUTPUTS` (each boundary output,
     /// `UnitPlaces::OUTPUT_WIDTH`) of the unit `owner`.
-    fn later_places(&self, owner: u32) -> [TableRows; 3] {
+    fn later_places(&self, owner: u32) -> [SectionRows; 3] {
         let layout = self.schedule.layout;
         let domain = self.schedule.domain;
         let mut committed = 0;
@@ -413,8 +413,8 @@ impl<'a> FusedUnitPrinter<'a> {
     }
 
     /// The rows of the place section `kind` of the unit `owner`, each `width` words.
-    fn place_rows(owner: u32, kind: u32, width: u32, cells: Vec<u32>) -> TableRows {
-        TableRows { section: TableSection::new(owner, kind), width, cells }
+    fn place_rows(owner: u32, kind: u32, width: u32, cells: Vec<u32>) -> SectionRows {
+        SectionRows { section: TableSection::new(owner, kind), width, cells }
     }
 
     /// The associated function `pass_`: the triggered member reactions on the snapshot, then their commits applied to
@@ -490,7 +490,7 @@ impl<'a> FusedUnitPrinter<'a> {
     /// The sections of the tracked form the unit `owner` reads: its places, every range a definition reads or writes
     /// (`TRACKED_RANGES`) and the ranges a definition writes (`WRITTEN_RANGES`); and its run tables, per definition
     /// table a guard per row, its write's range then the range of each read (`GUARDS<k>`).
-    fn tracked(&self, owner: u32, definitions: &[ScheduleTable]) -> Result<(Vec<TableRows>, Vec<TableRows>), TranspileError> {
+    fn tracked(&self, owner: u32, definitions: &[ScheduleTable]) -> Result<(Vec<SectionRows>, Vec<SectionRows>), TranspileError> {
         let ranges = TrackedRanges::of(self.tracked_ranges());
         let range_of = |place: u32| ranges.range_of(place);
         let mut written: Vec<u32> = Vec::new();
@@ -545,7 +545,7 @@ impl<'a> FusedUnitPrinter<'a> {
             table.position = position;
         }
         let owner = TableSection::unit_owner(self.index as u32);
-        let mut rows: Vec<TableRows> = definitions.iter().chain(&events).chain(&reactions).map(|table| table.rows_of(owner)).collect();
+        let mut rows: Vec<SectionRows> = definitions.iter().chain(&events).chain(&reactions).map(|table| table.rows_of(owner)).collect();
         let guards = rows.len();
         let kernels = self.schedule.kernel_texts(&[RunKind::Definition, RunKind::Event, RunKind::Reaction])?;
         let evaluate = self.function(FusedUnitPlan::EVALUATE);
@@ -585,7 +585,7 @@ impl<'a> FusedUnitPrinter<'a> {
 
     /// The owner of the unit's sections and, when it reads run tables, the kind of each, at the position its loops
     /// name it by.
-    fn row_kinds_text(owner: u32, rows: &[TableRows]) -> String {
+    fn row_kinds_text(owner: u32, rows: &[SectionRows]) -> String {
         let kinds: Vec<String> = rows.iter().map(|written| format!("{:#x}", written.section.kind())).collect();
         let widths: Vec<String> = rows.iter().map(|written| written.width.to_string()).collect();
         let owner = format!("const ROWS_OWNER: u32 = {owner:#x};");
@@ -599,7 +599,7 @@ impl<'a> FusedUnitPrinter<'a> {
     /// The place sections of the unit `owner` that `runtime::UnitPlaces` reads, each written, empty when the unit has
     /// no such place: the read lists of `evaluate`, `events` and `react` (given when the unit has them), the cells
     /// `evaluate` writes, the blocks, `changed` bytes and triggers of the event heads, and the register slots.
-    fn place_sections(&self, owner: u32, (evaluate, heads, react): (Option<&RawFunction<'_>>, Option<&RawFunction<'_>>, Option<&RawReaction<'_>>)) -> Result<Vec<TableRows>, TranspileError> {
+    fn place_sections(&self, owner: u32, (evaluate, heads, react): (Option<&RawFunction<'_>>, Option<&RawFunction<'_>>, Option<&RawReaction<'_>>)) -> Result<Vec<SectionRows>, TranspileError> {
         let words = |kind: u32, cells: Vec<u32>| Self::place_rows(owner, kind, 1, cells);
         let (mut evaluate_reads, mut evaluate_writes, mut events_reads, mut react_reads) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let (mut blocks, mut changes, mut triggers, mut fired) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());

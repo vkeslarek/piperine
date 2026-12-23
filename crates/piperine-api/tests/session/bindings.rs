@@ -4,10 +4,7 @@
 //! Expected values are the circuit's closed forms: 1 V behind 1 kOhm into the device under test.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Record, RunSink, Session, Table, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -42,7 +39,7 @@ impl BoundSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
@@ -53,15 +50,15 @@ impl BoundSession {
 
     fn run(params: Vec<(String, f64)>) -> Table {
         let mut session = BoundSession::open(BoundSession::op_overrides(params)).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// What a 3 ms transient of `WATCHED` records, as (stream, fields), after `params` bound before the run
-    /// and a timed `set_at` of `Top.w.r` when `timed` gives (value, instant).
-    fn watched(params: Vec<(String, f64)>, timed: Option<(f64, f64)>) -> Vec<(f64, String, Vec<(String, piperine_api::ApiRecordField)>)> {
+    /// and a timed `set` of `Top.w.r` when `timed` gives (value, instant).
+    fn watched(params: Vec<(String, f64)>, timed: Option<(f64, f64)>) -> Vec<(f64, String, Vec<(String, piperine_api::RecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
-        impl RecordSink for All {
+        impl RunSink for All {
             fn record(&mut self, record: &Record) {
                 self.0.push(record.clone());
             }
@@ -69,25 +66,25 @@ impl BoundSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, WATCHED).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         if let Some((value, at)) = timed {
-            session.set_at("Top.w.r", value, at).unwrap_or_else(|f| panic!("{f}"));
+            session.set("Top.w.r", HostValue::Real(value), At::Time(at)).unwrap_or_else(|f| panic!("{f}"));
         }
-        let kept = Rc::new(RefCell::new(All::default()));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.iter().map(|r| (r.time.expect("a time"), r.stream.clone(), r.fields.clone())).collect();
+        let mut kept = All::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0.iter().map(|r| (r.time.expect("a time"), r.stream.clone(), r.fields.clone())).collect();
         records
     }
 
     /// What a 1 ms transient of the lone module `Top` of `module` records, as (stream, fields), after `params`
     /// bound before the run.
-    fn emitted(module: &str, params: Vec<(String, f64)>) -> Vec<(String, Vec<(String, piperine_api::ApiRecordField)>)> {
+    fn emitted(module: &str, params: Vec<(String, f64)>) -> Vec<(String, Vec<(String, piperine_api::RecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
-        impl RecordSink for All {
+        impl RunSink for All {
             fn record(&mut self, record: &Record) {
                 self.0.push(record.clone());
             }
@@ -95,13 +92,13 @@ impl BoundSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, format!("{}{module}", &WATCHED[..WATCHED.find("module Watch").expect("the parts")])).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(All::default()));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.iter().map(|r| (r.stream.clone(), r.fields.clone())).collect();
+        let mut kept = All::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0.iter().map(|r| (r.stream.clone(), r.fields.clone())).collect();
         records
     }
 }
@@ -122,9 +119,9 @@ impl ValueReading {
     }
 
     /// The value of the field `name` of a record's fields.
-    fn field(fields: &[(String, piperine_api::ApiRecordField)], name: &str) -> f64 {
+    fn field(fields: &[(String, piperine_api::RecordField)], name: &str) -> f64 {
         match fields.iter().find(|(n, _)| n == name) {
-            Some((_, piperine_api::ApiRecordField::Real(v))) => *v,
+            Some((_, piperine_api::RecordField::Real(v))) => *v,
             other => panic!("a real field `{name}`, found {other:?}"),
         }
     }
@@ -150,11 +147,11 @@ fn a_write_of_a_structural_param_after_open_is_e0803() {
         other => panic!("a sweep of a key param is E0803, found {:?}", other.map(|_| ())),
     }
     let mut session = BoundSession::open(BoundSession::op_overrides(vec![])).unwrap_or_else(|f| panic!("{f}"));
-    match session.set_at("Top.m.short", 0.0, 0.0) {
+    match session.set("Top.m.short", HostValue::Real(0.0), At::Start) {
         Err(piperine_api::Failure::Host { code: "E0803", message }) => assert!(message.contains("Top.m.short"), "{message}"),
         other => panic!("a set of a key param is E0803, found {other:?}"),
     }
-    session.set_at("Top.l.scale", 2.0, 0.0).expect("a plain param is still the host's write");
+    session.set("Top.l.scale", HostValue::Real(2.0), At::Start).expect("a plain param is still the host's write");
 }
 
 #[test]
@@ -196,11 +193,11 @@ fn a_binding_of_count_recomputes_the_scale_a_body_let_derives() {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DERIVED).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["c".into()], params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     };
     ValueReading::close(ValueReading::real(&run_derived(vec![]).rows[0][1]), 0.25, "k = 1");
     ValueReading::close(ValueReading::real(&run_derived(vec![("Top.k".into(), 2.0)]).rows[0][1]), 1.0 / 7.0, "k = 2");
@@ -228,7 +225,7 @@ module Top() {
 
 #[test]
 fn a_timed_set_fires_changed_once_at_its_time() {
-    // AS-14 AC 1: `set_at("Top.w.r", 5.0, 1 ms)`: `on r.changed()` fires once, at 1 ms, and not at the
+    // AS-14 AC 1: a `set` of `Top.w.r` to 5 at 1 ms: `on r.changed()` fires once, at 1 ms, and not at the
     // start of the run.
     let records = BoundSession::watched(vec![], Some((5.0, 1e-3)));
     let changed: Vec<f64> = records.iter().filter(|(_, stream, _)| stream == "changed").map(|(time, _, fields)| {
@@ -264,7 +261,7 @@ fn an_initial_value_over_a_param_follows_its_binding() {
     // AS-15 AC 1: `signal s: Bit<f64> = k0;` holds `k0` from (0, 0): 2.5 by default, and 4.0 after
     // `--param Top.k0=4.0` (the param is structural: the binding selects the variant that folds it).
     let top = "module Top() {\n    k0: f64 = 2.5;\n    signal s: Bit<f64> = k0;\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\ndigital for Top { on at(0.5m) { emit(\"s\", v: s); } }\n";
-    let value = |records: &[(String, Vec<(String, piperine_api::ApiRecordField)>)]| ValueReading::field(&records.iter().find(|(s, _)| s == "s").expect("an `s` record").1, "v");
+    let value = |records: &[(String, Vec<(String, piperine_api::RecordField)>)]| ValueReading::field(&records.iter().find(|(s, _)| s == "s").expect("an `s` record").1, "v");
     assert_eq!(value(&BoundSession::emitted(top, vec![])), 2.5, "the default");
     assert_eq!(value(&BoundSession::emitted(top, vec![("Top.k0".into(), 4.0)])), 4.0, "after --param Top.k0=4.0");
     // and from (0, 0): the record at 0 reads the same value, not one reached later

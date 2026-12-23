@@ -13,11 +13,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::analyses::adapters::{AtStartSink, HostHooks, SinkCell};
 use crate::analyses::transient::{ExactStop, TransientAnalysisOptions, TransientSolver};
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::circuit::result::TransientAnalysisResult;
-use crate::circuit::result::TransientStep;
+use crate::circuit::result::{FlowTerm, TransientStep};
 use piperine_analog_solver::tolerances::Policy;
 use crate::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogVariable;
@@ -54,12 +55,15 @@ pub struct PssAnalysisOptions {
     /// Whether each kept step of the orbit carries the bytes of every operating-point variable
     /// (`TransientAnalysisOptions::record_operating_point_variables`); off by default.
     pub record_operating_point_variables: bool,
+    /// The flow terms whose flow each kept step of the orbit carries (`TransientAnalysisOptions::record_terms`); empty
+    /// by default.
+    pub record_terms: Vec<FlowTerm>,
 }
 
 impl PssAnalysisOptions {
     /// Configures a drive period with default shooting and transient limits.
     pub fn new(period: f64) -> Self {
-        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None, ttol: None, min_time_step: None, record_operating_point_variables: false }
+        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None, ttol: None, min_time_step: None, record_operating_point_variables: false, record_terms: Vec::new() }
     }
 
     /// Sets the pre-roll duration before shooting begins.
@@ -84,6 +88,7 @@ impl PssAnalysisOptions {
             options.min_time_step = floor;
         }
         options.record_operating_point_variables = self.record_operating_point_variables;
+        options.record_terms = self.record_terms.clone();
         // the period is exact (§16.3): a shot ends at `T` and `2T` themselves
         options.exact_stop = Some(ExactStop::Nearest);
         options
@@ -131,6 +136,9 @@ pub struct PssSolver<'a> {
     context: AnalysisContext,
     /// Convergence tunables applied to every inner transient (MD-04).
     pub policy: Policy,
+    /// The host's sink and waiters: the operating point the shooting starts from and the period it finds are
+    /// delivered, the warm-up and the shots of the iteration are not.
+    host: HostHooks<'a>,
 }
 
 impl<'a> PssSolver<'a> {
@@ -221,16 +229,24 @@ impl<'a> PssSolver<'a> {
                 format!("tstab must be non-negative (got {})", options.tstab),
             ));
         }
-        Ok(Self { circuit, options, context, policy: Policy::default() })
+        Ok(Self { circuit, options, context, policy: Policy::default(), host: Default::default() })
     }
 
-    /// The index-ordered continuous unknowns (nodes + branch currents).
+    /// The analysis with its operating point and its period delivered to the host's sink of `host`.
+    pub(crate) fn observed_by(mut self, host: HostHooks<'a>) -> Self {
+        self.host = host;
+        self
+    }
+
+    /// The index-ordered continuous unknowns (nodes + branch currents) of the circuit: the row of a node the host may
+    /// hold is none of its signals, so naming one adds no shot.
     fn variables(&self) -> Vec<(usize, Arc<AnalogVariable>)> {
         let mut vars: Vec<(usize, Arc<AnalogVariable>)> = self
             .circuit
             .netlist()
             .all_references()
             .into_iter()
+            .filter(|r| !self.circuit.abi.names.is_force(r))
             .filter_map(|r| {
                 use piperine_analog_solver::math::linear::AsIndex;
                 r.as_index().map(|i| (i, r.variable().clone()))
@@ -286,22 +302,24 @@ impl<'a> PssSolver<'a> {
         span: f64,
     ) -> crate::circuit::result::Result<crate::circuit::result::TransientAnalysisResult> {
         let ticks = self.period_ticks()?;
-        self.shoot_to(state, t0, span, ticks)
+        self.shoot_to(state, t0, span, ticks, Default::default())
     }
 
-    /// `shoot`, with `exact_stop` the tick whose instant runs at its end.
+    /// `shoot`, with `exact_stop` the tick whose instant runs at its end and `host` what the shot is observed by.
     fn shoot_to(
         &mut self,
         state: &TransientStep,
         t0: f64,
         span: f64,
         exact_stop: ExactStop,
+        host: HostHooks<'_>,
     ) -> crate::circuit::result::Result<crate::circuit::result::TransientAnalysisResult> {
         let dt = self.options.time_step.unwrap_or(self.options.period / 100.0);
         let mut opts = self.options.transient(t0, t0 + span, dt);
         opts.exact_stop = Some(exact_stop);
         let mut solver = TransientSolver::new(self.circuit, opts, self.context.clone())?;
         solver.policy = self.policy.clone();
+        solver.host = host;
         solver.with_initial_state(state);
         solver.solve()
     }
@@ -376,12 +394,22 @@ impl<'a> PssSolver<'a> {
         let (period, t0) = (self.options.period, self.options.tstab);
         self.check_orbit_repeats(x0_step, arrival_step, x_t, vars)?;
         self.verify_digital_periodicity(x0_step, arrival_step, t0, period)?;
-        let trace = self.shoot(x0_step, t0, period)?;
+        // the period of the orbit found: the one shot the host observes
+        let ticks = self.period_ticks()?;
+        let mut trace = self.shoot_to(x0_step, t0, period, ticks, self.host.clone())?;
+        trace.close_terms(&self.companion_currents());
         let estimated_settle_time = jacobian
             .and_then(|j| Self::dominant_monodromy_magnitude(j))
             .filter(|rho| *rho < 1.0 && *rho > 0.0)
             .map(|rho| period * (self.context.tolerances.reltol.ln() / rho.ln()).max(0.0));
         Ok((trace, estimated_settle_time))
+    }
+
+    /// The recorded terms whose flow is a companion current: a shot re-enters its start with no stage behind it, so it
+    /// forms none there.
+    fn companion_currents(&self) -> Vec<FlowTerm> {
+        let analog = &self.circuit.abi.analog;
+        self.options.record_terms.iter().filter(|asked| analog.is_companion_current(&asked.instance, &asked.term)).cloned().collect()
     }
 
     /// Solves `J·dx = −g` (dense Gaussian elimination, partial pivot); a singular Jacobian is the solver's error.
@@ -413,11 +441,15 @@ impl<'a> PssSolver<'a> {
         let period = self.options.period;
         let t0 = self.options.tstab;
         let dt = self.options.time_step.unwrap_or(period / 100.0);
+        // of this transient the host observes the operating point alone
+        let at_start = self.host.sink.map(AtStartSink);
+        let observed = HostHooks { sink: at_start.as_ref().map(|sink| sink as &dyn SinkCell), ..Default::default() };
         if t0 > 0.0 {
             let opts = self.options.transient(0.0, t0, dt);
             let mut solver =
                 TransientSolver::new(self.circuit, opts, self.context.clone())?;
             solver.policy = self.policy.clone();
+            solver.host = observed;
             Ok(solver.solve()?.final_step()?.clone())
         } else {
             // A zero-length "shot" is not defined; take the DC point via
@@ -427,6 +459,7 @@ impl<'a> PssSolver<'a> {
             let mut solver =
                 TransientSolver::new(self.circuit, opts, self.context.clone())?;
             solver.policy = self.policy.clone();
+            solver.host = observed;
             let r = solver.solve()?;
             Ok(r.iter()
                 .next()
@@ -453,7 +486,7 @@ impl<'a> PssSolver<'a> {
         let (period, t0) = (self.options.period, self.options.tstab);
         let first = x0_step.reentry().zip(arrival_step.reentry()).map(|(start, end)| end.digital.now().0 - start.digital.now().0);
         let ticks = first.map_or(ExactStop::Nearest, ExactStop::AtMost);
-        let second = self.shoot_to(arrival_step, t0 + period, period, ticks)?;
+        let second = self.shoot_to(arrival_step, t0 + period, period, ticks, Default::default())?;
         let x_2t = Self::step_to_vector(second.final_step()?, vars);
         for (i, (a, b)) in x_t.iter().zip(&x_2t).enumerate() {
             let tol = 1.0e-9 + 1.0e-3 * a.abs().max(b.abs());

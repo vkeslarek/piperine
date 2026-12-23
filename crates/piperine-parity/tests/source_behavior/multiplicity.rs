@@ -3,10 +3,8 @@
 //! branch and a potential branch.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
@@ -56,11 +54,11 @@ impl DeviceKind {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("copies.msl");
         std::fs::write(&file, self.source()).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", self.name));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", self.name));
         let spec = project.request(None, &RequestOverrides { top: Some(top.into()), ..overrides }).unwrap_or_else(|failure| panic!("{top} of {}: {failure}", self.name));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{top} of {}: {failure}", self.name));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{top} of {}: {failure}", self.name));
-        let noise = session.noise_report().map(|report| report.output.clone()).unwrap_or_default();
+        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{top} of {}: {failure}", self.name));
+        let noise = session.outcome().noise.as_ref().map(|report| report.output.clone()).unwrap_or_default();
         (table, noise)
     }
 

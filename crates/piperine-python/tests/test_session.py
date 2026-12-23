@@ -36,6 +36,24 @@ def test_a_named_run_is_selected(repository: Path) -> None:
     assert project.session("op").run().columns != table.columns, "the `op` run is another analysis"
 
 
+def test_a_compiled_design_opens_two_sessions(repository: Path) -> None:
+    design = piperine.Project.open(repository / "examples" / "rc").compile("step")
+    assert isinstance(design, piperine.CompiledDesign)
+    assert design.top == "Step"
+    assert design.built.kind in ("compiled", "cached")
+    first, second = (design.session().run() for _ in range(2))
+    assert first.columns == second.columns
+    assert first.row_count == second.row_count == 6
+    for name in first.columns:
+        assert list(first[name]) == list(second[name]), name
+    # the keywords of a session go over the request of the build: three rows to 2 us
+    assert design.session(stop=2e-6).run().row_count == 3
+    with pytest.raises(piperine.Failure) as refused:
+        design.session(top="Other")
+    assert refused.value.code == "P0010"
+    assert "`top`" in str(refused.value)
+
+
 def test_the_sole_run_is_selected_without_a_name(tmp_path: Path) -> None:
     package = write_project(tmp_path, "sole", '[run.op]\nanalysis = "op"\n', {"src/lib.msl": SOURCE})
     session = piperine.Project.open(package).session()

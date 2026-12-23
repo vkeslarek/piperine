@@ -2,21 +2,30 @@
 
 ``Session(path, ...)`` is the documented shorthand for ``Project.open(path).session(...)``. Every
 keyword is a request override validated by the Rust host; ``time_resolution`` is the convenience
-alias of ``resolution`` and passing both is refused. A session is one-shot: ``run`` arrives with
-the typed results, and ``close`` releases the Rust session once.
+alias of ``resolution`` and passing both is refused. ``run`` runs to the end; ``run_until`` runs a transient in pieces
+(:mod:`piperine.control`), ``continue_to`` moves the stop of a finished one and ``analyze_here`` runs an analysis at its
+last instant. ``close`` releases the Rust session once.
 
-A native build or run releases the GIL while it works, so other Python threads execute. No user
-callback enters a solver iteration, and a native call cannot be interrupted before it returns:
-cancellation remains with ``host-iii``.
+Any thread may call a session; one call is in flight at a time, and a second one gets a ``HostError``. A native build or
+run releases the GIL while it works, so other Python threads execute. No user callback runs inside a solver iteration: a ``sink`` is
+called on the calling thread while the run waits for it. A run ends where it is when the :class:`piperine.CancelToken`
+given as ``cancel=`` is cancelled by another thread. Python handles signals on its main thread only: there
+``KeyboardInterrupt`` (any exception of a signal handler) stops a run the same way and leaves a transient suspended, to go
+on with the next call; a call another thread makes does not see Ctrl-C and just runs, so give it a token. A build is not
+stopped: the exception follows it.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from os import PathLike
+from types import MappingProxyType
 
 from . import _piperine
 from .built import Built
+from .control import NOW, START, Instant, SessionState, Stop, Wait, _Arguments
+from .fourier import FourierTable
 from .metadata import Metadata
 from .record import Record
 from .source import NodeSource
@@ -82,6 +91,24 @@ class NoiseReport:
         )
 
 
+@dataclass(frozen=True)
+class Outcome:
+    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient."""
+
+    noise: NoiseReport | None
+    fourier: Mapping[str, FourierTable]
+    statistics: TransientStatistics | None
+
+    @classmethod
+    def _from_native(cls, sections: tuple[object, ...]) -> Outcome:
+        """The outcome of the native ``(noise, tables, counts)`` of a session or of a point of a batch."""
+        report, tables, counts = sections
+        noise = NoiseReport._from_native(report) if report is not None else None
+        statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
+        fourier = {table.signal: table for table in map(FourierTable._from_native, tables)}
+        return cls(noise, MappingProxyType(fourier), statistics)
+
+
 class Session:
     """An open Rust session, selected from a project or a lone file."""
 
@@ -112,27 +139,24 @@ class Session:
 
     @property
     def records(self) -> list[Record]:
-        """The records the run delivered, in delivery order; a snapshot never consumes them."""
+        """The records the run delivered (``run`` and ``run_until``), in delivery order; a snapshot never consumes them. Those
+        of ``analyze_here`` are on its table, ``Table.records``."""
         return [Record._from_native(record) for record in self._native.records]
 
     @property
-    def statistics(self) -> TransientStatistics | None:
-        """How the steps of this session's transient were spent; ``None`` before it ran and for any other analysis."""
-        counts = self._native.statistics
-        if counts is None:
-            return None
-        steps, analog = counts
-        return TransientStatistics(StepCounts(**steps), AnalogCounts(**analog))
-
-    @property
-    def noise_report(self) -> NoiseReport | None:
-        """The report of the noise run this session took; ``None`` before it or for another analysis."""
-        report = self._native.noise_report
-        return NoiseReport._from_native(report) if report is not None else None
+    def outcome(self) -> Outcome:
+        """What the run gives beside its table; before it, and for an analysis that has no such report, a section is empty."""
+        return Outcome._from_native(self._native.outcome)
 
     def metadata(self) -> Metadata:
         """What the design declares: params, the top's ports and every record stream."""
         return Metadata._from_native(self._native.metadata())
+
+    @property
+    def state(self) -> SessionState:
+        """Where the session is: ready, suspended, finished or failed."""
+        kind, at = self._native.state()
+        return SessionState(kind, None if at is None else Instant(*at))
 
     def source(self, port: str, source: NodeSource) -> None:
         """Give the node port ``port`` the ``source`` before the run; a later call replaces it."""
@@ -140,33 +164,61 @@ class Session:
             raise TypeError("source() needs a piperine.NodeSource")
         self._native.source(port, source._to_native())
 
-    def source_at(self, port: str, value: float, at: float) -> None:
-        """Change the node port ``port`` to ``value`` at time ``at``; the port must have a source."""
-        self._native.source_at(port, value, at)
+    def set(self, path: str, value: object, at: object = START) -> None:
+        """Set the param ``path`` to ``value`` at ``at``; a ``str`` is read as the param's type reads it."""
+        self._native.set(path, value, _Arguments.at(at))
 
-    def drive(self, port: str, value: object, at: float) -> None:
-        """Drive the discrete ``in`` port ``port`` with ``value`` at time ``at``."""
-        self._native.drive(port, value, at)
+    def drive(self, port: str, value: object, at: object = START) -> None:
+        """Drive the discrete ``in`` port or the sourced node port ``port`` with ``value`` at ``at``; a ``str`` is
+        read as the port's type reads it: a variant's name, a four-state pattern."""
+        self._native.drive(port, value, _Arguments.at(at))
 
-    def drive_pattern(self, port: str, pattern: str, at: float) -> None:
-        """Drive the ``Logic<N>`` input ``port`` with the four-state ``pattern`` at time ``at``."""
-        self._native.drive_pattern(port, pattern, at)
+    def forceable(self, node: str) -> None:
+        """Let the host force the node ``node`` later; said before the run."""
+        self._native.forceable(node)
 
-    def set_at(self, path: str, value: float, at: float) -> None:
-        """Set the param ``path`` to ``value`` at time ``at``."""
-        self._native.set_at(path, value, at)
+    def force(self, path: str, value: object, at: object = NOW) -> None:
+        """Hold the carrier or forceable node ``path`` at ``value`` from ``at`` until it is released."""
+        self._native.force(path, value, _Arguments.at(at))
 
-    def set_text(self, path: str, text: str) -> None:
-        """Set the param ``path`` to ``text``, read as its type reads it, before the run."""
-        self._native.set_text(path, text)
+    def release(self, path: str, at: object = NOW) -> None:
+        """Release the force on ``path`` at ``at``: it takes the value its drives give."""
+        self._native.release(path, _Arguments.at(at))
+
+    def read(self, path: str) -> object:
+        """The value of ``path``, any entry a run prints, at the instant the session is at."""
+        return self._native.read(path)
 
     def subscribe(self, streams: object) -> None:
         """Narrow the session's record streams to ``streams`` before the run."""
         self._native.subscribe(list(streams))
 
-    def run(self) -> Table:
-        """Run the selected analysis once and return its typed table."""
-        return Table(self._native.run())
+    def run(self, sink: object = None) -> Table:
+        """Run the selected analysis to its end, a suspended transient from where it is, and return its typed table."""
+        return Table(self._native.run(_Arguments.sink(sink)))
+
+    def run_until(self, waits: Wait | Iterable[Wait] = (), stop: float | None = None, sink: object = None) -> Stop:
+        """Run the transient until the first of ``waits`` fires or to ``stop`` (the run's own when ``None``) and suspend
+        it there."""
+        time, microstep, reason, index, record = self._native.run_until(_Arguments.waits(waits), stop, _Arguments.sink(sink))
+        return Stop(Instant(time, microstep), reason, index, None if record is None else Record._from_native(record))
+
+    def continue_to(self, stop: float) -> None:
+        """Move the stop of a finished transient to the later time ``stop``; nothing runs until the next run."""
+        self._native.continue_to(stop)
+
+    def analyze_here(self, analysis: str, print: Iterable[str] | None = None, sink: object = None, **keys: object) -> Table:
+        """Run ``analysis`` (``"op"``, ``"dc"``, ``"ac"`` or ``"noise"``) with its run keys from the state a finished
+        transient reached; the transient stays as it was, and the records of the analysis are on the table it returns.
+        ``print`` names what it prints; without it, the entries of the run's ``print`` that the analysis can give."""
+        table, records = self._native.analyze_here(
+            {"analysis": analysis, **keys}, list(print or ()), _Arguments.sink(sink)
+        )
+        return Table(table, tuple(Record._from_native(record) for record in records))
+
+    def table(self) -> Table:
+        """The rows so far, with the columns of the table ``run`` gives."""
+        return Table(self._native.table())
 
     def verdict(self) -> Verdict:
         """The verdict of the completed run; before one, a ``HostError``."""

@@ -1,5 +1,5 @@
 //! Scope: chapter 14 of the Book, "Reading errors": the
-//! models of the chapter run through `piperine::` (`ApiProject`, `Session`), a model the Book shows
+//! models of the chapter run through `piperine::` (`Project`, `Session`), a model the Book shows
 //! refused is asserted refused with the codes and messages the tool gives, and each code the
 //! chapter's tables name is provoked by the smallest model that makes the mistake. Each test opens
 //! with the inventory ids it holds, from `tests/book/inventory.tsv`.
@@ -153,7 +153,7 @@ fn a_reaction_on_a_changed_carrier_emits_the_inputs() {
     let lost = ran.stream("lost");
     assert_eq!(lost.len(), 2, "one record at the start and one at the edge: {:?}", ran.records);
     assert!(lost[0].time.expect("a time").abs() < 1e-12, "the first value is the first change: {}", lost[0].time.expect("a time"));
-    assert_eq!(lost[1].fields, [("a".to_string(), piperine::ApiRecordField::Integer(3)), ("b".to_string(), piperine::ApiRecordField::Integer(4))]);
+    assert_eq!(lost[1].fields, [("a".to_string(), piperine::RecordField::Integer(3)), ("b".to_string(), piperine::RecordField::Integer(4))]);
     assert!((lost[1].time.expect("a time") - 1e-6).abs() < 1e-12, "at the clock edge: {}", lost[1].time.expect("a time"));
 }
 

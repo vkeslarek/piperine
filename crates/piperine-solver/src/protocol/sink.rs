@@ -56,8 +56,8 @@ pub trait Sink {
 
 /// The pending observations and the host's sink.
 #[derive(Default)]
-pub(super) struct SinkDelivery {
-    sink: Option<Box<dyn Sink>>,
+pub(super) struct SinkDelivery<'s> {
+    sink: Option<Box<dyn Sink + 's>>,
     /// Whether the sink reads the trace records of the analog side.
     reads_traces: bool,
     pending: Vec<SideObservation>,
@@ -79,11 +79,17 @@ pub(super) struct SinkDelivery {
     per_instant_seconds: Option<f64>,
 }
 
-impl SinkDelivery {
+impl<'s> SinkDelivery<'s> {
     /// Installs the host's destination for subsequent observations.
-    pub(super) fn set_sink(&mut self, sink: Box<dyn Sink>) {
+    pub(super) fn set_sink(&mut self, sink: Box<dyn Sink + 's>) {
         self.reads_traces = sink.interest().reads_traces();
         self.sink = Some(sink);
+    }
+
+    /// The buffers, with the host's destination given back.
+    pub(super) fn without_sink(self) -> SinkDelivery<'static> {
+        let SinkDelivery { sink: _, reads_traces, pending, traces, scratch, warnings, drained, stream, later, per_instant_seconds } = self;
+        SinkDelivery { sink: None, reads_traces, pending, traces, scratch, warnings, drained, stream, later, per_instant_seconds }
     }
 
     /// Sets how the look-ahead of the next step delivers: per instant (`Some`, the seconds of one tick) or at the
@@ -195,7 +201,7 @@ impl SinkDelivery {
     }
 }
 
-impl InstantDelivery for SinkDelivery {
+impl InstantDelivery for SinkDelivery<'_> {
     /// Collects what the side drains; with no unknown in the step the instant is final, so it is flushed up to its time.
     fn instant_finished(&mut self, tick: Tick, drain: &mut dyn FnMut(&mut SideObservations)) {
         self.collect(SideAnalysisKind::Transient, |out| drain(out));

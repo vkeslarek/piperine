@@ -2,10 +2,8 @@
 //! printed by the path of its signal as any node is, in `op`, in `dc` and at every accepted step of a `transient`, and the default
 //! table of a run lists the top's. The cell draws `v(q)` from the node `a` a source holds, so every value has a closed form.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -45,11 +43,11 @@ impl Nodes {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let top = overrides.top.clone().or(Some("Top".into()));
         let spec = project.request(None, &RequestOverrides { top, ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// Whether `cell` holds `expected` to the last few bits.

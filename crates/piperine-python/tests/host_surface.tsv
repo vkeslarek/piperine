@@ -13,40 +13,61 @@ ItemInfo	ItemInfo.value_type	bound	a field of the item
 SiteInfo	SiteInfo	bound	an `emit` site
 SiteInfo	SiteInfo.fields	bound	a field of the site
 SiteInfo	SiteInfo.stream	bound	a field of the site
-ApiHeld	-	exception	held-param bytes are internal to the analysis runner
-ApiHeld::bytes_at	-	exception	held-param bytes are internal to the analysis runner
-ApiHeld::cell_at	-	exception	held-param bytes are internal to the analysis runner
-ApiHeld::new	-	exception	held-param bytes are internal to the analysis runner
-ApiHeld::value_at	-	exception	held-param bytes are internal to the analysis runner
-ApiProject	Project	bound	the project facade
-ApiProject::at	Project.open	bound	the Python constructor opens a package directory
-ApiProject::check	Project.check	bound	a Checked dataclass; several failures as ExceptionGroup
-ApiProject::design	-	exception	the elaborated Design is internal to session and check
-ApiProject::directory	Project.directory	bound	a property as pathlib.Path
-ApiProject::discover	-	exception	package discovery upward is the CLI project search; Project.open opens the named path
-ApiProject::faults	-	exception	check and request already return the structured faults
-ApiProject::file	Project.open	bound	the Python constructor opens a lone file
-ApiProject::name	Project.name	bound	a property
-ApiProject::request	Project.session	bound	selects the run and opens a session
-ApiProject::set_deny_warnings	-	exception	the command line's --deny-warnings flag; the Python host has no warning switch yet
-ApiProject::runs	Project.runs	bound	a property listing the run names
-ApiRecordField	-	exception	record fields arrive as typed Python values, not mirror classes
-ApiVerdict	Verdict	bound	the judged verdict
-ApiVerdict	Verdict.checks	bound	a field of the judged verdict
-ApiVerdict	Verdict.covers	bound	a field of the judged verdict
-ApiVerdict	Verdict.failed	bound	a field of the judged verdict
-ApiVerdict	Verdict.fatal	bound	a field of the judged verdict
-ApiVerdict	Verdict.passed	bound	a field of the judged verdict
-ApiVerdict	Verdict.targets	bound	a field of the judged verdict
-ApiVerdict::checks	Verdict.checks	bound	the method's value is the field on the judged verdict
-ApiVerdict::covers	Verdict.covers	bound	the method's value is the field on the judged verdict
-ApiVerdict::failed	Verdict.failed	bound	the method's value is the field on the judged verdict
-ApiVerdict::fatal	Verdict.fatal	bound	the method's value is the field on the judged verdict
-ApiVerdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal
-ApiVerdict::judge	Session.verdict	bound	the verdict of the completed run
-ApiVerdict::new	-	exception	verdict construction is internal to ApiVerdict::judge
-ApiVerdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
-ApiVerdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
+Project::set_deny_warnings	-	exception	the command line's --deny-warnings flag; the Python host has no warning switch yet
+Held	-	exception	held-param bytes are internal to the analysis runner
+Held::bytes_at	-	exception	held-param bytes are internal to the analysis runner
+Held::cell_at	-	exception	held-param bytes are internal to the analysis runner
+Held::new	-	exception	held-param bytes are internal to the analysis runner
+Held::value_at	-	exception	held-param bytes are internal to the analysis runner
+Project	Project	bound	the project facade
+Project::at	Project.open	bound	the Python constructor opens a package directory
+Project::check	Project.check	bound	a Checked dataclass; several failures as ExceptionGroup
+Project::design	-	exception	the elaborated Design is internal to session and check
+Project::directory	Project.directory	bound	a property as pathlib.Path
+Project::discover	-	exception	package discovery upward is the CLI project search; Project.open opens the named path
+Project::faults	-	exception	check and request already return the structured faults
+Project::file	Project.open	bound	the Python constructor opens a lone file
+Project::name	Project.name	bound	a property
+Project::request	Project.session	bound	selects the run and opens a session
+Project::runs	Project.runs	bound	a property listing the run names
+CompiledDesign	CompiledDesign	bound	the design built once
+CompiledDesign::build	Project.compile	bound	the project builds the design of the selected run
+CompiledDesign::build_announced	-	exception	the progress announcement is the command line's
+CompiledDesign::built	CompiledDesign.built	bound	the Built of the design
+CompiledDesign::compile_timing	-	exception	the stages of a compile are the benches'; `CompiledDesign.built` says how the design was built
+CompiledDesign::session	CompiledDesign.session	bound	a session on the design
+CompiledDesign::shares_state_between_sessions	-	exception	the batch engine reads it to choose its threads; a Python caller names a thread count
+CompiledDesign::top	CompiledDesign.top	bound	a property
+CompiledDesign::variant	-	exception	the batch engine asks the design of another structure; Python compiles the project again
+CompiledDesign::warnings	-	exception	the command line prints the warnings of the check; the Python host has no warning switch yet
+CancelToken	CancelToken	bound	the token given as `cancel=`
+CancelToken::cancel	CancelToken.cancel	bound	asks the run to stop
+CancelToken::is_cancelled	CancelToken.cancelled	bound	a property
+CancelToken::new	CancelToken.__init__	bound	the constructor
+HostValue	-	exception	a value a host gives is a plain Python value
+HostValue::cell	-	exception	a value a host gives is a plain Python value
+HostValue::shown	-	exception	a value a host gives is a plain Python value
+RecordField	-	exception	record fields arrive as typed Python values, not mirror classes
+TargetMargin	-	exception	a target is the pair of its full path and its margin in `Verdict.targets` and `Draw.targets`
+TargetMargin::label	-	exception	the path is the first of the pair in `Verdict.targets`
+TargetMargin::worst	-	exception	a batch reads its constraints and objectives by it; `OptimizeReport.margins` holds what it gives
+Verdict	Verdict	bound	the judged verdict
+Verdict	Verdict.checks	bound	a field of the judged verdict
+Verdict	Verdict.covers	bound	a field of the judged verdict
+Verdict	Verdict.failed	bound	a field of the judged verdict
+Verdict	Verdict.fatal	bound	a field of the judged verdict
+Verdict	Verdict.passed	bound	a field of the judged verdict
+Verdict	Verdict.targets	bound	a field of the judged verdict
+Verdict::checks	Verdict.checks	bound	the method's value is the field on the judged verdict
+Verdict::covers	Verdict.covers	bound	the method's value is the field on the judged verdict
+Verdict::failed	Verdict.failed	bound	the method's value is the field on the judged verdict
+Verdict::fatal	Verdict.fatal	bound	the method's value is the field on the judged verdict
+Verdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal
+Verdict::judge	Session.verdict	bound	the verdict of the completed run
+Verdict::new	-	exception	verdict construction is internal to Verdict::judge
+Verdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
+Verdict::requires	-	exception	a draw of a Monte Carlo run reads it; `Verdict.failed` holds the records of a run that did not pass
+Verdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
 CellShape	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::can_hold_leaf	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::decode	-	exception	composite layout decoding is internal to the typed value adapter
@@ -60,7 +81,6 @@ Changed	-	exception	param-change bytes are internal to a host set
 Changed::label	-	exception	param-change bytes are internal to a host set
 Changed::old_value	-	exception	param-change bytes are internal to a host set
 Changed::param_value	-	exception	param-change bytes are internal to a host set
-Changed::scheduled	-	exception	param-change bytes are internal to a host set
 Changed::shown	-	exception	param-change bytes are internal to a host set
 Checked	Checked	bound	the checked-result dataclass
 Checked	Checked.crates	bound	a dataclass field of the checked result
@@ -81,7 +101,11 @@ CsvTable::write_row	-	exception	the CSV layout of a table file is the library's 
 Derive	-	exception	the derived-param writer is internal to a host set
 Failure	Failure	bound	the base exception
 Failure	IoError.for_path	bound	the CSV presentation builds an IoError for a failed write
+Failure	CancelledError	bound	the failure of a run whose token was cancelled (`RequestOptions::cancel` is the keyword `cancel`)
+Failure	StructureError	bound	the failure of a batch point whose design did not build
+Failure	InfeasibleError	bound	the failure of an optimization with no feasible candidate
 Failure::from_fault	-	exception	solver faults are constructed in the host and arrive as mapped exceptions
+Failure::is_refused_by_where	-	exception	a point a `where` refused is known by its code, `E0802`, on the failure it carries
 Failure::logic_pattern	-	exception	pattern faults are constructed in the host and arrive as mapped exceptions
 Failure::report	Failure.report	bound	the uncoloured report as an attribute
 Failure::stage	Failure.stage	bound	the Rust stage as an attribute
@@ -100,10 +124,11 @@ FloatFormat::bytes	-	exception	the float format is carried by the converted valu
 FloatFormat::of	-	exception	the float format is carried by the converted value
 LeafInput	-	exception	leaf input text and numbers are internal to a host param write
 LeafInput::shown	-	exception	leaf input text and numbers are internal to a host param write
-LogicPattern	-	exception	four-state patterns are text on drive_pattern
+LogicPattern	-	exception	four-state patterns are text on drive
 Metadata	Metadata	bound	the declared metadata
 Metadata	Metadata.aliases	bound	a field of the declared metadata
 Metadata	Metadata.items	bound	a field of the declared metadata
+Metadata	Metadata.operating_point_variables	bound	a field of the declared metadata
 Metadata	Metadata.params	bound	a field of the declared metadata
 Metadata	Metadata.ports	bound	a field of the declared metadata
 Metadata	Metadata.sites	bound	a field of the declared metadata
@@ -128,9 +153,33 @@ NoiseReport	NoiseReport.output	bound	a field of the noise report
 NoiseReport	NoiseReport.output_total	bound	a field of the noise report
 NoiseReport	NoiseReport.unit	bound	a field of the noise report
 NoiseReport::of	-	exception	the report is constructed by the Rust run
+Fourier	Fourier	bound	the Fourier computation
+Fourier::GRID	-	exception	a constant of the algorithm: a Python host does not choose the grid
+Fourier::ROUNDING_FLOOR	-	exception	a constant of the algorithm: a Python host reads `nan` under it
+Fourier::of	Fourier.of	bound	the table of one column over its last period
+FourierRequest	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
+FourierRequest::DEFAULT_HARMONICS	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
+FourierRequest::MOST_HARMONICS	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
+FourierRequest::new	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
+FourierTable	FourierTable	bound	the harmonics of one signal
+FourierTable	FourierTable.harmonics	bound	a field of the table
+FourierTable	FourierTable.hd2	bound	a field of the table
+FourierTable	FourierTable.hd3	bound	a field of the table
+FourierTable	FourierTable.signal	bound	a field of the table
+FourierTable	FourierTable.thd	bound	a field of the table
+Harmonic	Harmonic	bound	one row of a Fourier table
+Harmonic	Harmonic.frequency	bound	a field of the row
+Harmonic	Harmonic.index	bound	a field of the row
+Harmonic	Harmonic.magnitude	bound	a field of the row
+Harmonic	Harmonic.normalized_magnitude	bound	a field of the row
+Harmonic	Harmonic.normalized_phase	bound	a field of the row
+Harmonic	Harmonic.phase	bound	a field of the row
 NumberCell	-	exception	number-width decoding is internal to the value adapter
 NumberCell::decode	-	exception	number-width decoding is internal to the value adapter
 NumberCell::is_number_width	-	exception	number-width decoding is internal to the value adapter
+OperatingPointVariableInfo	OperatingPointVariableInfo	bound	an operating-point variable of the design
+OperatingPointVariableInfo	OperatingPointVariableInfo.path	bound	a field of the variable
+OperatingPointVariableInfo	OperatingPointVariableInfo.value_type	bound	a field of the variable
 ParamInfo	ParamInfo	bound	the declared parameter
 ParamInfo	ParamInfo.check	bound	a field of the declared parameter
 ParamInfo	ParamInfo.name	bound	a field of the declared parameter
@@ -143,25 +192,24 @@ ParamSource	-	exception	the origin is read as its text, `ParamInfo.origin`
 ParamPath	-	exception	resolved param paths are internal to request and action validation
 ParamPath::derived	-	exception	resolved param paths are internal to request and action validation
 ParamPath::is_structural	-	exception	resolved param paths are internal to request and action validation
+ParamPath::selects_body	-	exception	resolved param paths are internal to request and action validation
 ParamPath::label	-	exception	resolved param paths are internal to request and action validation
 ParamPath::refuse_structural	-	exception	resolved param paths are internal to request and action validation
 ParamPath::resolve	-	exception	resolved param paths are internal to request and action validation
+ParamPath::refuse_read_at_elaboration	-	exception	a host value is refused inside the session's `set`; Python reads the failure
 ParamTarget	-	exception	resolved param targets are internal to a host param write
 ParamTarget::label	-	exception	resolved param targets are internal to a host param write
 ParamTarget::resolve	-	exception	resolved param targets are internal to a host param write
 ParamTarget::resolve_text	-	exception	resolved param targets are internal to a host param write
-ParamText	-	exception	param text is read by the request and set_text
-ParamText::leaves	-	exception	param text is read by the request and set_text
-ParamText::read	-	exception	param text is read by the request and set_text
+ParamText	-	exception	param text is read by the request and set
+ParamText::read	-	exception	param text is read by the request and set
+ParamText::option_inputs	-	exception	the text of a param is read inside the session; Python gives the value
 ParamValue	-	exception	drive accepts a Python bool, integer or real
 Params	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::absorbs	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::apply	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::apply_leaf	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::changes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
-Params::changes_composite	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
-Params::changes_exact	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
-Params::changes_integer	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::composite_bytes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::exact_bytes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::exact_integer	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
@@ -174,7 +222,6 @@ Params::plan	-	exception	the param table is owned by the Rust session; Python re
 Params::with_plan	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::refuse_unfit	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::set	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
-Params::write_changes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Plot	-	exception	CLI SVG geometry is presentation; Python plots with Matplotlib (MD-89)
 Plot::of	Table.plot	bound	Python Matplotlib presentation (MD-89)
 PortInfo	PortInfo	bound	the top port
@@ -185,6 +232,7 @@ Probe	-	exception	probe resolution is internal to the result runner
 Probe::column	-	exception	probe resolution is internal to the result runner
 Probe::column_with	-	exception	probe resolution is internal to the result runner
 Probe::defaults	-	exception	probe resolution is internal to the result runner
+Probe::flow_terms	-	exception	the terms a run adds up for `i(<instance>)` are internal to it
 Probe::label	-	exception	probe resolution is internal to the result runner
 Probe::resolve	-	exception	probe resolution is internal to the result runner
 Probe::resolve_all	-	exception	probe resolution is internal to the result runner
@@ -199,20 +247,21 @@ Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
 Record::stamp	-	exception	the text a record line starts with is the command line's; Python reads `time` and `point`
-Record::is_passing_check	-	exception	verdict judging is internal to ApiVerdict
-RecordSink	-	exception	the sink is internal; Python sees the delivered record order
+Record::is_passing_check	-	exception	verdict judging is internal to Verdict
+RunSink	Session.records	bound	a sink is any object with `row`, `record` or `progress`; the records it is handed are kept here too
 RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
 RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
 RequestAnalysis::name	-	exception	the analysis name is a request keyword
 RequestGrid	-	exception	the frequency grid is a request key
 RequestGrid::steps	-	exception	the grid is a request key
+RequestGrid::sweep	-	exception	the grid is a request key
 RequestOverrides	-	exception	request keys arrive as Python keywords; `test_request_keys.py` compares every field with the keywords
 RenderNumber	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
 RenderNumber::text	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
 RunSpec	-	exception	the validated request is internal; Python supplies the same keys
 RunSpec::from_flags	-	exception	flags are Python keywords on the session
-RunSpec::merged	-	exception	request merging is internal to ApiProject::request
-RunSpec::read	-	exception	the run table is read by ApiProject::request
+RunSpec::merged	-	exception	request merging is internal to Project::request
+RunSpec::read	-	exception	the run table is read by Project::request
 RunTiming	-	exception	the timing of a run's phases is the Rust bench's measurement; a Python host times its own run
 RunTiming::setup	-	exception	the timing of a run's phases is the Rust bench's measurement
 RunTiming::steps	-	exception	the timing of a run's phases is the Rust bench's measurement
@@ -232,29 +281,19 @@ Session	Session.__exit__	bound	the context manager exit closes
 Session	Session.close	bound	the idempotent close
 Session	Session.closed	bound	the idempotent lifecycle property
 Session::built	Session.built	bound	a property of type Built
-Session::circuit	-	exception	the bound circuit is internal
 Session::context	-	exception	the solver analysis context is internal
 Session::describe	-	exception	metadata without a session is the CLI info path
-Session::fusion_report	-	exception	the fusion report is the Rust host's and the bench's diagnostic; a Python member waits for question D2's run key (T64)
-Session::drive	Session.drive	bound	the discrete drive action
-Session::drive_pattern	Session.drive_pattern	bound	the four-state pattern action
-Session::ir	-	exception	the elaborated IR is internal
+Session::drive	Session.drive	bound	a drive of a top input or a sourced node port; a str is read as the port's type reads it
 Session::metadata	Session.metadata	bound	the Metadata view
 Session::noise_probe	-	exception	the probe is resolved by the run; Python reads the report
-Session::noise_report	Session.noise_report	bound	the report of a completed noise run
 Session::open	Session.__init__	bound	the Session(path, ...) shorthand
+Session::outcome	Session.outcome	bound	a property: the sections before the run are empty
 Session::open_announced	-	exception	the compiling callback is CLI announcement plumbing
 Session::plot	-	exception	CLI SVG presentation; Python plots with Matplotlib (MD-89)
 Session::probes	-	exception	resolved probes are internal to the run
-Session::run	Session.records	bound	the delivered records as a snapshot
-Session::run	Session.run	bound	the one-shot run returning a Table
-Session::set_at	Session.set_at	bound	the timed param set
-Session::set_text	Session.set_text	bound	the text param set
+Session::run	Session.run	bound	the run to the end, returning a Table
 Session::source	Session.source	bound	the node source action
-Session::source_at	Session.source_at	bound	the timed node source jump
 Session::spec	-	exception	the validated request is internal to the session
-Session::run_timing	-	exception	the timing of a run's phases is the Rust bench's measurement; a Python host times its own run
-Session::statistics	Session.statistics	bound	a property: the transient's step counts, `None` before the run and for another analysis
 Session::table_file_rows	-	exception	the table of a run that wrote its rows to the `table_file` keyword's file holds none; the file is the Python host's to read
 Session::subscribe	Session.subscribe	bound	the stream subscription
 Session::warnings	-	exception	the command line prints the warnings of a session; a Python host reads them from `Project.check`
@@ -283,6 +322,8 @@ Table	Table.row_count	bound	the row count as a property
 Table	Table.to_pandas	bound	Python pandas presentation (MD-89)
 Table	Table.to_polars	bound	Python Polars presentation (MD-89)
 Table::expanded	Table.to_csv	bound	Python CSV presentation over the expanded composite columns (MD-89)
+Table::distortion	-	exception	the three measures are fields of the Fourier table
+Table::fourier	-	exception	the rows of a Fourier table are its printed form; Python reads the harmonics of the table
 Table::frequency	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::noise	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::on_grid	-	exception	the print grid is CLI output shaping; Python receives the accepted rows
@@ -290,6 +331,7 @@ Table::operating_point	-	exception	the Rust analysis constructs the table; Pytho
 Table::plotted	-	exception	the CLI plot rows are presentation; Python plots the typed table (MD-89)
 Table::point	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::roots	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::scattering	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::sensitivities	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::summary	-	exception	the noise summary is read from the report, not a second table
 Table::sweep	-	exception	the Rust analysis constructs the table; Python receives the finished table
@@ -304,6 +346,11 @@ TransientStatistics	TransientStatistics	bound	a frozen dataclass of the protocol
 TransientStatistics::analog	TransientStatistics.analog	bound	AnalogCounts: iterations, accepted and rejected attempts with their causes, jump steps
 TransientStatistics::new	-	exception	the session builds the counts; a host never constructs them
 TransientStatistics::steps	TransientStatistics.steps	bound	StepCounts: accepted steps, instants, retaken steps, zero-width solves
+RunOutcome	Outcome	bound	what a run gives beside its table; the Rust fields `timing` (the bench's measurement: a Python host times its own run) and `fusion` (the Rust host's diagnostic: a Python member waits for question D2's run key) have no member
+RunOutcome	Outcome.noise	bound	the noise report, `None` for another analysis
+RunOutcome	Outcome.fourier	bound	a mapping by signal, empty until the runs compute the tables
+RunOutcome	Outcome.statistics	bound	the transient's step counts, `None` for another analysis
+RunOutcome::fourier_of	-	exception	`Outcome.fourier` is a mapping: `outcome.fourier[signal]`
 VariantShape	-	exception	variant layout decoding is internal to the typed value adapter
 WideCell	-	exception	wide integers are converted to exact Python ints
 WideCell::from_bytes	-	exception	wide integers are converted to exact Python ints
@@ -316,3 +363,113 @@ WideCell::to_bytes	-	exception	wide integers are converted to exact Python ints
 SideAnalysisKind	-	exception	the record's analysis arrives as the name `op` or `transient`; the enum is matched in the binding
 SweptPoint	-	exception	the point of a sweep arrives as the pair `Record.point`
 TypeFieldsForm	-	exception	a struct or variant's field form is matched in the binding: tuple or mapping
+MonteCarlo::DEFAULT_SEED	-	exception	the default of `seed=`, which the binding reads
+Optimize::default_iterations	-	exception	the default of `max_iterations=`, which the binding reads
+Sweep::point_count	-	exception	the header of the command line reads it; the length of the axes gives it in Python
+Plot::family	-	exception	CLI SVG geometry is presentation; Python plots with Matplotlib (MD-89)
+Sweep	Project.sweep	bound	a sweep is the call with its axes
+Sweep::run	Project.sweep	bound	the one table of a sweep
+SweepAxis	Axis	bound	an axis of a sweep
+SweepAxis	Axis.linear	bound	the linear variant
+SweepAxis	Axis.values	bound	the listed variant
+SweepAxis	Axis.log	bound	the logarithmic variant
+MonteCarlo	Project.monte_carlo	bound	a Monte Carlo run is the call with its fields
+MonteCarlo::run	Project.monte_carlo	bound	the report of a Monte Carlo run
+Vary	Project.monte_carlo	bound	an entry of the mapping `vary`: the param and its distribution
+Optimize	Project.optimize	bound	an optimization is the call with its fields
+Optimize::run	Project.optimize	bound	the report of an optimization
+Optimize::run_yield	Project.optimize	bound	the report of an optimization of a yield
+PointResult	PointResult	bound	what a point gives
+PointResult	PointResult.table	bound	a field of the result
+PointResult	PointResult.outcome	bound	what the run gives beside its table, as `Session.outcome`
+PointResult	PointResult.verdict	bound	the verdict of the point's run
+PointResult	PointResult.records	bound	the records of the point's run, in order
+PointResult	PointResult.yield_share	bound	the yield of a candidate of a yield optimization
+MonteCarloReport	MonteCarloReport	bound	the report of a Monte Carlo run
+MonteCarloReport	MonteCarloReport.draws	bound	a field of the report
+MonteCarloReport	MonteCarloReport.yield_share	bound	a field of the report
+MonteCarloReport::table	MonteCarloReport.table	bound	the report as a table
+MonteCarloReport::passed	MonteCarloReport.passed	bound	a property
+DrawOutcome	Draw	bound	one draw
+DrawOutcome	Draw.index	bound	a field of the draw
+DrawOutcome	Draw.values	bound	a field of the draw
+DrawOutcome	Draw.failure	bound	why the draw did not run
+DrawResult	Draw.targets	bound	the targets of a draw that ran
+DrawResult	Draw.requires	bound	the requires of a draw that ran
+DrawResult	Draw.fatal	bound	whether the model called fatal
+CheckVerdict	Draw.requires	bound	a pass is `True`
+OptimizeReport	OptimizeReport	bound	the report of an optimization
+OptimizeReport	OptimizeReport.best	bound	a field of the report
+OptimizeReport	OptimizeReport.margins	bound	a field of the report
+OptimizeReport	OptimizeReport.at_bounds	bound	a field of the report
+OptimizeReport	OptimizeReport.candidates	bound	a field of the report
+OptimizeReport	OptimizeReport.stopped	bound	a field of the report
+OptimizeStop	OptimizeReport.stopped	bound	`converged` or `max_iterations`
+Batch	-	exception	the three methods of a project are the kinds of batch
+Batch::of	-	exception	the three methods of a project are the kinds of batch
+Batch::run	-	exception	the three methods of a project are the kinds of batch
+BatchReport	-	exception	each method returns its own report
+BatchOptions::MOST_AT_ONCE	-	exception	the highest `jobs`, which a refusal of the engine names
+BatchOptions::points_at_once	-	exception	the header of the command line reads it; Python names the number with `jobs=`
+BatchOptions	-	exception	keywords: `jobs=` and `cancel=`
+BatchSink	-	exception	a callable: `on_point=`
+Unwatched	-	exception	a callable: no `on_point=` observes nothing
+SweptReport	SweptReport	bound	a Monte Carlo run at one point of a sweep, by `monte_carlo` with `axes` or a `sweeps` key
+SweptReport	SweptReport.values	bound	the value of each axis
+SweptReport	SweptReport.report	bound	the report, or the exception of a point that has none
+SweptReport::passed	SweptReport.passed	bound	a property
+Spread	-	exception	keyword values: `rel=` and `sigma=`
+Distribution	-	exception	keyword values: `piperine.normal` and `piperine.uniform`
+DrawScope	-	exception	a keyword value: `per=`
+Combine	-	exception	a keyword value: `combine=`
+Method	-	exception	a keyword value: `method=`
+Objective	-	exception	a keyword value: `objective=`
+DrawOutcome::passed	-	exception	`MonteCarloReport.yield_share` counts the draws that passed
+RunSpec::with_values	-	exception	a point's request is made by the batch engine
+RunSpec::point	-	exception	a point's request is made by the batch engine
+Session::set	Session.set	bound	the param set at a time
+CancelToken::reset	CancelToken.reset	bound	takes the cancel back
+Failure::code	Failure.code	bound	the code as an attribute
+Code	-	exception	a code is the text `Failure.code`
+Code::as_str	-	exception	a code is the text `Failure.code`
+Advanced	-	exception	infrastructure: the bound circuit and the IR, for a Rust host that runs an analysis of its own
+Advanced::circuit	-	exception	infrastructure: the bound circuit, for a Rust host that runs an analysis of its own
+Advanced::ir	-	exception	infrastructure: the elaborated IR
+CrossDirection	-	exception	the direction is a word of `Wait.cross`
+Unobserved	-	exception	a Python run with no sink passes none
+At	START	bound	a time word; a number of seconds is `At::Time`
+At	NOW	bound	a time word
+Instant	Instant	bound	the dataclass
+Instant	Instant.time	bound	a field
+Instant	Instant.microstep	bound	a field
+Progress	Progress	bound	the dataclass
+Progress	Progress.at	bound	a field
+Progress	Progress.stop	bound	a field
+Progress	Progress.steps	bound	a field
+SessionState	SessionState	bound	the dataclass
+SessionState	SessionState.kind	bound	the variant as its name
+SessionState	SessionState.at	bound	the instant of the variants that have one
+Stop	Stop	bound	the dataclass
+Stop	Stop.at	bound	a field
+Stop	Stop.reason	bound	a field
+StopReason	Stop.reason	bound	the variant as its name
+StopReason	Stop.index	bound	the index of `StopReason::Wait`
+StopReason	Stop.record	bound	the record of `Wait` and `Finished`
+Wait	Wait	bound	the wait class
+Wait	Wait.change	bound	`Wait::Change`
+Wait	Wait.rise	bound	`Wait::Rise`
+Wait	Wait.fall	bound	`Wait::Fall`
+Wait	Wait.equals	bound	`Wait::Equals`
+Wait	Wait.record	bound	`Wait::Record`
+Wait	Wait.time	bound	`Wait::Time`
+Wait	Wait.cross	bound	`Wait::Cross`
+Session::state	Session.state	bound	a property
+Session::table	Session.table	bound	the rows so far
+Session::read	Session.read	bound	the value of a path now
+Session::forceable	Session.forceable	bound	names a node before the run
+Session::force	Session.force	bound	the host force
+Session::release	Session.release	bound	ends a force
+Session::run_until	Session.run_until	bound	runs to a wait or a stop
+Session::continue_to	Session.continue_to	bound	moves the stop
+Session::analyze_here	Session.analyze_here	bound	an analysis at the last instant
+RunSink	Table.records	bound	the records an `analyze_here` hands its sink, kept on its table

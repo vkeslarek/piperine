@@ -222,7 +222,7 @@ impl HostInstants {
 
     /// A protocol whose instant at tick 2 fires host event 4, with a waiter that
     /// logs `Waiter(4)` and writes `[1]` to net 9.
-    fn waited(log: &Log, mut d: ScriptedDiscrete, mut a: ScriptedAnalog) -> (Protocol<ScriptedDiscrete, ScriptedAnalog>, Rc<std::cell::RefCell<Vec<SetOutcome>>>) {
+    fn waited(log: &Log, mut d: ScriptedDiscrete, mut a: ScriptedAnalog) -> (Protocol<'static, ScriptedDiscrete, ScriptedAnalog>, Rc<std::cell::RefCell<Vec<SetOutcome>>>) {
         d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
         d.instants.push_back(InstantOutcome { host_events: vec![EventNetId(4)], ..InstantOutcome::default() });
         a.proposals.extend([2.0, 2.0]);

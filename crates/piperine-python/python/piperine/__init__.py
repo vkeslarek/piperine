@@ -4,23 +4,30 @@ The native extension is :mod:`piperine._piperine`; this package is the typed fac
 """
 
 from . import _piperine
+from .batch import Axis, Distribution, Draw, MonteCarloReport, OptimizeReport, PointResult, SweptReport, normal, uniform
 from .built import Built
+from .cancel import CancelToken
+from .control import NOW, START, Instant, Progress, SessionState, Stop, Wait
 from .errors import (
     BackendError,
+    CancelledError,
     Diagnostic,
     DiagnosticsError,
     Failure,
     HostError,
+    InfeasibleError,
     IoError,
     NoRunError,
     PackageError,
     RequestError,
     SolverError,
+    StructureError,
 )
-from .metadata import AliasInfo, ItemInfo, Metadata, ParamInfo, PortInfo, SiteInfo, StreamInfo
-from .project import Checked, Project
+from .fourier import Fourier, FourierTable, Harmonic
+from .metadata import AliasInfo, ItemInfo, Metadata, OperatingPointVariableInfo, ParamInfo, PortInfo, SiteInfo, StreamInfo
+from .project import Checked, CompiledDesign, Project
 from .record import Record
-from .session import AnalogCounts, NoiseReport, Session, StepCounts, TransientStatistics
+from .session import AnalogCounts, NoiseReport, Outcome, Session, StepCounts, TransientStatistics
 from .source import NodeSource
 from .table import Table
 from .values import ABSENT, ExactFloat, Some
@@ -30,36 +37,62 @@ __all__ = [
     "ABSENT",
     "AliasInfo",
     "AnalogCounts",
+    "Axis",
     "BackendError",
     "Built",
+    "CancelToken",
+    "CancelledError",
     "Checked",
+    "CompiledDesign",
     "Diagnostic",
     "DiagnosticsError",
+    "Distribution",
+    "Draw",
     "ExactFloat",
     "Failure",
+    "Fourier",
+    "FourierTable",
+    "Harmonic",
     "HostError",
+    "InfeasibleError",
+    "Instant",
     "IoError",
     "ItemInfo",
     "Metadata",
+    "MonteCarloReport",
     "NoRunError",
+    "NOW",
+    "OperatingPointVariableInfo",
     "NodeSource",
     "NoiseReport",
+    "OptimizeReport",
+    "Outcome",
     "PackageError",
     "ParamInfo",
+    "PointResult",
     "PortInfo",
+    "Progress",
     "Project",
     "Record",
     "RequestError",
     "Session",
+    "SessionState",
     "SiteInfo",
+    "START",
     "StepCounts",
     "TransientStatistics",
     "Some",
+    "Stop",
     "SolverError",
     "StreamInfo",
+    "StructureError",
+    "SweptReport",
     "Table",
     "Verdict",
+    "Wait",
     "__version__",
+    "normal",
+    "uniform",
 ]
 
 __version__ = _piperine.__version__

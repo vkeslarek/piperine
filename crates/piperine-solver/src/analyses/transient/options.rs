@@ -1,5 +1,8 @@
 //! The options of a transient: its time span, its step bounds, what it records and keeps.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 /// What a transient keeps of the steps it takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Keep {
@@ -92,6 +95,11 @@ pub struct TransientAnalysisOptions {
     /// observer does not see them (the orbit of a periodic steady state) turns it on.
     pub record_operating_point_variables: bool,
 
+    /// Flow terms whose flow each kept [`TransientStep`](crate::prelude::TransientStep) carries
+    /// (`TransientStep::term_value`), for a host that reads the kept steps and not a step observer. Empty by default,
+    /// and then nothing more is evaluated. A term the circuit does not have fails the setup naming it.
+    pub record_terms: Vec<crate::circuit::result::FlowTerm>,
+
     /// Per-device observable requests for selective recording.
     /// Empty by default (no selective recording — the prior all-or-nothing
     /// behavior stays controlled by `record_device_state`). When non-empty,
@@ -119,6 +127,10 @@ pub struct TransientAnalysisOptions {
     /// Whether the run ends at `stop_time` itself and not at the tick nearest it (§15): a shot of a periodic steady
     /// state, whose period is exact (§16.3). The instant of the stop's tick runs at the stop. `None` rounds the stop.
     pub exact_stop: Option<ExactStop>,
+
+    /// The host's flag that stops the run: read after each accepted step, and once set the run ends there with
+    /// `AnalogError::Cancelled`. `None` reads nothing.
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 impl TransientAnalysisOptions {
@@ -132,6 +144,11 @@ impl TransientAnalysisOptions {
         let nearest = ticks.round();
         let on_grid = (ticks - nearest).abs() <= (1e-9 + ticks.abs() * 1e-13).min(0.5);
         if on_grid { seconds } else { nearest * tick }
+    }
+
+    /// Whether the largest step was written, and is not the default, the stop over 100.
+    pub(super) fn writes_max_time_step(&self) -> bool {
+        self.max_time_step.to_bits() != (self.stop_time / 100.0).to_bits()
     }
 
     /// The `dt` bounds the stepper strategy clamps into.
@@ -154,12 +171,20 @@ impl TransientAnalysisOptions {
             start_time: 0.0,
             record_device_state: false,
             record_operating_point_variables: false,
+            record_terms: Vec::new(),
             probe_selection: crate::circuit::introspect::ProbeSelection::new(),
             ttol: 1e-12,
             keep: Keep::Every,
             reentry: Reentry::EveryStep,
             exact_stop: None,
+            cancel: None,
         }
+    }
+
+    /// Stop the run after the first accepted step at which `flag` is set.
+    pub fn with_cancel(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(flag);
+        self
     }
 
     /// Set which steps carry a re-entry state.

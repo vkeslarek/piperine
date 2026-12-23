@@ -1,9 +1,14 @@
 //! The seam between the owner and its two sub-solvers (ABI §8.5, Annex D): the
 //! traits `DigitalSide` and `AnalogSide` and the plain data they exchange.
-//! Every type in a signature is a number, bytes, a `String` or defined here, so
+//! Every type in a signature is a number, bytes, a `String` or defined here (but
+//! for `CrossDirection`, the analog solver's word for a direction), so
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
 //! thin adapter per side.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::Result;
 
 use super::sink::SinkInterest;
@@ -63,16 +68,110 @@ pub enum SideLandingCause {
     DeclaredReach,
     /// A firing reaction is `IRREVERSIBLE` (R6).
     Irreversible,
-    /// A host waiter's event fired (R7).
+    /// A host waiter's event fired (R7), or a net the host watches for changed as its watch asks.
     HostWaiter,
+    /// The host waits for the instant's time (`DigitalWaits::stop`).
+    HostStop,
+    /// The host's cancel flag is set (`DigitalSide::heed_cancel`), and no other cause makes the instant a landing.
+    HostCancel,
 }
 
 impl SideLandingCause {
-    /// Whether the instant is a time point of §17.2 rule 2: false for `Irreversible` and
-    /// `HostWaiter`, which land the step without making the instant a time point.
+    /// Whether the instant is a time point of §17.2 rule 2: false for `Irreversible`,
+    /// `HostWaiter` and `HostCancel`, which land the step without making the instant a time point.
     pub fn is_time_point(&self) -> bool {
-        !matches!(self, SideLandingCause::Irreversible | SideLandingCause::HostWaiter)
+        !matches!(self, SideLandingCause::Irreversible | SideLandingCause::HostWaiter | SideLandingCause::HostCancel)
     }
+}
+
+/// What a host waits on or forces: a net, or one element of an array net.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct HostPlace {
+    /// The net.
+    pub net: NetId,
+    /// The element of an array net; `None` for the whole net.
+    pub element: Option<u64>,
+}
+
+/// What a host does to a run it pauses, resolved: every net by its id, every value as its bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HostWork {
+    /// A write of a whole net.
+    Commit {
+        /// The net.
+        net: NetId,
+        /// Its bytes.
+        bytes: Vec<u8>,
+    },
+    /// A force of a net or an element.
+    Force {
+        /// What is forced.
+        place: HostPlace,
+        /// The bytes it holds.
+        bytes: Vec<u8>,
+    },
+    /// The release of a forced net or element.
+    Release {
+        /// What is released.
+        place: HostPlace,
+    },
+}
+
+/// When a watch of the host's on a net fires, judged at the end of each microstep.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DigitalWatchCondition {
+    /// The net changed; the initial value at the start counts.
+    Change,
+    /// The net went from false to true; the first value it holds is no edge.
+    Rise,
+    /// The net went from true to false; the first value it holds is no edge.
+    Fall,
+    /// The net changed to these bytes.
+    Equals(Vec<u8>),
+    /// A commit to the record net applied in the microstep.
+    Record,
+}
+
+/// One watch of the host's on the discrete side.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DigitalWatch {
+    /// What is watched.
+    pub place: HostPlace,
+    /// When it fires.
+    pub condition: DigitalWatchCondition,
+}
+
+/// What the host waits for on the discrete side.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DigitalWaits {
+    /// Each watch, with the index of the wait it belongs to (a wait on a stream has one watch per net of the stream).
+    pub watches: Vec<(u32, DigitalWatch)>,
+    /// The index of each wait a force or a release of the host's fires as it takes effect.
+    pub forces: Vec<u32>,
+    /// The earliest time the host waits for: its instant is a landing, and suspends after its microstep 0.
+    pub stop: Option<Tick>,
+}
+
+/// Where an instant suspended for the host (`InstantOutcome::host_stop`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HostStop {
+    /// The index of each wait whose watch fired in the microstep; empty at a stop asked for by its time.
+    pub fired: Vec<u32>,
+    /// The microstep it suspended after.
+    pub microstep: u32,
+}
+
+/// A crossing the host waits for: `v(plus) - v(minus)` through `level`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HostCrossing {
+    /// The unknown of the positive side; `None` for ground.
+    pub plus: Option<usize>,
+    /// The unknown of the negative side; `None` for ground.
+    pub minus: Option<usize>,
+    /// The level crossed, in the unknown's unit.
+    pub level: f64,
+    /// The direction it is crossed in.
+    pub direction: CrossDirection,
 }
 
 /// How far `DigitalSide::advance` got (ABI §8.5, Annex D).
@@ -142,13 +241,18 @@ pub struct InstantOutcome {
     /// suspends reports the whole instant so far. The instant's settle phase has not run
     /// then, whatever its mode: the owner runs it after that solve. Empty otherwise.
     pub passing: Vec<DeliveredChange>,
+    /// The instant suspended for a wait of the host's (`DigitalSide::watch_host`, `stop_first_microstep`): it is not
+    /// over, and the next `run_instant` at the same tick continues it at the microstep after this one, as after
+    /// `host_events`. A host write or force made meanwhile is due there.
+    pub host_stop: Option<HostStop>,
 }
 
 impl InstantOutcome {
     /// Joins the outcome `settled` of the settle phase run after the instant's rounds: what the
-    /// phase changed and finished is added, and the settle commits it reports are the ones held.
+    /// phase changed, passed through and finished is added, and the settle commits it reports are the ones held.
     pub(super) fn absorb_settle(&mut self, settled: InstantOutcome) {
         self.boundary.extend(settled.boundary);
+        self.passing.extend(settled.passing);
         self.host_param_write |= settled.host_param_write;
         self.finish |= settled.finish;
         self.settle_boundary = settled.settle_boundary;
@@ -210,6 +314,8 @@ pub struct AcceptedSolution {
     pub fired: Vec<EventNetId>,
     /// The continuous values reactions read, in the discrete side's order.
     pub samples: Vec<f64>,
+    /// The index of each crossing the host waits for (`AnalogSide::watch_crossings`) that the solution made.
+    pub host_crossings: Vec<u32>,
 }
 
 /// A new origin of the clock the owner and the analog side share: the owner counts ticks from the
@@ -266,8 +372,8 @@ impl SideObservation {
     /// none); the kind is left a `Crossing`.
     pub fn take_bytes(&mut self) -> Vec<u8> {
         let mut bytes = match std::mem::replace(&mut self.kind, ObservationKind::Crossing) {
-            ObservationKind::Change { bytes } | ObservationKind::Commit { bytes, .. } | ObservationKind::Record { bytes, .. } | ObservationKind::Trace { bytes, .. } => bytes,
-            ObservationKind::Crossing | ObservationKind::Warning { .. } => Vec::new(),
+            ObservationKind::Change { bytes } | ObservationKind::Commit { bytes, .. } | ObservationKind::Record { bytes, .. } | ObservationKind::Trace { bytes, .. } | ObservationKind::Force { bytes } => bytes,
+            ObservationKind::Crossing | ObservationKind::Release | ObservationKind::Warning { .. } => Vec::new(),
         };
         bytes.clear();
         bytes
@@ -377,6 +483,13 @@ pub enum ObservationKind {
         /// What happened.
         message: String,
     },
+    /// The host forced the net to these bytes.
+    Force {
+        /// The forced value in the net's layout.
+        bytes: Vec<u8>,
+    },
+    /// The host released the net from its force.
+    Release,
 }
 
 /// Where a look-ahead hands each instant it finished: the owner's way to take the observations of an instant
@@ -406,6 +519,10 @@ pub trait DigitalSide {
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
     /// ran and stays run the side calls `delivery.instant_finished`; an instant it rewinds is never delivered.
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome>;
+    /// The flag `advance` reads before each instant from now on: once it is set the next instant is a landing
+    /// (`SideLandingCause::HostCancel`). `None` reads nothing. The owner gives it for a step with no analog unknown, which
+    /// may hold the whole run.
+    fn heed_cancel(&mut self, flag: Option<Arc<AtomicBool>>);
     /// Commits a firing of event pin `net` due at microstep 0 of `at` (C6).
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()>;
     /// Reopens the instant `at` that `run_instant` just ran to its end, so the next `run_instant(at)`
@@ -450,6 +567,26 @@ pub trait DigitalSide {
     fn net_name(&self, slot: AnalogCopySlot) -> String;
     /// Registers a host waiter on event net `net`: an `IRREVERSIBLE` reaction (R7).
     fn wait(&mut self, net: EventNetId);
+    /// What the host waits for from now on, in place of the waits of the last call. A watch compares with the bytes its
+    /// net holds now. An instant that fires one is a landing (`SideLandingCause::HostWaiter`), as is the one at
+    /// `waits.stop` (`SideLandingCause::HostStop`), and `run_instant` suspends it (`InstantOutcome::host_stop`).
+    /// Called only for a run a host pauses.
+    fn watch_host(&mut self, waits: &DigitalWaits);
+    /// The instant `tick`, which the owner is about to run, suspends after its microstep 0
+    /// (`InstantOutcome::host_stop`): the analog side reached a crossing the host waits for there.
+    fn stop_first_microstep(&mut self, tick: Tick);
+    /// Refuses by name the `work` that `host_commit`, `force` or `release_force` at `at` would refuse for what it asks.
+    /// Nothing changes: the owner asks before it opens the instant `at` again.
+    fn check_host(&self, work: &HostWork, at: Tick) -> Result<()>;
+    /// Forces `place` to `bytes` from `at` on, whatever its writers give: due at microstep 0 of `at`, or at the next
+    /// microstep when `at` is the instant suspended or reopened, as `host_commit` is.
+    fn force(&mut self, place: HostPlace, bytes: &[u8], at: Tick) -> Result<()>;
+    /// Releases `place` at `at`, due as `force` is: it takes the value its writers last gave.
+    fn release_force(&mut self, place: HostPlace, at: Tick) -> Result<()>;
+    /// The last microstep of the last instant run: 0 for a side that does not number them.
+    fn last_microstep(&self) -> u32 {
+        0
+    }
     /// Moves the observations made since the last drain into `out`, in instant order.
     fn drain(&mut self, out: &mut SideObservations);
     /// Narrows what the side observes to what the sink reads, from now on; given once, before the run. A side that
@@ -464,6 +601,13 @@ pub trait DigitalSide {
     /// every element one after another (an element never committed is its initial value), built per call.
     fn net_bytes(&self, id: NetId) -> Option<std::borrow::Cow<'_, [u8]>> {
         self.net(id).map(std::borrow::Cow::Borrowed)
+    }
+    /// Whether `place` has the value `bytes` now, in the net's layout.
+    fn holds(&self, place: HostPlace, bytes: &[u8]) -> bool {
+        self.net_bytes(place.net).is_some_and(|whole| match place.element {
+            None => *whole == *bytes,
+            Some(element) => whole.chunks(bytes.len().max(1)).nth(element as usize) == Some(bytes),
+        })
     }
 }
 
@@ -525,6 +669,10 @@ pub trait AnalogSide {
     fn retake(&mut self, mark: &Self::Mark) {
         self.restore(mark);
     }
+    /// The crossings the host waits for from now on, each with the index of its wait, in place of those of the last
+    /// call. They are located as the design's own `CROSS` watches are, and `AcceptedSolution::host_crossings` names the
+    /// ones an accepted solution made. Called only for a run a host pauses.
+    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]);
     /// Moves the trace records of the attempts since the last drain into `out`.
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>);
     /// Moves the warnings raised since the last drain into `out`. A side that raises none has nothing to move.
@@ -537,6 +685,11 @@ pub trait AnalogSide {
     /// The bytes of operating-point variable `name` of instance `instance` at the last accepted solution (ABI §6.5),
     /// which the host's step observer reads by path; `None`: the side keeps no such variable.
     fn operating_point_variable(&self, _instance: &str, _name: &str) -> Option<&[u8]> {
+        None
+    }
+    /// The flow of term `term` of instance `instance` at the last accepted solution, which the host's step observer
+    /// reads by path; `None`: the side knows no such term.
+    fn term_value(&self, _instance: &str, _term: &str) -> Option<f64> {
         None
     }
     /// Moves the origin of the side's clock: every time it holds, and every time it is given from

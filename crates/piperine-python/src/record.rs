@@ -1,37 +1,10 @@
-//! The native records of a run: the collector the session hands to the Rust `RecordSink`, and the
-//! Python mirror of one delivered record. The collector owns the records in delivery order, so a
+//! The native records of a run: the Python mirror of one delivered record. The session keeps the records in delivery order, so a
 //! failed run keeps the prefix it received and a snapshot never consumes them.
 
-use piperine_api::{Record, RecordSink, SideAnalysisKind};
+use piperine_api::{Record, SideAnalysisKind};
 use pyo3::prelude::*;
 
 use crate::value::PythonValue;
-
-/// The host's sink: every record the solver delivers, in order.
-#[derive(Default)]
-pub(crate) struct RecordCollector {
-    /// The records in delivery order.
-    records: Vec<Record>,
-}
-
-impl RecordCollector {
-    /// An empty collector.
-    pub(crate) fn new() -> RecordCollector {
-        RecordCollector::default()
-    }
-
-    /// The records delivered so far.
-    pub(crate) fn records(&self) -> &[Record] {
-        &self.records
-    }
-}
-
-impl RecordSink for RecordCollector {
-    /// Keeps the record as the solver delivered it.
-    fn record(&mut self, record: &Record) {
-        self.records.push(record.clone());
-    }
-}
 
 /// The native mirror of one delivered record.
 #[pyclass(module = "piperine._piperine", name = "_Record")]

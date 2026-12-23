@@ -2,7 +2,8 @@
 //! driver: DC sensitivities by central finite difference over the restamp
 //! path. For each `(label, param)`, perturb the parameter `±dp`, re-solve
 //! the operating point (same compiled circuit, symbolic LU reused for the
-//! run), and difference the requested outputs.
+//! run), and difference the requested outputs: solved analog nets, and the
+//! flows of terms.
 //!
 //! Implementation note: the design sketched a single-linear-solve direct method
 //! (`A·dx = −∂R/∂p` on the converged Jacobian).
@@ -14,7 +15,9 @@ use std::collections::HashMap;
 
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::net::CircuitNet;
+use crate::circuit::result::{DcAnalysisResult, FlowTerm};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::tolerances::Policy;
 use crate::AnalysisContext;
@@ -29,6 +32,9 @@ use crate::AnalysisContext;
 pub struct SensitivityAnalysisOptions {
     /// Solved analog nets to differentiate.
     pub outputs: Vec<CircuitNet>,
+    /// Flow terms to differentiate, each under its [`label`](FlowTerm::label); terms of one instance have one label,
+    /// and their derivatives add up under it. Empty by default.
+    pub terms: Vec<FlowTerm>,
     /// Instance paths and parameter names to perturb.
     pub params: Vec<(String, String)>,
     /// Relative finite-difference step (absolute fallback when the
@@ -39,7 +45,19 @@ pub struct SensitivityAnalysisOptions {
 impl SensitivityAnalysisOptions {
     /// Selects outputs and parameters with the default relative perturbation.
     pub fn new(outputs: Vec<CircuitNet>, params: Vec<(String, String)>) -> Self {
-        Self { outputs, params, parameter_step_relative: 1e-6 }
+        Self { outputs, terms: Vec::new(), params, parameter_step_relative: 1e-6 }
+    }
+
+    /// The flow terms to differentiate beside the outputs, in place of those asked before; one asked twice is read
+    /// once. A term the circuit does not have fails the analysis naming it.
+    pub fn with_terms(mut self, terms: Vec<FlowTerm>) -> Self {
+        self.terms.clear();
+        for term in terms {
+            if !self.terms.contains(&term) {
+                self.terms.push(term);
+            }
+        }
+        self
     }
 }
 
@@ -58,6 +76,14 @@ impl SensitivityResult {
     }
 }
 
+/// One perturbed operating point: its solved values, and the flow of each asked term in the order asked.
+struct PerturbedPoint {
+    /// The solved analog values.
+    values: DcAnalysisResult,
+    /// The flow of each asked term.
+    flows: Vec<f64>,
+}
+
 // ── driver ───────────────────────────────────────────────────────────────
 
 /// Computes operating-point sensitivities by perturbing device parameters.
@@ -67,6 +93,8 @@ pub struct SensitivitySolver<'a> {
     context: AnalysisContext,
     /// Convergence tunables applied to every inner operating point (MD-04).
     pub policy: Policy,
+    /// The host's sink, which the operating point the derivatives are about is delivered to.
+    host: HostHooks<'a>,
 }
 
 impl<'a> SensitivitySolver<'a> {
@@ -76,7 +104,13 @@ impl<'a> SensitivitySolver<'a> {
         options: SensitivityAnalysisOptions,
         context: AnalysisContext,
     ) -> crate::circuit::result::Result<Self> {
-        Ok(Self { circuit, options, context, policy: Policy::default() })
+        Ok(Self { circuit, options, context, policy: Policy::default(), host: Default::default() })
+    }
+
+    /// The analysis with its operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
+    pub(crate) fn observed_by(mut self, host: HostHooks<'a>) -> Self {
+        self.host = host;
+        self
     }
 
     /// Validate one `(label, param)` pair and return its current value: the
@@ -129,10 +163,50 @@ impl<'a> SensitivitySolver<'a> {
     }
 
     /// Solves an operating point using the sensitivity analysis policy.
-    fn solve_op(&mut self) -> crate::circuit::result::Result<crate::circuit::result::DcAnalysisResult> {
-        let mut dc = DcSolver::new(self.circuit, self.context.clone())?;
-        dc.policy = self.policy.clone();
-        dc.solve()
+    fn solve_op(&mut self) -> crate::circuit::result::Result<PerturbedPoint> {
+        let values = {
+            let mut dc = DcSolver::new(self.circuit, self.context.clone())?;
+            dc.policy = self.policy.clone();
+            dc.solve()?
+        };
+        let flows = self.options.terms.iter().map(|term| self.flow_at_equilibrium(term)).collect::<crate::circuit::result::Result<_>>()?;
+        Ok(PerturbedPoint { values, flows })
+    }
+
+    /// Solves the operating point the derivatives are about, delivered to the host; the points around it are the
+    /// differences' own and deliver nothing.
+    fn solve_nominal(&mut self) -> crate::circuit::result::Result<()> {
+        let mut operating_point = DcSolver::new(self.circuit, self.context.clone())?;
+        operating_point.policy = self.policy.clone();
+        operating_point.host = self.host.clone();
+        operating_point.solve()?;
+        Ok(())
+    }
+
+    /// The flow of `term` at the operating point just solved, whose acceptance evaluated every term there.
+    fn flow_at_equilibrium(&self, term: &FlowTerm) -> crate::circuit::result::Result<f64> {
+        self.circuit.abi.analog.accepted_flow(&term.instance, &term.term, true).ok_or_else(|| {
+            AnalogError::simple(
+                SolverDomain::Sensitivity,
+                format!("term `{}` of `{}` has no flow at the operating point", term.term, term.instance),
+            )
+        })
+    }
+
+    /// Refuses, by name, an output that is not a solved analog net and a term the circuit does not have.
+    fn check_outputs(&self) -> crate::circuit::result::Result<()> {
+        for out in &self.options.outputs {
+            if out.analog_variable().is_none() {
+                return Err(AnalogError::simple(
+                    SolverDomain::Sensitivity,
+                    format!("output `{}` is not a solved analog net", out.label()),
+                ));
+            }
+        }
+        for term in &self.options.terms {
+            self.circuit.abi.analog.term_index(&term.instance, &term.term)?;
+        }
+        Ok(())
     }
 
     /// Perturbs each selected parameter and returns central-difference derivatives.
@@ -142,14 +216,8 @@ impl<'a> SensitivitySolver<'a> {
         for (label, param) in &self.options.params {
             currents.push(self.param_value(label, param)?);
         }
-        for out in &self.options.outputs {
-            if out.analog_variable().is_none() {
-                return Err(AnalogError::simple(
-                    SolverDomain::Sensitivity,
-                    format!("output `{}` is not a solved analog net", out.label()),
-                ));
-            }
-        }
+        self.check_outputs()?;
+        self.solve_nominal()?;
 
         let mut result = SensitivityResult { derivatives: std::collections::HashMap::new() };
         let params = self.options.params.clone();
@@ -164,16 +232,19 @@ impl<'a> SensitivitySolver<'a> {
             self.write_param(label, param, p0)?;
 
             for out in &outputs {
-                let a = plus.get_net(out).ok_or_else(|| {
+                let a = plus.values.get_net(out).ok_or_else(|| {
                     AnalogError::simple(
                         SolverDomain::Sensitivity,
                         format!("output `{}` is not in the solved result", out.label()),
                     )
                 })?;
-                let b = minus.get_net(out).unwrap_or(a);
+                let b = minus.values.get_net(out).unwrap_or(a);
                 result
                     .derivatives
                     .insert((out.label().to_string(), format!("{label}.{param}")), (a - b) / (2.0 * dp));
+            }
+            for (term, (a, b)) in self.options.terms.iter().zip(plus.flows.iter().zip(&minus.flows)) {
+                *result.derivatives.entry((term.label(), format!("{label}.{param}"))).or_insert(0.0) += (a - b) / (2.0 * dp);
             }
         }
         Ok(result)

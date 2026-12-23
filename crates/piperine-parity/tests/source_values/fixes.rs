@@ -18,10 +18,8 @@ use mixed_design::Seen;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::host::HostRun;
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session};
+use piperine_api::{Project, Failure, RequestOverrides, Session};
 use piperine_parity::sinks::Ignore;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;
@@ -99,11 +97,11 @@ impl FixesReadings {
     /// does: a run that must fail.
     fn op_failure(file: &str, top: &str) -> Failure {
         let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes").join(file);
-        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{file}: project: {f}"));
+        let project = Project::file(&path).unwrap_or_else(|f| panic!("{file}: project: {f}"));
         let overrides = RequestOverrides { top: Some(top.to_string()), analysis: Some("op".to_string()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{file}: request: {f}"));
         let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("{file}: open: {f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).expect_err("the run of this design must fail")
+        session.run(&mut Ignore).expect_err("the run of this design must fail")
     }
 }
 

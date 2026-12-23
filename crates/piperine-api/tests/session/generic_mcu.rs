@@ -2,10 +2,7 @@
 //! MCU drives and reads its pads, pulls, ADC channels and DACs as the formulas of §22.15 give them, at the
 //! firmware's instants. The instants follow the firmware's costs (1 µs a call and a pass of the loop, the defaults).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -54,7 +51,7 @@ analog for Triangle { v(p) +> peak * (1.0 - (now() / half - 1.0).abs()); }
     /// A transient to `stop` printing `print`, run to its table.
     fn run(&self, stop: f64, print: &[&str]) -> McuTable {
         let file = self.directory.path().join("top.msl");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("Top".into()),
             analysis: Some("transient".into()),
@@ -64,7 +61,7 @@ analog for Triangle { v(p) +> peak * (1.0 - (now() / half - 1.0).abs()); }
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()));
-        McuTable(session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the transient runs: {}", f.report())))
+        McuTable(session.run(&mut Ignore).unwrap_or_else(|f| panic!("the transient runs: {}", f.report())))
     }
 }
 

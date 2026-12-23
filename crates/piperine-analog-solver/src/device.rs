@@ -3,6 +3,7 @@
 //! analog functions and the rows its terms and partials make. Devices are
 //! called through `piperine_abi::caller::DeviceHandle`; nothing here is `unsafe`.
 
+mod analysis_mark;
 pub mod assembly;
 mod cell;
 mod convolution;
@@ -10,16 +11,19 @@ mod ddt;
 mod delay;
 mod differentiation;
 pub(crate) mod flow;
+mod force;
 mod limit;
 mod slot_view;
 mod small_signal;
 mod watch;
 pub mod plan;
 
+pub use analysis_mark::AnalysisMark;
 pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, Rising};
 pub use convolution::CompactionTolerances;
 pub use delay::Delayed;
 pub use ddt::{JumpPosition, DdtStage};
+pub use force::ForceRow;
 pub use limit::LimitState;
 pub use small_signal::{ComplexStamps, NoiseColumn, StimulusColumn, TermLinearization};
 pub use watch::{WatchAccepted, TraceRecord, RunWarning};

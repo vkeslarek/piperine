@@ -17,9 +17,10 @@
 
 use piperine_analog_solver::error::{AnalogError, Result, RunCode, SolverDomain};
 
-use super::super::sides::{EventNetId, AcceptedSolution, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, SideHorizon, InstantMode, InstantOutcome, Restart, Tick};
+use super::super::sides::{EventNetId, AcceptedSolution, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, HostStop, SideHorizon, InstantMode, InstantOutcome, Restart, Tick};
 use super::super::statistics::ZeroWidthCause;
 use super::Protocol;
+use super::instant_stage::ReadingStage;
 
 /// Whether the step being taken reads a jump: the previous instant of the transient delivered a
 /// change the analog side reads. It is the owner's whole memory between two steps.
@@ -72,7 +73,7 @@ enum RetakeReading {
 }
 
 /// What one round of the instant changed, passed through and fired.
-struct Round {
+pub(super) struct Round {
     /// The changes of what `analog` reads, not read yet.
     boundary: Vec<DeliveredChange>,
     /// The values passed through (`InstantOutcome::passing`).
@@ -81,8 +82,18 @@ struct Round {
     made: Vec<EventNetId>,
 }
 
+impl Round {
+    /// The first round of an instant whose rounds came to `whole`, after a step whose solution `fired` crossings: what
+    /// it changed and passed through is taken out of `whole`.
+    pub(super) fn first(whole: &mut InstantOutcome, fired: &[EventNetId]) -> Round {
+        Round { boundary: std::mem::take(&mut whole.boundary), passing: std::mem::take(&mut whole.passing), made: fired.to_vec() }
+    }
+}
+
 /// The readings of one instant so far.
-struct Readings {
+pub(super) struct Readings {
+    /// The crossing nets fired in the instant, those of the step's own solution first.
+    fired: Vec<EventNetId>,
     /// The last solution at `t` read a jump.
     reads_jump: bool,
     /// A zero-width solve replaced the solution at `t`.
@@ -94,12 +105,14 @@ struct Readings {
     changed: Vec<DeliveredChange>,
     /// The solves made at `t` after the first.
     rounds: u32,
+    /// The crossings the host waits for that those solves made.
+    host_crossings: Vec<u32>,
 }
 
 impl Readings {
-    /// The readings of an instant whose step read a jump or not (`reads_jump`) and changed `boundary`.
-    fn new(reads_jump: bool, boundary: &[DeliveredChange]) -> Readings {
-        Readings { reads_jump, zero_width: false, retaken: Vec::new(), changed: boundary.to_vec(), rounds: 0 }
+    /// The readings of an instant whose step read a jump or not (`reads_jump`) and whose first round is `first`.
+    pub(super) fn new(reads_jump: bool, first: &Round) -> Readings {
+        Readings { fired: first.made.clone(), reads_jump, zero_width: false, retaken: Vec::new(), changed: first.boundary.clone(), rounds: 0, host_crossings: Vec::new() }
     }
 
     /// What `round` asks to be read at `t`, if anything: what it passed through, else rule 4's
@@ -115,60 +128,80 @@ impl Readings {
         Some(if self.zero_width { RetakeReading::ZeroWidth(round.boundary.clone(), ZeroWidthCause::CrossingChange) } else { RetakeReading::Retake })
     }
 
+    /// The crossing nets fired in the instant so far.
+    pub(super) fn fired(&self) -> &[EventNetId] {
+        &self.fired
+    }
+
+    /// Takes the crossings the host waits for that the solves so far made.
+    pub(super) fn take_host_crossings(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.host_crossings)
+    }
+
     /// What the first step after `t` reads, the last round left `unread`: every change of the
     /// instant after a zero-width solve, else what no retake read.
-    fn left(self, unread: Vec<DeliveredChange>) -> Vec<DeliveredChange> {
-        if self.zero_width { self.changed } else { unread }
+    fn left(&mut self, unread: Vec<DeliveredChange>) -> Vec<DeliveredChange> {
+        if self.zero_width { std::mem::take(&mut self.changed) } else { unread }
     }
 }
 
-impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// Reads at `tick` what the instant run after the accepted step changed or passed through,
-    /// round by round (rule 4). `mark` is the analog checkpoint of the step, `fired` the crossing
-    /// nets of its solution, `first` the outcome of the instant, `reads_jump` whether the step read
-    /// a jump; `mode` runs each continued instant, without its settle phase (the caller runs it
-    /// after). Returns the outcome the instant ends with: the finish and host writes of every round,
-    /// `passing` empty, and in `boundary` what the first step after `tick` reads.
+    /// round by round (rule 4), from where `stage` stands. `mark` is the analog checkpoint of the step, `whole` the
+    /// outcome of the instant so far. Each continued instant runs without its settle phase (the caller runs it
+    /// after). When it is over (`None`), `whole` holds the finish and host writes of every round,
+    /// `passing` empty, and in `boundary` what the first step after `tick` reads; a round suspended for the host
+    /// (`Some`) goes on in the next call.
     pub(super) fn read_instant(
         &mut self,
         mark: &A::Mark,
         tick: Tick,
-        mut fired: Vec<EventNetId>,
-        first: InstantOutcome,
-        reads_jump: bool,
+        stage: &mut ReadingStage,
+        whole: &mut InstantOutcome,
         limit: SideHorizon,
-        mode: InstantMode,
-    ) -> Result<InstantOutcome> {
-        let mut whole = first;
-        let mut round =
-            Round { boundary: std::mem::take(&mut whole.boundary), passing: std::mem::take(&mut whole.passing), made: fired.clone() };
-        let mut readings = Readings::new(reads_jump, &round.boundary);
-        while let Some(reading) = readings.next(&mut round) {
-            readings.rounds += 1;
-            if readings.rounds > self.options.max_rounds {
-                return Err(self.too_many_retakes(self.time(tick), &readings.changed));
-            }
-            let accepted = self.read_round(mark, tick, reading, &mut readings, &mut round)?;
-            let made: Vec<EventNetId> = accepted.fired.iter().copied().filter(|net| !fired.contains(net)).collect();
-            self.samples = accepted.samples;
-            if made.is_empty() {
+    ) -> Result<Option<HostStop>> {
+        let ReadingStage { readings, round, running } = stage;
+        let mode = InstantMode { is_static: false, settle: false };
+        loop {
+            if running.is_none() && !self.read_and_fire(mark, tick, readings, round)? {
                 break;
             }
-            // the crossings fire at the next microstep of `t`, and the instant goes on from there
-            self.discrete.reopen(tick, true);
-            for net in &made {
-                self.discrete.fire(*net, tick)?;
+            if let Some(stop) = self.run_to_quiet(tick, limit, mode, running.get_or_insert_default())? {
+                return Ok(Some(stop));
             }
-            fired.extend(&made);
-            let samples = self.samples.clone();
-            let ran = self.run_whole_instant(tick, &samples, limit, mode)?;
+            let ran = running.take().unwrap_or_default();
             whole.finish |= ran.finish;
             whole.host_param_write |= ran.host_param_write;
             readings.changed.extend(ran.boundary.iter().cloned());
-            round = Round { boundary: ran.boundary, passing: ran.passing, made };
+            *round = Round { boundary: ran.boundary, passing: ran.passing, made: std::mem::take(&mut round.made) };
         }
-        whole.boundary = readings.left(round.boundary);
-        Ok(whole)
+        whole.boundary = readings.left(std::mem::take(&mut round.boundary));
+        Ok(None)
+    }
+
+    /// Reads what `round` asks to be read at `tick`, and fires the crossings only the new solution made at the next
+    /// microstep of the instant, from where it is to go on. `false` when nothing is left to read or no crossing was made.
+    fn read_and_fire(&mut self, mark: &A::Mark, tick: Tick, readings: &mut Readings, round: &mut Round) -> Result<bool> {
+        let Some(reading) = readings.next(round) else { return Ok(false) };
+        readings.rounds += 1;
+        if readings.rounds > self.options.max_rounds {
+            return Err(self.too_many_retakes(self.time(tick), &readings.changed));
+        }
+        let accepted = self.read_round(mark, tick, reading, readings, round)?;
+        let made: Vec<EventNetId> = accepted.fired.iter().copied().filter(|net| !readings.fired.contains(net)).collect();
+        self.samples = accepted.samples;
+        readings.host_crossings.extend(accepted.host_crossings);
+        if made.is_empty() {
+            return Ok(false);
+        }
+        // the crossings fire at the next microstep of `t`, and the instant goes on from there
+        self.discrete.reopen(tick, true);
+        for net in &made {
+            self.discrete.fire(*net, tick)?;
+        }
+        readings.fired.extend(&made);
+        round.made = made;
+        Ok(true)
     }
 
     /// Solves at `tick` once more, as `reading` says, and accepts the solution in place of the one

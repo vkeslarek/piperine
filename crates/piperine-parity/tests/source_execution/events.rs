@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{ApiRecordField, Record, Streams};
+use piperine_api::{RecordField, Record, Streams};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{NodeIdentifier, Solver};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
@@ -102,7 +102,7 @@ impl Run {
     /// The real field `name` of a record.
     fn real(record: &Record, name: &str) -> f64 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Real(value))) => *value,
+            Some((_, RecordField::Real(value))) => *value,
             other => panic!("no real field `{name}`: {other:?}"),
         }
     }
@@ -110,7 +110,7 @@ impl Run {
     /// The bool field `name` of a record.
     fn flag(record: &Record, name: &str) -> bool {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Bool(value))) => *value,
+            Some((_, RecordField::Bool(value))) => *value,
             other => panic!("no bool field `{name}`: {other:?}"),
         }
     }

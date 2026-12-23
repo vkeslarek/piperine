@@ -1,10 +1,8 @@
 //! What a host reads through the path of an anonymous instance (§21 rule 3): the items of one that exists, and `E0801` for the
 //! position of a placement a `const` choice pruned, which stays a gap.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -24,12 +22,12 @@ impl GapRun {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("gap.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let params = param.map(|path| (path.to_string(), 2000.0)).into_iter().collect();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: print.iter().map(|name| name.to_string()).collect(), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = session.run(&mut Ignore)?;
         Ok(table.rows.into_iter().map(|mut row| row.remove(1)).collect())
     }
 

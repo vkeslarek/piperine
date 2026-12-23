@@ -1,16 +1,16 @@
 //! `RunCommand`: `piperine run`. Discover the project, take the run, open the
-//! session, print the header, every record as it arrives, an empty line and the result table.
+//! session, print the header, every record as it arrives, an empty line and the result table, then one block for each
+//! Fourier table of the run.
 //! Standard output is data and deterministic; a first compile is announced on standard error.
 
-use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{CsvTable, JsonRecord, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
+use piperine_api::{Batch, CsvTable, FourierTable, JsonRecord, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
+use crate::commands::batch::BatchCommand;
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
@@ -74,10 +74,10 @@ struct LiveRecords {
     fatal: Option<Record>,
 }
 
-impl RecordSink for LiveRecords {
+impl RunSink for LiveRecords {
     /// Writes a record to its destination and retains the first fatal record or write error.
     fn record(&mut self, record: &Record) {
-        if self.fatal.is_none() && ApiVerdict::is_fatal(record) {
+        if self.fatal.is_none() && Verdict::is_fatal(record) {
             self.fatal = Some(record.clone());
         }
         if self.closed.is_some() {
@@ -122,7 +122,7 @@ impl RunCommand {
     /// `fatal at <t:e>: <msg>` (`at <swept param>=<value>` in a `dc` sweep): what a run says of the `fatal` record that ended it.
     pub(crate) fn fatal_line(record: &Record) -> String {
         let msg = record.fields.iter().find_map(|(name, field)| match field {
-            ApiRecordField::Text(text) if name == "msg" => Some(text.as_str()),
+            RecordField::Text(text) if name == "msg" => Some(text.as_str()),
             _ => None,
         });
         format!("fatal at {}: {}", record.stamp(), msg.unwrap_or(""))
@@ -132,12 +132,7 @@ impl RunCommand {
     /// `fatal` of the model, 2 for a run that cannot be chosen.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out, err) {
-            Ok(None) => CliExit::Done,
-            Ok(Some(fatal)) => {
-                // a closed standard error leaves nothing to tell; the command fails either way
-                let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
-                CliExit::Failed
-            }
+            Ok(exit) => exit,
             Err(CommandRunStop::Failed(failure)) => {
                 // a closed standard error leaves nothing to tell; the command fails either way
                 let _ = DiagnosticReport::write(&failure, err);
@@ -154,14 +149,14 @@ impl RunCommand {
         }
     }
 
-    /// Runs the selected analysis and writes its output, returning any fatal record or failure.
-    fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<Option<Record>, CommandRunStop> {
+    /// Runs the selected analysis, or the batch its request asks, and writes its output, returning the exit code or the failure.
+    fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
         if let Some(message) = &self.refused {
             return Err(CommandRunStop::Failed(Failure::Host { code: "P0010", message: message.clone() }));
         }
         if self.lone().is_some() && self.overrides.analysis.is_none() {
             // CLI-03 AC 12: a lone file has no run table, so the flags must say what to run
-            let message = "a lone file has no run table: name the analysis with --analysis (op, dc, ac, transient, tf, pz, sens, pss or noise)".to_string();
+            let message = "a lone file has no run table: name the analysis with --analysis (op, dc, ac, transient, tf, pz, sens, pss, noise or sp)".to_string();
             return Err(CommandRunStop::Usage(Failure::Host { code: "P0010", message }));
         }
         let mut project = self.discover()?;
@@ -169,6 +164,9 @@ impl RunCommand {
         let name = if self.lone().is_some() { None } else { self.target.as_deref() };
         let (mut spec, settings) = self.selected(&project, name)?;
         let base = self.base(&project)?;
+        if let Some(batch) = Batch::of(&spec)? {
+            return Ok(BatchCommand { project: &project, spec: &spec, batch: &batch, settings: &settings, base: &base, judge: false }.run(out, err));
+        }
         // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot needs the rows kept
         if let (Some(file), None) = (&spec.csv, &spec.plot) {
             spec.options.table_file = Some(base.join(file));
@@ -182,13 +180,16 @@ impl RunCommand {
             writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
             out.flush()?;
         }
-        let live = Rc::new(RefCell::new(LiveRecords { to, closed: None, fatal: None }));
-        let table = session.run(live.clone());
-        live.borrow_mut().finish()?;
+        let mut live = LiveRecords { to, closed: None, fatal: None };
+        let table = session.run(&mut live);
+        live.finish()?;
         let table = table?;
-        let fatal = live.borrow().fatal.clone();
+        let fatal = live.fatal.clone();
         Self::write_result(&spec, &session, &table, &base, out)?;
-        Ok(fatal)
+        let Some(fatal) = fatal else { return Ok(CliExit::Done) };
+        // a closed standard error leaves nothing to tell; the command fails either way
+        let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
+        Ok(CliExit::Failed)
     }
 
     /// Where the records of the run go: the file `--records` names, else the terminal.
@@ -217,11 +218,13 @@ impl RunCommand {
             }
             (None, _) => {
                 TextTable::write(table, &mut *out)?;
-                if let Some(report) = session.noise_report() {
+                if let Some(report) = session.outcome().noise.as_ref() {
                     TextTable::write_summary(&Table::summary(report), &mut *out)?;
                 }
             }
         }
+        // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
+        Self::write_fourier(&session.outcome().fourier, &mut *out)?;
         if let Some(file) = &spec.plot {
             let mut text = Vec::new();
             SvgPlot::write(&session.plot()?, &mut text)?;
@@ -232,8 +235,20 @@ impl RunCommand {
         Ok(())
     }
 
+    /// One block for each of `tables`, each after an empty line: `fourier <signal>`, the harmonics, then `thd`, `hd2`
+    /// and `hd3`. A run writes its own after its table; a batch can write those of each of its points.
+    pub(crate) fn write_fourier(tables: &[FourierTable], out: &mut dyn Write) -> io::Result<()> {
+        for table in tables {
+            writeln!(out)?;
+            writeln!(out, "fourier {}", table.signal)?;
+            TextTable::write(&Table::fourier(table), out)?;
+            TextTable::write_summary(&Table::distortion(table), out)?;
+        }
+        Ok(())
+    }
+
     /// The run's request and the settings of this process's environment.
-    fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
+    fn selected(&self, project: &Project, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
         let spec = project.request(name, &self.overrides)?;
         let settings = Settings::from_environment().map_err(|error| CommandRunStop::Failed(Failure::Backend(error.to_string())))?;
         Ok((spec, settings))
@@ -247,7 +262,7 @@ impl RunCommand {
 
     /// What a relative output path is under: the project directory, the working
     /// directory for a lone file.
-    fn base(&self, project: &ApiProject) -> Result<PathBuf, Failure> {
+    fn base(&self, project: &Project) -> Result<PathBuf, Failure> {
         if self.lone().is_some() {
             return std::env::current_dir().map_err(|error| Failure::Io { path: PathBuf::from("."), error });
         }
@@ -255,7 +270,7 @@ impl RunCommand {
     }
 
     /// Writes `text` to `file` (under `base` when relative), replacing whatever was there.
-    fn replace(base: &Path, file: &Path, text: &[u8]) -> Result<(), Failure> {
+    pub(crate) fn replace(base: &Path, file: &Path, text: &[u8]) -> Result<(), Failure> {
         let target = base.join(file);
         std::fs::write(&target, text).map_err(|error| Failure::Io { path: file.to_path_buf(), error })
     }
@@ -263,9 +278,9 @@ impl RunCommand {
     /// The project: a lone file when the target ends in `.msl` (its run is made from the flags,
     /// named by the file's stem), else the package at `--project`, else the nearest one upward
     /// from here.
-    fn discover(&self) -> Result<ApiProject, Failure> {
+    fn discover(&self) -> Result<Project, Failure> {
         if let Some(file) = self.lone() {
-            return ApiProject::file(file);
+            return Project::file(file);
         }
         Locate::package(self.project.as_deref())
     }

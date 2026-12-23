@@ -4,10 +4,7 @@
 //! test; an expected value is the one the model commits, cited at each assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, CompositeCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, CompositeCell, Failure, RequestOverrides, Project, Session, Table, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -40,7 +37,7 @@ struct Run;
 impl Run {
     /// The table of the transient, 20 ns long, over `print`; an entry that names nothing is the failure.
     fn table(print: &[&str]) -> Result<Table, Failure> {
-        Run::session(print)?.run(Rc::new(RefCell::new(Ignore)))
+        Run::session(print)?.run(&mut Ignore)
     }
 
     /// The session of the transient, 20 ns long, over `print`, opened and not run.
@@ -64,7 +61,7 @@ impl Run {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("arrays.msl");
         std::fs::write(&file, design).expect("write the model");
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             top: Some(top.into()),
@@ -110,7 +107,7 @@ fn own01_ac5_a_whole_array_and_a_row_are_written_element_by_element() {
     // edge at 2.5 ns copies the whole of it, `row` is defined by its row 1, `late` by `row` 2 ns later; `still` keeps its nested
     // initial value, row by row
     let probes = ["Bench.cells.row", "Bench.cells.late", "Bench.cells.copied", "Bench.cells.started"];
-    let session = Run::session_over(WHOLE_ARRAYS, "Bench", &probes).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let session = Run::session_over(WHOLE_ARRAYS, "Bench", &probes).and_then(|mut session| session.run(&mut Ignore));
     let table = session.unwrap_or_else(|f| panic!("{f}"));
     let row = Run::last(&table);
     assert_eq!(Run::elements(&row[1], 2), [11, 21].map(TableCell::Integer));
@@ -133,7 +130,7 @@ module Bench() { signal clk: Bit; let osc = Osc(clk) { f: 1G }; let loops = Loop
 fn a_definition_runs_a_loop_and_a_closure() {
     // §8.2.19: at `n = 0` the sum of `xs` is 6, the first of 0, 3, 6, .. that is 20 or more would be 21 and comes 1 ns later (the
     // start is the 0 written), and `(1 + 0) + (2 + 0)` is 3; at `n = 4` they are 6 + 4, 22 (4, 7, .., 22) and (1 + 4) + (2 + 4)
-    let session = Run::session_over(LOOPED, "Bench", &["Bench.loops.sum", "Bench.loops.late", "Bench.loops.applied"]).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let session = Run::session_over(LOOPED, "Bench", &["Bench.loops.sum", "Bench.loops.late", "Bench.loops.applied"]).and_then(|mut session| session.run(&mut Ignore));
     let table = session.unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows[0][1..], [6, 0, 3].map(TableCell::Integer), "at the start");
     assert_eq!(Run::last(&table)[1..], [10, 22, 11].map(TableCell::Integer), "after four edges");
@@ -157,7 +154,7 @@ fn an_array_of_resolved_carriers_is_one_net_per_element() {
     // `Writer` commits at 2 ns through a run-time index = 1112; element 2 is 3 + 7 of `Bench` + 0.5 that `Writer` starts at = 10.5.
     // `Reader` reads element 1 at a run-time index, and what the others drive there, 1112 - 1000 = 112. The name of the array is
     // one column per element
-    let session = Run::session_over(RESOLVED_ARRAYS, "Bench", &["Bench.bus", "Bench.seen", "Bench.rest"]).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let session = Run::session_over(RESOLVED_ARRAYS, "Bench", &["Bench.bus", "Bench.seen", "Bench.rest"]).and_then(|mut session| session.run(&mut Ignore));
     let table = session.unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns[1..], ["Bench.bus[0]", "Bench.bus[1]", "Bench.bus[2]", "Bench.seen", "Bench.rest"].map(String::from));
     assert_eq!(Run::last(&table)[1..], [1.0, 1112.0, 10.5, 1112.0, 112.0].map(TableCell::Real));
@@ -176,7 +173,7 @@ module Bench() { signal seen: Bit<f64>; signal far: Bit<f64>; let cells = Cells(
 fn a_generated_array_of_resolved_carriers_with_a_gap_keeps_each_element_at_its_index() {
     // §8.2.7, §5.2.1: element 0 is 0 + 10 of `One` = 10, element 2 is 2 + 10 + 100 of `Bench` = 112, element 3 is 3 + 10 = 13.
     // `seen` reads the element 3, and from 2 ns the element 2; the name of the array is one column for each element there is
-    let session = Run::session_over(GAPPED_RESOLVED_ARRAY, "Bench", &["Bench.cells.net", "Bench.seen", "Bench.far"]).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let session = Run::session_over(GAPPED_RESOLVED_ARRAY, "Bench", &["Bench.cells.net", "Bench.seen", "Bench.far"]).and_then(|mut session| session.run(&mut Ignore));
     let table = session.unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns[1..], ["Bench.cells.net[0]", "Bench.cells.net[2]", "Bench.cells.net[3]", "Bench.seen", "Bench.far"].map(String::from));
     assert_eq!(table.rows[0][1..], [10.0, 112.0, 13.0, 13.0, 13.0].map(TableCell::Real));
@@ -202,7 +199,7 @@ fn definitions_of_fields_and_a_delayed_drive_keep_their_values() {
     // §8.2.20, §12.1.4: `x` is 3, then 9 from 5 ns, printed every 5 ns. `st.n` follows it at once and `st.m` 2 ns later, `kept.n`
     // keeps its initial value 1 and `many[1].m` its 6, and `line` is high once `Late` drives `Up`, 1 ns after `go`
     let probes = ["Bench.st.n", "Bench.st.m", "Bench.kept.n", "Bench.kept.m", "Bench.many[0].n", "Bench.many[1].n", "Bench.many[1].m", "Bench.line"];
-    let session = Run::session_over(FIELD_DEFINITIONS, "Bench", &probes).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let session = Run::session_over(FIELD_DEFINITIONS, "Bench", &probes).and_then(|mut session| session.run(&mut Ignore));
     let table = session.unwrap_or_else(|f| panic!("{f}"));
     let row = |numbers: [i128; 7], line: bool| numbers.map(TableCell::Integer).into_iter().chain([TableCell::Bool(line)]).collect::<Vec<_>>();
     assert_eq!(table.rows[0][1..], row([3, 2, 1, 3, 5, 3, 6], false), "at 0: `st.m` starts at 2");
@@ -235,11 +232,11 @@ fn a_set_of_a_param_an_array_length_reads_is_e0803() {
     // CV-36 AC 1 (§8.1.2, §23.1 rule 7): `Wide.n` is the length of `lanes`, so it is structural and a host `set` of it is
     // refused naming it, at any time; a param no length reads (`Osc.f`) is accepted
     let mut session = Run::session(&[]).unwrap_or_else(|f| panic!("{f}"));
-    match session.set_at("wide.n", 8.0, 5e-9) {
+    match session.set("wide.n", HostValue::Real(8.0), At::Time(5e-9)) {
         Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("wide.n"), "{message}"),
         other => panic!("E0803, found {other:?}"),
     }
-    session.set_at("osc.f", 2e9, 5e-9).expect("a param no array length reads is not structural");
+    session.set("osc.f", HostValue::Real(2e9), At::Time(5e-9)).expect("a param no array length reads is not structural");
 }
 
 #[test]
@@ -293,7 +290,7 @@ impl Mirrored {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("mirror.msl");
         std::fs::write(&file, MIRRORED).expect("write the model");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
@@ -309,7 +306,7 @@ fn an_analog_read_of_an_element_lists_no_internal_net() {
     let probes: Vec<String> = session.probes().iter().map(|probe| probe.label()).collect();
     assert_eq!(probes, ["Top.x", "Top.a"]);
     assert!(session.metadata().ports.is_empty(), "the top has no port");
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let signals: Vec<&TableCell> = table.rows.iter().map(|row| &row[0]).collect();
     assert_eq!(signals, [&TableCell::Text("Top.x".into()), &TableCell::Text("Top.a".into())], "the op table lists the source's names only");
     assert!(matches!(table.rows[1][1], TableCell::Real(v) if (v - 2.0).abs() < 1e-9), "{:?}", table.rows[1]);
@@ -322,7 +319,7 @@ fn an_internal_net_is_no_name_a_probe_can_print() {
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("mirror.msl");
     std::fs::write(&file, MIRRORED).expect("write the model");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     for entry in ["x$analog[0]", "Top.x$analog[0]"] {
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec![entry.to_string()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -348,7 +345,7 @@ impl Run {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("gapped.msl");
         std::fs::write(&file, format!("pub module Osc(out clk: Bit = false) {{ f: f64 = 200M where f > 0.0; }}\ndigital for Osc {{ on clk.changed() {{ clk <- !clk after 0.5 / f; }} }}\n{source}")).expect("write the model");
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             top: Some("Top".into()),
@@ -359,7 +356,7 @@ impl Run {
             ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides)?;
-        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(Rc::new(RefCell::new(Ignore)))
+        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(&mut Ignore)
     }
 }
 

@@ -22,6 +22,7 @@ use crate::error::AnalogError;
 use crate::netlist::{AnalogReference, AnalogNetlist};
 
 use super::differentiation::{ChainRefusal, DerivativeClassification};
+use super::force::ForceRow;
 
 /// What the owner bound one pin of an instance to.
 #[derive(Clone, Debug, PartialEq)]
@@ -337,6 +338,8 @@ pub struct AnalogPlan {
     pattern: Vec<(AnalogReference, AnalogReference)>,
     /// The chain of derivatives a transient refuses (§17.2 Resolution "a derivative of a derivative"), if any.
     pub(crate) chain: Option<ChainRefusal>,
+    /// The rows of the nodes the host may hold at a voltage; none in a circuit with no such node.
+    pub(crate) forces: Vec<ForceRow>,
 }
 
 
@@ -370,7 +373,21 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain, forces: Vec::new() })
+    }
+
+    /// The plan with the rows `forces`, one per node the host may hold: the slot of each is sized and its positions
+    /// join the pattern. The unknown of a row is no other term's, so no position is there already.
+    pub fn with_forces(mut self, forces: Vec<ForceRow>) -> AnalogPlan {
+        for force in &forces {
+            if self.slots.len() <= force.slot() {
+                self.slots.resize(force.slot() + 1, 0);
+            }
+            self.slots[force.slot()] = ForceRow::SLOT_SIZE;
+            self.pattern.extend(force.positions());
+        }
+        self.forces = forces;
+        self
     }
 
     /// Refuses a function that writes a `CONVOLUTION` term's kernel value, steady gain or response and

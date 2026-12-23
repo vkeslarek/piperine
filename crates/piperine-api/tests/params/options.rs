@@ -5,11 +5,9 @@
 //! written by the test; expected values come from the circuit's closed form or from the option's own
 //! definition. Sessions build into a cache directory of this target.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, Session, Table, Advanced};
 use piperine_solver::prelude::{AnalysisContext, TimePointRule};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -30,7 +28,7 @@ impl OptionsSession {
     }
 
     fn open_file(path: &Path, overrides: RequestOverrides) -> Result<Session, Failure> {
-        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
@@ -39,9 +37,9 @@ impl OptionsSession {
     /// The table of one run of `text`, and the records it delivered.
     fn run(text: &str, overrides: RequestOverrides) -> Result<(Table, Vec<Record>), Failure> {
         let mut session = OptionsSession::open(text, overrides)?;
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        let records = kept.0;
         Ok((table, records))
     }
 
@@ -87,9 +85,9 @@ impl StepBudget {
     fn tran_rc_with_budget(max_steps: Option<u32>) -> Result<Table, Failure> {
         let twin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol: Some(0.001), max_steps, top: Some("TranRc".into()), ..RequestOverrides::default() };
-        let project = ApiProject::file(&twin).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(Rc::new(RefCell::new(Kept::default())))
+        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(&mut Kept::default())
     }
 
     /// The rule the digital engine of the session of `THERMOMETER` was bound with, the host having set
@@ -98,12 +96,12 @@ impl StepBudget {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, OptionsSource::with_parts(THERMOMETER)).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), ..OptionsSession::op(&["a"]) };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         spec.options.time_point_rule = rule;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.circuit().expect("a circuit").bound().digital.time_point_rule()
+        Advanced::circuit(&mut session).expect("a circuit").bound().digital.time_point_rule()
     }
 }
 
@@ -252,10 +250,10 @@ fn a_smaller_trtol_takes_more_steps() {
     let twin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
     let steps = |trtol: Option<f64>| {
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol, top: Some("TranRc".into()), ..RequestOverrides::default() };
-        let project = ApiProject::file(&twin).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|f| panic!("{f}")).rows.len()
+        session.run(&mut Kept::default()).unwrap_or_else(|f| panic!("{f}")).rows.len()
     };
     let (default, tight) = (steps(None), steps(Some(0.001)));
     assert!(tight > default, "trtol = 0.001 took {tight} steps, the default {default}");

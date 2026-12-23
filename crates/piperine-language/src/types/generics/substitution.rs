@@ -12,7 +12,7 @@ use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::given_expression::GivenExpression;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
-use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
+use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordTypeField, RecordType, CheckedType};
 use crate::types::value::lengths::{EvaluatedInteger, IntegerFolder};
 use crate::types::value::literal_variables::{LiteralVariables, WidthChoice};
 use crate::pom::Design;
@@ -126,7 +126,7 @@ impl Substitution {
     /// The record type `record` with its fields' types replaced and, when the named variadic it forwards is given a record
     /// type, that record's fields appended after its own (§3.2.15): an instantiation's record has every field it writes.
     fn apply_record(&self, record: &RecordType) -> RecordType {
-        let mut fields: Vec<RecordField> = record.fields.iter().map(|field| RecordField { name: field.name.clone(), value_type: self.apply(&field.value_type) }).collect();
+        let mut fields: Vec<RecordTypeField> = record.fields.iter().map(|field| RecordTypeField { name: field.name.clone(), value_type: self.apply(&field.value_type) }).collect();
         let forward = match record.forward.map(|parameter| (parameter, self.get(parameter))) {
             Some((_, Some(GenericValue::Type(CheckedType::Record(given))))) => {
                 fields.extend(given.fields.iter().cloned());

@@ -64,6 +64,10 @@ definition and no `!` form (Appendix A.1 rule 4).
     A **warning** the simulator raises in a run is a record on `sim` with `kind: str`
     (`"warning"`), `code: str` (the `Wppnn` code, e.g. `W0501`) and `msg: str`, under the
     instance that raised it; it is delivered whether or not the run's `streams` names `sim`.
+    A `force` or a `release` of the host (§23.1 rule 3) is a record on `sim` with `kind: str`
+    (`"force"` or `"release"`), `target: str` (the path of the carrier or the node) and, for a
+    `force`, `value: str`, the value as the host prints it; it is delivered whether or not the
+    run's `streams` names `sim`.
     The fields of every other stream are free.
 16. A stream name is identifiers joined by `.` (`mylib.trace`) and is one flat name: the dot is
     part of the name, it addresses no instance and no path. A part may be a keyword (`loop`): a name
@@ -120,7 +124,7 @@ definition and no `!` form (Appendix A.1 rule 4).
 > time point's `t` and the index of its last microstep. Inside `analog`, a `fn` that calls
 > `emit` writes under the path of the instance whose block called it.
 
-Continuing a transient that ended on a `finish` record is open (G.35).
+A transient that ended on a `finish` record is not continued (§16.4 rule 5).
 
 **Checks.** A **check** is a record on `checks`. It is written by an ordinary reaction,
 through `require`, `cover` or `target` (§22.6). The language gives a check no meaning; the

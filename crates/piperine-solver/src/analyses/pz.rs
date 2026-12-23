@@ -30,9 +30,11 @@
 //! the textbook transmission-zero definition, exact (no root-search
 //! heuristic). An empty zero set is a legitimate answer, unlike poles.
 
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
 use crate::analyses::AnalysisContext;
+use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
 use std::marker::PhantomData;
 
@@ -96,10 +98,23 @@ impl<'a> PoleZeroSolver<'a> {
         options: PoleZeroOptions,
         context: AnalysisContext,
     ) -> crate::circuit::result::Result<Self> {
+        Self::observed_by(circuit, options, context, Default::default())
+    }
+
+    /// As [`new`](Self::new), the operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
+    pub(crate) fn observed_by(
+        circuit: &'a mut CircuitInstance,
+        options: PoleZeroOptions,
+        context: AnalysisContext,
+        host: HostHooks<'_>,
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
-        let dc_point = DcSolver::new(circuit, context.clone())?.solve()?;
+        // the models see `Ac` (§16.3)
+        let mut operating_point = DcSolver::under(circuit, context.clone(), LinkageKind::AnalysisAc)?;
+        operating_point.host = host;
+        let dc_point = operating_point.solve()?;
 
         let input = options.input.resolve(circuit.netlist(), SolverDomain::Pz)?;
 
@@ -279,6 +294,7 @@ impl<'a> PoleZeroSolver<'a> {
             time: 0.0,
             frequency: 0.0,
             is_static: true,
+            equilibrium: true,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };
@@ -307,6 +323,7 @@ impl<'a> PoleZeroSolver<'a> {
             time: 0.0,
             frequency: omega / (2.0 * std::f64::consts::PI),
             is_static: false,
+            equilibrium: false,
             gmin: context.tolerances.gmin,
             source_scale: 1.0,
         };

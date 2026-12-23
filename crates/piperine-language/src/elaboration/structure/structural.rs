@@ -1342,10 +1342,10 @@ impl StructuralOverrides {
     }
 
     /// The value bound to `param` of the instance at `instance`, written in full or relative to
-    /// `top` (the first segment of every instance path).
+    /// `top` (the first segment of every instance path); a name with no dot is a param of `top` itself.
     fn value(&self, top: &str, instance: &str, param: &str) -> Option<&StructuralGiven> {
         self.entries.iter().rev().find_map(|(entry, value)| {
-            let (path, name) = entry.rsplit_once('.')?;
+            let (path, name) = entry.rsplit_once('.').unwrap_or((top, entry));
             (name == param && (path == instance || format!("{top}.{path}") == instance)).then_some(value)
         })
     }

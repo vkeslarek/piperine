@@ -100,6 +100,14 @@ class SiteInfo:
 
 
 @dataclass(frozen=True)
+class OperatingPointVariableInfo:
+    """One operating-point variable a ``print`` reads: the path it is named by and its type as written."""
+
+    path: str
+    value_type: str
+
+
+@dataclass(frozen=True)
 class Metadata:
     """The current Rust ``Metadata`` of a session."""
 
@@ -109,6 +117,7 @@ class Metadata:
     aliases: tuple[AliasInfo, ...]
     items: tuple[ItemInfo, ...]
     sites: tuple[SiteInfo, ...]
+    operating_point_variables: tuple[OperatingPointVariableInfo, ...]
 
     @classmethod
     def _from_native(cls, native: _piperine._Metadata) -> Metadata:
@@ -120,7 +129,8 @@ class Metadata:
             tuple(AliasInfo._from_native(alias) for alias in native.aliases),
             tuple(ItemInfo._from_native(item) for item in native.items),
             tuple(SiteInfo._from_native(site) for site in native.sites),
+            tuple(OperatingPointVariableInfo(path, value_type) for path, value_type in native.operating_point_variables),
         )
 
 
-__all__ = ["AliasInfo", "ItemInfo", "Metadata", "ParamInfo", "PortInfo", "SiteInfo", "StreamInfo"]
+__all__ = ["AliasInfo", "ItemInfo", "Metadata", "OperatingPointVariableInfo", "ParamInfo", "PortInfo", "SiteInfo", "StreamInfo"]

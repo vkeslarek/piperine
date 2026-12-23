@@ -1,10 +1,8 @@
 //! A param the `count` of an `InstanceMultiplicity` reads (Part III §8.5.6) stays settable: the next analysis uses
 //! the new count, for the instance and for what stands under it.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_api::{At, HostValue, Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -20,7 +18,7 @@ struct CountedSession;
 impl CountedSession {
     /// The potentials of `a` and `b` at the operating point of `session`.
     fn potentials(session: &mut Session) -> Vec<f64> {
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         table.rows.iter().map(|row| match row[1] { TableCell::Real(value) => value, ref other => panic!("a real, found {other:?}") }).collect()
     }
 
@@ -36,7 +34,7 @@ fn inst01_ac5_count_reads_param_host_sets_next_analysis() {
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("counted.msl");
     std::fs::write(&file, SOURCE).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -47,7 +45,7 @@ fn inst01_ac5_count_reads_param_host_sets_next_analysis() {
     }
     // 6 mA into 1 kOhm, then into two and three of them side by side
     CountedSession::assert_close(&CountedSession::potentials(&mut session), [6.0, 6.0]);
-    session.set_text("r1.m", "2.0").unwrap_or_else(|f| panic!("{f}"));
-    session.set_text("x.copies", "3.0").unwrap_or_else(|f| panic!("{f}"));
+    session.set("r1.m", HostValue::Text("2.0".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    session.set("x.copies", HostValue::Text("3.0".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     CountedSession::assert_close(&CountedSession::potentials(&mut session), [3.0, 2.0]);
 }

@@ -69,7 +69,7 @@ impl ObservablePath {
         let composite = matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_));
         let shape = if composite { CellShape::of(ir, &value_type) } else { None };
         let host_name = body.observables()[k].host_name();
-        Some(Ok(Probe::Variable { path: label, instance: instance.path().to_string(), name: host_name, value_type, shape }))
+        Some(Ok(Probe::OperatingPointVariable { path: label, instance: instance.path().to_string(), name: host_name, value_type, shape }))
     }
 
     /// The cell of the bytes the solver kept for the operating-point variable `label`, a value of `value_type`: a composite

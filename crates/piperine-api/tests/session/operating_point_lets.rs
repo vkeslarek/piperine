@@ -5,10 +5,7 @@
 //! with `Repr` (a `bool`, an integer, a struct, an array, an enum, a tuple) is read by its own decoding, and a body `let`
 //! of a body with no `analog` block is read too.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -38,7 +35,7 @@ impl LetSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
@@ -46,7 +43,7 @@ impl LetSession {
     /// The table of a run of `analysis` printing `print`.
     fn table(overrides: RequestOverrides) -> Table {
         let mut session = LetSession::open(overrides).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The real of `cell`.
@@ -153,10 +150,10 @@ impl TypedLets {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("typed.msl");
         std::fs::write(&file, TYPED_SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The leaves of a composite cell, by their dotted paths.
@@ -230,12 +227,12 @@ fn sm03_ac1_a_let_that_reads_an_array_of_carriers_is_read_by_path() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("reader.msl");
     std::fs::write(&file, source).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let print = ["r.first", "r.chosen", "r.word", "r.all"].map(String::from).to_vec();
     let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let value = |k: usize| &table.rows[k][1];
     assert_eq!((value(0), value(1), value(2)), (&TableCell::Integer(3), &TableCell::Integer(7), &TableCell::Integer(4)), "{table:?}");
     let all = [("[0]".to_string(), TableCell::Integer(3)), ("[1]".to_string(), TableCell::Integer(5)), ("[2]".to_string(), TableCell::Integer(7))];
@@ -249,7 +246,7 @@ fn sm03_ac2_a_struct_that_derives_no_repr_is_no_operating_point_variable() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("typed.msl");
     std::fs::write(&file, TYPED_SOURCE).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
     match Session::open(&project, &spec, &CompileCache::shared().settings()) {
         Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("x.h.plain"), "{message}"),
@@ -302,10 +299,10 @@ fn sm03_ac1_a_body_let_that_places_a_module_with_a_result_is_read_by_path() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("via_load.msl");
     std::fs::write(&file, VIA_LOAD_SOURCE).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     for (row, (label, expected)) in table.rows.iter().zip([("Top.x.viaload", 2e-3), ("Top.x.l", 1e-3), ("Top.x.viacast", 1e-3)]) {
         assert_eq!(row[0], TableCell::Text(label.into()));
         assert!(LetSession::close(LetSession::real(&row[1]), expected), "{row:?}");
@@ -339,7 +336,7 @@ impl ShadowSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("shadow.msl");
         std::fs::write(&file, SHADOW_SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = print.iter().map(|entry| entry.to_string()).collect();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -349,7 +346,7 @@ impl ShadowSession {
     /// The rows `(label, value)` of an `op` printing `print`.
     fn rows(print: &[&str]) -> Vec<(TableCell, TableCell)> {
         let mut session = ShadowSession::open(print).unwrap_or_else(|f| panic!("{f}"));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         table.rows.iter().map(|row| (row[0].clone(), row[1].clone())).collect()
     }
 }

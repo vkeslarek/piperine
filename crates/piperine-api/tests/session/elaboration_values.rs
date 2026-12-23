@@ -2,10 +2,8 @@
 //! with an early return or a `let`, and a call given as the argument of the same function; a `let` of an array of carriers; a
 //! node a function gives; ranges and iterators as values. The values are computed by hand in each test.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, RecordField, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::{Ignore, Kept};
@@ -15,11 +13,11 @@ struct ValueDesign;
 
 impl ValueDesign {
     /// `design` written in a new directory and opened as a project: the directory is kept while the project is.
-    fn project(design: &str) -> (tempfile::TempDir, ApiProject) {
+    fn project(design: &str) -> (tempfile::TempDir, Project) {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("values.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
         (directory, project)
     }
 
@@ -29,12 +27,12 @@ impl ValueDesign {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        session.run(kept.clone()).unwrap_or_else(|failure| panic!("{failure}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        session.run(&mut kept).unwrap_or_else(|failure| panic!("{failure}"));
+        let records = kept.0.clone();
         let [record] = records.as_slice() else { panic!("one record, found {records:?}") };
-        let real = |name: &str, field: &ApiRecordField| match field {
-            ApiRecordField::Real(value) => *value,
+        let real = |name: &str, field: &RecordField| match field {
+            RecordField::Real(value) => *value,
             other => panic!("a real `{name}`, found {other:?}"),
         };
         record.fields.iter().map(|(name, field)| (name.clone(), real(name, field))).collect()
@@ -46,7 +44,7 @@ impl ValueDesign {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: expected.iter().map(|(name, _)| name.trim_start_matches("Top.").to_string()).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{failure}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{failure}"));
         for (name, wanted) in expected {
             let row = table.rows.iter().find(|row| row[0] == TableCell::Text((*name).into())).unwrap_or_else(|| panic!("no row {name} in {table:?}"));
             let TableCell::Real(found) = &row[1] else { panic!("a real cell, found {:?}", row[1]) };

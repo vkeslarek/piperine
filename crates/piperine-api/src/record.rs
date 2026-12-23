@@ -1,5 +1,5 @@
 //! `Record`: an `emit` record as the host receives it; `Streams`, which decodes the solver's
-//! record observations into records; and `RecordSink`, where a session hands each one over as
+//! record observations into records; and `RecordDelivery`, which hands each one to the run's `RunSink` as
 //! the solver delivers it (contract D1, D2, D7).
 //!
 //! A record names its site: `ObservationKind::Record { site: Some((reaction, statement)), bytes }`
@@ -9,6 +9,8 @@
 //! the value only), each text field is the site's literal, which never crosses the
 //! ABI. A record is never paired with a commit by order. A record with no site has every
 //! value field of its stream and no text field.
+
+mod host_force;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -24,6 +26,7 @@ use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
 use crate::recorder::Recorder;
 use crate::render_number::RenderNumber;
+use crate::run_sink::RunSink;
 use crate::table::TableCell;
 
 /// The point of a `dc` sweep a record was written at (§19 rule 1): the swept param and its value there.
@@ -50,7 +53,7 @@ pub struct Record {
     /// Name of the emitted stream.
     pub stream: String,
     /// Named fields in source order.
-    pub fields: Vec<(String, ApiRecordField)>,
+    pub fields: Vec<(String, RecordField)>,
     /// The Newton iteration that wrote the record: `Some` for a trace (`emit` in `analog`, §19 rule
     /// 3), `None` for the record of a reaction.
     pub iteration: Option<u32>,
@@ -83,13 +86,13 @@ impl Record {
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
     /// `failed`.
     pub fn holds(&self, name: &str) -> bool {
-        self.fields.iter().any(|(field, value)| field == name && *value == ApiRecordField::Bool(true))
+        self.fields.iter().any(|(field, value)| field == name && *value == RecordField::Bool(true))
     }
 }
 
 /// The value of one field of a record.
 #[derive(Debug, Clone, PartialEq)]
-pub enum ApiRecordField {
+pub enum RecordField {
     /// A real-valued field.
     Real(f64),
     /// A boolean field.
@@ -112,21 +115,21 @@ pub enum ApiRecordField {
 /// the records of one site again and again allocates nothing once the record has grown.
 struct RecordFill<'r> {
     /// The fields being filled.
-    fields: &'r mut Vec<(String, ApiRecordField)>,
+    fields: &'r mut Vec<(String, RecordField)>,
     /// How many fields were filled.
     filled: usize,
 }
 
 impl<'r> RecordFill<'r> {
     /// Starts filling `fields` from the first.
-    fn new(fields: &'r mut Vec<(String, ApiRecordField)>) -> RecordFill<'r> {
+    fn new(fields: &'r mut Vec<(String, RecordField)>) -> RecordFill<'r> {
         RecordFill { fields, filled: 0 }
     }
 
     /// The next entry, its name set to `name`.
-    fn next(&mut self, name: &str) -> &mut ApiRecordField {
+    fn next(&mut self, name: &str) -> &mut RecordField {
         if self.filled == self.fields.len() {
-            self.fields.push((String::new(), ApiRecordField::Bool(false)));
+            self.fields.push((String::new(), RecordField::Bool(false)));
         }
         let (field, value) = &mut self.fields[self.filled];
         field.clear();
@@ -136,18 +139,18 @@ impl<'r> RecordFill<'r> {
     }
 
     /// The next field: `name`, holding `value`.
-    fn value(&mut self, name: &str, value: ApiRecordField) {
+    fn value(&mut self, name: &str, value: RecordField) {
         *self.next(name) = value;
     }
 
     /// The next field: `name`, holding the text literal `text` (in the room of the text the entry held, if any).
     fn text(&mut self, name: &str, text: &str) {
         match self.next(name) {
-            ApiRecordField::Text(held) => {
+            RecordField::Text(held) => {
                 held.clear();
                 held.push_str(text);
             }
-            other => *other = ApiRecordField::Text(text.to_string()),
+            other => *other = RecordField::Text(text.to_string()),
         }
     }
 
@@ -155,12 +158,6 @@ impl<'r> RecordFill<'r> {
     fn finish(self) {
         self.fields.truncate(self.filled);
     }
-}
-
-/// Where a session hands the records of a run, as the solver delivers them.
-pub trait RecordSink {
-    /// Receives one decoded record as the solver delivers it.
-    fn record(&mut self, record: &Record);
 }
 
 /// The record streams of a design, by pin path, each with the layout of its bytes.
@@ -227,6 +224,12 @@ impl Streams {
         sites
     }
 
+    /// Whether the design has an extern device, whose streams its library gives: until `add_external` takes them, `keep` would
+    /// refuse their names.
+    pub(crate) fn awaits_external(&self) -> bool {
+        self.ir.bodies().any(|body| body.external().is_some())
+    }
+
     /// Takes the record streams of the design's extern devices, known once it is compiled.
     pub(crate) fn add_external(&mut self, external: ExternalRecords) {
         self.external = external;
@@ -254,19 +257,47 @@ impl Streams {
             return Ok(());
         }
         let mut kept = HashSet::new();
-        let table = self.ir.stream_table();
         for entry in entries {
-            let named = table.writers(entry).iter().map(|instance| format!("{instance}.{entry}"));
-            let external = self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry.as_str())).cloned();
-            let matched: Vec<String> = named.chain([entry.clone()]).filter(|pin| self.pins.contains_key(pin)).chain(external).collect();
-            if matched.is_empty() {
-                let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
-                return Err(Failure::Host { code: "E0801", message });
-            }
-            kept.extend(matched);
+            kept.extend(self.pins_named(entry)?);
         }
         self.kept = Some(kept);
         Ok(())
+    }
+
+    /// The pin paths of the streams `entry` names: a stream's name, of every instance, or one stream's full path. `E0801` when
+    /// it names none.
+    pub(crate) fn pins_named(&self, entry: &str) -> Result<Vec<String>, Failure> {
+        let table = self.ir.stream_table();
+        let named = table.writers(entry).iter().map(|instance| format!("{instance}.{entry}"));
+        let external = self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry)).cloned();
+        let matched: Vec<String> = named.chain([entry.to_string()]).filter(|pin| self.pins.contains_key(pin)).chain(external).collect();
+        if matched.is_empty() {
+            let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
+            return Err(Failure::Host { code: "E0801", message });
+        }
+        Ok(matched)
+    }
+
+    /// Whether a reaction or an extern device writes the stream at `path`, so its records have an instant; the traces of
+    /// `analog` have none.
+    pub(crate) fn has_instant(&self, path: &str) -> bool {
+        self.sites.contains_key(path) || self.external.stream_name(path).is_some()
+    }
+
+    /// The record `o` holds, of a stream the run keeps or not, a force and a release of the host among them; `None` when it is
+    /// no record.
+    pub(crate) fn decode_any(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
+        match &o.kind {
+            ObservationKind::Force { bytes } => return Some(self.force_record(o, bytes)),
+            ObservationKind::Release => return Some(self.release_record(o)),
+            ObservationKind::Warning { code, message } => return Some(Ok(Streams::warning_record(o, code, message))),
+            _ => {}
+        }
+        let ObservationKind::Record { site, bytes } = &o.kind else { return None };
+        let mut record = Record::empty();
+        let decoded = self.record_into(o, *site, bytes, &mut record);
+        record.analysis = Some(o.analysis);
+        Some(decoded.map(|()| record))
     }
 
     /// The pin paths whose records the run reads: every stream when none is kept, else the kept ones and the `sim`
@@ -288,8 +319,8 @@ impl Streams {
         self.kept.as_ref().is_some_and(|kept| self.traces.values().any(|(instance, _, stream)| kept.contains(&format!("{instance}.{stream}"))))
     }
 
-    /// The record `o` holds; `None` when `o` is no record. A record of a pin no stream has, of a
-    /// site that is no `emit` of that stream, or of bytes that are not its layout's size is a
+    /// The record `o` holds; `None` when `o` is no record. A force and a release of the host are records of `sim`.
+    /// A record of a pin no stream has, of a site that is no `emit` of that stream, or of bytes that are not its layout's size is a
     /// `Failure`, never a guessed or truncated record.
     pub fn decode(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
         let mut record = Record::empty();
@@ -302,9 +333,15 @@ impl Streams {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
             return self.trace(o, *iteration, bytes).map(|decoded| decoded.map(|trace| *record = trace));
         }
-        if let ObservationKind::Warning { code, message } = &o.kind {
-            *record = Streams::warning_record(o, code, message);
-            return Some(Ok(()));
+        // a warning, and what the host forces and releases, are recorded whatever streams the run names (§19 rule 15)
+        match &o.kind {
+            ObservationKind::Warning { code, message } => {
+                *record = Streams::warning_record(o, code, message);
+                return Some(Ok(()));
+            }
+            ObservationKind::Force { bytes } => return Some(self.force_record(o, bytes).map(|forced| *record = forced)),
+            ObservationKind::Release => return Some(self.release_record(o).map(|released| *record = released)),
+            _ => {}
         }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         if self.kept.as_ref().is_some_and(|kept| !kept.contains(&o.path)) {
@@ -317,9 +354,13 @@ impl Streams {
 
     /// The `sim` record of a run-time warning (§19 rule 15): delivered whatever streams the run names.
     fn warning_record(o: &SideObservation, code: &str, message: &str) -> Record {
-        let text = |value: &str| ApiRecordField::Text(value.to_string());
-        let fields = vec![("kind".to_string(), text("warning")), ("code".to_string(), text(code)), ("msg".to_string(), text(message))];
-        Record { time: Some(o.time), point: None, microstep: o.microstep, instance: o.path.clone(), stream: ReservedStream::Simulation.name().to_string(), fields, iteration: None, analysis: Some(o.analysis) }
+        Streams::simulator_record(o, &o.path, &[("kind", "warning"), ("code", code), ("msg", message)])
+    }
+
+    /// A record of the simulator's own on `sim`, by `instance`: what it says, each field a text.
+    fn simulator_record(o: &SideObservation, instance: &str, fields: &[(&str, &str)]) -> Record {
+        let fields = fields.iter().map(|(name, text)| (name.to_string(), RecordField::Text(text.to_string()))).collect();
+        Record { time: Some(o.time), point: None, microstep: o.microstep, instance: instance.to_string(), stream: ReservedStream::Simulation.name().to_string(), fields, iteration: None, analysis: Some(o.analysis) }
     }
 
     /// The record of a `TRACE` write `o` (Newton iteration `iteration`): the site's stream and
@@ -346,7 +387,7 @@ impl Streams {
         }
         let record = &bytes[start..];
         let body = self.ir.instance_at(instance).ok_or_else(|| refused("no instance of the design has that path".into()))?.body();
-        let value = |field: u32| -> Result<(String, ApiRecordField), Failure> {
+        let value = |field: u32| -> Result<(String, RecordField), Failure> {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &record[*offset as usize..(offset + carrier.size()) as usize];
@@ -356,21 +397,21 @@ impl Streams {
         let texts = body.trace_texts(site);
         let written = (0..stream.fields.len() as u32).filter(|field| stream.fields.get(*field as usize).is_none_or(|f| texts.iter().all(|(name, _)| *name != f.name)));
         let mut fields = written.map(value).collect::<Result<Vec<_>, Failure>>()?;
-        fields.extend(texts.into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
+        fields.extend(texts.into_iter().map(|(name, text)| (name.to_string(), RecordField::Text(text.to_string()))));
         Ok(Record { time: Some(o.time), point: None, microstep: o.microstep, instance: writer.clone(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
     }
 
     /// The value of a record field of type `value_type` held in `slice`. A `str` chosen at run time is the text its index
     /// selects (ABI §1.7); an index past the design's table is a `Failure`.
-    fn field_of(&self, value_type: &ValueType, slice: &[u8]) -> Result<ApiRecordField, Failure> {
+    fn field_of(&self, value_type: &ValueType, slice: &[u8]) -> Result<RecordField, Failure> {
         let shape = CellShape::of(&self.ir, value_type);
         let cell = match shape {
             Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
             _ => TableCell::decode(&self.ir.carried(value_type), slice)?,
         };
         match (value_type, cell) {
-            (ValueType::Text, TableCell::Text(text)) => Ok(ApiRecordField::Text(text)),
-            (_, cell) => ApiRecordField::of(cell),
+            (ValueType::Text, TableCell::Text(text)) => Ok(RecordField::Text(text)),
+            (_, cell) => RecordField::of(cell),
         }
     }
 
@@ -394,7 +435,7 @@ impl Streams {
         if bytes.len() != layout.size as usize {
             return Err(refused(format!("{} bytes where the stream's layout holds {}", bytes.len(), layout.size)));
         }
-        let value = |field: u32| -> Result<(&str, ApiRecordField), Failure> {
+        let value = |field: u32| -> Result<(&str, RecordField), Failure> {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &bytes[*offset as usize..(offset + carrier.size()) as usize];
@@ -442,32 +483,33 @@ impl Record {
     /// Whether this is a passing check: a record of the reserved `checks` stream whose `pass`
     /// is true. A failing check and a `target` (which has no `pass`) are not.
     pub fn is_passing_check(&self) -> bool {
-        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| ReservedField::Pass.is(name) && *field == ApiRecordField::Bool(true))
+        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| ReservedField::Pass.is(name) && *field == RecordField::Bool(true))
     }
 }
 
-impl ApiRecordField {
+impl RecordField {
     /// Converts a decoded table cell to a record field, rejecting absent cells.
-    fn of(cell: TableCell) -> Result<ApiRecordField, Failure> {
+    fn of(cell: TableCell) -> Result<RecordField, Failure> {
         Ok(match cell {
-            TableCell::Real(v) => ApiRecordField::Real(v),
-            TableCell::Bool(v) => ApiRecordField::Bool(v),
-            TableCell::Integer(v) => ApiRecordField::Integer(v),
-            TableCell::Float(v) => ApiRecordField::Float(v),
-            TableCell::Wide(v) => ApiRecordField::Wide(v),
-            TableCell::Text(v) => ApiRecordField::Variant(v),
-            TableCell::Composite(v) => ApiRecordField::Composite(v),
+            TableCell::Real(v) => RecordField::Real(v),
+            TableCell::Bool(v) => RecordField::Bool(v),
+            TableCell::Integer(v) => RecordField::Integer(v),
+            TableCell::Float(v) => RecordField::Float(v),
+            TableCell::Wide(v) => RecordField::Wide(v),
+            TableCell::Text(v) => RecordField::Variant(v),
+            TableCell::Composite(v) => RecordField::Composite(v),
             TableCell::Absent => return Err(Failure::Backend("a record field decoded from its bytes is a value, never the absent cell".into())),
         })
     }
 }
 
-/// The solver's sink of a session's run: each record decoded and handed to the host's sink as
+/// The solver's sink of a session's run, which borrows the host's for the call: each record decoded and handed to it as
 /// it is delivered, each change of a net to the recorder of the run's table; the first record
 /// that cannot be decoded is kept for the run to report.
-pub(crate) struct RecordDelivery {
+pub(crate) struct RecordDelivery<'s> {
     pub(crate) streams: Streams,
-    pub(crate) sink: Rc<RefCell<dyn RecordSink>>,
+    /// The host's sink, or the records file that hands each record on to it.
+    pub(crate) sink: &'s mut dyn RunSink,
     pub(crate) failure: Rc<RefCell<Option<Failure>>>,
     /// The recorder of a transient's rows, which holds the nets as they change.
     pub(crate) recorder: Option<Rc<RefCell<Recorder>>>,
@@ -484,23 +526,25 @@ pub(crate) struct RecordDelivery {
     pub(crate) external: ExternalDelivery,
 }
 
-impl RecordDelivery {
+impl RecordDelivery<'_> {
     /// Hands the decoded record to the host's sink, stamped with the point of the `dc` sweep that wrote it in place of a time.
     fn deliver(&mut self) {
         if let Some(point) = &*self.point.borrow() {
             self.decoded.time = None;
             self.decoded.point = Some(point.clone());
         }
-        self.sink.borrow_mut().record(&self.decoded);
+        self.sink.record(&self.decoded);
     }
 }
 
-impl Sink for RecordDelivery {
+impl Sink for RecordDelivery<'_> {
     /// The printed nets of the run's recorder, the record streams it keeps and, when the run keeps a stream a trace writes,
     /// the traces: nothing else reaches `observe`'s decoding or the recorder.
     fn interest(&self) -> SinkInterest {
         let nets = self.recorder.as_ref().map(|recorder| recorder.borrow().printed_paths()).unwrap_or_default();
-        SinkInterest::Selected { nets, streams: self.streams.read_paths(), traces: self.streams.reads_traces(), commits: self.external.reads_commits() }
+        let mut streams = self.streams.read_paths();
+        streams.extend(self.external.watched_paths().cloned());
+        SinkInterest::Selected { nets, streams, traces: self.streams.reads_traces(), commits: self.external.reads_commits() }
     }
 
     fn observe(&mut self, o: &SideObservation) {

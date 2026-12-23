@@ -2,12 +2,10 @@
 //! session opens, and the design runs a transient; a library that cannot be opened (`E0372`) or does not match the module
 //! (`E0373`) fails the open as a coded diagnostic at the extern module's declaration (its `#[link]` first), never as a silent empty body.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
 use piperine_abi::raw::REVISION_BUILD;
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session};
+use piperine_api::{CancelToken, Failure, Project, Record, RequestOverrides, RunSink, Session, Advanced, At, HostValue};
 use piperine_mcu_fixtures::fixture_libraries::FixtureLibraries;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
@@ -75,9 +73,15 @@ struct McuIo {
 
     /// The request `overrides` of the design, its top `Top`, opened.
     fn open_with(&self, overrides: RequestOverrides) -> Result<Session, Failure> {
-        let project = ApiProject::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
+        self.open_cancelled_by(overrides, None)
+    }
+
+    /// [`CosimDesign::open_with`], the run stopped by `cancel` when one is given.
+    fn open_cancelled_by(&self, overrides: RequestOverrides, cancel: Option<CancelToken>) -> Result<Session, Failure> {
+        let project = Project::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), ..overrides };
-        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        spec.options.cancel = cancel;
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 
@@ -89,7 +93,7 @@ struct McuIo {
     /// The report of the failure the run of the request `overrides` ends with; a run that succeeds panics.
     fn run_failure_with(&self, overrides: RequestOverrides) -> String {
         let mut session = self.open_with(overrides).unwrap_or_else(|f| panic!("{}", f.report()));
-        session.run(Rc::new(RefCell::new(Ignore))).err().expect("the firmware fails the run").report()
+        session.run(&mut Ignore).err().expect("the firmware fails the run").report()
     }
 
     /// The one diagnostic of `failure`, after checking it is the `link` stage's: its code, its message and the source text
@@ -105,14 +109,29 @@ struct McuIo {
     }
 }
 
+/// A sink that cancels its token at the first record and counts them.
+struct CancelAtFirstRecord {
+    /// The token of the run.
+    token: CancelToken,
+    /// The records so far.
+    records: usize,
+}
+
+impl RunSink for CancelAtFirstRecord {
+    fn record(&mut self, _record: &Record) {
+        self.records += 1;
+        self.token.cancel();
+    }
+}
+
 #[test]
 fn library_opens_when_the_session_opens() {
     let library = McuFixtureLibrary::path(McuFixtureLibrary::GOOD);
     let design = CosimDesign::linked_to(&library, "mcu_io");
     let mut session = design.open().unwrap_or_else(|f| panic!("{}", f.report()));
-    let core = session.ir().bodies().find(|body| body.name() == "Core").expect("the body of `Core`");
+    let core = Advanced::ir(&session).bodies().find(|body| body.name() == "Core").expect("the body of `Core`");
     assert_eq!(core.external().map(|external| external.library.as_path()), Some(library.as_path()), "the body links the fixture library");
-    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
 }
 
 #[test]
@@ -170,6 +189,23 @@ fn spinning_firmware_trips_the_watchdog() {
 }
 
 #[test]
+fn a_cancelled_run_stops_the_firmware_blocked_in_its_call() {
+    // `SerialHello` prints at 0 and then once a millisecond; the token is cancelled at the first record, with the firmware
+    // thread blocked in a HAL call for its next turn. The run ends before the next steps, and its end unwinds and joins that
+    // thread at once: a drop that had to give the thread up would last the whole watchdog
+    let token = CancelToken::new();
+    let transient = RequestOverrides { analysis: Some("transient".into()), stop: Some(1.0), ..RequestOverrides::default() };
+    let mut session = CosimDesign::firmware(McuFixtureLibrary::SERIAL, 60.0).open_cancelled_by(transient, Some(token.clone())).unwrap_or_else(|f| panic!("{}", f.report()));
+    let mut sink = CancelAtFirstRecord { token, records: 0 };
+    let started = std::time::Instant::now();
+    let ended = session.run(&mut sink);
+    drop(session);
+    assert!(matches!(ended, Err(Failure::Cancelled)), "{ended:?}");
+    assert!((1..100).contains(&sink.records), "{} records of the thousand of the whole run", sink.records);
+    assert!(started.elapsed() < std::time::Duration::from_secs(30), "the firmware thread ended with the run, not at its watchdog of 60 s");
+}
+
+#[test]
 fn abort_build_faults_at_create() {
     // `mcu_abort` is `Blink` built with `panic = "abort"`: `create` faults when the session binds, before any run
     let failure = CosimDesign::firmware(McuFixtureLibrary::ABORT, 10.0).open_to(3e-3).err().expect("an abort build fails the open");
@@ -195,23 +231,22 @@ fn host_set_of_a_core_param_is_e0803() {
     let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
     let mut session = design.open_to(3e-3).unwrap_or_else(|f| panic!("{}", f.report()));
     for at in [0.0, 1e-3] {
-        match session.set_at("core.watchdog", 5.0, at) {
+        match session.set("core.watchdog", HostValue::Real(5.0), At::Time(at)) {
             Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.core.watchdog`"), "{message}"),
             other => panic!("E0803 at {at} s, found {other:?}"),
         }
     }
-    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the refusals changed nothing: {}", f.report()));
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("the refusals changed nothing: {}", f.report()));
 }
 
 #[test]
 fn every_write_of_a_core_param_is_e0803_by_one_rule() {
     // the descriptor marks `watchdog` STRUCTURAL (Part III §8.5.10): a set as text after the open and a `dc` sweep of it are
-    // refused like a structural param of the language, naming it and why (the design has no record stream, so the sweep is
-    // not P0010); the sweep is L61's, one elaboration per point
+    // refused like a structural param of the language, naming it and why; a batch (`sweeps`) gives each value a session
     let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
     let mut session = design.open_to(1e-6).unwrap_or_else(|f| panic!("{}", f.report()));
     let why = "`Top.core.watchdog` is a structural param: the descriptor of its extern module reads it when the instance is created";
-    match session.set_text("core.watchdog", "5.0") {
+    match session.set("core.watchdog", HostValue::Text("5.0".into()), At::Start) {
         Err(Failure::Host { code: "E0803", message }) => assert!(message.starts_with(why), "{message}"),
         other => panic!("E0803 for the set as text, found {other:?}"),
     }
@@ -228,7 +263,7 @@ fn an_unlisted_descriptor_param_names_no_param() {
     // (Part III §8.5.10, §21 lists the body's params), so a host path to it is E0801
     let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
     let mut session = design.open_to(1e-6).unwrap_or_else(|f| panic!("{}", f.report()));
-    match session.set_at("core.lookahead", 1e-7, 0.0) {
+    match session.set("core.lookahead", HostValue::Real(1e-7), At::Start) {
         Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("core.lookahead"), "{message}"),
         other => panic!("E0801, found {other:?}"),
     }

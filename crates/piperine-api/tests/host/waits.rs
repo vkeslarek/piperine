@@ -1,0 +1,232 @@
+//! Each wait of `run_until`, where it fires, and every refusal of one (T20).
+#![cfg(unix)]
+
+use piperine_api::{At, CrossDirection, Failure, HostValue, Instant, Project, RecordField, RequestOverrides, Session, SessionState, Stop, StopReason, Wait};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::contract::ToleranceContract;
+use piperine_parity::sinks::Ignore;
+
+/// A counter of a 100 ns clock that writes a record at each rise, a four-state port, and a filter the host steps: 1 kOhm and
+/// 1 uF.
+const DESIGN: &str = "\
+module Osc(out clk: Bit = false) { f: f64 = 10M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Counter(in clk: Bit, out count: Bit<u8> = 0) {}
+digital for Counter { on clk.rise() { count <- count + 1; emit(\"edge\", count: count); } }
+module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }
+analog for Vsource { v(p, n) +> dc; }
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+module Top(in wires: Bit<Logic<4>> = logic(\"0000\"), out count: Bit<u8>) {
+    f: f64 = 10M;
+    signal clk: Bit;
+    signal a: Electrical;
+    signal out: Electrical;
+    let osc = Osc(clk) { f: f };
+    let ctr = Counter(clk, count);
+    let v1 = Vsource(a, gnd);
+    let r1 = Resistor(a, out) { r: 1k };
+    let c1 = Capacitor(out, gnd) { c: 1u };
+}
+";
+
+/// A counter and a step that reads its count: one fused domain, the clock left out.
+const FUSED: &str = "\
+module Osc(out clk: Bit = false) { f: f64 = 100M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Src(in clk: Bit, out q: Bit<u32> = 0) {}
+digital for Src { on clk.rise() { q <- q + 1; } }
+module Mix(in a: Bit<u32>, out y: Bit<u32>) { y = (a ^ (a >> 3)) + 7; }
+module Top() {
+    signal clk: Bit;
+    signal n: Bit<u32>;
+    signal m: Bit<u32>;
+    let osc = Osc(clk);
+    let src = Src(clk, n);
+    let mix = Mix(n, m);
+}
+";
+
+/// The sessions of this module and what the tests read of them.
+struct Waits;
+
+impl Waits {
+    /// A transient of `design` to `stop`, its steps at most `max_step`.
+    fn session(design: &str, stop: f64, max_step: f64, extra: RequestOverrides) -> Session {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("bench.msl");
+        std::fs::write(&file, design).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), max_step: Some(max_step), ..extra };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// 1 us of `DESIGN`.
+    fn counter() -> Session {
+        Waits::session(DESIGN, 1e-6, 1e-7, RequestOverrides::default())
+    }
+
+    /// Runs `session` until `wait`.
+    fn until(session: &mut Session, wait: Wait) -> Stop {
+        session.run_until(&[wait], None, &mut Ignore).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// Asserts that `at` is microstep `microstep` of `time`, to one tick of 1 fs.
+    fn assert_at(at: Instant, time: f64, microstep: u32) {
+        assert!((at.time - time).abs() <= 1e-15 && at.microstep == microstep, "{at:?}, not ({time:e}, {microstep})");
+    }
+
+    /// The code and the message of the refusal of `waits`, which leaves the session ready.
+    fn refusal(session: &mut Session, waits: &[Wait]) -> (&'static str, String) {
+        let refused = session.run_until(waits, None, &mut Ignore);
+        assert_eq!(session.state(), SessionState::Ready, "nothing ran");
+        match refused {
+            Err(Failure::Host { code, message }) => (code, message),
+            other => panic!("a refusal with a code, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_change_and_both_edges_fire_at_their_instant() {
+    // HIII-06, AC 20: the clock rises at 50 ns and falls at 100 ns, each a commit with a delay, at microstep 0; `count` takes 1 by
+    // a commit the rise makes, one microstep later. The initial value of `count` is a change at time 0, and no edge
+    let mut session = Waits::counter();
+    let first = Waits::until(&mut session, Wait::Change("count".into()));
+    assert_eq!(first.at.time, 0.0, "the initial value");
+    Waits::assert_at(Waits::until(&mut session, Wait::Rise("clk".into())).at, 5e-8, 0);
+    Waits::assert_at(Waits::until(&mut session, Wait::Change("Top.count".into())).at, 5e-8, 1);
+    let fell = Waits::until(&mut session, Wait::Fall("clk".into()));
+    Waits::assert_at(fell.at, 1e-7, 0);
+    assert_eq!(fell.reason, StopReason::Wait { index: 0, record: None });
+}
+
+#[test]
+fn equals_fires_when_the_carrier_takes_the_value() {
+    // HIII-06, AC 21: `count` takes 3 at the third rise, 250 ns; the same wait again does not fire while it holds 3, so the run
+    // reaches its stop
+    let mut session = Waits::counter();
+    let three = || Wait::Equals("count".into(), HostValue::Integer(3));
+    Waits::assert_at(Waits::until(&mut session, three()).at, 2.5e-7, 1);
+    let end = Waits::until(&mut session, three());
+    assert_eq!(end.reason, StopReason::StopTime);
+}
+
+#[test]
+fn equals_reads_a_text_as_the_pattern_of_a_four_state_carrier() {
+    // §22.1.4: a text and a pattern name the same value of a `Logic<4>`
+    for value in [HostValue::Text("10xz".into()), HostValue::Pattern("10xz".into())] {
+        let mut session = Waits::counter();
+        session.drive("wires", HostValue::Pattern("10xz".into()), At::Time(4e-7)).expect("four levels");
+        Waits::assert_at(Waits::until(&mut session, Wait::Equals("wires".into(), value)).at, 4e-7, 0);
+    }
+    let mut session = Waits::counter();
+    assert_eq!(Waits::refusal(&mut session, &[Wait::Equals("wires".into(), HostValue::Text("10x".into()))]).0, "E0702");
+}
+
+#[test]
+fn a_record_wait_gives_the_record() {
+    // HIII-06, AC 22: the first `edge` is written at 50 ns by `Top.ctr` and reads the count before its commit lands
+    let mut session = Waits::counter();
+    let stop = Waits::until(&mut session, Wait::Record("edge".into()));
+    assert!((stop.at.time - 5e-8).abs() <= 1e-15, "{stop:?}");
+    let StopReason::Wait { index: 0, record: Some(record) } = stop.reason else { panic!("a record, found {:?}", stop.reason) };
+    assert_eq!((record.instance.as_str(), record.stream.as_str()), ("Top.ctr", "edge"));
+    assert_eq!(record.fields, [("count".to_string(), RecordField::Integer(0))]);
+}
+
+#[test]
+fn a_time_wait_is_a_time_point() {
+    // HIII-06, AC 23: a time no event of the design falls at
+    let mut session = Waits::counter();
+    let stop = Waits::until(&mut session, Wait::Time(3.217e-7));
+    Waits::assert_at(stop.at, 3.217e-7, 0);
+    assert_eq!(session.state(), SessionState::Suspended(stop.at));
+}
+
+#[test]
+fn a_crossing_is_located_at_ln_two() {
+    // HIII-06, AC 24: the source steps from 0 to 1 V at 100 us, so `out` crosses 0.5 V 1 ms * ln 2 later, where it rises at
+    // 500 V/s. The wait is late by at most `ttol` and one tick, and the solution itself is within `TRAN_VOLTAGE`, which that
+    // slope turns into a time. The clock is slowed to leave the steps to the filter
+    let (step, ttol, tick) = (1e-4, 1e-9, 1e-15);
+    let extra = RequestOverrides { ttol: Some(ttol), params: vec![("f".to_string(), 1.0)], ..RequestOverrides::default() };
+    let mut session = Waits::session(DESIGN, 2e-3, 1e-5, extra);
+    session.set("v1.dc", HostValue::Real(1.0), At::Time(step)).expect("a step");
+    let wait = Wait::Cross { probe: "v(out)".into(), level: 0.5, direction: CrossDirection::Rising };
+    let stop = Waits::until(&mut session, wait);
+    assert_eq!(stop.reason, StopReason::Wait { index: 0, record: None });
+    let wanted = step + 1e-3 * std::f64::consts::LN_2;
+    let solution = (ToleranceContract::TRAN_VOLTAGE.reltol() * 0.5 + ToleranceContract::TRAN_VOLTAGE.abstol()) / 500.0;
+    assert!((stop.at.time - wanted).abs() <= ttol + tick + solution, "{:e} s, not {wanted:e} s", stop.at.time);
+    // between two nodes, the other way: the resistor's own potential falls through 0.25 V, 1 ms * ln 4 after the step
+    let across = Wait::Cross { probe: "v(a, out)".into(), level: 0.25, direction: CrossDirection::Falling };
+    let stop = Waits::until(&mut session, across);
+    let wanted = step + 1e-3 * 4.0_f64.ln();
+    let solution = (ToleranceContract::TRAN_VOLTAGE.reltol() * 0.75 + ToleranceContract::TRAN_VOLTAGE.abstol()) / 250.0;
+    assert!((stop.at.time - wanted).abs() <= ttol + tick + solution, "{:e} s, not {wanted:e} s", stop.at.time);
+}
+
+#[test]
+fn an_unknown_path_is_e0801() {
+    // HIII-06, AC 25: the refusal names the path and the place of the wait among the ones given
+    let mut session = Waits::counter();
+    let unknown = [
+        (Wait::Change("nothing".into()), "`nothing`"),
+        (Wait::Equals("ctr.nothing".into(), HostValue::Integer(1)), "`ctr.nothing`"),
+        (Wait::Record("nowhere".into()), "`nowhere`"),
+        (Wait::Cross { probe: "v(nothing)".into(), level: 0.5, direction: CrossDirection::Either }, "`nothing`"),
+        (Wait::Cross { probe: "out".into(), level: 0.5, direction: CrossDirection::Either }, "`out`"),
+    ];
+    for (wait, named) in unknown {
+        let (code, message) = Waits::refusal(&mut session, &[Wait::Time(1e-7), wait.clone()]);
+        assert_eq!(code, "E0801", "{wait:?}");
+        assert!(message.contains("wait 1") && message.contains(named), "{message}");
+    }
+}
+
+#[test]
+fn a_wait_that_does_not_fit_is_e0802() {
+    // HIII-06, AC 26: an edge of a number, a value of another type, a level that is no number
+    let mut session = Waits::counter();
+    let unfit = [
+        (Wait::Rise("count".into()), "`count`"),
+        (Wait::Fall("count".into()), "`count`"),
+        (Wait::Equals("count".into(), HostValue::Bool(true)), "`count`"),
+        (Wait::Equals("count".into(), HostValue::Integer(256)), "`count`"),
+        (Wait::Equals("clk".into(), HostValue::Integer(1)), "`clk`"),
+        (Wait::Cross { probe: "v(out)".into(), level: f64::NAN, direction: CrossDirection::Rising }, "`v(out)`"),
+        (Wait::Cross { probe: "v(gnd)".into(), level: 0.5, direction: CrossDirection::Rising }, "`v(gnd)`"),
+    ];
+    for (wait, named) in unfit {
+        let (code, message) = Waits::refusal(&mut session, std::slice::from_ref(&wait));
+        assert_eq!(code, "E0802", "{wait:?}");
+        assert!(message.contains("wait 0") && message.contains(named), "{message}");
+    }
+    // the session is as it was
+    Waits::assert_at(Waits::until(&mut session, Wait::Rise("clk".into())).at, 5e-8, 0);
+}
+
+#[test]
+fn a_carrier_wait_in_a_fused_run_is_p0014() {
+    // HIII-20, AC 67: `run` starts fused; continued, it still holds its unit, so a wait on a carrier and a force of one are
+    // refused, and a wait on a time is not
+    let mut session = Waits::session(FUSED, 1e-7, 1e-8, RequestOverrides::default());
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert!(session.outcome().fusion.decision.is_fused(), "{}", session.outcome().fusion.text());
+    session.continue_to(2e-7).unwrap_or_else(|f| panic!("{f}"));
+    let refusals = [
+        session.run_until(&[Wait::Change("n".into())], None, &mut Ignore).map(|_| ()),
+        session.force("n", HostValue::Integer(0), At::Now),
+    ];
+    for refused in refusals {
+        match refused {
+            Err(Failure::Host { code: "P0014", message }) => assert!(message.contains("fusion"), "{message}"),
+            other => panic!("P0014, found {other:?}"),
+        }
+    }
+    Waits::assert_at(Waits::until(&mut session, Wait::Time(1.5e-7)).at, 1.5e-7, 0);
+}

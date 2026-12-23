@@ -3,6 +3,9 @@
 use piperine_analog_solver::crossing::{CrossDirection, Prediction};
 use piperine_analog_solver::device::SolveEnvironment;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
+use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
+use piperine_analog_solver::netlist::AnalogReference;
+use crate::circuit::result::SolverStats;
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
 
@@ -115,6 +118,28 @@ impl TimeLoop {
     /// The attempts rejected, by either cause.
     pub(super) fn steps_rejected(&self) -> usize {
         self.rejected_truncation + self.rejected_newton
+    }
+
+    /// The analog side's counts so far: this loop's steps and the iterations and times of `solver`.
+    pub(super) fn counts(&self, solver: &NewtonRaphsonSolver<AnalogReference, f64>) -> SolverStats {
+        SolverStats {
+            newton_iterations: solver.total_iterations(),
+            converged: true,
+            steps_accepted: self.steps_accepted,
+            steps_rejected: self.steps_rejected(),
+            rejected_truncation: self.rejected_truncation,
+            rejected_newton: self.rejected_newton,
+            jump_steps: self.jump_steps,
+            jump_retakes: self.jump_retakes,
+            steps_at_max_step: self.steps_at_max_step,
+            min_time_step_floor_hits: self.min_time_step_floor_hits,
+            floor_accepts: self.floor_accepts,
+            min_time_step: if self.min_time_step_seen.is_finite() { self.min_time_step_seen } else { 0.0 },
+            max_time_step: self.max_time_step_seen,
+            assembly_time_nanoseconds: solver.assembly_time_nanoseconds(),
+            solve_time_nanoseconds: solver.solve_time_nanoseconds(),
+            ..SolverStats::default()
+        }
     }
 
     /// The loop at `start_time` with its first step `dt`, nothing accepted yet.
@@ -337,7 +362,7 @@ impl TransientSolver<'_> {
         falls_to_floor && at_floor
     }
 
-    /// The locator of §17.3 at the converged attempt `t1`: each `CROSS` watch that went from
+    /// The locator of §17.3 at the converged attempt `t1`: each `CROSS` watch and each crossing the host waits for that went from
     /// `≤ 0` at the last accepted solution to `> 0` here is within its tolerance when its value
     /// is under its `etol` or `t1` exceeds its estimated crossing by at most its `ttol` (a
     /// watch's own pins, else the session's `ttol` and potential `abstol`). When one is not, the
@@ -352,7 +377,8 @@ impl TransientSolver<'_> {
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time: run.time_loop.origin + t1, ..self.system.ambient() };
         let (ttol, etol) = (self.options.ttol, self.system.context.tolerances.vntol);
-        let rising = self.device_bound().analog.rising(&x, amb)?;
+        let mut rising = self.device_bound().analog.rising(&x, amb)?;
+        rising.extend(run.host_crossings.rising(&x));
         let (from, attempt) = ((t0 / run.sample_point).round(), (t1 / run.sample_point).round());
         if let Some(missed) = run.located.as_ref().and_then(|located| located.missed_at(from, attempt, &rising, run.missed.as_ref())) {
             run.missed = Some(missed);

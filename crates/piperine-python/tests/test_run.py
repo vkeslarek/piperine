@@ -116,6 +116,7 @@ def test_records_keep_delivery_order_and_source_fields(records_run: tuple[piperi
     assert first.iteration is None and second.iteration is None
     assert abs(first.time - 1e-6) <= 1e-15
     assert abs(second.time - 2e-6) <= 1e-15
+    assert [record.microstep for record in session.records] == [0, 0]
     assert [name for name, _ in first.fields] == [
         "t", "f16v", "f32v", "f128v", "big", "wide", "nan", "text", "pair", "mode", "tx", "opt"
     ]
@@ -173,10 +174,10 @@ def test_a_record_snapshot_never_consumes_the_records(records_run: tuple[piperin
 
 def test_a_second_run_is_the_rust_refusal(records_run: tuple[piperine.Session, piperine.Table]) -> None:
     session, _ = records_run
-    with pytest.raises(piperine.BackendError) as raised:
+    with pytest.raises(piperine.HostError) as raised:
         session.run()
     assert "already run" in raised.value.message
-    assert raised.value.code is None
+    assert raised.value.code == "P0012"
     assert [record.stream for record in session.records] == ["first", "second"]
 
 
