@@ -30,6 +30,7 @@
 //! the textbook transmission-zero definition, exact (no root-search
 //! heuristic). An empty zero set is a legitimate answer, unlike poles.
 
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
 use crate::analyses::AnalysisContext;
@@ -99,7 +100,8 @@ impl<'a> PoleZeroSolver<'a> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
-        let dc_point = DcSolver::new(circuit, context.clone())?.solve()?;
+        // the models see `Ac` (§16.3)
+        let dc_point = DcSolver::under(circuit, context.clone(), LinkageKind::AnalysisAc)?.solve()?;
 
         let input = options.input.resolve(circuit.netlist(), SolverDomain::Pz)?;
 

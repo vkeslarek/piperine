@@ -280,6 +280,12 @@ impl<'a> DcSolver<'a> {
         Ok(dc)
     }
 
+    /// This solve with its digital side carrying `analysis`, as [`under`](Self::under) does, for a solver built another way.
+    pub(crate) fn linked_as(mut self, analysis: LinkageKind) -> Self {
+        self.analysis = analysis;
+        self
+    }
+
     /// Whether another point of a sweep follows this solve (§15 S6): the settle commits this
     /// point's reactions made then land at the next point's first instant instead of being dropped.
     pub fn followed_by_another_point(mut self, more_points: bool) -> Self {

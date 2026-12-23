@@ -6,6 +6,7 @@
 //! (p6-cleanup-architecture D2). The input source and output measurement
 //! travel on [`TransferFunctionAnalysisOptions`], and the shared
 //! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
 use crate::analyses::AnalysisContext;
@@ -104,8 +105,8 @@ impl<'a> TransferFunctionSolver<'a> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
-        // Solve DC operating point
-        let dc_point = DcSolver::new(circuit, context.clone())?.solve()?;
+        // Solve the operating point; the models see `Ac` (§16.3)
+        let dc_point = DcSolver::under(circuit, context.clone(), LinkageKind::AnalysisAc)?.solve()?;
 
         // Resolve the input: a voltage source's branch row, or a current source's two node rows
         let input = options.input.resolve(circuit.netlist(), piperine_analog_solver::error::SolverDomain::Tf)?;

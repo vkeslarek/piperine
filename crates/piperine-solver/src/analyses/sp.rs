@@ -29,6 +29,7 @@
 //!    solved for.
 //! 4. Repeat for every `j`, filling column `j` of `S`.
 
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
@@ -162,7 +163,8 @@ impl<'a> SpSolver<'a> {
         let resolved = Self::resolve_ports(circuit, &options.ports)?;
 
         let terminations = resolved.iter().map(ResolvedPort::termination).collect();
-        let dc_point = DcSolver::terminated(circuit, context.clone(), terminations)?.solve()?;
+        // the models see `Ac` in the whole run, at this operating point as in the sweep (§16.3)
+        let dc_point = DcSolver::terminated(circuit, context.clone(), terminations)?.linked_as(LinkageKind::AnalysisAc).solve()?;
 
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
         let mut system = SpSystem {
