@@ -903,7 +903,9 @@ fn a_chain_of_module_body_lets_is_read_once_per_name() {
     let drive = LetChain::top("signal y: f64; y = a40;", "");
     let state = LetChain::top("", "i(a, gnd) +> v(a) * ddt(a40 * v(a)) * 1.0e-12;");
     let closure = LetChain::top("", "let scaled = |x: f64| x * a40; i(a, gnd) +> scaled(v(a));");
-    for source in [drive, state, closure] {
+    // the same chain over a probe, read by the `analog` block itself
+    let probes = format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a40 * 1.0e-12; }}", LetChain::lets("v(a)"));
+    for source in [drive, state, closure, probes] {
         let ir = SourceElaboration::ir(&source, "Top");
         let expressions = ir.expressions().count();
         assert!(expressions <= 16 * LetChain::LINKS, "{expressions} expressions for {source}");

@@ -4,8 +4,8 @@
 //! evaluation gives every read its value. The expression is lowered once, at its first read, into a local of the
 //! function, bound by a `let` at the top of the function immediately before the statement that holds the first read;
 //! every later read reads the local. A `let` the function reads once is lowered in place, as before. An expression
-//! that can fault, holds a site (`ddt`, `delay`, `limit`, a noise source, a stimulus), reads a continuous value or
-//! needs a statement of its own is lowered at each read, as before, so it is evaluated exactly where a read is
+//! that can fault, holds a site (`ddt`, `delay`, `limit`, a noise source, a stimulus), reads a continuous value (but for
+//! a `let` of a chain, below, which is bound unless it reads a flow) or needs a statement of its own is lowered at each read, as before, so it is evaluated exactly where a read is
 //! (FS-P7 AC 10). The POM is read, never written: the table is the elaborator's, for the function being lowered.
 //!
 //! A value lowered where the body holds no local of its own (a drive, a `ddt` state, a closure's body) is a **root**:
@@ -338,7 +338,10 @@ impl ValueLowering<'_, '_, '_> {
         let in_function = !scope.digital.no_locals && scope.analog.nesting == 0 && scope.values.frame == 0;
         if in_function && let Some(local) = scope.values.named.bound(binding) {
             let ty = scope.values.locals[local as usize].value_type.clone();
-            return Some(self.emit(Expression::Local(local), ty, origin));
+            let continuous = scope.values.local_initializers.get(&local).is_some_and(|value| self.continuous(*value));
+            let read = self.emit(Expression::Local(local), ty, origin);
+            self.state.values.expression_continuous[read.index()] = continuous;
+            return Some(read);
         }
         if !in_function && scope.values.shared_lets.is_some() {
             return self.shared_body_let(scope, binding, value);
@@ -351,7 +354,12 @@ impl ValueLowering<'_, '_, '_> {
         let temporaries = std::mem::replace(&mut scope.values.pending, outer);
         let lowered = lowered?;
         let bound: BTreeSet<u32> = scope.values.named.bound.values().copied().collect();
-        if !temporaries.is_empty() || self.continuous(lowered) || !self.evaluates_anywhere(lowered, &bound) {
+        // a continuous value is bound only for a `let` of a chain, which would be lowered once per path; one that reads a flow
+        // is not, since a flow read between two contributions is the sum so far
+        let chain = self.state.digital.structure.let_slots.contains_key(&binding);
+        let continuous = self.continuous(lowered);
+        let unbindable = continuous && (!chain || self.reads_flow(lowered));
+        if !temporaries.is_empty() || unbindable || !self.evaluates_anywhere(lowered, &bound) {
             scope.values.pending.extend(temporaries);
             scope.values.named.in_place.insert(binding);
             return Some(lowered);
@@ -376,7 +384,9 @@ impl ValueLowering<'_, '_, '_> {
         let named = &mut scope.values.named;
         named.pending.push(statement);
         named.bound.insert(binding, local);
-        Some(self.emit(Expression::Local(local), ty, origin))
+        let read = self.emit(Expression::Local(local), ty, origin);
+        self.state.values.expression_continuous[read.index()] = continuous;
+        Some(read)
     }
 
     /// A read of the body `let` `binding` while the operating-point variables of a body are lowered: the expression an
@@ -403,6 +413,14 @@ impl ValueLowering<'_, '_, '_> {
     /// the chain is long: each step runs on a stack that grows.
     fn lowered_body_let(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
         crate::stack::Stack::wide(|| self.structure().lower_body_let(scope, value))
+    }
+
+    /// Whether the lowered `expr` reads the flow of a branch. A bound local reads none: a `let` that does is not bound.
+    fn reads_flow(&self, expr: LoweredExpr) -> bool {
+        crate::stack::Stack::deep(|| {
+            let Some(kind) = self.state.builder.expression_kind(expr) else { return true };
+            matches!(kind, Expression::Flow { .. }) || kind.operands().into_iter().any(|operand| self.reads_flow(operand))
+        })
     }
 
     /// Whether the lowered `expr` may be evaluated where none of its reads is: it raises no fault, holds no site and no
