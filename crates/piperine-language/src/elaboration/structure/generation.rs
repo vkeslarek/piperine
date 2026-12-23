@@ -11,7 +11,7 @@
 
 use super::StructureLowering;
 use super::generated_arrays::{AbsentElement, GeneratedPlaces};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
@@ -481,7 +481,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The values of the `let` `value` over the iterations `reached`, from the level `level` of the generation `for`s
     /// `loops` on: one value at the innermost level, else the array of the values below each ordinal of this level. Every
-    /// iteration below the level exists (`check_let_run`).
+    /// iteration below the level exists (`check_let_run`), so an ordinal none of `reached` has holds an array of no values: a `for`
+    /// inside it runs no time.
     fn generated_let_level(&mut self, scope: &mut ElaboratorScope, site: &GeneratedLet<'_>, level: usize, reached: &[Iteration], ty: ValueType) -> Option<LoweredExpr> {
         let GeneratedLet { binding, value, loops, origin } = *site;
         if level == loops.len() {
@@ -492,13 +493,12 @@ impl StructureLowering<'_, '_, '_> {
             (scope.values.unrolled, scope.digital.ordinals) = outer;
             return lowered;
         }
-        let ValueType::Array(element, _) = &ty else {
+        let ValueType::Array(element, length) = &ty else {
             self.internal_error("a `let` written in generation read outside its loops at a type that is no array");
             return None;
         };
-        let ordinals: BTreeSet<u32> = reached.iter().filter_map(|iteration| GeneratedLevels::new(loops, iteration).at(level)).collect();
-        let mut parts = Vec::with_capacity(ordinals.len());
-        for ordinal in ordinals {
+        let mut parts = Vec::new();
+        for ordinal in 0..u32::try_from(*length).unwrap_or(u32::MAX) {
             let below: Vec<Iteration> = reached.iter().filter(|iteration| GeneratedLevels::new(loops, iteration).at(level) == Some(ordinal)).cloned().collect();
             parts.push(self.generated_let_level(scope, site, level + 1, &below, (**element).clone())?);
         }

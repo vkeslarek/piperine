@@ -153,6 +153,27 @@ analog for OptionMapDelayBench {
     v(o, gnd) +> delay(held, 1m);
 }
 
+/// The `ddx` of a delayed value times its operand, where the delay is zero: a `delay` by zero is its operand
+/// and carries its tangent (§14.2.3).
+module ZeroDelayDdxBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+}
+analog for ZeroDelayDdxBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> ddx(delay(src, 0.0, b: gnd) * v(src, gnd), v(src, gnd));
+}
+
+/// As `ZeroDelayDdxBench`, with a delay that is zero until 1 ms and 1 ms from there on.
+module LateDelayDdxBench() {
+    signal src: Electrical;
+    signal o: Electrical;
+}
+analog for LateDelayDdxBench {
+    v(src, gnd) +> 1.0 + 1000.0 * now();
+    v(o, gnd) +> ddx(delay(src, if now() < 1m { 0.0 } else { 1m }, 1m, b: gnd) * v(src, gnd), v(src, gnd));
+}
+
 /// The three forms in one input, the delayed value read under a `ddx`: the input is `4 F + 2` and the `ddx` of
 /// the delayed value times `F` by `F` holds the delayed value constant, so `v(o)` is the delayed input.
 module MixedDelayDdxBench() {

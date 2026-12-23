@@ -131,6 +131,20 @@ fn a_delayed_stimulus_is_the_phasor_turned_by_the_delay() {
 }
 
 #[test]
+fn a_ddx_reads_a_delay_by_zero_as_its_operand_and_a_longer_one_as_a_constant() {
+    // §14.2.3: with `F = 1 + 1000 t`, `d(delay(F, 0) F)/dF` is `2 F`; with a delay of 1 ms it is the delayed value, `1 + 1000 (t - 1 ms)`
+    for (t, v) in Delayed::output("ZeroDelayDdxBench", 1e-3, 20e-6) {
+        ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("ddx of a delay by 0", "v(o)", Coordinate::Time(t)), 2.0 * (1.0 + 1000.0 * t), v);
+    }
+    let points = Delayed::output("LateDelayDdxBench", 2e-3, 20e-6);
+    assert!(points.iter().any(|(t, _)| *t < 1e-3) && points.iter().any(|(t, _)| *t > 1e-3), "both delays are met");
+    for (t, v) in points {
+        let wanted = if t < 1e-3 { 2.0 * (1.0 + 1000.0 * t) } else { 1.0 + 1000.0 * (t - 1e-3) };
+        ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("ddx of a late delay", "v(o)", Coordinate::Time(t)), wanted, v);
+    }
+}
+
+#[test]
 fn a_block_a_closure_or_an_option_binding_in_a_delay_input_gives_what_the_inline_form_gives() {
     // §14.6.1: the input is any `f64` expression. The ramp is `F = 1 + 1000 t`; a block with a `let`, a closure bound by a `let` and an
     // `Option` bound by a `match` each make the input `3 F`, `2 F` and `2 F`, so the delay is the operating point's multiple of

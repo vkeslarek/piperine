@@ -1,0 +1,28 @@
+//! Twin of `tests/e2e/twins/homotopy_sink.cir`: eight series diodes of `is` 1e-16 under 100 Ohm from 10 V with a 25 mA sink
+//! at the middle of the ladder, the current sink scaled with the sources in the ramp.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::{CurrentSource, VoltageSource};
+
+module HomotopySink() {
+    signal vs: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    signal d: Electrical;
+    signal e: Electrical;
+    signal f: Electrical;
+    signal g: Electrical;
+    signal h: Electrical;
+    let v1 = VoltageSource(vs, gnd) { dc: Some(10.0) };
+    let r1 = Resistor(vs, a) { r: 100.0 };
+    let d1 = Diode(a, b) { is: 1e-16 };
+    let d2 = Diode(b, c) { is: 1e-16 };
+    let d3 = Diode(c, d) { is: 1e-16 };
+    let d4 = Diode(d, e) { is: 1e-16 };
+    let d5 = Diode(e, f) { is: 1e-16 };
+    let d6 = Diode(f, g) { is: 1e-16 };
+    let d7 = Diode(g, h) { is: 1e-16 };
+    let d8 = Diode(h, gnd) { is: 1e-16 };
+    let i1 = CurrentSource(e, gnd) { dc: Some(0.025) };
+}

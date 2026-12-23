@@ -1,0 +1,20 @@
+//! Twin of `tests/e2e/twins/urc_fmax.cir`: a lumped RC line of 3 segments of 100 Ohm and 1 nF under a 1 kOhm load, placed element for element.
+//! the 3 segments ngspice's `URCsetup` derives from its defaults.
+use std::spice::passive::Capacitor;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module UrcFmax() {
+    signal vin: Electrical;
+    signal t1: Electrical;
+    signal t2: Electrical;
+    signal vout: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let rs1 = Resistor(vin, t1) { r: 100.0 };
+    let rs2 = Resistor(t1, t2) { r: 100.0 };
+    let rs3 = Resistor(t2, vout) { r: 100.0 };
+    let csh1 = Capacitor(t1, gnd) { c: 1e-9 };
+    let csh2 = Capacitor(t2, gnd) { c: 1e-9 };
+    let csh3 = Capacitor(vout, gnd) { c: 1e-9 };
+    let load = Resistor(vout, gnd) { r: 1000.0 };
+}

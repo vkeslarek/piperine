@@ -1,0 +1,25 @@
+//! Twin of `tests/e2e/twins/urc_taper.cir`: a lumped RC line of 5 segments that doubles toward the output, placed element for element, under an AC
+//! stimulus of 1 V.
+use std::spice::passive::Capacitor;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module UrcTaper() {
+    signal r#in: Electrical;
+    signal t1: Electrical;
+    signal t2: Electrical;
+    signal t3: Electrical;
+    signal t4: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(r#in, gnd) { dc: Some(0.0), acmag: Some(1.0) };
+    let rs1 = Resistor(r#in, t1) { r: 32.25806451612903 };
+    let rs2 = Resistor(t1, t2) { r: 64.51612903225806 };
+    let rs3 = Resistor(t2, t3) { r: 129.03225806451613 };
+    let rs4 = Resistor(t3, t4) { r: 258.06451612903226 };
+    let rs5 = Resistor(t4, r#out) { r: 516.1290322580645 };
+    let csh1 = Capacitor(t1, gnd) { c: 3.225806451612903e-10 };
+    let csh2 = Capacitor(t2, gnd) { c: 6.451612903225806e-10 };
+    let csh3 = Capacitor(t3, gnd) { c: 1.2903225806451612e-09 };
+    let csh4 = Capacitor(t4, gnd) { c: 2.5806451612903225e-09 };
+    let csh5 = Capacitor(r#out, gnd) { c: 5.161290322580645e-09 };
+}

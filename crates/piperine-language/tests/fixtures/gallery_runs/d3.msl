@@ -1,0 +1,5 @@
+// The oscillator with its control node on the reference.
+module Gallery() {
+    signal clk: Bit;
+    let vco = Vco(gnd, clk);
+}

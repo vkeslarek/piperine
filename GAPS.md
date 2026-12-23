@@ -22,19 +22,19 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 0 silent, 2 broken, 21 loud (L1 to L97 less the seven `analog-operators` rows (L43, L44, L45, L47, L49, L60, and L72, which it found and closed), the nine `msl-fixes`, the one `host-ii`, the two `unknown-semantics`, the nine `analog-structure`, the three `unknown-semantics-events` (L51, L52, L53), the four `params-and-io` (L20, L28, L39, L57) and the eleven `composite-values` rows (L1, L2, L3, L5, L6, L10, L13, L16, L24, L63, L66), the four `resolved-nets` rows (L21, L22, L23, L71) the three `explicit-unknowns` rows (L64, L65, L68) and L25 (`resolved-nets-bundles`) closed, S8 closed by `explicit-unknowns` phase A, L4, L7, L8 and L9 closed by `generics` phases A and B, L30, L31, L69 and L70 closed by `generics` phase C, L29, L32, L78, L79 and L80 closed by `generics` phase D, L40, L77, L88 and L89 closed by `generics` phase E, L81 and L82 closed by `nested-reach`, L90 and L91 never rows, L97 closed by `spec-closure` T65 (`sm09_ac2_initial_value_written_generation_reads_both_loop`), L62 by its T414, in six tables) plus
+**Counts.** 0 silent, 1 broken, 21 loud (L1 to L97 less the seven `analog-operators` rows (L43, L44, L45, L47, L49, L60, and L72, which it found and closed), the nine `msl-fixes`, the one `host-ii`, the two `unknown-semantics`, the nine `analog-structure`, the three `unknown-semantics-events` (L51, L52, L53), the four `params-and-io` (L20, L28, L39, L57) and the eleven `composite-values` rows (L1, L2, L3, L5, L6, L10, L13, L16, L24, L63, L66), the four `resolved-nets` rows (L21, L22, L23, L71) the three `explicit-unknowns` rows (L64, L65, L68) and L25 (`resolved-nets-bundles`) closed, S8 closed by `explicit-unknowns` phase A, L4, L7, L8 and L9 closed by `generics` phases A and B, L30, L31, L69 and L70 closed by `generics` phase C, L29, L32, L78, L79 and L80 closed by `generics` phase D, L40, L77, L88 and L89 closed by `generics` phase E, L81 and L82 closed by `nested-reach`, L90 and L91 never rows, L97 closed by `spec-closure` T65 (`sm09_ac2_initial_value_written_generation_reads_both_loop`), L62 by its T414, in six tables) plus
 7 backend and diagnostic notes, 9 spec holes or disagreements, 13 solver and performance points,
-12 host gaps, 8 unproven.
+8 host gaps, 8 unproven.
 
 | Section | Ids |
 | ------- | --- |
-| §2 Broken | B3, B4 |
+| §2 Broken | B3 (B4, the Python host, closed by `python-host` and `host-iii`) |
 | §3 Silent (read this first) | none (S3 closed by `generics` phase C; S6 and S8 closed by `explicit-unknowns`) |
-| §4 Loud | L61 closed by `sweeps-montecarlo-optimization`; L1–L60, L63–L74, L76–L82, L84, L86, L88–L93, L97–L101, L107, L110, L113, L114, L115, L116, L117, L118 (L118 opened by `spec-closure` T901, owner its T293; L117 opened by `spec-closure` T292, owner its T293; L75 closed by `spec-closure` T278; L83 closed by `spec-closure` T374 and L85 by its T288 and T600; L113 opened by `spec-closure` T730, owner its T738; L116 opened by `spec-closure` T736, owner its T737; L112 closed by `spec-closure` T716, a wide integer indexing at run time; L114 and L115 opened by the 6c verification, owner its T753; L110 opened by `spec-closure` T257, an enum tag of more than 64 levels; L108 opened by the `spec-closure` round 1 fix and closed by its T776 (an input of a primitive is lowered in the scope of the block); L104 opened by `spec-closure` T56; L105 opened by the `spec-closure` round 2 fix; L95, L104 and L105 closed by its T310, every placement an instance; L102 closed by `spec-closure` T55; L62 closed by `spec-closure` T414; §4.9: what `std::spice` does not provide; L103 opened by `spice-models` T87 and closed by `spec-closure` (the convolution site keeps the locals its input binds), L102 by its T86 (owner its T150), L101 by its T18 (owner its T149), all before phase 10; L101 closed by `spec-closure` T115 (an inlined placement reads a param value over its placer's params in place); L100 opened by `spice-models` T14 and closed by its T154; L99 opened by `spice-models` T3 and closed by its T6; L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure` (L97 closed by its T65, L94 and L96 by its T325: a reached item is found by its name in the child's body); L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure` (L92 closed by its T250: `Option` is the arena enum, so a param of `Option<Option<T>>` is read as any enum is; L93 closed by `spec-closure` T287: a `str` param is an elaboration value); L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84, closed by `spec-closure` T288), `closures` (L85, closed by `spec-closure` T288, `E0180`, and L86) and `params-and-io` (L87, closed by `spec-closure` T343: `E0324` in a module with no result, `E0187` in one with a result); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix (L76 closed by `spec-closure` T324: a generated array holds the elements that were elaborated and is keyed by the iteration; L77 by `generics` phase E, T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure` (L74 closed by `spec-closure` T90: a `fn` the symbolic run has no reading of is left to the differentiator; L73 closed by its T86: the flow of a branch without a potential contribution is a local that every contribution adds to); L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
+| §4 Loud | L61 closed by `sweeps-montecarlo-optimization`; L1–L57, L59, L60, L63–L74, L76–L82, L84, L86, L88–L93, L97–L101, L107, L110, L113, L114, L115, L116, L117, L118 (L58 closed by `spec-closure` T418 (`reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than`, `piperine-parity` `source_values`), D3 by its T419 (`E0333` is raised from source, `reruns::d3_runs_from_source`) and §4.7-b, integers wider than 64 bits in the compiled backend, by its T420 (`reruns::wide_runs_from_source`); L118 opened by `spec-closure` T901, owner its T293; L117 opened by `spec-closure` T292, owner its T293; L75 closed by `spec-closure` T278; L83 closed by `spec-closure` T374 and L85 by its T288 and T600; L113 opened by `spec-closure` T730, owner its T738; L116 opened by `spec-closure` T736, owner its T737; L112 closed by `spec-closure` T716, a wide integer indexing at run time; L114 and L115 opened by the 6c verification, owner its T753; L110 opened by `spec-closure` T257, an enum tag of more than 64 levels; L108 opened by the `spec-closure` round 1 fix and closed by its T776 (an input of a primitive is lowered in the scope of the block); L104 opened by `spec-closure` T56; L105 opened by the `spec-closure` round 2 fix; L95, L104 and L105 closed by its T310, every placement an instance; L102 closed by `spec-closure` T55; L62 closed by `spec-closure` T414; §4.9: what `std::spice` does not provide; L103 opened by `spice-models` T87 and closed by `spec-closure` (the convolution site keeps the locals its input binds), L102 by its T86 (owner its T150), L101 by its T18 (owner its T149), all before phase 10; L101 closed by `spec-closure` T115 (an inlined placement reads a param value over its placer's params in place); L100 opened by `spice-models` T14 and closed by its T154; L99 opened by `spice-models` T3 and closed by its T6; L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure` (L97 closed by its T65, L94 and L96 by its T325: a reached item is found by its name in the child's body); L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure` (L92 closed by its T250: `Option` is the arena enum, so a param of `Option<Option<T>>` is read as any enum is; L93 closed by `spec-closure` T287: a `str` param is an elaboration value); L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84, closed by `spec-closure` T288), `closures` (L85, closed by `spec-closure` T288, `E0180`, and L86) and `params-and-io` (L87, closed by `spec-closure` T343: `E0324` in a module with no result, `E0187` in one with a result); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix (L76 closed by `spec-closure` T324: a generated array holds the elements that were elaborated and is keyed by the iteration; L77 by `generics` phase E, T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure` (L74 closed by `spec-closure` T90: a `fn` the symbolic run has no reading of is left to the differentiator; L73 closed by its T86: the flow of a branch without a potential contribution is a local that every contribution adds to); L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
 | §5 Spec holes and disagreements | G1–G5 (the buck's; G6 closed by `explicit-unknowns`), X2 (X1 closed by `fix/idtmod-wrap`; X6 decided by `generics`; X3, X4, X7, X8, X9 decided by `host-ii`; X5 closed by `params-and-io`) |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20–V25, V31–V33 (V19 and the four rows of the compact model, V27 to V30, closed by `front-end-scaling`; V12 closed by `transient-performance`) |
-| §7 Host surface | H1–H21 (H2 closed by `host-analyses` and `sweeps-montecarlo-optimization`; H3 and H16 closed by the `ttol` and `dt_min` run keys of `spec-closure`; H7 closed by `sweeps-montecarlo-optimization`, which opened H21; H11 closed by `root-e2e`, H12 by `params-and-io`, H14 by `host-analyses`, H17 by `spec-closure` T382; H20 found by the `spec-closure` phase 1a fix and closed by its T338: a `let` that reads an array of carriers reads its elements' mirrors) |
-| §8 Unproven | U1–U11 (U5, U10 closed by `root-e2e`, U7 by `analog-operators`) |
+| §7 Host surface | H4, H5, H8, H10, H13, H15, H18, H21 (H1, H6 and H19 closed by `host-iii`; H2 closed by `host-analyses` and `sweeps-montecarlo-optimization`; H3 and H16 closed by the `ttol` and `dt_min` run keys of `spec-closure`; H7 closed by `sweeps-montecarlo-optimization`, which opened H21; H9 closed by `spec-closure` T421, generation in a module body running as `reruns::h9_runs_from_source` holds; H11 closed by `root-e2e`, H12 by `params-and-io`, H14 by `host-analyses`, H17 by `spec-closure` T382; H20 found by the `spec-closure` phase 1a fix and closed by its T338: a `let` that reads an array of carriers reads its elements' mirrors) |
+| §8 Unproven | U1–U11 (U5, U10 closed by `root-e2e`, U7 by `analog-operators`, U1 and U3 by `spec-closure`) |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
 | §11 The Book against the binary | one row per Book block or claim the binary refuses, does not meet, never raises or the spec disputes |
@@ -50,7 +50,7 @@ change of the IR or the ABI.
 | type check and elaboration | a **subset**: `bool`, `UInt<N>`/`Int<N>` up to 64 bits, `f64`, structs, tuples, arrays and enums with or without a payload (value types; `#[derive(Repr)]` on the ones a carrier holds), `Option` and its methods (H.3), plain functions, continuous natures with a flow, `Bit<T>` of a scalar, an enum, a struct, a tuple, an array or an `Option`, modules with `f64`/`bool` params and `where`, definitions with `after`, an `analog` block whose contributions sit under `if`/`match` (switch branches), `ddt` anywhere, modules with a result, a value input or a node (hoisted), feedback through them, `inst.name`, `p.inflow()`, a body `let` as a param value, an initial value over params, `changed` and `prev` of a param, reactions with `if`/`match`/`if let`, `at`, `cross`, `changed`, `prev`. Everything else is `P0001` by name (§4) |
 | the compiled design | IR → Rust → `rustc` → device library: everything the checker accepts; the one path a design runs |
 | analyses from a host | `op`, `dc` (one sweep), `ac`, `transient`; compared with ngspice for the 7 twins |
-| digital and mixed-signal | `examples/buck` whole, closed loop at 0.8 V (`buck_closed_loop`, `buck_long`), scenarios S2 to S10 (`buck_scenarios`) |
+| digital and mixed-signal | `examples/buck` whole, closed loop at 0.8 V (`buck_closed_loop`, `buck_long`), scenarios S1 to S10 (`buck_scenarios`) |
 | stdlib that runs | `since`, `idt`, `idtmod`, `zi_*`, `laplace_*`, `noise_table`, `Stable`, `Setup`, `Hold`, `MinPulse`, `inertial`, `TribufDelayed`, `Short`, `cast`, `same`, `rise`, `fall`, `init`, `every`, `settle`, `vt`, `pnjlim`, `fetlim`, `deltalim`, `limexp`, `above`, `last_crossing`, `transition`, `normal`, `D2A`, `A2D`, `Never`, `State`, `log`, `require`, `cover`, `target`, the six constants. About 30 of the 75 names of the §22 index |
 | command line and host library | `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`; tables, record lines, CSV, JSON Lines, SVG; `--param` before a run; a transient keeps rows, not steps: `piperine run startup` in `examples/buck` prints the whole 600 µs start |
 
@@ -65,19 +65,6 @@ change of the IR or the ABI.
   reflection (`ROADMAP.md`). User, 2026-11-16: "O lang-server é o menos importante, vai ficar para
   bem depois." `piperine check` gives the same diagnostics meanwhile. The `lang-server` feature covers `alias`
   (`spice-models`): parsing it, completing the param names of its block, and go-to-definition on an alias head.
-
-### B4. No Python host — size L
-
-- Delivered in part by `python-host` (current host): the `piperine` Python package
-  (`crates/piperine-python`, a PyO3/maturin extension with a pure-Python facade) opens a project or a
-  lone file, runs a `Session`, sets params and drives top inputs, and returns typed tables, records,
-  verdicts and typed failures; `piperine py init` creates a project venv. The Python host is held to
-  the Rust host's typed tables value for value (the seven twins), not to the CLI's text; CSV and SVG
-  are Python-side presentation, with no byte-parity claim.
-- Left with `host-iii`: `force` and `release`, waits for an event, `run_until`, a read at an
-  instant, continued transients. `examples/buck/README.md`'s Python scenarios
-  and the sketches of §23 that need them stay deferred. No Python test discovery was added and the
-  solver is unchanged.
 
 ---
 
@@ -154,7 +141,6 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
 
 | # | Refused | Spec | Size |
 | - | ------- | ---- | ---- |
-| L58 | Stdlib refused with the form it is built on: `AckWithin` (a `u32` param), `limvds` as a function value (L9). The generics group runs since `generics` phase E | §22 | by its group |
 | L59 | the closure of `map`, `and_then` or `then` when it is not a literal | H.3 | `P0001` naming the form | S |
 
 ### 4.7 The compiled design
@@ -166,8 +152,6 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
   `f64`, `bool` nor an integer is not supported yet"), and a struct or tuple holding one is `E0180` (probed 2026-12-10 on a
   lone file with `piperine check`). Only an IR built by hand reaches it. Owner `ir-rust`: `Ir::check` or the transpiler
   names the refusal.
-- **`ir-rust` refuses** `UInt<N>`/`Int<N>` with N outside 1..=64 by name; the ABI's leaves end at
-  64 bits.
 
 ### 4.8 Diagnostics that are loud and say too little
 
@@ -176,7 +160,6 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
 
 | ID | Gap | Where | Size |
 | -- | --- | ----- | ---- |
-| D3 | An error code the spec names that no source raises, for a construct the compiler does implement: the checker stops the model with another code (`E0333` is `P0002`, a type mismatch), `params-and-io`'s PI-13 keeps the code listed | `docs/spec/part_iii_structure.md`, §10 | S |
 
 ### 4.9 Not provided by `std::spice` (`spice-models`)
 
@@ -345,36 +328,28 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 
 | # | Missing | Spec | Size |
 | - | ------- | ---- | ---- |
-| H1 | **No host sequences from the command line**, and from the library only what a Rust host does: `Session::drive` of a top `in` port and `Session::set_at` (a param set at a time) are delivered, and the command line takes neither (decision X8: a bench in MSL is its stimulus), and Python is B4. Left: `force` and `release`, a wait for an event, a read at an instant. The buck's scenarios S2 to S10 run on the Rust host (`buck-scenarios`) | §23.1 rules 1–4, 8, 11 | L |
 | H4 | Metadata: `piperine info` and `Session::metadata` list params, ports, streams and operating-point variables (the table `opvars`; delivered), `--print Top.r1.r` reads a param back, and `--print Top.g.id` reads an operating-point variable (every named `let` of a type with `Repr`, §21 rules 5 and 6; delivered by `spec-closure` T53). The `pub` items and the `emit` sites are listed (`spec-closure` T325) | §21 table, rule 6 | S |
 | H5 | A `set` of a param that has no device pin and that nothing derives from (`--param Top.r=..` where `r` is read by nobody): `E0802: .. no PARAM pin r; the instance declares no writable parameters`. A param a child derives from is no longer in this case: a `set` recomputes it through the generated function (`host-ii`, MD-69) | §23.1 rule 6 | S |
-| H6 | Continued transients, and an analysis at a transient's last instant: both need a solver mechanism that does not exist (a transient the host can resume) | §16.4 | M |
 | H8 | Gradients: gradient params, `∂(record)/∂p`, saltation, `E0807` to `E0809`. The solver's `adjoint` and `sens` are not reached from MSL. A param bound by an `alias` is an ordinary param of its instance (§21 rule 11): `gradients` proves `∂(record)/∂p` on it with the others (`spice-models`, T7) | §21 rule 7, §23.3 | L |
-| H9 | Host error codes: `E0804` (drive of a carrier that is no top `in` port), `E0805` (late subscription) and `E0806` (past time) are delivered. `E0803` (timed `set` of a structural param) is checked and is reachable by a param an array length reads (structural since composite-values phase C, QC2: marked by the IR's `structural`); generation in a module body is still `P0001` | §23.1 | with L-generation |
 | H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot | — | S each |
 | H13 | Stale repository documents: the first 270 lines of `ROADMAP.md` (PHDL, a Python bench, Cranelift), the `STATE.md` handoff below `solver-restructure`, `SPEC_DEVIATIONS.md`, `CLEANUP_PLAN.md`, `docs/audit/`, `docs/reference/` and `VAMS-LRM-2-4.md` are deleted (2026-11-20) | — | S |
 | H15 | `pss` of a design whose `transition` holds an absolute time (`ramp.t0`, a `D2A` driven by a discrete clock) never closes its digital periodicity (`digital state is not periodic at T`), so a D2A-driven design cannot shoot; the `pss_rc` twin drives the source from `now()` instead. Any digital state that grows with time breaks it too (the stdlib `every` counter rises +2 per period). Needs time-like state marked through lang, IR, plan, transpile and solver; a `now()`-computed edge also lacks a breakpoint, so it needs a step cap. Owner: `periodic-small-signal` (user, 2026-11-18) | §16.3 | M |
 | H18 | A root file whose stem is a keyword (`module.msl`, `analog.msl`, `extern.msl`) is `E0171`: the crate takes the stem as its name, so the file must be renamed; the message says the crate would be named `module_`. Owner: `cli-packages` | §3.5 | S |
-| H19 | The owner's `force` and `release` overlay on a net: specified (`docs/spec/` Part VIII; the device ABI's P8), implemented nowhere (no `force` in `piperine-solver`, `piperine-digital-solver` or `piperine-api`; the only `release` is the checkpoint's). By its specification no device takes part, so the device ABI is not involved. Under the project's rule that code follows the specification this is a defect, accepted knowingly until the feature is scheduled (`device-abi-simplification` decision 7). Owner: the host surface (`host-iii`) | Part VIII | M |
 | H21 | `method = "gradient"` of an optimization: the search along the gradient of the margins. The derivative-free search (`nelder-mead`) is what runs; the key or the field that asks for the gradient method is refused with `P0010`, naming `gradients`, before the batch starts (owner `gradients`) | §23.2 | M |
 
 ---
 
 ## 8. Unproven
 
-- **U1. Parity covers 26 small circuits** (`tests/e2e/twins/*.msl` less the shared `devices.msl`: a divider, a
-  current source, four diode circuits, `four_diode` (its harmonics), `sp_lpf` (its S-matrix), `tf_current`, `ac_rc`, `tran_rc`, `tran_dq`, `tran_jump`, `tran_corner`, `tran_floor`,
-  `uic_rc`, `tf_divider`, `pz_lowpass`, `sens_divider`, `pss_rc`, `temp_res`, `tnom_res`, `delay_tline`, and the
-  noise twins `noise_rc`, `noise_switch`, `noise_diode`). 43 of the 69 `.cir` fixtures have no MSL twin: BJT, JFET,
-  MOS 1 to 3, the MOS and JFET noise netlists, distortion (`disto_diode`: MSL has no `.disto`, §16.3, and
-  distortion is read from the harmonics of a steady state), homotopy, the URC lines. Two twins (`diode_iv`,
+- **U1 (closed by `spec-closure` T422 to T431).** The 43 `.cir` fixtures with no `.msl` beside them have a twin in the
+  table of `crates/piperine-parity/tests/parity/fixture_twins.rs`, under `tests/spice/` or `tests/fixture_twins/`
+  (`corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl`). `disto_diode` is compared on its `.ac`
+  fundamental only: MSL has no `.disto` (§16.3), and distortion is read from the harmonics of a steady state. Two of the older twins (`diode_iv`,
   `tran_rc`) sit near the tolerance floor.
 - **U2. No second implementation of digital or mixed-signal behavior.** It is tested against the spec's own
   expected values, `examples/buck/SPEC.md` and the event engine for a fused run.
-- **U3. The buck's scenarios S2 to S10 run on the Rust host** (`buck-scenarios`:
-  `tests/buck_scenarios.rs` over `tests/e2e/buck/`). Only S1 at 3.3 V and S1b stay unrun: the start is
-  proven at one operating point (0.8 V, Vin 12 V, 6.6 Ω, 600 µs by `buck_long`), and each 3.3 V
-  scenario run checks its own start only as a precondition.
+- **U3 (closed by `spec-closure` T432).** The buck's scenarios S1 to S10 run on the Rust host (`tests/buck_scenarios.rs`
+  over `tests/e2e/buck/`): S1 at 3.3 V is `s1_at_3v3_starts_and_regulates` and, sequenced by the host, the module `startup`; S1b is `s1b_runs`.
 - **U4. The galleries (Appendices D, E, F: 18 fences) are parsed and resolved only**
   (`std_galleries`); none is type-checked, elaborated or run. Most use a refused form.
 - **U6. Rules of Part V with no test that names them**: record order within a microstep (§19
@@ -412,7 +387,7 @@ does not count.
 | IV §14 core primitives | 85 % | `others`, `include_str` |
 | V §15–§18 execution | 60 % | digital-only runs, error naming |
 | VI §19–§21 output, input, metadata | 45 % | files, host metadata |
-| VII §22 stdlib | 60 % (about 45 of 75 names; `normal` runs, and the generics group since `generics` phase E) | `AckWithin` and `limvds` as a function value (L58); the nets of §22.3 run: `Strength`, `Driven`, `Tribuf`, `Pullup`, `Pulldown`, `Keeper`, `Tran`, `Tgate`, `Bidir` |
+| VII §22 stdlib | 60 % (about 45 of 75 names; `normal` runs, and the generics group since `generics` phase E) | `AckWithin` and `limvds` as a function value run (`reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than`); the nets of §22.3 run: `Strength`, `Driven`, `Tribuf`, `Pullup`, `Pulldown`, `Keeper`, `Tran`, `Tgate`, `Bidir` |
 | VIII §23 host | 15 % | host actions, options, Monte Carlo, optimization, gradients |
 | A lexical, B grammar | 100 % parsed | the placement matrix B.2 is enforced for the subset only |
 | C reference implementation | defaults in place | the C.2 text is stale (X2); 1 of the 5 conformance items runs |
@@ -438,7 +413,7 @@ E0440 E0807 E0808 E0809`
   checker stops it first (`types/call.rs:54`, there since `295b5ab8`); closed by `params-and-io` as `E0180` (L20).
 - `examples/buck/GAPS.md` G3 (a method on a carrier left unresolved) was already closed by
   `msl-digital`: it is a `P0001` naming the method (L15, since closed).
-- Every other entry is kept: B3, B4, §4.7, G1 to G5, the solver points (now V1 to V11), U1 to
+- Every other entry is kept: B3, §4.7, G1 to G5, the solver points (now V1 to V11), U1 to
   U3.
 
 **Clusters one feature would close.** Sizes are rough; the order is the user's.
@@ -452,7 +427,7 @@ E0440 E0807 E0808 E0809`
 | Generics and generation (delivered, phases A to E: L4, L7, L8, L9, L29, L30, L31, L32, L40, L77, L88, L89, X6; S3 closed) | nothing open (L89, a param of an array of templates, closed by phase E T121) | S |
 | Resolved nets and bundles (delivered) | nothing open (L25, bundles, closed by `resolved-nets-bundles`; the nets of §22.3 run) | L |
 | Unknown semantics (delivered) | nothing open (L18 and L19 closed by `unknown-semantics`; L51, L52 and L53 by `unknown-semantics-events`; S6, S8 and G6 closed by `explicit-unknowns`; its phase B delivered `Logic<N>`, `logic` and `matches_bits`, L68) | L |
-| Host II (delivered in part by `host-ii`) | H1, H6, H9; B4 (Python) is closed for the current host by `python-host`, the rest with `host-iii` | L |
+| Host II and III (delivered by `host-ii`, `python-host` and `host-iii`) | nothing open (H1, H6, H19 and B4 closed) | L |
 | Speed | V13, V16, PSS on the device ABI | L |
 | Foreign models | L12, L33 (`extern "osdi"`; `extern "cosim"` delivered by `mcu-cosim`) | L |
 | Language server | B3 | M, deferred |

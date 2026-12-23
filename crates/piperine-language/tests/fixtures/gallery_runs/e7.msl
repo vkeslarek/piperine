@@ -1,0 +1,16 @@
+// Two interrupt requests sampled by a 20 ns clock.
+module Stimulus(out clk: Bit = false, out req0: Bit = false, out req1: Bit = false) {}
+digital for Stimulus {
+    on clk.changed() { clk <- !clk after 10n; }
+    on at(15n) { req0 <- true; }
+    on at(35n) { req0 <- false; }
+    on at(55n) { req1 <- true; }
+}
+module Gallery() {
+    signal clk: Bit;
+    signal req0: Bit;
+    signal req1: Bit;
+    signal pending: Bit;
+    let stimulus = Stimulus(clk, req0, req1);
+    let board = Board(clk, req0, req1, pending);
+}

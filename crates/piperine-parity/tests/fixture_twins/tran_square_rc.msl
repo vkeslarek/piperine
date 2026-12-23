@@ -1,0 +1,33 @@
+//! Twin of `tests/e2e/twins/tran_square_rc.cir`: a 0 to 1 V square with edges of 20 ps into an RC of 1 kOhm and 1.59 nF, the capacitor starting at the source's
+//! value at time 0, which is 0 V.
+use std::spice::passive::Capacitor;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, piecewise_linear};
+
+module TranSquareRc() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) {
+        waveform: piecewise_linear::<17> { points: [
+            (0e-12, 0.0),
+            (5000000e-12, 0.0),
+            (5000020e-12, 1.0),
+            (10000000e-12, 1.0),
+            (10000020e-12, 0.0),
+            (15000000e-12, 0.0),
+            (15000020e-12, 1.0),
+            (20000000e-12, 1.0),
+            (20000020e-12, 0.0),
+            (25000000e-12, 0.0),
+            (25000020e-12, 1.0),
+            (30000000e-12, 1.0),
+            (30000020e-12, 0.0),
+            (35000000e-12, 0.0),
+            (35000020e-12, 1.0),
+            (40000000e-12, 1.0),
+            (40000020e-12, 0.0),
+        ] },
+    };
+    let r1 = Resistor(vin, r#out) { r: 1000.0 };
+    let c1 = Capacitor(r#out, gnd) { c: 1.5915494309189535e-9 };
+}

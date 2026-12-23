@@ -68,11 +68,9 @@ point (setpoint 0.8 V, Vin 12 V, 6.6 Ω) by `piperine-parity`; the bench scenari
 `Session::drive` and `Session::set`; S1 also waits on the running design (`Session::run_until`):
 
 ```sh
-cargo test -p piperine --test buck_scenarios -- --nocapture   # five families at once; about 20 to 30 minutes
-cargo test -p piperine --test buck_scenarios startup -- --nocapture   # S1 alone, 1.3 ms of converter time
+cargo test -p piperine --test buck_scenarios -- --nocapture   # six families and S1 on its own; about 20 to 30 minutes
+cargo test -p piperine --test buck_scenarios startup -- --nocapture   # the sequenced S1 alone, 1.3 ms of converter time
 ```
-
-S1b is not run there (`GAPS.md` U3).
 
 ## Driving it from a host
 

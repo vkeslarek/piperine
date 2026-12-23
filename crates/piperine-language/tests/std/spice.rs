@@ -23,6 +23,70 @@ impl SpiceLibrary {
     }
 }
 
+/// What `std::spice` does not provide, as the model map of the devices not written in MSL lists it
+/// (`.specs/features/spice-models/models/excluded.md`).
+struct ExcludedModels {
+    /// Each device not provided: its ngspice name and what it is.
+    devices: Vec<(String, String)>,
+    /// Each family of XSPICE code models not provided.
+    families: Vec<ExcludedFamily>,
+}
+
+/// One family of XSPICE code models.
+struct ExcludedFamily {
+    /// The name of the family.
+    name: String,
+    /// The code models of the family, as the map writes the list.
+    models: String,
+}
+
+impl ExcludedModels {
+    /// The models the map lists.
+    fn read() -> ExcludedModels {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.specs/features/spice-models/models/excluded.md");
+        let map = std::fs::read_to_string(path).expect("the map of the models not written");
+        let mut devices = Vec::new();
+        let mut families = Vec::new();
+        let mut device = None;
+        for line in map.lines() {
+            if let Some(heading) = line.strip_prefix("## ") {
+                device = heading.strip_prefix('`').and_then(|rest| rest.split_once('`')).map(|(name, _)| name.to_string());
+            } else if let Some(note) = line.strip_prefix("| Note | ").and_then(|rest| rest.strip_suffix(" |")) {
+                devices.extend(device.take().map(|name| (name, note.to_string())));
+            } else if let Some((name, rest)) = line.strip_prefix("**`").and_then(|rest| rest.split_once("`** (")) {
+                let (_, models) = rest.split_once("): ").expect("a family lists its models");
+                families.push(ExcludedFamily { name: name.to_string(), models: models.trim_end_matches('.').to_string() });
+            }
+        }
+        ExcludedModels { devices, families }
+    }
+
+    /// Appends section `number` of the appendix: every device and code model not provided, each by name.
+    fn section(&self, page: &mut String, number: usize) {
+        page.push_str(&format!("## I.{number} Not provided\n\n"));
+        page.push_str("Devices and code models of ngspice-47 that `std::spice` does not write, each by name. There is no follow-up planned for any of them and no owner: they are out of the language's scope, not deferred. A design that needs a behavior of the second kind writes the module (MSL expresses the same blocks); one that needs the first kind reaches an external simulator by `extern \"cosim\"` (§8.5).\n\n");
+        page.push_str(&format!("**Devices: {}, not provided.** A CIDER device solves drift-diffusion on a mesh and is a solver, not a compact model; `ndev` is a socket to an external simulator.\n\n", self.devices.len()));
+        page.push_str("| Name | What it is |\n| --- | --- |\n");
+        for (name, what) in &self.devices {
+            page.push_str(&format!("| `{name}` | {} |\n", AppendixI::cell(what)));
+        }
+        let count: usize = self.families.iter().map(ExcludedFamily::count).sum();
+        page.push_str(&format!("\n**XSPICE code models: {count}, not provided.** A behavioural block library, not device physics; MSL writes the same blocks as modules.\n\n"));
+        page.push_str("| Family | Code models |\n| --- | --- |\n");
+        for family in &self.families {
+            page.push_str(&format!("| {} ({}) | {} |\n", family.name, family.count(), family.models));
+        }
+        page.push('\n');
+    }
+}
+
+impl ExcludedFamily {
+    /// How many code models the family holds.
+    fn count(&self) -> usize {
+        self.models.split(", ").count()
+    }
+}
+
 /// Appendix I of the specification, `docs/spec/appendix_i_spice.md`, generated from the library's own sources: every
 /// namespace of `std::spice` with its constants and functions, and each module with its ports and params.
 pub(crate) struct AppendixI;
@@ -45,6 +109,7 @@ impl AppendixI {
         page.push('\n');
         let mut number = 0;
         AppendixI::namespace(&mut page, &mut number, "std::spice", SpiceLibrary::root(design));
+        ExcludedModels::read().section(&mut page, number + 1);
         page
     }
 

@@ -3,8 +3,7 @@
 //! the connection. The design is MSL written by the test; each expected value is one the source or the test writes.
 #![cfg(unix)]
 
-
-use piperine_api::{Project, Failure, ParamValue, RequestOverrides, Session, TableCell};
+use piperine_api::{At, Failure, HostValue, Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -21,7 +20,7 @@ impl TopPort {
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["q".into()], ..RequestOverrides::default() };
         let mut session = Session::open(&project, &project.request(None, &overrides)?, &CompileCache::shared().settings())?;
         if let Some(value) = given {
-            session.drive("x", ParamValue::Integer(value), 0.0)?;
+            session.drive("x", HostValue::Integer(i128::from(value)), At::Start)?;
         }
         let table = session.run(&mut Ignore)?;
         Ok(table.rows[0][1].clone())

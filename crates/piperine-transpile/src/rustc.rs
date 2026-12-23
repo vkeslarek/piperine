@@ -49,6 +49,10 @@ impl Rustc {
     pub const FLAGS: &'static [&'static str] =
         &["--edition", "2024", "-C", "opt-level=2", "-C", "debuginfo=1", "--cap-lints", "warn"];
 
+    /// The stack of the compiler's threads, in bytes: 256 MiB, reserved and not held. The branches of a body nest the scopes of
+    /// its debug information, which LLVM walks by recursion: a transistor of a few thousand lines overflows the default 8 MiB.
+    const STACK_BYTES: &'static str = "268435456";
+
     /// The compiler to build with, first found of: the one `settings` names (`PIPERINE_RUSTC`),
     /// `rustc` on `PATH`, the pinned toolchain downloaded on first use into the cache's
     /// `toolchain/` (see [`CompilerSearch`]). A named compiler is used or refused, never passed
@@ -161,7 +165,7 @@ impl Rustc {
     fn build(&self, src: &Path, out: &Path, kind: &[&str], extern_abi: Option<&Path>) -> Result<String, TranspileError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
         let mut command = Command::new(&self.program);
-        command.args(Rustc::FLAGS).args(kind);
+        command.env("RUST_MIN_STACK", Rustc::STACK_BYTES).args(Rustc::FLAGS).args(kind);
         if let Some(rlib) = extern_abi {
             command.arg("--extern").arg(format!("piperine_abi={}", rlib.display()));
             if let Some(dir) = rlib.parent() {

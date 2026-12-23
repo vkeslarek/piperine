@@ -1,0 +1,40 @@
+//! Twin of `tests/e2e/twins/urc_lump10.cir`: a lumped RC line of 10 segments of 100 Ohm and 1 nF under a 1 kOhm load, placed element for element.
+use std::spice::passive::Capacitor;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module UrcLump10() {
+    signal vin: Electrical;
+    signal t1: Electrical;
+    signal t2: Electrical;
+    signal t3: Electrical;
+    signal t4: Electrical;
+    signal t5: Electrical;
+    signal t6: Electrical;
+    signal t7: Electrical;
+    signal t8: Electrical;
+    signal t9: Electrical;
+    signal vout: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let rs1 = Resistor(vin, t1) { r: 100.0 };
+    let rs2 = Resistor(t1, t2) { r: 100.0 };
+    let rs3 = Resistor(t2, t3) { r: 100.0 };
+    let rs4 = Resistor(t3, t4) { r: 100.0 };
+    let rs5 = Resistor(t4, t5) { r: 100.0 };
+    let rs6 = Resistor(t5, t6) { r: 100.0 };
+    let rs7 = Resistor(t6, t7) { r: 100.0 };
+    let rs8 = Resistor(t7, t8) { r: 100.0 };
+    let rs9 = Resistor(t8, t9) { r: 100.0 };
+    let rs10 = Resistor(t9, vout) { r: 100.0 };
+    let csh1 = Capacitor(t1, gnd) { c: 1e-9 };
+    let csh2 = Capacitor(t2, gnd) { c: 1e-9 };
+    let csh3 = Capacitor(t3, gnd) { c: 1e-9 };
+    let csh4 = Capacitor(t4, gnd) { c: 1e-9 };
+    let csh5 = Capacitor(t5, gnd) { c: 1e-9 };
+    let csh6 = Capacitor(t6, gnd) { c: 1e-9 };
+    let csh7 = Capacitor(t7, gnd) { c: 1e-9 };
+    let csh8 = Capacitor(t8, gnd) { c: 1e-9 };
+    let csh9 = Capacitor(t9, gnd) { c: 1e-9 };
+    let csh10 = Capacitor(vout, gnd) { c: 1e-9 };
+    let load = Resistor(vout, gnd) { r: 1000.0 };
+}

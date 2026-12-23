@@ -421,7 +421,7 @@ impl SweepComparison<'_> {
         let mut comparisons = 0;
         let values = self.sweep_values(&rows)?;
         for (index, sweep) in values.iter().copied().enumerate() {
-            let actual = self.solve_at(&source, sweep, index + 1 < values.len(), &quantities)?;
+            let actual = self.solve_at(&source, sweep, SweepNeighbours { before: index > 0, after: index + 1 < values.len() }, &quantities)?;
             let Some(golden) = self.run.golden() else { continue };
             for ((quantity, rows), actual) in quantities.iter().zip(&rows).zip(actual) {
                 self.run.contract.assert(&self.run.point(golden, &quantity.vector(), Coordinate::Sweep(sweep)), rows[index].1, actual);
@@ -453,12 +453,21 @@ impl SweepComparison<'_> {
 
     /// The twin solved with `source`'s `dc` at `sweep`, as a point of a DC sweep and no operating point (§11.1.1: a model may
     /// report a quantity at `.op` alone, as ngspice does), and the value of each quantity there.
-    fn solve_at(&mut self, source: &str, sweep: f64, more_points: bool, quantities: &[Quantity]) -> Result<Vec<f64>, String> {
+    fn solve_at(&mut self, source: &str, sweep: f64, neighbours: SweepNeighbours, quantities: &[Quantity]) -> Result<Vec<f64>, String> {
         self.run.bench.set(source, "dc", sweep);
         let context = self.run.context();
-        let solved = self.run.bench.circuit().dc(context).expect("dc").as_a_sweep_point().followed_by_another_point(more_points).solve().map_err(|error| format!("{}: the solve at {sweep} does not solve: {error}", self.run.label))?;
+        let solved = self.run.bench.circuit().dc(context).expect("dc").as_a_sweep_point().followed_by_another_point(neighbours.after).after_another_point(neighbours.before).solve().map_err(|error| format!("{}: the solve at {sweep} does not solve: {error}", self.run.label))?;
         quantities.iter().map(|quantity| self.run.equilibrium_value(&solved, quantity)).collect()
     }
+}
+
+/// Whether a point of a sweep has points on either side of it.
+#[derive(Clone, Copy)]
+struct SweepNeighbours {
+    /// A point came before it.
+    before: bool,
+    /// Another point follows it.
+    after: bool,
 }
 
 /// The frequency sweep a card writes: `dec|oct|lin`, points, start, stop.
@@ -517,7 +526,7 @@ impl SmallSignalComparison<'_> {
             return 1;
         }
         let phase_name = format!("arg {}", quantity.vector());
-        ToleranceContract::AC_PHASE.assert(&self.run.point(golden, &phase_name, Coordinate::Frequency(frequency)), wanted.phase(), arg);
+        ToleranceContract::AC_PHASE.assert(&self.run.point(golden, &phase_name, Coordinate::Frequency(frequency)), wanted.phase(), ToleranceContract::phase_beside(wanted.phase(), arg));
         2
     }
 }

@@ -5,6 +5,7 @@ mod excerpts;
 mod explicit_nodes;
 mod fixed_point;
 mod galleries;
+mod gallery_runs;
 mod library;
 mod mcu;
 
