@@ -3,7 +3,7 @@
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{CircuitInstance, LiveTransient, Until};
 
-use super::Session;
+use super::{Session, StandingWrites};
 use super::fourier_window::FourierWindow;
 use super::transient::{CallEnd, TransientCall};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
@@ -278,7 +278,7 @@ impl Session {
             RunStage::Live(run) if run.held_changed => run,
             _ => return Ok(()),
         };
-        let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &run.transient, &self.timed_sets)?;
+        let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &run.transient, &self.timed_sets, StandingWrites::default())?;
         let now = self.held_params(run.transient.digital_plan(), &changes)?;
         let time = run.transient.at().time;
         run.held.iter().zip(&now).for_each(|(held, now)| held.revise(now, time));

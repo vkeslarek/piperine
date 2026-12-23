@@ -204,3 +204,18 @@ fn a_second_set_of_one_stop_is_judged_after_the_first() {
     }
     assert_eq!(host.seen()[..2], Reals::of(&[("low", 5.0), ("high", 10.0)]));
 }
+
+#[test]
+fn a_set_a_scheduled_one_would_break_is_refused_and_changes_nothing() {
+    // §23.1 rule 6: `low = 1.5` is scheduled for 80 ns; `high = 1.2` holds beside the `low = 1` of now and not beside it, so the
+    // call is refused, names both, and leaves `high = 2` for the edge at 100 ns; another `set` of the same stop is still taken
+    let mut host = WhereHost::open(DESIGN);
+    host.session.run_until(&[], Some(5e-8), &mut Kept::default()).unwrap_or_else(|f| panic!("{f}"));
+    host.session.set("Top.low", HostValue::Real(1.5), At::Time(8e-8)).expect("low below high");
+    match host.session.set("Top.high", HostValue::Real(1.2), At::Now) {
+        Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("`Top.high`") && message.contains("`Top.low`"), "{message}"),
+        other => panic!("E0802, found {other:?}"),
+    }
+    host.session.set("Top.r", HostValue::Real(3.0), At::Now).expect("the refused call left nothing behind");
+    assert_eq!(host.seen()[..3], Reals::of(&[("low", 1.5), ("high", 2.0), ("r", 3.0)]));
+}

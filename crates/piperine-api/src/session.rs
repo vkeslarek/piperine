@@ -55,7 +55,7 @@ mod waits;
 
 use force::ForceMark;
 use frequency::FrequencyRunner;
-pub(crate) use host_write::HostWrite;
+pub(crate) use host_write::{HostWrite, StandingWrites};
 pub(crate) use joint_params::JointParams;
 pub(crate) use link_failure::LinkFailure;
 use live::{LiveRun, RunStage};
