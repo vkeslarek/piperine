@@ -65,9 +65,198 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported quantities gm, gds, ggs, ggd, cg, cd, cgd, qgs, qgd, cqgs, cqgd, cs and p against ngspice's @z1[...]"
+condition = "the quantities ngspice reports for a level-2 MESA MESFET in saturation, m 3: the voltages"
 analysis = "op"
-reason = "need SC3: the walker and the host read no operating-point variable; gm, gds, ggs and ggd also need SC2 (ddx through a limit)"
+case = "reported_level2_saturation"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 MESA MESFET in saturation, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level2_saturation"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 MESA MESFET in the linear region, m 3: the voltages"
+analysis = "op"
+case = "reported_level2_linear"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 MESA MESFET in the linear region, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level2_linear"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 MESA MESFET in the inverse mode, m 3: the voltages"
+analysis = "op"
+case = "reported_level2_reverse"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 MESA MESFET in the inverse mode, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level2_reverse"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 MESA MESFET whose gate conducts, m 3: the voltages"
+analysis = "op"
+case = "reported_level2_gate_forward"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 MESA MESFET whose gate conducts, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level2_gate_forward"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a level-2 MESA MESFET while its gate rises through the threshold, 1e+13 in parallel over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_level2_charges"
+quantities = ["@z1[qgs]", "@z1[qgd]", "@z1[cqgs]", "@z1[cqgd]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-3 MESA MESFET in saturation, m 2: the voltages"
+analysis = "op"
+case = "reported_level3_saturation"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-3 MESA MESFET in saturation, m 2: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level3_saturation"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-3 MESA MESFET in the linear region, m 2: the voltages"
+analysis = "op"
+case = "reported_level3_linear"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-3 MESA MESFET in the linear region, m 2: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level3_linear"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-3 MESA MESFET in the inverse mode, m 2: the voltages"
+analysis = "op"
+case = "reported_level3_reverse"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-3 MESA MESFET in the inverse mode, m 2: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level3_reverse"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-3 MESA MESFET whose gate conducts, m 2: the voltages"
+analysis = "op"
+case = "reported_level3_gate_forward"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-3 MESA MESFET whose gate conducts, m 2: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level3_gate_forward"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a level-3 MESA MESFET while its gate rises through the threshold, 1e+12 in parallel over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_level3_charges"
+quantities = ["@z1[qgs]", "@z1[qgd]", "@z1[cqgs]", "@z1[cqgd]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-4 MESA MESFET in saturation, m 2: the voltages"
+analysis = "op"
+case = "reported_level4_saturation"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-4 MESA MESFET in saturation, m 2: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level4_saturation"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-4 MESA MESFET in the linear region, m 2: the voltages"
+analysis = "op"
+case = "reported_level4_linear"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-4 MESA MESFET in the linear region, m 2: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level4_linear"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-4 MESA MESFET in the inverse mode, m 2: the voltages"
+analysis = "op"
+case = "reported_level4_reverse"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-4 MESA MESFET in the inverse mode, m 2: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level4_reverse"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-4 MESA MESFET whose gate conducts, m 2: the voltages"
+analysis = "op"
+case = "reported_level4_gate_forward"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-4 MESA MESFET whose gate conducts, m 2: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_level4_gate_forward"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a level-4 MESA MESFET while its gate rises through the threshold, 1e+13 in parallel over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_level4_charges"
+quantities = ["@z1[qgs]", "@z1[qgd]", "@z1[cqgs]", "@z1[cqgd]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported ggs and ggd with the gate leakage ggr"
+analysis = "op"
+reason = "ngspice-47's slope of the leakage takes (1 - arg) for (1 + arg) (mesaload.c 293-306; deviations.md MESA-2), so its ggs and ggd are not the slopes of the currents it computes; the reported_* cells hold them with ggr 0"
 
 [[cell]]
 condition = "level 2 transfer curve at vds = 1.5 V with every param of its channel set: vs, d, nd, zeta, alpha, theta, delta, tc, rdi, rsi, mu1, mu2 and the knee"

@@ -1,0 +1,12 @@
+//! Twin of `reported_level3_linear.cir`: the quantities ngspice reports for a level-3 MESA MESFET in the linear region, m 2.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesfetPolarity};
+
+module ReportedLevel3Linear() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.3 }(d, gnd);
+    let vg = Source { dc: -0.2 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, l: 1e-06, w: 0.00015, m: Some(2.0), rdi: 2.7, rsi: 2.7, mu: 0.2, m_knee: 2.2, vto: -2.04, eta: 1.5, tc: 0.001, sigma0: 0.02, vsigma: 0.1, vsigmat: 1.37, delta: 5.0, beta: 0.0085, rd: 5.0, rs: 5.0, ggr: 0.0, lambda: 0.04 }(d, g, gnd);
+}

@@ -118,24 +118,69 @@ quantities = ["v(g)", "v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the reported conductances and voltages: gm, gds, ggs, ggd, vgs, vgd"
+condition = "the quantities ngspice reports for an n-channel level-1 MESFET in saturation, m 3: the voltages"
 analysis = "op"
-reason = "blocked on need SC3 of tasks.md: the walker and the host read no operating-point variable (`@z1[gm]` has no MSL reading: `--print B.z1.gm` is E0801)"
+case = "reported_saturation"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported currents and power: cg, cd, p"
+condition = "the quantities ngspice reports for an n-channel level-1 MESFET in saturation, m 3: the currents, the conductances and the power"
 analysis = "op"
-reason = "blocked on need SC3 of tasks.md: the walker and the host read no operating-point variable"
+case = "reported_saturation"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[is=analog.is]", "@z1[cgd=analog.cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the reported gate-drain current cgd and source current is"
+condition = "the quantities ngspice reports for an n-channel level-1 MESFET in the linear region, m 3: the voltages"
 analysis = "op"
-reason = "blocked on need SC3 of tasks.md, and their ngspice names are the params `cgd` and `is`: a `let` of an `analog` block that has a param's name is not listed, the param keeps the path (Part VI §21 rule 5), so no path reaches them under ngspice's names"
+case = "reported_linear"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported charges and charge currents: qgs, qgd, cqgs, cqgd"
+condition = "the quantities ngspice reports for an n-channel level-1 MESFET in the linear region, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[is=analog.is]", "@z1[cgd=analog.cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel level-1 MESFET in the inverse mode, m 3: the voltages"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel level-1 MESFET in the inverse mode, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[is=analog.is]", "@z1[cgd=analog.cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-1 MESFET whose gate conducts, m 3: the voltages"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-1 MESFET whose gate conducts, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[is=analog.is]", "@z1[cgd=analog.cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p]"]
+contract = "DC_CURRENT"
+
+
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a level-1 MESFET while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract"
 analysis = "tran"
-reason = "blocked on need SC3 of tasks.md, and a `let` whose value places a `ddt` is not read by the host (GAPS.md L105); besides, ngspice's `qgs`, `qgd` hold the small-signal capacitances after an `ac` and are never written by an `op` (mesload.c 369-374), so only a transient compares charges"
+case = "reported_charges"
+quantities = ["@z1[qgs]", "@z1[qgd]", "@z1[cqgs]", "@z1[cqgd]"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "a pmf with its gate and drain held at icvgs 1 V and icvds -1 V in the operating point of a transient, then released: the node differences held are the ic values themselves (mesload.c 116-117 sets the device frame to type * ic)"

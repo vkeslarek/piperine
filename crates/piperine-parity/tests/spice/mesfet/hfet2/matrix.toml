@@ -141,9 +141,72 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the reported quantities (vgs, vgd, cg, cd, cgd, gm, gds, ggs, ggd, qgs, cqgs, qgd, cqgd, cs, p) against ngspice's @z1[...]"
+condition = "the quantities ngspice reports for an n-channel level-6 HFET in saturation, m 3: the voltages"
 analysis = "op"
-reason = "the walker and the host read no operating-point variable yet: need SC3 of .specs/features/spice-models/tasks.md"
+case = "reported_saturation"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-6 HFET in saturation, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-6 HFET in the linear region, m 3: the voltages"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-6 HFET in the linear region, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel level-6 HFET in the inverse mode, m 3: the voltages"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel level-6 HFET in the inverse mode, m 3: the currents, the conductances and the power (without gm)"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-6 HFET whose gate conducts, m 3: the voltages"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-6 HFET whose gate conducts, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a level-6 HFET while its gate rises through the threshold, 1e+15 in parallel over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_charges"
+quantities = ["@z1[qgs]", "@z1[qgd]", "@z1[cqgs]", "@z1[cqgd]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported gm in the inverse mode"
+analysis = "op"
+reason = "ngspice-47 turns the sign of the current in the inverse mode and not that of its slope over the gate voltage (deviations.md HFET-2: @z1[gm] 9.495e-5 S where the slope of its own @z1[cd] is -9.495e-5 S), while the library reports the derivative of its current; gds, whose slope keeps its sign, is held by the case reported_reverse"
 
 [[cell]]
 condition = "a phfet started from icvds = -1 V and icvgs = -0.2 V (the nodes set to the same values) with uic and released: the node differences held are the ic values themselves (hfet2load.c 85-86 sets the device frame to type * ic)"

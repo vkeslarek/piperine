@@ -1,0 +1,13 @@
+//! Twin of `reported_charges.cir`: the gate charges and the charge currents ngspice reports for a level-1 MESFET while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesfet, MesfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module ReportedCharges() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 2.0 }(d, gnd);
+    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: -2.0, v2: 0.3, td: 0.02, tr: 3.0, tf: 1.0, pw: Some(10.0), per: Some(20.0) } };
+    let z1 = Mesfet { polarity: MesfetPolarity::Nmf, area: 2.0, m: Some(3.0), vt0: -1.3, alpha: 3.0, beta: 0.0014, b: 0.5, cgs: 2.0, cgd: 1.0, pb: 0.8, lambda: 0.05, is: 1e-14 }(d, g, gnd);
+}
