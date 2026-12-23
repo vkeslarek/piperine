@@ -107,7 +107,7 @@ impl StructureLowering<'_, '_, '_> {
                     bindings.bind(*variable, TypeConstant::Integer(*value));
                 }
                 // a placement in an arm a `const` condition does not take places nothing (`choices.rs`)
-                if !self.is_pruned(module, call, &bindings) {
+                if !self.reduced_choices(module, &bindings).pruned.contains(&call) {
                     let key = PlacementKey { call, iteration: self.iteration_ordinals(owner, &iteration) };
                     let index = self.next_child_index();
                     self.state.structure.child_indices.insert((frame, key), index);
@@ -157,17 +157,19 @@ impl StructureLowering<'_, '_, '_> {
                 // a placement in an arm a `const` condition does not take has no index, and keeps its position (`anonymous.rs`)
                 let key = PlacementKey { call, iteration: self.iteration_ordinals(owner, &iteration) };
                 let Some(index) = self.state.structure.child_indices.get(&(frame, key)).copied() else { continue };
+                let outside = placing.values.unrolled.clone();
                 for (variable, value) in &iteration.values {
                     placing.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
                 }
+                // the names the patterns of the arms around the placement bind are constants of it (`choices.rs`)
+                let names = self.reduced_choices(module, &self.frame_bindings(frame).overlaid(&placing.values.unrolled)).names;
+                placing.values.unrolled = placing.values.unrolled.overlaid(&names);
                 placing.digital.ordinals = iteration.ordinals.clone();
                 let loops = iteration.ordinals.iter().map(|(_, ordinal)| u64::from(*ordinal)).collect();
                 let name = self.instance_name(module, call, loops);
                 self.place_child_at(&placing, (call, child_module), &name, index);
                 placing.digital.ordinals.clear();
-                for (variable, _) in &iteration.values {
-                    placing.values.unrolled.unbind(*variable);
-                }
+                placing.values.unrolled = outside;
             }
         }
     }

@@ -1,7 +1,7 @@
 //! A `const` choice over structure elaborates one arm (P3.7, §8.3.14, EVAL-06): the arm it takes; the others are checked, and make
 //! no instance and no history. A condition later than `const` at the statement level of a body or of a `digital` block is `E0340`.
 
-use piperine_ir::Ir;
+use piperine_ir::{Ir, IrReal, TypeConstant};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// Sources whose body chooses by a constant what is placed.
@@ -10,6 +10,7 @@ struct ChosenArm;
 impl ChosenArm {
     /// The modules and the constants the sources name.
     const ITEMS: &str = "const MODE: u8 = 1;\nconst PICK: Option<u8> = Some(3);\n\
+        const LEVEL: Option<f64> = Some(2.5);\nconst ABSENT: Option<f64> = None;\n\
         module Leaf(p: Electrical) { g: f64 = 1.0; }\nanalog for Leaf { i(p, gnd) +> g * v(p, gnd); }\n\
         module Gain(x: f64) -> f64 { signal y: State; potential(y) }\nanalog for Gain { flow(y) +> potential(y) - x * 2.0; }\n";
 
@@ -22,6 +23,12 @@ impl ChosenArm {
     fn connected(body: &str) -> Vec<String> {
         let ir = Self::ir(body);
         ["Top.a", "Top.b"].into_iter().filter(|path| !ir.node_at(path).expect("a node of Top").instances().is_empty()).map(str::to_string).collect()
+    }
+
+    /// The value the param `g` of each `Leaf` that `body` places takes, in order.
+    fn conductances(body: &str) -> Vec<TypeConstant> {
+        let ir = Self::ir(body);
+        ir.instances().filter(|instance| instance.body().name().starts_with("Leaf")).flat_map(|instance| instance.params().to_vec()).collect()
     }
 
     /// The codes of `source`, which must be refused.
@@ -61,6 +68,35 @@ fn eval06_ac2_let_y_n_2_ddt_x_else() {
     let settable = placed("module M(p: Electrical) { n: usize = 1; let y = if n > 2 { idt(v(p, gnd)) } else { 0.0 }; }\nanalog for M { i(p, gnd) +> y; }", "M(a)");
     assert_eq!(operators(&settable), 1, "{settable}");
     assert!(!settable.instance_at("Top.m").expect("the instance").body().params()[0].structural, "{settable}");
+}
+
+#[test]
+fn a_name_the_taken_arm_binds_is_its_constant() {
+    // P3.7: the arm a constant takes places the instance, and a name its pattern binds holds the part of the constant it matched
+    let level = [TypeConstant::Real(IrReal::new(2.5))];
+    let one = [TypeConstant::Real(IrReal::new(1.0))];
+    let bound = "let m = match LEVEL { Some(level) => Leaf(a) { g: level }, None => Leaf(b) };";
+    assert_eq!((ChosenArm::connected(bound), ChosenArm::conductances(bound)), (vec!["Top.a".to_string()], level.to_vec()));
+    let bound = "let m = if let Some(level) = LEVEL { Leaf(a) { g: level } } else { Leaf(b) };";
+    assert_eq!((ChosenArm::connected(bound), ChosenArm::conductances(bound)), (vec!["Top.a".to_string()], level.to_vec()));
+    let absent = "let m = if let Some(level) = ABSENT { Leaf(a) { g: level } } else { Leaf(b) };";
+    assert_eq!((ChosenArm::connected(absent), ChosenArm::conductances(absent)), (vec!["Top.b".to_string()], one.to_vec()));
+    // a guard and a choice inside the arm read the name
+    let nested = "let m = match PICK { Some(n) if n > 5 => Leaf(a), Some(n) => if n > 2 { Leaf(b) } else { Leaf(a) }, None => Leaf(a) };";
+    assert_eq!(ChosenArm::connected(nested), ["Top.b"]);
+}
+
+#[test]
+fn an_operator_of_the_taken_arm_reads_the_name_it_binds() {
+    // P3.7: the operand of an operator placed in the arm reads the constant, and the other arm places none
+    let operators = |level: &str| {
+        let module = format!("module M(p: Electrical) {{ let y = if let Some(k) = {level} {{ idt(k * v(p, gnd)) }} else {{ 0.0 }}; }}\nanalog for M {{ i(p, gnd) +> y; }}");
+        let ir = SourceElaboration::ir(&format!("{}{module}\nmodule Top() {{ signal a: Electrical; let m = M(a); }}", ChosenArm::ITEMS), "Top");
+        let held = ir.instance_at("Top.m").expect("the instance").body().hoisted().len();
+        (held, ir.to_string().contains("2.5"))
+    };
+    assert_eq!(operators("LEVEL"), (1, true));
+    assert_eq!(operators("ABSENT"), (0, false));
 }
 
 #[test]

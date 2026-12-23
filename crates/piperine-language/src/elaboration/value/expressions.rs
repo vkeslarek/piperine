@@ -13,6 +13,7 @@ use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExp
 use crate::elaboration::digital::elements::DigitalElementPart;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
+use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
 use crate::refusal::forms::{AnalogForm, ValueForm};
@@ -213,10 +214,20 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
             BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) && self.digital().is_text_known(scope, *lhs) && self.digital().is_text_known(scope, *rhs) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
-            BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, origin),
+            // an `if let` over a value known at elaboration whose arm makes structure: the arm it takes (`choices.rs`)
+            BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => match self.structure().reduced_arm_of(scope, expr) {
+                Some(arm) => {
+                    let holds = arm.position == 0;
+                    let outside = arm.enter(scope);
+                    let lowered = self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin);
+                    outside.restore(scope);
+                    lowered
+                }
+                None => self.lower_if_let(scope, *cond, then, *else_, ty, origin),
+            },
             // A condition that reads only key params and constants is folded: only the arm it
             // selects is lowered (`structural.rs`, §11 rule 3).
-            BodyExpressionKind::If { condition: cond, then, else_ } if let Some(holds) = self.analog().folded_decision(scope, *cond).or_else(|| self.structure().reduced_arm_of(scope, expr).map(|taken| taken == 0)) => self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin),
+            BodyExpressionKind::If { condition: cond, then, else_ } if let Some(holds) = self.analog().folded_decision(scope, *cond).or_else(|| self.structure().reduced_arm_of(scope, expr).map(|taken| taken.position == 0)) => self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } => self.lower_if(scope, expr, *cond, &then.statements, *else_, ty, origin),
             BodyExpressionKind::Block(block) => self.lower_block_expression(scope, file, &block.statements, node.span),
             BodyExpressionKind::Assign { .. } => self.lower_assignment_expression(scope, expr, origin),
@@ -257,7 +268,13 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, args, &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
-            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).or_else(|| self.structure().reduced_arm_of(scope, expr)) => self.lower_expression(scope, arms[selected].body),
+            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).map(ReducedArm::at).or_else(|| self.structure().reduced_arm_of(scope, expr)) => {
+                let body = arms[selected.position].body;
+                let outside = selected.enter(scope);
+                let lowered = self.lower_expression(scope, body);
+                outside.restore(scope);
+                lowered
+            }
             BodyExpressionKind::Match { scrutinee, arms } => self.lower_decided_match(scope, *scrutinee, arms, ty, origin),
             BodyExpressionKind::Closure { params, body, .. } => self.lower_closure(scope, expr, params, *body, origin),
             other => {

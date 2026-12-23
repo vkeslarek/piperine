@@ -663,7 +663,8 @@ host gives it a new value through the param of the placer its block reads *(PARA
 - **§8.3.14** **An instance exists whatever run-time control flow surrounds its placement.** Its blocks run and its state
   advances as for any instance; the surrounding control flow decides only whether the result is used at that evaluation. A
   placement in an arm that P3.7 prunes (an `if` or a `match` whose condition is `const` and whose other arm is taken) makes
-  no instance and its items do not exist; an `if` over a run-time value does not prune, and every arm exists.
+  no instance and its items do not exist; an `if` over a run-time value does not prune, and every arm exists. The names the
+  pattern of the taken arm binds hold the parts of the constant they matched, in the values and the placements of the arm.
 - **§8.3.15** Instance state advances only on accepted steps (§17.2). A rejected step leaves it
   unchanged.
 - **§8.3.16** In `analog`, a result that reads the callee's nodes is a probe of the callee's

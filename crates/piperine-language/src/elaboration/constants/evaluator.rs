@@ -29,6 +29,7 @@ mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
+pub(in crate::elaboration) use control::ArmValue;
 pub use presence::ProbedTag;
 
 use std::collections::BTreeMap;

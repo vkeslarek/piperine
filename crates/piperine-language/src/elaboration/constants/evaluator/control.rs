@@ -27,6 +27,22 @@ use super::kept_region::KeptRegion;
 use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
+/// The arm that an `if let` or a `match` over a value known at elaboration takes.
+pub(in crate::elaboration) struct TakenArm {
+    /// Its position among the arms, in source order.
+    pub(in crate::elaboration) position: usize,
+    /// What each name its pattern binds holds.
+    pub(in crate::elaboration) names: Vec<(DeclarationId, ArmValue)>,
+}
+
+/// What a name the pattern of a taken arm binds holds.
+pub(in crate::elaboration) enum ArmValue {
+    /// A value of any type but `str`, taken apart.
+    Constant(super::ConstTree),
+    /// The text of a `str`.
+    Text(Arc<str>),
+}
+
 /// The most iterations one loop runs in one evaluation (Q5, §1 rule 11).
 const TRIPS: u64 = 1 << 24;
 
@@ -193,10 +209,10 @@ impl<'d, 't> ConstEval<'d, 't> {
         value
     }
 
-    /// The position of the arm of `arms` that a `match` on `scrutinee` takes over `bindings`: the first whose pattern accepts the
-    /// value and whose guard holds. `None` when the value or a guard is not known here, when no arm is taken, or when the pattern of the
-    /// arm binds a name.
-    pub(in crate::elaboration) fn taken_arm(&mut self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<usize> {
+    /// The arm of `arms` that a `match` on `scrutinee` takes over `bindings`: the first whose pattern accepts the value and whose
+    /// guard holds, with what the names its pattern binds hold. `None` when the value or a guard is not known here, or when no arm is
+    /// taken.
+    pub(in crate::elaboration) fn taken_arm(&mut self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<TakenArm> {
         let outer = std::mem::take(&mut self.locals);
         let taken = self.first_arm(scrutinee, arms, bindings);
         self.locals = outer;
@@ -204,17 +220,42 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// [`ConstEval::taken_arm`], with the locals its own.
-    fn first_arm(&mut self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<usize> {
+    fn first_arm(&mut self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<TakenArm> {
         let subject = self.fold(scrutinee, bindings).ok()?;
         for (position, arm) in arms.iter().enumerate() {
             self.locals.clear();
             match self.arm_may_hold(arm, subject, scrutinee, bindings).ok()? {
                 ArmPresence::Fails => {}
-                ArmPresence::Holds => return self.locals.is_empty().then_some(position),
+                ArmPresence::Holds => return Some(TakenArm { position, names: self.arm_names(scrutinee, arm.pattern) }),
                 ArmPresence::Unknown(_) => return None,
             }
         }
         None
+    }
+
+    /// The arm the `if let` whose condition is `pattern` against `scrutinee` takes over `bindings`: its block (position 0) with what
+    /// the names of the pattern hold, or its `else` (position 1). `None` when the value is not known here.
+    pub(in crate::elaboration) fn taken_let(&mut self, pattern: PatternId, scrutinee: BodyExpressionId, bindings: &Bindings) -> Option<TakenArm> {
+        let outer = std::mem::take(&mut self.locals);
+        let matched = self.fold(scrutinee, bindings).and_then(|value| self.matches(pattern, value, scrutinee, bindings));
+        let names = if matched == Ok(true) { self.arm_names(scrutinee, pattern) } else { Vec::new() };
+        self.locals = outer;
+        matched.ok().map(|holds| TakenArm { position: usize::from(!holds), names })
+    }
+
+    /// What each name `pattern` bound holds, `at` the expression matched. A name that holds a function value has no constant and is
+    /// left out, so a read of it is refused by name.
+    fn arm_names(&self, at: BodyExpressionId, pattern: PatternId) -> Vec<(DeclarationId, ArmValue)> {
+        let names = self.design.pattern_bindings(pattern).into_iter();
+        names
+            .filter_map(|name| {
+                let value = *self.locals.get(&name)?;
+                if self.typed_local(name) == Some(CheckedType::Str) {
+                    return self.held_text(at, value).ok().map(|(_, text)| (name, ArmValue::Text(text)));
+                }
+                (!self.holds_function(value) && !self.holds_text(value)).then(|| (name, ArmValue::Constant(self.export(value))))
+            })
+            .collect()
     }
 
     /// The locals the statement `stmt` assigns, anywhere in it.

@@ -230,7 +230,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The constant a param holds for `text`: its index in the design's table, which the constant evaluator remembers so a
     /// read of the param is the text again.
-    fn intern_text(&mut self, text: &str) -> TypeConstant {
+    pub(super) fn intern_text(&mut self, text: &str) -> TypeConstant {
         let index = i128::from(self.state.builder.text(text));
         self.state.constants.remember_text(index, text);
         TypeConstant::Integer(index)
