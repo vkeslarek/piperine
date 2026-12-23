@@ -268,7 +268,7 @@ ngspice-47 registers 57 devices (`src/spicelib/devices/dev.c`), one per director
 
 **Acceptance Criteria** (SPM-55 to SPM-58), each stated in `docs/spec/` and `docs/abi/` as `design.md` §15 gives it:
 
-1. The language SHALL have a core module `convolve(x, second_integral, steady, response, reltol, abstol) -> f64`, placed where instances go, whose kernel and response functions keep no state and capture only what is constant during an analysis; a capture of anything else SHALL be an elaboration error (SPM-55)
+1. The language SHALL have a core operator `convolve(a, second_integral, steady, response, reltol, abstol, b) -> f64` of the potential of the branch `(a, b)`, whose kernel and response functions keep no state and capture only what is constant during an analysis; a capture of anything else SHALL be an elaboration error (SPM-55)
 2. In an equilibrium solve `convolve` SHALL be `steady · x`; in a transient step the convolution of the kernel with the piecewise-linear accepted history and the present iterate, with the present sample's weight as its partial; in a small-signal sweep `response(freq()) · x`; its history SHALL advance on accepted steps only and be restored by a rejected one (SPM-56)
 3. The device ABI SHALL gain the term operator `CONVOLUTION` with its fields, aspects and validation rules, in place, with the exported symbol and the version unchanged, and the analog solver SHALL hold the history, the weights and the compaction (SPM-57)
 4. A module that uses `convolve` with an exponential kernel SHALL equal the RC low-pass it describes in DC, AC and transient, on both backends, under the existing contracts; the Book SHALL explain the primitive with that case (SPM-58)
