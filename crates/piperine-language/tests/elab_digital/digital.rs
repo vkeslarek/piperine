@@ -1093,3 +1093,10 @@ fn two_fitting_resolver_impls_are_e0181() {
     let resolution = ir.nets().find(|net| net.path() == "Top.n").and_then(|net| net.resolution()).unwrap_or_else(|| panic!("`Top.n` is resolved:\n{text}"));
     assert_eq!(resolution.driven, ValueType::Bool, "the only `impl` gives the net its `X`");
 }
+
+#[test]
+fn a_guard_with_a_match_runs() {
+    let source = "module Top(in clk: Bit, in sel: Bit<u8>, out q: Bit = false) { }\n\
+        digital for Top { on clk.rise() && match sel { 0u8 => false, _ => true } { q <- true; } }\n";
+    SourceElaboration::ir(source, "Top");
+}
