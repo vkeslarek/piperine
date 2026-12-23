@@ -119,7 +119,7 @@ def test_a_cancelled_run_raises_cancelled_error(repository: Path) -> None:
 
 
 def test_the_batch_failures_are_typed_failures() -> None:
-    # no batch reaches Python yet: the mapping of each variant is held by the unit tests of `failure.rs`
+    # the mapping of each variant is held by the unit tests of `failure.rs`; here the classes are failures that keep their code
     structure = piperine.StructureError("the design for sections = 3 did not build", report="report\n", stage="elaborate", code="E0317")
     infeasible = piperine.InfeasibleError("no candidate meets every constraint", report="report\n", stage="optimize")
     for error, code in ((structure, "E0317"), (infeasible, None)):

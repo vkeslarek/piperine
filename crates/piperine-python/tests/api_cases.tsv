@@ -128,3 +128,35 @@ Session::statistics	Session.statistics	test_statistics_are_none_before_the_run_a
 TransientStatistics	TransientStatistics	test_a_transient_reports_its_steps_and_their_causes	a frozen dataclass of the two counts
 TransientStatistics::steps	TransientStatistics.steps	test_a_transient_reports_its_steps_and_their_causes	accepted steps are at least the printed intervals
 TransientStatistics::analog	TransientStatistics.analog	test_a_transient_reports_its_steps_and_their_causes	rejections equal their two causes
+Sweep	Project.sweep	test_the_three_loops_return_what_rust_returns	the three families in order
+Sweep::run	Project.sweep	test_the_three_loops_return_what_rust_returns	the swept column in order
+SweepAxis	Axis	test_the_axes_are_linear_listed_and_logarithmic	the axes are built
+SweepAxis	Axis.linear	test_the_axes_are_linear_listed_and_logarithmic	two values of r
+SweepAxis	Axis.values	test_the_axes_are_linear_listed_and_logarithmic	the one value
+SweepAxis	Axis.log	test_the_axes_are_linear_listed_and_logarithmic	both ends exact
+MonteCarlo	Project.monte_carlo	test_the_three_loops_return_what_rust_returns	draw 0 and the yield
+MonteCarlo::run	Project.monte_carlo	test_the_three_loops_return_what_rust_returns	draw 0 and the yield
+Vary	Project.monte_carlo	test_the_three_loops_return_what_rust_returns	the two resistances are drawn
+Optimize	Project.optimize	test_an_optimization_reports_its_best	the report of two params
+Optimize::run	Project.optimize	test_the_three_loops_return_what_rust_returns	the search converges
+PointResult	PointResult	test_the_axes_are_linear_listed_and_logarithmic	each point has a result
+PointResult	PointResult.table	test_the_axes_are_linear_listed_and_logarithmic	the rows of the points
+MonteCarloReport	MonteCarloReport	test_a_draw_carries_its_judgement	the report's class
+MonteCarloReport	MonteCarloReport.draws	test_a_draw_carries_its_judgement	twenty draws
+MonteCarloReport	MonteCarloReport.yield_share	test_a_draw_carries_its_judgement	14 of 20
+MonteCarloReport::table	MonteCarloReport.table	test_a_draw_carries_its_judgement	a row for each draw
+MonteCarloReport::passed	MonteCarloReport.passed	test_a_draw_carries_its_judgement	a draw misses the window
+DrawOutcome	Draw	test_a_draw_carries_its_judgement	the draw's class
+DrawOutcome	Draw.index	test_a_draw_carries_its_judgement	draw 0
+DrawOutcome	Draw.values	test_a_draw_carries_its_judgement	the pinned values
+DrawOutcome	Draw.failure	test_a_draw_that_did_not_run_has_its_failure	E0802
+DrawResult	Draw.targets	test_a_draw_carries_its_judgement	the margin in closed form
+DrawResult	Draw.requires	test_a_draw_carries_its_judgement	the window passes
+DrawResult	Draw.fatal	test_a_draw_carries_its_judgement	it did not
+CheckVerdict	Draw.requires	test_a_draw_carries_its_judgement	the window passes
+OptimizeReport	OptimizeReport	test_an_optimization_reports_its_best	the report's class
+OptimizeReport	OptimizeReport.best	test_an_optimization_reports_its_best	both params
+OptimizeReport	OptimizeReport.margins	test_an_optimization_reports_its_best	both margins
+OptimizeReport	OptimizeReport.candidates	test_an_optimization_reports_its_best	the first simplex at least
+OptimizeReport	OptimizeReport.stopped	test_an_optimization_reports_its_best	the bound of one iteration
+OptimizeStop	OptimizeReport.stopped	test_an_optimization_reports_its_best	max_iterations

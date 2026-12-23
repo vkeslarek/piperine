@@ -55,6 +55,11 @@ FACADE_CLASSES = (
     "CompiledDesign",
     "CancelToken",
     "TransientStatistics",
+    "Axis",
+    "PointResult",
+    "Draw",
+    "MonteCarloReport",
+    "OptimizeReport",
 )
 
 NATIVE_CLASSES = {
@@ -73,6 +78,9 @@ NATIVE_CLASSES = {
     "_NoiseReport": "NoiseReport",
     "_CompiledDesign": "CompiledDesign",
     "_CancelToken": "CancelToken",
+    "_Draw": "Draw",
+    "_MonteCarloReport": "MonteCarloReport",
+    "_OptimizeReport": "OptimizeReport",
 }
 
 FACADE_TO_NATIVE = {facade: native_name for native_name, facade in NATIVE_CLASSES.items()}
@@ -133,6 +141,17 @@ SIGNATURE_ADAPTATIONS = {
     "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
     "Session::run": ({"sink"}, set(), "the session keeps its records; `Session.records` reads them (no callback sink)"),
+    "Sweep::run": ({"design", "spec", "options", "sink"}, ("run", "axes", "jobs", "on_point", "overrides"), "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink"),
+    "MonteCarlo::run": (
+        {"design", "spec", "options", "sink"},
+        ("run", "draws", "seed", "vary", "constraints", "jobs", "on_point", "overrides"),
+        "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink",
+    ),
+    "Optimize::run": (
+        {"design", "spec", "options", "sink"},
+        ("run", "vary", "objectives", "constraints", "combine", "method", "objective", "max_iterations", "jobs", "on_point", "overrides"),
+        "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink",
+    ),
 }
 
 
@@ -147,6 +166,7 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
         for variant in ("Compiled", "Cached")
     },
+    "DrawOutcome.result": ("Draw.failure", "a draw that ran has `targets`, `requires` and `fatal`; one that did not has its `failure`"),
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
 }
 

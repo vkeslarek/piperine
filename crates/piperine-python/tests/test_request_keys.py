@@ -110,6 +110,15 @@ def test_streams_replace_the_streams_the_run_records(repository: Path) -> None:
     assert raised.value.code == "E0801"
 
 
+def test_a_batch_flag_makes_a_request_one_session_does_not_run(repository: Path) -> None:
+    """The batch flags are keywords as the command line's flags are; a session refuses the batch they ask."""
+    project = piperine.Project.open(repository / "examples" / "rc")
+    for keywords in ({"sweeps": ["r.r=1e3,2e3"]}, {"mc": "draws=2", "vary": ["r.r=normal,rel=0.1"]}):
+        with pytest.raises(piperine.HostError) as raised:
+            project.session("op", **keywords).run()
+        assert raised.value.code == "P0010" and "batch" in raised.value.message, keywords
+
+
 class RequestKeys:
     """The keys of the Rust request and the ones the Python host takes."""
 
