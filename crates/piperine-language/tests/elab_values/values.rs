@@ -828,3 +828,24 @@ fn a_module_body_tuple_holding_an_emitting_function_elaborates() {
     let refused = SourceElaboration::run(called, "Top").expect_err("a call of a function that emits in a module body");
     assert_eq!(SourceElaboration::codes(&refused), ["E0601"]);
 }
+
+#[test]
+fn eval05_ac5_item_declared_inside_block_literal_has_suffix() {
+    // 2.0 * 1.0 + 2.0 (the items of the block), 3 + 4 (the suffixes), and 200 + 100 wrapped at the eight bits a block gives: 44
+    let items = "fn f(x: f64) -> f64 { const K: f64 = 2.0; struct P { a: f64 } fn twice(y: f64) -> f64 { 2.0 * y } let p = P { a: twice(x) };\n\
+        let w: UInt<{ 4 + 4 }> = 200; p.a + K + 3usize as f64 + 4isize as f64 + (w + 100) as f64 }";
+    assert_eq!(ElaborationForms::param_values(&ElaborationForms::with_params(items, "p: f64 = f(1.0);")), ["55.0"]);
+}
+
+#[test]
+fn every_pattern_of_the_grammar_gives_its_value() {
+    // B.3 at n = 3: 1 (literal) + 2 (string) + 4 (range) + 8 (or) + 3 (`@`) + 5 (struct) + 6 (tuple struct) + 5 (array, 1 + 4)
+    // + 16 (unit struct) = 50
+    let items = "struct U; struct P { a: u8, b: u8 } struct W(u8, u8);\n\
+        fn f(n: u8, s: str, p: P, w: W, a: [u8; 4], u: U) -> u8 {\n\
+        match n { 3 => 1, _ => 0 } + match s { \"on\" => 2, _ => 0 } + match n { 0..=2 => 0, 3..=5 => 4, _ => 0 }\n\
+        + match n { 1 | 3 => 8, _ => 0 } + match n { x @ 2..=9 => x, _ => 0 } + match p { P { a: 1, b } => b, _ => 0 }\n\
+        + match w { W(x, 2) => x, _ => 0 } + match a { [first, .., last] => first + last } + match u { U => 16 } }";
+    let params = "p: u8 = f(3, \"on\", P { a: 1, b: 5 }, W(6, 2), [1, 2, 3, 4], U);";
+    assert_eq!(ElaborationForms::param_values(&ElaborationForms::with_params(items, params)), ["50"]);
+}
