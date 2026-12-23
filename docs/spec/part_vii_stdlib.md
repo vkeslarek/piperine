@@ -3975,7 +3975,7 @@ impl<const N: usize> Repr for Float<N> {
 
 > PARA REVISÃO (SC27, 2026-12-22): the namespace, the names of its items and the choice to leave the `(f64, f64)` pairs of `convolve`'s `response` and of the roots of `laplace_zp` and its family as they are.
 
-`std::complex`, file `complex.msl`, declares the complex number `Complex { re: f64, im: f64 }` and the functions of square complex matrices `[[Complex; N]; N]`; the prelude re-exports them. Everything in it is ordinary MSL, with no intrinsic and no privilege (§22 rule 3).
+`std::complex`, file `complex.msl`, declares the complex number `Complex { re: f64, im: f64 }` and the functions of square complex matrices `[[Complex; N]; N]`; the prelude re-exports them, and its file is read only when a file names it or one of its items (`#[on_demand]`, §3.6.2). Everything in it is ordinary MSL, with no intrinsic and no privilege (§22 rule 3).
 
 1. **The operators.** `Complex` implements the operator traits of §22.7 a complex number has: `+`, `-`, `*`, `/` between two `Complex` and the unary `-`. Equality is the structural `==` of a struct (P1.12). A product with a real is `z.scale(x)` or `z * Complex::new(x, 0.0)`; a `Complex` meets no `f64` operand.
 2. **The methods.** `new(re, im)` and `from_polar(modulus, argument)` make one; `conj`, `abs` (the modulus), `arg` (the argument, in `[-pi, pi]`), `exp`, `ln` and `sqrt` are the principal values: `ln` is the logarithm of the modulus and the argument, `sqrt` has a real part at least 0 and an imaginary part of the sign of `im`. A quotient by zero is the quotient of the parts by zero, as for `f64` (§1.4).
@@ -3983,14 +3983,17 @@ impl<const N: usize> Repr for Float<N> {
 4. **The pairs of the core.** The response of `convolve` (§14.14) and the roots of `laplace_zp`, `laplace_np`, `laplace_zd`, `zi_zp`, `zi_np` and `zi_zd` (§22.2.13, §22.2.14) stay `(f64, f64)`, the real and the imaginary part: they are a signature the elaborator and the transpiler read by position, and the corpora of the twins write them.
 
 ```rust
-/// The least modulus of a pivot of `matrix_inverse`: below it the matrix is singular.
+/// The least modulus of a pivot of `matrix_inverse`, of the matrix it equilibrates: below it the matrix is singular.
 const SINGULAR_PIVOT: f64 = 1.0e-300;
 
-/// The most Denman-Beavers steps of `matrix_square_root`.
-const ROOT_STEPS: u32 = 100;
+/// The rounding of an eigenvalue `matrix_square_root` computes, relative to the norm of the matrix.
+const ROUNDING: f64 = 1.0e-15;
 
-/// The change of a Denman-Beavers step, relative to the iterate, under which `matrix_square_root` has converged.
-const ROOT_TOLERANCE: f64 = 1.0e-14;
+/// The size of a subdiagonal entry, relative to the diagonal entries beside it, under which it is 0.
+const DEFLATION: f64 = 2.2e-16;
+
+/// The most QR steps `matrix_square_root` takes for one eigenvalue.
+const QR_STEPS: u32 = 60;
 
 /// The norm under which `matrix_exponential` sums the scaled matrix as a Taylor series.
 const SCALED_NORM: f64 = 0.5;
@@ -4048,12 +4051,20 @@ impl Complex {
         Complex { re: self.abs().ln(), im: self.arg() }
     }
 
-    /// The principal square root: a real part at least 0, and an imaginary part of the sign of `self.im`.
+    /// The principal square root: a real part at least 0, and an imaginary part of the sign of `self.im`. The part of
+    /// the larger magnitude is the root of a sum that cancels nothing, and the other is `self.im` over twice it.
     pub fn sqrt(self) -> Complex {
         let modulus = self.abs();
-        let re = (0.5 * (modulus + self.re)).sqrt();
-        let im = (0.5 * (modulus - self.re)).sqrt();
-        Complex { re: re, im: im.copysign(self.im) }
+        if modulus == 0.0 {
+            Complex { re: 0.0, im: self.im }
+        } else {
+            let larger = (0.5 * modulus + 0.5 * self.re.abs()).sqrt();
+            if self.re >= 0.0 {
+                Complex { re: larger, im: 0.5 * self.im / larger }
+            } else {
+                Complex { re: 0.5 * self.im.abs() / larger, im: larger.copysign(self.im) }
+            }
+        }
     }
 }
 
@@ -4081,14 +4092,26 @@ impl Mul for Complex {
     }
 }
 
-/// `a / b` on `Complex`: the product with the conjugate of `b` over its squared modulus; a zero `b` gives the
-/// quotients of `f64` by zero.
+/// `a / b` on `Complex`, by Smith's algorithm: both sides divided by the part of `b` of the larger magnitude, so that no
+/// square of a part is taken; a zero `b` gives the quotients of the parts of `a` by its real part.
 impl Div for Complex {
     fn div(self, rhs: Complex) -> Complex {
-        let modulus = rhs.re * rhs.re + rhs.im * rhs.im;
-        Complex {
-            re: (self.re * rhs.re + self.im * rhs.im) / modulus,
-            im: (self.im * rhs.re - self.re * rhs.im) / modulus,
+        if rhs.re == 0.0 && rhs.im == 0.0 {
+            Complex { re: self.re / rhs.re, im: self.im / rhs.re }
+        } else if rhs.re.abs() >= rhs.im.abs() {
+            let ratio = rhs.im / rhs.re;
+            let denominator = rhs.re + rhs.im * ratio;
+            Complex {
+                re: (self.re + self.im * ratio) / denominator,
+                im: (self.im - self.re * ratio) / denominator,
+            }
+        } else {
+            let ratio = rhs.re / rhs.im;
+            let denominator = rhs.re * ratio + rhs.im;
+            Complex {
+                re: (self.re * ratio + self.im) / denominator,
+                im: (self.im * ratio - self.re) / denominator,
+            }
         }
     }
 }
@@ -4144,13 +4167,252 @@ fn row_norm<const N: usize>(matrix: [[Complex; N]; N]) -> f64 {
     largest
 }
 
-/// The sum of the diagonal.
-fn trace<const N: usize>(matrix: [[Complex; N]; N]) -> Complex {
-    let sum = Complex::new(0.0, 0.0);
-    for i in 0..N {
-        sum = sum + matrix[i][i];
+/// The exponent of 2 of the positive finite number `magnitude`, rounded down; 0 for any other number.
+fn binary_exponent(magnitude: f64) -> i32 {
+    if magnitude > 0.0 && magnitude.is_finite() {
+        magnitude.log2().floor() as i32
+    } else {
+        0
     }
-    sum
+}
+
+/// `value` times 2 to the power `exponent`, in steps that leave the range of `f64` only where the result does.
+fn shifted(value: f64, exponent: i32) -> f64 {
+    let result = value;
+    let left = exponent;
+    while left > 500 {
+        result = result * 2.0.powi(500);
+        left -= 500;
+    }
+    while left < -500 {
+        result = result * 2.0.powi(-500);
+        left += 500;
+    }
+    result * 2.0.powi(left)
+}
+
+/// The larger magnitude of the two parts of `value`.
+fn largest_part(value: Complex) -> f64 {
+    value.re.abs().max(value.im.abs())
+}
+
+/// Whether both parts of `value` are finite numbers.
+fn finite(value: Complex) -> bool {
+    value.re.is_finite() && value.im.is_finite()
+}
+
+/// A plane rotation `[[cosine, sine], [-conj(sine), cosine]]` of two rows.
+struct Rotation {
+    /// The cosine, real.
+    pub cosine: f64,
+    /// The sine.
+    pub sine: Complex,
+}
+
+/// The rotation that takes the pair `(upper, lower)` to a pair whose second entry is 0.
+fn rotation_zeroing(upper: Complex, lower: Complex) -> Rotation {
+    if lower.re == 0.0 && lower.im == 0.0 {
+        Rotation { cosine: 1.0, sine: Complex::new(0.0, 0.0) }
+    } else if upper.re == 0.0 && upper.im == 0.0 {
+        Rotation { cosine: 0.0, sine: lower.conj().scale(1.0 / lower.abs()) }
+    } else {
+        let magnitude = upper.abs();
+        let length = magnitude.hypot(lower.abs());
+        Rotation {
+            cosine: magnitude / length,
+            sine: upper.scale(1.0 / magnitude) * lower.conj().scale(1.0 / length),
+        }
+    }
+}
+
+/// `rotation` applied to the rows `first` and `first + 1` of `matrix`.
+fn rotated_rows<const N: usize>(matrix: [[Complex; N]; N], rotation: Rotation, first: usize) -> [[Complex; N]; N] {
+    let result = matrix;
+    for j in 0..N {
+        let upper = matrix[first][j];
+        let lower = matrix[first + 1][j];
+        result[first][j] = upper.scale(rotation.cosine) + rotation.sine * lower;
+        result[first + 1][j] = lower.scale(rotation.cosine) - rotation.sine.conj() * upper;
+    }
+    result
+}
+
+/// The conjugate transpose of `rotation` applied to the columns `first` and `first + 1` of `matrix`.
+fn rotated_columns<const N: usize>(matrix: [[Complex; N]; N], rotation: Rotation, first: usize) -> [[Complex; N]; N] {
+    let result = matrix;
+    for i in 0..N {
+        let left = matrix[i][first];
+        let right = matrix[i][first + 1];
+        result[i][first] = left.scale(rotation.cosine) + right * rotation.sine.conj();
+        result[i][first + 1] = right.scale(rotation.cosine) - left * rotation.sine;
+    }
+    result
+}
+
+/// A Schur decomposition `basis triangle basis^H` of a matrix, `basis` unitary and `triangle` upper triangular.
+struct Schur<const N: usize> {
+    /// The triangle, its diagonal the eigenvalues.
+    pub triangle: [[Complex; N]; N],
+    /// The unitary basis.
+    pub basis: [[Complex; N]; N],
+    /// Whether a rotation was taken: a matrix that is triangular as given has its eigenvalues exactly.
+    pub rotated: bool,
+}
+
+/// The eigenvalue of `[[a, b], [c, d]]` nearer to `d`, the shift of a QR step.
+fn nearer_eigenvalue(a: Complex, b: Complex, c: Complex, d: Complex) -> Complex {
+    let half = (a - d).scale(0.5);
+    let product = b * c;
+    let root = (half * half + product).sqrt();
+    let plus = half + root;
+    let minus = half - root;
+    let denominator = if plus.abs() >= minus.abs() {
+        plus
+    } else {
+        minus
+    };
+    if denominator.re == 0.0 && denominator.im == 0.0 {
+        d
+    } else {
+        d - product / denominator
+    }
+}
+
+/// The Schur decomposition of `matrix`: the matrix brought to Hessenberg form by rotations, then by shifted QR steps to
+/// a triangle. `None` where an eigenvalue does not settle in `QR_STEPS` steps.
+fn schur_of<const N: usize>(matrix: [[Complex; N]; N]) -> Option<Schur<N>> {
+    let t = matrix;
+    let basis = identity_of(matrix);
+    let rotated = false;
+    for column in 0..N {
+        let row: usize = N - 1;
+        while row > column + 1 {
+            if t[row][column].abs() > 0.0 {
+                let rotation = rotation_zeroing(t[row - 1][column], t[row][column]);
+                t = rotated_columns(rotated_rows(t, rotation, row - 1), rotation, row - 1);
+                basis = rotated_columns(basis, rotation, row - 1);
+                t[row][column] = Complex::new(0.0, 0.0);
+                rotated = true;
+            }
+            row -= 1;
+        }
+    }
+    let norm = row_norm(matrix);
+    let last: usize = N - 1;
+    let steps: u32 = 0;
+    while last > 0 {
+        let first: usize = last;
+        let searching = true;
+        while searching {
+            let beside = t[first][first].abs() + t[first - 1][first - 1].abs();
+            let reference = if beside > 0.0 {
+                beside
+            } else {
+                norm
+            };
+            if t[first][first - 1].abs() <= DEFLATION * reference {
+                t[first][first - 1] = Complex::new(0.0, 0.0);
+                searching = false;
+            } else {
+                first -= 1;
+                searching = first > 0;
+            }
+        }
+        if first == last {
+            last -= 1;
+            steps = 0;
+        } else {
+            steps += 1;
+            if steps > QR_STEPS {
+                return None;
+            }
+            let shift = if steps % 10 == 0 {
+                t[last][last] + Complex::new(t[last][last - 1].abs(), 0.0)
+            } else {
+                nearer_eigenvalue(t[last - 1][last - 1], t[last - 1][last], t[last][last - 1], t[last][last])
+            };
+            for k in first..last + 1 {
+                t[k][k] = t[k][k] - shift;
+            }
+            let taken = [rotation_zeroing(Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)); N];
+            for k in first..last {
+                taken[k] = rotation_zeroing(t[k][k], t[k + 1][k]);
+                t = rotated_rows(t, taken[k], k);
+            }
+            for k in first..last {
+                t = rotated_columns(t, taken[k], k);
+                basis = rotated_columns(basis, taken[k], k);
+            }
+            for k in first..last + 1 {
+                t[k][k] = t[k][k] + shift;
+            }
+            rotated = true;
+        }
+    }
+    Some(Schur { triangle: t, basis: basis, rotated: rotated })
+}
+
+/// Whether every eigenvalue of `schur`, of a matrix of norm `norm`, has a principal square root: none is 0 and none lies
+/// on the negative real axis, each within its rounding. Eigenvalues that are coupled and lie within the rounding their
+/// coupling gives them of each other are those of a defective one, whose rounding is the square root of the matrix's.
+fn has_principal_root<const N: usize>(schur: Schur<N>, norm: f64) -> bool {
+    let tolerance = if schur.rotated {
+        ROUNDING * norm
+    } else {
+        0.0
+    };
+    let principal = true;
+    for i in 0..N {
+        let eigenvalue = schur.triangle[i][i];
+        let rounding = tolerance;
+        for j in 0..N {
+            if j != i {
+                let coupling = if i < j {
+                    schur.triangle[i][j].abs()
+                } else {
+                    schur.triangle[j][i].abs()
+                };
+                let spread = (tolerance * coupling).sqrt();
+                if (eigenvalue - schur.triangle[j][j]).abs() <= 4.0 * spread {
+                    rounding = rounding.max(spread);
+                }
+            }
+        }
+        if eigenvalue.abs() <= tolerance || (eigenvalue.re <= 0.0 && eigenvalue.im.abs() <= rounding) {
+            principal = false;
+        }
+    }
+    principal
+}
+
+/// The principal square root of the upper triangle `triangle`, column by column (Björck and Hammarling).
+fn triangle_square_root<const N: usize>(triangle: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let root = [[Complex::new(0.0, 0.0); N]; N];
+    for j in 0..N {
+        root[j][j] = triangle[j][j].sqrt();
+        let below: usize = j;
+        while below > 0 {
+            let i: usize = below - 1;
+            let sum = Complex::new(0.0, 0.0);
+            for k in i + 1..j {
+                sum = sum + root[i][k] * root[k][j];
+            }
+            root[i][j] = (triangle[i][j] - sum) / (root[i][i] + root[j][j]);
+            below -= 1;
+        }
+    }
+    root
+}
+
+/// The conjugate transpose of `matrix`.
+fn adjoint<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let result = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = matrix[j][i].conj();
+        }
+    }
+    result
 }
 
 /// The product `left right` of two complex matrices.
@@ -4168,10 +4430,42 @@ pub fn matrix_product<const N: usize>(left: [[Complex; N]; N], right: [[Complex;
     product
 }
 
-/// The inverse, by Gauss-Jordan elimination with partial pivoting; `None` where a pivot's modulus is under
-/// `SINGULAR_PIVOT`, a singular matrix.
+/// The inverse, by Gauss-Jordan elimination with partial pivoting of the matrix equilibrated by powers of 2 (each row,
+/// then each column, scaled to a largest part in `[1, 2)`), so that no step leaves the range of `f64` while the entries
+/// and those of the inverse are in it. `None` where a pivot's modulus is under `SINGULAR_PIVOT`, a singular matrix, and
+/// where an entry of the matrix or of the inverse is no finite number.
 pub fn matrix_inverse<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Complex; N]; N]> {
+    let rows = [0i32; N];
+    let columns = [0i32; N];
+    for i in 0..N {
+        let largest = 0.0;
+        for j in 0..N {
+            if !finite(matrix[i][j]) {
+                return None;
+            }
+            largest = largest.max(largest_part(matrix[i][j]));
+        }
+        rows[i] = binary_exponent(largest);
+    }
+    for j in 0..N {
+        let found = false;
+        for i in 0..N {
+            if largest_part(matrix[i][j]) > 0.0 {
+                let exponent = binary_exponent(largest_part(matrix[i][j])) - rows[i];
+                if !found || exponent > columns[j] {
+                    columns[j] = exponent;
+                    found = true;
+                }
+            }
+        }
+    }
     let a = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            let exponent = 0i32 - rows[i] - columns[j];
+            a[i][j] = Complex::new(shifted(matrix[i][j].re, exponent), shifted(matrix[i][j].im, exponent));
+        }
+    }
     let b = identity_of(matrix);
     for i in 0..N {
         let pivot_row = i;
@@ -4210,46 +4504,59 @@ pub fn matrix_inverse<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Com
             }
         }
     }
-    Some(b)
+    let inverse = b;
+    for i in 0..N {
+        for j in 0..N {
+            let exponent = 0i32 - columns[i] - rows[j];
+            inverse[i][j] = Complex::new(shifted(b[i][j].re, exponent), shifted(b[i][j].im, exponent));
+            if !finite(inverse[i][j]) {
+                return None;
+            }
+        }
+    }
+    Some(inverse)
 }
 
-/// The principal square root of `matrix`, the root whose eigenvalues have a positive real part, by Denman and Beavers'
-/// iteration (`Y <- (Y + Z^-1) / 2`, `Z <- (Z + Y^-1) / 2` from `Y = A`, `Z = I`) on `A` turned by the angle of its
-/// trace, so that a spectrum along the negative real axis is iterated away from it; the root is turned back and its sign
-/// taken so that its trace has a positive real part. `None` where a step meets a singular matrix or the iteration has
-/// not settled in `ROOT_STEPS` steps.
+/// The principal square root of `matrix`, the root whose eigenvalues have a positive real part, from its Schur
+/// decomposition: the principal root of the triangle, turned back to the basis. A matrix with an eigenvalue that is 0 or
+/// on the negative real axis, within the rounding of its computation, has none: `None`, and so is an eigenvalue that does
+/// not settle. The matrix is first scaled by a power of 4, whose root scales the result back.
 pub fn matrix_square_root<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Complex; N]; N]> {
-    let angle = trace(matrix).arg();
-    let y = scaled(matrix, Complex::from_polar(1.0, -angle));
-    let z = identity_of(matrix);
-    let converged = false;
-    let steps: u32 = 0;
-    while !converged {
-        steps += 1;
-        if steps > ROOT_STEPS {
-            return None;
+    let largest = 0.0;
+    for i in 0..N {
+        for j in 0..N {
+            if !finite(matrix[i][j]) {
+                return None;
+            }
+            largest = largest.max(largest_part(matrix[i][j]));
         }
-        let y_inverse = match matrix_inverse(y) {
-            Some(inverse) => inverse,
-            None => return None,
-        };
-        let z_inverse = match matrix_inverse(z) {
-            Some(inverse) => inverse,
-            None => return None,
-        };
-        let next_y = scaled(combination(y, z_inverse, Complex::new(1.0, 0.0)), Complex::new(0.5, 0.0));
-        let next_z = scaled(combination(z, y_inverse, Complex::new(1.0, 0.0)), Complex::new(0.5, 0.0));
-        let change = row_norm(combination(next_y, y, Complex::new(-1.0, 0.0)));
-        converged = change <= ROOT_TOLERANCE * row_norm(next_y);
-        y = next_y;
-        z = next_z;
     }
-    let root = scaled(y, Complex::from_polar(1.0, 0.5 * angle));
-    if trace(root).re < 0.0 {
-        Some(scaled(root, Complex::new(-1.0, 0.0)))
-    } else {
-        Some(root)
+    let half: i32 = binary_exponent(largest) / 2;
+    let balanced = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            let entry = matrix[i][j];
+            balanced[i][j] = Complex::new(shifted(entry.re, -2 * half), shifted(entry.im, -2 * half));
+        }
     }
+    let schur = match schur_of(balanced) {
+        Some(found) => found,
+        None => return None,
+    };
+    if !has_principal_root(schur, row_norm(balanced)) {
+        return None;
+    }
+    let turned = matrix_product(
+        matrix_product(schur.basis, triangle_square_root(schur.triangle)),
+        adjoint(schur.basis),
+    );
+    let root = turned;
+    for i in 0..N {
+        for j in 0..N {
+            root[i][j] = Complex::new(shifted(turned[i][j].re, half), shifted(turned[i][j].im, half));
+        }
+    }
+    Some(root)
 }
 
 /// The exponential of `matrix`, by scaling and squaring: halved until its norm is at most `SCALED_NORM`, summed as a
