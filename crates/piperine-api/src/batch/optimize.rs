@@ -265,9 +265,12 @@ impl JudgedCandidate {
         JudgedCandidate { values, rank: CandidateRank::failed(), margins: Vec::new(), missed: Vec::new() }
     }
 
-    /// A candidate whose Monte Carlo run has the yield `share`.
+    /// A candidate whose Monte Carlo run has the yield `share`. One no draw of which passes misses its yield, so a search that
+    /// ends there found no design; its rank stays the lowest yield, below every other candidate that ran.
     fn of_yield(values: Vec<(String, f64)>, share: f64) -> JudgedCandidate {
-        JudgedCandidate { values, rank: CandidateRank::feasible(share), margins: vec![("yield".to_string(), share)], missed: Vec::new() }
+        let margins = vec![("yield".to_string(), share)];
+        let missed = if share > 0.0 { Vec::new() } else { margins.clone() };
+        JudgedCandidate { values, rank: CandidateRank::feasible(share), margins, missed }
     }
 
     /// A candidate whose run `verdict` judged, under the targets of `optimize`.

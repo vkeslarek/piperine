@@ -141,7 +141,7 @@ fn a_candidate_of_a_yield_shows_its_yield_and_whether_a_draw_passes() {
     // `centre` starts 10 mV off with a 10 mV offset, within the 15 mV window for some draws; `off_centre` starts 400 mV off,
     // 40 deviations away, where no draw passes
     let candidates = |run: &str| -> Vec<String> {
-        let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", run]));
+        let out = PiperineProcess::text(&BatchProject::piperine(&["run", run]).stdout);
         out.lines().filter(|line| line.starts_with("candidate ")).map(str::to_string).collect()
     };
     let near = candidates("centre");
@@ -151,6 +151,10 @@ fn a_candidate_of_a_yield_shows_its_yield_and_whether_a_draw_passes() {
     for line in near.iter().chain(&far) {
         assert_eq!(line.contains("yield = 0.000000e0"), line.ends_with(" | infeasible"), "{line}");
     }
+    // one iteration from there finds no design that works, which the run says and `test` does not pass
+    let out = BatchProject::piperine(&["test", "off_centre"]);
+    assert_eq!(out.status.code(), Some(1), "{}", PiperineProcess::text(&out.stdout));
+    assert!(PiperineProcess::text(&out.stderr).contains("`yield` is 0 at the best one"), "{}", PiperineProcess::text(&out.stderr));
 }
 
 #[test]
