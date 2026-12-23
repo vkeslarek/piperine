@@ -238,7 +238,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// found to read the run, or one that does not fold (a condition that calls a function reading the run).
     fn run_time_choice(&mut self, scope: &ElaboratorScope, operand: BodyExpressionId) -> Option<ChoiceWalk> {
         let mut nodes = BTreeSet::new();
-        let mut at = operand;
+        let mut at = self.named_place(scope, operand);
         let root = loop {
             if !nodes.insert(at) {
                 return None;

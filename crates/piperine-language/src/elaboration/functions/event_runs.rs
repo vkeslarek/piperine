@@ -6,8 +6,14 @@
 //! choice, `(c && e₁) || (!c && e₂)` (§13 rule 1: a guard is evaluated in the microstep the event fires in). `if let`, `while let`
 //! and `let .. else` choose by the test of their pattern.
 //!
+//! An operand that leaves the body or assigns a name runs before the expression that reads it, and so do the operands before it, in
+//! order (§1.5.18): what each gave is held (`value/operand_exits.rs`) and read where the operand stands. The run so knows one
+//! expression at a time, and an exit ends it wherever it is written (§1.5.16).
+//!
 //! A loop that gives the event, returns from the function or assigns an event is run pass by pass, so its trip count is constant or
 //! is `E0416` (§11 rule 12). Any other loop only computes: it is folded, or it is lowered as the loop it is.
+
+use std::collections::BTreeSet;
 
 use super::FunctionLowering;
 use crate::elaboration::analog::expansion::Environment;
@@ -16,10 +22,11 @@ use crate::elaboration::analog::symbolic::{SymbolicDecision, SymbolicFlow, Symbo
 use crate::elaboration::analog::unroll::{DEPTH, TRIPS};
 use crate::elaboration::digital::event_values::EventSourceBinding;
 use crate::elaboration::digital::events::Disjunct;
+use crate::elaboration::constants::HeldConstant;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BlockNode, BodyArm, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk};
-use crate::refusal::forms::AnalogForm;
 use crate::stack::Stack;
 use crate::types::CheckedType;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, UnaryOp, ValueType};
@@ -38,6 +45,10 @@ impl FunctionLowering<'_, '_, '_> {
                 SymbolicStep::Statement(statement) => self.run_event_statement(scope, statement, &mut steps)?,
                 SymbolicStep::Expression { expression, target } => self.run_event_expression(scope, expression, target, &mut steps)?,
                 SymbolicStep::Pass(pass) => self.run_event_pass(scope, pass, &mut steps)?,
+                SymbolicStep::OperandEnd(operand) => {
+                    scope.values.held.entry(operand).or_insert(HeldOperand::Nothing);
+                    SymbolicFlow::Next
+                }
                 SymbolicStep::LoopEnd(_) => SymbolicFlow::Next,
             };
             if let SymbolicFlow::Done(disjuncts) = flow {
@@ -63,6 +74,10 @@ impl FunctionLowering<'_, '_, '_> {
                     self.analog().bind_pattern(scope, *pattern, *source)?;
                 }
             }
+            BodyStatementKind::Let { initial_value: Some(source), else_: Some(_), .. } if self.runs_ahead(scope, *source) => {
+                steps.push(SymbolicStep::Statement(statement));
+                self.push_operand(steps, *source);
+            }
             BodyStatementKind::Let { pattern, initial_value: Some(source), else_: Some(otherwise), .. } => {
                 let selector = SymbolicSelector::Pattern { subject: *source, pattern: *pattern };
                 let mut skipped = steps.clone();
@@ -80,6 +95,9 @@ impl FunctionLowering<'_, '_, '_> {
     /// An expression of the body, whose value `target` takes.
     fn run_event_expression(&mut self, scope: &mut ElaboratorScope, expression: BodyExpressionId, target: SymbolicTarget, steps: &mut Vec<SymbolicStep>) -> Option<EventFlow> {
         let expression = self.peel_parentheses(expression);
+        if self.push_operands(scope, expression, target, steps) {
+            return Some(SymbolicFlow::Next);
+        }
         match &self.state.design.expression_node(expression).kind {
             BodyExpressionKind::Return(Some(returned)) => {
                 steps.clear();
@@ -97,13 +115,6 @@ impl FunctionLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Match { scrutinee, arms } => return self.run_event_match(scope, *scrutinee, arms, target, steps),
             BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } => self.run_event_loop(scope, expression, target, steps)?,
-            BodyExpressionKind::Assign { op: None, left, right } if self.leaves(*right) => {
-                let Some(name) = self.state.constants.written_in(expression).first().copied().filter(|_| matches!(self.state.design.expression_node(self.peel_parentheses(*left)).kind, BodyExpressionKind::Path(_))) else {
-                    return self.refuse_exit(scope, expression);
-                };
-                steps.push(SymbolicStep::Expression { expression: *right, target: SymbolicTarget::Name(name) });
-            }
-            _ if self.leaves(expression) => return self.refuse_exit(scope, expression),
             BodyExpressionKind::Assign { .. } => self.analog().run_assignment(scope, expression)?,
             _ => return self.take_event_value(scope, expression, target),
         }
@@ -115,7 +126,7 @@ impl FunctionLowering<'_, '_, '_> {
         match target {
             SymbolicTarget::Result => return Some(SymbolicFlow::Done(self.digital().disjuncts(scope, expression)?)),
             SymbolicTarget::Pattern(pattern) => self.analog().bind_pattern(scope, pattern, expression)?,
-            SymbolicTarget::Name(name) => self.analog().bind_name(scope, name, expression)?,
+            SymbolicTarget::Operand(operand) => self.hold_operand(scope, operand, expression)?,
             // an event nothing takes is still judged as one
             SymbolicTarget::Statement if self.typed(expression).is_some_and(|value| self.digital().holds_event(&value)) => {
                 if self.typed(expression) == Some(CheckedType::Event) {
@@ -130,30 +141,101 @@ impl FunctionLowering<'_, '_, '_> {
         Some(SymbolicFlow::Next)
     }
 
-    /// Refuses `expression`, a value whose operand leaves the body: only a choice, a block and a loop are run up to their exits.
-    /// Always `None`.
-    fn refuse_exit(&mut self, scope: &ElaboratorScope, expression: BodyExpressionId) -> Option<EventFlow> {
-        let span = self.state.design.expression_node(expression).span;
-        self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
-        None
+    // ---- operands ------------------------------------------------------------------------------
+
+    /// Whether running `expression` may leave the code around it.
+    fn leaves(&self, expression: BodyExpressionId) -> bool {
+        BodyWalk::new(self.state.design).leaves(expression)
     }
 
-    /// Whether running `expression` may leave the code around it: a `return` in it, or a `break` or `continue` of a loop outside it.
-    fn leaves(&self, expression: BodyExpressionId) -> bool {
-        let mut open = vec![(expression, false)];
-        while let Some((at, in_loop)) = open.pop() {
-            let kind = &self.state.design.expression_node(at).kind;
-            match kind {
-                BodyExpressionKind::Return(_) => return true,
-                BodyExpressionKind::Break(_) | BodyExpressionKind::Continue if !in_loop => return true,
-                // the exits of a closure are its own
-                BodyExpressionKind::Closure { .. } => continue,
-                _ => {}
-            }
-            let in_loop = in_loop || matches!(kind, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. });
-            open.extend(BodyWalk::new(self.state.design).expression_children(kind).into_iter().map(|child| (child, in_loop)));
+    /// Whether the operand `operand` runs before the expression that reads it: it leaves the body or assigns a name, and did not run yet.
+    fn runs_ahead(&self, scope: &ElaboratorScope, operand: BodyExpressionId) -> bool {
+        !scope.values.held.contains_key(&self.peel_parentheses(operand)) && (self.leaves(operand) || self.assigns_a_name(scope, operand))
+    }
+
+    /// Pushes the operands of `expression` up to the last that runs ahead, the first to run first, and `expression` itself after them;
+    /// whether there is one. The value of an exit is what the exit gives, run where it is.
+    fn push_operands(&self, scope: &ElaboratorScope, expression: BodyExpressionId, target: SymbolicTarget, steps: &mut Vec<SymbolicStep>) -> bool {
+        if matches!(self.state.design.expression_node(expression).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Break(_)) {
+            return false;
         }
-        false
+        let operands = BodyWalk::new(self.state.design).operands(expression);
+        let Some(last) = operands.iter().rposition(|operand| self.runs_ahead(scope, *operand)) else { return false };
+        steps.push(SymbolicStep::Expression { expression, target });
+        for operand in operands[..=last].iter().rev().filter(|operand| !scope.values.held.contains_key(operand)) {
+            self.push_operand(steps, *operand);
+        }
+        true
+    }
+
+    /// Pushes the run of the operand `operand`, whose value is then held.
+    fn push_operand(&self, steps: &mut Vec<SymbolicStep>, operand: BodyExpressionId) {
+        let operand = self.peel_parentheses(operand);
+        steps.push(SymbolicStep::OperandEnd(operand));
+        steps.push(SymbolicStep::Expression { expression: operand, target: SymbolicTarget::Operand(operand) });
+    }
+
+    /// Holds the operand `operand`, whose value `given` gives: itself, or what a choice, a block or a loop in it led to. `None` after a
+    /// diagnostic.
+    fn hold_operand(&mut self, scope: &mut ElaboratorScope, operand: BodyExpressionId, given: BodyExpressionId) -> Option<()> {
+        let held_type = self.typed(given);
+        let mut constant = HeldConstant::AtRun;
+        let held = if held_type.as_ref().is_some_and(|held| self.digital().holds_event(held)) {
+            HeldOperand::Event(EventSourceBinding::here(scope, given))
+        } else if held_type == Some(CheckedType::Str) && self.digital().is_text_known(scope, given) {
+            let text = self.digital().text_of(scope, given)?;
+            constant = self.state.constants.held_text(&text);
+            HeldOperand::Text(text)
+        } else if self.names_a_place(scope, given, held_type.as_ref()) {
+            // what finds the place is read now: a later operand may assign it
+            for inside in BodyWalk::new(self.state.design).operands(given).into_iter().filter(|inside| !scope.values.held.contains_key(inside)).collect::<Vec<_>>() {
+                self.hold_operand(scope, inside, inside)?;
+            }
+            HeldOperand::Place(given)
+        } else {
+            // the lift of the operand itself is applied where it is read
+            let lifted = operand == given && self.state.types.lifted(operand).is_some();
+            if !lifted {
+                constant = self.held_constant(scope, given);
+            }
+            let value = if operand == given { self.values().lower_unlifted(scope, given)? } else { self.values().lower_expression(scope, given)? };
+            HeldOperand::Value(value)
+        };
+        // one read as it is written is folded as it is written
+        if !matches!(held, HeldOperand::Place(place) if place == operand) {
+            scope.values.unrolled.hold(operand, constant);
+        }
+        scope.values.held.insert(operand, held);
+        Some(())
+    }
+
+    /// The constant `given` folds to here, taken apart when it is composite.
+    fn held_constant(&mut self, scope: &ElaboratorScope, given: BodyExpressionId) -> HeldConstant {
+        if let Some(known) = self.analog().fold_scalar(scope, given) {
+            return HeldConstant::Known(known);
+        }
+        let bindings = self.scope_bindings(scope);
+        self.state.constants.tree(given, &bindings).map_or(HeldConstant::AtRun, HeldConstant::Composite)
+    }
+
+    /// Whether `given`, of type `held`, names a node, a carrier, a bundle or a function, or is a range, and no value of the run.
+    fn names_a_place(&mut self, scope: &ElaboratorScope, given: BodyExpressionId, held: Option<&CheckedType>) -> bool {
+        match held {
+            Some(CheckedType::Carrier { .. } | CheckedType::Fn(..)) | None => true,
+            Some(held) => self.is_bundle(Some(held)) || self.computed_value_type(held).is_none() || self.analog().intrinsic_callable(scope, given).is_some(),
+        }
+    }
+
+    /// Forgets what the operands inside `looped` hold: the pass about to begin runs them again.
+    fn forget_operands_of(&self, scope: &mut ElaboratorScope, looped: BodyExpressionId) {
+        if scope.values.held.is_empty() {
+            return;
+        }
+        let mut inside = Vec::new();
+        BodyWalk::new(self.state.design).descendants_depth_first(looped, &mut inside);
+        let inside: BTreeSet<BodyExpressionId> = inside.into_iter().filter(|expression| *expression != looped).collect();
+        scope.values.held.retain(|operand, _| !inside.contains(operand));
+        scope.values.unrolled.forget_held(|operand| inside.contains(&operand));
     }
 
     /// Whether `expression` assigns a name the run holds.
@@ -361,7 +443,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The first number and the end (exclusive) of the range `iter`, when both its bounds fold.
     fn folded_range(&mut self, scope: &ElaboratorScope, iter: BodyExpressionId) -> Option<(i128, i128)> {
-        let BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } = self.state.design.expression_node(self.peel_parentheses(iter)).kind else { return None };
+        let BodyExpressionKind::Range { low: Some(low), high: Some(high), inclusive } = self.state.design.expression_node(self.named_place(scope, iter)).kind else { return None };
         let (TypeConstant::Integer(first), TypeConstant::Integer(last)) = (self.analog().fold_scalar(scope, low)?, self.analog().fold_scalar(scope, high)?) else { return None };
         Some((first, if inclusive { last.checked_add(1)? } else { last }))
     }
@@ -371,7 +453,7 @@ impl FunctionLowering<'_, '_, '_> {
     fn first_pass(&mut self, scope: &ElaboratorScope, looped: BodyExpressionId) -> Option<SymbolicPass> {
         let node = self.state.design.expression_node(looped);
         let BodyExpressionKind::For { iter, .. } = &node.kind else {
-            return Some(SymbolicPass { looped, position: 0, end: None, sequence: None });
+            return Some(SymbolicPass { looped, position: 0, end: None, sequence: None, tested: false });
         };
         let (iter, span) = (*iter, node.span);
         let (first, end, sequence) = if let Some((first, end)) = self.folded_range(scope, iter) {
@@ -388,7 +470,7 @@ impl FunctionLowering<'_, '_, '_> {
             self.report_too_many(scope, span);
             return None;
         }
-        Some(SymbolicPass { looped, position: first, end: Some(end), sequence })
+        Some(SymbolicPass { looped, position: first, end: Some(end), sequence, tested: false })
     }
 
     /// `E0104`: the loop at `span` runs past the most passes a loop is run for at elaboration (§1 rule 11).
@@ -400,6 +482,9 @@ impl FunctionLowering<'_, '_, '_> {
     /// Runs the pass `pass` of its loop: its body and then the next pass, unless the loop is over. `None` after a diagnostic.
     fn run_event_pass(&mut self, scope: &mut ElaboratorScope, pass: SymbolicPass, steps: &mut Vec<SymbolicStep>) -> Option<EventFlow> {
         let node = self.state.design.expression_node(pass.looped);
+        if !pass.tested {
+            self.forget_operands_of(scope, pass.looped);
+        }
         match &node.kind {
             BodyExpressionKind::For { pattern, body, .. } => {
                 if pass.end.is_none_or(|end| pass.position >= end) {
@@ -411,6 +496,10 @@ impl FunctionLowering<'_, '_, '_> {
             BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } if pass.position >= TRIPS => {
                 self.report_too_many(scope, node.span);
                 return None;
+            }
+            BodyExpressionKind::While { condition, .. } if self.runs_ahead(scope, BodyWalk::new(self.state.design).tested(*condition)) => {
+                steps.push(SymbolicStep::Pass(SymbolicPass { tested: true, ..pass }));
+                self.push_operand(steps, BodyWalk::new(self.state.design).tested(*condition));
             }
             BodyExpressionKind::While { condition, body } => {
                 let selector = self.analog().selector_of(*condition);
@@ -429,13 +518,14 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Pushes the statements `body` of the pass `pass` and, to run after them, the pass that follows it.
     fn push_pass(&mut self, steps: &mut Vec<SymbolicStep>, pass: SymbolicPass, body: &BlockNode) {
-        steps.push(SymbolicStep::Pass(SymbolicPass { position: pass.position + 1, ..pass }));
+        steps.push(SymbolicStep::Pass(SymbolicPass { position: pass.position + 1, tested: false, ..pass }));
         self.analog().push_block(steps, &body.statements, SymbolicTarget::Statement);
     }
 
     /// `break` and `break value`: the innermost loop is over, and what takes its value takes `value`. `None` when no loop is open,
     /// which the check refuses.
     fn leave_loop(&mut self, value: Option<BodyExpressionId>, steps: &mut Vec<SymbolicStep>) -> Option<()> {
+        self.leave_tested_loops(steps);
         while let Some(step) = steps.pop() {
             if let SymbolicStep::LoopEnd(target) = step {
                 steps.extend(value.map(|expression| SymbolicStep::Expression { expression, target }));
@@ -448,6 +538,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// `continue`: the next pass of the innermost loop. `None` when no loop is open, which the check refuses.
     fn next_pass(&mut self, steps: &mut Vec<SymbolicStep>) -> Option<()> {
+        self.leave_tested_loops(steps);
         while let Some(step) = steps.last() {
             if matches!(step, SymbolicStep::Pass(_)) {
                 return Some(());
@@ -456,5 +547,14 @@ impl FunctionLowering<'_, '_, '_> {
         }
         self.internal_error("a `continue` outside a loop reached the body of a function that returns an `Event`");
         None
+    }
+
+    /// Drops the loops whose `while` condition is being run, the innermost ones: a `break` and a `continue` there are of the loop around
+    /// them (§1.8.10).
+    fn leave_tested_loops(&self, steps: &mut Vec<SymbolicStep>) {
+        while let Some(at) = steps.iter().rposition(|step| matches!(step, SymbolicStep::Pass(_) | SymbolicStep::LoopEnd(_))).filter(|at| matches!(&steps[*at], SymbolicStep::Pass(pass) if pass.tested)) {
+            let end = steps[..at].iter().rposition(|step| matches!(step, SymbolicStep::LoopEnd(_)));
+            steps.truncate(end.unwrap_or(0));
+        }
     }
 }

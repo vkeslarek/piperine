@@ -14,6 +14,7 @@ use crate::elaboration::digital::references::BoundReference;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::digital::emitting_callables::{CapturedNames, EmittingCallable};
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
+use crate::elaboration::value::operand_exits::HeldOperand;
 use super::unroll::DEPTH;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
@@ -47,6 +48,8 @@ pub(in crate::elaboration) struct Environment {
     emitting: BTreeMap<DeclarationId, EmittingCallable>,
     /// A name that holds an event: its source and the environment of the point it was bound at.
     events: BTreeMap<DeclarationId, EventSourceBinding>,
+    /// What each operand that ran already holds.
+    held: BTreeMap<BodyExpressionId, HeldOperand>,
 }
 
 impl Environment {
@@ -65,6 +68,7 @@ impl Environment {
             callables: scope.values.callables.clone(),
             emitting: scope.digital.emitting.clone(),
             events: scope.digital.event_sources.clone(),
+            held: scope.values.held.clone(),
         }
     }
 
@@ -97,6 +101,7 @@ impl Environment {
         scope.values.callables = self.callables;
         scope.digital.emitting = self.emitting;
         scope.digital.event_sources = self.events;
+        scope.values.held = self.held;
     }
 }
 

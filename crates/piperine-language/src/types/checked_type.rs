@@ -315,6 +315,9 @@ impl Nominal {
 }
 
 impl CheckedType {
+    /// What a message calls the type of an expression that never gives a value (§1.5.16).
+    pub(in crate::types) const NEVER_NAME: &'static str = "!";
+
     /// Whether a value of this type is one of the elaboration alone, which no carrier holds (§1 rule 9, §13 rule 8): a
     /// text, a range, an iterator, a module template or an `Event`.
     pub fn is_elaboration_value(&self) -> bool {
@@ -1079,7 +1082,7 @@ impl CheckedType {
             }
             CheckedType::Event => "Event".to_string(),
             CheckedType::Str => "str".to_string(),
-            CheckedType::Never => "!".to_string(),
+            CheckedType::Never => Self::NEVER_NAME.to_string(),
             CheckedType::Struct(nominal) => match &design.declaration_data(nominal.declaration).name {
                 Some(_) => format!("struct `{}`", self.spell_source(design, spelling)),
                 None => "struct".to_string(),

@@ -3,6 +3,7 @@
 use crate::elaboration::constants::{Bindings};
 use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee, CheckedType};
+use crate::elaboration::value::operand_exits::HeldOperand;
 use super::{Elaboration, ElaboratorScope};
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -12,6 +13,18 @@ impl<'d, 't> Elaboration<'d, 't> {
             expr = *inner;
         }
         expr
+    }
+
+    /// What names the node, the carrier or the function `expr` is in `scope`: `expr` without its parentheses, or the arm the run of its
+    /// body took, when it is an operand that ran already (`value/operand_exits.rs`).
+    pub(in crate::elaboration) fn named_place(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> BodyExpressionId {
+        let mut at = self.peel_parentheses(expr);
+        while let Some(HeldOperand::Place(place)) = scope.values.held.get(&at)
+            && *place != at
+        {
+            at = self.peel_parentheses(*place);
+        }
+        at
     }
 
     /// Whether `ty` is the type of a bundle.

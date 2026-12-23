@@ -42,6 +42,7 @@ mod ids;
 mod index; mod intrinsic_binding; mod language_items;
 mod lower;
 mod meta;
+mod operands;
 mod reflect;
 mod resolve;
 mod resolution;

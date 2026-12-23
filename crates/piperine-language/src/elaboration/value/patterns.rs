@@ -16,9 +16,10 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::compound::EnumLayout;
+use super::operand_exits::ExitArms;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId};
+use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LiteralKind, PatternId, BodyPatternKind, BodyWalk, PomResolution, BodyStatementId};
 
 /// The scrutinee of a `match`, as each test reads it.
 pub(in crate::elaboration) enum PatternSubject {
@@ -324,6 +325,8 @@ impl ValueLowering<'_, '_, '_> {
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, &origin);
+        // the test is a decision of the run, as the condition of an `if` is: a `break` in an arm sets a flag
+        scope.values.decisions += 1;
         let arm = AnalogLowering::enter_arm(scope, Some(test), true);
         let lets = self.binding_lets(&names);
         let taken = self.bound_block(scope, lets, &then.statements, then.span);
@@ -334,6 +337,7 @@ impl ValueLowering<'_, '_, '_> {
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),
         };
         AnalogLowering::leave_arm(scope, arm);
+        scope.values.decisions -= 1;
         let (taken, otherwise) = (taken?, otherwise?);
         let (taken, otherwise) = (self.fit_to(taken, &base), self.fit_to(otherwise, &base));
         let ty = base;
@@ -347,11 +351,47 @@ impl ValueLowering<'_, '_, '_> {
     /// `while let p = e { body }` as `loop { let s = e; if test(s, p) { let names; body } else { break } }`,
     /// `e` read again at each iteration.
     pub(super) fn lower_while_let(&mut self, scope: &mut ElaboratorScope, pat: PatternId, scrutinee: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
-        scope.values.loops.push(super::control::ValueLoopFrame);
+        if BodyWalk::new(self.state.design).leaves_a_loop(scrutinee) {
+            return self.lower_while_let_left(scope, pat, scrutinee, body, origin);
+        }
+        scope.values.loops.push(super::control::ValueLoopFrame { value: ValueType::Unit });
         let looped = self.lower_while_let_body(scope, pat, scrutinee, body, &origin);
         scope.values.loops.pop();
         let body = looped?;
         Some(self.emit(Expression::Loop { body }, ValueType::Unit, origin))
+    }
+
+    /// A `while let` whose subject may leave the loop around it (§1.8.10): the subject runs in the condition, outside its own loop,
+    /// `{ let mut s; while { s = e; test(s, p) } { let names; body } }`.
+    fn lower_while_let_left(&mut self, scope: &mut ElaboratorScope, pat: PatternId, scrutinee: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
+        let subject_type = self.typed(scrutinee).and_then(|held| self.computed_value_type(&held))?;
+        let zero = self.zero(&subject_type, origin.clone())?;
+        let mut statements = Vec::new();
+        let local = self.hold_mutable(scope, &mut statements, "subject", zero);
+        let mut bindings = Vec::new();
+        let condition = self.lower_in_block(scope, |values, scope| {
+            let (mut tested, mut arms) = (Vec::new(), ExitArms::opened_in(scope));
+            let value = values.lower_expression(scope, scrutinee)?;
+            values.place_declared(scope, &mut tested, 0);
+            let value = values.fit_to(value, &subject_type);
+            tested.push(values.assign_local(local, value));
+            values.enter_exit_arms(scope, &mut arms, tested.len());
+            let matched = values.test_pattern(scope, &PatternSubject::Local(local, subject_type.clone()), pat)?;
+            let test = values.condition_of(&matched, &origin);
+            bindings = matched.bindings;
+            let test = values.close_exit_arms(scope, &mut tested, arms, Some(test))?;
+            Some(values.after_statements(tested, test))
+        })?;
+        let names = self.bind_names(scope, &bindings)?;
+        let lets = self.binding_lets(&names);
+        scope.values.loops.push(super::control::ValueLoopFrame { value: ValueType::Unit });
+        let taken = self.bound_block(scope, lets, &body.statements, body.span);
+        scope.values.loops.pop();
+        let taken = self.fit_to(taken?, &ValueType::Unit);
+        let step = self.statement(Statement::Expression(taken));
+        let looped = self.emit(Expression::While { condition, body: vec![step] }, ValueType::Unit, origin.clone());
+        statements.push(self.statement(Statement::Expression(looped)));
+        Some(self.emit(Expression::Block { statements, value: None }, ValueType::Unit, origin))
     }
 
     /// The statements of the loop of a `while let`: the subject, then the `if` that runs the body
@@ -372,20 +412,27 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `let p = e else { diverge };`: the subject, the `if` that runs the else block when the test
-    /// fails, then the names (§1.7.6).
-    pub(super) fn lower_let_else(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: PatternId, init: BodyExpressionId, otherwise: &BlockNode, file: FileId) -> bool {
+    /// fails, then the names (§1.7.6), bound in the arms of `arms` where the block took no exit of an unrolled loop.
+    pub(super) fn lower_let_else(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, arms: &mut ExitArms, (pat, init): (PatternId, BodyExpressionId), otherwise: &BlockNode) -> bool {
         let Some((subject, prelude)) = self.subject_of(scope, init) else { return false };
         let Some(matched) = self.test_pattern(scope, &subject, pat) else { return false };
         let Some(names) = self.bind_names(scope, &matched.bindings) else { return false };
         out.extend(prelude);
         if let Some(test) = matched.test {
+            let file = self.state.design.declaration_data(self.state.design.pattern_node(pat).owner).file;
             let origin = self.state.locator.origin(file, otherwise.span);
             let failed = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: test }, ValueType::Bool, origin.clone());
-            let Some(leave) = self.lower_block(scope, file, &otherwise.statements, otherwise.span) else { return false };
+            scope.values.decisions += 1;
+            let arm = AnalogLowering::enter_arm(scope, Some(failed), true);
+            let leave = self.lower_block(scope, file, &otherwise.statements, otherwise.span);
+            AnalogLowering::leave_arm(scope, arm);
+            scope.values.decisions -= 1;
+            let Some(leave) = leave else { return false };
             let leave = self.fit_to(leave, &ValueType::Unit);
             let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
             let guard = self.emit(Expression::If { condition: failed, then: leave, otherwise: nothing }, ValueType::Unit, origin);
             out.push(self.statement(Statement::Expression(guard)));
+            self.enter_exit_arms(scope, arms, out.len());
         }
         let lets = self.binding_lets(&names);
         out.extend(lets);

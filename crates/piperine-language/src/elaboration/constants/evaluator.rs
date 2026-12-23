@@ -413,6 +413,9 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What `expr` folds to as it is written, before any lift.
     fn fold_written(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if let Some(held) = self.held_operand(expr, bindings) {
+            return held;
+        }
         let kind = self.design.expression_node(expr).kind.clone();
         match &kind {
             BodyExpressionKind::Literal(lit) => self.literal(expr, &lit.kind),

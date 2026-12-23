@@ -226,7 +226,8 @@ impl AnalogLowering<'_, '_, '_> {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
-        let unrolled = UnrolledLoop::opened_in(scope);
+        let may_leave = inside.iter().any(|expr| matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Break(_) | BodyExpressionKind::Continue));
+        let unrolled = UnrolledLoop::opened_in(scope, may_leave);
         scope.values.unrolled_loops.push(unrolled);
         let opened = out.len();
         let outer_exit = scope.values.unrolled_exit.take();

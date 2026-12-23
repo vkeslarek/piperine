@@ -586,7 +586,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut loop_body = LoopBody::default();
         let element = self.element(scope, &prepared, prepared.stages.len(), j, &mut loop_body, &origin)?;
         self.bind_pattern(scope, pat, element, &mut loop_body.statements)?;
-        let user = self.lower_loop_body(scope, body)?;
+        let user = self.lower_loop_body(scope, body, ValueType::Unit)?;
         loop_body.statements.extend(user);
         let guarded = self.guarded(loop_body, &origin);
         stmts.push(self.loop_over(&prepared, counter, guarded, &origin));

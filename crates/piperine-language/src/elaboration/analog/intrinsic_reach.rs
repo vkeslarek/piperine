@@ -46,7 +46,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// What a call of the value `expression` runs when it reaches an intrinsic: the closure or the function it is, through
     /// the `let`s and the parameters that name it. `None` for any other value.
     pub(in crate::elaboration) fn intrinsic_callable(&self, scope: &ElaboratorScope, expression: BodyExpressionId) -> Option<(IntrinsicCallable, IntrinsicReach)> {
-        let mut current = self.peel_parentheses(expression);
+        let mut current = self.named_place(scope, expression);
         let mut bound_as = None;
         let mut seen = BTreeSet::new();
         loop {
@@ -115,12 +115,13 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// [`Self::callable_environment`] in code that runs at elaboration, whose names hold no local.
     pub(in crate::elaboration) fn held_callable(&self, scope: &ElaboratorScope, source: BodyExpressionId) -> (BodyExpressionId, Rc<CapturedNames>) {
+        let source = self.named_place(scope, source);
         self.named_callable(scope, source).unwrap_or_else(|| (source, Rc::new(CapturedNames::of(scope, self.state.constants.substitution().clone()))))
     }
 
     /// What the name `source` stands for and the names that is read among, when it names a function or a closure bound here.
     fn named_callable(&self, scope: &ElaboratorScope, source: BodyExpressionId) -> Option<(BodyExpressionId, Rc<CapturedNames>)> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(source)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.named_place(scope, source)).kind else { return None };
         let PomResolution::Declaration(named) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
         Some((scope.values.let_sources.get(&named).copied()?, scope.values.callable_environments.get(&named)?.clone()))
     }

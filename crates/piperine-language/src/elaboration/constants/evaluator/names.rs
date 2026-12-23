@@ -1,5 +1,6 @@
 //! Names in a const expression: a path read as a param, a `const` item, a `let` of the body or a variant, and the trait items it reaches (§3.9).
 
+use crate::elaboration::constants::HeldConstant;
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use piperine_ir::TypeConstant;
 use crate::refusal::forms::{ValueForm};
@@ -99,6 +100,15 @@ impl ConstEval<'_, '_> {
             None if self.probing() => Ok(self.unknown_from(ConstFault::UnboundParam { expression: expr, param: decl })),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
         }
+    }
+
+    /// What the operand `expr` is when it ran before this evaluation (`Bindings::held`); `None` for one that did not.
+    pub(super) fn held_operand(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        Some(match bindings.held(expr)?.clone() {
+            HeldConstant::Known(constant) => Ok(constant),
+            HeldConstant::Composite(tree) => Ok(self.adopt(&tree)),
+            HeldConstant::AtRun => Err(ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() }),
+        })
     }
 
     /// A function parameter or a binding read at `expr`.

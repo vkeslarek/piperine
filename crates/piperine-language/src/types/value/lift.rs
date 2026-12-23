@@ -88,7 +88,7 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.lift_choice = outer;
         self.state.values.lift_argument = outer_argument;
         self.state.values.lift_expected = outer_expected;
-        let Some(found) = typed.map(|found| self.resolved(&found)) else { return };
+        let Some(found) = typed.map(|found| self.resolved(&found)).filter(|found| !self.settles_an_exit(expr, found, expected)) else { return };
         // every value part, of every branch and arm, read once the argument is typed, so their order decides nothing
         let mut choice = LiftChoice::start(candidates.len());
         self.narrow_by_parts(expr, &alternatives, &mut choice);
@@ -131,6 +131,15 @@ impl ExpressionTyping<'_, '_> {
                 self.two_lifts(expr, expected, &accepted);
             }
         }
+    }
+
+    /// Whether the argument `expr` is an exit, found to be `found`: it gives no value to lift and fits `expected` (§1.5.16).
+    fn settles_an_exit(&mut self, expr: BodyExpressionId, found: &CheckedType, expected: &CheckedType) -> bool {
+        let is_an_exit = *found == CheckedType::Never;
+        if is_an_exit {
+            self.settle_checked(expr, Some(found.clone()), expected);
+        }
+        is_an_exit
     }
 
     /// The type of `expr`, typed once where a `Lift` position (§3.2.3) wants one of `alternatives`: the type the parameter's

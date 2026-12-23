@@ -441,6 +441,46 @@ fn a_right_operand_that_assigns_a_captured_local_is_refused_for_every_logical_op
 }
 
 #[test]
+fn an_exit_in_an_operand_runs_after_the_operands_before_it() {
+    // §1.5.16 and §1.5.18, by hand in a param value: `counted` reaches `n` = 2, `w` = 1.5 and leaves in the operand after the block
+    // that counts, 1.5 + 100 * 2; `nested` returns 7 from the argument of the argument; `chosen` leaves the `for` in its third pass,
+    // from the condition of the `while`, with 3 + 20
+    let items = "fn twice(x: f64) -> f64 { 2.0 * x }\n\
+                 fn counted(x: f64) -> f64 { let (n, w) = (0.0, x); loop { w = { n += 1.0; w } + (if w > 1.0 { break w + 100.0 * n } else { 1.0 }); } }\n\
+                 fn nested(x: f64) -> f64 { 1.0 + twice(x + twice(return x + 6.5)) }\n\
+                 fn chosen(x: f64) -> f64 { let (n, w) = (0.0, x - 0.5); for i in 0..5 { while (if i == 2 { break } else { w < 3.0 }) { w += 1.0; } n += 10.0; } w + n }";
+    for (position, source) in ThreePositions::sources(items, "counted(0.5) + 1000.0 * nested(0.5) + 1000000.0 * chosen(0.5)") {
+        let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|refused| panic!("{position}: {refused:?}"));
+        if position == "a param value" {
+            let values: Vec<String> = ir.instance_at("Top.s").expect("the instance").params().iter().map(|value| value.to_string()).collect();
+            assert_eq!(values, ["23007201.5"], "{position}");
+            continue;
+        }
+        // the operand before the exit is written before it, and nothing after it
+        let nested = IrReading::function_text(&ir, "nested");
+        assert!(nested.contains("return (x + 6.5)") && !nested.contains("twice"), "{position}: {nested}");
+    }
+}
+
+#[test]
+fn a_return_in_a_loop_leaves_the_inlined_function_around_it() {
+    // §1.8.11: a function that emits is lowered where it is called, so its `return` leaves the loops of its body one by one, each
+    // before what reads the value of the loop, wherever the loop stands
+    for body in [
+        "let y = 1.0 + loop { if x > 2.0 { return 5.0; } x += 1.0; if x > 9.0 { break x; } }; emit(\"seen\", x: y); y",
+        "let y = loop { if x > 2.0 { return 5.0; } break 1.0; }; y + 1.0",
+        "loop { if x > 2.0 { return 5.0; } x += 1.0; }",
+        "let y = 0.0; y = loop { x += 1.0; if x > 2.0 { return x; } if x < 0.0 { break x; } }; y",
+        "if loop { x += 1.0; if x > 2.0 { return x; } if x < 0.0 { break true; } } { 1.0 } else { 2.0 }",
+        "for i in 0..3 { let y = 1.0 + loop { if x > 2.0 { return 5.0; } x += 1.0; break x; }; x = y; } x",
+    ] {
+        let items = format!("fn noted(given: f64) -> f64 {{ let x = given; emit(\"called\", x: x); {body} }}");
+        let source = format!("{items}\nmodule Top(in clk: Bit, in level: Bit<f64>, out q: Bit<f64> = 0.0) {{}}\ndigital for Top {{ on clk.rise() {{ q <- noted(level); }} }}");
+        SourceElaboration::run(&source, "Top").unwrap_or_else(|refused| panic!("{body}: {refused:?}"));
+    }
+}
+
+#[test]
 fn a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure() {
     // H.10 and §1.5.15: the right operand of `||` is the closure `|| rhs`, so its `?` and its `return` leave that closure, not the
     // function: `pick(None)` gives `Some(-1 + 100)` (the impl reads the closure's `None` as -1), `pick(Some(3))` gives `Some(6 + 100)`,

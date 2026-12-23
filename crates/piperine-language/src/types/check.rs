@@ -457,8 +457,11 @@ impl<'d> Checker<'d> {
     }
 
     /// A mismatch under the code of the rule that was broken; a read through an untyped template is the module concern's to
-    /// report, so it is asked first.
+    /// report, so it is asked first. An expression that never gives a value fits any type (§1.5.16).
     pub(super) fn mismatch_coded(&mut self, file: FileId, span: Span, code: &'static str, expected: &str, found: &str) {
+        if found == CheckedType::NEVER_NAME {
+            return;
+        }
         if self.modules().untyped_template_read(file, span, found) {
             return;
         }

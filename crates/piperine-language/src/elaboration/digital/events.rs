@@ -28,9 +28,10 @@ use piperine_ir::{BinaryOp, Event, EventSource, Expression, ExpressionId as Lowe
 use super::elements::ElementLookup;
 use super::event_values::EventPart;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId};
+use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyWalk};
 use crate::types::{Builtin, Callee};
 
 /// One disjunct of a head: what fires it, and its guard split in two.
@@ -216,11 +217,17 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn disjuncts(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<Vec<Disjunct>> {
         let node = self.state.design.expression_node(expr).clone();
         let origin = self.expression_origin(expr);
+        // an operand that ran already is the event it gave (`functions/event_runs.rs`)
+        if let Some(HeldOperand::Event(binding)) = scope.values.held.get(&expr).cloned() {
+            return self.bound_event_disjuncts(scope, &binding);
+        }
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.disjuncts(scope, *inner),
             BodyExpressionKind::Binary { op: BinaryOperator::Or, left: lhs, right: rhs } => {
                 let left = self.disjuncts(scope, *lhs);
-                let right = self.disjuncts(scope, *rhs);
+                // the right operand is the closure `|| rhs` (H.10), run as the body it is where a `return` in it leaves it
+                let leaves = BodyWalk::new(self.state.design).leaves(*rhs);
+                let right = if leaves { self.functions().chosen_event_disjuncts(scope, *rhs) } else { self.disjuncts(scope, *rhs) };
                 let mut all = left?;
                 all.extend(right?);
                 Some(all)
@@ -331,6 +338,13 @@ impl DigitalLowering<'_, '_, '_> {
     fn guard(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, d: &mut Disjunct) -> Option<()> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.guard(scope, *inner, d),
+            // a `return` in it leaves the closure the right operand of `&&` is (H.10) with the value of the whole of it
+            _ if BodyWalk::new(self.state.design).leaves(expr) => {
+                let (before, origin) = (scope.values.locals.len(), self.expression_origin(expr));
+                let lowered = self.values().lower_operand_call(scope, expr, origin)?;
+                self.add_conjunct(scope, lowered, before, d);
+                Some(())
+            }
             BodyExpressionKind::Binary { op: BinaryOperator::And, left: lhs, right: rhs } => {
                 let (lhs, rhs) = (*lhs, *rhs);
                 self.guard(scope, lhs, d)?;
@@ -422,7 +436,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The index among the params of the body of the param a receiver names, when it is one of the
     /// body's own (frame 0): `r.changed()` and `r.prev()` read its pin (§5.3.1).
     pub(super) fn param_of(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(expr)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.named_place(scope, expr)).kind else { return None };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
         if scope.values.frame != 0 || !matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_)) {
             return None;
@@ -432,7 +446,8 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The carrier of the body a receiver names, in the frame of `scope`.
     pub(super) fn carrier_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<u32> {
-        let node = self.state.design.expression_node(self.peel_parentheses(expr)).clone();
+        let expr = self.named_place(scope, expr);
+        let node = self.state.design.expression_node(expr).clone();
         // a call that returns the reference it was given is that carrier
         if let BodyExpressionKind::Call { .. } = &node.kind
             && let Some(argument) = self.returned_argument(expr)
@@ -440,8 +455,7 @@ impl DigitalLowering<'_, '_, '_> {
             return self.carrier_of(scope, argument);
         }
         if let BodyExpressionKind::Field { .. } = &node.kind {
-            let peeled = self.peel_parentheses(expr);
-            return self.elaboration.structure().reached_carrier(scope, peeled);
+            return self.elaboration.structure().reached_carrier(scope, expr);
         }
         if let BodyExpressionKind::Path(path) = &node.kind
             && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)

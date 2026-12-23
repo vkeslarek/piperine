@@ -16,6 +16,7 @@ use super::DigitalLowering;
 use super::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::msl::Span;
 use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, PathId, PatternId, PomResolution};
 use crate::refusal::forms::AnalogForm;
@@ -125,6 +126,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// parameter of an inlined function, a choice, a part of an aggregate a local holds. It is then lowered as any `bool` is;
     /// otherwise it names an event of the body, read by `fired` (`event_reads.rs`).
     pub(in crate::elaboration) fn event_is_held(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        // an operand that ran already is what it gave (`value/operand_exits.rs`)
+        match scope.values.held.get(&expr) {
+            Some(HeldOperand::Event(_)) => return false,
+            Some(HeldOperand::Value(_)) => return true,
+            _ => {}
+        }
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.event_is_held(scope, *inner),
@@ -190,7 +197,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The disjuncts of the part asked for of what `binding` holds: of the value last assigned to it, or of its source. `None` after a
     /// diagnostic.
-    fn bound_event_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: &EventSourceBinding) -> Option<Vec<Disjunct>> {
+    pub(super) fn bound_event_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: &EventSourceBinding) -> Option<Vec<Disjunct>> {
         let asked = scope.digital.event_parts.len();
         let reaches = |path: &[EventPart]| path.len() <= asked && scope.digital.event_parts.iter().rev().zip(path).all(|(asked, part)| asked == part);
         if let Some((path, held)) = binding.assigned.iter().rev().find(|(path, _)| reaches(path)) {

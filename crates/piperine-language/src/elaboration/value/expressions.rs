@@ -14,6 +14,7 @@ use crate::elaboration::digital::elements::DigitalElementPart;
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::digital::references::ReferenceSelection;
 use super::compound::EnumLayout;
+use super::operand_exits::ExitArms;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
@@ -22,7 +23,7 @@ use crate::refusal::forms::{AnalogForm, StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
+use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, BodyWalk, SyntaxUnaryOperator};
 use crate::types::{Callee, CalleeMethod, CheckedType};
 use crate::evaluation::Evaluator;
 use super::residual_lowering::ResidualValueLowering;
@@ -146,21 +147,50 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `expr` lowered as written, form by form: the residual of a position that asks no known value.
     pub(super) fn lower_expression_as_written(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
-        match self.state.types.lifted(expr).filter(|_| scope.values.payload != Some(expr)).cloned() {
+        match self.state.types.lifted(expr).filter(|_| scope.values.payload != Some(expr) && !BodyWalk::new(self.state.design).always_leaves(expr)).cloned() {
             // an argument the checker lifted is the `lift` of its `Lift` impl applied to it (§3.2.3): `Some` of it for a `T?`
             Some(lift) => self.lower_expression_unchecked(scope, expr).and_then(|written| self.lower_lift(scope, expr, &lift, written)),
-            None => self.lower_expression_unchecked(scope, expr),
+            None => self.lower_unlifted(scope, expr),
         }
     }
 
+    /// `expr` lowered form by form, before any lift the checker recorded on it: one that never gives a value has the type its
+    /// position gives it (§1.5.16). `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_unlifted(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        let lowered = self.lower_expression_unchecked(scope, expr)?;
+        let of_a_choice = scope.values.chosen_operand.is_some() || scope.values.reference_selection.is_some();
+        if of_a_choice || !self.state.values.divergences.diverges(lowered) || self.state.types.lifted(expr).is_some() {
+            return Some(lowered);
+        }
+        let wanted = self.typed(expr).filter(|wanted| *wanted != CheckedType::Never).and_then(|wanted| self.computed_value_type(&wanted));
+        Some(match wanted {
+            Some(wanted) => self.fit_to(lowered, &wanted),
+            None => lowered,
+        })
+    }
+
     /// Lowers an expression to IR, returning `None` on failure without the caller's fallback diagnostic.
-    fn lower_expression_unchecked(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+    pub(super) fn lower_expression_unchecked(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        match scope.values.held.get(&expr) {
+            None => {}
+            Some(held) => {
+                let held = held.clone();
+                return self.read_held_operand(scope, expr, held);
+            }
+        }
+        if BodyWalk::new(self.state.design).an_operand_leaves(expr) {
+            let origin = self.expression_origin(expr);
+            return self.lower_left_by_an_operand(scope, expr, origin);
+        }
+        if self.reads_an_unsettled_operand(scope, expr) {
+            return self.lower_after_operands(scope, expr);
+        }
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
         // Where a reference is being bound, an expression that gives it is lowered as the pair of the place it names, and a call
         // that does not is a value of its own (`digital/references.rs`).
-        let selects = scope.values.reference_selection.as_ref().map(|selection| selection.selects(expr) && self.typed(expr) != Some(CheckedType::Never));
+        let selects = scope.values.reference_selection.as_ref().map(|selection| selection.selects(expr) && self.typed(expr) != Some(CheckedType::Never) && !BodyWalk::new(self.state.design).always_leaves(expr));
         match (selects, &node.kind) {
             (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) => {}
             (Some(true), BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }) => {
@@ -275,9 +305,12 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::If { condition: cond, then, else_ } => self.lower_if(scope, expr, *cond, &then.statements, *else_, ty, origin),
             BodyExpressionKind::Block(block) => self.lower_block(scope, file, &block.statements, node.span),
             BodyExpressionKind::Assign { .. } => self.lower_assignment_expression(scope, expr, origin),
-            BodyExpressionKind::While { condition: cond, body } => self.lower_while(scope, *cond, body, origin),
-            BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin),
-            BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_for(scope, *pat, *iter, body, origin),
+            BodyExpressionKind::While { condition: cond, body } => self.lower_looped(scope, false, origin.clone(), |values, scope| values.lower_while(scope, *cond, body, origin)),
+            BodyExpressionKind::Loop { body } => {
+                let never_ends = matches!(self.typed(expr), Some(CheckedType::Never));
+                self.lower_looped(scope, never_ends, origin.clone(), |values, scope| values.lower_loop(scope, body, ty, never_ends, origin))
+            }
+            BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_looped(scope, false, origin.clone(), |values, scope| values.lower_for(scope, *pat, *iter, body, origin)),
             BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
             BodyExpressionKind::Continue => self.lower_continue(scope, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
@@ -865,38 +898,36 @@ impl ValueLowering<'_, '_, '_> {
         let mut value = None;
         let mut ok = true;
         let outer = std::mem::take(&mut scope.values.pending);
-        let mut after_exits: Vec<(usize, Vec<super::state::RuntimeExit>)> = Vec::new();
+        let (mut arms, held) = (ExitArms::opened_in(scope), scope.values.held.clone());
         scope.values.named.open(scope.values.locals.len());
         for (i, stmt) in stmts.iter().enumerate() {
             // a statement a parent's read of an `analog` `let` does not need (`analog_slice.rs`)
             if scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(*stmt)) {
                 continue;
             }
-            let start = out.len();
-            let exits_before = Self::recorded_exits(scope);
             let node = self.state.design.statement_node(*stmt).clone();
             let file = self.state.design.declaration_data(node.owner).file;
             let carried = std::mem::replace(&mut ok, true);
-            ok &= self.lower_statement(scope, &mut out, &node, (i, stmts.len()), &mut value);
+            // the operands before an exit of an unrolled loop run first, and the statement only where it did not leave (`operand_exits.rs`)
+            let binds_an_exit = self.binds_an_exit(&node);
+            let settled = if binds_an_exit { Some(true) } else { self.settle_statement(scope, &mut out, &mut arms, &node) };
+            let start = out.len();
+            ok &= match settled {
+                Some(true) => self.lower_statement(scope, &mut out, &mut arms, &node, (i, stmts.len()), &mut value),
+                Some(false) => true,
+                None => false,
+            };
             // a statement that failed to lower while nothing was reported is refused by name: nothing vanishes silently (a failure that rests on an earlier diagnostic, such as an unreadable file, keeps that one)
             if !ok && self.state.diagnostics.is_empty() {
                 self.refuse_silent_failure(file, node.span, ValueForm::Statement);
             }
             ok &= carried;
-            // a statement that is the value of its block leaves the flag to the code that takes the value
-            if value.is_none() && scope.values.inline_exits.last_mut().is_some_and(|frame| std::mem::take(&mut frame.loop_flagged)) {
-                let origin = self.state.locator.origin(file, node.span);
-                out.push(self.leave_if_inlined_return_ran(scope, origin));
-            }
-            let mut declared = std::mem::take(&mut scope.values.pending);
-            // the body `let`s the statement bound in this block go first (`bound_lets.rs`)
-            declared.splice(0..0, scope.values.named.take_statements());
-            out.splice(start..start, declared);
+            self.place_declared(scope, &mut out, start);
             // a `break` or `continue` of an unrolled loop was decided in this statement: the statements after it are not lowered
             if scope.values.unrolled_exit.is_some() {
                 break;
             }
-            if self.ends_expanded_code(scope, &out) {
+            if binds_an_exit || self.ends_expanded_code(scope, &out) {
                 break;
             }
             // nothing follows the tail: its own exits guard no statement of this block
@@ -904,28 +935,28 @@ impl ValueLowering<'_, '_, '_> {
                 continue;
             }
             // one decided in the run was met: the statements after it are lowered in the arm where it did not happen
-            let entered = self.enter_after_exits(scope, exits_before, false);
-            if !entered.is_empty() {
-                after_exits.push((out.len(), entered));
-            }
+            self.enter_exit_arms(scope, &mut arms, out.len());
         }
-        // a block's tail that gives no value is its last statement: it runs only where no exit before it did
-        if !after_exits.is_empty() && let Some(tail) = value.take_if(|tail| self.type_of(*tail) == ValueType::Unit) {
-            out.push(self.statement(Statement::Expression(tail)));
-        }
-        self.guard_statements_after_exits(scope, &mut out, after_exits);
+        // the tail of a block runs only where no exit before it did
+        let value = self.close_exit_arms(scope, &mut out, arms, value);
+        scope.values.held = held;
         scope.values.named.close();
         scope.values.pending = outer;
         ok.then_some((out, value))
     }
 
     /// One statement of a block lowered into `out`: `position` is its index and the count of the statements of the block, `value`
-    /// takes the tail expression a block ends with. `false` after a diagnostic.
-    fn lower_statement(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, node: &crate::pom::StatementNode, position: (usize, usize), value: &mut Option<LoweredExpr>) -> bool {
+    /// takes the tail expression a block ends with, and `arms` the arms after an exit inside it. `false` after a diagnostic.
+    fn lower_statement(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, arms: &mut ExitArms, node: &crate::pom::StatementNode, position: (usize, usize), value: &mut Option<LoweredExpr>) -> bool {
         let file = self.state.design.declaration_data(node.owner).file;
         let (i, count) = position;
         let mut ok = true;
         match &node.kind {
+            // the initializer never gives the value the names would hold: the statement is the exit it is
+            BodyStatementKind::Let { initial_value: Some(init), .. } if self.binds_an_exit(node) => match self.lower_expression(scope, *init) {
+                Some(exit) => out.push(self.statement(Statement::Expression(exit))),
+                None => ok = false,
+            },
             // A module with neither a result nor a value input placed inside a behavior block has no instance to be yet (`GAPS.md` L95)
             BodyStatementKind::Let { initial_value: Some(placed), .. } | BodyStatementKind::Expression { expression: placed, .. } if self.places_module_that_is_not_hoisted_in_block(scope, *placed) => {
                 let span = self.state.design.expression_node(*placed).span;
@@ -934,7 +965,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => ok &= self.lower_let(scope, out, *pat, *init, file, node.span),
             // `let x;`: a local first assigned later (§1.7.5, `control.rs`).
-            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: Some(otherwise), .. } => ok &= self.lower_let_else(scope, out, *pat, *init, otherwise, file),
+            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: Some(otherwise), .. } => ok &= self.lower_let_else(scope, out, arms, (*pat, *init), otherwise),
             BodyStatementKind::Let { pattern: pat, initial_value: None, else_: None, .. } => ok &= self.lower_deferred_let(scope, out, *pat, file, node.span),
             // `place = value;` and `place op= value;` (§1.5.12, `control.rs`).
             BodyStatementKind::Expression { expression: expr, .. } if matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Assign { .. }) => ok &= self.lower_assignment(scope, out, *expr),

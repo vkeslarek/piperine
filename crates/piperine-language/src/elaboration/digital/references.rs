@@ -125,6 +125,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// What the name `binding` of a discrete reference type, a `let` or a parameter, stands for when it is given `init`; it is not bound
     /// yet. The choice the run makes is held by a local whose `let` is appended to `out`. `None` after a diagnostic.
     pub(super) fn named_reference(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, binding: DeclarationId, init: BodyExpressionId) -> Option<InlinedArgument> {
+        let init = self.named_place(scope, init);
         let init = self.returned_argument(init).unwrap_or(init);
         if let Some(reference) = self.chosen_reference(scope, init) {
             return Some(InlinedArgument::Reference { parameter: binding, reference });
@@ -141,7 +142,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// choice the run makes is `E0133` (P2.4), and an index on the way that does not fold `E0188`.
     pub(in crate::elaboration) fn lower_array_reference(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, init: BodyExpressionId) -> bool {
         let span = self.state.design.expression_node(init).span;
-        let peeled = self.peel_parentheses(init);
+        let peeled = self.named_place(scope, init);
         let named = match self.analog().folded_node(scope, peeled) {
             None => peeled,
             Some(Some(array)) => array.expression,
@@ -169,7 +170,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.not_folded(scope, span, "the element of a reference to an array of carriers");
                 return false;
             }
-            at = self.peel_parentheses(expression);
+            at = self.named_place(scope, expression);
         }
         true
     }
@@ -444,7 +445,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// What the name `expr` stands for when it is bound to a carrier the run chooses, itself or through the name it was bound to.
     pub(super) fn chosen_reference(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BoundReference> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(expr)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.named_place(scope, expr)).kind else { return None };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
         match (scope.digital.references.get(&decl), scope.digital.handles.get(&decl)) {
             (Some(reference), _) => Some(reference.clone()),

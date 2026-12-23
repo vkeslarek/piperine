@@ -16,6 +16,7 @@ use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, Expressi
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::constants::{ConstEval, ConstFault};
+use crate::elaboration::value::operand_exits::HeldOperand;
 use crate::evaluation::{EvaluationEnvironment, Evaluator};
 use crate::refusal::forms::ValueForm;
 use super::emitting_callables::{CapturedNames, InlinedArgument};
@@ -382,7 +383,13 @@ impl DigitalLowering<'_, '_, '_> {
     /// The text of `expr` (see [`Self::text_of`]), or why it has none.
     fn text_reading(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Result<String, MissingText> {
         let design = self.state.design;
-        let peeled = self.peel_parentheses(expr);
+        let peeled = self.named_place(scope, expr);
+        // an operand that ran already is the text it gave (`value/operand_exits.rs`)
+        match scope.values.held.get(&peeled) {
+            Some(HeldOperand::Text(text)) => return Ok(text.clone()),
+            Some(HeldOperand::Value(_)) => return Err(MissingText::NoText),
+            _ => {}
+        }
         if let Some(argument) = design.include_str_argument(peeled) {
             return self.included_text(scope, peeled, argument);
         }
