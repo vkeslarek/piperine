@@ -17,11 +17,11 @@ impl ParamBodies {
     /// A module of `REAL_PARAMS` `f64` params whose `analog` block sums them all into one source.
     fn reals() -> String {
         let params: Vec<String> = (0..Self::REAL_PARAMS).map(|index| format!("p{index}: f64 = {index}.0;")).collect();
-        let sum: Vec<String> = (0..Self::REAL_PARAMS).map(|index| format!("p{index}")).collect();
+        let sum: Vec<String> = (0..Self::REAL_PARAMS).map(|index| format!("v(p, gnd) +> p{index};")).collect();
         format!(
-            "module Many(p: Electrical) {{ {} }}\nanalog for Many {{ v(p, gnd) +> {}; }}\nmodule Bench() {{ signal a: Electrical; let many = Many(a); }}",
+            "module Many(p: Electrical) {{ {} }}\nanalog for Many {{ {} }}\nmodule Bench() {{ signal a: Electrical; let many = Many(a); }}",
             params.join(" "),
-            sum.join(" + ")
+            sum.join(" ")
         )
     }
 

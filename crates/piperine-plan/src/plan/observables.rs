@@ -13,6 +13,7 @@ use piperine_ir::{Body, DependencyTarget as Query};
 
 use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanTarget, PlanTerm, ReadSet};
 use crate::pin::PinLayout;
+use crate::prepared::PreparedValues;
 
 impl BodyPlan {
     /// Whether observable `k` of `body` is an operating-point variable of its shape: a host asked for it and it can be one.
@@ -45,7 +46,7 @@ impl BodyPlan {
 
     /// The function `operating_point`, when the body carries an observable: it reads what each value reads and writes
     /// every operating-point variable, with no partial (nothing differentiates an operating-point variable).
-    pub(crate) fn operating_point_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    pub(crate) fn operating_point_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
         let carried = Self::carried_observables(body);
         if carried.is_empty() {
             return;
@@ -55,7 +56,7 @@ impl BodyPlan {
             all.union(&ReadSet::target(body, Query::Observable(*k)));
         }
         let writes = carried.iter().map(|k| (PlanTarget::OperatingPointVariable(*k), None)).collect();
-        let plan = Self::function(PlanMode::OperatingPoint, &all, writes);
+        let plan = Self::function(PlanMode::OperatingPoint, &prepared.read_by(PlanMode::OperatingPoint, all), writes);
         Self::declare(s, pins, terms, body, "operating_point", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);
     }

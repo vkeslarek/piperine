@@ -27,9 +27,9 @@ pub struct TypeItems<'a> {
     ir: &'a Ir,
     /// The Rust name of each type, by arena index: its source name, made distinct when two share one.
     names: Vec<String>,
-    /// The arena entries a composite param or carrier holds that hold a real: each has a `lift` (`lift.rs`).
+    /// The arena entries a composite param, a carrier or a prepared value holds that hold a real: each has a `lift` (`lift.rs`).
     lifted: BTreeSet<usize>,
-    /// The arena entries a composite param holds, with or without `Repr`: a param is never carried (§8.1.15) but its pin holds the
+    /// The arena entries a composite param or a prepared value holds, with or without `Repr`: a param is never carried (§8.1.15) but its pin holds the
     /// value's bytes, so each is printed with `Clone, Copy, PartialEq` and its `Carried` form (a value is copied, §1.4.6).
     pinned: BTreeSet<usize>,
 }
@@ -48,6 +48,11 @@ impl<'a> TypeItems<'a> {
             for param in body.params().iter().filter(|param| ir.is_composite_value(&param.value_type)) {
                 Self::collect_aggregates(ir, &param.value_type, &mut lifted);
             }
+        }
+        // the structs an analog function may read from the prepared pin (`PreparedValues`), whichever of them a body has there
+        if ir.bodies().any(|body| body.analog().is_some()) {
+            let stored = |index: &usize| piperine_plan::PreparedValues::width(ir, &Self::as_value(ir, IrTypeId(*index as u32))).is_some();
+            lifted.extend((0..ir.types().len()).filter(stored));
         }
         // every type a param pin holds, a unit enum included, has its `Carried` form (§8.1.15), and every type an
         // operating-point variable holds, whose bytes `operating_point` writes through it (§21 rule 5)

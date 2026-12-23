@@ -73,7 +73,7 @@ fn pins_come_in_the_declared_order() {
     assert_eq!(names("Capacitor"), pair(&["p", "n"], &["c", "check:c"]));
     assert_eq!(names("Vsource"), pair(&["p", "n", "b0.flow"], &["dc", "ac"]));
     assert_eq!(names("Isource"), pair(&["p", "n"], &["dc", "ac"]));
-    assert_eq!(names("Diode"), pair(&["a", "k"], &["is", "n", "cj0", "temperature", "temperature_given", "check:is", "check:n", "check:cj0"]));
+    assert_eq!(names("Diode"), pair(&["a", "k"], &["is", "n", "cj0", "temperature", "temperature_given", "check:is", "check:n", "check:cj0", "prepared:values"]));
 
     let diode = m.shape("Diode");
     let discrete = |i: usize| diode.discrete_pins.get(i).copied().unwrap();
@@ -215,7 +215,7 @@ impl Cells {
 fn one_function_per_site_and_one_for_terms() {
     let m = Bodies::all();
     let names = |body: &str| View { shape: m.shape(body) }.function_names().iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    assert_eq!(names("Diode"), ["limit:vd", "terms", "check:is", "check:n", "check:cj0"]);
+    assert_eq!(names("Diode"), ["limit:vd", "terms", "check:is", "check:n", "check:cj0", "prepared:values"]);
     assert_eq!(names("Vsource"), ["stim:0", "terms"]);
     assert_eq!(names("Isource"), ["stim:0", "terms"]);
     assert_eq!(names("Resistor"), ["terms", "check:r"]);
@@ -232,7 +232,8 @@ fn one_function_per_site_and_one_for_terms() {
 #[test]
 fn reads_and_partials_are_the_dependency_sets() {
     let m = Bodies::all();
-    // Diode continuous pins: a=0 k=1; discrete pins: is=0 n=1 cj0=2 temperature=3 temperature_given=4; limit vd=0.
+    // Diode continuous pins: a=0 k=1; discrete pins: is=0 n=1 cj0=2 temperature=3 temperature_given=4, the pin of `nvt` and `vcrit`, which read those
+    // alone, prepared:values=8; limit vd=0.
     let diode = View { shape: m.shape("Diode") };
     let (reads, _, partials) = diode.function("limit:vd");
     assert_eq!(
@@ -244,6 +245,7 @@ fn reads_and_partials_are_the_dependency_sets() {
             Cells::discrete(1),
             Cells::discrete(3),
             Cells::discrete(4),
+            Cells::discrete(8),
             Cells::read(aspect::LIMIT_PREVIOUS, 0),
             Cells::read(aspect::LIMIT_AGE, 0),
             Cells::ambient(aspect::EQUILIBRIUM),
@@ -261,6 +263,7 @@ fn reads_and_partials_are_the_dependency_sets() {
             Cells::discrete(3),
             Cells::discrete(4),
             Cells::ambient(aspect::MINIMUM_CONDUCTANCE),
+            Cells::discrete(8),
         ]
     );
     assert_eq!(partials, [Cells::partial(0, 0), Cells::partial(1, 0)], "flow and charge against vd");
@@ -310,15 +313,15 @@ fn every_entry_carries_its_origin() {
     let continuous: Vec<&str> = diode.continuous_pins.iter().map(|p| p.origin.as_str()).collect();
     assert_eq!(continuous, ["devices.msl:31:18", "devices.msl:31:33"]);
     let discrete: Vec<&str> = diode.discrete_pins.iter().map(|p| p.origin.as_str()).collect();
-    assert_eq!(discrete, ["devices.msl:32:5", "devices.msl:33:5", "devices.msl:34:5", "devices.msl:31:1", "devices.msl:31:1", "devices.msl:32:5", "devices.msl:33:5", "devices.msl:34:5"]);
+    assert_eq!(discrete, ["devices.msl:32:5", "devices.msl:33:5", "devices.msl:34:5", "devices.msl:31:1", "devices.msl:31:1", "devices.msl:32:5", "devices.msl:33:5", "devices.msl:34:5", "devices.msl:31:1"]);
     let terms: Vec<&str> = diode.terms.iter().map(|t| t.origin.as_str()).collect();
     assert_eq!(terms, ["devices.msl:41:17", "devices.msl:41:17"], "the contribution that writes the branch");
     assert_eq!(diode.limits.get(0).unwrap().origin.as_str(), "devices.msl:39:17", "the site");
     let functions: Vec<&str> = diode.functions.iter().map(|f| f.origin.as_str()).collect();
     assert_eq!(
         functions,
-        ["devices.msl:39:17", "devices.msl:31:1", "devices.msl:32:5", "devices.msl:33:5", "devices.msl:34:5"],
-        "the site, the body, then each param with a where"
+        ["devices.msl:39:17", "devices.msl:31:1", "devices.msl:32:5", "devices.msl:33:5", "devices.msl:34:5", "devices.msl:31:1"],
+        "the site, the body, then each param with a where, and the body for the prepared values"
     );
 
     let vsource = m.shape("Vsource");
