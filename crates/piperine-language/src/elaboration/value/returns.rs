@@ -15,6 +15,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyStatementKind};
+use crate::types::CheckedType;
 
 /// What a `return` of the function being lowered must give.
 #[derive(Clone)]
@@ -118,11 +119,43 @@ impl ValueLowering<'_, '_, '_> {
         if !self.returns_early(body) {
             return self.lower_statements(scope, &body.statements);
         }
+        let result = self.declared_result(function).unwrap_or(ValueType::Unit);
+        self.run_inlined(scope, result, origin, |values, scope| values.lower_inlined_body(scope, body))
+    }
+
+    /// The body `body` of the closure `closure` run where its call stands, its parameters bound: its statements and its value, a `return`
+    /// and a `?` in it leaving it alone (§1.5.15). `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_inlined_closure(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId, origin: IrOrigin) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
+        if !self.leaves_early(body) {
+            return self.lower_inlined_closure_body(scope, body);
+        }
+        let result = self.closure_result(closure, body).unwrap_or(ValueType::Unit);
+        self.run_inlined(scope, result.clone(), origin, |values, scope| {
+            let (statements, value) = values.lower_inlined_closure_body(scope, body)?;
+            Some((statements, value.map(|value| values.fit_to(value, &result))))
+        })
+    }
+
+    /// The statements and the value of the closure body `body`: a call that writes a record and gives nothing is a statement.
+    fn lower_inlined_closure_body(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
+        let mut statements = Vec::new();
+        if matches!(self.typed(body), Some(CheckedType::Unit))
+            && let Some(lowered) = self.digital().lower_record_statement(scope, &mut statements, body)
+        {
+            return lowered.then_some((statements, None));
+        }
+        let value = self.lower_expression(scope, body)?;
+        Some((statements, Some(value)))
+    }
+
+    /// The body `lower` gives, whose exits leave it with a value of the type `result`, run inside a `loop` it leaves by a `break`:
+    /// its statements and the read of its value. `None` after a diagnostic.
+    fn run_inlined(&mut self, scope: &mut ElaboratorScope, result: ValueType, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<(Vec<StatementId>, Option<LoweredExpr>)>) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
         let mut stmts = Vec::new();
-        let frame = self.declare_exit_slots(function, scope, &origin)?;
+        let frame = self.declare_exit_slots(result, scope, &origin)?;
         scope.values.inline_exits.push(frame.clone());
         scope.values.loops.push(ValueLoopFrame);
-        let lowered = self.lower_inlined_body(scope, body);
+        let lowered = lower(self, scope);
         scope.values.loops.pop();
         scope.values.inline_exits.pop();
         let (mut inner, tail) = lowered?;
@@ -161,9 +194,8 @@ impl ValueLowering<'_, '_, '_> {
         Some((inner, tail))
     }
 
-    /// The temporaries of an inlined function that leaves early: its result, of the type its signature gives, and the loop flag.
-    fn declare_exit_slots(&mut self, function: DeclarationId, scope: &mut ElaboratorScope, origin: &IrOrigin) -> Option<InlineExit> {
-        let result = self.declared_result(function).unwrap_or(ValueType::Unit);
+    /// The temporaries of an inlined function that leaves early: its result, of the type `result`, and the loop flag.
+    fn declare_exit_slots(&mut self, result: ValueType, scope: &mut ElaboratorScope, origin: &IrOrigin) -> Option<InlineExit> {
         let value = self.declare_typed(scope, "inlined.result", result, origin)?;
         let flag = self.declare_typed(scope, "inlined.left", ValueType::Bool, origin)?;
         Some(InlineExit { value, flag, depth: scope.values.loops.len() + 1, flag_uses: 0, loop_flagged: false })

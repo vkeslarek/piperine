@@ -1,5 +1,7 @@
 //! [`EventSources`]: which calls place a `cross` or an `at` (Part IV §13 rule 10). One written stands where it is; one in the body of
-//! a `fn` whose result is an `Event` is placed where that `fn` is called, so a call of the `fn` is a placement of it.
+//! a `fn` whose result is an `Event` is placed where that `fn` is called, so a call of the `fn` is a placement of it. A call through a
+//! bound runs the function of the instance: the check asks whether any of them places one, and the elaborator judges the one it is
+//! (`elaboration/functions/call_graph.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,25 +30,69 @@ impl<'a, 'd> EventSources<'a, 'd> {
         EventSources { design, callees }
     }
 
-    /// Whether the call `call` places an event source: a `cross` or an `at`, or a function whose body reaches one.
+    /// Whether the call `call` places an event source whatever its instance is: a `cross` or an `at`, or a function whose body reaches
+    /// one.
     pub(crate) fn places(&self, call: BodyExpressionId) -> bool {
+        self.reaches_source(call, false)
+    }
+
+    /// Whether the call `call` places an event source in some instance: as [`Self::places`], a call the instance dispatches standing for
+    /// every function of its name an `impl` or a trait writes.
+    pub(crate) fn may_place(&self, call: BodyExpressionId) -> bool {
+        self.reaches_source(call, true)
+    }
+
+    /// Whether `call` reaches an event source, following what an instance dispatches when `dispatched`.
+    fn reaches_source(&self, call: BodyExpressionId, dispatched: bool) -> bool {
         let mut entered = BTreeSet::new();
         let mut pending = vec![call];
         while let Some(at) = pending.pop() {
-            let function = match self.reached(at) {
+            let mut functions = match self.reached(at) {
                 Some(ReachedCallee::Source) => return true,
-                Some(ReachedCallee::Function(function)) => function,
-                None => continue,
+                Some(ReachedCallee::Function(function)) => vec![function],
+                None => Vec::new(),
             };
-            if entered.insert(function)
-                && let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind
-                && let Some(body) = &data.body
-            {
-                let roots = BodyWalk::new(self.design).block_expressions(body);
-                pending.extend(roots.into_iter().flat_map(|root| self.outside_closures(root)));
+            if dispatched {
+                functions.extend(self.dispatched_name(at).into_iter().flat_map(|name| self.trait_functions_named(name)));
+            }
+            for function in functions {
+                if entered.insert(function)
+                    && let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind
+                    && let Some(body) = &data.body
+                {
+                    let roots = BodyWalk::new(self.design).block_expressions(body);
+                    pending.extend(roots.into_iter().flat_map(|root| self.outside_closures(root)));
+                }
             }
         }
         false
+    }
+
+    /// The name of the function the instance chooses for the call `call`: one through a bound, one of a trait with no body of its own,
+    /// or a method call the check has not typed yet. `None` for any other expression.
+    fn dispatched_name(&self, call: BodyExpressionId) -> Option<&'d str> {
+        let named = match self.callees.get(&call) {
+            Some(Callee::Bound { item }) => *item,
+            Some(Callee::Function(function)) if matches!(&self.design.declaration_data(*function).kind, DeclarationKind::Fn(data) if data.body.is_none()) => *function,
+            None => match &self.design.expression_node(call).kind {
+                BodyExpressionKind::MethodCall { method, .. } => return Some(method.text.as_str()),
+                _ => return None,
+            },
+            Some(_) => return None,
+        };
+        self.design.declaration_data(named).name.as_ref().map(|name| name.text.as_str())
+    }
+
+    /// The functions named `name` that the `impl`s and the traits of the design write.
+    fn trait_functions_named(&self, name: &str) -> Vec<DeclarationId> {
+        (0..self.design.declaration_count() as u32)
+            .map(DeclarationId)
+            .filter(|function| {
+                let data = self.design.declaration_data(*function);
+                let owned = data.parent.is_some_and(|owner| matches!(self.design.declaration_data(owner).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
+                owned && matches!(data.kind, DeclarationKind::Fn(_)) && data.name.as_ref().is_some_and(|own| own.text == name)
+            })
+            .collect()
     }
 
     /// The calls written in `root`, itself included, that place an event source; those in a closure stand in the closure.

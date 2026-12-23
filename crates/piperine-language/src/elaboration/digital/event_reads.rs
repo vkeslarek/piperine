@@ -14,6 +14,7 @@ use piperine_ir::{Event, Expression, ExpressionId as LoweredExpr, IrOrigin, Valu
 use super::elements::ElementLookup;
 use super::events::Disjunct;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
 use crate::types::Builtin;
 
@@ -31,6 +32,9 @@ impl DigitalLowering<'_, '_, '_> {
             let origin = self.expression_origin(expr);
             return Some(self.element_changed(scope, element, origin));
         }
+        if scope.digital.in_reaction && !self.judge_reaction_placement(expr) {
+            return None;
+        }
         let disjuncts = self.disjuncts(scope, expr)?;
         let mut arms = Vec::with_capacity(disjuncts.len());
         for disjunct in disjuncts {
@@ -38,6 +42,20 @@ impl DigitalLowering<'_, '_, '_> {
             arms.push(self.fired_arm(event, disjunct.continuous, disjunct.origin)?);
         }
         self.disjunction(&arms)
+    }
+
+    /// Judges the event `expr`, read or bound in a reaction body: a call of it that places a `cross` or an `at` in this instance is
+    /// `E0350` (§13 rule 10, Appendix B.2.1, row 22). The check judges the calls that name their function; one the instance dispatches
+    /// is judged here. Whether it stands.
+    pub(super) fn judge_reaction_placement(&mut self, expr: BodyExpressionId) -> bool {
+        let mut inside = vec![expr];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expr, &mut inside);
+        let Some(placed) = inside.into_iter().find(|call| self.functions().places_event(*call)) else { return true };
+        let node = self.state.design.expression_node(placed);
+        let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+        let message = "this call places a `cross` or an `at` in a reaction body, which admits no instance (§13 rule 10, Appendix B.2.1, row 22)".to_string();
+        self.report(file, Diagnostic::new("E0350", message, span, "an instance where none may be placed"));
+        false
     }
 
     /// `fired(event) && c₁ && c₂ …`: the event fired and the continuous conjuncts of its guard

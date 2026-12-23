@@ -15,6 +15,7 @@ use crate::elaboration::digital::records::InlinedCall;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
+use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::analog::selectors::ArmCondition;
 use crate::elaboration::structure::callables::EnvironmentKey;
 use crate::refusal::forms::{AnalogForm, StructureForm, ValueForm};
@@ -561,6 +562,10 @@ impl ValueLowering<'_, '_, '_> {
     /// bound to, a local, a `let` of the body written in generation or not, or a block-local `let` read as its source.
     pub(in crate::elaboration) fn lower_binding_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // a function value that writes records is called, never read (`emitting_callables.rs`)
+        if scope.digital.emitting.contains_key(&decl) {
+            return self.refuse_site_value(scope, span);
+        }
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
         if let Some(value) = scope.analog.values.get(&decl).copied() {
@@ -615,7 +620,7 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// A function or a closure that holds `ac_stim` or `bound_step`, used where a value is read.
+    /// A function or a closure that holds `ac_stim` or `bound_step`, or writes a record no closure can write, used where a value is read.
     pub(in crate::elaboration) fn refuse_site_value(&mut self, scope: &ElaboratorScope, span: crate::msl::Span) -> Option<LoweredExpr> {
         self.refuse(scope.values.file, span, AnalogForm::SiteFunctionUsedAsValue);
         None
@@ -654,6 +659,10 @@ impl ValueLowering<'_, '_, '_> {
             if self.analog().expands_call(scope, expr, function) {
                 return self.analog().expand_associated_call(scope, expr, function, instance);
             }
+            let slots = self.call_slots(expr);
+            if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &instance, &origin) {
+                return inlined;
+            }
             let lowered = self.lower_arguments(scope, expr)?;
             let (id, ret) = self.functions().request_instance(function, instance)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
@@ -666,6 +675,10 @@ impl ValueLowering<'_, '_, '_> {
             && let Some(expanded) = self.analog().expand_function_call(scope, expr)
         {
             return expanded;
+        }
+        // a call of a function value that writes records and has no value of its own runs its body here (`emitting_callables.rs`)
+        if let Some(run) = self.digital().lower_emitting_value_call(scope, expr, args, &origin) {
+            return run;
         }
         // so is a call of a function or a closure value that reaches one (`intrinsic_reach.rs`)
         if let Some(expanded) = self.analog().lower_intrinsic_value_call(scope, expr, args) {
@@ -691,10 +704,9 @@ impl ValueLowering<'_, '_, '_> {
             let instance = self.functions().concrete_instance(expr)?;
             // a function generic over a nature takes handles, and one whose type parameter is `str` here takes a text: inlined for the
             // arguments it is instantiated at, which say whether it is
-            let under = self.instance_substitution(instance.item, &instance.arguments);
-            if self.is_inlined_under(instance.item, &under) {
-                let slots = self.call_slots(expr);
-                return self.digital().inline_emitting_value(scope, &InlinedCall { call: expr, slots: &slots, function: instance.item, under: Some(under) }, origin);
+            let slots = self.call_slots(expr);
+            if let Some(inlined) = self.lower_inlined_call(scope, (expr, instance.item), &slots, &instance.arguments, &origin) {
+                return inlined;
             }
             let lowered = self.lower_arguments(scope, expr)?;
             // an argument chosen at run time specialises the function for its leaves too (P3.3, third class)
@@ -708,21 +720,23 @@ impl ValueLowering<'_, '_, '_> {
             && let Some(recorded) = self.state.types.instantiation(expr).cloned()
         {
             let values = recorded.arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
+            let slots = self.call_slots(expr);
+            if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &values, &origin) {
+                return inlined;
+            }
             let lowered = self.lower_arguments(scope, expr)?;
             let (id, ret) = self.functions().request_instance(function, values)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         match (class, self.state.types.callee(expr)) {
             _ if self.state.design.call_is_probe(expr) => self.analog().lower_probe(scope, expr, ty, origin),
-            // A function that emits is no IR function: its call is inlined where it stands (§19 rule 10).
-            (_, Some(Callee::Function(function))) if self.digital().is_inlined(function) => {
-                let slots = self.call_slots(expr);
-                self.digital().inline_emitting_value(scope, &InlinedCall { call: expr, slots: &slots, function, under: None }, origin)
-            }
-            // A recursion that makes structure, reached from an `analog` block, is expanded where it is called; any other is a
-            // residual recursive function (§3 rule 12, `unroll.rs`).
-            (_, Some(Callee::Function(function))) if scope.analog.in_analog_block && self.analog().reaches_recursion(function) && self.analog().makes_structure(function) => self.analog().lower_expanded_call(scope, expr, function, origin),
+            // A function that emits is no IR function: its call is inlined where it stands (§19 rule 10). A recursion that makes
+            // structure, reached from an `analog` block, is expanded there; any other is a residual recursive function (§3 rule 12).
             (_, Some(Callee::Function(function))) => {
+                let slots = self.call_slots(expr);
+                if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &[], &origin) {
+                    return inlined;
+                }
                 let lowered = self.lower_arguments(scope, expr)?;
                 let (id, ret) = self.functions().request(function)?;
                 Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
@@ -987,6 +1001,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `let pat = init;`: a name or a tuple (one local per component). `false` after a diagnostic.
     fn lower_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: crate::pom::PatternId, init: BodyExpressionId, file: FileId, span: Span) -> bool {
+        if self.digital().holds_emitting_callable(scope, out, pat, init) {
+            return true;
+        }
         match self.state.design.pattern_node(pat).kind.clone() {
             // a `str` chosen at run time is no text of the name's own: it falls through to a local holding its index
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) && self.digital().is_text_known(scope, init) => self.digital().lower_text_let(scope, binding, init),
@@ -1152,12 +1169,14 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether a call of `function` at the generic arguments `under` is inlined where it stands.
-    pub(super) fn is_inlined_under(&mut self, function: DeclarationId, under: &crate::types::Substitution) -> bool {
-        let outer = self.state.constants.set_substitution(under.clone());
-        let inlined = self.digital().is_inlined(function);
-        self.state.constants.set_substitution(outer);
-        inlined
+    /// The call `call` of `function` at the generic arguments `instance`, with the arguments `slots`, when it is inlined or expanded where
+    /// it stands (`DigitalLowering::inlines_call`); `None` for a call of an IR function, `Some(None)` after a diagnostic.
+    pub(super) fn lower_inlined_call(&mut self, scope: &mut ElaboratorScope, (call, function): (BodyExpressionId, DeclarationId), slots: &[Option<BodyExpressionId>], instance: &[ConcreteValue], origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
+        let under = (!instance.is_empty()).then(|| self.instance_substitution(function, instance));
+        if !self.digital().inlines_call(scope, function, under.as_ref(), slots) {
+            return None;
+        }
+        Some(self.digital().inline_emitting_value(scope, &InlinedCall { call, slots, function, under }, origin.clone()))
     }
 
     /// The const parameter `decl` read at `expr`: the constant of its argument in the instance being lowered.
@@ -1204,6 +1223,10 @@ impl ValueLowering<'_, '_, '_> {
         // a name the closure being lowered captured: a value of its environment, or the constant it was bound with (`callable_params.rs`)
         if let Some(read) = scope.values.environment.get(&EnvironmentKey::direct(decl)).cloned() {
             return Some(self.environment_expression(read, origin));
+        }
+        // a param that holds a closure or a function, or a name a closure captured one under, read as a value (`callable_params.rs`)
+        if self.bound_callable(scope, decl).is_some() {
+            return self.lower_callable_value(scope, expr, decl, ty, origin);
         }
         match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Param(_) | DeclarationKind::Port(_) if let Some(value) = scope.values.unrolled.get(decl) => Some(self.constant_expression(value, ty, origin)),

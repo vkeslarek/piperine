@@ -174,6 +174,9 @@ impl DigitalLowering<'_, '_, '_> {
     /// (`E0510`), and what a `fn` that places one computes. It leaves nothing in the IR; whether it stands.
     pub(in crate::elaboration) fn judge_unwatched_event(&mut self, scope: &mut ElaboratorScope, placed: BodyExpressionId) -> bool {
         let placed = self.peel_parentheses(placed);
+        if scope.digital.in_reaction && !self.judge_reaction_placement(placed) {
+            return false;
+        }
         match self.state.types.core_item(placed) {
             Some(LanguageItem::Cross) => {
                 let reported = self.state.diagnostics.len();
@@ -181,6 +184,13 @@ impl DigitalLowering<'_, '_, '_> {
                 slots.into_iter().skip(1).all(|tolerance| self.tolerance(scope, tolerance).is_some()) && self.state.diagnostics.len() == reported
             }
             Some(_) => true,
+            // the check lets a call the instance dispatches stand in `analog` when some instance places: this one may place none
+            None if scope.analog.in_analog_block && !self.functions().places_event(placed) => {
+                let span = self.state.design.expression_node(placed).span;
+                let message = "an `Event` value outside an event position, a guard or a reaction body: an event is never carried or stored (§13 rule 8)".to_string();
+                self.report(scope.values.file, crate::msl::Diagnostic::new("E0441", message, span, "an `Event` outside an event position"));
+                false
+            }
             None => self.disjuncts(scope, placed).is_some(),
         }
     }

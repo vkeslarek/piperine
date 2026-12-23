@@ -87,7 +87,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
             }
         }
         let sources = EventSources::new(self.design, self.callees);
-        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()) || sources.places(expression))
+        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()) || sources.may_place(expression))
     }
 
     /// Whether `statements` and `roots` place an instance: a call whose callee the check recorded as a module.

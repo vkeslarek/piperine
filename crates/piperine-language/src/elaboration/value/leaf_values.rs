@@ -354,6 +354,9 @@ impl ValueLowering<'_, '_, '_> {
     fn function_arm(&mut self, scope: &ElaboratorScope, site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(site).kind else { return None };
         let PomResolution::Declaration(function) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        if self.refuse_emitting_leaf(scope, site) {
+            return None;
+        }
         let (function, result) = self.functions().request(function)?;
         let origin = self.expression_origin(site);
         let mut read = Vec::with_capacity(arguments.len());
@@ -365,10 +368,24 @@ impl ValueLowering<'_, '_, '_> {
         Some(DispatchArm { environment: Vec::new(), body })
     }
 
+    /// Refuses the leaf `site` when it writes a record: a function value chosen at run time is called by a function, which writes none.
+    /// Whether it did.
+    fn refuse_emitting_leaf(&mut self, scope: &ElaboratorScope, site: BodyExpressionId) -> bool {
+        let emits = self.functions().expression_emits(scope, site);
+        if emits {
+            let span = self.state.design.expression_node(site).span;
+            self.refuse_site_value(scope, span);
+        }
+        emits
+    }
+
     /// The arm of the leaf `site`: its captures bound to fresh locals, the fields of its variant, its parameters standing for the
     /// argument locals `arguments`, its body lowered as a closure's (a `return` leaves the arm).
     fn leaf_arm(&mut self, scope: &mut ElaboratorScope, (group, id): (usize, IrTypeId), site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return self.function_arm(scope, site, arguments) };
+        if self.refuse_emitting_leaf(scope, site) {
+            return None;
+        }
         let types = LeafValueTypes::concrete(&self.leaf_environment_types(group, site)?, id);
         let mut environment = Vec::new();
         for (captured, value_type) in self.leaf_captures(site).into_iter().zip(types) {

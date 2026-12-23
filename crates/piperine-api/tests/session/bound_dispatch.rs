@@ -129,6 +129,13 @@ impl BoundDispatchDesign {
         }
     }
 
+    /// Asserts that `analysis` of `design` is refused with `code` alone.
+    fn assert_refused(design: &str, analysis: &str, code: &str) {
+        let failure = Self::failure(design, analysis);
+        let Failure::Diagnostics { found, .. } = &failure else { panic!("the design failed as {failure}") };
+        assert!(!found.is_empty() && found.iter().all(|d| d.diagnostic.code == code), "{found:?}");
+    }
+
     /// Asserts that the check refuses `expression` with `code` alone in every position (a param value, an analog body, a digital
     /// body), in both orders of `items` and the modules.
     fn assert_refused_in_every_position(items: &str, expression: &str, code: &str) {
@@ -1246,6 +1253,18 @@ fn a_function_value_held_by_a_variant_in_a_module_body_let_elaborates() {
     BoundDispatchDesign::assert_values(design, 1.0, 7.0);
 }
 
+/// The functions of the tests of a record written through a bound or a closure: `S` writes its argument times 2 through the trait
+/// `Noted` and in the method `fall`, `down` recurs through the bound alone, `echo`, `passed` and `copied` write in a closure.
+const WRITERS: &str = "trait Noted { fn noted(self, x: f64) -> f64; }\n#[derive(Repr)] struct S { a: f64 }\n\
+    impl Noted for S { fn noted(self, x: f64) -> f64 { note(x * self.a) } }\n\
+    impl S { fn fall(self, n: f64) -> f64 { let held = note(n * self.a); if n == 0.0 { held } else { self.fall(n - 1.0) + 1.0 } } }\n\
+    fn down<T: Noted>(t: T, n: f64) -> f64 { let held = t.noted(n); if n == 0.0 { held } else { down(t, n - 1.0) + 1.0 } }\n\
+    fn tell<T: Noted>(t: T, x: f64) { t.noted(x); }\nfn times<const N: usize>(x: f64) { emit(\"note\", x: x * N as f64); }\n\
+    fn apply<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(x) }\n\
+    fn echo(n: f64) -> f64 { let write = |x: f64| note(x) * 2.0; let given = write(n); if n == 0.0 { given } else { given + echo(n - 1.0) } }\n\
+    fn passed(n: f64) -> f64 { let given = apply(|x: f64| note(x) * 2.0, n); if n == 0.0 { given } else { given + passed(n - 1.0) } }\n\
+    fn copied(n: f64) -> f64 { let k = 1.0; let write = |x: f64| note(x * k); k = 100.0; let given = write(n); if n == 0.0 { given } else { given + copied(n - 1.0) } }";
+
 /// The designs of a recursion through two functions that emits: `a` and `b` call each other, `note` writes the stream `note`, and an
 /// `analog` body or a reaction calls `b(2.0)`.
 struct EmittingRecursion;
@@ -1327,6 +1346,63 @@ fn a_recursion_delivers_its_records_in_the_order_written() {
         assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [3.0, 2.0, 1.0, 0.0, 13.0]);
         let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(count, call, functions_first), "op");
         assert_eq!(analog("count(3.0)"), analog("note(0.0)"));
+    }
+}
+
+/// A call through a bound or of a method writes the records of the function the instance runs (§3.7.8, §19 rule 10), in a recursion
+/// too: `down(S { a: 2.0 }, 2.0)` and `fall(2.0)` write 4, 2 and 0 and give 0 + 1 + 1 = 2, so a reaction that then writes 10 + 2
+/// records 12 after them. `tell` of 3 writes 6 and `times::<3>` of 2 writes 6, each a statement. In `analog` the one site of the
+/// recursion holds its last record, the 0 that `note(0.0)` records.
+#[test]
+fn a_record_written_through_a_bound_or_a_method_is_delivered() {
+    for functions_first in [true, false] {
+        let traced = |statements: &str| EmittingRecursion::traced(&EmittingRecursion::reaction(WRITERS, statements, functions_first), "transient");
+        for call in ["down(S { a: 2.0 }, 2.0)", "(S { a: 2.0 }).fall(2.0)"] {
+            assert_eq!(traced(&format!("let held = {call}; emit(\"note\", x: 10.0 + held);")), [4.0, 2.0, 0.0, 12.0], "{call}");
+        }
+        for statement in ["tell(S { a: 2.0 }, 3.0);", "times::<3>(2.0);", "(S { a: 2.0 }).noted(3.0);"] {
+            assert_eq!(traced(statement), [6.0], "{statement}");
+        }
+        let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(WRITERS, call, functions_first), "op");
+        for call in ["down(S { a: 2.0 }, 2.0)", "(S { a: 2.0 }).fall(2.0)"] {
+            assert_eq!(analog(call), analog("note(0.0)"), "{call}");
+        }
+    }
+}
+
+/// `emit` in a closure of a recursion that emits is legal (§3 rule 12, §1.5.14): `echo(2)` and `passed(2)` write 2, 1 and 0 and give
+/// 2 * (2 + 1 + 0) = 6; `copied(2)` writes the same through a closure that captured `k` before it was assigned, 1, and gives 3. In
+/// `analog` a closure or a function given to a function writes one trace where it is called, as `note(1.0)` written directly does; one
+/// chosen by an `if` is a value of the run, refused by name (`GAPS.md` L113).
+#[test]
+fn a_closure_of_a_recursion_or_of_an_analog_block_writes_its_records() {
+    for functions_first in [true, false] {
+        for (call, value) in [("echo(2.0)", 6.0), ("passed(2.0)", 6.0), ("copied(2.0)", 3.0)] {
+            let reaction = EmittingRecursion::reaction(WRITERS, &format!("let held = {call}; emit(\"note\", x: 10.0 + held);"), functions_first);
+            assert_eq!(EmittingRecursion::traced(&reaction, "transient"), [2.0, 1.0, 0.0, 10.0 + value], "{call}");
+        }
+        let analog = |call: &str| EmittingRecursion::traced(&EmittingRecursion::design(WRITERS, call, functions_first), "op");
+        for call in ["echo(2.0)", "copied(2.0)"] {
+            assert_eq!(analog(call), analog("note(0.0)"), "{call}");
+        }
+        for call in ["({ let write = |x: f64| note(x); write(1.0) })", "apply(|x: f64| note(x), 1.0)", "apply(note, 1.0)", "({ let write = note; write(1.0) })"] {
+            assert_eq!(analog(call), analog("note(1.0)"), "{call}");
+        }
+        let chosen = EmittingRecursion::design(WRITERS, "({ let write = if depth > 1.0 { |x: f64| note(x) } else { |x: f64| x }; write(1.0) })", functions_first);
+        BoundDispatchDesign::assert_refused(&chosen, "op", "P0001");
+    }
+}
+
+/// `analog` writes no reserved stream, however the function that writes it is called (§19 rules 4 and 14): `finish` through a method and
+/// through a bound is `E0603`, as through a function called by its name.
+#[test]
+fn a_reserved_stream_written_from_analog_through_a_bound_is_e0603() {
+    let items = "trait Ends { fn end(self) -> f64; }\n#[derive(Repr)] struct S { a: f64 }\nimpl Ends for S { fn end(self) -> f64 { finish(); self.a } }\n\
+        fn ended<T: Ends>(t: T) -> f64 { t.end() }\nfn stop() -> f64 { finish(); 1.0 }";
+    for functions_first in [true, false] {
+        for call in ["stop()", "(S { a: 1.0 }).end()", "ended(S { a: 1.0 })"] {
+            BoundDispatchDesign::assert_refused(&EmittingRecursion::design(items, call, functions_first), "op", "E0603");
+        }
     }
 }
 

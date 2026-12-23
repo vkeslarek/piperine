@@ -63,3 +63,28 @@ fn an_event_placed_in_an_analog_block_is_judged_where_it_is_placed() {
         assert_eq!(SourceElaboration::codes(&found), codes, "{module} {analog}: {found:?}");
     }
 }
+
+#[test]
+fn an_event_placed_through_a_trait_bound_is_judged_as_the_function_of_the_instance() {
+    // §13 rule 10, §3.7.8: a call through a bound places what the function of the instance places. `Placing` places a `cross`: `E0350`
+    // where a reaction body calls it, through a bound, through two of them and as a method, and accepted in an `analog` block. `Still`
+    // places none: read in a reaction as the `bool` of its event, and out of place in an `analog` block (rule 8).
+    let items = "trait Watched { fn watched(self, x: f64, c: Bit) -> Event; }\n#[derive(Repr)] struct Placing { k: f64 }\n#[derive(Repr)] struct Still { k: f64 }\n\
+        impl Watched for Placing { fn watched(self, x: f64, c: Bit) -> Event { cross(x) } }\nimpl Watched for Still { fn watched(self, x: f64, c: Bit) -> Event { c.rise() } }\n\
+        fn watch<W: Watched>(w: W, x: f64, c: Bit) -> Event { w.watched(x, c) }\nfn twice<W: Watched>(w: W, x: f64, c: Bit) -> Event { watch(w, x, c) }\n\
+        module Top(p: Electrical) { signal clk: Bit = false; signal q: Bit = false; }\n";
+    for called in ["watch(W { k: 0.5 }, v(p), clk)", "twice(W { k: 0.5 }, v(p), clk)", "(W { k: 0.5 }).watched(v(p), clk)"] {
+        for (structure, reaction, analog) in [("Placing", vec!["E0350"], vec![]), ("Still", vec![], vec!["E0441"])] {
+            let called = called.replace('W', structure);
+            for (body, codes) in [
+                (format!("digital for Top {{ on clk.rise() {{ q <- {called}; }} }}"), &reaction),
+                (format!("digital for Top {{ on clk.rise() {{ if {called} {{ q <- true; }} }} }}"), &reaction),
+                (format!("analog for Top {{ let e = {called}; i(p) +> v(p); }}"), &analog),
+                (format!("analog for Top {{ {called}; i(p) +> v(p); }}"), &analog),
+            ] {
+                let found = SourceElaboration::run(&format!("{items}{body}"), "Top").err().unwrap_or_default();
+                assert_eq!(&SourceElaboration::codes(&found), codes, "{body}: {found:?}");
+            }
+        }
+    }
+}

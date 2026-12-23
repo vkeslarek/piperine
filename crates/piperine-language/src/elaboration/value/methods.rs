@@ -7,7 +7,6 @@
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 
-use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::constants::OperatorImplementation;
@@ -26,22 +25,7 @@ impl ValueLowering<'_, '_, '_> {
             let (ty, result, span) = (self.typed(receiver)?, self.typed(expr), self.state.design.expression_node(expr).span);
             return self.encode_levels(scope, receiver, &ty, result, span, origin);
         }
-        // a trait's own function runs for the type of its receiver, which is `Self` there, and the trait's arguments its `impl`
-        // gives; a function of a generic `impl` for the `impl`'s arguments
-        let mut impl_arguments = if self.is_trait_function(function) {
-            self.trait_function_instance(scope, expr, function, receiver)?
-        } else if self.is_generic_impl_item(function) {
-            self.method_impl_arguments(scope, expr, function, receiver)?
-        } else {
-            Vec::new()
-        };
-        // a generic method runs for its own arguments too, after its `impl`'s or its trait's (§3.8.5)
-        if let Some(own) = self.state.types.method_arguments(expr).map(<[_]>::to_vec) {
-            let span = self.state.design.expression_node(expr).span;
-            for value in &own {
-                impl_arguments.push(self.functions().concrete_argument(value, scope.values.file, span)?);
-            }
-        }
+        let impl_arguments = self.method_instance(scope, expr, function, receiver)?;
         // the receiver and the arguments in the slots of the method's parameters, by the checker's one binder (§3.2); an
         // operator's operands, bound by position, when the call records none
         let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
@@ -54,9 +38,8 @@ impl ValueLowering<'_, '_, '_> {
             return self.analog().expand_method_call(scope, expr, function, slots, impl_arguments);
         }
         // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`references.rs`)
-        let under = self.instance_substitution(function, &impl_arguments);
-        if self.is_inlined_under(function, &under) {
-            return self.digital().inline_emitting_value(scope, &InlinedCall { call: expr, slots: &slots, function, under: (!impl_arguments.is_empty()).then_some(under) }, origin);
+        if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &impl_arguments, &origin) {
+            return inlined;
         }
         // an `Event` has no value in the IR yet: one passed as `self` to a method of an `impl` for `Event` is refused by its own
         // row, owned by T279 (an `Event` bound, passed and returned like any value)
@@ -68,6 +51,26 @@ impl ValueLowering<'_, '_, '_> {
         let lowered = self.lower_slots(scope, expr, &slots)?;
         let (id, ret) = self.functions().request_instance(function, impl_arguments)?;
         Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
+    }
+
+    /// The generic arguments the method `function` runs for at the call `expr` on `receiver`. A trait's own function runs for the type
+    /// of its receiver, which is `Self` there, and the trait's arguments its `impl` gives; a function of a generic `impl` for the
+    /// `impl`'s arguments; a generic method for its own arguments after those (§3.8.5). `None` after a diagnostic.
+    pub(in crate::elaboration) fn method_instance(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, receiver: BodyExpressionId) -> Option<Vec<ConcreteValue>> {
+        let mut arguments = if self.is_trait_function(function) {
+            self.trait_function_instance(scope, expr, function, receiver)?
+        } else if self.is_generic_impl_item(function) {
+            self.method_impl_arguments(scope, expr, function, receiver)?
+        } else {
+            Vec::new()
+        };
+        if let Some(own) = self.state.types.method_arguments(expr).map(<[_]>::to_vec) {
+            let span = self.state.design.expression_node(expr).span;
+            for value in &own {
+                arguments.push(self.functions().concrete_argument(value, scope.values.file, span)?);
+            }
+        }
+        Some(arguments)
     }
 
     /// Whether `function` is the function `item` (`encode` or `decode`) of `Repr` with no body of its own: the trait's (a derive

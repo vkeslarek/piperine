@@ -889,7 +889,7 @@ pub enum AnalogForm {
     BoundStepInsideClosureOrOptionMethod,
     /// a contribution to a flow a primitive's input reads that binds a local
     FlowSumContributionThatBindsLocal,
-    /// a function or a closure that holds `ac_stim` or `bound_step` used as a value
+    /// a function or a closure that holds `emit`, `ac_stim` or `bound_step` used as a value
     SiteFunctionUsedAsValue,
     /// a `bound_step` under a condition whose step binds a local
     BoundStepUnderConditionWhoseStepBinds,
@@ -1056,7 +1056,7 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AssignmentToSomethingThatIsNoName), text: "an assignment to something that is no name of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowSumContributionThatBindsLocal), text: "the flow of a branch is read in the input of a primitive, and a contribution to it binds a local that input has nowhere to hold", owner: RefusalOwner::Gap("L108") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `ac_stim` or `bound_step` used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `emit`, `ac_stim` or `bound_step` used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepUnderConditionWhoseStepBinds), text: "a `bound_step` under a condition whose step binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },

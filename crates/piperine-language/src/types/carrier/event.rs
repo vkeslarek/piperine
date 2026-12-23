@@ -193,7 +193,8 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// Whether `expr`, through parentheses, is a `cross` or an `at` placed in an `analog` block, or a call of a `fn` that places
-    /// one, which is a placement like any other there (§13 rule 10): its `Event` is no value out of place.
+    /// one, which is a placement like any other there (§13 rule 10): its `Event` is no value out of place. A call the instance
+    /// dispatches is one when some instance places: the elaborator judges the instance (`judge_unwatched_event`).
     pub(in crate::types) fn is_analog_event_placement(&self, expr: BodyExpressionId) -> bool {
         if self.state.values.context() != TypeCheckContext::Analog {
             return false;
@@ -202,7 +203,7 @@ impl CarrierTyping<'_, '_> {
         while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(placed).kind {
             placed = *inner;
         }
-        self.state.result.event_sources().places(placed)
+        self.state.result.event_sources().may_place(placed)
     }
 
     /// The `digital` block `behavior`: the head of each reaction is an `Event` (`E0430`), and a generation `for`/`if` around

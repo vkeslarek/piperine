@@ -18,6 +18,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::constants::{ConstEval, ConstFault};
 use crate::evaluation::{EvaluationEnvironment, Evaluator};
 use crate::refusal::forms::ValueForm;
+use super::emitting_callables::{CapturedNames, InlinedArgument};
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BinaryOperator, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
@@ -88,51 +89,52 @@ impl DigitalLowering<'_, '_, '_> {
             // a call of a function that declares a named variadic is inlined for its record type (§3.2.14); one with a value
             // is lowered where its value is read, a tail included
             BodyExpressionKind::Call { .. } if self.state.types.record_arguments(expr).is_some() => matches!(self.typed(expr), Some(CheckedType::Unit)).then(|| self.inline_variadic(scope, out, expr)),
-            BodyExpressionKind::Call { .. } => match self.state.types.callee(expr) {
-                // one that reaches an analog intrinsic is expanded as a value is (`intrinsic_reach.rs`)
-                Some(Callee::Function(function)) if self.is_inlined(function) && !self.function_reach(function).any() => {
-                    let slots = self.values().call_slots(expr);
-                    Some(self.inline_emitting(scope, out, &InlinedCall { call: expr, slots: &slots, function, under: None }))
+            // one that reaches an analog intrinsic is expanded as a value is (`intrinsic_reach.rs`)
+            BodyExpressionKind::Call { .. } => {
+                let function = self.plainly_called(expr)?;
+                let slots = self.values().call_slots(expr);
+                if self.function_reach(function).any() || !self.inlines_call(scope, function, None, &slots) {
+                    return None;
                 }
-                _ => None,
-            },
+                Some(self.inline_emitting(scope, out, &InlinedCall { call: expr, slots: &slots, function, under: None }))
+            }
             _ => None,
         }
     }
 
-    /// Whether a call of `function` is inlined where it stands: it reaches `emit` (§19 rule 10), takes a
-    /// `str`, a text that exists at elaboration only (§1.2.9), or reads a session parameter, which the IR keeps
-    /// in the body that reads it and never in a function (`multiplicity()`, §8.5.2), or reaches `ac_stim` or `bound_step`,
-    /// sites of the body that calls it (§14.2.1).
-    pub(in crate::elaboration) fn is_inlined(&self, function: DeclarationId) -> bool {
-        let takes_text = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str)));
-        let is_extern = matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some());
-        // an `extern` function has no body to inline; its call is the call of a generic `extern` function, refused by name
-        !is_extern && (self.state.types.emits(function).is_some() || takes_text || self.takes_handle(function) || self.reads_session_parameter(function) || self.function_reach(function).holds_site() || self.state.design.named_variadic(function).is_some())
+    /// The function `call` names when it runs with no generic argument; any other is lowered as a value is, which finds its instance.
+    fn plainly_called(&mut self, call: BodyExpressionId) -> Option<DeclarationId> {
+        let Some(Callee::Function(function)) = self.state.types.callee(call) else { return None };
+        self.functions().called_instance(call).filter(|(called, under)| *called == function && under.is_empty()).map(|(called, _)| called)
     }
 
-    /// Whether `function` reads a session parameter: its body calls `simparam`, or calls a function that does, however deep.
-    pub(super) fn reads_session_parameter(&self, function: DeclarationId) -> bool {
-        let mut pending = vec![function];
-        let mut seen = std::collections::BTreeSet::new();
-        while let Some(at) = pending.pop() {
-            if !seen.insert(at) {
-                continue;
-            }
-            let DeclarationKind::Fn(f) = &self.state.design.declaration_data(at).kind else { continue };
-            let Some(body) = &f.body else { continue };
-            for expr in self.body_expressions(body) {
-                if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Call { .. }) {
-                    continue;
-                }
-                match self.state.types.callee(expr) {
-                    _ if self.state.types.core_item(expr) == Some(crate::pom::LanguageItem::Simparam) => return true,
-                    Some(Callee::Function(callee)) => pending.push(callee),
-                    _ => {}
-                }
-            }
+    /// Whether a call of `function`, its generic arguments those of the substitution in force, is inlined where it stands: it reaches
+    /// `emit` (§19 rule 10), takes a `str`, a text that exists at elaboration only (§1.2.9), or reads a session parameter, which the
+    /// IR keeps in the body that reads it and never in a function (`multiplicity()`, §8.5.2), or reaches `ac_stim` or `bound_step`,
+    /// sites of the body that calls it (§14.2.1).
+    fn is_inlined(&mut self, function: DeclarationId) -> bool {
+        // an `extern` function has no body to inline; its call is the call of a generic `extern` function, refused by name
+        if matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some()) {
+            return false;
         }
-        false
+        let takes_text = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str)));
+        if takes_text || self.takes_handle(function) || self.state.design.named_variadic(function).is_some() {
+            return true;
+        }
+        let reach = self.functions().call_reach(function);
+        reach.emits || reach.reads_session || reach.intrinsics.holds_site()
+    }
+
+    /// Whether the call of `function` with the arguments `slots`, its generic arguments `under`, is inlined where it stands: the function
+    /// is, it is given a function value that emits and has no value of its own (`emitting_callables.rs`), or it is a recursion that
+    /// makes structure, which an `analog` block unrolls (§3 rule 12).
+    pub(in crate::elaboration) fn inlines_call(&mut self, scope: &ElaboratorScope, function: DeclarationId, under: Option<&Substitution>, slots: &[Option<BodyExpressionId>]) -> bool {
+        let in_analog_block = scope.analog.in_analog_block;
+        let inlined = self.under_instance(under, |digital| {
+            let reach = digital.functions().call_reach(function);
+            digital.is_inlined(function) || (in_analog_block && reach.recursive && reach.makes_structure)
+        });
+        inlined || self.passes_emission(scope, slots)
     }
 
     /// Whether `call` calls the `std` function `emit` (§19).
@@ -230,6 +232,9 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// One site of the body's stream named `name`, at `expr`, with `fields` in order.
     fn lower_site(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId, name: String, fields: Vec<SiteField>) -> bool {
+        if scope.digital.record_log.is_none() && !self.admits_stream(scope, expr, &name) {
+            return false;
+        }
         let index = match self.state.digital.structure.streams.iter().position(|s| s.name == name) {
             Some(at) => at,
             None => {
@@ -256,6 +261,19 @@ impl DigitalLowering<'_, '_, '_> {
             out.push(self.statement(Statement::Emit { stream: index as u32, fields: lowered }));
         }
         ok
+    }
+
+    /// Whether the code of `scope` may write the stream `name` at `expr`: `analog` writes no reserved one, however the function that
+    /// writes it is called (§19 rules 4 and 14). `false` after `E0603`.
+    pub(super) fn admits_stream(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, name: &str) -> bool {
+        if !scope.analog.in_analog_code || ReservedStream::named(name).is_none() {
+            return true;
+        }
+        let node = self.state.design.expression_node(expr);
+        let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+        let message = format!("a site reached from `analog` writes the stream `{name}`: only a reaction decides what the host reads there (§19 rules 4 and 14)");
+        self.report(file, Diagnostic::new("E0603", message, span, "`analog` writes a reserved stream"));
+        false
     }
 
     /// One field of the site `expr` of the stream at `index`: a text kept on the site, or a value field of the stream.
@@ -320,7 +338,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The text of `expr` as [`Self::text_of`] reads it, where a `str` must have one: `P0001` for an expression that has none,
     /// the fault of an evaluation that failed, nothing more for a file whose fault is already reported (`E0612`, `E0613`). `None`
     /// after a diagnostic.
-    fn required_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
+    pub(super) fn required_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
         match self.text_reading(scope, expr) {
             Ok(text) => Some(text),
             Err(MissingText::Reported) => None,
@@ -460,42 +478,56 @@ impl DigitalLowering<'_, '_, '_> {
     /// in the reaction where the call stands (§19 rule 10), and whose value is the function's. `None` after a diagnostic.
     pub(in crate::elaboration) fn inline_emitting_value(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>, origin: IrOrigin) -> Option<LoweredExpr> {
         let function = inlined.function;
-        if (self.takes_handle(function) || self.function_reach(function).holds_site()) && self.analog().reaches_recursion(function) {
+        let handled = self.under_instance(inlined.under.as_ref(), |digital| {
+            let reach = digital.functions().call_reach(function);
+            reach.recursive && (digital.takes_handle(function) || reach.intrinsics.holds_site())
+        });
+        if handled {
             let span = self.state.design.declaration_data(function).span;
             self.analog().unfoldable_recursion(scope, function, span, "a recursion through a function that takes a handle is not inlined");
             return None;
         }
+        if let Some(expanded) = self.expand_recursion(scope, inlined) {
+            return expanded;
+        }
         let (stmts, value) = self.inline_emitting_parts(scope, inlined)?;
-        let ty = value.map_or(ValueType::Unit, |v| self.type_of(v));
-        Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
+        Some(self.inlined_block(stmts, value, origin))
+    }
+
+    /// The call `inlined` of a function that is or reaches a recursion with a part only the body that calls it can hold, a function value
+    /// that emits given to it among them: expanded level by level in an `analog` block, its arguments folded so it ends (§3 rule 12,
+    /// `unroll.rs`); elsewhere it is `E0126`. `None` for any other call; `Some(None)` after a diagnostic.
+    fn expand_recursion(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>) -> Option<Option<LoweredExpr>> {
+        let function = inlined.function;
+        let (recursive, needs_caller) = self.under_instance(inlined.under.as_ref(), |digital| (digital.functions().call_reach(function).recursive, digital.needs_calling_body(function)));
+        if !recursive || !(needs_caller || self.passes_emission(scope, inlined.slots)) {
+            return None;
+        }
+        if !scope.analog.in_analog_block {
+            let span = self.state.design.expression_node(inlined.call).span;
+            self.analog().unfoldable_recursion(scope, function, span, "one that needs the body that calls it is unrolled in the statements of an `analog` block only");
+            return Some(None);
+        }
+        let origin = self.expression_origin(inlined.call);
+        Some(self.analog().lower_expanded_call(scope, inlined, origin))
     }
 
     /// The statements and the value of the body of the function of `inlined`, for its call:
     /// each `&str` param bound to its text, each other param to a local holding its argument, both under the caller's
     /// substitution, then the body's statements under the instance's. A function that reaches itself is a function of its own that gives
-    /// what it emits beside its value (`recorded_calls.rs`). A recursion with a part only the body that calls it can hold is expanded
-    /// level by level instead, in an `analog` block, its arguments folded so it ends (§3 rule 12, `unroll.rs`); elsewhere it is
-    /// `E0126`. `None` after a diagnostic.
+    /// what it emits beside its value (`recorded_calls.rs`), unless it is expanded (`expand_recursion`). `None` after a diagnostic.
     fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let InlinedCall { call, slots, function, under } = inlined;
         let (call, slots, function) = (*call, *slots, *function);
-        let recursive = self.analog().reaches_recursion(function);
-        if recursive && self.under_instance(under.as_ref(), |this| this.needs_calling_body(function)) {
-            if !scope.analog.in_analog_block {
-                let span = self.state.design.expression_node(call).span;
-                self.analog().unfoldable_recursion(scope, function, span, "one that needs the body that calls it is unrolled in the statements of an `analog` block only");
-                return None;
-            }
-            let origin = self.expression_origin(call);
-            let expanded = self.under_instance(under.as_ref(), |this| this.analog().lower_expanded_call(scope, call, function, origin))?;
-            return Some((Vec::new(), Some(expanded)));
+        if let Some(expanded) = self.expand_recursion(scope, inlined) {
+            return expanded.map(|value| (Vec::new(), Some(value)));
         }
-        if recursive && self.analog().on_cycle(function) {
+        if self.under_instance(under.as_ref(), |digital| digital.functions().is_on_a_cycle(function)) {
             return self.lower_recorded_call(scope, inlined);
         }
-        // the parameters stand for their arguments in the code of this body alone
-        let outer = (scope.values.let_sources.clone(), scope.values.let_environment.clone());
         self.under_instance(under.as_ref(), |this| this.refuse_optional_references(function))?;
+        // the parameters stand for their arguments in the code of this body alone
+        let caller = CapturedNames::of(scope, Substitution::new());
         let (mut out, body) = self.bind_inlined_arguments(scope, (call, slots), function)?;
         let origin = self.expression_origin(call);
         // the value the host reads holds no local of its own, but the body inlined into it binds real locals of the body
@@ -505,7 +537,7 @@ impl DigitalLowering<'_, '_, '_> {
             scope.digital.no_locals = no_locals;
             scope.values.inline_lets = inline_lets;
         }
-        (scope.values.let_sources, scope.values.let_environment) = outer;
+        caller.restore(scope);
         let (stmts, value) = lowered?;
         out.extend(stmts);
         Some((out, value))
@@ -517,32 +549,46 @@ impl DigitalLowering<'_, '_, '_> {
     /// binds the param it names and one left out takes `Omittable::omitted()` (§3.2.2) where it stands.
     /// `None` after a diagnostic.
     pub(in crate::elaboration) fn bind_inlined_arguments(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> Option<(Vec<LoweredStmt>, BlockNode)> {
-        let data = self.state.design.declaration_data(function).clone();
-        let DeclarationKind::Fn(f) = &data.kind else { return None };
-        let Some(body) = f.body.clone() else {
-            // an `extern` function has no body to inline: its call is refused by name, never dropped
-            self.refuse(scope.values.file, data.span, ValueForm::CallOfFunctionWithNoBodyExtern);
-            return None;
-        };
-        let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
+        let (name, body) = self.inlined_body(scope, function)?;
         let mut out = Vec::new();
-        let mut ok = true;
-        for (index, (param, slot)) in params.iter().zip(slots.iter().copied()).enumerate() {
-            ok &= match slot {
-                Some(arg) => self.bind_inlined_argument(scope, &mut out, &name, *param, arg),
-                None => self.bind_inlined_omitted(scope, &mut out, &name, *param, (call, index)),
-            };
-        }
-        if !ok {
-            return None;
+        for argument in self.inlined_arguments(scope, &mut out, (call, slots), function, &name)? {
+            argument.bind(scope);
         }
         Some((out, body))
     }
 
+    /// The name and the body of `function`, for a call inlined where it stands; `None` after `P0001`, for an `extern` function, whose
+    /// call is refused by name, never dropped.
+    pub(super) fn inlined_body(&mut self, scope: &ElaboratorScope, function: DeclarationId) -> Option<(String, BlockNode)> {
+        let design = self.state.design;
+        let data = design.declaration_data(function);
+        let DeclarationKind::Fn(declared) = &data.kind else { return None };
+        let Some(body) = &declared.body else {
+            self.refuse(scope.values.file, data.span, ValueForm::CallOfFunctionWithNoBodyExtern);
+            return None;
+        };
+        Some((data.name.as_ref().map_or_else(String::new, |name| name.text.clone()), body.clone()))
+    }
+
+    /// Each parameter of `function`, named `name`, with the argument `slots` give it at the call `call`, all evaluated where the call
+    /// stands: the `let`s of the locals that hold them are appended to `out`. A parameter left out is `Omittable::omitted()` of its
+    /// type (§3.2.2). `None` after a diagnostic.
+    pub(in crate::elaboration) fn inlined_arguments(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId, name: &str) -> Option<Vec<InlinedArgument>> {
+        let children = self.state.design.declaration_data(function).children.clone();
+        let parameters = children.into_iter().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect::<Vec<_>>();
+        let mut given = Vec::with_capacity(parameters.len());
+        for (index, (parameter, slot)) in parameters.iter().zip(slots.iter().copied()).enumerate() {
+            given.push(match slot {
+                Some(argument) => self.inlined_argument(scope, out, name, *parameter, argument),
+                None => self.omitted_argument(scope, out, name, *parameter, (call, index)),
+            });
+        }
+        given.into_iter().collect()
+    }
+
     /// Runs `lower` under the generic arguments `under` of the instance inlined, and puts the caller's back; under the caller's own for
     /// a function that has none.
-    pub(super) fn under_instance<T>(&mut self, under: Option<&Substitution>, lower: impl FnOnce(&mut Self) -> T) -> T {
+    pub(in crate::elaboration) fn under_instance<T>(&mut self, under: Option<&Substitution>, lower: impl FnOnce(&mut Self) -> T) -> T {
         let outer = under.map(|instance| self.state.constants.set_substitution(instance.clone()));
         let lowered = lower(self);
         if let Some(outer) = outer {
@@ -566,43 +612,12 @@ impl DigitalLowering<'_, '_, '_> {
         Some(())
     }
 
-    /// Binds the parameter `param` of the inlined function `function_name` to the argument `arg`: a handle to its target,
-    /// a `str` to its text, any other to a local holding it, whose `let` is appended to `out`. `false` after a diagnostic.
-    fn bind_inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function_name: &str, param: DeclarationId, arg: BodyExpressionId) -> bool {
-        if self.state.types.handle(param) {
-            scope.digital.handles.insert(param, self.functions().handle_argument_target(scope, arg));
-            return true;
-        }
-        // a `str` known here binds the parameter to its text; one chosen at run time is held by a local, as any value is
-        if matches!(self.typed(arg), Some(CheckedType::Str)) && self.is_text_known(scope, arg) {
-            let Some(text) = self.inlined_text(scope, arg) else { return false };
-            scope.digital.texts.insert(param, text);
-            return true;
-        }
-        let param_name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        // code that stands alone (a `ddx` value) holds no local: it reads the parameter as the argument, where the call stands
-        let environment = std::rc::Rc::new(scope.current_environment());
-        let Some(value) = self.values().lower_expression(scope, arg) else { return false };
-        let local = self.store_local(scope, out, format!("{function_name}.{param_name}"), value);
-        scope.values.local_index.insert(param, local);
-        scope.values.let_sources.insert(param, arg);
-        scope.values.let_environment.insert(param, environment);
-        true
-    }
-
-    /// Binds the parameter `param` of the inlined function `function_name`, which the call leaves out at the slot of `at`
-    /// (the call, the slot), to a local holding `Omittable::omitted()` of its type (§3.2.2). `false` after a diagnostic.
-    fn bind_inlined_omitted(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function_name: &str, param: DeclarationId, (call, slot): (BodyExpressionId, usize)) -> bool {
-        let param_name = self.state.design.declaration_data(param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let Some(value) = self.values().lower_omitted(scope, call, slot) else { return false };
-        let local = self.store_local(scope, out, format!("{function_name}.{param_name}"), value);
-        scope.values.local_index.insert(param, local);
-        true
-    }
-
-    /// The text of the `str` argument `arg` of an inlined call; `None` after `P0001`, for one that is no text.
-    fn inlined_text(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<String> {
-        self.required_text(scope, arg)
+    /// The parameter `parameter` of the inlined function named `function_name`, which the call leaves out at the slot
+    /// `slot`, with a local holding `Omittable::omitted()` of its type (§3.2.2). `None` after a diagnostic.
+    fn omitted_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, function_name: &str, parameter: DeclarationId, (call, slot): (BodyExpressionId, usize)) -> Option<InlinedArgument> {
+        let name = format!("{function_name}.{}", self.parameter_name(parameter));
+        let value = self.values().lower_omitted(scope, call, slot)?;
+        Some(InlinedArgument::Value { parameter, local: self.store_local(scope, out, name, value), source: None })
     }
 
     /// A new local named `name` holding `value`, its `let` appended to `out`: the index of the local.
@@ -641,15 +656,17 @@ impl DigitalLowering<'_, '_, '_> {
         let instance = self.functions().concrete_instance(call)?;
         let function = instance.item;
         let span = self.state.design.expression_node(call).span;
-        if self.analog().reaches_recursion(function) {
+        let under = self.instance_substitution(instance.item, &instance.arguments);
+        if self.under_instance(Some(&under), |digital| digital.functions().call_reach(function)).recursive {
             self.analog().unfoldable_recursion(scope, function, span, "a recursion through a function that declares a named variadic is not inlined");
             return None;
         }
+        // the parameters stand for their arguments in the code of this body alone
+        let caller = CapturedNames::of(scope, Substitution::new());
         let (mut out, body) = self.bind_variadic_arguments(scope, call, function)?;
-        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
         let origin = self.expression_origin(call);
-        let lowered = self.values().lower_inlined_body_value(scope, &body, function, origin);
-        self.state.constants.set_substitution(outer);
+        let lowered = self.under_instance(Some(&under), |digital| digital.values().lower_inlined_body_value(scope, &body, function, origin));
+        caller.restore(scope);
         let (stmts, value) = lowered?;
         out.extend(stmts);
         Some((out, value))
@@ -658,30 +675,24 @@ impl DigitalLowering<'_, '_, '_> {
     /// The `let`s that bind the parameters of `function` for the call `call`, its named variadic bound to the call's
     /// fields (§3.2.14, §3.2.15), and the body to inline after them. `None` after a diagnostic.
     pub(in crate::elaboration) fn bind_variadic_arguments(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId) -> Option<(Vec<LoweredStmt>, BlockNode)> {
-        let data = self.state.design.declaration_data(function).clone();
-        let DeclarationKind::Fn(f) = &data.kind else { return None };
-        let Some(body) = f.body.clone() else {
-            self.refuse(scope.values.file, data.span, ValueForm::CallOfFunctionWithNoBodyExtern);
-            return None;
-        };
+        let (name, body) = self.inlined_body(scope, function)?;
         let variadic = self.state.design.named_variadic(function)?;
         let Some(slots) = self.state.types.binding(call).map(<[_]>::to_vec) else {
             let span = self.state.design.expression_node(call).span;
             self.refuse(scope.values.file, span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
             return None;
         };
-        let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| *c != variadic && matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
+        let children = self.state.design.declaration_data(function).children.clone();
+        let params = children.into_iter().filter(|c| *c != variadic && matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect::<Vec<_>>();
         let mut out = Vec::new();
-        let mut ok = true;
         // a left-out optional parameter is bound as an inlined call leaves one: not at all
-        for (param, slot) in params.iter().zip(slots) {
-            if let Some(arg) = slot {
-                ok &= self.bind_inlined_argument(scope, &mut out, &name, *param, arg);
-            }
-        }
+        let given: Vec<Option<InlinedArgument>> = params.iter().zip(slots).filter_map(|(param, slot)| slot.map(|argument| self.inlined_argument(scope, &mut out, &name, *param, argument))).collect();
         let fields = self.bind_record_fields(scope, &mut out, call, &name, variadic);
-        let fields = fields.filter(|_| ok)?;
+        let given = given.into_iter().collect::<Option<Vec<_>>>()?;
+        let fields = fields?;
+        for argument in given {
+            argument.bind(scope);
+        }
         scope.digital.records.insert(variadic, fields);
         Some((out, body))
     }
@@ -728,5 +739,4 @@ impl DigitalLowering<'_, '_, '_> {
         let lowered = self.values().lower_expression(scope, value)?;
         Some(BoundValue::Local(self.store_local(scope, out, name, lowered)))
     }
-
 }

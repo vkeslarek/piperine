@@ -19,6 +19,16 @@ pub(in crate::elaboration) struct IntrinsicReach {
 }
 
 impl IntrinsicReach {
+    /// Notes the call of `item`, when it is one of the three.
+    pub(in crate::elaboration) fn note(&mut self, item: Option<LanguageItem>) {
+        match item {
+            Some(LanguageItem::Ddx) => self.differentiates = true,
+            Some(LanguageItem::AcStim) => self.holds_stimulus = true,
+            Some(LanguageItem::BoundStep) => self.bounds = true,
+            _ => {}
+        }
+    }
+
     /// Whether any of the three is reached.
     pub(in crate::elaboration) fn any(self) -> bool {
         self.differentiates || self.holds_site()
@@ -75,12 +85,7 @@ impl Elaboration<'_, '_> {
     /// Notes in `reach` the intrinsics `expressions` call, and pushes on `called` the functions they call or name.
     fn note_reach(&self, expressions: &[BodyExpressionId], reach: &mut IntrinsicReach, called: &mut Vec<DeclarationId>) {
         for expression in expressions {
-            match self.state.types.core_item(*expression) {
-                Some(LanguageItem::Ddx) => reach.differentiates = true,
-                Some(LanguageItem::AcStim) => reach.holds_stimulus = true,
-                Some(LanguageItem::BoundStep) => reach.bounds = true,
-                _ => {}
-            }
+            reach.note(self.state.types.core_item(*expression));
             if let Some(Callee::Function(function) | Callee::Method(function)) = self.state.types.callee(*expression) {
                 called.push(function);
             }

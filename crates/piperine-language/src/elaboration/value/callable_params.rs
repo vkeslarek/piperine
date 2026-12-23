@@ -8,7 +8,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, TypeConstan
 
 use super::ValueLowering;
 use crate::elaboration::constants::Bindings;
-use crate::elaboration::digital::records::InlinedCall;
+use crate::elaboration::digital::emitting_callables::CapturedNames;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::callables::{CallableBody, CallableValue, ClosureEnvironment, EnvironmentEntry, EnvironmentRead, EnvironmentSource};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, FileId, PatternId, PomResolution};
@@ -54,12 +54,15 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The call `call` of the function value `holder` holds, with `arguments`. `None` after a diagnostic.
-    pub(super) fn lower_callable_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, holder: DeclarationId, arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_callable_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, holder: DeclarationId, arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let callable = self.bound_callable(scope, holder)?.clone();
         let (site, parameters) = match &callable.body {
             CallableBody::Function { function, site } => return self.lower_callable_function(scope, call, (*function, *site, &callable.substitution), arguments, origin),
             CallableBody::Closure { site, parameters, .. } => (*site, parameters),
         };
+        if self.digital().is_emitting_param(scope, holder) {
+            return self.inline_bound_closure(scope, (holder, &callable), site, arguments, origin);
+        }
         let read_in_place = scope.digital.no_locals || scope.values.expand_closure_calls || !parameters.iter().all(|parameter| self.names_a_value(*parameter)) || self.leaf_type_of_expression(scope, site).is_some();
         if read_in_place && let Some(lowered) = self.expand_closure_body(scope, (site, Some(holder)), arguments) {
             return lowered;
@@ -82,9 +85,8 @@ impl ValueLowering<'_, '_, '_> {
         if self.analog().expands_call(scope, call, function) {
             return self.analog().expand_method_call(scope, call, function, slots, instance);
         }
-        let under = self.instance_substitution(function, &instance);
-        if self.is_inlined_under(function, &under) {
-            return self.digital().inline_emitting_value(scope, &InlinedCall { call, slots: &slots, function, under: (!instance.is_empty()).then_some(under) }, origin);
+        if let Some(inlined) = self.lower_inlined_call(scope, (call, function), &slots, &instance, &origin) {
+            return inlined;
         }
         let lowered = arguments.iter().map(|argument| self.lower_expression(scope, *argument)).collect::<Option<Vec<_>>>()?;
         let (id, ret) = self.functions().request_instance(function, instance)?;
@@ -94,11 +96,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The closure at `site`, which `holder` holds, made here and called with `arguments`: one that leaves early leaves itself alone.
     fn call_bound_closure(&mut self, scope: &mut ElaboratorScope, bound: (DeclarationId, &CallableValue), site: BodyExpressionId, arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let lowered = arguments.iter().map(|argument| self.lower_expression(scope, *argument)).collect::<Option<Vec<_>>>()?;
-        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
-        let caller = self.enter_callable(scope, bound)?;
-        let made = self.lower_closure(scope, site, &params, body, origin.clone());
-        self.leave_callable(scope, caller);
-        let made = made?;
+        let made = self.bound_closure_value(scope, bound, site, origin.clone())?;
         let ValueType::Fn(_, result) = self.type_of(made) else {
             let node = self.state.design.expression_node(site);
             let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
@@ -106,6 +104,55 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         Some(self.emit(Expression::CallValue { callee: made, arguments: lowered }, *result, origin))
+    }
+
+    /// The closure at `site`, which `bound` names, as a value of the body that reads it. `None` after a diagnostic.
+    fn bound_closure_value(&mut self, scope: &mut ElaboratorScope, bound: (DeclarationId, &CallableValue), site: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
+        let caller = self.enter_callable(scope, bound)?;
+        let made = self.lower_closure(scope, site, &params, body, origin);
+        self.leave_callable(scope, caller);
+        made
+    }
+
+    /// The function value `holder` holds, read at `expr` as a value of type `value_type` (`apply(f, x)`, `let g = f;`): its closure made
+    /// here, or the function it names. `None` after a diagnostic.
+    pub(super) fn lower_callable_value(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, holder: DeclarationId, value_type: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.digital().is_emitting_param(scope, holder) {
+            let span = self.state.design.expression_node(expr).span;
+            return self.refuse_site_value(scope, span);
+        }
+        let callable = self.bound_callable(scope, holder)?.clone();
+        match &callable.body {
+            CallableBody::Closure { site, .. } => self.bound_closure_value(scope, (holder, &callable), *site, origin),
+            CallableBody::Function { function, site: None } => self.lower_function_value(scope, (expr, *function), value_type, origin),
+            // a generic function is the instance its name was written at
+            CallableBody::Function { site: Some(site), .. } => {
+                let outer = self.state.constants.set_substitution(callable.substitution.clone());
+                let lowered = self.lower_expression(scope, *site);
+                self.state.constants.set_substitution(outer);
+                lowered
+            }
+        }
+    }
+
+    /// The body of the closure at `site`, which `bound` names and which writes records, run where its call with `arguments` stands.
+    /// `None` after a diagnostic.
+    fn inline_bound_closure(&mut self, scope: &mut ElaboratorScope, bound: (DeclarationId, &CallableValue), site: BodyExpressionId, arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
+        let mut out = Vec::new();
+        let given = self.digital().closure_arguments(scope, &mut out, site, &params, arguments)?;
+        let names = CapturedNames::of(scope, Substitution::new());
+        for argument in given {
+            argument.bind(scope);
+        }
+        let caller = self.enter_callable(scope, bound)?;
+        let lowered = self.lower_inlined_closure(scope, site, body, origin.clone());
+        self.leave_callable(scope, caller);
+        names.restore(scope);
+        let (statements, value) = lowered?;
+        out.extend(statements);
+        Some(self.digital().inlined_block(out, value, origin))
     }
 
     /// The body `body` of the closure `bound` names, lowered where it is called, its parameters bound already.

@@ -7,7 +7,7 @@
 
 use super::ValueLowering;
 use crate::elaboration::analog::AnalogLowering;
-use crate::elaboration::digital::recorded_calls::RecordLog;
+use crate::elaboration::digital::DigitalLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -21,6 +21,11 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_leaf(scope, closure, origin);
         }
         let span = self.state.design.expression_node(closure).span;
+        // a record is no part of a closure of `analog` or of a recursion that emits: a call of one runs where it stands, and any other
+        // use of one has no value (`digital/emitting_callables.rs`)
+        if !DigitalLowering::closures_write_records(scope) && self.functions().expression_emits(scope, body) {
+            return self.refuse_site_value(scope, span);
+        }
         let (copies, lets) = self.copy_captured(scope, body);
         let mut locals = Vec::new();
         for param in params {
@@ -52,6 +57,10 @@ impl ValueLowering<'_, '_, '_> {
     /// The right operand `rhs` of `||` or `&&` as the closure `|| rhs` it is (H.10), called where it stands: a `return` and a `?` in
     /// it leave that closure (§1.5.15). `None` after a diagnostic.
     pub(super) fn lower_operand_call(&mut self, scope: &mut ElaboratorScope, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        if !DigitalLowering::closures_write_records(scope) && self.functions().expression_emits(scope, rhs) {
+            let (statements, value) = self.lower_inlined_closure(scope, rhs, rhs, origin.clone())?;
+            return Some(self.digital().inlined_block(statements, value, origin));
+        }
         let closure = self.lower_closure(scope, rhs, &[], rhs, origin.clone())?;
         let ValueType::Fn(_, result) = self.type_of(closure) else {
             self.internal_error("the closure of a right operand has no function type");
@@ -63,22 +72,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The body of the closure `closure`, lowered as a function of its own (§1.5.15): a `return` and a `?` in it leave the closure with
     /// a value of its result type, never the function or the loop around it. `None` after a diagnostic.
     pub(super) fn lower_closure_body(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId) -> Option<LoweredExpr> {
-        let log = scope.digital.record_log;
-        scope.digital.record_log = log.map(RecordLog::in_closure);
-        let lowered = self.closure_body_value(scope, closure, body);
-        scope.digital.record_log = log;
-        lowered
-    }
-
-    /// The value of the body of [`Self::lower_closure_body`].
-    fn closure_body_value(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId) -> Option<LoweredExpr> {
-        // the right operand of `||` and `&&` is the closure `|| rhs` (H.10), whose result is the operand's type
-        let result = match self.typed(closure) {
-            Some(crate::types::CheckedType::Fn(_, result, _)) => Some(*result),
-            _ => self.typed(body),
-        };
-        let result = result.and_then(|result| self.value_type(&result));
-        let Some(result) = result else { return self.lower_expression(scope, body) };
+        let Some(result) = self.closure_result(closure, body) else { return self.lower_expression(scope, body) };
         let exit = super::returns::FunctionResult { value_type: result.clone() };
         let outer = (scope.values.result.replace(exit), std::mem::take(&mut scope.values.inline_exits), std::mem::take(&mut scope.values.loops));
         let lowered = self.lower_expression(scope, body);
@@ -86,10 +80,20 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.fit_to(lowered?, &result))
     }
 
+    /// The type of what the closure `closure`, whose body is `body`, gives. The right operand of `||` and `&&` is the closure `|| rhs`
+    /// (H.10), which gives the operand's.
+    pub(super) fn closure_result(&self, closure: BodyExpressionId, body: BodyExpressionId) -> Option<ValueType> {
+        let result = match self.typed(closure) {
+            Some(crate::types::CheckedType::Fn(_, result, _)) => Some(*result),
+            _ => self.typed(body),
+        };
+        result.and_then(|result| self.value_type(&result))
+    }
+
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name
     /// now stands for the copy while the body is lowered. Gives the (name, original local) pairs to
     /// restore and the statements that make the copies.
-    fn copy_captured(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
+    pub(in crate::elaboration) fn copy_captured(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
         let mut inside = Vec::new();
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(body, &mut inside);
         let (mut copies, mut lets) = (Vec::new(), Vec::new());
@@ -114,7 +118,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A function's name used as a value: `Expr::FunctionRef` of its function.
     pub(super) fn lower_function_value(&mut self, scope: &mut ElaboratorScope, (expr, function): (BodyExpressionId, DeclarationId), ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        if self.function_reach(function).holds_site() {
+        let emits = self.functions().named_instance(expr).is_some_and(|(named, under)| self.digital().under_instance(Some(&under), |digital| digital.functions().call_reach(named)).emits);
+        if emits || self.function_reach(function).holds_site() {
             let span = self.state.design.expression_node(expr).span;
             return self.refuse_site_value(scope, span);
         }

@@ -35,8 +35,6 @@ const COUNT: ValueType = ValueType::Integer(32);
 pub(in crate::elaboration) struct RecordLog {
     /// The local that holds the log; `None` while the sites of the recursion are being found.
     local: Option<u32>,
-    /// How many closures the code being lowered sits in: a closure writes no local of the function that makes it.
-    closures: u32,
 }
 
 /// One function of a recursion that emits, at the generic arguments a call gives it.
@@ -131,22 +129,12 @@ impl RecordedFunctions {
     }
 }
 
-impl RecordLog {
-    /// The log as a closure made where it stands sees it.
-    pub(in crate::elaboration) fn in_closure(self) -> RecordLog {
-        RecordLog { closures: self.closures + 1, ..self }
-    }
-}
-
 impl DigitalLowering<'_, '_, '_> {
     /// Whether `function` has a part only the body that calls it can hold, itself or in a function it calls: a handle, a session
     /// parameter, a site, or the fields of a named variadic. A recursion through one is no function of its own.
     pub(super) fn needs_calling_body(&mut self, function: DeclarationId) -> bool {
-        self.takes_handle(function)
-            || self.reads_session_parameter(function)
-            || self.function_reach(function).any()
-            || self.state.design.named_variadic(function).is_some()
-            || self.analog().makes_structure(function)
+        let reach = self.functions().call_reach(function);
+        reach.reads_session || reach.intrinsics.any() || reach.makes_structure || self.takes_handle(function) || self.state.design.named_variadic(function).is_some()
     }
 
     /// The call `inlined` of a function on a recursion that emits: its statements, which deliver what it emits, and its value.
@@ -166,10 +154,6 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// A call inside a function of the recursion: it takes the log of the function and leaves it the one it gives back.
     fn call_in_recursion(&mut self, scope: &mut ElaboratorScope, mut out: Vec<LoweredStmt>, inlined: &InlinedCall<'_>, (arguments, log): (&[u32], RecordLog), origin: IrOrigin) -> Option<LoweredCall> {
-        if log.closures > 0 {
-            self.refuse_emission_in_closure(scope, inlined.call);
-            return None;
-        }
         let member = self.recorded_member(inlined.function, inlined.under.as_ref());
         let (Some(id), Some(log)) = (member.id, log.local) else {
             // while the sites are found the call has a type alone: nothing holds the IR of this lowering
@@ -197,6 +181,12 @@ impl DigitalLowering<'_, '_, '_> {
         // the replay of a loop reads its values, and the loop it replays has written its records (`replays.rs`)
         if !scope.values.in_replay && !recursion.sites.is_empty() {
             if scope.analog.in_analog_code {
+                for site in &recursion.sites {
+                    let stream = self.state.digital.structure.streams[site.stream as usize].name.clone();
+                    if !self.admits_stream(scope, inlined.call, &stream) {
+                        return None;
+                    }
+                }
                 self.deliver_records(scope, &mut out, recursion, returned, &origin)?;
             } else {
                 self.deliver_in_order(scope, &mut out, (recursion, id, &result), (arguments, returned), &origin)?;
@@ -356,7 +346,7 @@ impl DigitalLowering<'_, '_, '_> {
             (given, log)
         });
         let params = scope.values.locals[..log.map_or(scope.values.locals.len(), |(given, _)| given as usize + 1)].to_vec();
-        scope.digital.record_log = Some(RecordLog { local: log.map(|(_, log)| log), closures: 0 });
+        scope.digital.record_log = Some(RecordLog { local: log.map(|(_, log)| log) });
         let (statements, value) = self.values().lower_inlined_body_value(&mut scope, body, member.function, origin.clone())?;
         out.append(&mut scope.values.pending);
         out.extend(statements);
@@ -391,10 +381,6 @@ impl DigitalLowering<'_, '_, '_> {
     /// The `emit` site `call` of a function of the recursion, which writes `fields` to the stream `stream`: found, while the sites
     /// are found, else its record written to the log when it is the one wanted, and counted. `false` after a diagnostic.
     pub(super) fn log_record(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId, (stream, fields): (usize, Vec<EmitField>), log: RecordLog) -> bool {
-        if log.closures > 0 {
-            self.refuse_emission_in_closure(scope, call);
-            return false;
-        }
         let origin = self.expression_origin(call);
         let Some(local) = log.local else {
             let fields = fields
@@ -435,14 +421,6 @@ impl DigitalLowering<'_, '_, '_> {
         out.push(self.when(asked, vec![write], origin));
         out.push(self.step_count(scope, local, &RecordedFunctions::WRITTEN, origin)?);
         Some(())
-    }
-
-    /// `E0126`: the call `call` emits in a closure of a recursion, and a closure writes no local of the function that makes it.
-    fn refuse_emission_in_closure(&mut self, scope: &ElaboratorScope, call: BodyExpressionId) {
-        let span = self.state.design.expression_node(call).span;
-        if let Some(function) = self.recursion().functions.first().map(|entry| entry.function) {
-            self.analog().unfoldable_recursion(scope, function, span, "a closure in it emits");
-        }
     }
 
     /// The call of the function `id`, whose value is a `result`, with the locals `arguments` and the log `log`: the local that holds

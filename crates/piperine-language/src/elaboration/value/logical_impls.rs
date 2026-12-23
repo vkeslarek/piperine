@@ -25,6 +25,10 @@ impl ValueLowering<'_, '_, '_> {
         let mut instance = if self.is_generic_impl_item(function) { self.method_impl_arguments(scope, expr, function, lhs)? } else { Vec::new() };
         let result = self.typed(rhs)?;
         instance.push(ConcreteValue::Type(CheckedType::Fn(Vec::new(), Box::new(result), Capture::nothing())));
+        let under = self.instance_substitution(function, &instance);
+        if let Some(inlined) = self.digital().inline_logical_call(scope, (function, &under), operands, &origin) {
+            return inlined;
+        }
         let receiver = self.lower_expression(scope, lhs)?;
         let closure = self.lower_closure(scope, expr, &[], rhs, origin.clone())?;
         let (id, ret) = self.functions().request_instance(function, instance)?;

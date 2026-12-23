@@ -7,12 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{Branch, Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, StatementId as LoweredStmt, Terminal};
 
 use super::selectors::{ArmCondition, ContributionRecord};
-use super::unroll::{CallCycles, Expansion};
+use super::unroll::Expansion;
 use crate::pom::{DeclarationId, BodyExpressionId};
 use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
 
 /// What one run keeps of the analog code of every body: the IR natures, the ammeter branches, and what unrolling has
-/// learnt of loops and call cycles.
+/// learnt of loops.
 #[derive(Default)]
 pub(in crate::elaboration) struct AnalogSites {
     /// The IR nature of each reached nature declaration (`nature.rs`).
@@ -21,8 +21,6 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) ammeters: BTreeMap<DeclarationId, u32>,
     /// The placements inside a loop, by module (`unroll.rs`).
     pub(in crate::elaboration) looped: BTreeMap<DeclarationId, BTreeSet<BodyExpressionId>>,
-    /// The functions on a call cycle (`unroll.rs`).
-    pub(in crate::elaboration) cycles: CallCycles,
     /// The analog intrinsics each function reaches, asked often and answered once (`intrinsic_reach.rs`).
     pub(in crate::elaboration) reaches: std::cell::RefCell<BTreeMap<DeclarationId, crate::elaboration::elaborator::IntrinsicReach>>,
     /// For a `limit` node bound to a `let`, the expression its argument is where no local is readable: what a `ddx` reads
