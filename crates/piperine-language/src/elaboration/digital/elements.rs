@@ -239,7 +239,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The value of a lowered index when it is a constant.
-    fn constant_index(&self, index: LoweredExpr) -> Option<u64> {
+    pub(super) fn constant_index(&self, index: LoweredExpr) -> Option<u64> {
         match self.state.builder.expression_kind(index) {
             Some(Expression::Integer(n)) => u64::try_from(*n).ok(),
             _ => None,

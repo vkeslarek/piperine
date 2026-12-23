@@ -31,6 +31,7 @@ A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the p
 | `api/tests/session/operating_point_lets.rs:233` (`let first = bus[0];`, `P0001` naming H20) | the operating-point variable is written | T338 |
 | `tests/refusals.rs` (`family_sums`, the unnamed row `TargetThatIsNotCarrierOfThis`, the unswept count) | the `Digital` family is empty | T338, T343, T810 |
 | `Digital ArrayOfResolvedCarriers` (`P0001`, "an array of resolved carriers"; L110 in the `GAPS.md` of `main`, opened by `mcu-cosim`; the L110 of this branch is another gap) | the design runs: one net per element, named `pin[0]`; the row of `main` goes at the merge | T810 |
+| two definitions of different fields of one carrier (`st.n = x; st.m = y;`, `E0335` or `E0338`), and a definition of one field beside others that keep the initial value | they compose (§8.2.20); a field no definition names and no value starts is `E0187` | T811 |
 | a module that only reaches a resolved carrier it never writes itself, and whose parent drives it through `inst.name` | the module no longer holds a drive of its own at the `Default` of the drive type | T810 |
 
 ## Rows with no test of the head

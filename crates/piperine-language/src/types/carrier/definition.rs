@@ -170,10 +170,13 @@ impl CarrierTyping<'_, '_> {
         if let Some(after) = data.after {
             self.expressions().check_as(after, &CheckedType::F64, "E0433");
         }
-        let Some(DriveTarget { carrier, element, reached, .. }) = target else { return };
+        let Some(DriveTarget { carrier, element, levels, reached, .. }) = target else { return };
         if reached {
             return;
         }
+        // a definition of a field drives some levels of its element: which ones two definitions share, and which keep the initial
+        // value, the elaborator judges (§8.2.20, `field_definitions.rs`)
+        let element = if levels.is_none() { Element::Unfolded } else { element };
         if element != Element::Whole || self.is_array_of_carriers(carrier) {
             return self.define_element(file, carrier, element, place_span, data.after.is_none());
         }

@@ -15,7 +15,8 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressio
 
 impl DigitalLowering<'_, '_, '_> {
     /// The definitions of the module of the active frame, in source order, as drives of the body; read in `scope`. A definition written in
-    /// generation is one drive per iteration that elaborates it, its loop variables the iteration's constants (§8.2.23).
+    /// generation is one drive per iteration that elaborates it, its loop variables the iteration's constants (§8.2.23). One that names a
+    /// field is a drive of that field until `compose_field_definitions` makes the fields' one drive of the whole value.
     pub(in crate::elaboration) fn lower_definitions(&mut self, scope: &ElaboratorScope) {
         let items: Vec<(DeclarationId, Iteration)> = self.state.structure.generated.unrolled().to_vec();
         for (child, iteration) in items {
@@ -37,6 +38,10 @@ impl DigitalLowering<'_, '_, '_> {
                 self.not_folded(scope, self.state.design.expression_node(definition.place).span, "the element of a definition");
                 continue;
             }
+            if target.path.iter().any(|step| matches!(step, piperine_ir::Projection::Index(index) if self.constant_index(*index).is_none())) {
+                self.not_folded(scope, self.state.design.expression_node(definition.place).span, "the element of a definition");
+                continue;
+            }
             let origin = self.state.locator.declaration(child);
             self.record_drive_site(&target, DriveWay::Definition, scope.values.file, self.state.design.expression_node(definition.place).span);
             let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) else { continue };
@@ -50,10 +55,19 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// Records where the definition or commit of `target` is written (`drive_overlaps.rs`): a part that indexes into the
-    /// element's value is left to the checker.
+    /// The fields and the constant elements `path` names, up to an index only the run knows.
+    fn named_levels(&self, path: &[piperine_ir::Projection]) -> Vec<u32> {
+        path.iter()
+            .map_while(|step| match step {
+                piperine_ir::Projection::Field(field) => Some(*field),
+                piperine_ir::Projection::Index(index) => self.constant_index(*index).and_then(|at| u32::try_from(at).ok()),
+            })
+            .collect()
+    }
+
+    /// Records where the definition or commit of `target` is written (`drive_overlaps.rs`).
     pub(super) fn record_drive_site(&mut self, target: &PlaceTarget, way: DriveWay, file: crate::pom::FileId, span: crate::msl::Span) {
-        let Some(fields) = DriveSite::fields_of(&target.path) else { return };
+        let fields = self.named_levels(&target.path);
         // each element of an array of resolved carriers is a carrier of its own
         if target.separate.is_some() {
             let reach = ElementReach::of_element(false, None);

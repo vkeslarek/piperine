@@ -19,6 +19,21 @@ impl<'checker, 'design> ResolveChoice<'checker, 'design> {
         ResolveChoice { checker }
     }
 
+    /// The `impl` a drive of a part of a carrier of `nature` that holds a `carried` picks: `impl Resolve<V>`, whose drives are of
+    /// the type the carrier reads. `None` after `E0180` at `value` when the nature has none.
+    pub(in crate::types) fn pick_carried(&mut self, (nature, carried): (DeclarationId, &CheckedType), value: BodyExpressionId) -> Option<ResolveImpl> {
+        let picked = ResolveImpls::new(self.checker).of_carrier(nature, carried).into_iter().find(|candidate| candidate.driven == *carried);
+        if picked.is_none() {
+            let design = self.checker.state.design;
+            let name = design.declaration_data(nature).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+            let (file, span) = (self.checker.file_of_expression(value), design.expression_node(value).span);
+            let message = format!("a drive of a part of a carrier of `{name}` is a drive of the type it reads, `{0}`, and `{name}` has no `impl Resolve<{0}>` (§5.2.15)", carried.name(design));
+            self.checker.coded(file, "E0180", span, message, "no drive of this type");
+            self.checker.expressions().infer(value);
+        }
+        picked
+    }
+
     /// The `impl` the drive `value` of a carrier of `nature` that holds a `carried` picks (§5.2.15), among those written for the
     /// nature with that argument: the one whose `X` is the type of the expression. A type no `impl` takes is `E0180` naming the nature and the types its
     /// `impl`s take; a literal several `impl`s accept is `E0181`. The pick is recorded for the

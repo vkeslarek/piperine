@@ -327,6 +327,21 @@ fn an_element_definition_is_one_drive() {
 }
 
 #[test]
+fn definitions_of_different_fields_compose_and_share_no_level() {
+    // §8.2.20: two definitions of different fields, and of different elements of a value, compose into one drive of the whole
+    let module = |body: &str| format!("#[derive(Repr)] struct S {{ n: u8, ok: bool }}\nmodule Top(in x: Bit<u8>, in y: Bit<u8>, in clk: Bit) {{ {body} }}\n");
+    let writes = Writes::of(&module("signal st: Bit<S>; st.n = x; st.ok = clk; signal word: Bit<[u8; 2]>; word[0] = x; word[1] = y;"));
+    assert_eq!(writes.drives, vec![(3, None, vec![]), (4, None, vec![])], "one drive of each carrier, after the three ports");
+    // two of one level are E0335; an initial value under definitions of every field is E0338, and a field with neither E0187
+    Refusals::assert_one(&module("signal st: Bit<S> = S { n: 0, ok: false }; st.n = x; st.n = y;"), "E0335", &["`st`", "`Top`"]);
+    Refusals::assert_one(&module("signal st: Bit<S> = S { n: 0, ok: false }; st.n = x; st.ok = clk;"), "E0338", &["`st`", "`Top`"]);
+    Refusals::assert_one(&module("signal st: Bit<S>; st.n = x;"), "E0187", &["`st`"]);
+    // a carrier is driven by definitions or by commits, whatever fields each names
+    let both = format!("{}digital for Top {{ on clk.rise() {{ st.ok <- true; }} }}", module("signal st: Bit<S> = S { n: 0, ok: false }; st.n = x;"));
+    Refusals::assert_one(&both, "E0221", &["`st`", "`Top`"]);
+}
+
+#[test]
 fn own01_ac5_initial_value_definition_commit_connection_written_array() {
     // §5.1.8, §8.2.10: an initial value, a definition, a commit and a connection of an array of carriers apply to each element
     let src = "module Pair(in d: [Bit<u8>; 2]) { }\n\

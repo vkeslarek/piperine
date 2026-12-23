@@ -12983,7 +12983,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 #### T811: Drives of a field and delayed drives of a resolved carrier
 
 **What**: Two silent values found under T338. A definition of a field of a carrier (`st.n = x;`) is written over the whole pin, as if it named the carrier; the undelayed definitions of the fields of one carrier are one drive of its whole value, the fields none names at the initial value. A definition with a delay of a resolved carrier (`sda = x after d;`) goes through the plain pin's store, not the drive's, though the pin has the layout of a drive.
-**Where**: `crates/piperine-transpile/src/digital.rs`
+**Where**: `crates/piperine-language/src/elaboration/digital/field_definitions.rs`
 **Depends on**: T810
 **Requirement**: OWN-01
 **Touches**: front end, transpile
@@ -12992,6 +12992,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Done when**:
 
 - [ ] `carrier_arrays::definitions_of_fields_and_a_delayed_drive_keep_their_values` passes (`api-host`)
+- [ ] `carrier_arrays::definitions_of_different_fields_compose_and_share_no_level` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-api/tests/host/carrier_arrays.rs`
 **Gate**: Build; Run api-host, lang-elab-digital

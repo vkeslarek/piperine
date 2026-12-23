@@ -234,11 +234,18 @@ impl AnalogTyping<'_, '_> {
     /// holds, mismatching with `code`.
     pub(in crate::types) fn check_drive_value(&mut self, target: &crate::types::carrier::element_target::DriveTarget, value: BodyExpressionId, code: &'static str) {
         let resolved = match self.state.result.carriers.get(&target.carrier).map(CheckedType::innermost) {
-            Some(CheckedType::Carrier { nature, value }) if super::nature_rules::NatureRules::of_carrier(self.state.design, *nature, value).resolved => target.levels.map(|levels| (*nature, (**value).clone(), levels)),
+            Some(CheckedType::Carrier { nature, value }) if super::nature_rules::NatureRules::of_carrier(self.state.design, *nature, value).resolved => Some((*nature, (**value).clone())),
             _ => None,
         };
-        match resolved {
-            Some((nature, carried, levels)) => {
+        match resolved.map(|(nature, carried)| (nature, carried, target.levels)) {
+            // a part of the value of a drive is typed as the part the place reads, so the drive holds the type the carrier reads
+            Some((nature, carried, None)) => {
+                if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(self).pick_carried((nature, &carried), value) {
+                    self.state.result.carrier_drive_impls.entry(target.carrier).or_default().push(picked.implementation);
+                    self.expressions().check_as(value, &target.held, code);
+                }
+            }
+            Some((nature, carried, Some(levels))) => {
                 if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(self).pick((nature, &carried), (&target.held, levels), value) {
                     self.state.result.carrier_drive_impls.entry(target.carrier).or_default().push(picked.implementation);
                 }

@@ -127,6 +127,8 @@ impl<'a> DigitalPrinter<'a> {
         let held = self.body.carriers().get(drive.carrier as usize);
         let commit = match (drive.element, held) {
             (Some(element), Some(held)) => format!("commits_.commit_element(0, {element}i128, {}, {:?}, {now}, {delay});", held.count.unwrap_or(0), format!("{}.{}", self.body.name(), held.name)),
+            // a drive of a resolved carrier commits the drive net's bytes: the value, then `driving` set to 1 (ABI §9.1)
+            (None, Some(held)) if matches!(held.role, piperine_ir::CarrierRole::Resolved { .. }) => format!("commits_.commit_drive(0, {now}, {delay});"),
             _ => format!("commits_.commit(0, {now}, {delay});"),
         };
         Ok(ReactionLines { values, lines: vec![commit], origin: drive.origin.clone() })

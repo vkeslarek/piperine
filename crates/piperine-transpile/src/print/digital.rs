@@ -10,7 +10,7 @@ pub mod cross;
 pub mod reaction;
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, EventSource, Ir, ValueType};
+use piperine_ir::{Body, CarrierRole, EventSource, Ir, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
@@ -119,8 +119,12 @@ impl<'a> DigitalPrinter<'a> {
                 Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
             },
+            // the undelayed value of a resolved carrier's drive has the type it is driven with, not the one it reads (§5.2.15)
             PlanSource::Delayed(k) => match self.body.carriers().get(carrier_of_drive(k) as usize) {
-                Some(carrier) => pin(&carrier.value_type)?,
+                Some(carrier) => pin(match &carrier.role {
+                    CarrierRole::Resolved { driven: Some(driven), .. } => driven,
+                    _ => &carrier.value_type,
+                })?,
                 None => return Ok(None),
             },
             PlanSource::CarrierChanged(_)
@@ -248,6 +252,10 @@ impl<'a> DigitalPrinter<'a> {
         let Some(carrier) = self.body.carriers().get(drive.carrier as usize) else {
             return Err(self.unsupported(&format!("a drive of carrier {}", drive.carrier)));
         };
+        // the elaborator makes one drive of the whole value of the definitions of its fields
+        if !drive.path.is_empty() {
+            return Err(self.unsupported(&format!("a drive of a part of the value of `{}`", carrier.name)));
+        }
         let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
         let value = values.expression(drive.value)?;
         let mut lines = self.binds(&values, access, &f.reads, &[])?;

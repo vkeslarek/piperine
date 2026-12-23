@@ -85,7 +85,10 @@ impl DigitalLowering<'_, '_, '_> {
     /// would apply to none (§8.2.21). With an element left, the initial value is that element's.
     fn judge_defined_initial_value(&mut self, decl: DeclarationId, carrier: u32, total: u64, instance: &str) {
         let mut coverage = ElementCoverage::counted(total);
-        self.cover_definitions(&mut coverage, carrier);
+        // a definition of a field leaves the others to the initial value (`field_definitions.rs`)
+        for drive in self.state.digital.structure.drives.iter().filter(|drive| drive.carrier == carrier && drive.after.is_none() && drive.path.is_empty()) {
+            Self::cover_drive(&mut coverage, drive);
+        }
         if coverage.is_complete() {
             self.initial_value_under_definitions(decl, instance);
         }
@@ -100,7 +103,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The report of an initial value of `decl` that no element of it takes.
-    fn initial_value_under_definitions(&mut self, decl: DeclarationId, instance: &str) {
+    pub(super) fn initial_value_under_definitions(&mut self, decl: DeclarationId, instance: &str) {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("`{name}` has an initial value and an undelayed definition of every element in `{instance}`: the definitions would replace it in the microstep that commits them (§8.2.21)");

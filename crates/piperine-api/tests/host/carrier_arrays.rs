@@ -143,6 +143,32 @@ fn an_array_of_resolved_carriers_is_one_net_per_element() {
     assert_eq!(Run::last(&table)[1..], [1.0, 1112.0, 10.5, 1112.0, 112.0].map(TableCell::Real));
 }
 
+/// A pair whose fields are defined apart, one of them after a delay, an element of an array of pairs with a field defined, and a
+/// net of drives of another type than it reads, driven after a delay.
+const FIELD_DEFINITIONS: &str = "#[derive(Repr)] struct Pair { n: u8, m: u8 }\n\
+#[derive(Repr, PartialEq)] enum Edge { Down, Up }\n\
+nature Line; impl Discrete<bool> for Line {}\n\
+impl Resolve<Edge, bool> for Line { fn resolve<const N: usize>(d: [Edge; N]) -> bool { d.iter().any(|e| e == Edge::Up) } }\n\
+module Late(in go: Bit, a: Line = Edge::Down) { a = if go { Edge::Up } else { Edge::Down } after 1n; }\n\
+module Bench() { signal x: Bit<u8> = 3; signal go: Bit = false; signal line: Line;\n\
+signal st: Bit<Pair> = Pair { n: 1, m: 2 }; st.n = x; st.m = x after 2n;\n\
+signal kept: Bit<Pair> = Pair { n: 1, m: 2 }; kept.m = x;\n\
+signal many: [Bit<Pair>; 2] = [Pair { n: 5, m: 6 }; 2]; many[1].n = x;\n\
+let late = Late(go, line); }\n\
+digital for Bench { on at(5n) { x <- 9; go <- true; } }\n";
+
+#[test]
+fn definitions_of_fields_and_a_delayed_drive_keep_their_values() {
+    // §8.2.20, §12.1.4: `x` is 3, then 9 from 5 ns, printed every 5 ns. `st.n` follows it at once and `st.m` 2 ns later, `kept.n`
+    // keeps its initial value 1 and `many[1].m` its 6, and `line` is high once `Late` drives `Up`, 1 ns after `go`
+    let probes = ["Bench.st.n", "Bench.st.m", "Bench.kept.n", "Bench.kept.m", "Bench.many[0].n", "Bench.many[1].n", "Bench.many[1].m", "Bench.line"];
+    let session = Run::session_over(FIELD_DEFINITIONS, "Bench", &probes).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    let row = |numbers: [i128; 7], line: bool| numbers.map(TableCell::Integer).into_iter().chain([TableCell::Bool(line)]).collect::<Vec<_>>();
+    assert_eq!(table.rows[0][1..], row([3, 2, 1, 3, 5, 3, 6], false), "at 0: `st.m` starts at 2");
+    assert_eq!(Run::last(&table)[1..], row([9, 9, 1, 9, 5, 9, 6], true), "at 20 ns");
+}
+
 #[test]
 fn a_name_that_is_no_element_of_the_array_is_e0801() {
     // §5.1.8, the host's naming: `mem[6]` is past the end of six elements, so no net, node or param has that path
