@@ -1217,3 +1217,10 @@ fn a_form_no_run_writes_is_refused_by_name() {
         assert!(named, "{top}: {refused}");
     }
 }
+
+#[test]
+fn a_parser_through_a_generic_fn_runs_in_a_body() {
+    // §22.6.4 rule 1 (T751): `parse_hex` and `parse_table` in a generic `fn` give the array of the instance's length in an
+    // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
+    FixesReadings::assert_rows(&["generic_parsers.msl"], &[255.0, 46.5]);
+}

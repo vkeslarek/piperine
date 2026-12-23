@@ -1,0 +1,31 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// `parse_hex` and `parse_table` give the array of a generic length in the instance they run in (§22.6.4), in a reaction and
+// an analog body as in a param value. Rows `a<k>` and nets `lv<k>`.
+fn hex<const N: usize>(s: str) -> [u8; N] { parse_hex(s) }
+fn row1() -> f64 { hex::<2>("01 ff")[1] as f64 }
+fn table<const N: usize>(s: str) -> [f64; N] { parse_table(s) }
+fn row2() -> f64 { let t: [f64; 3] = table("1.5\n2.5\n4.5"); t[0] + t[2] * 10.0 }
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { row1() } else { row2() }; }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> if which == 1 { row1() } else { row2() }; }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- if which == 1 { row1() } else { row2() }; } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+}

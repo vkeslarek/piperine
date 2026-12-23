@@ -10209,6 +10209,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `bound_dispatch::a_parsed_array_is_read_wherever_its_call_stands` passes: `parse_table` and `parse_hex` give their arrays in a param value, an analog body and a reaction (`api-session`)
+- [ ] `fixes::a_parser_through_a_generic_fn_runs_in_a_body` passes: `parse_hex` and `parse_table` in a generic `fn` called from an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
