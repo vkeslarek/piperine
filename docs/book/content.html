@@ -5693,7 +5693,7 @@ r2 = 16 k: b = 4.706 V</pre>
 <li><strong>Source stepping.</strong> If that is not enough, every source is switched off, where the answer is simply zero everywhere, and the sources are turned up in stages to full strength. A stage that fails is retried with a smaller increase.</li>
 </ol>
 
-<p>These are the same two rescues ngspice uses, in the same order. Both are invisible when they work: you get the operating point of your circuit, not of the easier one. A model can see them happen through <code>gmin()</code> and <code>source_scale()</code> (chapter 18), which is how a junction model follows the ramp.</p>
+<p>These are the same two rescues ngspice uses, in the same order. Both are invisible when they work: you get the operating point of your circuit, not of the easier one. A model can see them happen through <code>gmin()</code> and <code>source_scale()</code> (chapter 13), which is how a junction model follows the ramp.</p>
 
 <p>If the direct attempt and both rescues fail, the run stops with <code>E0505</code> and names the unknowns that would not settle. This circuit has no operating point at all: a device that pushes current out above 0.5&nbsp;V and pulls it in below.</p>
 
@@ -6251,7 +6251,7 @@ time         Divider.b
 
 <p>Take sampling first. The digital side keeps no copy of the waveform. A voltage exists only as the solution of an accepted step, so a reaction that reads <code>v(a)</code> at time <em>t</em> needs a step that ends exactly at <em>t</em>. That is why such an instant is a landing. In step 2 the digital side stops before it, and in step 3 the analog side solves a step that ends there. Only after the step is accepted does the instant run, and the reaction reads the voltage as it was at that time, not as it was at some earlier step. Which reactions sample is known from the structure of the design before the run starts, so the solver never has to guess. The price is a shorter step at every such instant: a clock whose edge makes a reaction sample a node ends one analog step per edge, and a clock whose reactions only count does not.</p>
 
-<p>An analog event is the case where the digital side does not even know when to look. Whether and when <code>v(a) - level</code> changes sign is a property of the waveform, so the analog side is the one that notices, while it takes a step. This is the locating of the section above: the step is taken, the sign has changed inside it, the solver goes back to the checkpoint and retakes the step so that it ends at the crossing, on the nearest tick. That is also a landing, and it is the same mechanism as the other one: the step is made to end where the digital side needs a solution. When the step is accepted, the crossing becomes an event at that instant and the reactions that wait for it run, reading the solution at the crossing. In <code>divider.msl</code> this is how the <code>Monitor</code> gets its value: <code>on cross(over)</code> runs in the instant the step ended on, and <code>v(a)</code> in its body is the solution there.</p>
+<p>An analog event is the case where the digital side does not even know when to look. Whether and when <code>v(a) - level</code> changes sign is a property of the waveform, so the analog side is the one that notices, while it takes a step. This is the locating of the section above: the step is taken, the sign has changed inside it, the solver goes back to the checkpoint and retakes the step so that it ends at the crossing, on the first tick at or after it. That is also a landing, and it is the same mechanism as the other one: the step is made to end where the digital side needs a solution. When the step is accepted, the crossing becomes an event at that instant and the reactions that wait for it run, reading the solution at the crossing. In <code>divider.msl</code> this is how the <code>Monitor</code> gets its value: <code>on cross(over)</code> runs in the instant the step ended on, and <code>v(a)</code> in its body is the solution there.</p>
 
 <figure class="fig" id="fig-digital-reads">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-digital-reads-t">
@@ -6330,7 +6330,7 @@ time         Divider.b
 <figcaption>Inside one instant. All the reactions of a microstep read the same snapshot, so their order does not matter; what they commit becomes visible in the next microstep.</figcaption>
 </figure>
 
-<p>The rule that keeps this orderly: a commit made in one microstep is seen in the next, never in the same one. Every reaction of a microstep reads the same picture of the world, so the order in which they run cannot matter. The instant ends when a microstep leaves nothing due. A loop of commits with no delay never gets there; chapter 19 gives the bound and the error.</p>
+<p>The rule that keeps this orderly: a commit made in one microstep is seen in the next, never in the same one. Every reaction of a microstep reads the same picture of the world, so the order in which they run cannot matter. The instant ends when a microstep leaves nothing due. A loop of commits with no delay never gets there; chapter 20 gives the bound and the error.</p>
 
 <p>When the instant belongs to a time point, <code>settle</code> fires once at the very end, after everything has gone quiet. That is why <code>on settle()</code> is the place to print or to check: it sees the analog solution and the final digital values of that moment, and nothing half-done.</p>
 
@@ -6786,7 +6786,7 @@ commit = "3f1c9a0e5b7d2c4e8a6f1b0d9c3e7a5f2b8d4c61"</pre>
 
 <h3>No search paths, no textual include, no macros</h3>
 
-<p>A crate reaches another crate only through a dependency named in its manifest. No implementation may find one through a search path, a registry or an environment variable. There is no <code>-I</code> and no package registry. There is no textual <code>include</code> of source either: code is shared through <code>mod</code> and <code>use</code>, and the only <code>!</code> form is <code>include_str</code>.</p>
+<p>A crate reaches another crate only through a dependency named in its manifest. No implementation may find one through a search path, a registry or an environment variable. There is no <code>-I</code> and no package registry. There is no textual <code>include</code> of source either: code is shared through <code>mod</code> and <code>use</code>, and there is no form with <code>!</code>: a text file is read by the function <code>include_str</code>.</p>
 
 <p><code>include_str</code> is for data. It is allowed only in a <code>const</code> initializer, its path is relative to the source file, and the file is read once, at elaboration. A run never opens a file:</p>
 
@@ -7726,7 +7726,7 @@ tstab      = 8e-6                 # pss: the transient before the orbit</pre>
 <tr><td><code>maxmicro</code></td><td><code>--maxmicro</code></td><td>all</td><td>The most microsteps one instant of the digital engine may take before it fails.</td></tr>
 <tr><td><code>max_steps</code></td><td><code>--max-steps</code></td><td><code>transient</code>, <code>pss</code></td><td>The budget of attempts a transient may make before it fails naming it, 2000000 by default.</td></tr>
 <tr><td><code>simparam</code></td><td><code>--simparam name=value</code>, repeatable</td><td>all</td><td>A session parameter: a name and a number. A name that is an option, such as <code>reltol</code> or <code>temp</code>, is refused.</td></tr>
-<tr><td><code>nodeset</code></td><td><code>--nodeset node=value</code>, repeatable</td><td><code>op</code>, <code>dc</code></td><td>Seeds the first guess of an operating point. A flag replaces the table's entry of the same node.</td></tr>
+<tr><td><code>nodeset</code></td><td><code>--nodeset node=value</code>, repeatable</td><td>all</td><td>Seeds the first guess of the operating point, which every analysis takes, a <code>transient</code> before its first step. A flag replaces the table's entry of the same node.</td></tr>
 <tr><td><code>input</code>, <code>output</code></td><td><code>--input</code>, <code>--output</code></td><td><code>tf</code>, <code>pz</code>, <code>noise</code></td><td>The voltage source that excites, by instance, and the node that is measured. A <code>noise</code> run requires <code>output</code>, a node, <code>v(a, b)</code> or <code>i(instance)</code>, and refers the noise to <code>input</code> when it is given.</td></tr>
 <tr><td><code>wrt</code></td><td><code>--wrt</code>, repeatable</td><td><code>sens</code></td><td>A param to differentiate by, by path.</td></tr>
 <tr><td><code>period</code></td><td><code>--period</code></td><td><code>pss</code></td><td>The period of the drive, in seconds. Required.</td></tr>
@@ -9728,7 +9728,7 @@ piperine clean [--cache]        # remove target/ (and the cache)</pre></div>
 <div class="cheat-card"><h4>A run, and its flags</h4>
 <pre data-lang="toml">[run.step]
 bench = "benches/step.msl"
-analysis = "transient"          # op | dc | ac | transient
+analysis = "transient"          # op | dc | ac | noise | transient | tf | pz | sens | pss
 stop = 5e-6
 print_step = 1e-6
 print = ["vout"]</pre>
@@ -11971,7 +11971,7 @@ signal       value
 Filter.vin   5.000000e0
 Filter.vout  5.000000e0</pre>
 
-<p>At equilibrium no current flows into the capacitor, so the output sits at the source. The <code>= 0.0</code> on <code>vout</code> plays no part here: an initial value is where a transient starts, not a constraint on the operating point.</p>
+<p>At equilibrium no current flows into the capacitor, so the output sits at the source. The <code>= 0.0</code> on <code>vout</code> is not a constraint here: it only gives Newton's starting guess, and this circuit has one answer whatever the guess. Where a transient starts, it is held.</p>
 
 <p><strong>DC sweep.</strong> <code>sweep</code> is the path of a param, and the points are <code>from</code>, <code>from + step</code>, and so on while not past <code>to</code>. Each point is an operating point of its own.</p>
 
@@ -12074,7 +12074,7 @@ inoise_total  4.069336e-7</pre>
 
 <h3>Finding the operating point</h3>
 
-<p>The analog solver uses Newton's method: guess, linearize every device at the guess, solve the linear system, repeat. A solution is accepted only when two tests pass at once: no unknown moved more than its tolerance, and the currents into every node balance within tolerance. A large step is damped, and a limiter (<code>limit</code> in MSL) keeps an exponential junction from jumping too far.</p>
+<p>The analog solver uses Newton's method: guess, linearize every device at the guess, solve the linear system, repeat. A solution is accepted only when two tests pass at once: no unknown moved more than its tolerance, and the currents into every node balance within tolerance. A limiter (<code>limit</code> in MSL) keeps an exponential junction from jumping too far.</p>
 
 <p>When plain Newton fails, the solver makes the problem easier and walks back. First it adds a conductance from every node to ground and lowers it decade by decade (<em>gmin stepping</em>). If that fails, it turns all sources off and ramps them back up (<em>source stepping</em>). These are the same two steps ngspice takes, in the same order.</p>
 
@@ -12129,7 +12129,7 @@ reltol   = 1e-4</pre>
 
 <h4>Accuracy</h4>
 
-<p>These four are accepted by every analysis. A Newton iteration has converged when two tests hold for every unknown at once: the unknown moved by no more than <code>reltol</code> times its magnitude plus an absolute floor, and the equation it belongs to balances within the same bound. The floor is <code>vntol</code> for a node potential and <code>abstol</code> for a branch flow. The same three numbers scale the error a time step may make.</p>
+<p>These four are accepted by every analysis. A Newton iteration has converged when two tests hold for every unknown at once: the unknown moved by no more than <code>reltol</code> times its magnitude plus an absolute floor, and the equation it belongs to balances within the same bound. A third test looks at the devices: no <code>limit</code> is still holding a value (chapter 19). The floor is <code>vntol</code> for a node potential and <code>abstol</code> for a branch flow. The same three numbers scale the error a time step may make.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Option</th><th>Default</th><th>Range</th><th>What it sets</th></tr></thead>
@@ -12173,7 +12173,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tr><td><code>temp</code></td><td>27</td><td>&gt; −273.15</td><td>The temperature of the run, in degrees Celsius. Models read it in kelvin through <code>temperature()</code>, an <code>Option</code> that is <code>None</code> when you give no <code>temp</code>; a model that writes <code>temperature().unwrap_or(AMBIENT_TEMPERATURE)</code> reads 300.15&nbsp;K (27&nbsp;&deg;C, ngspice's default) then, and <code>vt(t)</code> follows the temperature it is given.</td></tr>
 </tbody></table></div>
 
-<p>An <strong>initial value</strong> is not an option of a run: it belongs to the design. <code>signal vout: Electrical = 0.0;</code> starts a transient with that node at 0&nbsp;V, as the transient above shows in its first row, and the operating point pays it no attention, as the first listing shows. Use an initial value to say where a transient begins, and <code>nodeset</code> to help an operating point that has more than one answer.</p>
+<p>An <strong>initial value</strong> is not an option of a run: it belongs to the design. <code>signal vout: Electrical = 0.0;</code> starts a transient with that node at 0&nbsp;V, as the transient above shows in its first row, and the operating point uses it only as Newton's starting guess (a <code>nodeset</code> takes precedence), which is why the first listing does not show 0&nbsp;V. Use an initial value to say where a transient begins, and <code>nodeset</code> to help an operating point that has more than one answer.</p>
 
 <h4>The digital engine</h4>
 
@@ -12238,7 +12238,7 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 
 <p>Everything that happens can be observed as it is accepted: each value that changed, each commit, each crossing, each <code>emit</code> record, and on request each Newton iteration of a function. Observations from a rejected step never reach you.</p>
 
-<p>The host can change a parameter between analyses, schedule a change at a time inside a transient (the solver lands exactly there), or wait for an event and react to it. A change is first checked against the device's own rules; a refused change leaves the circuit as it was.</p>
+<p>The language lets a host change a parameter between analyses, schedule a change at a time inside a transient (the solver lands exactly there), or wait for an event and react to it. The library does not do all of it: the last part of chapter 23, "What the host does not do yet", says what is missing. A change is first checked against the device's own rules; a refused change leaves the circuit as it was.</p>
 
 </section>
 
@@ -12271,7 +12271,7 @@ flowchart LR
 <li><strong>Type check.</strong> Every expression gets a type, every call gets the right number and kind of arguments, and every construct is checked against where it may appear: <code>noise</code> and <code>at</code> never inside a function, a <code>where</code> clause only on what it constrains.</li>
 <li><strong>Elaborate.</strong> Starting from the top module, parameters are folded to numbers, instances are walked, and each distinct combination of a module and its compile-time values becomes one <em>body</em>. Functions stay functions: nothing is inlined in full. The <code>where</code> checks on parameters run here, with the real values.</li>
 <li><strong>Intermediate form.</strong> The result is a flat table of instances, each pointing at a body, plus the bodies themselves. It is an object model, not a text format, but it prints in a stable form for reading and for tests. Each body knows which reads its contributions depend on, which fixes the shape of the Jacobian before any number is computed.</li>
-<li><strong>Run.</strong> Today a generic device walks a body at every Newton iteration. It computes values and their derivatives together, with dual numbers, so the Jacobian is exact to the last bit and no derivative is written by hand or derived symbolically.</li>
+<li><strong>Run.</strong> The compiled code of a body runs at every Newton iteration. It computes values and their derivatives together, with dual numbers, so the Jacobian is exact to the last bit and no derivative is written by hand or derived symbolically.</li>
 </ol>
 
 <h3>A source that runs</h3>

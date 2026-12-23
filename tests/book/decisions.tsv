@@ -52,3 +52,14 @@ CD-140	abi	In MSL the first five of the call environment are now(), freq(), is_s
 CD-140	abi	now(), freq(), is_static(), gmin(), source_scale()
 CD-141	packages	That is the whole format: [package] with name and version (required), authors and description (optional), [dependencies], and [run], which belongs to the command (chapter 15).
 CD-141	packages	Only [package], [dependencies] and [run], which belongs to the command, exist.
+CD-142	packages	There is no textual include of source either: code is shared through mod and use, and there is no form with !: a text file is read by the function include_str.
+CD-143	simulation	This is the locating of the section above: the step is taken, the sign has changed inside it, the solver goes back to the checkpoint and retakes the step so that it ends at the crossing, on the first tick at or after it.
+CD-144	solver	A limiter (limit in MSL) keeps an exponential junction from jumping too far.
+CD-145	cli	Seeds the first guess of the operating point, which every analysis takes, a transient before its first step.
+CD-146	solver	A third test looks at the devices: no limit is still holding a value (chapter 19).
+CD-147	solver	The = 0.0 on vout is not a constraint here: it only gives Newton's starting guess, and this circuit has one answer whatever the guess.
+CD-147	solver	An initial value is not an option of a run: it belongs to the design. signal vout: Electrical = 0.0; starts a transient with that node at 0 V, as the transient above shows in its first row, and the operating point uses it only as Newton's starting guess (a nodeset takes precedence), which is why the first listing does not show 0 V.
+CD-148	simulation	A model can see them happen through gmin() and source_scale() (chapter 13), which is how a junction model follows the ramp.
+CD-148	simulation	A loop of commits with no delay never gets there; chapter 20 gives the bound and the error.
+CD-148	compiler	The compiled code of a body runs at every Newton iteration.
+CD-148	solver	The library does not do all of it: the last part of chapter 23, "What the host does not do yet", says what is missing.

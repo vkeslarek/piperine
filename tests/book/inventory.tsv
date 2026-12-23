@@ -350,7 +350,7 @@ block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template
 block	cheatsheet#9	52fa452aa1222410	run	piperine/book::cheat_sheet::the_alias_card_runs	-	-
 block	cheatsheet#10	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
 block	cheatsheet#11	6aa7d49559ddcad2	shown	-	-	-
-block	cheatsheet#12	7b3f0b719a47144e	shown	-	-	-
+block	cheatsheet#12	0b1d5bc6185d456b	shown	-	-	-
 block	cheatsheet#13	ab75fbeeb425367d	shown	-	-	-
 block	cheatsheet#14	8a42da6d8e9cc4f1	shown	-	-	-
 claim	welcome~58ff8428	58ff8428acc3b471	holds	piperine/book::welcome::si_suffixes_are_f64_and_a_plain_number_is_an_integer	-	1k is 103 and 1n is 10−9.
@@ -732,7 +732,7 @@ claim	solver~e5a88955	e5a88955f4ce10f0	holds	piperine/book::errors::e0508_is_a_t
 claim	solver~1cdf59b8	1cdf59b8aad79ff0	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	This is what a run that exhausts a small budget prints:
 claim	solver~9e407280	9e407280fd2380f3	holds	piperine/book::solver::a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models	-	A path that names no node is E0801.
 claim	solver~bfc62286	bfc62286901a47eb	holds	piperine/book::solver::the_bound_on_the_rounds_of_an_operating_point_is_the_maxrounds_of_the_run	-	How many times an operating point of a mixed design may alternate between the analog solve and the digital reactions before it fails with E0506.
-claim	solver~b1a27ddc	b1a27ddc7fc3303c	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	An initial value is not an option of a run: it belongs to the design. signal vout: Electrical = 0.0; starts a transient with that node at 0 V, as the transient above shows in its first row, and the operating point pays it no attention, as the first listing shows.
+claim	solver~1d2d1881	1d2d188162343526	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	An initial value is not an option of a run: it belongs to the design. signal vout: Electrical = 0.0; starts a transient with that node at 0 V, as the transient above shows in its first row, and the operating point uses it only as Newton's starting guess (a nodeset takes precedence), which is why the first listing does not show 0 V.
 claim	solver~e8f12a9b	e8f12a9bf47047fd	holds	piperine/book::solver::the_digital_engine_ticks_in_femtoseconds_and_bounds_an_instant_at_1000_microsteps	-	How many microsteps one instant may take before the run fails with E0501.
 claim	solver~ff13a07c	ff13a07cc954253a	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	A run gives per_decade or points, never both.
 claim	solver~571dbf5f	571dbf5f8ac13d9a	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-15 s (1 fs)
@@ -853,7 +853,7 @@ claim	simulation~5c11b6a4	5c11b6a495fd1e61	prose	-	-	It estimates the crossing t
 claim	simulation~9ed04be9	9ed04be96fb38ada	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_volts_to_the_accuracy_of_the_waveform	-	The 0.32 ns between them is not an error of the locating: it is the accuracy of the waveform itself, which was computed to reltol.
 claim	simulation~dc329233	dc32923307259275	prose	-	-	It stops before the first instant that touches the analog side, and puts itself back as it was just before it.
 claim	simulation~cc86bbe8	cc86bbe86bdaa03d	prose	-	-	If Newton fails or the error is too large, both sides return to the checkpoint and the loop starts again with a shorter step.
-claim	simulation~037256d6	037256d67f81f679	prose	-	-	A loop of commits with no delay never gets there; chapter 19 gives the bound and the error.
+claim	simulation~6b298c51	6b298c51722670c9	prose	-	-	A loop of commits with no delay never gets there; chapter 20 gives the bound and the error.
 claim	simulation~c61ba427	c61ba427e90316f5	prose	-	-	An AC analysis answers a different question: if a small sine wave is added at the input, how large is it, and how late, at the output?
 claim	simulation~c86d7533	c86d7533a31612df	holds	piperine/book::simulation::the_small_signal_of_the_source_is_read_by_an_ac_run_alone	-	The signal comes from the sources that declare one: the ac_stim(1.0, 0.0) in Vsource is 1 V at phase 0, and it is ignored by every other analysis.
 claim	simulation~45de0dd4	45de0dd4036ce89c	prose	-	-	If the question is "what happens with a real 1 V swing", it is a transient question.
@@ -1011,6 +1011,7 @@ claim	cli~d8ef198c	d8ef198c3a5817c1	prose	-	-	A real has six decimals and an exp
 claim	cli~eb7d875e	eb7d875ed080bf13	prose	-	-	What info prints, a program reads from a session as metadata, without running it:
 claim	cli~c9c476b5	c9c476b5e6606512	holds	piperine/book::cli::a_digital_port_of_the_top_starts_at_its_value_else_at_its_default_else_is_refused	-	Such a port starts at its = value, else at the value a host program gave it, else at the Default of its type; with none of the three the run is refused with E0187.
 claim	solver~95d8c226	95d8c226ae3825f3	prose	-	-	A loop of functions is accepted only if it passes through a net marked to relax, which is iterated until it stops changing; a net that still moves after its bounded passes stops the run with E0511, naming the loop's drives.
+claim	solver~2f2b78ce	2f2b78ce5c076de4	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	The = 0.0 on vout is not a constraint here: it only gives Newton's starting guess, and this circuit has one answer whatever the guess.
 claim	welcome~174ddaf4	174ddaf4b9e1a9cd	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The first line under the header is the record the bench wrote: one time constant after the step, vout is 1 − 1/e to the digit, at 0.07 ns before 2 µs.
 claim	welcome~b0c40b8f	b0c40b8ffffc1d30	prose	-	-	The command printed the table of step; the two programs below run the same step and ask the table three questions: which columns it has, how many rows, and where the output ends.
 claim	welcome~c81426ac	c81426ac21b1e784	prose	-	-	project.request(Some("step"), …) selects the run by name and gives its description, a RunSpec.
