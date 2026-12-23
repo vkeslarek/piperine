@@ -211,7 +211,8 @@ pub struct BatchOptions {
     /// How many points run at once, at least 1. `None` is one for each core, and **one alone for a design that places an
     /// `extern "cosim"` device** (`CompiledDesign::shares_state_between_sessions`): a firmware's mutable `static`s are shared
     /// by every session of the process, so two points at once would run into each other. A number given is used as it is, for
-    /// such a design too: the host that names it answers for the firmware having no such state.
+    /// such a design too, up to [`BatchOptions::MOST_AT_ONCE`]: the host that names it answers for the firmware having no such
+    /// state.
     pub jobs: Option<usize>,
     /// The token that stops the batch: no further point starts, and the call returns `Failure::Cancelled` once every point
     /// that finished has reached the sink.
