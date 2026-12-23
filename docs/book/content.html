@@ -2191,7 +2191,7 @@ signal vout:  Electrical = 0.0;          // where Newton starts; held there as a
 <tr><td>one-driver discrete</td><td><code>in a: Bit&lt;T&gt;</code>, <code>out q: Bit&lt;T&gt; = init</code></td><td>a carrier; an <code>in</code> port also takes an expression</td></tr>
 <tr><td>other natures</td><td><code>p: Electrical</code>, <code>sda: Sda</code></td><td>a carrier (a net)</td></tr>
 <tr><td>bundle</td><td><code>tx: Stream&lt;T&gt;</code>, <code>rx: flip Stream&lt;T&gt;</code></td><td>a bundle carrier or literal</td></tr>
-<tr><td>value input</td><td><code>x: f64</code></td><td>any expression</td></tr>
+<tr><td>operand, after the others, of a module that returns a value (chapter 7)</td><td><code>x: f64</code></td><td>any expression</td></tr>
 </tbody></table></div>
 
 <p>Only a one-driver discrete port has a direction, because only there does "who drives it" have a single answer: the module with the <code>out</code> port. That module also gives the initial value. A port of a nature that implements <code>Resolve</code> takes no direction: any module that sees it may drive it. An <code>in</code> port is read-only for the module.</p>
@@ -2300,6 +2300,41 @@ module ThermalR(t: Thermal) { rth: f64 where rth > 0.0; }
 analog for ThermalR { pwr(t) +> temp(t) / rth; }</pre>
 
 <p><code>temp(t)</code> is the potential of the thermal node, <code>pwr(t)</code> its flow to the reference. A contribution <code>pwr(t) +&gt; x</code> takes <code>x</code> out of the node, so power <em>into</em> the node is negative. Connect <code>HotResistor</code> and <code>ThermalR</code> to the same thermal node and the solver finds the temperature at which the power in equals the power out.</p>
+
+<h3>A nature of your own</h3>
+
+<p>When your system has a quantity the library does not know, declare it: a unit struct for each quantity, a nature, and one <code>impl</code> for each thing the nature can do. Then write its probes the way the library writes <code>v</code> and <code>i</code>, as functions bounded by the quantity they read. A DC motor joins an electrical branch to a shaft that turns:</p>
+
+<pre data-lang="msl">/// The speed of a shaft and the torque through it: two quantities the library does not have.
+struct AngularSpeed;
+struct Torque;
+
+/// A mechanical node: a shaft that turns.
+nature Shaft;
+impl Potential<AngularSpeed> for Shaft { const UNITS: str = "rad/s"; const ABSTOL: f64 = 1u; }
+impl Flow<Torque> for Shaft { const UNITS: str = "N m"; const ABSTOL: f64 = 1n; }
+
+/// The two probes of a shaft, written as `v` and `i` are.
+fn speed<N: Potential<AngularSpeed>>(a: N, b: Option<N>) -> f64 { potential(a, b) }
+fn torque<N: Flow<Torque>>(a: N, b: Option<N>) -> f64 { flow(a, b) }
+
+/// A DC motor: current gives torque, speed gives a voltage back.
+module Motor(p: Electrical, n: Electrical, shaft: Shaft) {
+    r: f64 = 2.0 where r > 0.0;             // the winding, in ohms
+    k: f64 = 50m where k > 0.0;             // N m per ampere, and V per rad/s
+}
+analog for Motor {
+    v(p, n) +> r * i(p, n) + k * speed(shaft);
+    torque(shaft) +> -k * i(p, n);          // the torque turns the shaft
+}
+
+/// A load that brakes in proportion to its speed.
+module Load(shaft: Shaft) { friction: f64 = 1m where friction > 0.0; }
+analog for Load { torque(shaft) +> friction * speed(shaft); }</pre>
+
+<p><code>potential</code> and <code>flow</code> are the two reads every continuous nature has; <code>speed</code> and <code>torque</code> give them the names of your field. The bound does the checking: <code>speed</code> takes any nature whose potential is an <code>AngularSpeed</code>, so <code>speed(p)</code> on the electrical side is an error and not a wrong number. The probes stand on the left of <code>+></code> like any other, and torques at a shaft sum to zero as currents do at a node.</p>
+
+<p>Put 12&nbsp;V across the motor and give its shaft the load. The torque balance gives <code>i = friction · speed / k</code>, and the winding gives <code>12 = r · i + k · speed</code>: the shaft settles at 133.3&nbsp;rad/s, and the motor draws 2.67&nbsp;A.</p>
 
 <h3>Bundles</h3>
 
@@ -2476,7 +2511,7 @@ LadderTop.vout  1.000000e0</pre>
 
 <h3>Modules that return a value</h3>
 
-<p>So far a module was something you wire up. A module may also take <em>value inputs</em> and end its body with a result, declared with <code>-&gt; T</code>. Then you call it inside an expression, and every call is an instance with its own state. This is the tool for "a function with memory".</p>
+<p>So far a module was something you wire up. A module may also end its body with a result, declared with <code>-&gt; T</code>, and such a module may take <em>operands</em>: values, written after its carrier ports. Then you call it inside an expression, and every call is an instance with its own state. This is the tool for "a function with memory".</p>
 
 <p>Here is a first-order low-pass you can apply to any expression:</p>
 
@@ -2493,7 +2528,7 @@ analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
 <p>Three things happen in <code>lowpass</code>:</p>
 
 <ul>
-<li><strong><code>x: f64</code> and <code>tau: f64</code> are value inputs.</strong> They are ports whose type is a plain value. At each instance they stand for the expressions the caller wrote, here <code>v(a)</code> and <code>1u</code>.</li>
+<li><strong><code>x: f64</code> and <code>tau: f64</code> are operands.</strong> Their type is a plain value and not a nature, which only a module with a result may ask for: one you wire up takes carriers, and an ordinary value reaches it as a param. At each instance they stand for the expressions the caller wrote, here <code>v(a)</code> and <code>1u</code>.</li>
 <li><strong><code>idt(e)</code> is the time integral of <code>e</code>,</strong> itself a library module that returns a value.</li>
 <li><strong><code>y</code> reads itself.</strong> <code>let y = idt((x - y) / tau);</code> is the differential equation <code>dy/dt = (x − y) / tau</code>, written directly. An instance may read its own result when, as here, a state stands between the read and the write.</li>
 </ul>
@@ -2705,17 +2740,20 @@ module Binned() {
 
 <h3>Multiplicity</h3>
 
-<p><strong>Multiplicity and temperature.</strong> No instance carries an implicit param: the run sets one temperature and one multiplicity, a model reads them, and nothing is scaled for you. <code>temperature()</code> is <code>Some</code> in kelvin when the run sets <code>temp</code> and <code>None</code> otherwise, so <code>temperature().unwrap_or(AMBIENT_TEMPERATURE)</code> falls back to 27&nbsp;&deg;C, ngspice's default. <code>multiplicity()</code> is the run's <code>--simparam multiplicity=&lt;v&gt;</code>, <code>Some</code> when it is set, so <code>multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)</code> is one. A model that wants a multiplicity of its own declares an ordinary param and combines the two in its body:</p>
+<p><strong>Multiplicity and temperature.</strong> No instance carries an implicit param: the run sets one temperature and one multiplicity, and a model reads them. <code>temperature()</code> is <code>Some</code> in kelvin when the run sets <code>temp</code> and <code>None</code> otherwise, so <code>temperature().unwrap_or(AMBIENT_TEMPERATURE)</code> falls back to 27&nbsp;&deg;C, ngspice's default. <code>multiplicity()</code> is the run's <code>--simparam multiplicity=&lt;v&gt;</code>, <code>Some</code> when it is set, so <code>multiplicity().unwrap_or(DEFAULT_MULTIPLICITY)</code> is one. A model that wants a multiplicity of its own declares an ordinary param, and says how many copies it stands for by implementing the trait <code>InstanceMultiplicity</code>:</p>
 
 <pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) {
     r: f64 = 1k;
     m: Option<f64>;
 }
+impl InstanceMultiplicity for Resistor {
+    /// The device's own `m`, else the run's multiplicity, else one.
+    fn count(self) -> f64 { self.m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY) }
+}
 
-analog for Resistor {
-    let count = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
-    i(p, n) +> count * v(p, n) / r;
-}</pre>
+analog for Resistor { i(p, n) +> v(p, n) / r; }      // one copy</pre>
+
+<p>The <code>analog</code> block describes one copy, and the simulator multiplies what that copy exchanges with its nodes by <code>count</code>. A module that does not implement the trait is one device whatever the run sets: nothing is scaled behind its back.</p>
 
 <p>Placed as <code>Resistor(a, b) { r: 1k, m: Some(4.0) }</code> this resistor behaves as four in parallel; placed with no <code>m</code> it follows the run, so <code>--simparam multiplicity=3</code> reaches every instance that leaves <code>m</code> unset. Read in a param default, <code>multiplicity()</code> is <code>E0323</code>: the default is fixed before the run.</p>
 
@@ -2773,7 +2811,7 @@ analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }     // v 
 
 <p>The two are mirror images. The capacitor contributes a current computed from its voltage. The inductor contributes a voltage computed from its own current: once a branch has a voltage contribution, <code>i(p, n)</code> reads the current the solver found for it.</p>
 
-<p>You never write a derivative of your equations. Everything is differentiated for you, through function calls, value inputs and results, so there is no Jacobian to get wrong.</p>
+<p>You never write a derivative of your equations. Everything is differentiated for you, through function calls, operands and results, so there is no Jacobian to get wrong.</p>
 
 <h3>A complete example: a diode clipper</h3>
 
@@ -3102,6 +3140,34 @@ analog for Coupled {
     v(p2, n2) +> ddt(phi2);
 }</pre>
 
+<h3>A device that takes a law, and one that takes a waveform</h3>
+
+<p>A param can hold more than a number. Give the module a type parameter bounded by <code>Fn</code>, and the param holds something the <code>analog</code> block <em>calls</em>. The first device below follows a waveform it is given; the second applies any function to a control voltage:</p>
+
+<pre data-lang="msl">use std::spice::source::waveform::pulse;
+
+/// A voltage that follows a waveform.
+module DrivenVoltage<W: Fn() -> f64>(p: Electrical, n: Electrical) { waveform: W; }
+analog<W> for DrivenVoltage<W> { v(p, n) +> waveform(); }      // places the waveform here
+
+/// A voltage that is a function of the voltage of `control`.
+module ShapedVoltage<F: Fn(f64) -> f64>(p: Electrical, n: Electrical, control: Electrical) {
+    shape: F;
+}
+analog<F> for ShapedVoltage<F> { v(p, n) +> shape(v(control)); }
+
+/// A pulse, and the same pulse through a stage that saturates at 2 V.
+module Stage() {
+    signal x: Electrical;
+    signal y: Electrical;
+    let source = DrivenVoltage(x, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1u, tr: 10n, tf: 10n, pw: Some(2u) } };
+    let stage = ShapedVoltage(y, gnd, x) { shape: |u: f64| 2.0 * (3.0 * u).tanh() };
+}</pre>
+
+<p><code>pulse { … }</code> is a <strong>template</strong>: a module that returns a value, with its params bound and not placed yet. The call <code>waveform()</code> places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. <code>shape</code> is given a closure, which has no state: it takes the control voltage and returns the output. It is differentiated like the rest of the block, so the stage has the right gain in an AC sweep with nothing more written. With 1&nbsp;V at its input it gives <code>2·tanh(3)</code>, 1.99&nbsp;V.</p>
+
+<p>The library's own sources work this way. <code>VoltageSource</code> and <code>CurrentSource</code> of <code>std::spice::source</code> take their <code>waveform</code> as a template (<code>pulse</code>, <code>sine</code>, <code>exponential</code>, <code>piecewise_linear</code> and others), and <code>BehavioralVoltageSource</code> takes its law as <code>value</code>.</p>
+
 <h3>The operators</h3>
 
 <p>These are the tools of the trade. Most are library modules that return a value (chapter 7), so each use is an instance with its own state.</p>
@@ -3121,6 +3187,26 @@ analog for Coupled {
 <tr><td><code>bound_step(dt)</code></td><td>caps the next time step</td><td>core <code>fn</code></td></tr>
 <tr><td><code>temperature()</code>, <code>now()</code>, <code>freq()</code>, <code>analysis(a)</code></td><td>the environment: <code>temperature()</code> is an <code>Option&lt;f64&gt;</code>, <code>Some</code> kelvin when the run sets <code>temp</code>, else <code>None</code></td><td>core <code>fn</code></td></tr>
 </tbody></table></div>
+
+<h4>A value has no memory; a carrier has</h4>
+
+<p>Look at what <code>ddt</code>, <code>delay</code>, <code>convolve</code> and <code>limit</code> take: a node or a signal, never a number. They need to know what the quantity <em>was</em>, a moment ago or an iteration ago, and only a carrier has a past. So <code>ddt(cj * v(a, k))</code> is error E0187, and the message tells you the cure: give the expression a carrier of its own, a signal, and differentiate that. A junction diode uses both halves of the rule:</p>
+
+<pre data-lang="msl">/// A junction diode with a charge, its voltage held back between iterations as SPICE does.
+module Junction(a: Electrical, k: Electrical) {
+    is: f64 = 1e-14 where is > 0.0;
+    cj: f64 = 1p where cj > 0.0;
+    signal q: Charge;
+}
+analog for Junction {
+    let nvt = vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
+    let vcrit = nvt * (nvt / (2.0.sqrt() * is)).ln();
+    let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
+    charge(q) +> cj * vd;                              // the expression gets a carrier
+    i(a, k) +> is * ((vd / nvt).exp() - 1.0) + ddt(q);
+}</pre>
+
+<p>The branch <code>a</code> to <code>k</code> is a carrier already, so <code>limit(a, …, b: k)</code> names it, and hands its closure the voltage this iteration proposes and the one the last iteration used; <code>pnjlim</code> keeps the exponential from being asked for an absurd current. The charge is an expression, so it gets the signal <code>q</code>, and <code>ddt(q)</code> is the capacitive current. The events of the digital side follow the same rule, for the same reason: <code>cross(over)</code> takes the node or the signal whose past tells it a crossing took place.</p>
 
 <h3>One block, every analysis</h3>
 
@@ -3971,7 +4057,7 @@ module Buck() {
 
 <ol class="steps">
 <li><strong><code>let tick = every(0.0, 1.0 / fsw);</code></strong> places a periodic event: time 0, then every 10&nbsp;µs. It is an instance, so it is named in the body and read in the reaction's head.</li>
-<li><strong><code>let err = vref - v(vout);</code></strong> is the analog-to-digital crossing: a probe inside a reaction. The tick is a scheduled time, so by the table above the probe reads the output as it was just before the tick. That is a sample-and-hold, written in one expression.</li>
+<li><strong><code>let err = vref - v(vout);</code></strong> is the analog-to-digital crossing: a probe inside a reaction. The tick is a scheduled time, so by the rule above the probe reads the output as it was just before the tick. That is a sample-and-hold, written in one expression.</li>
 <li><strong><code>let d = (duty + ki * err).clamp(0.0, 0.9);</code></strong> is the integrator: the old duty plus a small step in the direction of the error, limited to a safe range. <code>duty</code> is a <code>Bit&lt;f64&gt;</code>: a real number that changes only at events.</li>
 <li><strong><code>hs <- true; hs <- false after d / fsw;</code></strong> is the pulse. Two commits from two statements: one raises the command at the next microstep, the other lowers it <code>d</code> periods later. This is the digital-to-analog crossing: <code>RSwitch</code> reads <code>hs</code> in its <code>analog</code> block, so each edge is a jump and the solver lands on it.</li>
 <li><strong><code>emit("loop", …)</code></strong> is the window into the loop: one record per period with the sample, the error and the duty just decided. <code>duty: d</code> prints the new value; <code>duty: duty</code> would print the old one.</li>
@@ -6181,7 +6267,7 @@ time         Divider.b
 
 <p>In the run above the record is stamped 5.544857&nbsp;µs. The formula for this circuit, 8&nbsp;µs&nbsp;·&nbsp;ln&nbsp;2, puts the crossing at 5.545177&nbsp;µs. The 0.32&nbsp;ns between them is not an error of the locating: it is the accuracy of the waveform itself, which was computed to <code>reltol</code>. The section on tolerances below shows it shrink.</p>
 
-<p><code>above</code> is located the same way; it also fires at the start of a run when its expression is already positive. Times that are known beforehand need none of this. An <code>at(t)</code>, an <code>after</code> or an <code>every</code> is put in a queue, and when it matters to the analog side the step is simply made to end there.</p>
+<p><code>above</code> is located the same way; it also fires at the start of a run when what it watches is already positive. Times that are known beforehand need none of this. An <code>at(t)</code>, an <code>after</code> or an <code>every</code> is put in a queue, and when it matters to the analog side the step is simply made to end there.</p>
 
 <h3>Analog and digital take turns</h3>
 
@@ -6978,9 +7064,9 @@ digital for Latch { on clk.rise() { q <- d; } }</pre>
 <tr><td><code>white_noise</code>, <code>flicker_noise</code>, <code>noise_table</code></td><td>Noise sources with a flat, a 1/f and a tabulated spectrum.</td></tr>
 <tr><td><code>limexp</code></td><td>An exponential that is safe for Newton: it grows linearly past a limit.</td></tr>
 <tr><td><code>pnjlim</code>, <code>fetlim</code>, <code>limvds</code>, <code>deltalim</code></td><td>The step limiters that keep a junction, a gate voltage and a drain voltage from jumping too far between iterations.</td></tr>
-<tr><td><code>above</code></td><td>A rising crossing that also fires at the start when the expression is already positive.</td></tr>
-<tr><td><code>absdelta</code></td><td>Fires each time an expression has moved by a given amount.</td></tr>
-<tr><td><code>last_crossing</code></td><td>The time of the last rising crossing.</td></tr>
+<tr><td><code>above</code></td><td>A rising crossing of a node or a signal that also fires at the start when it is already positive.</td></tr>
+<tr><td><code>absdelta</code></td><td>Fires each time a node or a signal has moved by a given amount.</td></tr>
+<tr><td><code>last_crossing</code></td><td>The time of the last rising crossing of a node or a signal.</td></tr>
 <tr><td><code>idt</code></td><td>The time integral.</td></tr>
 <tr><td><code>idtmod</code></td><td>The integral wrapped into a range, for phases.</td></tr>
 <tr><td><code>slew</code></td><td>Follows a signal with a bounded rate of change.</td></tr>
@@ -14175,6 +14261,7 @@ module Ring() {
     signal n1: Electrical = 0.0;
     signal n2: Electrical;
     signal n3: Electrical;
+    signal over: Tracked;                    // n1 above half the supply
     let supply = VoltageSource(vdd, gnd) { dc: 1.8 };
     let c1 = Capacitor(n1, gnd) { c: 10f };
     let c2 = Capacitor(n2, gnd) { c: 10f };
@@ -14187,8 +14274,10 @@ module Ring() {
     let mp3 = Pch(n1, n3, vdd, vdd) { w: 4u, l: 0.18u };
 }
 
+analog for Ring { potential(over) +> v(n1) - 0.9; }
+
 digital for Ring {
-    on cross(v(n1) - 0.9) {
+    on cross(over) {
         emit("rise", t: now());
     }
 }</pre>

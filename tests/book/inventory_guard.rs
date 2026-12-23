@@ -231,12 +231,12 @@ impl Tree {
 
 #[test]
 fn the_book_reads_every_block() {
-    // RE-01 AC 1: the Book has 25 chapters and 407 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape, 375 with the alias section's three listings and the alias card of the cheat sheet, 376 with the low-pass of `convolve`, 390 with chapter 24, "Bipolar transistors", the first of Part 3, whose 18 blocks are 7 `msl` listings and 11 commands and equations, 406 with chapter 25, "MOSFETs: BSIM", whose 16 blocks are 11 `msl` listings and 5 commands) (a mermaid diagram is not one), 151 of
+    // RE-01 AC 1: the Book has 25 chapters and 410 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape, 375 with the alias section's three listings and the alias card of the cheat sheet, 376 with the low-pass of `convolve`, 390 with chapter 24, "Bipolar transistors", the first of Part 3, whose 18 blocks are 7 `msl` listings and 11 commands and equations, 406 with chapter 25, "MOSFETs: BSIM", whose 16 blocks are 11 `msl` listings and 5 commands, 410 with the three `msl` listings of amendment A4: a nature of the author's own, a device that takes a law and one that takes a waveform, a limited junction) (a mermaid diagram is not one), 155 of
     // them `msl`; every block has a distinct id that reads back, and every chapter has prose
     let book = Book::read();
     assert_eq!(book.chapters().len(), 25, "the chapters of the Book: {:?}", book.chapters());
-    assert_eq!(book.blocks().len(), 407, "the code blocks of the Book");
-    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 152, "the `msl` blocks of the Book");
+    assert_eq!(book.blocks().len(), 410, "the code blocks of the Book");
+    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 155, "the `msl` blocks of the Book");
     let mut seen = Vec::new();
     for block in book.blocks() {
         let id = block.id().to_string();
@@ -291,6 +291,39 @@ fn a_marked_file_joins_its_blocks() {
 fn every_block_of_the_book_has_one_row() {
     // RE-01 AC 1 and 3: one row per block, with the block's fingerprint, none for a block the Book lost
     Guard::expect_none("every block has one row", Tree::read().guard().rows_against_blocks());
+}
+
+/// The listings that teach amendment A4 of spec-closure: what each shows, its block, and a line only that listing needs.
+struct AmendmentListings;
+
+impl AmendmentListings {
+    /// Each topic of the amendment, the block that teaches it and a text the block holds.
+    const TOPICS: [(&'static str, &'static str, &'static str); 12] = [
+        ("a nature and its capabilities", "natures#1", "impl Potential<Voltage> for Electrical"),
+        ("a nature of the author's own, its probes functions", "natures#8", "fn speed<N: Potential<AngularSpeed>>(a: N, b: Option<N>) -> f64 { potential(a, b) }"),
+        ("a constant by its full name", "analog#17", "BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE)"),
+        ("an operator and its operands", "modules#6", "module lowpass(x: f64, tau: f64) -> f64"),
+        ("a parallel device", "modules#19", "impl InstanceMultiplicity for Resistor"),
+        ("a device that takes an expression", "analog#15", "{ shape: |u: f64| 2.0 * (3.0 * u).tanh() }"),
+        ("a device that takes a waveform", "analog#15", "{ waveform: pulse { v1: 0.0,"),
+        ("a charge is a signal", "analog#1", "ddt(q)"),
+        ("a flux is a signal", "analog#14", "ddt(phi1)"),
+        ("a limited junction", "analog#16", "limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k)"),
+        ("an event watches a signal", "analog#3", "on cross(over)"),
+        ("a crossing located on a signal", "spice-bsim#12", "potential(over) +> v(n1) - 0.9;"),
+    ];
+}
+
+#[test]
+fn every_listing_of_amendment_a4_has_its_row() {
+    // TEXT-03, amendment A4: each thing the amendment changed is taught by a listing of the Book, and a test runs that listing
+    let tree = Tree::read();
+    for (topic, id, held) in AmendmentListings::TOPICS {
+        let block = tree.book.blocks().iter().find(|block| block.id().to_string() == id).unwrap_or_else(|| panic!("{topic}: no block {id}"));
+        assert!(block.text().contains(held), "{topic}: {id} does not hold `{held}`");
+        let row = tree.inventory.rows().iter().find(|row| row.id == id).unwrap_or_else(|| panic!("{topic}: no row for {id}"));
+        assert_eq!(row.verdict, Verdict::Run, "{topic}: {id}");
+    }
 }
 
 #[test]

@@ -107,7 +107,8 @@ block	natures#4	3544f7a10903596f	shown	-	-	-
 block	natures#5	c62d8033ca3aff49	shown	-	-	-
 block	natures#6	27e497f3bf3daeb7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run alarm.msl --analysis transient --stop 4e-6 --stream line
 block	natures#7	954b1af85cb67042	run	piperine/book::natures::a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_power_out	-	-
-block	natures#8	2873c252462bda40	run	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	-
+block	natures#8	23d9546dd7eeb1b1	run	piperine/book::natures::a_nature_of_the_author_s_own_has_probes_of_its_own	-	-
+block	natures#9	2873c252462bda40	run	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	-
 block	modules#1	d1f065bb555cde29	run	piperine/book::modules::the_ladder_runs_for_an_operating_point_and_a_sweep	-	-
 block	modules#2	91f89ceb11bb121f	run	piperine/book::modules::the_half_reactions_report_each_stage_in_time_order	-	-
 block	modules#3	fd35830b4553e5ac	shown	-	-	-
@@ -126,7 +127,7 @@ block	modules#15	2ca276483c741b1f	fragment	modules#14	-	-
 block	modules#16	6fbbf195102d235a	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
 block	modules#17	0ae405dd59f76a75	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
 block	modules#18	6587a22a347f413f	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
-block	modules#19	f5ddcb63aa594437	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
+block	modules#19	69998321defee0de	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
 block	analog#1	e7959c5ad22bef5d	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
 block	analog#2	9bf78518e1068493	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
 block	analog#3	d1831a2d7464af45	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
@@ -141,7 +142,9 @@ block	analog#11	51530cf1da928ac0	run	piperine/book::analog::the_diode_with_a_tra
 block	analog#12	c75a64c2f73e0062	shown	-	-	-
 block	analog#13	ad5153ed8a776aa7	run	piperine/book::analog::the_switch_shorts_its_nodes_while_its_control_is_high	-	-
 block	analog#14	773ad5360d4b103b	run	piperine/book::analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple	-	-
-block	analog#15	4b1f81c0a888724e	run	piperine/book::analog::the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep	-	-
+block	analog#15	6025c0c62d22ad56	run	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	-
+block	analog#16	af0fdbeffda59fd3	run	piperine/book::analog::a_limited_junction_has_a_charge_and_ddt_of_an_expression_is_refused	-	-
+block	analog#17	4b1f81c0a888724e	run	piperine/book::analog::the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep	-	-
 block	digital#1	6ce56412bdca3ba2	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
 block	digital#2	a15e186f7ce2d093	shown	-	-	-
 block	digital#3	a594897648f9a3c9	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
@@ -908,6 +911,7 @@ claim	modules~e6180adf	e6180adfd172134d	holds	piperine/book::modules::the_alias_
 claim	modules~06c45cc0	06c45cc02175e125	holds	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	The node b settles at 10 &middot; 20 / 520, about 0.385 V.
 claim	modules~2d8de0b9	2d8de0b9f8575619	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When an alias takes the place of a module in a type position, the error is E0382: an alias names a configured placement, not a type.
 claim	modules~99aef071	99aef071fb3d861e	holds	piperine/book::modules::the_refusals_of_an_alias_name_what_the_section_says	-	When its target is neither a module nor an alias, the error is E0380, and an alias that depends on itself is E0381.
+claim	modules~0ead614c	0ead614c730cf0cf	holds	piperine/book::modules::the_lowpass_module_runs_over_the_generic_integrator	-	Their type is a plain value and not a nature, which only a module with a result may ask for: one you wire up takes carriers, and an ordinary value reaches it as a param.
 claim	analog~53c7822c	53c7822caf5c0ae7	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	A 2 V sine drives a resistor into two diodes back to back.
 claim	analog~a6eeb69c	a6eeb69ccb6689d9	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	The output follows the input while it is small and is clipped near ±0.65 V.
 claim	analog~72e8923f	72e8923fe9f980b4	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	In an operating-point solve now() is 0 and the source sits at 0 V.
@@ -980,6 +984,9 @@ block	digital#24	ffdcef534e1f9f51	run	piperine/book::digital::the_four_worked_ne
 block	digital#25	75e5cf12d7398b1d	run	piperine/book::digital::the_four_worked_nets_give_the_tables_of_function_4	-	-
 claim	welcome~4623a9b2	4623a9b2d4d858a7	prose	-	-	So the terminal shows a checks record only when it fails.
 claim	natures~91c3bffe	91c3bffedec5bb6f	holds	piperine/book::natures::the_pulldown_alarm_prints_the_exercise_answer	-	Replace Pullup(alarm_n) with Pulldown(alarm_n) and predict the stream for the same stimulus. (One record at time zero, level = 0, strength = Pull; then at 1 µs the strength becomes Strong with the level still low, and at 3 µs it returns to Pull.
+claim	natures~262000c3	262000c30eee58bb	prose	-	-	operand, after the others, of a module that returns a value (chapter 7)
+claim	natures~058686a3	058686a3d896146b	holds	piperine/book::natures::a_nature_of_the_author_s_own_has_probes_of_its_own	-	Put 12 V across the motor and give its shaft the load.
+claim	natures~bed9fa40	bed9fa40b77fbc57	holds	piperine/book::natures::a_nature_of_the_author_s_own_has_probes_of_its_own	-	The torque balance gives i = friction · speed / k, and the winding gives 12 = r · i + k · speed: the shaft settles at 133.3 rad/s, and the motor draws 2.67 A.
 claim	analog~39ba351d	39ba351dbc1213b3	holds	piperine/book::analog::e0180_a_logic_read_in_analog_is_a_mismatch	-	E0180
 claim	analog~f8d4880c	f8d4880c2eb68bd6	prose	-	-	Decide with a function that returns one: if flags.is_high() { … }
 claim	mixed~9d92e73f	9d92e73f5af1700c	prose	-	-	A converter for a Logic input makes the other choice in its own text, d.to_volts(1.0), which gives half the supply for x and z: the model says what "not determined" means electrically, and the language does not guess. transition turns the stepped level into a ramp of duration tr, so the output has a real edge.
@@ -1023,6 +1030,10 @@ claim	analog~3599e11c	3599e11cc16bf136	prose	-	-	A program answers "how high doe
 claim	analog~1f1038bd	1f1038bde9d5646f	prose	-	-	A flag that may be given several times, --print or --stream, is a list in a program. table.to_pandas() keeps the columns, their names and their order; from there on it is ordinary pandas. table.plot() draws every numeric column against the first one and gives back the Matplotlib axes, so the last line saves the picture next to the script.
 claim	analog~1e48cd2a	1e48cd2a5a1eae02	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	The source swings 2 V and the output stops at 0.66 V, one diode drop: the clipper clips.
 claim	analog~5b38ab39	5b38ab39de63d95f	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	With no print_step the table has one row per step the solver accepted, 113 of them here, which is the table the command printed.
+claim	analog~bccb0f78	bccb0f7894250527	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	pulse { … } is a template: a module that returns a value, with its params bound and not placed yet.
+claim	analog~8df83203	8df8320387bd8205	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	The call waveform() places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. shape is given a closure, which has no state: it takes the control voltage and returns the output.
+claim	analog~11b129c4	11b129c4cca31a85	holds	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	With 1 V at its input it gives 2·tanh(3), 1.99 V.
+claim	analog~79b9858a	79b9858abe9d050a	holds	piperine/book::analog::a_limited_junction_has_a_charge_and_ddt_of_an_expression_is_refused	-	So ddt(cj * v(a, k)) is error E0187, and the message tells you the cure: give the expression a carrier of its own, a signal, and differentiate that.
 claim	host~cbdcd614	cbdcd61464ac5675	prose	-	-	By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and what the library does not do yet.
 claim	host~7cfd2eb2	7cfd2eb2a86dcf9c	prose	-	-	It repeats none of them; it gives the whole of each part, and the differences between the two languages.
 claim	host~ced697a7	ced697a7988e886c	prose	-	-	A Rust program reaches it as the crate piperine.
@@ -1122,7 +1133,7 @@ block	spice-bsim#8	20714e88e8481167	run	piperine/book::spice_bsim::a_threshold_o
 block	spice-bsim#9	93924a2411ebb7e3	run	piperine/book::spice_bsim::the_selectors_choose_their_equations	-	-
 block	spice-bsim#10	ef5de326879e9142	refused	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	-
 block	spice-bsim#11	5edc7683ae1cff90	run	piperine/book::spice_bsim::each_earlier_release_places_with_its_defaults	-	-
-block	spice-bsim#12	117759778d7c8cb4	run	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	-
+block	spice-bsim#12	67ddb00aa5d947ac	run	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	-
 block	spice-bsim#13	9e5dc172a9a902df	shown	-	-	-
 block	spice-bsim#14	3a1762bc209fb26e	run	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	-
 block	spice-bsim#15	368ce1feaa3ff95e	shown	-	-	-
