@@ -71,8 +71,9 @@ impl StructureLowering<'_, '_, '_> {
     /// The expressions the value of the `let` `binding` is computed by: the slice of its `analog` block, else the value of a
     /// body `let`, a placement's param block included. None for any other declaration.
     fn expressions_that_value(&mut self, binding: DeclarationId) -> Vec<BodyExpressionId> {
-        if let Some(block) = self.state.design.analog_let_block(binding) {
-            return self.state.structure.blocks.slice_of_let(self.state.design, block, binding).kept_expressions().to_vec();
+        let design = self.state.design;
+        if let Some(block) = design.analog_let_block(binding) {
+            return self.state.structure.blocks.slice_of_let(design, block, binding).kept_expressions().to_vec();
         }
         self.body_let_value(binding).into_iter().collect()
     }

@@ -31,6 +31,7 @@ pub(in crate::elaboration) struct StatementDependencies {
 pub(in crate::elaboration) struct BlockDependencies {
     /// The statements, in the order a walk of the block meets them: a control statement before the statements inside it.
     statements: Vec<StatementDependencies>,
+    /// The place of each statement.
     places: BTreeMap<BodyStatementId, usize>,
     /// The places of the statements that bind a binding, or assign it at any depth.
     definers: BTreeMap<DeclarationId, Vec<usize>>,
@@ -65,11 +66,13 @@ impl BlockDependencies {
 /// The tables and slices of the `analog` blocks a run reads `let`s of, each made once, and what they cost.
 #[derive(Debug, Default)]
 pub(in crate::elaboration) struct BlockTables {
+    /// The def-use table of each block read.
     tables: BTreeMap<DeclarationId, Rc<BlockDependencies>>,
     /// The slice of one `let`, by block and binding.
     slices: BTreeMap<(DeclarationId, DeclarationId), Rc<AnalogSlice>>,
     /// The `let`s of each block that some field read of the design names, found by one walk of the design.
     read_by_parents: Option<BTreeMap<DeclarationId, BTreeSet<DeclarationId>>>,
+    /// How many statements the slices made so far keep, all together.
     steps: usize,
 }
 
@@ -142,13 +145,17 @@ struct ControlStatement {
 /// What the expressions of a statement, and of every statement inside it, write: the bindings assigned and whether one leaves.
 #[derive(Debug, Default)]
 struct StatementWrites {
+    /// The bindings assigned.
     assigned: BTreeSet<DeclarationId>,
+    /// Whether a `break`, a `continue` or a `return` is among them.
     leaves: bool,
 }
 
 /// The one walk of a block that fills its table.
 struct TableBuilder<'d> {
+    /// The design that holds the block.
     design: &'d Design,
+    /// The table filled so far.
     table: BlockDependencies,
 }
 

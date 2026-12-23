@@ -53,6 +53,7 @@ impl AnalogSlice {
 
 /// The backward work list of one slice.
 struct SliceWork<'t> {
+    /// The def-use table of the block.
     table: &'t BlockDependencies,
     /// The bindings the targets depend on, the targets included.
     wanted: BTreeSet<DeclarationId>,
