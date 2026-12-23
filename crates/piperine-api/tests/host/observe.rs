@@ -25,7 +25,7 @@ const LOW_PASS: &str = "module Top() {\n signal vin: Electrical;\n signal vout: 
  let v1 = Source(vin);\n let r1 = Resistor(vin, vout) { r: 1k };\n let c1 = Capacitor(vout, gnd) { c: 1n };\n let osc = Clock(clk);\n}\n";
 
 /// A low pass of 1 ms behind a source that jumps at 0.5 ms and announces nothing.
-const JUMPING: &str = "module Top() {\n signal vin: Electrical;\n signal vout: Electrical;\n\
+const JUMP_SOURCE: &str = "module Top() {\n signal vin: Electrical;\n signal vout: Electrical;\n\
  let v1 = Jump(vin);\n let r1 = Resistor(vin, vout) { r: 1k };\n let c1 = Capacitor(vout, gnd) { c: 1u };\n}\n";
 
 /// The time constant of `LOW_PASS`, seconds.
@@ -39,14 +39,14 @@ const PRINT_STEP: f64 = 1e-7;
 
 /// A sink that keeps the rows and the progress it is given, and cancels a token at one step.
 #[derive(Default)]
-struct Watcher {
+struct RowsAndProgress {
     rows: Vec<Vec<TableCell>>,
     progress: Vec<Progress>,
     /// The token, and the count of steps to cancel it at.
     cancel: Option<(CancelToken, u64)>,
 }
 
-impl RunSink for Watcher {
+impl RunSink for RowsAndProgress {
     fn record(&mut self, _: &Record) {}
 
     fn row(&mut self, row: &[TableCell]) {
@@ -103,7 +103,7 @@ impl ObservedRun {
     }
 
     /// The table of a run of the low pass that nothing stops.
-    fn unbroken(gridded: bool) -> Table {
+    fn whole(gridded: bool) -> Table {
         ObservedRun::low_pass(STOP, gridded, None).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 }
@@ -114,7 +114,7 @@ fn the_sink_gets_the_rows_of_the_table() {
     for gridded in [true, false] {
         for stops in [vec![], vec![1.25e-6, 3e-6]] {
             let mut session = ObservedRun::low_pass(STOP, gridded, None);
-            let mut sink = Watcher::default();
+            let mut sink = RowsAndProgress::default();
             for stop in &stops {
                 session.run_until(&[], Some(*stop), &mut sink).unwrap_or_else(|f| panic!("{f}"));
             }
@@ -130,7 +130,7 @@ fn the_sink_gets_the_rows_of_the_table() {
 fn progress_counts_the_accepted_steps() {
     // HIII-17 AC 63: one report per accepted step, with its instant, the stop of the run and the count, across a pause too
     let mut session = ObservedRun::low_pass(STOP, true, None);
-    let mut sink = Watcher::default();
+    let mut sink = RowsAndProgress::default();
     session.run_until(&[], Some(2e-6), &mut sink).unwrap_or_else(|f| panic!("{f}"));
     let paused = *sink.progress.last().expect("the run took steps");
     assert_eq!((paused.at.time, paused.stop), (ObservedRun::time(&session), STOP), "a pause does not move the stop of the run");
@@ -149,7 +149,7 @@ fn a_cancelled_run_is_resumed() {
     // run nobody cancelled, to the bit
     let token = CancelToken::new();
     let mut session = ObservedRun::low_pass(STOP, true, Some(token.clone()));
-    let mut sink = Watcher { cancel: Some((token.clone(), 40)), ..Watcher::default() };
+    let mut sink = RowsAndProgress { cancel: Some((token.clone(), 40)), ..RowsAndProgress::default() };
     let stop = session.run_until(&[], Some(STOP), &mut sink).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(stop.reason, StopReason::Cancelled);
     let last = *sink.progress.last().expect("the run took steps");
@@ -158,7 +158,7 @@ fn a_cancelled_run_is_resumed() {
 
     token.reset();
     let table = session.run(&mut sink).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(table, ObservedRun::unbroken(true));
+    assert_eq!(table, ObservedRun::whole(true));
     assert_eq!(sink.rows, table.rows, "no row is lost or given twice at the cancel");
 }
 
@@ -168,7 +168,7 @@ fn a_rejected_step_records_a_force_once() {
     // force is rejected and the force is due again in a smaller one
     let (at, level) = (5.005e-4, 0.25);
     let overrides = RequestOverrides { stop: Some(1e-3), print: vec!["vout".into()], ..RequestOverrides::default() };
-    let mut session = ObservedRun::open(JUMPING, overrides, None);
+    let mut session = ObservedRun::open(JUMP_SOURCE, overrides, None);
     session.forceable("vout").unwrap_or_else(|f| panic!("{f}"));
     session.force("vout", HostValue::Real(level), At::Time(at)).unwrap_or_else(|f| panic!("{f}"));
     let mut kept = Kept::default();
@@ -180,14 +180,14 @@ fn a_rejected_step_records_a_force_once() {
     assert_eq!(forces.len(), 1, "{forces:?}");
     assert_eq!((forces[0].time * 1e9).round() as i64, 500_500);
     let held = ObservedRun::real(&table.rows.last().expect("a row")[1]);
-    ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("jumping", "v(vout)", Coordinate::Time(1e-3)), level, held);
+    ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("jump_source", "v(vout)", Coordinate::Time(1e-3)), level, held);
 }
 
 #[test]
 fn a_continued_grid_repeats_no_row_and_misses_no_cell() {
     // HIII-11 AC 47: the first stop lies on the grid and the second between two of its multiples
     let mut session = ObservedRun::low_pass(1e-6, true, None);
-    let mut sink = Watcher::default();
+    let mut sink = RowsAndProgress::default();
     session.run(&mut sink).unwrap_or_else(|f| panic!("{f}"));
     for stop in [2.25e-6, STOP] {
         session.continue_to(stop).unwrap_or_else(|f| panic!("{f}"));

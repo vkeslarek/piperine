@@ -23,7 +23,7 @@ analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
 module Top() { signal a: Electrical; signal b: Electrical; let c = Capacitor(a, b); }\n";
 
 /// A net that toggles itself with no delay, so its instant never goes quiet (§15).
-const RESTLESS: &str = "module Source(p: Electrical) { }\nanalog for Source { v(p) +> 1.0; }\n\
+const ENDLESS: &str = "module Source(p: Electrical) { }\nanalog for Source { v(p) +> 1.0; }\n\
 module Flip(out q: Bit = false) {}\ndigital for Flip {\n    on init() || q.changed() { q <- !q; }\n}\n\
 module Top() { signal a: Electrical; signal q: Bit; let v1 = Source(a); let f = Flip(q); }\n";
 
@@ -78,7 +78,7 @@ fn each_failure_gives_its_code() {
     let unknown = Failed::of("analog for Nope { }\nmodule Top() { }\n");
     assert!(matches!(unknown, Failure::Diagnostics { .. }), "{unknown}");
     assert_eq!(Failed::code(&unknown), Some("E0401"));
-    for (source, code) in [(FLOATING, "E0503"), (RESTLESS, "E0501")] {
+    for (source, code) in [(FLOATING, "E0503"), (ENDLESS, "E0501")] {
         let failure = Failed::of(source);
         assert!(matches!(failure, Failure::Solver { .. }), "{failure}");
         assert!(failure.to_string().contains(code), "{failure}");
