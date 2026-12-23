@@ -58,6 +58,15 @@ when §17.2.2 makes it one.
   exact landing on the tick (§17.2.2), and a reaction due there reads the solution at that
   tick, never the solution of an earlier time. With a coarse resolution, a step smaller than
   a tick therefore cannot run a reaction on a solution of up to one tick before.
+- **T8.** **An exact stop is not a tick, and its tick runs at it.** (PARA REVISAO) Where an
+  analysis ends a transient at an **exact** time `x` (§16.3), T2 does not round `x`. The tick of
+  that stop is the tick nearest `x`, which lies up to half a tick to either side; an analysis that
+  compares two stops may take the tick next to it, less than one tick from `x` (§16.3). The last step
+  ends at `x` itself, and the instants due at that tick run there: their reactions read the
+  solution at `x`, where T7 would give the solution at the tick, and their commits are made at
+  that tick. An instant due at an earlier tick lands on its own tick by T7; one due at a later
+  tick is not run. A transient that continues from `x` starts at `x` with that tick already run:
+  its first instant is due at a later tick, so none runs twice and none is lost.
 
 > **Resolution.** T2 rounds a half-tick tie toward the later tick. T2 rounds the absolute due
 > time `t + d`, not `d`; the two differ only when `t` is not a tick (T5). T3 extends the rule
@@ -68,8 +77,7 @@ when §17.2.2 makes it one.
 > are each the tick nearest the time given, by T2. A stop that rounds to zero ticks after the
 > start (under half a tick) is refused: no step reaches it. A `max_step` that rounds to zero
 > ticks is refused too. The default largest step, the stop time over 100, is rounded to the nearest
-> tick in the same way, and is never under one tick. A periodic steady state's period is exact
-> (§16.3).
+> tick in the same way, and is never under one tick. A stop that is exact is not rounded (T8).
 
 > **Resolution.** Tick counts are signed integers of at least 64 bits. A scheduled time
 > outside that range is error `E0502`; the stop time is rounded by T2 first, and a stop time
@@ -598,9 +606,16 @@ How a shooting method updates the state between continued transients is the simu
 procedure. No model can observe it.
 
 > **Resolution** (PARA REVISAO). The period `T` of a periodic steady state is exact: it is never
-> rounded to a tick. The state is compared at `tstab + T` and `tstab + 2T` themselves, so the
-> tick rule of a transient's stop time (§15 T2) does not apply to the ends of its periods. It
-> does apply to `max_step`.
+> rounded to a tick. The warm-up ends at `tstab`, and the state is compared at `tstab + T` and
+> `tstab + 2T`, each an exact stop (§15 T8). A `max_step` is rounded (§15 T2).
+>
+> The states compared are the ones after the same number of instants. A delay is a whole number of
+> ticks (§15 T2) and `T` need not be one, so the ticks nearest `tstab`, `tstab + T` and
+> `tstab + 2T` need not lie equally far apart. The first period takes at least as many ticks as `T`
+> rounds to, and the second at most as many as the first took: where the nearest tick (§15 T8) gives
+> fewer or more, the tick next to it on that side is the tick of the stop. An edge that runs at the
+> end of one period then runs at the end of the other. A clock whose own period, a sum of rounded
+> delays, is more than `T` rounds to is still later than the stop, and its state does not repeat.
 
 ### 16.4 From one analysis to the next
 
