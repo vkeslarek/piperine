@@ -3904,3 +3904,6 @@ storable
 sure
 unsure
 untested
+constancy
+definers
+effort
