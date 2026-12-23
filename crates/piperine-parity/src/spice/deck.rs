@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+use piperine_solver::prelude::Tolerances;
+
 /// The analyses a cell may name, as ngspice's dot cards spell them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnalysisKind {
@@ -13,7 +15,7 @@ pub enum AnalysisKind {
     DirectCurrentSweep,
     /// `.ac dec|oct|lin <points> <start> <stop>`
     SmallSignal,
-    /// `.tran <step> <stop> [uic]`
+    /// `.tran <step> <stop> [<start> [<largest step>]] [uic]`
     Transient,
     /// `.noise v(<out>) <source> dec|oct|lin <points> <start> <stop>`
     Noise,
@@ -87,6 +89,11 @@ impl AnalysisCard {
         format!("{} {}", self.kind.command(), self.arguments.join(" "))
     }
 
+    /// The largest step the card of a transient states, its fourth number, in seconds; `None` when it states none.
+    pub fn largest_step(&self) -> Result<Option<f64>, String> {
+        self.arguments.iter().filter(|argument| !argument.eq_ignore_ascii_case("uic")).nth(3).map(|step| AnalysisCard::number(step)).transpose()
+    }
+
     /// The number a SPICE value text such as `0.1u`, `1Meg` or `2e-3` writes: the digits and the scale are read as one
     /// decimal number, so `10u` is the double nearest `1e-5`, not ten times the double nearest `1e-6`.
     pub fn number(text: &str) -> Result<f64, String> {
@@ -128,6 +135,31 @@ impl AnalysisCard {
     }
 }
 
+/// The convergence and truncation tolerances a deck's `.options` states. They are the run's options and belong to both sides:
+/// ngspice reads the line itself and the twin's solver is given the same numbers, a tolerance the deck does not state keeping
+/// the solver's own default. What the two answers may differ by is the `ToleranceContract`'s alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DeckTolerances {
+    /// `reltol`: the relative tolerance of an update and of a residual.
+    pub relative: Option<f64>,
+    /// `abstol`: the absolute tolerance of a flow, in amperes.
+    pub flow: Option<f64>,
+    /// `vntol`: the absolute tolerance of a potential, in volts.
+    pub potential: Option<f64>,
+    /// `trtol`: the factor of the truncation error of a transient step.
+    pub truncation: Option<f64>,
+}
+
+impl DeckTolerances {
+    /// The solver's tolerances with each one the deck states in the place of its default.
+    pub fn apply(&self, tolerances: &mut Tolerances) {
+        tolerances.reltol = self.relative.unwrap_or(tolerances.reltol);
+        tolerances.abstol = self.flow.unwrap_or(tolerances.abstol);
+        tolerances.vntol = self.potential.unwrap_or(tolerances.vntol);
+        tolerances.trtol = self.truncation.unwrap_or(tolerances.trtol);
+    }
+}
+
 /// A `.cir` read for the walker.
 #[derive(Clone, Debug)]
 pub struct Deck {
@@ -161,6 +193,7 @@ impl Deck {
             } else if let Some(kind) = AnalysisKind::of_line(trimmed) {
                 cards.push(AnalysisCard { kind, arguments: trimmed.split_whitespace().skip(1).map(str::to_string).collect() });
             } else if lower.starts_with(".option") {
+                Deck::require_known_options(trimmed)?;
                 options.extend(Deck::option_pairs(trimmed));
                 body.push(line.to_string());
             } else {
@@ -200,7 +233,36 @@ impl Deck {
 
     /// The temperature of `.options temp=`, in degrees Celsius, when the deck sets one.
     pub fn temperature(&self) -> Result<Option<f64>, String> {
-        self.options.iter().find(|(name, _)| name == "temp").map(|(_, value)| AnalysisCard::number(value)).transpose()
+        self.option("temp")
+    }
+
+    /// The options only ngspice reads: how its Newton and its warnings are limited, the grid of its output (`interp`), and the
+    /// default reference temperature `tnom`, which the twin's model states as its own param.
+    const ORACLE_OPTIONS: [&'static str; 6] = ["interp", "itl1", "itl2", "maxwarns", "tnom", "warn"];
+
+    /// The options the twin's run is given too: the temperature and the [`DeckTolerances`].
+    const RUN_OPTIONS: [&'static str; 5] = ["temp", "reltol", "abstol", "vntol", "trtol"];
+
+    /// Refuses a word of an `.options` line that is no option the walker knows: one it would leave out of the twin's run without
+    /// a word.
+    fn require_known_options(line: &str) -> Result<(), String> {
+        for word in line.split_whitespace().skip(1) {
+            let name = word.split_once('=').map_or(word, |(name, _)| name).to_ascii_lowercase();
+            if !Deck::ORACLE_OPTIONS.contains(&name.as_str()) && !Deck::RUN_OPTIONS.contains(&name.as_str()) {
+                return Err(format!("`{line}` states the option `{name}`, which the walker neither gives the twin nor knows as ngspice's alone"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The value of the option `name`, when the deck states it.
+    fn option(&self, name: &str) -> Result<Option<f64>, String> {
+        self.options.iter().find(|(stated, _)| stated == name).map(|(_, value)| AnalysisCard::number(value)).transpose()
+    }
+
+    /// The tolerances the deck states.
+    pub fn tolerances(&self) -> Result<DeckTolerances, String> {
+        Ok(DeckTolerances { relative: self.option("reltol")?, flow: self.option("abstol")?, potential: self.option("vntol")?, truncation: self.option("trtol")? })
     }
 
     /// The deck as ngspice runs it: the circuit and the options, then the control block `control`.
@@ -237,6 +299,32 @@ mod tests {
         assert_eq!(deck.card().arguments(), ["0.1u", "10u", "uic"]);
         assert_eq!(deck.temperature(), Ok(Some(75.0)));
         assert!(deck.ngspice_text(&["tran 0.1u 10u uic".into()]).contains(".control\ntran 0.1u 10u uic\n.endc"));
+    }
+
+    #[test]
+    fn the_tolerances_of_a_deck_reach_the_solver_and_one_it_does_not_state_keeps_its_default() {
+        let deck = Deck::parse("* t\n.options interp\n.options reltol=1e-6 vntol=1e-9 itl1=5000\n.tran 10p 20n 0 1p uic\n").expect("a deck");
+        let stated = deck.tolerances().expect("numbers");
+        assert_eq!(stated, DeckTolerances { relative: Some(1e-6), flow: None, potential: Some(1e-9), truncation: None });
+        let (mut tolerances, default) = (Tolerances::default(), Tolerances::default());
+        stated.apply(&mut tolerances);
+        assert_eq!((tolerances.reltol, tolerances.vntol), (1e-6, 1e-9));
+        assert_eq!((tolerances.abstol, tolerances.trtol), (default.abstol, default.trtol));
+    }
+
+    #[test]
+    fn an_option_the_walker_does_not_know_is_refused_by_name() {
+        assert!(Deck::parse(".options method=gear\n.op\n").expect_err("an unknown option").contains("`method`"));
+        assert!(Deck::parse(".options gmin=1e-14\n.op\n").expect_err("an unknown option").contains("`gmin`"));
+    }
+
+    #[test]
+    fn the_largest_step_of_a_transient_card_is_its_fourth_number() {
+        let largest = |card: &str| Deck::parse(card).expect("a deck").card().largest_step();
+        assert_eq!(largest(".tran 10p 20n 0 1p uic\n"), Ok(Some(1e-12)));
+        assert_eq!(largest(".tran 10p 20n 0 1p\n"), Ok(Some(1e-12)));
+        assert_eq!(largest(".tran 10p 20n uic\n"), Ok(None));
+        assert_eq!(largest(".tran 10p 20n\n"), Ok(None));
     }
 
     #[test]

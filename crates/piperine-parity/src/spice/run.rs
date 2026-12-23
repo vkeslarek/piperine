@@ -10,7 +10,7 @@ use crate::bench::Bench;
 use crate::contract::{Coordinate, Point, ToleranceContract};
 use crate::golden::{Complex, Golden};
 use crate::ngspice::NgspiceReference;
-use crate::spice::deck::{AnalysisCard, AnalysisKind, Deck};
+use crate::spice::deck::{AnalysisCard, AnalysisKind, Deck, DeckTolerances};
 use crate::spice::harmonics::{HarmonicTable, RandomStatistics};
 use crate::waveform::Waveform;
 
@@ -98,12 +98,15 @@ pub struct CellRun {
     pub input: Option<String>,
     /// The temperature of `.options temp=`, in degrees Celsius, when the deck sets one.
     pub temperature: Option<f64>,
+    /// The tolerances the deck's `.options` states, which the twin is solved with as ngspice is.
+    pub tolerances: DeckTolerances,
 }
 
 impl CellRun {
-    /// The solver's context: the run's temperature, the same the oracle's `.options temp=` sets.
+    /// The solver's context: the run's temperature and tolerances, the same the oracle's `.options` sets.
     pub fn context(&self) -> AnalysisContext {
         let mut context = AnalysisContext::default();
+        self.tolerances.apply(&mut context.tolerances);
         if let Some(celsius) = self.temperature {
             context.tolerances.set_temperature(celsius + 273.15);
         }
@@ -452,13 +455,19 @@ pub struct TransientComparison<'a> {
 }
 
 impl TransientComparison<'_> {
-    /// The options the card writes: the stop time and a step cap of a tenth of the print step, which keeps the
-    /// interpolation error a decade under the contract (half of it for a statistical cell, which has no point contract). No
-    /// step but the last carries a re-entry state: the steps are read once, so a long run holds no circuit state per step.
+    /// The steps, accepted and rejected, a run may take for each one it would take at its largest step throughout.
+    const STEPS_PER_LARGEST: usize = 4;
+
+    /// The options the card writes: the stop time and the largest step. The step is never longer than the one the card states,
+    /// the step the oracle's answer was converged at, nor than a tenth of the print step (half of it for a statistical cell,
+    /// which has no point contract). The budget of steps grows with a run that needs more at its largest step than a default
+    /// one allows. No step but the last carries a re-entry state: the steps are read once, so a long run holds no circuit
+    /// state per step.
     fn options(&self) -> Result<TransientAnalysisOptions, String> {
         let print_step = AnalysisCard::number(self.run.card.argument(0)?)?;
         let stop = AnalysisCard::number(self.run.card.argument(1)?)?;
-        let cap = if self.run.is_statistical() { print_step / 2.0 } else { print_step / 10.0 };
+        let printed = if self.run.is_statistical() { print_step / 2.0 } else { print_step / 10.0 };
+        let cap = self.run.card.largest_step()?.map_or(printed, |stated| stated.min(printed));
         let mut options = TransientAnalysisOptions::new(stop, cap).with_reentry(Reentry::LastStep);
         options.max_time_step = cap;
         Ok(options)
@@ -477,6 +486,7 @@ impl TransientComparison<'_> {
     fn waveform(&self, quantity: &Quantity, result: &piperine_solver::prelude::TransientAnalysisResult) -> Result<Waveform, String> {
         let mut times = Vec::new();
         let mut values = Vec::new();
+        options.max_steps = options.max_steps.max(Self::STEPS_PER_LARGEST * (stop / cap).ceil() as usize);
         for step in result.iter() {
             let value = quantity.read(|node| step.get_node(&self.run.bench.node(node)), |source| step.get_branch(self.run.bench.source(source))).ok_or_else(|| format!("{}: no `{}` in a step", self.run.label, quantity.vector()))?;
             times.push(step.time());

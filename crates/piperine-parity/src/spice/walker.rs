@@ -88,7 +88,7 @@ impl MatrixWalker {
         }
         let reference = self.reference(kind, &label, &deck, quantities)?;
         let bench = Bench::load_file(&label, self.directory.join(format!("{case}.msl")));
-        let mut run = CellRun { label, bench, reference, card: deck.card().clone(), quantities: quantities.clone(), contract: contract.contract(), input: input.clone(), temperature: deck.temperature()? };
+        let mut run = CellRun { label, bench, reference, card: deck.card().clone(), quantities: quantities.clone(), contract: contract.contract(), input: input.clone(), temperature: deck.temperature()?, tolerances: deck.tolerances()? };
         let comparisons = MatrixWalker::compare(kind, &deck, &mut run)?;
         Ok(WalkedCell { condition: cell.condition.clone(), analysis: cell.analysis.clone(), comparisons })
     }
