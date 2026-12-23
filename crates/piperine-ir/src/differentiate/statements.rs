@@ -34,6 +34,35 @@ pub(crate) enum FrameKind {
     Block,
 }
 
+/// A walk over the expressions reached from one through operands, which gives each once however many parents read it.
+struct OperandWalk {
+    /// The expressions met and not given yet.
+    open: Vec<ExpressionId>,
+    /// Every expression met.
+    met: BTreeSet<ExpressionId>,
+}
+
+impl OperandWalk {
+    /// The walk from `root`.
+    fn from(root: ExpressionId) -> Self {
+        OperandWalk { open: vec![root], met: BTreeSet::from([root]) }
+    }
+
+    /// The next expression of the walk, whose operands [`OperandWalk::follow`] adds.
+    fn next(&mut self) -> Option<ExpressionId> {
+        self.open.pop()
+    }
+
+    /// Adds `operands` to what the walk gives, but for those it has met.
+    fn follow(&mut self, operands: Vec<ExpressionId>) {
+        for operand in operands {
+            if self.met.insert(operand) {
+                self.open.push(operand);
+            }
+        }
+    }
+}
+
 /// What the scan of a frame has found: the locals bound more than once, the locals held, and the closures to scan.
 struct Scan {
     /// How many times each local is bound by a `let`.
@@ -267,8 +296,12 @@ impl Differentiation<'_> {
     /// Whether `expression` is pure: it holds no statement, no loop, no `break`, `continue` or `return`, and inside a
     /// frame no call that calls a tangent function (a closure's body is not read: it runs where the closure is called).
     pub(crate) fn is_pure(&self, expression: ExpressionId) -> bool {
-        let mut open = vec![expression];
-        while let Some(at) = open.pop() {
+        self.walk_is_pure(&mut OperandWalk::from(expression))
+    }
+
+    /// [`Differentiation::is_pure`] of the expression `walk` starts from; `walk` then holds what the answer read.
+    fn walk_is_pure(&self, walk: &mut OperandWalk) -> bool {
+        while let Some(at) = walk.next() {
             let Some(kind) = self.builder.expression_kind(at) else { continue };
             match kind {
                 Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) => return false,
@@ -279,7 +312,7 @@ impl Differentiation<'_> {
                 // a call of a function value whose leaves the frame can name, whose result carries a tangent, is written out
                 // where it stands (`dispatch`); a call of a value it cannot is read as it is (`Differentiation::value_call`)
                 Expression::CallValue { callee, .. } if self.frame.is_some() && self.carries(&self.type_of(at)) && self.dispatch_of(*callee).is_some() => return false,
-                _ => open.extend(kind.operands()),
+                _ => walk.follow(kind.operands()),
             }
         }
         true
@@ -298,12 +331,12 @@ impl Differentiation<'_> {
         }
         // a closure's body runs where it is called, over its params and the copies of what it captured
         let held_function = |local: u32| frame.holds(local) && matches!(frame.locals.get(local as usize).map(|l| &l.value_type), Some(ValueType::Fn(..)));
-        let mut open = vec![value];
-        while let Some(at) = open.pop() {
+        let mut walk = OperandWalk::from(value);
+        while let Some(at) = walk.next() {
             match self.builder.expression_kind(at) {
                 Some(Expression::Local(local)) if held_function(*local) => return None,
                 Some(Expression::Closure { .. }) | None => {}
-                Some(kind) => open.extend(kind.operands()),
+                Some(kind) => walk.follow(kind.operands()),
             }
         }
         Some(value)
@@ -312,11 +345,11 @@ impl Differentiation<'_> {
     /// Whether `expression` reads a local held from its first binding, which a statement written after it may change.
     fn reads_held_local(&self, expression: ExpressionId) -> bool {
         let Some(frame) = &self.frame else { return false };
-        let mut open = vec![expression];
-        while let Some(at) = open.pop() {
+        let mut walk = OperandWalk::from(expression);
+        while let Some(at) = walk.next() {
             match self.builder.expression_kind(at) {
                 Some(Expression::Local(local)) if frame.holds(*local) => return true,
-                Some(kind) => open.extend(kind.operands()),
+                Some(kind) => walk.follow(kind.operands()),
                 None => {}
             }
         }
@@ -963,5 +996,47 @@ impl Differentiation<'_> {
             read_type = part_type;
         }
         (read, read_type)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::BodyId;
+    use crate::model::Terminal;
+    use crate::real::IrReal;
+    use crate::Variable;
+
+    /// The value `y` after `links` assignments `if c { y = y * 2.0; }`, each read as the choice `if c { y * 2.0 } else { y }`
+    /// over one node of the `y` before it: the paths to the first `y` are `2^links`.
+    struct SharedChoices;
+
+    impl SharedChoices {
+        /// The last of the choices, written into `builder`.
+        fn write(builder: &mut IrBuilder, links: usize) -> ExpressionId {
+            let origin = IrOrigin { file: "statements.rs".into(), line: 1, column: 1 };
+            let condition = builder.expression(Expression::Bool(true), ValueType::Bool, origin.clone());
+            let mut held = builder.expression(Expression::Probe { plus: Terminal::Node(0), minus: Terminal::Ground }, ValueType::F64, origin.clone());
+            for _ in 0..links {
+                let two = builder.expression(Expression::Real(IrReal::new(2.0)), ValueType::F64, origin.clone());
+                let doubled = builder.expression(Expression::Binary { operator: BinaryOp::Mul, left: held, right: two }, ValueType::F64, origin.clone());
+                held = builder.expression(Expression::If { condition, then: doubled, otherwise: held }, ValueType::F64, origin.clone());
+            }
+            held
+        }
+    }
+
+    #[test]
+    fn purity_visits_each_node_once() {
+        let mut builder = IrBuilder::new();
+        let last = SharedChoices::write(&mut builder, 40);
+        let variable = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
+        let differentiation = Differentiation::new(&mut builder, BodyId(0), variable);
+        let mut walk = OperandWalk::from(last);
+        assert!(differentiation.walk_is_pure(&mut walk));
+        // a literal, a product and a choice a link, then the condition and the probe
+        assert_eq!(walk.met.len(), 3 * 40 + 2);
+        assert!(differentiation.is_pure(last));
+        assert!(!differentiation.reads_held_local(last));
     }
 }
