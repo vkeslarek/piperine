@@ -224,6 +224,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.state.structure.frames[frame].empty_arrays.insert(decl);
                 self.record_empty_array(frame, decl);
             } else if let Some(carrier) = self.lower_carrier(frame, decl) {
+                self.check_signal_initial_value(frame, decl, carrier.initial_value);
                 let index = self.add_carrier(carrier);
                 self.state.structure.frames[frame].carriers.insert(decl, index);
                 if frame == 0 && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) {

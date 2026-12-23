@@ -27,7 +27,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The values the params of the frame `frame` take when every param of the body is at its default: the body's own params
     /// in frame 0, and in a hoisted frame the params its placement folds plus the deferred ones, read over the caller's values.
     /// A value that does not fold is left unbound.
-    fn default_bindings(&mut self, frame: usize) -> Bindings {
+    pub(in crate::elaboration) fn default_bindings(&mut self, frame: usize) -> Bindings {
         let mut bindings = self.frame_bindings(frame);
         let Some(parent) = self.state.structure.frames[frame].parent else {
             let module = self.state.structure.frames[frame].module;

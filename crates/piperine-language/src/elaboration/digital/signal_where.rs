@@ -1,7 +1,7 @@
 //! The `where` of a signal in the body (part II §5.1.11): every commit and every definition of the carrier is guarded by
-//! it, a fault of the run (`E0231`) when it is false.
+//! it, a fault of the run (`E0231`) when it is false, and a false initial value is `E0231` at elaboration.
 
-use piperine_ir::{CommitTarget, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{CommitTarget, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, TypeConstant, ValueType};
 
 use super::DigitalLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -83,5 +83,30 @@ impl DigitalLowering<'_, '_, '_> {
         let index = i128::from(self.state.builder.text(&message));
         let message = self.emit(Expression::Integer(index), ValueType::Text, origin.clone());
         self.values().emit_panic(message, Some(value), ty, origin.clone())
+    }
+
+    /// `E0231` when the initial value the signal `signal` of the frame `frame` starts at fails its `where`, judged over the
+    /// params the frame has, each at its default where the body does not fix it (D-8).
+    pub(super) fn check_signal_initial_value(&mut self, frame: usize, signal: DeclarationId, initial: Option<TypeConstant>) {
+        let data = self.state.design.declaration_data(signal).clone();
+        let DeclarationKind::Signal(declared) = &data.kind else { return };
+        let (Some(condition), Some(initial)) = (declared.where_, initial) else { return };
+        let fixed = self.frame_bindings(frame);
+        let mut bindings = self.structure().default_bindings(frame).overlaid(&fixed);
+        bindings.bind(signal, initial);
+        let substitution = self.state.structure.frames[frame].substitution.clone();
+        let outer = self.state.constants.set_substitution(substitution);
+        let judged = self.state.constants.value(condition, &bindings);
+        self.state.constants.set_substitution(outer);
+        match judged {
+            Ok(TypeConstant::Bool(false)) => {
+                let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                let message = format!("the initial value {initial} of the signal `{}{name}` fails its `where` (§5.1.11)", self.state.structure.frames[frame].prefix);
+                let span = self.state.design.expression_node(condition).span;
+                self.report(data.file, Diagnostic::new("E0231", message, span, "`where` is false for the initial value"));
+            }
+            Ok(_) => {}
+            Err(fault) => self.const_fault(&fault, "the `where` of a signal"),
+        }
     }
 }

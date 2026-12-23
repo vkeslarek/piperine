@@ -10,4 +10,5 @@ mod event_values;
 mod initial_values;
 mod ports;
 mod results;
+mod signal_where;
 mod zero_width;
