@@ -917,6 +917,9 @@ class Bench:
         self.place(c, 'm1', self.card(c, 'nmos', 'contact', {'rsh': '10.0'}), 'contact', 'd', 'g', 's', 'e', p='p', instance={'w': '1e-05', 'l': '2.5e-07', 'ic': (1.0, 1.0, 0.0, 0.0, 0.0)})
         c.analysis = '.tran 50p 2n 10p 5p uic'
         c.cell('tran', ['v(d)', 'v(p)'], 'TRAN_VOLTAGE', 'the drain and contact voltages')
+        if m.key == 'fd':
+            self.refusals.append(('the body contact behind a resistance (rbody or rbsh above 0, bodyMod 1): the device of output_contact_vg10 with rbody 10000', 'dc',
+                                  'a measured ngspice bug (ledger B3SOIFD-8): b3soifdset.c 1014-1027 puts the body on a node of its own, to which b3soifdld.c gives no row, so the matrix is singular (check node m1#Body) and ngspice-47 ends no operating point; the contact cases tie the body ideally'))
         # the terminal lists ngspice cannot write
         if m.key in ('fd', 'dd'):
             self.refusals.append(('a temperature terminal tied to an outside thermal network', 'dc', 'ngspice-47 keeps the temperature node of %s inside the device and never connects an outside node to it (%sset.c), so a network on the terminal t has no ngspice deck; the cases self_heating_* leave the terminal to the device' % (m.spec['sub'].upper().replace('BSIM3SOI', 'B3SOI'), 'b3soi' + m.key)))
@@ -1083,6 +1086,27 @@ class Bench:
             self.transfer('binned_narrow_linear', 'an n-channel floating-body device (%s), %s, vds 0.05 V' % (nm, what), variant='floating', vd=0.05, changes=changes, binned=binned, instance=narrow)
         else:
             self.transfer('binned_narrow_linear', 'an n-channel tied-body device (%s), %s, vds 0.05 V, the contact at -0.3 V' % (nm, what), vd=0.05, vb=-0.3, changes=changes, binned=binned, instance=narrow)
+        if m.key == 'fd':
+            self.coverage_minimum_current(nm)
+        elif m.key == 'dd':
+            self.coverage_body(nm)
+
+    def coverage_minimum_current(self, nm):
+        """The least body current of B3SOIFD, 5e-2 weff tsi times the larger of isdif and isrec (b3soifdtemp.c 743-744), half of it loaded at the
+        drain and half at the source (b3soifdld.c 2181, 2193): the one place the two reach the circuit. The densities are raised until it is
+        above the floor, and each is the larger in a case of its own."""
+        for name, other, words in (('isdif', 'isrec', 'diffusion'), ('isrec', 'isdif', 'recombination')):
+            terms = [('l' + name, '100'), ('w' + name, '3000'), ('p' + name, '500')]
+            self.transfer('coverage_minimum_current_%s' % words, 'an n-channel floating-body device (%s, %s 0), vds 1.5 V, the least body current of the %s density: %s 1000, %s' % (
+                nm, other, words, name, ', '.join('%s %s' % term for term in terms)), variant='floating', changes={name: '1000', other: '0', 'binunit': '1'}, binned=terms)
+
+    def coverage_body(self, nm):
+        """The params of B3SOIDD that act where the body current sets the body voltage."""
+        self.output('coverage_bipolar_temperature', 'an n-channel floating-body device (%s) at -40 °C, vgs 1.5 V, the temperature coefficient of the bipolar current: xbjt 3' % nm,
+                    changes={'xbjt': '3'}, options=['.options temp=-40'])
+        terms = [('lpdiblcb', '-0.02'), ('wpdiblcb', '-0.1'), ('ppdiblcb', '-0.02')]
+        self.transfer('coverage_drain_barrier', 'an n-channel floating-body device (%s, w 1 um), vds 1.4 V, the size terms of the body effect on the drain-induced barrier: %s' % (
+            nm, ', '.join('%s %s' % term for term in terms)), variant='floating', vd=1.4, changes={'binunit': '1'}, binned=terms, instance={'w': '1e-06'})
 
 
 def coverage(model, directory):
@@ -1138,9 +1162,9 @@ NO_CELL_MOVES = {
         'on ngspice-47). Terms of the body current or charge b3soifdld.c computes and never loads: the impact ionization aii bii',
         'cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the parasitic bipolar, diode, recombination and',
         'tunnel currents edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun, the l, w and p terms of each, the body',
-        'resistance rbody rbsh nrb, the transit time tt and the gate-body sidewall cjswg mjswg pbswg. Loaded, but below',
-        'every floor: isdif and isrec with their terms, as the current minIsub b3soifdtemp.c 743-744 makes of them and b3soifdld.c 2181',
-        'and 2193 load, 2.5e-19 A. abp and labp wabp pabp: a',
+        'squares nrb (rbody and rbsh above 0 leave ngspice no operating point: ledger B3SOIFD-8), the transit time tt and the gate-body sidewall cjswg mjswg pbswg. isdif and isrec reach the',
+        'circuit as the current minIsub alone (b3soifdtemp.c 743-744, b3soifdld.c 2181, 2193), 2.5e-19 A with the card\'s values: the',
+        'cases coverage_minimum_current_<mechanism> raise them and their terms above the floor. abp and labp wabp pabp: a',
         'term of the channel, but of the ratio Vcs / (abp Vgst2Vtm) (1493-1494) with Vcs = Vbsdio - Vbs0eff (1119), which is 0',
         'because 1090 sets Vbsdio to Vbs0eff. bjtoff (stored, never read); off (seeds only the first iteration, 349); noif',
         '(b3soifdnoi.c has no body shot noise); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only',

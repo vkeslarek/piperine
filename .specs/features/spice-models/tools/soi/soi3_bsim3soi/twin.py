@@ -3,7 +3,10 @@
 A case holds elements (sources, resistors, capacitors, devices, helper subcircuits), one analysis card, options, and the
 cells of `matrix.toml` it feeds. Node `0` of ngspice is `gnd` in MSL; every other node keeps its name.
 """
-import os, re
+import os, re, sys
+
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')))
+from claims import Claims
 
 # ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
 # at the corners of a pulse: every transient deck solves each step to these
@@ -207,9 +210,10 @@ class Case:
 
 def write_matrix(directory, header, cases, refusals):
     lines = ['# ' + line for line in header] + ['']
+    claims = Claims('soi/' + os.path.basename(os.path.normpath(directory)))
     for case in cases:
         for cell in case.cells:
-            lines += ['[[cell]]', 'condition = "%s"' % cell['condition'], 'analysis = "%s"' % cell['analysis'], 'case = "%s"' % cell['case'],
+            lines += ['[[cell]]', 'condition = "%s"' % claims.condition(case.name, cell['condition']), 'analysis = "%s"' % cell['analysis'], 'case = "%s"' % cell['case'],
                       'quantities = [%s]' % ', '.join('"%s"' % q for q in cell['quantities']), 'contract = "%s"' % cell['contract'], '']
     for condition, analysis, reason in refusals:
         lines += ['[[cell]]', 'condition = "%s"' % condition, 'analysis = "%s"' % analysis, 'reason = "%s"' % reason, '']
