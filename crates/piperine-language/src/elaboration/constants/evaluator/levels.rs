@@ -299,10 +299,9 @@ impl ConstEval<'_, '_> {
     /// tag; `None` for a tag that names no variant (§2 rule 9).
     fn take_variant(&mut self, site: LevelSite, nominal: &Nominal, levels: &[bool]) -> Result<Option<TypeConstant>, ConstFault> {
         let tag = self.types.enum_tag(nominal.declaration).cloned().ok_or(ConstFault::internal(site.0, "an `encode` of a type with no layout"))?;
-        let read = (0..tag.tag_levels.min(127)).filter(|k| levels.get(*k as usize).copied().unwrap_or(false)).fold(0_i128, |word, k| word | (1 << k));
+        let read = (0..tag.tag_levels.min(u128::BITS)).filter(|k| levels.get(*k as usize).copied().unwrap_or(false)).fold(0_u128, |word, k| word | (1 << k));
         // a discriminant is the pattern of the tag's levels: a negative one is read modulo `2^N` (§1.3.7)
-        let pattern = |discriminant: i128| if tag.tag_levels >= 127 { discriminant } else { discriminant.rem_euclid(1_i128 << tag.tag_levels) };
-        let Some(position) = tag.discriminants.iter().position(|discriminant| pattern(*discriminant) == read) else { return Ok(None) };
+        let Some(position) = tag.discriminants.iter().position(|discriminant| piperine_ir::TypeVariantData::pattern_of(*discriminant, tag.tag_levels) == read) else { return Ok(None) };
         let variant = self.variants_of(nominal.declaration)[position];
         let fields = self.field_types(nominal, variant);
         if fields.is_empty() {
