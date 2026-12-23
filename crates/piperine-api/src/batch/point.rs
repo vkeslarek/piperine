@@ -15,6 +15,7 @@ use crate::param_text::{ParamText, ParamTextScalar};
 use crate::params::Params;
 use crate::record::Record;
 use crate::request::RunSpec;
+use crate::run_control::At;
 use crate::run_sink::RunSink;
 use crate::session::ParamTarget;
 use crate::verdict::Verdict;
@@ -81,7 +82,7 @@ impl BatchPoint {
         }
         let mut session = design.session(&request)?;
         for (path, value) in self.values.iter().filter(|(path, _)| !structural.gives(path) && !created.iter().any(|(given, _)| given == path)) {
-            session.set_value(path, value)?;
+            session.set(path, value.clone(), At::Start)?;
         }
         let mut kept = PointRecords::default();
         let table = session.run(&mut kept)?;

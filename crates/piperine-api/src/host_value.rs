@@ -1,8 +1,6 @@
 //! `HostValue`: a value a host gives a param or a port, of any kind the language has. A batch carries the values of its points
-//! as these, and `Session::set_value` is the one place a session writes one.
+//! as these, and `Session::set` and `Session::drive` take one.
 
-use crate::failure::Failure;
-use crate::session::Session;
 use crate::table::TableCell;
 
 /// A value a host gives a param or a port (host document B2.1).
@@ -46,16 +44,6 @@ impl HostValue {
     }
 }
 
-impl Session {
-    /// Writes `value` to the param `path` before the run: a real as `set_at(path, v, 0.0)` does, any other as `set_text` does.
-    pub(crate) fn set_value(&mut self, path: &str, value: &HostValue) -> Result<(), Failure> {
-        match value {
-            HostValue::Real(real) => self.set_at(path, *real, 0.0),
-            other => self.set_text(path, &other.shown()),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -66,6 +54,7 @@ mod tests {
     use crate::failure::Failure;
     use crate::project::Project;
     use crate::request::RequestOverrides;
+    use crate::run_control::At;
     use crate::session::Session;
     use crate::table::TableCell;
 
@@ -116,12 +105,12 @@ mod tests {
     #[test]
     fn smo17_a_value_is_written_as_its_kind() {
         let mut session = BoundedParams::session();
-        session.set_value("t.x", &HostValue::Real(3.0)).unwrap_or_else(|f| panic!("{f}"));
+        session.set("t.x", HostValue::Real(3.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(BoundedParams::held(&session, "Top.t.x"), TableCell::Real(3.0));
         // an integer goes through the text, which the type of the param reads
-        session.set_value("t.v_pick", &HostValue::Integer(4)).unwrap_or_else(|f| panic!("{f}"));
+        session.set("t.v_pick", HostValue::Integer(4), At::Start).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(BoundedParams::held(&session, "Top.t.v_pick"), TableCell::Real(4.0));
-        match session.set_value("t.x", &HostValue::Real(-1.0)) {
+        match session.set("t.x", HostValue::Real(-1.0), At::Start) {
             Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.t.x"), "{message}"),
             other => panic!("E0802, found {other:?}"),
         }

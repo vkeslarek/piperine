@@ -1,4 +1,4 @@
-//! `ParamText`: a param value a host gives as text, read by the param's type (design D24). `--param Top.db.n=6` and `Session::set_text` carry the text; the type of the param decides
+//! `ParamText`: a param value a host gives as text, read by the param's type (design D24). `--param Top.db.n=6` and `Session::set` carry the text; the type of the param decides
 //! what it means: an integer literal of the type and range (decimal, `0x`, `0b`, `_` between
 //! digits), the bare name of a variant of a unit enum, `None` or a value of `T` for an `Option<T>`, the
 //! four-state pattern of §22.1.4 (`10xz`) for a `Logic<N>`.
@@ -30,6 +30,17 @@ impl ParamTextScalar {
             ParamTextScalar::Real(value) => Some(value),
             ParamTextScalar::Integer(value) if value.unsigned_abs() <= 1 << 53 => Some(value as f64),
             ParamTextScalar::Integer(_) => None,
+        }
+    }
+
+    /// The `width` bytes a pin or a net of the one-valued type `ty` holds for it, little-endian; `None` when `ty` is no type of
+    /// one value.
+    pub(crate) fn packed(&self, ty: &ValueType, width: usize) -> Option<Vec<u8>> {
+        match (*self, ty) {
+            (ParamTextScalar::Real(value), ValueType::F64) => Some(value.to_le_bytes().to_vec()),
+            (ParamTextScalar::Real(value), ValueType::Bool) => Some(vec![u8::from(value != 0.0)]),
+            (ParamTextScalar::Integer(value), _) => value.to_le_bytes().get(..width).map(<[u8]>::to_vec),
+            _ => None,
         }
     }
 }
@@ -78,8 +89,13 @@ impl ParamText {
             .instance_at(&path.instance)
             .and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()))
             .ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{}` names no param of the design", path.label()) })?;
-        let reading = ParamTextReading { ir, label: path.label(), text: text.trim() };
-        match &ty {
+        ParamText::read_as(ir, path.label(), &ty, text)
+    }
+
+    /// `text` as a value of the type `ty`; `label` names in a refusal what the value is given to.
+    pub(crate) fn read_as(ir: &Ir, label: String, ty: &ValueType, text: &str) -> Result<ParamText, Failure> {
+        let reading = ParamTextReading { ir, label, text: text.trim() };
+        match ty {
             number if NumberCell::is_number_width(number) => reading.exact(number).map(|bytes| ParamText::Exact { bytes }),
             ValueType::Option(payload) => reading.option(payload),
             other if CellShape::of(ir, other).and_then(|shape| shape.logic_planes()).is_some() => reading.pattern(other),
