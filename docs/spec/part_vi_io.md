@@ -238,6 +238,9 @@ A **path** is the hierarchical name of an item of the elaborated design:
    - A placement pruned by a `const` choice (§8.3.14) leaves its `k` as a gap; a host that names
      the pruned instance gets `E0801`.
    - The default table of `run` hides the items of anonymous instances.
+   - A `let` of a behavior block names the instance it places, as a `let` of the body does. When an
+     item of the module body, or the instance of an earlier `let` of a block, already has the name,
+     the instance is anonymous: a path names one instance *(PARA REVISÃO: spec-closure T315)*.
 4. Metadata does not change during a run. A `set` of a structural param makes the host
    re-elaborate (§8.1.2), which produces new metadata.
 5. `pub` decides what other models may use (§8.2). The host can observe everything: every

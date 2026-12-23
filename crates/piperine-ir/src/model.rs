@@ -20,6 +20,7 @@ mod body;
 mod digital;
 mod function;
 mod function_names;
+mod instance_path;
 mod leaf_enums;
 mod observables;
 mod operators;
@@ -34,6 +35,7 @@ pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedP
 pub use operators::{Hoisted, HoistedParam, OperatorHandle};
 pub use function::{FunctionData, GenericInstance};
 pub use function_names::FunctionName;
+pub use instance_path::InstancePathComponent;
 pub use leaf_enums::{DispatchArm, LeafEnum};
 pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, ValueType, TypeVariantData, WideData};
 pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, PresencePart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};

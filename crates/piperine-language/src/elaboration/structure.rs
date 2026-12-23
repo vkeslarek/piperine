@@ -1,5 +1,7 @@
 //! Lowering of module structure (§8): [`StructureLowering`] and the state it keeps.
 
+mod anonymous;
+mod anonymous_heads;
 pub(super) mod body;
 mod deferred_where;
 mod bundles;

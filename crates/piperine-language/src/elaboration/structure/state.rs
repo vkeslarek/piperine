@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{BodyId, Child};
 
+use super::anonymous::WrittenPlacements;
 use super::body::{ModulePlan, ParamPlan};
 use super::children::ChildPlan;
 use crate::elaboration::digital::carriers::CarrierFrame;
@@ -58,9 +59,8 @@ pub(in crate::elaboration) struct StructureTables {
     pub(in crate::elaboration) refused_modules: BTreeSet<DeclarationId>,
     /// The `if`s and `match`es of each module whose arms make structure, found once (`choices.rs`).
     pub(super) structural_choices: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
-    /// How many placements of a module an unrolled loop has hoisted so far, by the frame that
-    /// places them (`unroll.rs`).
-    pub(super) unrolled_names: BTreeMap<(usize, DeclarationId), u32>,
+    /// The path component of each placement of a module as its source writes it, found once (`anonymous.rs`).
+    pub(super) written_placements: BTreeMap<DeclarationId, WrittenPlacements>,
     /// The `where` of each param a hoisted placement defers, by the frame of the placement: a condition that does not fold, checked
     /// when the run starts (`hoist.rs`, `PlacementParams::deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<(usize, super::deferred_where::DeferredCondition)>,
@@ -88,7 +88,7 @@ impl StructureTables {
             nested_demands: NestedDemands::known(demands),
             refused_modules: BTreeSet::new(),
             structural_choices: BTreeMap::new(),
-            unrolled_names: BTreeMap::new(),
+            written_placements: BTreeMap::new(),
             deferred_conditions: Vec::new(),
         }
     }

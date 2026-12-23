@@ -84,12 +84,12 @@ impl ResolverBodies {
 pub(super) struct DriveOrder;
 
 impl DriveOrder {
-    /// The sort key of an instance path: each segment as its name and its array index, `a.cells[10]` after `a.cells[9]`.
-    pub(in crate::elaboration) fn key(path: &str) -> Vec<(String, Option<u64>)> {
+    /// The sort key of an instance path: each segment as its name and its indexes, `a.cells[10]` after `a.cells[9]`.
+    pub(in crate::elaboration) fn key(path: &str) -> Vec<(String, Vec<u64>)> {
         path.split('.')
             .map(|segment| match segment.split_once('[') {
-                Some((name, rest)) => (name.to_string(), rest.trim_end_matches(']').parse().ok()),
-                None => (segment.to_string(), None),
+                Some((name, rest)) => (name.to_string(), rest.trim_end_matches(']').split("][").filter_map(|index| index.parse().ok()).collect()),
+                None => (segment.to_string(), Vec::new()),
             })
             .collect()
     }

@@ -152,7 +152,7 @@ pub struct BodyParam {
     /// param (a value over the placer's param, §8.1.1) is joined into it.
     pub check: Option<ExpressionId>,
     /// What the check judges when it is more than the param's own `where`: the params whose `where` it holds, by their path in the
-    /// body (`laplace_nd$0.den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
+    /// body (`laplace_nd#[0].den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
     #[serde(default)]
     pub check_label: Option<String>,
     /// Whether the parameter affects the body's elaborated structure.

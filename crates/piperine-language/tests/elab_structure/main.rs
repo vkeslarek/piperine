@@ -2,6 +2,7 @@
 
 
 mod alias;
+mod anonymous;
 mod bound_params;
 mod buck_converter;
 mod choices;

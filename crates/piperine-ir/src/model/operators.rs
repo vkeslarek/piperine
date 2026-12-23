@@ -11,7 +11,7 @@ use crate::model::{Branch, Ir, IrOrigin, ParamOrigin, TypeConstant, ValueType};
 /// C.1.1). The IR keeps the walkable record so a reader sees what was placed where.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Hoisted {
-    /// The path of the instance below the instance of the body: `lag`, `above$0.init`.
+    /// The path of the instance below the instance of the body: `lag`, `above#[0].init`.
     pub name: String,
     /// Name of the placed module.
     pub module: String,

@@ -2,8 +2,8 @@
 //! The rules of an instance are the language's, one for every placement (§8.3): its path, its params and its branches are its own
 //! (`operators.rs`). This file says only where its code goes: a module with a result has a value its placer reads during the solve,
 //! which no device hands another, so its carriers, drives, events, reactions, nodes and `analog` blocks join the body of its placer
-//! under the instance's name (`gate.x` for `let gate = transition(..)`, else `<module>$<k>`, `k` counting that module's placements in
-//! source order), and each read of it lowers the callee's result expression where the read stands. A module with no result that an
+//! under the instance's name (`gate.x` for `let gate = transition(..)`, `transition#[0].x` for one no `let` names, `anonymous.rs`),
+//! and each read of it lowers the callee's result expression where the read stands. A module with no result that an
 //! operator places is a child of the same body, under the operator's name (`children.rs`). Which bodies run as one unit is the choice
 //! of the plan (`FusionPlan`). The POM keeps the placement as written: the frame is a view of the IR, never a rewrite of the tree.
 //! Each placement is a [`CarrierFrame`]: the callee module, the frame of its caller, its params bound
@@ -27,7 +27,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, StructClass};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, StructClass};
 
 /// A hoisted placement as the frame that writes it knows it: the call, and the ordinals of the iteration of the generation
 /// `for`s around it, outermost first (§8.2.23): each iteration of a placement written in generation is a frame of its own.
@@ -41,7 +41,7 @@ pub(in crate::elaboration) struct PlacementKey {
 }
 
 impl PlacementKey {
-    /// The subscripts of the iteration, appended to the placement's name: `[1]`, `[0][2]`; empty outside generation.
+    /// The subscripts of the iteration, appended to the name of the `let` that binds the placement: `[1]`, `[0][2]`; empty outside generation.
     pub(in crate::elaboration) fn subscripts(&self) -> String {
         self.iteration.iter().map(|ordinal| format!("[{ordinal}]")).collect()
     }
@@ -176,36 +176,6 @@ impl StructureLowering<'_, '_, '_> {
         self.values().lower_expression(scope, value)
     }
 
-    /// The name of the placement `call` of `module` in the frame `parent`: the `let` it
-    /// initializes, else `<module>$<k>`.
-    fn hoisted_name(&mut self, parent: usize, call: BodyExpressionId, module: DeclarationId) -> String {
-        let owner = self.state.design.expression_node(call).owner;
-        if let DeclarationKind::Let(l) = &self.state.design.declaration_data(owner).kind
-            && self.peel_parentheses(l.value) == call
-            && let BodyPatternKind::Identifier { name, sub: None, .. } = &self.state.design.pattern_node(l.pattern).kind
-        {
-            return name.text.clone();
-        }
-        let caller = self.state.structure.frames[parent].module;
-        let looped = self.analog().looped_placements(caller);
-        let same = |c: &BodyExpressionId| self.result_callee(*c) == Some(module);
-        let outside: Vec<BodyExpressionId> = match &self.state.design.declaration_data(caller).kind {
-            DeclarationKind::Module(m) => m.instances.iter().copied().filter(|c| same(c) && !looped.contains(c)).collect(),
-            _ => Vec::new(),
-        };
-        let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str());
-        // A placement in an unrolled loop is numbered after the ones outside any loop, in unrolled
-        // order (`unroll.rs`, D16); the others count the placements before them in source order.
-        let earlier = if looped.contains(&call) {
-            let next = self.state.structure.unrolled_names.entry((parent, module)).or_insert(0);
-            *next += 1;
-            outside.len() + *next as usize - 1
-        } else {
-            outside.iter().take_while(|c| **c != call).count()
-        };
-        format!("{name}${earlier}")
-    }
-
     /// Open the frame of `call`, placed in the frame `scope.frame`, and hoist what the callee
     /// holds into the body: its carriers, the drives of its discrete inputs and its definitions,
     /// its own placements, its reactions. `None` after a diagnostic.
@@ -251,8 +221,9 @@ impl StructureLowering<'_, '_, '_> {
         let folded = folded?;
         let bound = folded.values;
         let deferred_conditions = folded.deferred_conditions;
-        // a placement written in generation is named by its iteration too: `y[1]`, `idt$0[1]`
-        let name = format!("{}{}", self.hoisted_name(parent, call, module), key.subscripts());
+        // a placement in a loop is named by its iteration too: `y[1]`, `idt#[0][1]`
+        let loops = key.iteration.iter().chain(&scope.values.loop_ordinals).copied().collect();
+        let name = self.instance_name(self.state.structure.frames[parent].module, call, loops);
         let prefix = format!("{}{name}.", self.state.structure.frames[parent].prefix);
         let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
         let mut frame = CarrierFrame::root(module);

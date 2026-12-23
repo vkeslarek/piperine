@@ -21,7 +21,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::templates::TemplateValue;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{BehaviorKind, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyStatementKind, FileId, PatternId, PomResolution, StructClass};
+use crate::pom::{BehaviorKind, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, StructClass};
 use crate::types::CheckedType;
 
 /// A placement, as instance placement needs it.
@@ -160,31 +160,21 @@ impl StructureLowering<'_, '_, '_> {
     /// of an operator are named under it (`x.r1`).
     pub(super) fn lower_children(&mut self, scope: &ElaboratorScope, module: DeclarationId) {
         let frame = scope.values.frame;
-        let mut ordinals: Vec<(DeclarationId, u32)> = Vec::new();
         let mut placing = self.placing_scope(ElaboratorScope::sub_scope(scope));
         for call in self.children_written_by(module, &placing.values.keys) {
             let Some(child_module) = self.placed_module(call, &placing.values.keys) else { continue };
             let owner = self.state.design.expression_node(call).owner;
             // a placement in generation is one child per iteration, named by its ordinals (`sec[1]`); an arm not elaborated has none
             for iteration in self.iterations_around(call) {
-                let ordinal = match ordinals.iter_mut().find(|(m, _)| *m == child_module) {
-                    Some((_, k)) => {
-                        *k += 1;
-                        *k
-                    }
-                    None => {
-                        ordinals.push((child_module, 0));
-                        0
-                    }
-                };
-                // a placement in an arm a `const` condition does not take has no index, and keeps its ordinal
+                // a placement in an arm a `const` condition does not take has no index, and keeps its position (`anonymous.rs`)
                 let key = PlacementKey { call, iteration: self.iteration_ordinals(owner, &iteration) };
                 let Some(index) = self.state.structure.child_indices.get(&(frame, key)).copied() else { continue };
                 for (variable, value) in &iteration.values {
                     placing.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
                 }
                 placing.digital.ordinals = iteration.ordinals.clone();
-                let name = format!("{}{}", self.placement_name(call, child_module, ordinal), iteration.subscripts());
+                let loops = iteration.ordinals.iter().map(|(_, ordinal)| u64::from(*ordinal)).collect();
+                let name = self.instance_name(module, call, loops);
                 self.place_child_at(&placing, (call, child_module), &name, index);
                 placing.digital.ordinals.clear();
                 for (variable, _) in &iteration.values {
@@ -237,17 +227,9 @@ impl StructureLowering<'_, '_, '_> {
         let placing = self.placing_scope(AnalogLowering::standalone_scope(scope));
         let Some(module) = self.placed_module(call, self.state.constants.frame_params()) else { return false };
         let index = self.next_child_index();
-        let subscripts: String = scope.values.loop_ordinals.iter().map(|ordinal| format!("[{ordinal}]")).collect();
-        let name = format!("{}{subscripts}", self.placement_name(call, module, self.block_ordinal(frame, call, module)));
+        let name = self.instance_name(self.state.structure.frames[frame].module, call, scope.values.loop_ordinals.clone());
         self.place_child_at(&placing, (call, module), &name, index);
         self.state.structure.placed_children.contains_key(&index)
-    }
-
-    /// The position of the placement `call` of `module` among those of it that the module of the frame `frame` writes.
-    fn block_ordinal(&self, frame: usize, call: BodyExpressionId, module: DeclarationId) -> u32 {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(self.state.structure.frames[frame].module).kind else { return 0 };
-        let keys = self.state.constants.frame_params();
-        data.instances.iter().take_while(|written| **written != call).filter(|written| self.placed_module(**written, keys) == Some(module)).count() as u32
     }
 
     /// The children of the body, in order of index, and their plans. An index whose placement failed (a diagnostic was reported)
@@ -591,36 +573,6 @@ impl StructureLowering<'_, '_, '_> {
                 None
             }
         }
-    }
-
-    /// The name of the `let` that binds the placement, in the body of its module or in a block, else `<module>#<k>` (§21 rule 3).
-    fn placement_name(&self, call: BodyExpressionId, module: DeclarationId, ordinal: u32) -> String {
-        if let Some(name) = self.let_name(call) {
-            return name;
-        }
-        format!("{}#{ordinal}", self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()))
-    }
-
-    /// The name of the `let` whose whole value is the placement `call`, parentheses aside; `None` for a placement no `let` names.
-    pub(super) fn let_name(&self, call: BodyExpressionId) -> Option<String> {
-        let owner = self.state.design.expression_node(call).owner;
-        let pattern = match &self.state.design.declaration_data(owner).kind {
-            DeclarationKind::Let(written) if self.peel_parentheses(written.value) == call => written.pattern,
-            _ => self.block_let(call)?,
-        };
-        match &self.state.design.pattern_node(pattern).kind {
-            BodyPatternKind::Identifier { name, sub: None, .. } => Some(name.text.clone()),
-            _ => None,
-        }
-    }
-
-    /// The pattern of the `let` statement of a behavior block whose whole value is `call`.
-    fn block_let(&self, call: BodyExpressionId) -> Option<PatternId> {
-        let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(self.block_around(call)?).kind else { return None };
-        crate::pom::BodyWalk::new(self.state.design).nested_statements(&behavior.body).into_iter().find_map(|statement| match &self.state.design.statement_node(statement).kind {
-            BodyStatementKind::Let { pattern, initial_value: Some(value), .. } if self.peel_parentheses(*value) == call => Some(*pattern),
-            _ => None,
-        })
     }
 
     /// The param values the placement `child` writes, each folded when it reads no param of the
