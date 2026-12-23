@@ -9,13 +9,49 @@
 //! its own result through what the loop carries, which no order holds (§14.2.3, the loop rule).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{Expression, IrOrigin, Local, Statement, ValueType};
 
 use super::shape::TangentShape;
+use super::widening::PairLocal;
 use super::Variable;
+
+/// The order of tangent asked of a value.
+#[derive(Debug, Clone)]
+enum Asked {
+    /// Of the whole value.
+    Whole(u32),
+    /// Of each part of a pair, one by one (`widening`).
+    Parts(Rc<[u32]>),
+}
+
+impl Asked {
+    /// The highest order asked.
+    fn highest(&self) -> u32 {
+        match self {
+            Asked::Whole(order) => *order,
+            Asked::Parts(orders) => orders.iter().copied().max().unwrap_or(0),
+        }
+    }
+
+    /// The order asked of the part `part`.
+    fn of_part(&self, part: usize) -> u32 {
+        match self {
+            Asked::Whole(order) => *order,
+            Asked::Parts(orders) => orders.get(part).copied().unwrap_or(0),
+        }
+    }
+}
+
+impl Default for Asked {
+    /// Nothing.
+    fn default() -> Self {
+        Asked::Whole(0)
+    }
+}
 
 /// The order of tangent demanded of each held local at one point of the code; a local not listed is not demanded.
 type HeldDemand = BTreeMap<u32, u32>;
@@ -28,6 +64,8 @@ pub(crate) struct Need {
     /// The `let`s of an assigned local whose first value no `ddx` reads and a later one does: its tangent local is declared
     /// where it is.
     pub(crate) declared: BTreeSet<StatementId>,
+    /// The `let`s of the pairs of an earlier round, each with the parts whose tangent is read (`widening`).
+    pub(crate) parts: BTreeMap<StatementId, Vec<u32>>,
     /// The expressions that hold a `ddx` counted here, or one of `statements`.
     pub(crate) work: BTreeSet<ExpressionId>,
     /// The dispatches whose value's tangent an arm reads through what its leaf captured.
@@ -50,8 +88,8 @@ struct LoopDemand {
     after: HeldDemand,
     /// What is demanded where an iteration begins, as far as it is known: where a `continue` goes.
     head: HeldDemand,
-    /// The order demanded of the loop's value.
-    order: u32,
+    /// The order asked of the loop's value.
+    asked: Asked,
 }
 
 /// The backward walk.
@@ -62,6 +100,10 @@ pub(crate) struct Demands<'b> {
     locals: &'b [Local],
     /// The locals bound or written more than once.
     held: &'b BTreeSet<u32>,
+    /// The locals that hold a value and its tangents, whose parts are asked one by one.
+    pairs: &'b BTreeMap<u32, PairLocal>,
+    /// The order asked of each part of a pair.
+    parts: BTreeMap<(u32, u32), u32>,
     /// The variable whose `ddx` are counted; every `ddx` when `None`.
     counted: Option<Variable>,
     /// How many `ddx` the code holds: no order of a code that ends passes it.
@@ -76,7 +118,7 @@ pub(crate) struct Demands<'b> {
     loops: Vec<LoopDemand>,
     /// What is demanded after each closure and each arm of a dispatch around the point, and the order demanded of the value a
     /// `return` gives it, innermost last.
-    returns: Vec<(HeldDemand, u32)>,
+    returns: Vec<(HeldDemand, Asked)>,
     /// The order demanded of each closure the point stands in, innermost last. A call of a closure is written out with a tangent
     /// statement beside every statement of its body, one no value reads included, so each of them is demanded to this order.
     closures: Vec<u32>,
@@ -88,9 +130,9 @@ pub(crate) struct Demands<'b> {
 
 impl<'b> Demands<'b> {
     /// What the `ddx` against `counted` (every `ddx` for `None`) read in `statements` and in `last`, the value read after them.
-    pub(crate) fn of(builder: &'b IrBuilder, locals: &'b [Local], held: &'b BTreeSet<u32>, statements: &[StatementId], last: Option<ExpressionId>, counted: Option<Variable>) -> Need {
+    pub(crate) fn of(builder: &'b IrBuilder, locals: &'b [Local], (held, pairs): (&'b BTreeSet<u32>, &'b BTreeMap<u32, PairLocal>), statements: &[StatementId], last: Option<ExpressionId>, counted: Option<Variable>) -> Need {
         let limit = Self::derivatives_in(builder, statements, last);
-        let mut walk = Demands { builder, locals, held, counted, limit, once: BTreeMap::new(), flow: BTreeMap::new(), ever: BTreeSet::new(), loops: Vec::new(), returns: Vec::new(), closures: Vec::new(), grew: false, need: Need::default() };
+        let mut walk = Demands { builder, locals, held, pairs, parts: BTreeMap::new(), counted, limit, once: BTreeMap::new(), flow: BTreeMap::new(), ever: BTreeSet::new(), loops: Vec::new(), returns: Vec::new(), closures: Vec::new(), grew: false, need: Need::default() };
         if limit > 0 {
             if let Some(last) = last {
                 walk.expression(last, 0);
@@ -152,6 +194,57 @@ impl<'b> Demands<'b> {
         }
     }
 
+    /// Demands the tangent of `order` of the part `part` of the pair `local`, read here.
+    fn demand_part(&mut self, local: u32, part: u32, order: u32) {
+        if order > self.parts.get(&(local, part)).copied().unwrap_or(0) {
+            self.parts.insert((local, part), order);
+            self.grew = true;
+        }
+    }
+
+    /// Whether `local` holds a pair whose parts are asked one by one: a pair bound again by every call of a closure is a local
+    /// like any other.
+    fn is_pair(&self, local: u32) -> bool {
+        self.pairs.contains_key(&local) && !self.held.contains(&local)
+    }
+
+    /// The `let` `statement` of the pair `local`, asked part by part where its value can answer so; whether it holds work, and
+    /// `None` for a pair asked whole.
+    fn pair(&mut self, statement: StatementId, local: u32, value: ExpressionId) -> Option<bool> {
+        let count = match self.locals.get(local as usize).map(|local| &local.value_type) {
+            Some(ValueType::Tuple(parts)) => parts.len() as u32,
+            _ => return None,
+        };
+        let whole = self.demanded(local);
+        let orders: Rc<[u32]> = (0..count).map(|part| self.parts.get(&(local, part)).copied().unwrap_or(0).max(whole)).collect();
+        let asked: Vec<u32> = (0..count).filter(|part| orders[*part as usize] > 0).collect();
+        let called = self.pairs.get(&local).and_then(|pair| pair.called);
+        let answers = whole == 0 && match called {
+            Some(_) => asked.iter().all(|part| *part == 0) && matches!(self.builder.expression_kind(value), Some(Expression::Call { .. })),
+            None => PairLocal::can_widen(self.builder, value),
+        };
+        if !answers {
+            self.demand(local, Asked::Parts(orders).highest());
+            return None;
+        }
+        if asked.is_empty() {
+            return Some(self.expression(value, 0));
+        }
+        self.need.parts.insert(statement, asked);
+        let given = called.and_then(|function| self.builder.function_data(function)).map(|data| data.params.len());
+        match (given, self.builder.expression_kind(value)) {
+            (Some(given), Some(Expression::Call { arguments, .. })) => {
+                for (at, argument) in arguments.iter().enumerate().rev() {
+                    self.expression(*argument, if at < given { orders[0] } else { 0 });
+                }
+            }
+            _ => {
+                self.asked(value, Asked::Parts(orders));
+            }
+        }
+        Some(true)
+    }
+
     /// The order demanded of `local` where the walk stands.
     fn demanded(&self, local: u32) -> u32 {
         let demand = if self.held.contains(&local) { &self.flow } else { &self.once };
@@ -170,6 +263,12 @@ impl<'b> Demands<'b> {
     /// The statement `statement`; whether it holds work.
     fn statement(&mut self, statement: StatementId) -> bool {
         let Some(data) = self.builder.statement_kind(statement) else { return false };
+        if let Statement::Let { local, initial_value } = data
+            && self.is_pair(*local)
+            && let Some(works) = self.pair(statement, *local, *initial_value)
+        {
+            return works;
+        }
         let (order, operands) = match data {
             Statement::Let { local, initial_value } => {
                 let order = self.demanded(*local);
@@ -206,26 +305,43 @@ impl<'b> Demands<'b> {
 
     /// The expression `expression`, whose tangent is demanded to `order`; whether it holds work.
     fn expression(&mut self, expression: ExpressionId, order: u32) -> bool {
+        self.asked(expression, Asked::Whole(order))
+    }
+
+    /// The expression `expression`, of whose tangent `asked` is demanded; whether it holds work.
+    fn asked(&mut self, expression: ExpressionId, asked: Asked) -> bool {
         let Some(data) = self.builder.expression_data(expression) else { return false };
-        let order = if order > 0 && self.carries(&data.value_type) { order } else { 0 };
+        let asked = if asked.highest() > 0 && self.carries(&data.value_type) { asked } else { Asked::default() };
+        let order = asked.highest();
         let works = match &data.kind {
+            Expression::Field { expression: base, index } if let Some(Expression::Local(local)) = self.builder.expression_kind(*base) && self.is_pair(*local) => {
+                self.demand_part(*local, *index, order);
+                false
+            }
+            Expression::Tuple(parts) => {
+                let mut works = false;
+                for (at, part) in parts.iter().enumerate().rev() {
+                    works |= self.expression(*part, asked.of_part(at));
+                }
+                works
+            }
             Expression::Local(local) => {
                 self.demand(*local, order);
                 false
             }
             Expression::Ddx { value, variable } => self.derivative(*value, *variable, order, &data.origin),
             Expression::Block { statements, value } => {
-                let value = value.is_some_and(|value| self.expression(value, order));
+                let value = value.is_some_and(|value| self.asked(value, asked));
                 self.statements(statements) | value
             }
             Expression::If { condition, then, otherwise } => {
-                let arms = self.arms(&[*then, *otherwise], order);
+                let arms = self.arms(&[*then, *otherwise], &asked);
                 self.expression(*condition, 0) | arms
             }
             Expression::Dispatch { value, arms } => {
                 let bodies: Vec<ExpressionId> = arms.iter().map(|arm| arm.body).collect();
-                self.returns.push((self.flow.clone(), order));
-                let works = self.arms(&bodies, order);
+                self.returns.push((self.flow.clone(), asked.clone()));
+                let works = self.arms(&bodies, &asked);
                 self.returns.pop();
                 // an arm reads what its leaf captured, a field of the value, by a local it binds
                 let captured = arms.iter().flat_map(|arm| arm.environment.iter()).map(|local| self.demanded(*local)).max().unwrap_or(0);
@@ -241,26 +357,28 @@ impl<'b> Demands<'b> {
                 Self::join(&mut self.flow, &after);
                 self.expression(*left, 0) | works
             }
-            Expression::Loop { body } => self.looped(None, body, false, order),
-            Expression::While { condition, body } => self.looped(Some(*condition), body, true, 0),
+            Expression::Loop { body } => self.looped(None, body, false, asked),
+            Expression::While { condition, body } => self.looped(Some(*condition), body, true, Asked::default()),
             Expression::ForRange { low, high, body, .. } => {
-                let works = self.looped(None, body, true, 0);
+                let works = self.looped(None, body, true, Asked::default());
                 self.expression(*high, 0) | self.expression(*low, 0) | works
             }
             Expression::Break(value) => {
-                let (after, order) = self.loops.last().map(|around| (around.after.clone(), around.order)).unwrap_or_default();
+                let (after, asked) = self.loops.last().map(|around| (around.after.clone(), around.asked.clone())).unwrap_or_default();
                 self.flow = after;
+                let leaves_with_both = asked.highest() > 0;
                 // an exit with a value whose tangent is read leaves with both
-                value.is_some_and(|value| self.expression(value, order)) || order > 0
+                value.is_some_and(|value| self.asked(value, asked)) || leaves_with_both
             }
             Expression::Continue => {
                 self.flow = self.loops.last().map(|around| around.head.clone()).unwrap_or_default();
                 false
             }
             Expression::Return(value) => {
-                let (after, order) = self.returns.last().cloned().unwrap_or_default();
+                let (after, asked) = self.returns.last().cloned().unwrap_or_default();
                 self.flow = after;
-                value.is_some_and(|value| self.expression(value, order)) || order > 0
+                let leaves_with_both = asked.highest() > 0;
+                value.is_some_and(|value| self.asked(value, asked)) || leaves_with_both
             }
             Expression::Closure { body, .. } => self.closure(*body, order),
             // the limiter and the seed are no part of the value a `ddx` reads (§18 rule 3)
@@ -301,22 +419,22 @@ impl<'b> Demands<'b> {
         self.expression(value, read) | counted
     }
 
-    /// The values `arms`, one of which runs, each demanded to `order`.
-    fn arms(&mut self, arms: &[ExpressionId], order: u32) -> bool {
+    /// The values `arms`, one of which runs, `asked` of each.
+    fn arms(&mut self, arms: &[ExpressionId], asked: &Asked) -> bool {
         let after = std::mem::take(&mut self.flow);
         let mut before = HeldDemand::new();
         let mut works = false;
         for arm in arms {
             self.flow = after.clone();
-            works |= self.expression(*arm, order);
+            works |= self.asked(*arm, asked.clone());
             Self::join(&mut before, &self.flow);
         }
         self.flow = if arms.is_empty() { after } else { before };
         works
     }
 
-    /// A loop over `body`, its value demanded to `order`; it `ends` by itself where its `condition`, or its range, says so.
-    fn looped(&mut self, condition: Option<ExpressionId>, body: &[StatementId], ends: bool, order: u32) -> bool {
+    /// A loop over `body`, `asked` of its value; it `ends` by itself where its `condition`, or its range, says so.
+    fn looped(&mut self, condition: Option<ExpressionId>, body: &[StatementId], ends: bool, asked: Asked) -> bool {
         let after = std::mem::take(&mut self.flow);
         let mut head = if ends { after.clone() } else { HeldDemand::new() };
         let outer = std::mem::replace(&mut self.grew, false);
@@ -324,7 +442,7 @@ impl<'b> Demands<'b> {
         let works = loop {
             self.grew = false;
             self.flow = head.clone();
-            self.loops.push(LoopDemand { after: after.clone(), head: head.clone(), order });
+            self.loops.push(LoopDemand { after: after.clone(), head: head.clone(), asked: asked.clone() });
             let mut works = self.statements(body);
             self.loops.pop();
             if ends {
@@ -349,7 +467,7 @@ impl<'b> Demands<'b> {
     fn closure(&mut self, body: ExpressionId, order: u32) -> bool {
         let after = self.flow.clone();
         let loops = std::mem::take(&mut self.loops);
-        self.returns.push((after.clone(), order));
+        self.returns.push((after.clone(), Asked::Whole(order)));
         self.closures.push(order);
         let works = self.expression(body, order);
         self.closures.pop();

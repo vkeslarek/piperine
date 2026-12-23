@@ -53,7 +53,7 @@ fn a_flow_sum_adds_contributions_in_a_loop_a_match_or_holding_a_site() {
     // a contribution that holds a `ddt` makes its site once: the local adds the rate the contribution adds
     let ddt = SourceElaboration::ir(&Sources::design("i(a, gnd) +> ddt(v(a, gnd)); v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd));"), "Top");
     let text = ddt.to_string();
-    assert!(text.contains("flow$0 += rate(D0)") && !text.contains("D1"), "{text}");
+    assert!(text.contains("let term = rate(D0)") && text.contains("flow$0 += term") && !text.contains("D1"), "{text}");
     assert!(text.contains("potential +> direct (flow$0 + flow$0)"), "{text}");
 }
 

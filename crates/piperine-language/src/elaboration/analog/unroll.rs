@@ -89,7 +89,8 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::For { body, .. } | BodyExpressionKind::While { body, .. } | BodyExpressionKind::Loop { body } => body.clone(),
             _ => return None,
         };
-        if !self.adds_structure(&body) {
+        let counted = matches!(&node.kind, BodyExpressionKind::For { iter, .. } if matches!(self.state.design.expression_node(self.peel_parentheses(*iter)).kind, BodyExpressionKind::Range { low: Some(_), high: Some(_), .. }));
+        if !(self.adds_structure(&body) || (counted && self.raises_an_order(&body))) {
             return None;
         }
         let BodyExpressionKind::For { pattern: pat, iter, .. } = &node.kind else {
@@ -130,7 +131,7 @@ impl AnalogLowering<'_, '_, '_> {
         !self.placements_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some())
     }
 
-    /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`adds_structure`): the bounds of each.
+    /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`adds_structure`, `raises_an_order`): the bounds of each.
     pub(in crate::elaboration) fn unrolled_loop_ranges(&self, module: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut ranges = Vec::new();
@@ -143,7 +144,7 @@ impl AnalogLowering<'_, '_, '_> {
                 for expr in crate::pom::BodyWalk::new(self.state.design).statement_own_expressions(statement) {
                     let BodyExpressionKind::For { iter, body, .. } = &self.state.design.expression_node(self.peel_parentheses(expr)).kind else { continue };
                     let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = self.state.design.expression_node(self.peel_parentheses(*iter)).kind else { continue };
-                    if self.adds_structure(body) {
+                    if self.adds_structure(body) || self.raises_an_order(body) {
                         ranges.push((low, high));
                     }
                 }

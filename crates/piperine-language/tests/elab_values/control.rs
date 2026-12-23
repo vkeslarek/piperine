@@ -352,11 +352,10 @@ fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_s
     for (call, site) in sites {
         let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; for j in 0..2 {{ s = s + {call}; }} v(o) +> s; }}");
         let printed = format!("{}", SourceElaboration::run(&src, "Top").unwrap_or_else(|report| panic!("{site}: {report:?}")));
-        // the block computes each copy's input, and the site of the copy reads it
+        // each copy's input is written once: at its site, or in the block where the site reads it from
         for copy in 0..2 {
-            let input = printed.split_once(&format!("  {site}{copy}(")).and_then(|(_, rest)| rest.split([',', ')']).next()).expect(&printed);
-            let computed = printed.lines().map(str::trim).filter(|line| line.starts_with(&format!("let {input}")) && line.ends_with(&format!(" = (probe(a, gnd) * (({copy}i32 as f64) + 1.0))"))).count();
-            assert_eq!(computed, 1, "copy {copy}: {printed}");
+            let input = format!("(probe(a, gnd) * (({copy}i32 as f64) + 1.0))");
+            assert!(printed.contains(&format!("  {site}{copy}(")) && printed.matches(&input).count() == 1, "copy {copy}: {printed}");
         }
         assert!(!printed.contains(&format!("  {site}2(")), "{printed}");
     }

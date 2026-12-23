@@ -13,6 +13,7 @@
 //! of their own. A function body and the `analog` block are written in place, each expression read by one parent.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
@@ -22,6 +23,7 @@ use super::block::Written;
 use super::need::Need;
 use super::point::HeldAtPoint;
 use super::shape::{Part, Tangent, TangentShape};
+use super::widening::{LoopExit, PairLocal, Widening};
 use super::{Differentiation, NotDifferentiable};
 
 /// What a frame writes tangent statements for.
@@ -35,13 +37,15 @@ pub(crate) enum FrameKind {
 }
 
 /// Where a `return` goes, in the code being written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ReturnExit {
     /// Out of a closure written where it is called: a `break` of the loop its body runs in, this many loops deep (§1.5.15).
     Break(usize),
     /// Out of the function being written, of a closure called as one (`closure_call`) or of an arm that yields its value with its
     /// tangent: with the pair of both.
     Pair,
+    /// Out of an arm that yields the parts of a pair, and more.
+    Widened(Rc<Widening>),
     /// Out of code whose tangent is not asked, with its value.
     Plain,
 }
@@ -161,8 +165,8 @@ pub(crate) struct TangentFrame {
     per_call: BTreeSet<u32>,
     /// The statements written so far into the innermost statement list.
     pub(crate) written: Vec<StatementId>,
-    /// Whether each enclosing loop, innermost last, breaks with a value that holds an `f64`.
-    pub(crate) loops: Vec<bool>,
+    /// What each enclosing loop, innermost last, breaks with.
+    pub(crate) loops: Vec<LoopExit>,
     /// The loops each closure body written where it is called runs in (`closure_exit`), by the loop expression: a `return` of the
     /// closure breaks out of it.
     pub(crate) exit_loops: BTreeSet<ExpressionId>,
@@ -188,8 +192,13 @@ pub(crate) struct TangentFrame {
     pub(crate) written_tangents: Written,
     /// The tangent locals this walk made: the tangent of one is the next walk's.
     pub(crate) deferred: BTreeSet<u32>,
-    /// The locals that hold the pair of a value and its tangent, made by this walk.
-    pub(crate) pairs: BTreeSet<u32>,
+    /// The locals that hold a value and its tangents, made by this walk or by one before it, whose parts are asked one by one
+    /// (`widening`).
+    pub(crate) pairs: BTreeMap<u32, PairLocal>,
+    /// The parts of `pairs` this walk made: the tangent of one is the next walk's.
+    pub(crate) deferred_parts: BTreeSet<(u32, u32)>,
+    /// The pairs this walk gave more parts: the type of every read of one follows.
+    pub(crate) widened: BTreeSet<u32>,
     /// The expression being bound and the local that holds it: a rule that reads its value reads the local.
     pub(crate) root: Option<(ExpressionId, u32)>,
     /// The tangent locals whose `let` stands further on in the statements being written, each beside the `let` of a local written.
@@ -211,9 +220,13 @@ impl TangentFrame {
 
     /// The frame of the `analog` block itself, for one walk of `statements` and of `last` against a variable: `need` says what its
     /// `ddx` read, and `written` what the walks before it wrote against the variable.
-    pub(crate) fn of_body(builder: &IrBuilder, locals: Vec<Local>, statements: &[StatementId], last: Option<ExpressionId>, need: Need, mut written: Written) -> Self {
+    pub(crate) fn of_body(builder: &IrBuilder, locals: Vec<Local>, statements: &[StatementId], last: Option<ExpressionId>, need: Need, mut written: Written, pairs: BTreeMap<u32, PairLocal>) -> Self {
         let mut frame = Self::scanned(builder, FrameKind::Body, locals, statements, last);
         frame.need = need;
+        frame.pairs = pairs;
+        // a pair bound again by every call of a closure is a local like any other
+        let TangentFrame { pairs, held, .. } = &mut frame;
+        pairs.retain(|local, _| !held.contains(local));
         frame.tangent_of = std::mem::take(&mut written.tangent_of);
         frame.written_tangents = written;
         frame
@@ -224,9 +237,29 @@ impl TangentFrame {
         Self::scanned(builder, FrameKind::Body, locals.to_vec(), statements, last).held
     }
 
-    /// The locals, the statements, what was written against the variable, and how many tangent statements were.
-    pub(crate) fn into_block(self) -> (Vec<Local>, Vec<StatementId>, Written, usize) {
-        (self.locals, self.written, Written { tangent_of: self.tangent_of, ..self.written_tangents }, self.tangent_statements)
+    /// The type of every read of a pair the walk gave more parts, made that of its local.
+    pub(crate) fn retype_reads(&self, builder: &mut IrBuilder, last: Option<ExpressionId>) {
+        if self.widened.is_empty() {
+            return;
+        }
+        let mut met = BTreeSet::new();
+        let mut open: Vec<ExpressionId> = last.into_iter().collect();
+        open.extend(self.written.iter().filter_map(|statement| builder.statement_kind(*statement)).flat_map(Statement::operands));
+        while let Some(at) = open.pop() {
+            if !met.insert(at) {
+                continue;
+            }
+            let Some(kind) = builder.expression_kind(at) else { continue };
+            let read = match kind {
+                Expression::Local(local) if self.widened.contains(local) => Some(*local),
+                _ => None,
+            };
+            open.extend(kind.operands());
+            open.extend(kind.statements().iter().filter_map(|statement| builder.statement_kind(*statement)).flat_map(Statement::operands));
+            if let Some(local) = read {
+                builder.retype_expression(at, self.local_type(local));
+            }
+        }
     }
 
     /// The frame of `kind` with the locals `locals`, its held locals found in `prefix` and in `body`.
@@ -248,7 +281,7 @@ impl TangentFrame {
         // a closure's params and the locals its body binds are bound again by every call
         held.extend(scan.per_call.keys().copied());
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: Need::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: Need::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeMap::new(), deferred_parts: BTreeSet::new(), widened: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
     }
 
     /// Whether `local` is held from its first binding: a read of it is bound before a statement written after it may change it.
@@ -284,6 +317,11 @@ impl TangentFrame {
         self.unread > 0 || self.need.statements.contains(&statement)
     }
 
+    /// The parts of the pair `statement` binds whose tangent a `ddx` reads, for a pair an earlier walk bound.
+    pub(crate) fn asked_parts(&self, statement: StatementId) -> Option<Vec<u32>> {
+        self.need.parts.get(&statement).cloned()
+    }
+
     /// Whether `expression` holds a `ddx` against the variable, or a statement one reads.
     pub(crate) fn works(&self, expression: ExpressionId) -> bool {
         self.unread > 0 || self.need.work.contains(&expression)
@@ -307,7 +345,7 @@ impl TangentFrame {
     /// Where a `return` goes at the point being written.
     pub(crate) fn return_exit(&self) -> ReturnExit {
         let outside = if self.kind == FrameKind::Function { ReturnExit::Pair } else { ReturnExit::Plain };
-        self.closure_exits.last().copied().unwrap_or(outside)
+        self.closure_exits.last().cloned().unwrap_or(outside)
     }
 
     /// Notes that the tangent of `local` is what `slot` holds, 0 for `None`.

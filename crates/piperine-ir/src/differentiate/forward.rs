@@ -18,6 +18,7 @@ use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, MathFn, Place, P
 use super::dispatch::Dispatch;
 use super::shape::Tangent;
 use super::statements::{ReturnExit, TangentFrame, TangentStatement};
+use super::widening::LoopExit;
 use super::{Differentiation, NotDifferentiable, Variable};
 
 /// What the walk of an expression says of it.
@@ -96,7 +97,7 @@ struct ArmCode {
 
 impl Differentiation<'_> {
     /// The frame of the code being written.
-    fn code(&mut self) -> Result<&mut TangentFrame, NotDifferentiable> {
+    pub(super) fn code(&mut self) -> Result<&mut TangentFrame, NotDifferentiable> {
         self.frame_mut(&Self::no_origin())
     }
 
@@ -141,20 +142,6 @@ impl Differentiation<'_> {
         Ok(Tangent::Zero)
     }
 
-    /// The tangent local's read where `base` reads the pair of a value and its tangent against the variable.
-    pub(crate) fn pair_tangent(&self, base: ExpressionId) -> Option<u32> {
-        match self.builder.expression_kind(base) {
-            Some(Expression::Local(local)) if self.frame.as_ref().is_some_and(|frame| frame.pairs.contains(local)) => Some(*local),
-            _ => None,
-        }
-    }
-
-    /// The second half of the pair the local `pair` holds, the tangent of its first, of `value_type`.
-    pub(crate) fn second_of(&mut self, pair: u32, value_type: &ValueType, origin: &IrOrigin) -> Tangent {
-        let read = self.add_expression(Expression::Local(pair), Self::pair_type(value_type), origin);
-        Tangent::Of(self.add_expression(Expression::Field { expression: read, index: 1 }, value_type.clone(), origin))
-    }
-
     /// The type of the pair of a value of `value_type` and its tangent.
     fn pair_type(value_type: &ValueType) -> ValueType {
         ValueType::Tuple(vec![value_type.clone(), value_type.clone()])
@@ -164,7 +151,10 @@ impl Differentiation<'_> {
     fn is_deferred(&self, value: ExpressionId) -> bool {
         match self.builder.expression_kind(value) {
             Some(Expression::Local(local)) => self.frame.as_ref().is_some_and(|frame| frame.deferred.contains(local)),
-            Some(Expression::Field { expression, .. }) => self.is_deferred(*expression),
+            Some(Expression::Field { expression, index }) => match (self.builder.expression_kind(*expression), &self.frame) {
+                (Some(Expression::Local(local)), Some(frame)) if frame.pairs.contains_key(local) => frame.deferred_parts.contains(&(*local, *index)),
+                _ => self.is_deferred(*expression),
+            },
             Some(Expression::Ddx { value, variable }) => *variable == self.variable && self.is_deferred(*value),
             _ => false,
         }
@@ -254,6 +244,8 @@ impl Differentiation<'_> {
             Expression::Probe { plus, minus } => Flat { moves: matches!(self.variable, Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) || (plus, minus) == (m, p)), acts: false },
             Expression::Flow { branch } => Flat { moves: self.variable == Variable::Flow { branch }, acts: false },
             Expression::Local(local) => Flat { moves: self.local(local, &origin)? != Tangent::Zero, acts: false },
+            // the parts of a pair have their tangents one by one (`widening`): the local has none
+            Expression::Field { expression: base, index } if let Some(tangent) = self.pair_part_tangent(base, index, &value_type, &origin) => Flat { moves: tangent != Tangent::Zero, acts: false },
             // the body of a closure is copied into its tangent and into its calls, never changed where it is
             Expression::Closure { .. } => Flat { moves: true, acts: false },
             // the limiter and the seed are no part of the value a `ddx` reads (§18 rule 3)
@@ -279,9 +271,9 @@ impl Differentiation<'_> {
             Expression::If { condition, then, otherwise } => self.flat_choice(expression, condition, [then, otherwise], &value_type, &origin)?,
             Expression::Dispatch { value, arms } => self.flat_dispatch(expression, value, arms, &value_type, &origin)?,
             Expression::Loop { body } => {
-                let body = self.loop_in_place(expression, &body, true)?;
+                let body = self.loop_in_place(expression, &body, LoopExit::Pair)?;
                 let yielded = self.add_expression(Expression::Loop { body }, Self::pair_type(&value_type), &origin);
-                self.bind_pair(expression, yielded, &value_type, &origin)?
+                self.bind_pair(expression, yielded, None, &value_type, &origin)?
             }
             Expression::Call { function, arguments } => self.flat_call(expression, function, &arguments, &value_type, &origin)?,
             Expression::CallValue { callee, arguments } => self.flat_call_value(expression, callee, &arguments, &value_type, &origin)?,
@@ -309,7 +301,7 @@ impl Differentiation<'_> {
     /// Walks `operands`, evaluated in order, each with whether it is wanted. An operand read before one that writes
     /// statements out is bound first when those would run before it does or change a local it reads. The operands of a
     /// `pure` parent hold no statement where they stand.
-    fn flat_operands(&mut self, operands: &[(ExpressionId, bool)], pure: bool) -> Result<Vec<Flat>, NotDifferentiable> {
+    pub(super) fn flat_operands(&mut self, operands: &[(ExpressionId, bool)], pure: bool) -> Result<Vec<Flat>, NotDifferentiable> {
         let mut flats: Vec<Flat> = Vec::with_capacity(operands.len());
         for (at, (operand, wanted)) in operands.iter().enumerate() {
             if at > 0 && self.changes_locals(*operand)? {
@@ -364,13 +356,13 @@ impl Differentiation<'_> {
     }
 
     /// Binds `expression`, a wanted expression a rule reads again, unless reading it is reading a local.
-    fn hold(&mut self, expression: ExpressionId, flat: Flat) -> Result<(), NotDifferentiable> {
+    pub(super) fn hold(&mut self, expression: ExpressionId, flat: Flat) -> Result<(), NotDifferentiable> {
         if self.is_atom(expression) { Ok(()) } else { self.bind_value(expression, true, flat) }
     }
 
     /// Binds the value of `expression` to a new local where the walk stands, with its tangent beside it when it is
     /// `wanted` and moves; `expression` becomes the read of the local.
-    fn bind_value(&mut self, expression: ExpressionId, wanted: bool, flat: Flat) -> Result<(), NotDifferentiable> {
+    pub(super) fn bind_value(&mut self, expression: ExpressionId, wanted: bool, flat: Flat) -> Result<(), NotDifferentiable> {
         let kind = self.builder.expression_kind(expression).cloned().unwrap_or(Expression::Unit);
         let (value_type, origin) = (self.type_of(expression), self.origin_of(expression));
         let held = self.add_expression(kind, value_type.clone(), &origin);
@@ -444,14 +436,10 @@ impl Differentiation<'_> {
     }
 
     /// Binds `yielded`, the pair of the value of `expression` and its tangent; `expression` becomes its first half.
-    fn bind_pair(&mut self, expression: ExpressionId, yielded: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
-        let pair_type = Self::pair_type(value_type);
-        let pair = self.fresh_local("pair$".into(), pair_type.clone(), false, origin)?;
-        self.write(Statement::Let { local: pair, initial_value: yielded }, origin)?;
-        let frame = self.code()?;
-        frame.pairs.insert(pair);
-        frame.deferred.insert(pair);
-        let read = self.add_expression(Expression::Local(pair), pair_type, origin);
+    fn bind_pair(&mut self, expression: ExpressionId, yielded: ExpressionId, called: Option<FunctionId>, value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
+        let pair = self.bind_pair_local(yielded, called, origin)?;
+        self.code()?.deferred.insert(pair);
+        let read = self.add_expression(Expression::Local(pair), Self::pair_type(value_type), origin);
         self.builder.replace_expression(expression, Expression::Field { expression: read, index: 0 });
         Ok(Flat { moves: true, acts: false })
     }
@@ -524,7 +512,7 @@ impl Differentiation<'_> {
                 still(acts)
             }
             Expression::Loop { body } => {
-                let body = self.loop_in_place(expression, &body, false)?;
+                let body = self.loop_in_place(expression, &body, LoopExit::Plain)?;
                 self.builder.replace_expression(expression, Expression::Loop { body });
                 still(true)
             }
@@ -533,13 +521,13 @@ impl Differentiation<'_> {
                 self.code()?.point.forget(&changed);
                 let test = self.apart(Vec::new(), condition, false)?;
                 self.enclose(test);
-                let body = self.loop_in_place(expression, &body, false)?;
+                let body = self.loop_in_place(expression, &body, LoopExit::Plain)?;
                 self.builder.replace_expression(expression, Expression::While { condition, body });
                 still(true)
             }
             Expression::ForRange { local, low, high, inclusive, reverse, body } => {
                 self.flat_operands(&[(low, false), (high, false)], false)?;
-                let body = self.loop_in_place(expression, &body, false)?;
+                let body = self.loop_in_place(expression, &body, LoopExit::Plain)?;
                 self.builder.replace_expression(expression, Expression::ForRange { local, low, high, inclusive, reverse, body });
                 still(true)
             }
@@ -564,13 +552,18 @@ impl Differentiation<'_> {
 
     /// Puts the statements of `arm` where it stands: its value becomes the block of them.
     fn enclose(&mut self, arm: ArmCode) {
-        if arm.statements.is_empty() {
+        self.enclose_statements(arm.value, arm.statements);
+    }
+
+    /// Makes `value` the block of `statements` and itself, when there are any.
+    pub(super) fn enclose_statements(&mut self, value: ExpressionId, statements: Vec<StatementId>) {
+        if statements.is_empty() {
             return;
         }
-        let kind = self.builder.expression_kind(arm.value).cloned().unwrap_or(Expression::Unit);
-        let (value_type, origin) = (self.type_of(arm.value), self.origin_of(arm.value));
-        let value = self.add_expression(kind, value_type, &origin);
-        self.builder.replace_expression(arm.value, Expression::Block { statements: arm.statements, value: Some(value) });
+        let kind = self.builder.expression_kind(value).cloned().unwrap_or(Expression::Unit);
+        let (value_type, origin) = (self.type_of(value), self.origin_of(value));
+        let last = self.add_expression(kind, value_type, &origin);
+        self.builder.replace_expression(value, Expression::Block { statements, value: Some(last) });
     }
 
     /// The arm `arm` of a choice of `value_type` yielding its value and its tangent.
@@ -631,7 +624,7 @@ impl Differentiation<'_> {
         let then = self.pair_arm(then, value_type, origin)?;
         let otherwise = self.pair_arm(otherwise, value_type, origin)?;
         let yielded = self.add_expression(Expression::If { condition, then, otherwise }, Self::pair_type(value_type), origin);
-        self.bind_pair(expression, yielded, value_type, origin)
+        self.bind_pair(expression, yielded, None, value_type, origin)
     }
 
     /// Whether `expression` holds a `limit`, whose site is one expression of the body.
@@ -666,19 +659,25 @@ impl Differentiation<'_> {
         self.code()?.closure_exits.push(if wanted { ReturnExit::Pair } else { ReturnExit::Plain });
         let mut walked = Vec::with_capacity(arms.len());
         for (variant, arm) in arms.iter().enumerate() {
-            for local in &arm.environment {
-                self.code()?.note_tangent(*local, None);
-            }
-            let lets = self.capture_tangents(held, variant as u32, &arm.environment, origin)?;
-            self.code()?.tangent_statements += lets.len();
+            let lets = self.arm_captures(held, variant as u32, arm, origin)?;
             walked.push(self.apart(lets, arm.body, wanted)?);
         }
         self.code()?.closure_exits.pop();
         Ok(walked)
     }
 
+    /// The `let`s of the tangents of what the leaf `variant` of a dispatch, whose tangent is `held`, captured for `arm`.
+    pub(super) fn arm_captures(&mut self, held: Tangent, variant: u32, arm: &DispatchArm, origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
+        for local in &arm.environment {
+            self.code()?.note_tangent(*local, None);
+        }
+        let lets = self.capture_tangents(held, variant, &arm.environment, origin)?;
+        self.code()?.tangent_statements += lets.len();
+        Ok(lets)
+    }
+
     /// The value a dispatch chooses by, walked, and its tangent, bound when it moves and the arms read it.
-    fn dispatch_value(&mut self, value: ExpressionId, wanted: bool) -> Result<(Tangent, bool), NotDifferentiable> {
+    pub(super) fn dispatch_value(&mut self, value: ExpressionId, wanted: bool) -> Result<(Tangent, bool), NotDifferentiable> {
         let flat = self.flat(value, wanted)?;
         if !flat.moves {
             return Ok((Tangent::Zero, flat.acts));
@@ -701,7 +700,7 @@ impl Differentiation<'_> {
                 paired.push(DispatchArm { environment: arm.environment, body: self.pair_arm(code, value_type, origin)? });
             }
             let yielded = self.add_expression(Expression::Dispatch { value, arms: paired }, Self::pair_type(value_type), origin);
-            return self.bind_pair(expression, yielded, value_type, origin);
+            return self.bind_pair(expression, yielded, None, value_type, origin);
         }
         let writes = walked.iter().any(|arm| !arm.statements.is_empty() || arm.flat.acts);
         walked.into_iter().for_each(|arm| self.enclose(arm));
@@ -722,14 +721,14 @@ impl Differentiation<'_> {
         Ok(Flat { moves: false, acts })
     }
 
-    /// The body of the loop `expression`, walked as a statement list of its own; with `carries`, its `break`s give the pair of the loop's value and
-    /// its tangent. A `return` of a closure breaks out of the loop its body runs in (`closure_exit`).
-    fn loop_in_place(&mut self, expression: ExpressionId, body: &[StatementId], carries: bool) -> Result<Vec<StatementId>, NotDifferentiable> {
+    /// The body of the loop `expression`, walked as a statement list of its own, whose `break`s give what `leaves` says.
+    /// A `return` of a closure breaks out of the loop its body runs in (`closure_exit`).
+    pub(super) fn loop_in_place(&mut self, expression: ExpressionId, body: &[StatementId], leaves: LoopExit) -> Result<Vec<StatementId>, NotDifferentiable> {
         let changed = self.locals_written_in(body);
         let frame = self.code()?;
         let exits = frame.exit_loops.contains(&expression);
         frame.point.forget(&changed);
-        frame.loops.push(carries);
+        frame.loops.push(leaves);
         if exits {
             let depth = frame.loops.len();
             frame.closure_exits.push(ReturnExit::Break(depth));
@@ -751,21 +750,28 @@ impl Differentiation<'_> {
     /// A `break`, a `continue` or a `return`: it leaves with the value its place gives, or with the pair of it and its tangent.
     fn flat_exit(&mut self, expression: ExpressionId, kind: &Expression, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         let frame = self.code()?;
-        let breaks = frame.loops.last().copied().unwrap_or(false);
+        let breaks = frame.loops.last().cloned().unwrap_or(LoopExit::Plain);
         let exit = frame.return_exit();
-        let (carries, broken) = match (kind, exit) {
+        let (leaves, broken) = match (kind, exit) {
             (Expression::Break(_), _) => (breaks, true),
             (Expression::Return(_), ReturnExit::Break(depth)) if depth == frame.loops.len() => (breaks, true),
             // a closure whose `return` sits in a loop is called as one (`closure_exit`), never written where it is called
             (Expression::Return(_), ReturnExit::Break(_)) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone(), pass: None }),
-            (Expression::Return(_), exit) => (exit == ReturnExit::Pair, false),
+            (Expression::Return(_), ReturnExit::Pair) => (LoopExit::Pair, false),
+            (Expression::Return(_), ReturnExit::Widened(widening)) => (LoopExit::Widened(widening), false),
+            (Expression::Return(_), ReturnExit::Plain) => (LoopExit::Plain, false),
             _ => return Ok(Flat { moves: false, acts: true }),
         };
-        let value = match kind.operands().first() {
-            None => None,
-            Some(value) => {
-                let flat = self.flat(*value, carries)?;
-                Some(if carries && !self.leaves(*value) { self.pair_of(*value, flat)? } else { *value })
+        let value = match (kind.operands().first().copied(), leaves) {
+            (None, _) => None,
+            (Some(value), LoopExit::Widened(widening)) => {
+                self.widen(value, &widening)?;
+                Some(value)
+            }
+            (Some(value), leaves) => {
+                let carries = leaves == LoopExit::Pair;
+                let flat = self.flat(value, carries)?;
+                Some(if carries && !self.leaves(value) { self.pair_of(value, flat)? } else { value })
             }
         };
         self.builder.replace_expression(expression, if broken { Expression::Break(value) } else { Expression::Return(value) });
@@ -787,7 +793,7 @@ impl Differentiation<'_> {
             }
         }
         match self.tangent_call(function, arguments, origin)? {
-            Some(pair) => self.bind_pair(expression, pair, value_type, origin),
+            Some(pair) => self.bind_pair(expression, pair, Some(function), value_type, origin),
             None => Ok(Flat::default()),
         }
     }
@@ -883,7 +889,7 @@ impl Differentiation<'_> {
         let pair_type = Self::pair_type(value_type);
         let closure = self.add_expression(Expression::Closure { params: Vec::new(), body }, ValueType::Fn(Vec::new(), Box::new(pair_type.clone())), origin);
         let call = self.add_expression(Expression::CallValue { callee: closure, arguments: Vec::new() }, pair_type, origin);
-        self.bind_pair(expression, call, value_type, origin)
+        self.bind_pair(expression, call, None, value_type, origin)
     }
 
     /// Writes `statement` with its tangent statement beside it when a `ddx` reads it, and with what `need` found in it walked.
@@ -892,7 +898,9 @@ impl Differentiation<'_> {
         let frame = self.code()?;
         let beside = frame.written_tangents.beside.get(&statement).copied();
         let needed = beside.is_none() && frame.needs(statement);
+        let parts = frame.asked_parts(statement);
         match data {
+            Statement::Let { local, initial_value } if let Some(parts) = parts => self.pair_in_place(statement, local, initial_value, &parts),
             Statement::Let { local, initial_value } if needed => {
                 let (flat, whole) = self.flat_form(initial_value, true)?;
                 // a value that leaves is bound as it is
@@ -927,7 +935,7 @@ impl Differentiation<'_> {
     }
 
     /// Appends the statement `statement` of the code given.
-    fn write_given(&mut self, statement: StatementId) -> Result<(), NotDifferentiable> {
+    pub(super) fn write_given(&mut self, statement: StatementId) -> Result<(), NotDifferentiable> {
         self.code()?.written.push(statement);
         if let Some(Statement::Let { local, .. }) = self.builder.statement_kind(statement) {
             let local = *local;

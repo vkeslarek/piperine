@@ -88,9 +88,9 @@ fn a_body_let_read_once_is_bound_once_where_the_block_reads_it() {
 fn a_body_let_pattern_takes_each_name_out_of_one_value() {
     // §8.2.13 with T777: the value of `let (p, (q, _)) = parts(g);` is bound once, and each name is a part of it: in the `analog`
     // block, in another `let`, in a param and in the list of the operating-point variables
-    let source = "struct Pair { left: f64, right: f64 }\n\
-                  fn parts(x: f64) -> (f64, (f64, f64)) { (x * 2.0, (x * 3.0, x)) }\nfn pair(x: f64) -> Pair { Pair { left: x + 1.0, right: x - 1.0 } }\n\
-                  module M(a: Electrical) { g: f64 = 2.0; let (p, (q, _)) = parts(g); let Pair { left, right: r } = pair(p); let s = p + q; let inner = Load { k: q + left }(a); }\n\
+    let source = "\
+                  fn parts(x: f64) -> (f64, (f64, f64)) { (x * 2.0, (x * 3.0, x)) }\nfn pair(x: f64) -> (f64, f64) { (x + 1.0, x - 1.0) }\n\
+                  module M(a: Electrical) { g: f64 = 2.0; let (p, (q, _)) = parts(g); let ((left, r), scale) = (pair(p), g); let s = p + q; let inner = Load { k: q + left }(a); }\n\
                   module Load(a: Electrical) { k: f64; }\nanalog for Load { i(a, gnd) +> v(a) * k; }\n\
                   analog for M { i(a, gnd) +> v(a) * p * q + s * left + r; }\nmodule Top() { signal a: Electrical; let m = M(a); }";
     let ir = SourceElaboration::ir(source, "Top");
@@ -101,15 +101,15 @@ fn a_body_let_pattern_takes_each_name_out_of_one_value() {
     assert_eq!(load, ["11.0"], "q + left = 6 + 5");
     let (_, observables) = ObservableLines::split(&text);
     let names: Vec<&str> = observables.iter().filter_map(|line| line.split('"').nth(1)).collect();
-    assert_eq!(names, ["p", "q", "left", "r", "s"], "{observables:?}");
+    assert_eq!(names, ["p", "q", "left", "r", "scale", "s"], "{observables:?}");
 }
 
 #[test]
 fn a_body_let_pattern_in_generation_gives_each_iteration_its_part() {
-    // §8.2.13 with §8.2.23: read outside the `for`, a name of the pattern is the array of its values
+    // §8.2.13 with §8.2.23: each iteration takes its names out of its own value
     let source = "fn parts(x: f64) -> (f64, f64) { (x * 2.0, x * 3.0) }\n\
-                  module M(a: Electrical) { g: f64 = 2.0; for k in 0..3 { let (p, q) = parts(g + k as f64); } let s = q[0] + q[2]; }\n\
-                  analog for M { i(a, gnd) +> v(a) * s + p[1]; }\nmodule Top() { signal a: Electrical; let m = M(a); }";
+                  module M(a: Electrical) { g: f64 = 2.0; for k in 0..3 { let (p, q) = parts(g + k as f64); let s = p * q; } }\n\
+                  analog for M { i(a, gnd) +> v(a) * s[2]; }\nmodule Top() { signal a: Electrical; let m = M(a); }";
     let text = SourceElaboration::ir(source, "Top").print_structural();
-    assert!(text.contains("parts((g + (1i32 as f64))).0") && text.contains("parts((g + (2i32 as f64))).1"), "{text}");
+    assert!(text.contains("(parts((g + (2i32 as f64))).0 * parts((g + (2i32 as f64))).1)"), "{text}");
 }

@@ -129,7 +129,7 @@ fn a_ddx_of_a_let_assigned_through_a_field_or_an_element_reads_the_part_assigned
     // `t.0 = t.0 * 3.0` and `w[1] = w[1] * 5.0`: the tangent is a value of the same type, and the same part of it is assigned and read
     for (declaration, read, opened, wanted) in [
         ("let t = (v(a, gnd), 1.0); t.0 = t.0 * 3.0;", "t.0", "let dt = (1.0, 0.0)", "dt.0 = (dt.0 * 3.0)"),
-        ("let w = [1.0, v(a, gnd)]; w[1] = w[1] * 5.0;", "w[1]", "let dw = [0.0, 1.0]", "= (dw[1i32] * 5.0)"),
+        ("let w = [1.0, v(a, gnd)]; w[1] = w[1] * 5.0;", "w[1]", "let dw = [0.0, 1.0]", "dw[1i32] = (dw[1u64] * 5.0)"),
     ] {
         let source = Sources::design(&format!("{declaration} v(o, gnd) +> ddx({read}, v(a, gnd));"));
         let ir = SourceElaboration::ir(&source, "Top");

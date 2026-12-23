@@ -45,6 +45,7 @@ mod point;
 mod remainder;
 mod shape;
 mod statements;
+mod widening;
 
 pub use block::TangentCode;
 use shape::{Tangent, TangentShape};

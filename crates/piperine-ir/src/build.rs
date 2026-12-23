@@ -605,6 +605,18 @@ impl IrBuilder {
         }
     }
 
+    /// Gives expression `id`, added before, the type `value_type`: a value the tangent pass gave one part more. `false` for an id this
+    /// builder never handed out.
+    pub(crate) fn retype_expression(&mut self, id: ExpressionId, value_type: ValueType) -> bool {
+        match self.expressions.get_mut(id.index()) {
+            Some(data) => {
+                data.value_type = value_type;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// The form of expression `id` added before, for a pass that classifies what it just built
     /// (the elaborator reads the conditions of a contribution this way); `None` for an id this
     /// builder never handed out.

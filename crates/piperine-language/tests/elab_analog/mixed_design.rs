@@ -98,7 +98,7 @@ fn a_flow_probe_of_a_branch_without_a_potential_contribution_is_the_sum_of_its_c
     // DIG-13 AC 3, C121, then EVAL-08 AC 6: `i(a, b)` of a branch that has only a flow contribution is that contribution
     let src = "module M(p: Electrical, n: Electrical) { }\nanalog for M { i(p, n) +> v(p, n); let x = i(p, n); v(p, gnd) +> x; }\nmodule Top() { signal s: Electrical; let m = M(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
-    assert!(ir.to_string().contains("let term = probe(p, n)") && ir.to_string().contains("flow$0 += term") && ir.to_string().contains("let x = flow$0"), "{ir}");
+    assert!(ir.to_string().contains("flow$0 += probe(p, n)") && ir.to_string().contains("let x = flow$0"), "{ir}");
     // and of a pair of nodes with no contribution at all, the empty sum
     let src = "module M(p: Electrical, n: Electrical) { }\nanalog for M { v(p, n) +> 1.0; let x = i(p, gnd); v(n, gnd) +> x; }\nmodule Top() { signal s: Electrical; let m = M(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -114,11 +114,11 @@ fn analog_reads_a_hoisted_result() {
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["PowerSwitch"], "module Top() { signal d: Electrical; signal s: Electrical; signal g: Bit = false; let p = PowerSwitch(d, s, g); }"), "Top");
     let ps = AnalogReading::body(&ir, "PowerSwitch");
     let lines = AnalogReading::analog_lines(&ir, "PowerSwitch");
-    // the input of the `ddt` is computed by the block, in a statement of its own before the contribution that reads the site
+    // the result of the instance is bound where it is first read (T777), and the block reads the local
     assert_eq!(lines.len(), 3, "{lines:?}");
-    assert!(lines[0].starts_with("let gch = ((if static() { gate.x } else {"), "{}", lines[0]);
-    assert!(lines[1].ends_with(" = (coss * probe(d, s))"), "{}", lines[1]);
-    assert!(lines[2].starts_with("b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt "), "{}", lines[2]);
+    assert!(lines[0].starts_with("let y = if static() { gate.x } else {"), "{}", lines[0]);
+    assert!(lines[1].starts_with("let gch = ((y"), "{}", lines[1]);
+    assert_eq!(lines[2], "b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt (coss * probe(d, s))");
     let reads: Vec<Expression> = ps.analog().unwrap_or_default().iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| AnalogReading::reach(&ir, e)).map(|e| ir.expression(e).clone()).collect();
     assert!(reads.contains(&Expression::Environment(ValueEnvironment::Time)) && reads.contains(&Expression::Environment(ValueEnvironment::Static)));
     // A carrier is read in `analog` like any value (§3.3.6): the reads of the block are plain `Carrier` reads.

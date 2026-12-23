@@ -147,6 +147,28 @@ impl TangentPass {
         Ok((pass, at))
     }
 
+    /// The program `build` writes with, after it, `let y = value;` and one `let g = ddx(.. ddx(y, v1) .., vn);` for each row of
+    /// `rows`. The locals follow those of the program: the index of `y` is the second half.
+    pub(crate) fn gradient(rows: &[&[Variable]], build: impl Fn(&mut IrBuilder) -> Program) -> (TangentPass, usize) {
+        let mut at = 0;
+        let pass = Self::run(|b| {
+            let mut program = build(b);
+            at = program.locals.len();
+            let mut s = Writer::new(b);
+            program.statements.push(s.bind(at as u32, program.value));
+            program.locals.push(Program::local("y", ValueType::F64, false));
+            for (row, variables) in rows.iter().enumerate() {
+                let y = s.local(at as u32, ValueType::F64);
+                let value = variables.iter().fold(y, |value, variable| s.add(Expression::Ddx { value, variable: *variable }, ValueType::F64));
+                program.statements.push(s.bind((at + 1 + row) as u32, value));
+                program.locals.push(Program::local("g", ValueType::F64, false));
+            }
+            (program.locals, program.statements)
+        })
+        .expect("differentiable");
+        (pass, at)
+    }
+
     /// `ddx(value, v(a))` of the program `build` writes, at `v(a) = x`.
     pub(crate) fn derivative(x: f64, build: impl Fn(&mut IrBuilder) -> Program) -> Value {
         Self::nth(1, x, build).1
@@ -882,5 +904,43 @@ fn a_third_derivative_costs_a_factor_that_does_not_grow_with_the_block() {
         })
     };
     assert_eq!(sizes(Chain::program), [(206, 3154), (406, 6354)]);
-    assert_eq!(sizes(Chain::of_choices), [(709, 10209), (1409, 20409)]);
+    assert_eq!(sizes(Chain::of_choices), [(459, 6609), (909, 13209)]);
+}
+
+#[test]
+fn a_gradient_costs_the_same_for_each_variable() {
+    // `y = if y > 0.5 { let t = y * y; t * t } else { y }` and `y = square(y)`, three times, from the sum of the probes: the pair one
+    // variable binds is given one part, or one call, more by each other one, so a gradient is linear in its variables
+    let (a, b, ground) = (Terminal::Node(0), Terminal::Node(1), Terminal::Ground);
+    let variables: Vec<Variable> = [(a, ground), (b, ground), (a, b), (ground, a), (ground, b), (b, a)].map(|(plus, minus)| Variable::Potential { plus, minus }).to_vec();
+    let sum = |s: &mut Writer<'_>| {
+        let probes = [(a, ground), (b, ground), (a, b)].map(|(plus, minus)| s.add(Expression::Probe { plus, minus }, ValueType::F64));
+        probes.into_iter().reduce(|left, right| s.binary(BinaryOp::Add, left, right)).expect("three probes")
+    };
+    let choices = |b: &mut IrBuilder| {
+        let mut program = Chain::of_choices(b, 3);
+        let mut s = Writer::new(b);
+        let first = sum(&mut s);
+        program.statements[0] = s.bind(0, first);
+        program
+    };
+    let calls = |b: &mut IrBuilder| {
+        let mut s = Writer::new(b);
+        let clip = Bodies::clip(&mut s);
+        let mut value = sum(&mut s);
+        for _ in 0..3 {
+            value = s.add(Expression::Call { function: clip, arguments: vec![value] }, ValueType::F64);
+        }
+        Program { locals: vec![], statements: vec![], value }
+    };
+    let builds: [&dyn Fn(&mut IrBuilder) -> Program; 2] = [&choices, &calls];
+    for build in builds {
+        let size = |count: usize| {
+            let rows: Vec<&[Variable]> = variables[..count].iter().map(std::slice::from_ref).collect();
+            TangentPass::gradient(&rows, build).0.size()
+        };
+        let [two, four, six] = [2, 4, 6].map(size);
+        assert_eq!(six.expressions - four.expressions, four.expressions - two.expressions, "{two:?} {four:?} {six:?}");
+        assert_eq!(six.statements - four.statements, four.statements - two.statements, "{two:?} {four:?} {six:?}");
+    }
 }

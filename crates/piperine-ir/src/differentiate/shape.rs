@@ -363,8 +363,10 @@ impl Differentiation<'_> {
                 Tangent::Zero => Tangent::Zero,
                 Tangent::Of(element) => Tangent::Of(self.add_expression(Expression::ArrayRepeat { element, count: *count }, value_type.clone(), origin)),
             }),
-            Expression::Field { expression: base, index: 0 } if self.pair_tangent(*base).is_some() => self.pair_tangent(*base).map_or(Ok(Tangent::Zero), |pair| Ok(self.second_of(pair, &value_type, origin))),
-            Expression::Field { expression: base, index } => self.part_tangent(*base, Part::Field(*index), &value_type, origin),
+            Expression::Field { expression: base, index } => match self.pair_part_tangent(*base, *index, &value_type, origin) {
+                Some(tangent) => Ok(tangent),
+                None => self.part_tangent(*base, Part::Field(*index), &value_type, origin),
+            },
             Expression::VariantField { expression: base, variant, field } => self.part_tangent(*base, Part::VariantField { variant: *variant, field: *field }, &value_type, origin),
             Expression::Index { expression: base, index } => self.element_tangent(*base, *index, &value_type, origin),
             // the tangent of the field is that field of the tangent of the value, which is in the value's variant
