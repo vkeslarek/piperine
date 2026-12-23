@@ -268,11 +268,15 @@ impl ValueLowering<'_, '_, '_> {
         count.reads
     }
 
-    /// Gives each reserved local that was bound the type of its value.
+    /// Gives each reserved local that was bound the type of its value, in the body's table and in the drives'.
     pub(in crate::elaboration) fn type_let_slots(&mut self, scope: &mut ElaboratorScope) {
-        for slot in self.state.digital.structure.let_slots.values() {
+        let structure = &mut self.elaboration.state.digital.structure;
+        for slot in structure.let_slots.values() {
             if let Some(value) = slot.value {
-                scope.values.locals[slot.local as usize].value_type = self.state.values.expression_types[value.index()].clone();
+                let value_type = self.elaboration.state.values.expression_types[value.index()].clone();
+                // the drives' table holds the reserved locals at the same indexes
+                structure.drive_locals.table[slot.local as usize].value_type = value_type.clone();
+                scope.values.locals[slot.local as usize].value_type = value_type;
             }
         }
     }

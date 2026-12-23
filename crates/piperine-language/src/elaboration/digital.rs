@@ -1,10 +1,11 @@
 //! Lowering of discrete code (§12, §13): [`DigitalLowering`] and the state it keeps.
 
+mod array_places;
 pub(super) mod carrier_arrays;
 pub(super) mod carriers;
 mod drive_loops;
 pub(super) mod drive_overlaps;
-mod drives;
+pub(super) mod drives;
 pub(super) mod element_commits;
 mod element_coverage;
 pub(super) mod elements;
@@ -18,7 +19,11 @@ mod reactions;
 mod records;
 pub(super) mod references;
 pub(super) mod stream_fields;
+pub(super) mod resolved_drives;
 pub(super) mod resolvers;
+pub(super) mod field_definitions;
+pub(super) mod separate_elements;
+mod signal_where;
 pub(super) mod state;
 
 use std::ops::{Deref, DerefMut};

@@ -2,7 +2,7 @@
 
 use piperine_solver::prelude::Solver;
 
-use super::Session;
+use super::{HostWrite, Session};
 use super::run::AnalysisRun;
 use crate::failure::Failure;
 use crate::table::Table;
@@ -32,7 +32,7 @@ impl<'s> DcSweepRunner<'s> {
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         for k in 0..count {
             let value = from + k as f64 * step;
-            Session::set_swept(&mut session.params, &session.compiled, solver.circuit_mut(), &design, swept, value)?;
+            HostWrite::one(&mut session.params, &session.compiled, solver.circuit_mut(), |write| Session::give_swept(write, &design, swept, value))?;
             let result = solver
                 .dc()
                 // the settle commits of a point land at the next one (§15 S6)

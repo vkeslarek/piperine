@@ -4,11 +4,11 @@
 //! parent's; the circuit holds each param as a net, so a `set` of `rr` alone would leave `r` at
 //! the value it folded to at elaboration. `Params::set` walks the design's `DerivePlan` from the
 //! changed param down (a parent before its children), asks the compiled device for each value,
-//! and writes every changed param through the caller's writer, in instance order. A writer that
-//! refuses one write undoes the writes already made: the set changes nothing.
+//! and hands every changed param to the caller's writer as one, in instance order. A writer that
+//! refuses them takes none: the set changes nothing.
 
 use piperine_ir::{TypeConstant, Ir, ValueType};
-use piperine_plan::{DeriveBinding, CompositeLayout, DerivePlan, PinLayout};
+use piperine_plan::{DeriveBinding, DeriveParamReads, CompositeLayout, DerivePlan, PinLayout};
 use piperine_solver::device_authoring::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 use piperine_transpile::Compiled;
@@ -188,6 +188,19 @@ struct Slot {
     /// The params of a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits), each as the bytes its pin holds: they
     /// have no `f64` view, so the exact cell reads these.
     exacts: Vec<ExactParam>,
+    /// The `where`s the instance's device judges.
+    checks: Vec<ParamCheck>,
+}
+
+/// One `where` an instance's device judges: what a refusal of a write is traced back through.
+#[derive(Debug, Clone)]
+struct ParamCheck {
+    /// The name of its check pin.
+    pin: String,
+    /// What it judges, as the pin name says it.
+    label: String,
+    /// The params of the instance it reads.
+    reads: Vec<String>,
 }
 
 /// A param of a number width: the bytes its pin holds.
@@ -279,6 +292,17 @@ impl Params {
                     .filter_map(|(param, given)| Some(ExactParam { name: param.name.clone(), bytes: PinLayout::bytes_in(ir, &param.value_type, *given)? }))
                     .collect(),
                 widths: instance.body().params().iter().map(|param| PinLayout::in_ir(ir, &param.value_type).map_or(0, |layout| layout.size() as usize)).collect(),
+                checks: instance
+                    .body()
+                    .params()
+                    .iter()
+                    .filter_map(|param| {
+                        let condition = param.check?;
+                        let read = DeriveParamReads::of(ir, condition);
+                        let reads = instance.body().params().iter().enumerate().filter(|(index, _)| read.contains(&(*index as u32))).map(|(_, read)| read.name.clone()).collect();
+                        Some(ParamCheck { pin: param.check_name(), label: param.check_label.clone().unwrap_or_else(|| param.name.clone()), reads })
+                    })
+                    .collect(),
                 params: instance
                     .body()
                     .params()
@@ -381,15 +405,23 @@ impl Params {
         &self.plan
     }
 
-    /// Sets `param` of `instance` to `value` and every param derived from it, handing each
-    /// changed param to `write` in instance order (the one set first). A write that fails is
-    /// `E0802` naming the param; the writes already made are undone through `write` with the old
-    /// values, and the table is as it was. `derive` gives each derived param: the compiled design, or
-    /// `Underived`, which refuses every one.
-    pub fn set(&mut self, instance: &str, param: &str, value: f64, derive: &dyn Derive, write: &mut dyn FnMut(&Changed) -> Result<(), String>) -> Result<Vec<Changed>, Failure> {
+    /// Sets `param` of `instance` to `value` and every param derived from it, handing the changed params to `write`
+    /// as one (§23.1 rule 6), in instance order (the one set first). A write that is refused leaves the table as it
+    /// was. `derive` gives each derived param: the compiled design, or `Underived`, which refuses every one.
+    pub fn set(&mut self, instance: &str, param: &str, value: f64, derive: &dyn Derive, write: &mut dyn FnMut(&[Changed]) -> Result<(), Failure>) -> Result<Vec<Changed>, Failure> {
         let changes = self.changes(instance, param, value, derive)?;
         self.write_changes(&changes, write)?;
         Ok(changes)
+    }
+
+    /// The `where` whose check pin is `check`: its name as a refusal gives it, the instance that judges it and the
+    /// params of the instance it reads; `None` for a pin no param of the table has.
+    pub(crate) fn condition(&self, check: &str) -> Option<(String, &str, &[String])> {
+        self.instances.iter().find_map(|slot| {
+            let found = slot.checks.iter().find(|held| check.strip_prefix(&slot.path).and_then(|rest| rest.strip_prefix('.')) == Some(held.pin.as_str()))?;
+            let name = if found.label.starts_with("module ") { format!("{} of `{}`", found.label, slot.path) } else { format!("{}.{}", slot.path, found.label) };
+            Some((name, slot.path.as_str(), found.reads.as_slice()))
+        })
     }
 
     /// `E0802` for a number a param of an integer or enum type cannot take: an integer param takes a whole number
@@ -416,41 +448,46 @@ impl Params {
     /// nothing written and the table untouched: what a timed `set` schedules. The refusals of
     /// `set` apply.
     pub fn changes(&self, instance: &str, param: &str, value: f64, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
+        let given = self.given_number(instance, param, value)?;
+        self.changes_together(vec![given], derive)
+    }
+
+    /// The change the host's `value` makes to `param` of `instance`, nothing derived from it yet.
+    pub(crate) fn given_number(&self, instance: &str, param: &str, value: f64) -> Result<Changed, Failure> {
         self.refuse_derived(instance, param)?;
         let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         let ty = self.type_of(instance, param);
-        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value, derived: false, bytes: None, old_bytes: None, text: None }, derive)
+        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value, derived: false, bytes: None, old_bytes: None, text: None })
     }
 
-    /// [`Params::changes`] for an integer, held exactly: the pin gets its own bytes and what a placement derives from it is
+    /// [`Params::given_number`] for an integer, held exactly: the pin gets its own bytes and what a placement derives from it is
     /// recomputed from them, not from an `f64`.
-    pub fn changes_integer(&self, instance: &str, param: &str, value: i128, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
+    pub(crate) fn given_integer(&self, instance: &str, param: &str, value: i128) -> Result<Changed, Failure> {
         self.refuse_derived(instance, param)?;
         let old = self.get(instance, param).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` names no param of the design") })?;
         let ty = self.type_of(instance, param);
         let width = self.width_of(instance, param);
-        let first = Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value: value as f64, derived: false, bytes: Some(value.to_le_bytes()[..width].to_vec()), old_bytes: None, text: Some(value.to_string()) };
-        self.changes_from(first, derive)
+        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old, value: value as f64, derived: false, bytes: Some(value.to_le_bytes()[..width].to_vec()), old_bytes: None, text: Some(value.to_string()) })
     }
 
-    /// The changes of writing `bytes` to the composite param `param` of `instance`, and of every value bound from it (§8.1.23).
+    /// The change of writing `bytes` to the composite param `param` of `instance`.
     /// Bytes of another length than the param's are `E0802`: they are no value of its type.
-    pub fn changes_composite(&self, instance: &str, param: &str, bytes: Vec<u8>, shown: &str, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
+    pub(crate) fn given_composite(&self, instance: &str, param: &str, bytes: Vec<u8>, shown: &str) -> Result<Changed, Failure> {
         self.refuse_derived(instance, param)?;
         let old = self.composite_bytes(instance, param).map(<[u8]>::to_vec);
         if let Some(held) = old.as_ref().filter(|held| held.len() != bytes.len()) {
             return Err(Failure::Host { code: "E0802", message: format!("`{instance}.{param}` refuses the value {shown}: it is {} bytes, and the param holds {}", bytes.len(), held.len()) });
         }
         let ty = self.type_of(instance, param);
-        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) }, derive)
+        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) })
     }
 
-    /// The changes writing the exact `bytes` of a param of a number width (`shown` is the text the host gave).
-    pub fn changes_exact(&self, instance: &str, param: &str, bytes: Vec<u8>, shown: &str, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
+    /// The change writing the exact `bytes` of a param of a number width (`shown` is the text the host gave).
+    pub(crate) fn given_exact(&self, instance: &str, param: &str, bytes: Vec<u8>, shown: &str) -> Result<Changed, Failure> {
         self.refuse_derived(instance, param)?;
         let old = self.exact_bytes(instance, param).map(<[u8]>::to_vec);
         let ty = self.type_of(instance, param);
-        self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) }, derive)
+        Ok(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) })
     }
 
     /// The refusal of a write of the `str` param `label`: a param of an elaboration-value type is fixed at elaboration (§23.1
@@ -473,13 +510,14 @@ impl Params {
         }
     }
 
-    /// `first`, a param the host sets, and every param recomputed from it down the plan, a parent before its children.
-    fn changes_from(&self, first: Changed, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
-        let readers = self.plan.readers(&first.instance, &first.param);
-        let mut changes = vec![first];
-        if readers.is_empty() {
+    /// `given`, the params the host writes together, and every param recomputed from them down the plan, a parent
+    /// before its children: every value is in place before anything is derived from it.
+    pub(crate) fn changes_together(&self, given: Vec<Changed>, derive: &dyn Derive) -> Result<Vec<Changed>, Failure> {
+        let mut changes = given;
+        if changes.iter().all(|change| self.plan.readers(&change.instance, &change.param).is_empty()) {
             return Ok(changes);
         }
+        let labels = changes.iter().map(Changed::label).collect::<Vec<_>>().join("`, `");
         let mut working = self.clone();
         working.apply(&changes);
         for binding in self.plan.bindings() {
@@ -488,7 +526,7 @@ impl Params {
                 continue;
             }
             let inputs = working.parent_bytes(&binding.parent)?;
-            let derived = derive.derive(binding.function_index, &inputs, working.width_of(&binding.child, &binding.param)).map_err(|reason| Failure::Host { code: "E0802", message: format!("`{}.{}` cannot be recomputed after `{}`: {reason}", binding.child, binding.param, changes[0].label()) })?;
+            let derived = derive.derive(binding.function_index, &inputs, working.width_of(&binding.child, &binding.param)).map_err(|reason| Failure::Host { code: "E0802", message: format!("`{}.{}` cannot be recomputed after `{labels}`: {reason}", binding.child, binding.param) })?;
             let change = working.derived(binding, derived);
             if change.bytes != change.old_bytes {
                 working.apply(std::slice::from_ref(&change));
@@ -532,17 +570,9 @@ impl Params {
         Changed { instance: binding.child.clone(), param: binding.param.clone(), value_type: binding.value_type.clone(), old, value, derived: true, bytes: Some(bytes), old_bytes, text: None }
     }
 
-    /// Writes `changes` through `write`, undoing the writes already made when one is refused, then takes them into the table.
-    pub fn write_changes(&mut self, changes: &[Changed], write: &mut dyn FnMut(&Changed) -> Result<(), String>) -> Result<(), Failure> {
-        for (done, change) in changes.iter().enumerate() {
-            if let Err(error) = write(change) {
-                for undone in changes[..done].iter().rev() {
-                    let back = Changed { value: undone.old, old: undone.value, bytes: undone.old_bytes.clone(), old_bytes: undone.bytes.clone(), ..undone.clone() };
-                    let _ = write(&back);
-                }
-                return Err(Failure::Host { code: "E0802", message: format!("`{}` refuses the value {}: {error}", change.label(), change.shown()) });
-            }
-        }
+    /// Hands `changes` to `write` as one, then takes them into the table; a refused write takes none.
+    pub(crate) fn write_changes(&mut self, changes: &[Changed], write: &mut dyn FnMut(&[Changed]) -> Result<(), Failure>) -> Result<(), Failure> {
+        write(changes)?;
         self.apply(changes);
         Ok(())
     }
@@ -652,9 +682,9 @@ mod tests {
     struct ChangeSink;
 
     impl ChangeSink {
-        fn accept(written: &mut Vec<String>) -> impl FnMut(&Changed) -> Result<(), String> + '_ {
-            move |change| {
-                written.push(format!("{}={}", change.label(), change.value));
+        fn accept(written: &mut Vec<String>) -> impl FnMut(&[Changed]) -> Result<(), Failure> + '_ {
+            move |changes| {
+                written.extend(changes.iter().map(|change| format!("{}={}", change.label(), change.value)));
                 Ok(())
             }
         }
@@ -689,20 +719,20 @@ mod tests {
 
     #[test]
     fn a_refused_child_restores_every_param() {
-        // HII-18 AC 4: the leaf refuses its recomputed value: the writes already made are undone
-        // with their old values, and the table keeps what it had
+        // HII-18 AC 4: the writer is handed every changed param at once; when it refuses them, the table keeps
+        // what it had
         let mut params = Params::of(&ScaleChain::chain());
         let mut written = Vec::new();
-        let mut refuse_leaf = |change: &Changed| {
-            written.push(format!("{}={}", change.label(), change.value));
-            if change.instance == "Top.m.l" && change.value == 30.0 { Err("check 0 is false".to_string()) } else { Ok(()) }
+        let mut refuse_all = |changes: &[Changed]| {
+            written.extend(changes.iter().map(|change| format!("{}={}", change.label(), change.value)));
+            Err(Failure::Host { code: "E0802", message: "`Top.m.l.r` is refused".to_string() })
         };
-        let failure = params.set("Top", "t", 5.0, &Scales, &mut refuse_leaf).expect_err("refused");
+        let failure = params.set("Top", "t", 5.0, &Scales, &mut refuse_all).expect_err("refused");
         match failure {
             Failure::Host { code, message } => assert!(code == "E0802" && message.contains("Top.m.l.r"), "{code}: {message}"),
             other => panic!("a host failure, found {other}"),
         }
-        assert_eq!(written, ["Top.t=5", "Top.m.rr=15", "Top.m.l.r=30", "Top.m.rr=3", "Top.t=1"]);
+        assert_eq!(written, ["Top.t=5", "Top.m.rr=15", "Top.m.l.r=30"]);
         assert_eq!((params.get("Top", "t"), params.get("Top.m", "rr"), params.get("Top.m.l", "r")), (Some(1.0), Some(3.0), Some(6.0)));
     }
 

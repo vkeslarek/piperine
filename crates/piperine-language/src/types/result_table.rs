@@ -58,6 +58,8 @@ pub struct Types<'d> {
     /// The `lift` function each argument that did not unify with its parameter is passed through (§3.2.3), by the argument.
     pub(super) lifts: BTreeMap<BodyExpressionId, Instantiation>,
     pub(super) carriers: BTreeMap<DeclarationId, CheckedType>,
+    /// The reads of a signal's own name inside its `where` (§5.1.11): each is the value being committed.
+    pub(super) committed_reads: BTreeSet<BodyExpressionId>,
     /// The array carriers whose element drives only the elaborator can judge, per instance (`DeferredCoverage`).
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
@@ -269,6 +271,7 @@ impl<'d> Types<'d> {
             omissions: BTreeMap::new(),
             lifts: BTreeMap::new(),
             carriers: BTreeMap::new(),
+            committed_reads: BTreeSet::new(),
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
@@ -550,8 +553,17 @@ impl<'d> Types<'d> {
     /// definitions through it is an error, where one through resolved carriers only settles by relaxation (§8.2.3).
     pub fn is_one_driver(&self, decl: DeclarationId) -> bool {
         match self.carriers.get(&decl).map(CheckedType::innermost) {
-            Some(CheckedType::Carrier { nature, .. }) => super::analog::nature_rules::NatureRules::of(self.design, *nature).one_driver,
+            Some(CheckedType::Carrier { nature, value }) => super::analog::nature_rules::NatureRules::of_carrier(self.design, *nature, value).one_driver,
             _ => false,
+        }
+    }
+
+    /// The nature of the carrier type `ty` (or of each carrier of an array of them) when a carrier of it combines the drives of
+    /// several modules: its nature has an `impl Resolve` for what it holds (§4 rule 8), or is a parameter whose bound says so.
+    pub fn resolved_nature(&self, ty: &CheckedType) -> Option<DeclarationId> {
+        match ty.innermost() {
+            CheckedType::Carrier { nature, value } if super::analog::nature_rules::NatureRules::of_carrier(self.design, *nature, value).resolved => Some(*nature),
+            _ => None,
         }
     }
 
@@ -691,8 +703,8 @@ impl<'d> Types<'d> {
         self.carrier_drive_impls.get(&carrier).map_or(&[], Vec::as_slice)
     }
 
-    /// The `impl Resolve`s of the resolved nature `nature`, in declaration order; empty for a nature no
-    /// carrier of which the check reached.
+    /// The `impl Resolve`s of the resolved nature `nature` as they are written, in declaration order; empty for a nature no
+    /// carrier of which the check reached. [`ResolveImpl::at`](super::ResolveImpl::at) gives one for the arguments of a carrier.
     pub fn resolve_impls(&self, nature: DeclarationId) -> &[super::analog::nature::ResolveImpl] {
         self.resolve_tables.get(&nature).map_or(&[], Vec::as_slice)
     }

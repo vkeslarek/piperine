@@ -63,6 +63,16 @@ impl StatementPlan {
         StatementPlan { range, ..Self::commit(ir, carrier, after) }
     }
 
+    /// The one statement of the reaction of drive `k` of `body`, a definition with `after`: a commit of what the
+    /// definition names, a whole carrier or one element of an array of carriers.
+    pub fn of_delayed(body: Body<'_>, k: u32) -> StatementPlan {
+        let Some(drive) = body.drives().get(k as usize) else { return StatementPlan::commit(body.ir(), u32::MAX, None) };
+        let Some(held) = body.carriers().get(drive.carrier as usize) else { return StatementPlan::commit(body.ir(), drive.carrier, drive.after) };
+        let statement = StatementPlan::commit_through(body.ir(), drive.carrier, &held.value_type, held.count, drive.after, &[]);
+        // a delayed definition of a resolved carrier commits its drive pin
+        if PlanDigital::is_resolved(body, drive.carrier) { StatementPlan { target: PlanTarget::ResolvedDrive(drive.carrier), ..statement } } else { statement }
+    }
+
     /// The statement of an emit site of stream `s`: the whole of its `RECORD` pin, due at the
     /// next microstep.
     pub fn record(s: u32) -> StatementPlan {
@@ -212,7 +222,7 @@ impl PlanDigital {
             }
             let k = k as u32;
             let set = ReadSet([PlanSource::Delayed(k), PlanSource::DelayedChanged(k)].into_iter().collect());
-            let name = format!("drive:{}.changed", Self::carrier_name(body, d.carrier));
+            let name = format!("{}.changed", Self::drive_name(body, k));
             let plan = BodyPlan::function(PlanMode::DelayedEvent(k), &set, vec![(PlanTarget::DelayedEventPin(k), None)]);
             Self::declare_function(s, pins, body, functions, name, &d.origin, plan);
         }
@@ -247,7 +257,6 @@ impl PlanDigital {
 
     /// Declares the reactions of `body`: its own, then one per drive with `after`.
     pub(crate) fn reactions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>) -> Vec<ReactionPlan> {
-        let ir = body.ir();
         let mut reactions = Vec::new();
         for (k, r) in body.reactions().iter().enumerate() {
             let plan = ReactionPlan {
@@ -270,12 +279,9 @@ impl PlanDigital {
                 mode: ReactionMode::Delayed(k),
                 on: vec![delayed.event],
                 reads: set.0.into_iter().collect(),
-                statements: vec![match StatementPlan::commit(ir, d.carrier, d.after) {
-                    statement if Self::is_resolved(body, d.carrier) => StatementPlan { target: PlanTarget::ResolvedDrive(d.carrier), ..statement },
-                    statement => statement,
-                }],
+                statements: vec![StatementPlan::of_delayed(body, k)],
             };
-            let name = format!("drive:{}", Self::carrier_name(body, d.carrier));
+            let name = Self::drive_name(body, k);
             Self::declare(s, pins, body, &name, &Self::at(&d.origin), &plan);
             reactions.push(plan);
         }

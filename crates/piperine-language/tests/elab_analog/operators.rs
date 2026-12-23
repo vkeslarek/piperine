@@ -217,7 +217,7 @@ fn a_definition_or_an_at_argument_reaching_frequency_through_a_fn_is_refused_by_
     // §8.2.5 and §13 rule 11 (GAPS §4.7): a definition and an `at` argument are discrete expressions, so one that
     // reads `freq()` through a `fn` is `E0336` and `E0442`, errors of the language, not a gap; the IR's
     // ambient-reads check is the backstop behind them.
-    let definition = "fn level() -> f64 { 1.0 + freq() }\nmodule R(out q: f64 = 0.0) { q = level(); }\nmodule Top() { signal q: f64; let r = R(q); }";
+    let definition = "fn level() -> f64 { 1.0 + freq() }\nmodule R(out q: Bit<f64> = 0.0) { q = level(); }\nmodule Top() { signal q: Bit<f64>; let r = R(q); }";
     let err = SourceElaboration::run(definition, "Top").expect_err("a definition reading freq");
     assert!(SourceElaboration::codes(&err).iter().any(|c| c == "E0336"), "{:?}", SourceElaboration::codes(&err));
     let at = "fn when() -> f64 { 1.0e-9 + freq() }\nmodule R(out q: Bit<f64> = 0.0) { }\ndigital for R { on at(when()) { q <- 1.0; } }\nmodule Top() { signal q: Bit<f64>; let r = R(q); }";

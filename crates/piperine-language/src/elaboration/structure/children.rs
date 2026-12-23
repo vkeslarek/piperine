@@ -428,7 +428,8 @@ impl StructureLowering<'_, '_, '_> {
         let multipliers = self.child_multipliers(scope)?;
         let above: Vec<Multiplier> = multipliers.iter().map(|(multiplier, _)| multiplier.clone()).collect();
         let (_, body) = self.request_body(module, instance.as_ref(), &key_values, &above)?;
-        let mut params = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
+        let mut params: Vec<(u32, TypeConstant)> = given.iter().filter_map(|(index, value, _)| value.map(|v| (*index, v))).collect();
+        self.check_placed_initial_values((module, instance.as_ref()), &params, &name, (file, node.span));
         self.give_multipliers(scope, (index, self.params_of(module).len()), &multipliers, &mut params)?;
         let origin = self.state.locator.origin(file, node.span);
         // The slots of the child's own nodes are added once every body is built (`pad_child_nodes`).
@@ -454,13 +455,48 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The terminals the argument `arg` at an array port of nodes connects, element by element: `[a, b]` written in place binds
-    /// each element as one node at a node port (§8.1.10), an array of nodes or a sub-array of one its nodes in order. Read in the
-    /// frame of `scope`, the placer's. `None` after a diagnostic, every element reported.
+    /// each element as one node at a node port (§8.1.10), or as an array at the elements of a nested one; `[a; K]` binds `a` to
+    /// each of `K` elements; a `let` of the body stands for what it is given, a choice for the arm it folds to; an array of nodes
+    /// or a sub-array of one gives its nodes in order. Read in the frame of `scope`, the placer's. `None` after a diagnostic, every
+    /// element reported.
     pub(in crate::elaboration) fn array_port_terminals(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Vec<Terminal>> {
         let peeled = self.peel_parentheses(arg);
-        let BodyExpressionKind::Array(items) = self.state.design.expression_node(peeled).kind.clone() else { return self.digital().node_array_terminals(scope, arg) };
-        let lowered: Vec<Option<Terminal>> = items.iter().map(|item| self.analog().lower_terminal(scope, *item)).collect();
-        lowered.into_iter().collect()
+        if let Some(chosen) = self.analog().chosen_node(scope, peeled) {
+            return self.array_port_terminals(scope, chosen?);
+        }
+        match self.state.design.expression_node(peeled).kind.clone() {
+            BodyExpressionKind::Array(items) => {
+                let lowered: Vec<Option<Vec<Terminal>>> = items.iter().map(|item| self.array_element_terminals(scope, *item)).collect();
+                Some(lowered.into_iter().collect::<Option<Vec<_>>>()?.concat())
+            }
+            BodyExpressionKind::ArrayRepeat { element, .. } => {
+                let repeated = self.array_element_terminals(scope, element)?;
+                let bindings = self.frame_bindings(scope.values.frame);
+                let shape = self.typed(peeled).and_then(|array| self.digital().shape_over(&array, &bindings).ok());
+                let Some(count) = shape.and_then(|shape| shape.dims.first().copied()) else {
+                    let span = self.state.design.expression_node(peeled).span;
+                    self.digital().not_folded(scope, span, "the length of an array of nodes");
+                    return None;
+                };
+                Some(repeated.repeat(count as usize))
+            }
+            BodyExpressionKind::Path(path)
+                if let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution)
+                    && let Some(value) = self.body_let_value(decl) =>
+            {
+                self.array_port_terminals(scope, value)
+            }
+            _ => self.digital().node_array_terminals(scope, arg),
+        }
+    }
+
+    /// The terminals the element `item` of an array written at an array port of nodes connects: those of an array at a nested one,
+    /// else one node. `None` after a diagnostic.
+    fn array_element_terminals(&mut self, scope: &ElaboratorScope, item: BodyExpressionId) -> Option<Vec<Terminal>> {
+        if matches!(self.typed(item), Some(CheckedType::Array(..))) {
+            return self.array_port_terminals(scope, item);
+        }
+        self.analog().lower_terminal(scope, item).map(|terminal| vec![terminal])
     }
 
     /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a diagnostic).
@@ -483,6 +519,17 @@ impl StructureLowering<'_, '_, '_> {
             }
             // a port of an array of length 0 has no carrier in the child, so it binds nothing (§1.2.3)
             if self.state.types.carrier_array(*port).is_some_and(CheckedType::has_fixed_zero_length) {
+                continue;
+            }
+            // each element of an array of resolved carriers is a carrier of the child and of this body
+            if let Some(run) = self.digital().separate_argument(scope, arg.value) {
+                match run {
+                    Some(run) => {
+                        windows.extend(run.carriers().map(|_| None));
+                        carriers.extend(run.carriers().map(Some));
+                    }
+                    None => ok = false,
+                }
                 continue;
             }
             if self.state.types.carrier(*port).is_some() {
@@ -568,7 +615,10 @@ impl StructureLowering<'_, '_, '_> {
             if place.elements.is_empty() {
                 return self.digital().whole_array(scope.values.frame, place.declaration, scope.values.file, node.span).map(|()| (index, None));
             }
-            return self.digital().carrier_window(scope, arg).flatten();
+            // an index into the value of the element (`lanes[k].a[0]`, `a` a carrier of an array) is an expression, below
+            if let Some(found) = self.digital().carrier_window(scope, arg) {
+                return found;
+            }
         }
         if !generated
             && let BodyExpressionKind::Path(path) = &node.kind

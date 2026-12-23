@@ -106,9 +106,10 @@ impl PlanDigital {
     pub(crate) fn delayed_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Option<DelayedPins>> {
         body.drives()
             .iter()
-            .map(|d| {
+            .zip(0u32..)
+            .map(|(d, k)| {
                 d.after?;
-                let name = Self::carrier_name(body, d.carrier);
+                let name = Self::drive_name(body, k);
                 let carrier = body.carriers().get(d.carrier as usize)?;
                 let at = Self::at(&d.origin);
                 let value = match &carrier.role {
@@ -117,16 +118,16 @@ impl PlanDigital {
                         let layout = DriveLayout::of(body.ir(), driven.as_ref()?)?;
                         let fields = layout.fields();
                         let abi = layout.layout(&fields);
-                        s.discrete_pin(DiscretePinSpecification::new(&format!("drive:{name}.now"), &abi, Linkage::private()).origin(&at))
+                        s.discrete_pin(DiscretePinSpecification::new(&format!("{name}.now"), &abi, Linkage::private()).origin(&at))
                     }
                     _ => {
                         let layout = PinLayout::in_ir(body.ir(), &carrier.value_type)?;
                         let fields = layout.fields();
                         let abi = layout.layout(&fields);
-                        s.discrete_pin(DiscretePinSpecification::new(&format!("drive:{name}.now"), &abi, Linkage::private()).origin(&at))
+                        s.discrete_pin(DiscretePinSpecification::new(&format!("{name}.now"), &abi, Linkage::private()).origin(&at))
                     }
                 };
-                let event = s.event_pin(EventPinSpecification::new(&format!("drive:{name}.changed"), Linkage::private()).origin(&at));
+                let event = s.event_pin(EventPinSpecification::new(&format!("{name}.changed"), Linkage::private()).origin(&at));
                 Some(DelayedPins { value, event })
             })
             .collect()

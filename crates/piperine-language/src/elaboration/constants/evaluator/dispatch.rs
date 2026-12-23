@@ -33,6 +33,12 @@ impl ConstEval<'_, '_> {
         self.written_item(LanguageItem::DefaultFunction, own)
     }
 
+    /// The `omitted` the `impl Omittable` of `own` gives (§3.2.2), dispatched as [`Self::written_default`]. `None` when `own` does not
+    /// implement `Omittable`: a param or a parameter of it is required.
+    pub(in crate::elaboration) fn omitted(&self, own: &CheckedType) -> Option<AssociatedItem> {
+        self.written_item(LanguageItem::OmittableOmitted, own)
+    }
+
     /// The function of the library trait function `function` (`default`, `eq`) that a written `impl` of the trait gives `own`,
     /// dispatched as every trait item through a type is (`chosen_impl`), with what its body reads its parameters as. `None` when no
     /// `impl` is written for `own`, or the one that is leaves the function to the trait's own default.

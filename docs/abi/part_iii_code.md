@@ -155,8 +155,8 @@ Five conditions belong to the same rule.
    `TERM_RESPONSE`; a term of another operator has none.
 
 Condition 3 costs no capability. The front end never emits such a read: for each array element that an
-`analog` block reads it makes a single-valued mirror, defined as that element, and the analog code
-reads the mirror.
+`analog` block reads, or that an operating-point variable a host asked for reads (6.5), it makes a
+single-valued mirror, defined as that element, and the analog code reads the mirror.
 
 **7.4 Partials.** A partial declares that the function computes ∂ `writes[write]` at byte
 `write_offset` / ∂ `reads[read]` at byte `read_offset`. Both bytes MUST be the start of a real. The

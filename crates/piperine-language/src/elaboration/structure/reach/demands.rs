@@ -207,7 +207,9 @@ impl StructureLowering<'_, '_, '_> {
                 self.frame_node(frame, item);
             }
             Some(ReachedKind::Carrier) => {
-                self.frame_carrier(frame, item);
+                if self.digital().separate_array(frame, item).is_none() {
+                    self.frame_carrier(frame, item);
+                }
             }
             None => {}
         }

@@ -61,6 +61,8 @@ struct OpenedFrame<'a> {
     bound: &'a [Option<BodyExpressionId>],
     /// The `out` ports given part of an array of carriers of the caller.
     windows: &'a [HandedWindow],
+    /// Each resolved port with the carriers of the caller's that stand for it.
+    resolved_ports: &'a [(DeclarationId, std::ops::Range<u32>)],
 }
 
 /// An `out` port of a hoisted placement given an element or a sub-array of an array of carriers of the caller.
@@ -293,6 +295,7 @@ impl StructureLowering<'_, '_, '_> {
         frame.substitution = substitution.clone();
         let mut node_ports = Vec::new();
         let mut out_ports = Vec::new();
+        let mut resolved_arguments = Vec::new();
         let bound = self.placement_slots(call, args);
         for (k, port) in ports.iter().enumerate() {
             let argument = bound.get(k).copied().flatten();
@@ -307,6 +310,8 @@ impl StructureLowering<'_, '_, '_> {
                 node_ports.push((*port, argument));
             } else if self.is_out_port(*port) {
                 out_ports.push((*port, argument));
+            } else if self.state.types.carrier(*port).is_some_and(|ty| self.state.types.resolved_nature(ty).is_some()) {
+                resolved_arguments.push((*port, argument));
             }
         }
         if let Some(message) = self.endless_recursion(parent, &frame) {
@@ -325,6 +330,28 @@ impl StructureLowering<'_, '_, '_> {
                 }
                 (carrier, Some(window)) => windows.push(HandedWindow { port, argument, carrier, window }),
             }
+        }
+        // A resolved port is the caller's own carriers too: the drive the callee writes is the body's drive of the net.
+        let mut resolved_ports: Vec<(DeclarationId, std::ops::Range<u32>)> = Vec::new();
+        for (port, arg) in resolved_arguments {
+            let argument = arg?;
+            let carriers = match self.digital().separate_argument(scope, argument) {
+                Some(run) => {
+                    let run = run?;
+                    if run.shape.dims.is_empty() {
+                        frame.carriers.insert(port, run.first);
+                    } else {
+                        frame.resolved_arrays.insert(port, (run.first, run.shape.clone()));
+                    }
+                    run.carriers()
+                }
+                None => {
+                    let (carrier, _) = self.lower_carrier_argument(scope, &name, port, argument)?;
+                    frame.carriers.insert(port, carrier);
+                    carrier..carrier + 1
+                }
+            };
+            resolved_ports.push((port, carriers));
         }
         // A node port is the caller's terminal for its argument, read in the caller's frame; an array port of nodes the caller's
         // terminal for each element (§8.1.10).
@@ -348,7 +375,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         }
-        let hoisted = self.hoist_frame(scope, OpenedFrame { index, module, ports: &ports, bound: &bound, windows: &windows });
+        let hoisted = self.hoist_frame(scope, OpenedFrame { index, module, ports: &ports, bound: &bound, windows: &windows, resolved_ports: &resolved_ports });
         self.state.constants.set_substitution(outer);
         hoisted
     }
@@ -392,9 +419,12 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What the frame `index` holds: its nodes, carriers, drives, definitions, placements and reactions.
     fn hoist_contents(&mut self, scope: &ElaboratorScope, opened: &OpenedFrame, caller: &crate::types::Substitution) -> Option<usize> {
-        let OpenedFrame { index, module, ports, bound, windows } = *opened;
+        let OpenedFrame { index, module, ports, bound, windows, resolved_ports } = *opened;
         let caller = caller.clone();
         self.hoist_nodes(index, module);
+        for (port, carriers) in resolved_ports {
+            self.digital().adopt_drives(index, *port, carriers.clone());
+        }
         self.digital().lower_carriers(index, module);
         for handed in windows {
             self.drive_window(scope, index, handed);
@@ -404,6 +434,10 @@ impl StructureLowering<'_, '_, '_> {
             let Some(arg) = bound.get(position).copied().flatten() else { continue };
             // an `out` port is the caller's carrier itself, driven by the callee alone
             if self.is_out_port(*port) {
+                continue;
+            }
+            // a resolved port is the caller's carriers themselves, which both drive
+            if resolved_ports.iter().any(|(resolved, _)| resolved == port) {
                 continue;
             }
             let Some(carrier) = self.state.structure.frames[index].carriers.get(port).copied() else { continue };

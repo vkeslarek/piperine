@@ -12,6 +12,8 @@ use crate::types::check::TypeCheckContext;
 use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
+use crate::types::carrier::coverage::ElementCoverage;
+use crate::types::carrier::initial_values::UnstartedPort;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
@@ -30,46 +32,29 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `dir name: Nature;` — a node, or a carrier of `Bit<T>` that takes a direction (`E0310`).
-    /// A default is the first commit of an `out` carrier (`E0210`); on any other port it is
-    /// outside the subset.
+    /// A default is the first commit of an `out` carrier or of a resolved one, and what an `in` port of the top starts at
+    /// (`E0210`); on any other port it is `E0311`.
     pub(in crate::types) fn port(&mut self, decl: DeclarationId, port: &PortData, file: FileId) {
         let ty = self.listed_port_type(decl, port, file);
         if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
             self.state.result.carriers.insert(decl, carrier);
         }
         let span = self.state.design.type_node(port.value_type).span;
-        // an array of carriers is directed as its element is (CV-23): the direction is the array's
-        let kind = ty.as_ref().map(|t| t.innermost().clone());
-        match (&kind, port.direction) {
-            (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).one_driver => {
-                self.coded(file, "E0310", span, "a port of a discrete nature takes `in` or `out` (§8.1.5)".to_string(), "no direction");
-            }
-            (Some(CheckedType::Carrier { nature, .. }), Some(_)) if NatureRules::of(self.state.design, *nature).resolved => {
-                self.coded(file, "E0310", span, "a port of a resolved nature takes no direction: its drives are combined by `resolve` (§8.1.5)".to_string(), "unexpected direction");
-            }
-            (Some(CheckedType::Node(_)), Some(_)) => {
-                self.coded(file, "E0310", span, "a port of a continuous nature takes no direction (§8.1.5)".to_string(), "unexpected direction");
-            }
-            (Some(value), Some(_)) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
-                self.coded(file, "E0310", span, "a value input takes no direction (§8.1.5)".to_string(), "unexpected direction");
-            }
-            _ => {}
-        }
+        self.carriers().port_direction(ty.as_ref(), port.direction, file, span);
         let Some(default) = port.default else { return };
         match (&ty, port.direction) {
+            // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3), and that of an
+            // array of them the first drive of each element
+            (Some(resolved), None) if self.is_resolved(resolved) => self.analog().resolved_initial(decl, resolved, default),
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 let value = array.read_value();
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
             }
-            // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3)
-            (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).resolved => {
-                self.analog().resolved_initial(decl, *nature, default);
-            }
-            (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
+            (Some(value), _) if !matches!(value.innermost(), CheckedType::Node(_) | CheckedType::Carrier { .. }) && !self.is_nature_parameter(value.innermost()) => {
                 let span = self.state.design.expression_node(default).span;
-                self.coded(file, "E0311", span, "a value input takes no initial value (§8.1.7)".to_string(), "no initial value here");
+                self.carriers().misplaced_initial_value(UnstartedPort::ValueInput, file, span);
                 self.state.positions.note_refused_input(decl);
                 self.expressions().infer(default);
             }
@@ -78,17 +63,21 @@ impl ModuleTyping<'_, '_> {
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
-            (Some(continuous), _) if matches!(continuous.innermost(), CheckedType::Node(_)) => {
+            (Some(node), _) if !matches!(node.innermost(), CheckedType::Carrier { .. }) => {
                 let span = self.state.design.expression_node(default).span;
-                self.coded(file, "E0311", span, "a port of a continuous nature takes no initial value (§8.1.7)".to_string(), "no initial value here");
+                self.carriers().misplaced_initial_value(UnstartedPort::Node, file, span);
                 self.expressions().infer(default);
             }
+            // a carrier with the wrong direction (`E0310`) or a type that did not resolve is refused already
             _ => {
-                let span = self.state.design.expression_node(default).span;
-                self.refuse(file, span, StructureForm::PortDefaultValue);
                 self.expressions().infer(default);
             }
         }
+    }
+
+    /// Whether `ty` is a carrier of a nature that combines drives, or an array of them.
+    fn is_resolved(&self, ty: &CheckedType) -> bool {
+        matches!(ty.innermost(), CheckedType::Carrier { nature, value } if NatureRules::of_carrier(self.state.design, *nature, value).resolved)
     }
 
     /// `name: T = default where cond;`: `T` is a value type a param may hold (§8.1.15), a number, `bool`, an enum, `str`, a module (its value a template `Name { params }`) or a struct, tuple, array or `Option` of them; `where` is `bool` (`E0318`).
@@ -122,6 +111,12 @@ impl ModuleTyping<'_, '_> {
             self.state.positions.note_default_owner(default, decl);
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
+        // the value nothing binds is folded from the body of `omitted` (§8.1.17), so the check reaches it
+        if let (Some(ty), None) = (&ty, param.default)
+            && let Some(omitted) = self.expressions().omission(ty)
+        {
+            self.reach(omitted.item);
+        }
         if let Some(cond) = param.where_ {
             self.state.positions.note(cond, 9, "the `where` of a param");
             self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));
@@ -149,11 +144,46 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// The type of the initial value of an array of nodes: an array of its shape with an `f64` for each node.
+    fn potentials_of(nodes: &CheckedType) -> CheckedType {
+        match nodes {
+            CheckedType::Array(element, length) => CheckedType::Array(Box::new(Self::potentials_of(element)), length.clone()),
+            _ => CheckedType::F64,
+        }
+    }
+
+    /// `E0187` and `true` for the signal `decl` whose type, or whose element type in an array, is a value type: a signal is
+    /// a carrier of a nature (§5.1.4), and a value is held by `Bit<T>`. A struct of value fields is a value type; a struct
+    /// of carriers is a bundle, whose fields are the signals judged here.
+    fn refused_plain_signal(&mut self, decl: DeclarationId, written: BodyTypeId, found: &CheckedType) -> bool {
+        let element = found.innermost();
+        let nature = match element {
+            CheckedType::Node(_) | CheckedType::Carrier { .. } => true,
+            CheckedType::Param(parameter) => self.state.design.is_nature_generic(*parameter) || self.is_nature_parameter(element),
+            _ => false,
+        };
+        if nature {
+            return false;
+        }
+        let file = self.state.design.declaration_data(decl).file;
+        let span = self.state.design.type_node(written).span;
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let element = element.source_name(self.state.design);
+        let message = format!("`{element}` does not implement `Nature`: the signal `{name}` is a carrier of a nature (§5.1.4), and a discrete signal that holds a `{element}` is a `Bit<{element}>`");
+        self.coded(file, "E0187", span, message, "no nature");
+        true
+    }
+
     /// `signal name: Nature = init;` — a node whose initial value is an `f64`, or a carrier of
     /// `Bit<T>` whose initial value is a `T`; either is `E0210` when the type differs or the
     /// value reads a carrier or a probe (§5.1.5).
     pub(in crate::types) fn signal(&mut self, decl: DeclarationId, signal: &SignalData) {
         let ty = self.carriers().port_type(signal.value_type);
+        if let Some(found) = ty.as_ref()
+            && self.refused_plain_signal(decl, signal.value_type, found)
+        {
+            return;
+        }
         if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
             let held = self.generated_type(decl, carrier);
             self.state.result.carriers.insert(decl, held);
@@ -165,17 +195,19 @@ impl ModuleTyping<'_, '_> {
             let held = self.generated_type(decl, node.clone());
             self.state.result.carriers.insert(decl, held);
         }
+        if let Some(condition) = signal.where_ {
+            let generated = !self.generation_loops(decl).is_empty();
+            self.carriers().signal_where(decl, ty.as_ref(), generated, condition);
+        }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
-        if let CheckedType::Carrier { nature, .. } = &ty
-            && NatureRules::of(self.state.design, *nature).resolved
-        {
-            return self.analog().resolved_initial(decl, *nature, init);
+        if self.is_resolved(&ty) {
+            return self.analog().resolved_initial(decl, &ty, init);
         }
         let value = match &ty {
             CheckedType::Carrier { value, .. } => (**value).clone(),
             // an array of carriers: the array of their values (`[0; 8]`); an array of nodes: an array of `f64`
             array @ CheckedType::Array(..) if matches!(array.innermost(), CheckedType::Carrier { .. }) => array.read_value(),
-            CheckedType::Array(_, length) => CheckedType::Array(Box::new(CheckedType::F64), length.clone()),
+            array @ CheckedType::Array(..) => Self::potentials_of(array),
             _ => CheckedType::F64,
         };
         self.state.positions.note(init, 10, "the initial value of a signal");
@@ -578,8 +610,14 @@ impl ModuleTyping<'_, '_> {
 
     /// The parent hands the carrier `decl` to an `out` port of an instance: a signal of the
     /// parent or an `out` port of the parent (an `in` port is not the parent's to hand over,
-    /// `E0314`). The drive is the instance's from here on.
+    /// `E0314`). The drive is the instance's from here on, so a signal with a `where`, whose commits are
+    /// the parent's to check, is not handed over (`E0318`, §5.1.11).
     pub(super) fn hand_over(&mut self, decl: DeclarationId, arg: BodyExpressionId, span: Span, file: FileId) {
+        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(s) if s.where_.is_some()) {
+            let message = "a signal with a `where` is connected to an `out` port: its `where` is checked at the commits of the module that declares it, so that module drives it (§5.1.11)".to_string();
+            self.coded(file, "E0318", span, message, "a signal with a `where` at an `out` port");
+            return;
+        }
         if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.direction == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
@@ -683,7 +721,7 @@ impl ModuleTyping<'_, '_> {
             // the element as the source names it: `mem[2]`, `lanes[1].a` for a field of an array of bundles
             let name = self.state.design.element_naming(decl).name(&element.subscript());
             // a resolved carrier has as many drives as modules hand it down or define it (§5.2.1): nothing here is a second one
-            if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, .. }) if NatureRules::of(self.state.design, *nature).resolved) {
+            if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(self.state.design, *nature, value).resolved) {
                 continue;
             }
             let twice = given.give(decl, element);
@@ -754,7 +792,7 @@ impl ModuleTyping<'_, '_> {
             }) else {
                 continue;
             };
-            if NatureRules::of(self.state.design, nature).resolved {
+            if NatureRules::of_carrier(self.state.design, nature, &value).resolved {
                 self.analog().missing_resolved_initial_value(decl);
                 continue;
             }
@@ -766,7 +804,7 @@ impl ModuleTyping<'_, '_> {
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
             }
-            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of(self.state.design, nature).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
+            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of_carrier(self.state.design, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
                 continue;
             }
             // each element needs its own driver: the elements no driver names have neither value nor initial value (§3.3.4, §8.2.20)

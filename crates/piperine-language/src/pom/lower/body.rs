@@ -300,13 +300,14 @@ impl Lowerer<'_> {
                 after: after.as_ref().map(|e| self.expression(e)),
             },
             ast::SyntaxStatementKind::Empty => BodyStatementKind::Empty,
-            ast::SyntaxStatementKind::Signal { name: ident, value_type: ty, initial_value: init } => {
+            ast::SyntaxStatementKind::Signal { name: ident, value_type: ty, initial_value: init, where_ } => {
                 // The declaration is pushed first so its type and initial
                 // value are owned by it.
                 let id = self.new_declaration(DeclarationKind::Error, Some(ident), s.span.0, false);
                 let data = self.within(id, |lw| SignalData {
                     value_type: lw.value_type(ty),
                     initial_value: init.as_ref().map(|e| lw.expression(e)),
+                    where_: where_.as_ref().map(|e| lw.expression(e)),
                 });
                 self.design.declaration_mut(id).kind = DeclarationKind::Signal(data);
                 BodyStatementKind::Signal(id)

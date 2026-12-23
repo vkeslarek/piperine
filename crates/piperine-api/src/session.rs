@@ -13,19 +13,20 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_ir::{BodyId, CarrierRole, ChildValue, Ir};
+use piperine_ir::{BodyId, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
 use piperine_plan::{FusionChoice, PlanNetlist, DeriveParamReads};
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
-    AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
+    AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier,
     TransferInput, TransientAnalysisOptions,
 };
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 mod frequency;
+mod host_write;
 pub(crate) mod observables;
 mod operating_point;
 pub(crate) mod paths;
@@ -34,9 +35,11 @@ mod run;
 mod sensitivity;
 mod small_signal;
 mod sweep;
+mod top_ports;
 mod transient;
 
 use frequency::FrequencyRunner;
+pub(crate) use host_write::HostWrite;
 use operating_point::OperatingPointRunner;
 use periodic::PeriodicRunner;
 use run::AnalysisRun;
@@ -340,18 +343,17 @@ impl ParamTarget {
 }
 
 impl Session {
-    /// Writes `input` to `leaf` of the composite param `path` names, exactly at any width: the whole value after the write is
-    /// checked against the param's `where` (`E0317`) before anything is changed, then written.
-    pub(crate) fn set_leaf(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
-        let change = table.leaf_change(&path.instance, &path.param, leaf, input)?;
-        Session::write_composite(table, derive, circuit, path, &change.label(), change.bytes, &input.shown())
+    /// Gives `input` to `leaf` of the composite param `path` names, exactly at any width.
+    pub(crate) fn give_leaf(write: &mut HostWrite, path: &ParamPath, leaf: &str, input: &LeafInput) -> Result<(), Failure> {
+        let change = write.table().leaf_change(&path.instance, &path.param, leaf, input)?;
+        Session::give_composite(write, path, change.label(), change.bytes, input.shown())
     }
 
-    /// Writes `text` to the param `path` names as its type reads it (D24): an integer
+    /// Gives `text` to the param `path` names as its type reads it (D24): an integer
     /// literal, a variant name, `None` or a value of `T`. A refusal changes nothing (`E0802`). An integer an
     /// `f64` cannot hold is written as its exact pin bytes.
-    pub(crate) fn set_text_param(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
-        Session::write_text(table, derive, circuit, ir, path, text).map_err(|failure| Session::name_text(failure, &path.label(), text))
+    pub(crate) fn give_text(write: &mut HostWrite, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
+        Session::read_text(write, ir, path, text).map_err(|failure| Session::name_text(failure, &path.label(), text))
     }
 
     /// `failure`, when it is the refusal of a write (`E0802`: "`<label>` refuses the value ..."), as the user's own text states it:
@@ -366,42 +368,52 @@ impl Session {
         }
     }
 
-    /// [`Session::set_text_param`] before its refusals are renamed.
-    fn write_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
-        let read = ParamText::read(ir, path, text)?;
-        match read {
-            ParamText::Exact { bytes } => Session::write_exact(table, derive, circuit, path, bytes, text),
-            ParamText::Pattern { bytes } => Session::write_composite(table, derive, circuit, path, &path.label(), bytes, text),
-            ParamText::Whole(scalar) => match scalar.exact_real() {
-                Some(value) => Session::set_param(table, derive, circuit, path, value),
-                None => Session::set_exact_integer(table, derive, circuit, path, scalar),
+    /// [`Session::give_text`] before its refusals are renamed. What a refusal names is the user's own text.
+    fn read_text(write: &mut HostWrite, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
+        let shown = format!("`{text}`");
+        let change = match ParamText::read(ir, path, text)? {
+            ParamText::Exact { bytes } => write.table().given_exact(&path.instance, &path.param, bytes, text)?,
+            ParamText::Pattern { bytes } => return Session::give_composite(write, path, path.label(), bytes, shown),
+            ParamText::Whole(scalar) => match (scalar.exact_real(), scalar) {
+                (Some(value), _) => write.table().given_number(&path.instance, &path.param, value)?,
+                (None, ParamScalar::Integer(value)) => write.table().given_integer(&path.instance, &path.param, value)?,
+                (None, _) => return Ok(()),
             },
-            ParamText::Option { leaves } => Session::write_option(table, derive, circuit, path, &leaves, text),
-        }
+            ParamText::Option { leaves } => return Session::give_option(write, path, &leaves, shown),
+        };
+        write.give(path.label(), shown, change);
+        Ok(())
     }
 
-    /// Writes the leaves of the `Option` param `path` names, each tag down to the payload (`text` is what the host gave): all on
-    /// a copy of the table, so the param changes once, whole.
-    fn write_option(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaves: &[(String, LeafInput)], text: &str) -> Result<(), Failure> {
-        let mut working = table.clone();
+    /// Gives the leaves of the `Option` param `path` names, each tag down to the payload (`shown` is what the host gave): all
+    /// on a copy of the table, so the param changes once, whole.
+    fn give_option(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, LeafInput)], shown: String) -> Result<(), Failure> {
+        let mut working = write.table().clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
             let change = working.leaf_change(&path.instance, &path.param, leaf, input)?;
             working.apply_leaf(&change);
             bytes = change.bytes;
         }
-        Session::write_composite(table, derive, circuit, path, &path.label(), bytes, text)
+        Session::give_composite(write, path, path.label(), bytes, shown)
     }
 
-    /// Writes `value`, a point of a sweep, to the param `path` names: a real param holds it, an `Option` param holds `Some` of
+    /// Gives `value`, a point of a sweep, to the param `path` names: a real param holds it, an `Option` param holds `Some` of
     /// it (§3.2.3: a value of `T` given where an `Option<T>` is expected is `Some` of it), so a source's `dc: Option<f64>` is
     /// swept as a real one is (§8.3).
-    pub(crate) fn set_swept(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
+    pub(crate) fn give_swept(write: &mut HostWrite, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
         let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
         match leaves {
-            Some(leaves) => Session::write_option(table, derive, circuit, path, &leaves, &format!("Some({value})")),
-            None => Session::set_param(table, derive, circuit, path, value),
+            Some(leaves) => Session::give_option(write, path, &leaves, format!("Some({value})")),
+            None => Session::give_number(write, path, value),
         }
+    }
+
+    /// Gives `value` to the param `path` names.
+    pub(crate) fn give_number(write: &mut HostWrite, path: &ParamPath, value: f64) -> Result<(), Failure> {
+        let change = write.table().given_number(&path.instance, &path.param, value)?;
+        write.give(path.label(), change.shown(), change);
+        Ok(())
     }
 
     /// The type of the param `path` names in `ir`; `None` when it names none.
@@ -409,71 +421,24 @@ impl Session {
         ir.instance_at(&path.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()))
     }
 
-    /// Writes the exact `bytes` of a param of a number width to its pin and into the table (`text` is what the host gave).
-    fn write_exact(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, bytes: Vec<u8>, text: &str) -> Result<(), Failure> {
-        let changes = table.changes_exact(&path.instance, &path.param, bytes, text, derive)?;
-        let absorbed = table.absorbs(&path.instance, &path.param);
-        let mut write = |change: &Changed| {
-            if Session::unwritten(circuit, change, absorbed) {
-                return Ok(());
-            }
-            circuit.write(&change.instance, &change.param, change.param_value())
-        };
-        table.write_changes(&changes, &mut write)
-    }
-
-    /// Writes an integer no `f64` holds exactly to its pin as the pin's own bytes, and recomputes what a placement derives from it from
-    /// those bytes (§8.1.23).
-    fn set_exact_integer(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, scalar: ParamScalar) -> Result<(), Failure> {
-        let ParamScalar::Integer(value) = scalar else { return Ok(()) };
-        let changes = table.changes_integer(&path.instance, &path.param, value, derive)?;
-        let absorbed = table.absorbs(&path.instance, &path.param);
-        let mut write = |change: &Changed| {
-            if Session::unwritten(circuit, change, absorbed) {
-                return Ok(());
-            }
-            circuit.write(&change.instance, &change.param, change.param_value())
-        };
-        table.write_changes(&changes, &mut write)
+    /// Gives the composite param `path` the value `bytes`; `label` is what was written (the param, or one leaf of it) and
+    /// `shown` the value as the host gave it, for the refusals.
+    fn give_composite(write: &mut HostWrite, path: &ParamPath, label: String, bytes: Vec<u8>, shown: String) -> Result<(), Failure> {
+        let change = write.table().given_composite(&path.instance, &path.param, bytes, &shown)?;
+        write.give(label, shown, change);
+        Ok(())
     }
 
     /// Writes the `--param` entry `text` of `target`: a leaf of a composite takes a number or a flag, a whole param is read
     /// by its type. A structural param is an elaboration input already used, so the text is only checked against its type.
-    pub(crate) fn set_target_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
+    pub(crate) fn give_target_text(write: &mut HostWrite, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
         match &target.leaf {
-            Some(leaf) => {
-                Session::set_leaf(table, derive, circuit, &target.param, leaf, &LeafInput::Text(text.to_string()))
-            }
+            Some(leaf) => Session::give_leaf(write, &target.param, leaf, &LeafInput::Text(text.to_string())),
             None if target.param.is_structural(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
-            None => Session::set_text_param(table, derive, circuit, ir, &target.param, text),
+            None => Session::give_text(write, ir, &target.param, text),
         }
     }
 
-    /// Checks the composite param `path` holding `bytes` against its `where` (`E0317`), writes it to `circuit` and takes it into
-    /// `table`; `label` is what was written (the param, or one leaf of it) and `shown` the value as the host gave it, for the
-    /// refusals.
-    fn write_composite(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, label: &str, bytes: Vec<u8>, shown: &str) -> Result<(), Failure> {
-        let value = ParamValue::Bytes(bytes.clone());
-        let changes = table.changes_composite(&path.instance, &path.param, bytes, shown, derive)?;
-        let absorbed = table.absorbs(&path.instance, &path.param);
-        // the `where` of the param is checked where a device pin holds it; a param no pin holds is not written
-        if circuit.holds(&path.instance, &path.param) {
-            circuit.check(&path.instance, &path.param, &value).map_err(|text| {
-                if text.contains("is refused, where condition") {
-                    Failure::Host { code: "E0317", message: format!("the `where` of the param `{}.{}` is false for the value {shown} written at `{label}`", path.instance, path.param) }
-                } else {
-                    Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {shown}: {text}") }
-                }
-            })?;
-        }
-        let mut write = |changed: &Changed| {
-            if Session::unwritten(circuit, changed, absorbed) {
-                return Ok(());
-            }
-            circuit.write(&changed.instance, &changed.param, changed.param_value())
-        };
-        table.write_changes(&changes, &mut write)
-    }
 }
 
 impl Session {
@@ -557,39 +522,26 @@ impl Session {
         }
     }
 
-    /// The table of every param with the run's values written: the params, then the flags', in the
-    /// order given. The design's own check may refuse a value, and then no analysis runs.
+    /// The table of every param with the run's values written: the params, then the flags', in the order given, as one
+    /// write (§23.1 rule 6). The design's own check may refuse them, and then no analysis runs.
     fn initial_params(ir: &Ir, params: &[(ParamTarget, &String, f64)], texts: &[(ParamTarget, &str)], compiled: &Compiled, circuit: &mut CircuitInstance) -> Result<Params, Failure> {
         let derive: &dyn Derive = compiled;
         let mut table = Params::with_plan(ir, compiled.derive_plan().clone());
+        let mut write = HostWrite::over(&table);
         for (path, _, value) in params {
             match &path.leaf {
-                Some(leaf) => Session::set_leaf(&mut table, derive, circuit, &path.param, leaf, &LeafInput::Number(*value))?,
+                Some(leaf) => Session::give_leaf(&mut write, &path.param, leaf, &LeafInput::Number(*value))?,
                 None => {
                     table.refuse_unfit(&path.param.instance, &path.param.param, *value)?;
-                    Session::set_param(&mut table, derive, circuit, &path.param, *value)?
+                    Session::give_number(&mut write, &path.param, *value)?
                 }
             }
         }
         for (target, text) in texts {
-            Session::set_target_text(&mut table, derive, circuit, ir, target, text)?;
+            Session::give_target_text(&mut write, ir, target, text)?;
         }
+        write.commit(&mut table, derive, circuit)?;
         Ok(table)
-    }
-
-    /// Sets `path` to `value` on `circuit` and, through `table`, every param derived from it, in
-    /// instance order (X9). A param no device pin holds is not written on a device, whether it is derived,
-    /// others derive from it, or nothing reads it and it has no `where`; what derives from it is written. A refusal
-    /// changes nothing (`E0802`).
-    pub(crate) fn set_param(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, value: f64) -> Result<(), Failure> {
-        let absorbed = table.absorbs(&path.instance, &path.param);
-        let mut write = |change: &Changed| {
-            if Session::unwritten(circuit, change, absorbed) {
-                return Ok(());
-            }
-            circuit.write(&change.instance, &change.param, change.param_value())
-        };
-        table.set(&path.instance, &path.param, value, derive, &mut write).map(|_| ())
     }
 
     /// Whether `change` is left unwritten: no device pin holds the param, and it is itself
@@ -953,21 +905,6 @@ impl Session {
         self.table_rows
     }
 
-    /// `E0187` naming the first `in` port of the top that holds no value when the analysis starts: no
-    /// initial value (`= value`, or the `Default` of its type) and no value the host wrote before
-    /// the run (`drive` at 0). Nothing writes such a port, so it has no value to start from.
-    fn require_inputs(&self, circuit: &CircuitInstance) -> Result<(), Failure> {
-        let top = self.ir.top();
-        let silent = top.body().carriers().iter().find(|c| c.role == CarrierRole::In && c.initial_value.is_none() && !circuit.net_written(&format!("{}.{}", top.path(), c.name)));
-        match silent {
-            Some(port) => Err(Failure::Host {
-                code: "E0187",
-                message: format!("the `in` port `{}` of the top `{}` has no initial value, no `Default` and no value from the host: give it `= value`, or `drive` it at 0 before the run", port.name, top.path()),
-            }),
-            None => Ok(()),
-        }
-    }
-
     /// The request's analysis on `circuit`, every observation of the solver to `delivery`: the
     /// host's changes due in it are derived first, then the runner of the analysis's family runs.
     fn analysis(&mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery>) -> Result<Table, Failure> {
@@ -1101,18 +1038,19 @@ impl Session {
             None
         };
         let derive = Session::derive_of(compiled.as_ref());
-        let mut unbound = Unbound;
+        let mut write = HostWrite::over(&table);
         for (entry, value) in &spec.params {
             let target = ParamTarget::resolve(&ir, ir.top().path(), entry)?;
             match &target.leaf {
-                Some(leaf) => Session::set_leaf(&mut table, derive, &mut unbound, &target.param, leaf, &LeafInput::Number(*value))?,
-                None => Session::set_param(&mut table, derive, &mut unbound, &target.param, *value)?,
+                Some(leaf) => Session::give_leaf(&mut write, &target.param, leaf, &LeafInput::Number(*value))?,
+                None => Session::give_number(&mut write, &target.param, *value)?,
             }
         }
         for (entry, text) in &spec.param_texts {
             let target = ParamTarget::resolve_text(&ir, ir.top().path(), entry)?;
-            Session::set_target_text(&mut table, derive, &mut unbound, &ir, &target, text)?;
+            Session::give_target_text(&mut write, &ir, &target, text)?;
         }
+        write.commit(&mut table, derive, &mut Unbound)?;
         Ok((top, Metadata::of(&ir, &table, &declared)))
     }
 

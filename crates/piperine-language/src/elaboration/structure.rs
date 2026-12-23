@@ -15,6 +15,7 @@ pub(super) mod hoist;
 pub(super) mod multipliers;
 mod operators;
 pub(super) mod override_text;
+mod param_binding;
 mod placement;
 pub(super) mod reach;
 pub(super) mod state;

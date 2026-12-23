@@ -6,6 +6,7 @@ use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
+use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::tolerances::Policy;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -36,9 +37,9 @@ pub struct DcSystem<'a> {
     /// normal operation, ramped 0 → 1 by `SourceStepping::converge`.
     /// Read by the devices as the `SOURCE_SCALE` ambient input.
     pub source_scale: f64,
-    /// UIC hold clamps (ngspice `CKTsetIC`): stamped only by the transient
-    /// driver's internal t=0 solve — empty for a standalone DC analysis.
-    pub uic_clamps: Vec<crate::analyses::transient::UicClamp>,
+    /// The nodes held at their initial value: those of the circuit in the operating point of a transient, none in any other
+    /// analysis (§16, H1 and H3).
+    pub held: HeldNodes,
     /// The `TIME` ambient input of the solve: 0 for a DC analysis, the start time for the
     /// operating point of a transient that starts later.
     pub time: f64,
@@ -90,7 +91,7 @@ impl DcSystem<'_> {
     /// The stamps of an equilibrium solve of a circuit of devices (ABI Annex D):
     /// the assembly's `FLOW`/`DELAY` rows at the iterate, with the homotopy's
     /// continuation values as the `GMIN` and `SOURCE_SCALE` ambient inputs,
-    /// then the solver's own shunts and the hold clamps. There is no stamp
+    /// then the solver's own shunts and the held nodes. There is no stamp
     /// cache: a function whose reads did not change is not called (F3).
     fn assemble_device(
         &mut self,
@@ -123,8 +124,8 @@ impl DcSystem<'_> {
     }
 
     /// What the solver adds to every circuit: the gmin-stepping shunt, the
-    /// user's `gshunt` and the hold clamps.
-    fn push_solver_stamps(&self, all_stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
+    /// user's `gshunt` and the held nodes.
+    fn push_solver_stamps(&mut self, all_stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
         if self.gmin_extra > 0.0 {
             let g = self.gmin_extra;
             for r in self.circuit.netlist().all_references() {
@@ -141,9 +142,7 @@ impl DcSystem<'_> {
                 }
             }
         }
-        for clamp in &self.uic_clamps {
-            clamp.stamp(all_stamps);
-        }
+        self.held.hold(all_stamps);
     }
 }
 
@@ -185,7 +184,12 @@ pub struct DcSolver<'a> {
 
 impl<'a> DcSolver<'a> {
     /// Prepares the circuit and Newton system for operating-point analysis.
-    pub fn new(circuit: &'a mut CircuitInstance, mut context: AnalysisContext) -> crate::circuit::result::Result<Self> {
+    pub fn new(circuit: &'a mut CircuitInstance, context: AnalysisContext) -> crate::circuit::result::Result<Self> {
+        Self::holding(circuit, context, HeldNodes::default())
+    }
+
+    /// [`Self::new`] with the nodes of `held` held through every solve: the operating point of a transient (§16, H1).
+    pub(crate) fn holding(circuit: &'a mut CircuitInstance, mut context: AnalysisContext, held: HeldNodes) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         let bound = &circuit.abi;
         bound.tighten(&mut context.tolerances);
@@ -200,7 +204,7 @@ impl<'a> DcSolver<'a> {
             gmin_extra: 0.0,
             source_scale: 1.0,
             time: 0.0,
-            uic_clamps: Vec::new(),
+            held,
         };
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {
@@ -300,13 +304,14 @@ impl<'a> DcSolver<'a> {
         if first {
             let plan = std::sync::Arc::clone(&self.plan);
             let trace = self.policy.trace.clone();
-            let outcome = plan.solve_traced(self, trace)?;
+            let outcome = plan.solve_traced(self, trace).map_err(|error| self.system.held.named(error))?;
             self.homotopy_strategy = outcome.strategy;
             return Ok(outcome.solution);
         }
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
-        self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy)
+        let solved = self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy);
+        solved.map_err(|error| self.system.held.named(error))
     }
 
     /// The operating point of a circuit of devices, through the protocol

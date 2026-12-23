@@ -93,6 +93,8 @@ impl StructureLowering<'_, '_, '_> {
                 let name = format!("{}{}", frame.prefix, data.name.as_ref().map_or("", |name| name.text.as_str()));
                 if let (Some(shape), Some(elements)) = (frame.node_shapes.get(port), frame.node_elements.get(port)) {
                     names.extend(elements.iter().enumerate().map(|(stored, terminal)| (format!("{name}{}", shape.subscripts(stored as u64)), OwnItem::Node(*terminal))));
+                } else if let Some((first, shape)) = frame.resolved_arrays.get(port) {
+                    names.extend((0..shape.count()).map(|at| (format!("{name}{}", shape.subscripts(at)), OwnItem::Carrier(first + at as u32))));
                 } else if let Some(terminal) = frame.nodes.get(port) {
                     names.push((name, OwnItem::Node(*terminal)));
                 } else if let Some(carrier) = frame.carriers.get(port) {

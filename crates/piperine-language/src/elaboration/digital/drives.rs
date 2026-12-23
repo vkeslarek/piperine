@@ -4,18 +4,43 @@
 //! parent named `<instance>.<port>`, its drive, and the child's port bound to it.
 
 use super::DigitalLowering;
-use piperine_ir::{Carrier, CarrierRole, Drive, ExpressionId as LoweredExpr, ValueType};
+use piperine_ir::{Carrier, CarrierRole, Drive, Expression, ExpressionId as LoweredExpr, Local, ValueType};
 
 use super::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use super::element_commits::PlaceTarget;
 use crate::elaboration::structure::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::DigitalForm;
+use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+
+/// The table of locals the drives of a body share (`piperine_ir::Body::drive_locals`): it starts with the locals reserved for the
+/// body's `let`s (`reserve_let_slots`), at the same indexes as in the body's own table, and each drive adds the locals it binds.
+/// It is a table apart because a placement hoisted while the `analog` block is lowered makes drives, when the body's own table is
+/// still growing.
+#[derive(Default)]
+pub(in crate::elaboration) struct DriveLocals {
+    /// The table, in index order.
+    pub(in crate::elaboration) table: Vec<Local>,
+    /// How many of the first locals are the reserved ones.
+    reserved: usize,
+}
+
+impl DriveLocals {
+    /// The table that starts with the locals `reserved`.
+    pub(in crate::elaboration) fn after(reserved: &[Local]) -> DriveLocals {
+        DriveLocals { table: reserved.to_vec(), reserved: reserved.len() }
+    }
+
+    /// The table, when some drive bound a local of its own; `None` when the drives read the body's.
+    pub(super) fn bound(self) -> Option<Vec<Local>> {
+        (self.table.len() > self.reserved).then_some(self.table)
+    }
+}
 
 impl DigitalLowering<'_, '_, '_> {
     /// The definitions of the module of the active frame, in source order, as drives of the body; read in `scope`. A definition written in
-    /// generation is one drive per iteration that elaborates it, its loop variables the iteration's constants (§8.2.23).
+    /// generation is one drive per iteration that elaborates it, its loop variables the iteration's constants (§8.2.23). One that names a
+    /// field is a drive of that field until `compose_field_definitions` makes the fields' one drive of the whole value.
     pub(in crate::elaboration) fn lower_definitions(&mut self, scope: &ElaboratorScope) {
         let items: Vec<(DeclarationId, Iteration)> = self.state.structure.generated.unrolled().to_vec();
         for (child, iteration) in items {
@@ -24,6 +49,9 @@ impl DigitalLowering<'_, '_, '_> {
             let mut iteration_scope = ElaboratorScope::sub_scope(scope);
             self.enter_iteration(&mut iteration_scope, &iteration);
             let scope = &iteration_scope;
+            if self.is_empty_place(scope, definition.place) {
+                continue;
+            }
             let mut place_scope = ElaboratorScope::sub_scope(scope);
             let Some(target) = self.place_target(&mut place_scope, definition.place) else { continue };
             // a definition names a constant element: each element is its own drive (`element_commits.rs`)
@@ -31,23 +59,49 @@ impl DigitalLowering<'_, '_, '_> {
                 self.not_folded(scope, self.state.design.expression_node(definition.place).span, "the element of a definition");
                 continue;
             }
-            if target.element.is_some() && definition.after.is_some() {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(definition.place).span, DigitalForm::DelayedDefinitionOfElementOfArrayOf);
+            if target.path.iter().any(|step| matches!(step, piperine_ir::Projection::Index(index) if self.constant_index(*index).is_none())) {
+                self.not_folded(scope, self.state.design.expression_node(definition.place).span, "the element of a definition");
                 continue;
             }
             let origin = self.state.locator.declaration(child);
             self.record_drive_site(&target, DriveWay::Definition, scope.values.file, self.state.design.expression_node(definition.place).span);
-            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) {
-                self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value, after, origin, element: target.constant, path: target.path });
+            let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) else { continue };
+            match &target.run {
+                Some(run) => self.define_run(&target, run, (value, after), &origin),
+                // an array takes no `where` (§5.1.11), so only the definition of one carrier is guarded
+                None => {
+                    let Some(value) = self.guarded_definition(scope, target.carrier, value, &origin) else { continue };
+                    let (carrier, element) = target.placed(target.constant);
+                    self.state.digital.structure.drives.push(Drive { carrier, value, after, origin, element, path: target.path });
+                }
             }
         }
     }
 
-    /// Records where the definition or commit of `target` is written (`drive_overlaps.rs`): a part that indexes into the
-    /// element's value is left to the checker.
+    /// The fields and the constant elements `path` names, up to an index only the run knows.
+    fn named_levels(&self, path: &[piperine_ir::Projection]) -> Vec<u32> {
+        path.iter()
+            .map_while(|step| match step {
+                piperine_ir::Projection::Field(field) => Some(*field),
+                piperine_ir::Projection::Index(index) => self.constant_index(*index).and_then(|at| u32::try_from(at).ok()),
+            })
+            .collect()
+    }
+
+    /// Records where the definition or commit of `target` is written (`drive_overlaps.rs`).
     pub(super) fn record_drive_site(&mut self, target: &PlaceTarget, way: DriveWay, file: crate::pom::FileId, span: crate::msl::Span) {
-        let Some(fields) = DriveSite::fields_of(&target.path) else { return };
-        let reach = ElementReach::of_element(target.element.is_some(), target.constant);
+        let fields = self.named_levels(&target.path);
+        // each element of an array of resolved carriers is a carrier of its own
+        if target.separate.is_some() {
+            let reach = ElementReach::of_element(false, None);
+            self.state.digital.structure.drive_sites.extend(target.written_carriers().map(|carrier| DriveSite { carrier, reach, fields: fields.clone(), way, file, span }));
+            return;
+        }
+        let reach = match (&target.run, target.constant) {
+            (Some(run), Some(first)) => ElementReach::Run(first, first + run.count()),
+            (Some(_), None) => ElementReach::Decided,
+            (None, constant) => ElementReach::of_element(target.element.is_some(), constant),
+        };
         self.state.digital.structure.drive_sites.push(DriveSite { carrier: target.carrier, reach, fields, way, file, span });
     }
 
@@ -67,40 +121,68 @@ impl DigitalLowering<'_, '_, '_> {
         {
             return Some(*index);
         }
-        self.refuse(scope.values.file, node.span, DigitalForm::TargetThatIsNotCarrierOfThis);
+        // a carrier that did not lower already said why (`E0225`, `E0187`), and its drives add nothing to it
+        if self.state.diagnostics.is_empty() {
+            let message = "a definition or a commit names a target that is not a carrier of this module (§5.2)";
+            self.report(scope.values.file, Diagnostic::new("E0222", message, node.span, "not a carrier of this module"));
+        }
         None
     }
 
-    /// The value and the delay of a drive, each lowered in a scope of its own: a drive has no
-    /// local (the IR's `Drive` holds expressions only), so a `match` reads its scrutinee at each
-    /// test and a `let` inside one is `P0001`.
+    /// The value and the delay of a drive, each lowered in a scope of its own: a `let` is read as the value it holds and a
+    /// `match` reads its scrutinee at each test, and what must be bound (the variable and the assigned `let`s of a loop, the
+    /// parameter of a closure) takes a local of the drives' table (`DriveLocals`). `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_drive_value(&mut self, scope: &ElaboratorScope, value: BodyExpressionId, after: Option<BodyExpressionId>) -> Option<(LoweredExpr, Option<LoweredExpr>)> {
-        let mut sub = ElaboratorScope::sub_scope(scope);
-        sub.values.position = crate::types::PositionRow::numbered(12);
-        sub.digital.no_locals = true;
-        let origin = self.expression_origin(value);
-        let lowered = self.values().lower_from_root(&mut sub, origin, |values, sub| values.lower_expression(sub, value));
-        let delay = match after {
-            Some(after) => {
-                let origin = self.expression_origin(after);
-                Some(self.values().lower_from_root(&mut sub, origin, |values, sub| values.lower_expression(sub, after)))
+        loop {
+            let first = self.state.digital.structure.drive_locals.table.len();
+            let mut sub = ElaboratorScope::sub_scope(scope);
+            sub.values.position = crate::types::PositionRow::numbered(12);
+            sub.values.locals = self.state.digital.structure.drive_locals.table.clone();
+            let lowered = self.lower_drive_part(&mut sub, value);
+            let delay = after.map(|after| self.lower_drive_part(&mut sub, after));
+            if lowered.is_none() {
+                self.unexplained("the value of a drive lowered to nothing");
             }
-            None => None,
-        };
-        if !sub.values.locals.is_empty() {
-            let span = self.state.design.expression_node(value).span;
-            self.refuse(scope.values.file, span, DigitalForm::LetInsideDefinition);
-            return None;
+            let (value, after) = match delay {
+                Some(delay) => (lowered?, Some(delay?)),
+                None => (lowered?, None),
+            };
+            if sub.values.locals.len() == first {
+                return Some((value, after));
+            }
+            // a placement in the value was hoisted while it was lowered, and its own drives took the indexes this value's locals
+            // have: the placement stands now, so the value is lowered again after them
+            if self.state.digital.structure.drive_locals.table.len() == first {
+                self.state.digital.structure.drive_locals.table = sub.values.locals;
+                return Some((value, after));
+            }
         }
-        if lowered.is_none() && self.state.diagnostics.is_empty() {
-            let span = self.state.design.expression_node(value).span;
-            self.refuse_silent_failure(scope.values.file, span, DigitalForm::DriveValue);
-        }
-        let delay = match delay {
-            Some(d) => Some(d?),
-            None => None,
-        };
-        Some((lowered?, delay))
+    }
+
+    /// The value or the delay `part` of a drive, lowered in `scope` as a root value: the statements its lowering left to run
+    /// before it are its own block. `None` after a diagnostic.
+    pub(super) fn lower_drive_part(&mut self, scope: &mut ElaboratorScope, part: BodyExpressionId) -> Option<LoweredExpr> {
+        // a loop runs over its locals; elsewhere a `let` is its source at each read, as in every value that stands alone
+        scope.digital.no_locals = !self.holds_a_loop(part);
+        scope.values.inline_lets = scope.digital.no_locals;
+        let origin = self.expression_origin(part);
+        self.values().lower_from_root(scope, origin.clone(), |values, scope| {
+            let lowered = values.lower_expression(scope, part);
+            let before = std::mem::take(&mut scope.values.pending);
+            let lowered = lowered?;
+            if before.is_empty() {
+                return Some(lowered);
+            }
+            let value_type = values.type_of(lowered);
+            Some(values.emit(Expression::Block { statements: before, value: Some(lowered) }, value_type, origin))
+        })
+    }
+
+    /// Whether `expression` holds a loop, at any depth.
+    fn holds_a_loop(&self, expression: BodyExpressionId) -> bool {
+        let mut inside = vec![expression];
+        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
+        inside.into_iter().any(|at| matches!(self.state.design.expression_node(at).kind, BodyExpressionKind::For { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. }))
     }
 
     /// An expression at the `in` carrier port `port` of the placement named `instance`: the

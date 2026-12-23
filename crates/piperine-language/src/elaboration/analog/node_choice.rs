@@ -103,7 +103,7 @@ struct ChoiceScope {
 impl AnalogLowering<'_, '_, '_> {
     /// The node expression the choice `expr` folds to in `scope`: the arm its condition or scrutinee selects, the result of a
     /// block, through every choice nested in them. `None` when `expr` is no choice; `Some(None)` after a diagnostic.
-    pub(super) fn chosen_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<BodyExpressionId>> {
+    pub(in crate::elaboration) fn chosen_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<BodyExpressionId>> {
         let chosen = self.folded_node(scope, expr)?;
         if chosen.is_none() {
             // a condition that does not fold reads what only the run knows, through a function the checker cannot see into

@@ -327,6 +327,11 @@ impl<'d> Signal<'d> {
         self.data().initial_value.map(|e| self.declaration.design().expression(e))
     }
 
+    /// The `where` the signal's committed values meet, if written.
+    pub fn where_clause(self) -> Option<ReflectedExpression<'d>> {
+        self.data().where_.map(|e| self.declaration.design().expression(e))
+    }
+
     /// The nature of the signal's type, through arrays and `flip`.
     pub fn nature(self) -> Option<ReflectedNature<'d>> {
         let design = self.declaration.design();

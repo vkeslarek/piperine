@@ -10,7 +10,6 @@ use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
-use crate::elaboration::digital::elements::DigitalElementPart;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::structure::choices::ReducedArm;
@@ -448,10 +447,7 @@ impl ValueLowering<'_, '_, '_> {
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
                 return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
             }
-            CalleeMethod::Unwrap | CalleeMethod::Expect => {
-                let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
-                return self.lower_unwrap(scope, method, recv, &args, ty, origin);
-            }
+            CalleeMethod::Unwrap => return self.lower_unwrap(scope, recv, ty, origin),
             // the rows whose result is a `T?` (`checked_*`, `then`, `then_some`, `first`, `last`, `get`)
             _ => {
                 let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
@@ -573,17 +569,28 @@ impl ValueLowering<'_, '_, '_> {
     /// hoisted module's caller gave it, or the empty array.
     pub(in crate::elaboration) fn lower_carrier_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // the signal's own name in its `where` is the value being committed (§5.1.11)
+        if let Some((signal, value)) = scope.values.committed_value
+            && signal == decl
+        {
+            return Some(value);
+        }
         // a carrier declared inside generation, read inside its loops, is the iteration's element (§8.2.23)
         if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) && !self.digital().generated_carrier_levels(scope, expr).is_empty() {
             return match self.digital().element_lookup(scope, expr) {
                 crate::elaboration::digital::elements::ElementLookup::Found(element) => Some(self.digital().carrier_element_read(scope, element, origin)),
+                crate::elaboration::digital::elements::ElementLookup::Part(run) => Some(self.digital().run_read(scope, &run, &origin)),
                 _ => None,
             };
         }
-        let carrier = self.structure().frame_carrier(scope.values.frame, decl);
+        let separate = self.digital().separate_array(scope.values.frame, decl);
+        let carrier = if separate.is_none() { self.structure().frame_carrier(scope.values.frame, decl) } else { None };
         self.digital().whole_array(scope.values.frame, decl, scope.values.file, span)?;
+        if let Some((base, shape)) = separate {
+            return Some(self.digital().whole_read(scope, base, shape, &origin));
+        }
         match (carrier, self.structure().input_of(scope, decl)) {
-            (Some(index), _) if scope.analog.in_analog_block && self.state.digital.structure.carriers[index as usize].count.is_some() => Some(self.digital().elements_of_array(scope, index, DigitalElementPart::Value, origin)),
+            (Some(index), _) if self.state.digital.structure.carriers[index as usize].count.is_some() => self.digital().whole_array_read(scope, decl, index, origin),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
             (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),

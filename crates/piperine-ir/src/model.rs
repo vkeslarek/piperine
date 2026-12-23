@@ -25,6 +25,7 @@ mod leaf_enums;
 mod observables;
 mod operators;
 mod streams;
+mod observed_mirrors;
 mod types;
 mod value;
 

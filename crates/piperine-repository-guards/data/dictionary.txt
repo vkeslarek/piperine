@@ -228,6 +228,7 @@ backs
 backticked
 backward
 bad
+balances
 band
 bang
 bank
@@ -562,6 +563,7 @@ complex
 component
 components
 compose
+composed
 composes
 composite
 composites
@@ -2634,6 +2636,7 @@ rewrite
 rewriter
 rewriters
 rewrites
+rewritten
 rig
 right
 ring
@@ -2748,6 +2751,7 @@ sensitivities
 sensitivity
 sentence
 sentences
+separate
 sequence
 sequencer
 sequences
@@ -3272,6 +3276,7 @@ underscore
 underscores
 undo
 undocumented
+undoes
 undone
 undriven
 unelaborated
@@ -3280,6 +3285,7 @@ unescape
 unevaluated
 unexecuted
 unexpected
+unexplained
 unfenced
 unfit
 unfoldable
@@ -3346,6 +3352,7 @@ unshared
 unsigned
 unsized
 unstable
+unstarted
 unsupported
 untaken
 unterminated

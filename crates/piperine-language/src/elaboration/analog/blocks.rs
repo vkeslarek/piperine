@@ -279,7 +279,7 @@ impl AnalogLowering<'_, '_, '_> {
             // one form for every message: a `str` is a value, written where it stands or chosen in the run
             LanguageItem::Panic => {
                 let message = self.values().lower_expression(scope, *args.first()?)?;
-                Some(self.values().emit_panic(message, &ty, origin))
+                Some(self.values().emit_panic(message, None, &ty, origin))
             }
             _ => {
                 let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);

@@ -165,6 +165,11 @@ impl Design {
         self.implements_resolve(self.impls_while_resolving(nature))
     }
 
+    /// The `impl Resolve<X, V> for ..` blocks of `nature`, whatever arguments of it each is written for.
+    pub(crate) fn resolve_impls_of(&self, nature: DeclarationId) -> Vec<DeclarationId> {
+        self.impls_of(nature).into_iter().filter(|implementation| self.capability_count(std::slice::from_ref(implementation), LanguageItem::Resolve) > 0).collect()
+    }
+
     /// Whether one of `impls` is an `impl Resolve<X, V> for ..` block.
     fn implements_resolve(&self, impls: Vec<DeclarationId>) -> bool {
         self.capability_count(&impls, LanguageItem::Resolve) > 0

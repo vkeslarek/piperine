@@ -378,9 +378,10 @@ fn the_position_table_is_the_spec_table() {
         assert_eq!(spec[4], row.places_cell(), "row {}: places", row.number);
         assert_eq!(CodeWords::of(&spec[5]), row.codes, "row {}: the codes of the last cell", row.number);
     }
-    // the code B.2.1 restored at row 17, and the one it leaves out until its task defines it
+    // the codes B.2.1 restored at rows 17, 11 and 5
     assert!(POSITIONS[16].codes.contains(&"E0444"), "row 17 names E0444");
-    assert!(!POSITIONS.iter().any(|row| row.codes.contains(&"E0231")), "E0231 (T330) is not in the table yet");
+    assert_eq!(POSITIONS[10].codes, ["E0318", "E0231"], "row 11 names E0318 and E0231");
+    assert_eq!(POSITIONS[4].codes, ["E0602", "E0607"], "row 5 names E0602 and E0607");
 }
 
 #[test]

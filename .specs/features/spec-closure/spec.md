@@ -1011,6 +1011,7 @@ generated items to be what the tool does.
 3. WHEN a nature has `Resolve` at an instantiation, a generic nature included THEN the system SHALL give one drive to each module that can name the carrier, the `impl` chosen with the nature's arguments.
 4. IF a direction is written on a port that is no one-driver port THEN the system SHALL report `E0310`.
 5. WHEN an initial value, a definition, a commit or a connection is written for an array of carriers THEN the system SHALL apply it to each element.
+6. IF a signal's type, or the element type of its array, is no nature (a value type, a struct of values, a type parameter bound by no nature) THEN the system SHALL report `E0187` naming the discrete form `Bit<T>`.
 
 **OWN-02. What `= expr` means, per drive (T2; CD-7, CD-32, CD-87, CD-126, SC-2, SC-10).**
 
@@ -1035,6 +1036,7 @@ generated items to be what the tool does.
 4. IF a host `set` gives a param a value that fails its `where`, or the `where` of a module that reads it, a scalar param and a leaf of a composite param alike, with or without a device pin THEN the system SHALL refuse the `set` with `E0802`.
 5. IF a param fails its `where` at elaboration THEN the system SHALL report `E0317`.
 6. IF a model calls `Option::expect` THEN the system SHALL report `E0161`; `unwrap` SHALL stay.
+7. IF a signal with a `where` is connected to an `out` port of an instance THEN the system SHALL report `E0318`: every value it has is one its own module commits.
 
 **STRM-01. Streams are global (F4; CD-22, SC-3, H17).**
 
@@ -1396,6 +1398,8 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | Forms that pass today's constancy check of `delay` and `convolve` without being shown constant | CD-21, `E0452`, `E0458` | POS-03, SM-08 |
 | An initial value on a body node that an ideal source contradicts | CD-7, `E0503` | OWN-02 |
 | `= value` on a continuous port or on a bundle port | CD-87, `E0311`, `E0264` | OWN-02 |
+| A signal of a type that is no nature (`signal x: f64 = 1.0;`, an array or a struct of values, a `T: Repr`), which is accepted with no diagnostic today: `E0187`, the discrete form being `Bit<T>` | §5.1.4, `E0187` | OWN-01 |
+| An initial value of an array of carriers whose length differs from the array's once a param folds (`signal b: [Bit<u8>; n] = [0; 2];` with `n = 3`), which is accepted today with every element 0 or stops with `P0004`: `E0210` | §5.1.5, `E0210` | OWN-02 |
 | An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature | CD-27 applied to natures, `E0187`; open question 5 | VIS-02, NAME-06 |
 | An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls | CD-27, CD-31, CD-35, CD-36; `E0187`, `E0162` | VIS-02, NAME-03, CALL-05 |
 | `#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice | CD-44, CD-103; `E0904`, `E0204` | DIAG-01, DIAG-04 |
@@ -1425,11 +1429,13 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | A `fn` whose result type is `fn(..) -> R` and that returns a closure that captures (`fn scaled(k: f64) -> fn(f64) -> f64` giving a closure of `y` that gives `y * k`, then `scaled(v(a) * v(a))(2.0)`, 0.98 today at `v(a)` = 0.7; the callee form `scaler(4.0)(0.35)` of a template test, 1.4 today): the result is a function pointer, so the closure is refused by name where it is returned, `P0001` "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one) is not supported yet" (L85); a closure that captures nothing is returned as before | §1.2.10, §1.2.11; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | ELAB-10 |
 | A chain of derivatives that runs today, a differentiating `ddt` whose argument depends on the value of another differentiating `ddt`, whether its value is within the transient tolerance or not: a `ddt` of a `ddt` inline, through a node or a current, in a `for` with a constant trip count once unrolled or under `ddx` (at the default step `ddt(ddt(v(a) * 1u))` under the cubic `v(a)` = 1e9 t³ is off by 0.18 V of 6 V at 1 ms and `ddt(ddt(v(a) / ω²))` under a 1 kHz sine by 0.025 of 1); a differentiator whose output moves a node another differentiator reads, through any element, as a differentiator of 1 + 1e6 t² driving 1 kΩ into 100 nF with a second differentiator of the RC node, which runs today within `TRAN_VOLTAGE` (2·(1 − e^(−t/100 µs)) V); a chain through `delay` (`ddt(delay(ddt(x), 10u))`, up to about 1.4 % off today (−1.4 % to +2.0 % over the run)); and a `ddt` of a `ddt` read only by an `above` event, which fires today at 503.4 µs where its threshold is crossed at 500 µs: `E0512` before the operating point, at every step, naming the `ddt`s by instance and source position; a small-signal analysis runs it, and a `ddt(ddt(..))` of its own unknown, which integrates, runs as today | §17.2 Resolution "a derivative of a derivative", `E0512`; the orchestrator's ruling of 2026-12-13, the user AFK, pending the user's review | EVAL-05 |
 | A host write of a tag that names no variant of an enum or an `Option` (`--param Top.q.tag=2`, which reads `None` today) | PARA REVISÃO: the verification of T250 (V4), `E0802` | EVAL-01 |
+| A `--param` or a host `set` that makes the `where` of a module over its params false (`E0802`; no one judges it after elaboration today) | CD-86; the rule that a `where` holds for every value | CHK-01 |
 
 ### Runs today, behaves otherwise after
 
 | Change | Required by | Requirement |
 | --- | --- | --- |
+| A module that only reaches a resolved carrier it never writes and gives no initial value holds no drive of it, even when its parent drives it through `inst.name` (it held one at the `Default` of the drive type) | §5.2, `impl Resolve` | OWN-01 |
 | An anonymous instance has its own path and params, and its records carry its path (they were its placer's); `<module>$<k>` becomes `<module>#[<k>]`; the default table of `run` hides anonymous instances | CD-11, CD-120 | CALL-03, GEN-03 |
 | A stream is one for the design, addressed by name, not per instance | CD-22 | STRM-01 |
 | A record carries `t` and `n` (the tick is printed today): every record golden moves | CD-68 | STRM-02 |

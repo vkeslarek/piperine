@@ -443,7 +443,13 @@ impl<'a> IrPrinter<'a> {
                 }
             }
             Expression::Continue => next.push(text("continue".into())),
-            Expression::Panic { message } => next.extend([text("panic(".into()), PrintPiece::Expression(*message), text(")".into())]),
+            Expression::Panic { message, shown } => {
+                next.extend([text("panic(".into()), PrintPiece::Expression(*message)]);
+                if let Some(shown) = shown {
+                    next.extend([text(", ".into()), PrintPiece::Expression(*shown)]);
+                }
+                next.push(text(")".into()));
+            }
             Expression::Return(value) => {
                 next.push(text("return".into()));
                 if let Some(value) = value {

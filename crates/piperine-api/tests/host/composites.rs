@@ -1,6 +1,6 @@
 //! Scope: a host and the composite values of a design (Q2 (c), D13): a
 //! composite param is set by the path of one leaf, `Top.num[2]`, `Top.g.a`, `Top.t.1`, and its
-//! `where` is checked on the whole value after the write (`E0317`). The design is MSL written by
+//! `where` is checked on the whole value after the write (`E0802`). The design is MSL written by
 //! the test, a reaction emits what it reads of each param, and an expected value is the value the
 //! test wrote, cited at each assertion.
 #![cfg(unix)]
@@ -75,10 +75,10 @@ fn a_host_sets_a_composite_param_by_leaf_and_checks_its_where() {
     host.session.set_at("Top.num[2]", 0.5, 0.0).expect("num[2], a leaf of an array");
     host.session.set_at("Top.t.1", 1.0, 0.0).expect("t.1, a bool leaf: 1 is true");
     host.session.set_at("Top.g.armed", 1.0, 0.0).expect("g.armed");
-    // §8.1 rule 8: the `where` is checked on the whole value after the write (E0317), and a refused write
-    // changes nothing
+    // §8.1 rule 8: the `where` is checked on the whole value after the write, a false one is E0802 at a `set`
+    // (§23.1 rule 6), and a refused write changes nothing
     let (code, message) = host.refused("Top.g.a", 12.0);
-    assert_eq!(code, "E0317", "{message}");
+    assert_eq!(code, "E0802", "{message}");
     assert!(message.contains("Top.g"), "the refusal names the param: {message}");
     // a path naming no leaf is refused naming it and the leaves there are
     let (code, message) = host.refused("Top.g.zz", 1.0);

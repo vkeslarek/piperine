@@ -140,7 +140,8 @@ analog for M { let r = gnd; }
 #[test]
 fn name01_ac2_item_provided_engine_std_declare_extern_intrinsic() {
     // NAME-01 AC 2: an item the engine provides is declared in `std` as `extern "intrinsic"` with its full signature: the
-    // primitive structs, the bounds, the core functions and modules, each found as its language item.
+    // primitive structs, the bounds, the core functions (`is_operating_point` among them) and modules, each found as its
+    // language item.
     let design = Design::builder().source("top.msl", "").build();
     let intrinsic = [
         LanguageItem::Bool,

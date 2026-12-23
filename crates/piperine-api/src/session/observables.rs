@@ -61,10 +61,8 @@ impl ObservablePath {
             });
         };
         if !BodyPlan::can_carry_observable(body, k) {
-            let message = format!(
-                "`{label}` is a `let` whose value reads an array carrier: its operating-point variable is written by an analog function, which reads no array (ABI §7.3, condition 3; GAPS.md H20)"
-            );
-            return Some(Err(Failure::Host { code: "P0001", message }));
+            // a type with `Repr` has a layout (§21 rule 5), so this names a broken invariant, never a form of the language
+            return Some(Err(Failure::Backend(format!("the operating-point variable `{label}` has a type with `Repr` and no pin layout"))));
         }
         let value_type = ir.expression_type(body.observables()[k].expression).clone();
         let composite = matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_));

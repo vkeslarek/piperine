@@ -36,6 +36,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.13 | `std::spice` | `spice/mod.msl`, `spice/*.msl` |
 | §22.14 | `std::complex` | `complex.msl` |
 
+`std::values` holds the fixed-point numbers `SFix` and `UFix` too (§22.1.9), beside the functions of values and the edges of `Bit`.
+
 **Implemented by the engine.**
 
 | Item | Entry | Reason |
@@ -110,6 +112,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `init` | module, result `Event` | §22.1.6 | `changed` |
 | `every` | module, result `Event` | §22.1.7 | `at` |
 | `since` | module, result `f64` | §22.1.8 | `changed`, `now` |
+| `SFix`, `UFix` | value types | §22.1.9 | `Int`, `UInt`, `Add`, `Mul`, `From` |
 | `State` | nature | §22.2.1 | `Potential`, `Flow` |
 | `Value`, `Rate` | quantity struct | §22.2.1 | — |
 | `pos`, `rate` | `fn` | §22.2.1 | `potential`, `flow` |
@@ -685,6 +688,110 @@ digital<T> for since<T> {
 | `since(s)` | `0 − t`: `inf` before the first change, `0` after one at `(0, ·)` | `now() − t` | `now() − t` | as the equilibrium solve |
 
 In an analysis run at a transient's last instant `now()` is that instant (§16.2), in every column.
+
+#### 22.1.9 `SFix` and `UFix`
+
+Fixed-point numbers are a library of `std::values`, written in MSL. No intrinsic, no literal and no `as` rule is involved: the value is an integer, the scale is the const argument, and the operators are the `impl`s of the traits of §22.7.
+
+```rust
+/// A signed fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: Int<N>,
+}
+
+/// An unsigned fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct UFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: UInt<N>,
+}
+
+impl<const N: usize, const F: usize> From<f64> for SFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does (§1.4.5).
+    fn from(x: f64) -> SFix<N, F> {
+        SFix { raw: (x * 2.0.powi(F as i32)) as Int<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> SFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> From<f64> for UFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does, at zero below it
+    /// (§1.4.5).
+    fn from(x: f64) -> UFix<N, F> {
+        UFix { raw: (x * 2.0.powi(F as i32)) as UInt<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> UFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> Add for SFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for SFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Add for UFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for UFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Neg for SFix<N, F> {
+    /// The negation of the integer, wrapping: the least value is its own negation.
+    fn neg(self) -> SFix<N, F> {
+        SFix { raw: -self.raw }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<SFix<M, G>, SFix<{ N + M }, { F + G }>> for SFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: SFix<M, G>) -> SFix<{ N + M }, { F + G }> {
+        SFix { raw: (self.raw as Int<{ N + M }>) * (rhs.raw as Int<{ N + M }>) }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<UFix<M, G>, UFix<{ N + M }, { F + G }>> for UFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: UFix<M, G>) -> UFix<{ N + M }, { F + G }> {
+        UFix { raw: (self.raw as UInt<{ N + M }>) * (rhs.raw as UInt<{ N + M }>) }
+    }
+}
+```
+
+1. `SFix` holds an `Int<N>` and `UFix` a `UInt<N>`; each derives `Repr`, the comparisons, `Hash`, `Debug` and `Default`, so it is a value type a carrier, a signal and a port take. Comparisons compare the integers, so only two values of equal `N` and `F` compare.
+2. `SFix::<16, 4>::from(2.5)` holds the bits of the `Int<16>` 40, and `to_f64()` gives 2.5. `From<f64>` truncates toward zero and clamps at the bounds of the integer, at zero for `UFix`.
+3. `+` and `-` of two values of equal `N` and `F` give the integer sum or difference, wrapping as `Int<N>` does (`UInt<N>` for `UFix`); `-` on one `SFix` negates its integer. Two values of different `F` added or compared have no impl and are `E0180`. `Div` is not declared.
+4. `SFix<N, F> * SFix<M, G>` is `SFix<{ N + M }, { F + G }>` and holds the exact product, because each operand is widened to `N + M` bits before the integer product, and the product of two values of `N` and `M` bits fits `N + M` bits (`UFix` alike).
+5. Nothing narrows a result: a model that wants `SFix<N, F>` back writes the narrowing it means (a shift of `raw`, then `as Int<N>`), where the loss is visible.
 
 ---
 
@@ -1364,17 +1471,13 @@ fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
 pub module zi_zp<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
 }
 
 pub module zi_zd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den }
 }
 
 pub module zi_np<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
@@ -1468,27 +1571,19 @@ analog<N, D> for laplace_nd<N, D> {
 pub module laplace_zp<const N: usize, const D: usize>(x: f64) -> f64 where N <= D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<{
-        N + 1
-    }, {
-        D + 1
-    }>(x) { num: poly_s(zeros), den: poly_s(poles) }
+    laplace_nd::<{ N + 1 }, { D + 1 }>(x) { num: poly_s(zeros), den: poly_s(poles) }
 }
 
 pub module laplace_zd<const N: usize, const D: usize>(x: f64) -> f64 where N < D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    laplace_nd::<{
-        N + 1
-    }, D>(x) { num: poly_s(zeros), den }
+    laplace_nd::<{ N + 1 }, D>(x) { num: poly_s(zeros), den }
 }
 
 pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= D + 1 {
     num: [f64; N];
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<N, {
-        D + 1
-    }>(x) { num, den: poly_s(poles) }
+    laplace_nd::<N, { D + 1 }>(x) { num, den: poly_s(poles) }
 }
 ```
 
@@ -3271,9 +3366,6 @@ impl<T> Option<T> {
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
     pub extern "intrinsic" fn unwrap(self) -> T;
 
-    /// The payload of a `Some`; panics on `None` with `msg`.
-    pub extern "intrinsic" fn expect(self, msg: str) -> T;
-
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
     pub fn unwrap_or(self, d: T) -> T {
         match self {
@@ -3319,6 +3411,7 @@ impl<T> Option<T> {
 1. `Option<u8>` is ordered by the derive (`None` below every `Some`); `Option<bool>` is not, because `bool` has no `PartialOrd`. `() == ()` holds.
 2. `Option` carries `RecordValue` and `TableRow` by the structural impls of P1.4 (a record field or a table cell of type `T?` whose `T` has them), not by a rule that names it.
 3. `x as T?` is `(x as T)?`. The POM keeps `T?` as written.
+4. `Option::expect` is no method of the library: a call is `E0161`. `unwrap` stays; a param that must hold a condition says so in a `where` (§8.1.1).
 
 ### 22.12 The methods of the numbers and `bool`
 

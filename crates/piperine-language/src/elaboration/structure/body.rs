@@ -3,12 +3,12 @@
 //! potential). A body is a function of its module alone: one variant per module in M1.
 
 use super::StructureLowering;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType, ExpressionId as LoweredExpr};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
 use crate::elaboration::analog::observables::BodyLets;
-use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
+use crate::elaboration::constants::{Bindings, ConstFault};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
 use super::templates::HeldTrees;
@@ -53,7 +53,7 @@ pub(in crate::elaboration) struct ModulePlan {
     /// How many of the leading carriers are ports of the module itself.
     pub(in crate::elaboration) port_carriers: usize,
     /// What the body says of each of its resolved carriers (`resolvers.rs`).
-    pub(in crate::elaboration) resolved: Vec<crate::elaboration::digital::resolvers::ResolvedPlan>,
+    pub(in crate::elaboration) resolved: Vec<crate::elaboration::digital::resolved_drives::ResolvedPlan>,
     pub(in crate::elaboration) children: Vec<ChildPlan>,
     /// The nodes and carriers of children the body reads: placement binds each once the child is placed.
     pub(in crate::elaboration) reaches: Vec<piperine_ir::Reach>,
@@ -72,23 +72,6 @@ impl ModulePlan {
 }
 
 impl StructureLowering<'_, '_, '_> {
-    /// What the body being lowered says of each resolved carrier: its nature, the `impl` its drives picked, whether it
-    /// holds a drive of the net and whether it reads `others()`.
-    fn resolved_plans(&self) -> Vec<crate::elaboration::digital::resolvers::ResolvedPlan> {
-        self.state.digital.structure
-            .resolved_carriers
-            .iter()
-            .map(|(carrier, decl, nature)| crate::elaboration::digital::resolvers::ResolvedPlan {
-                carrier: *carrier,
-                declaration: *decl,
-                nature: *nature,
-                implementation: self.concrete_implementation(*decl, *nature),
-                drives: self.state.digital.structure.committed.contains(carrier) || self.state.digital.structure.drives.iter().any(|drive| drive.carrier == *carrier) || self.state.digital.structure.carriers[*carrier as usize].initial_value.is_some(),
-                reads_others: self.state.digital.structure.others_read.contains(carrier),
-            })
-            .collect()
-    }
-
     /// The plan of every param of the modules in `modules`: its name, its folded default and its
     /// `where`, which placement reads. A default that does not fold is reported once, here.
     pub(in crate::elaboration) fn plan_params(&mut self, modules: &[DeclarationId]) {
@@ -116,7 +99,7 @@ impl StructureLowering<'_, '_, '_> {
                         continue;
                     }
                 },
-                None => (self.absent_option(p), None),
+                None => (self.omitted_param(p), None),
             };
             plans.push(ParamPlan { declaration: param, name, default, default_over_params, where_: p.where_ });
         }
@@ -154,27 +137,6 @@ impl StructureLowering<'_, '_, '_> {
             Some(instance) => self.state.structure.instance_param_plans.get(instance),
             None => self.state.structure.param_plans.get(&module),
         }
-    }
-
-    /// The default of a param `declared` with none written: `None` for an `Option` param (§3.2.10), so an instance that binds nothing reads the absent case. A required param (§8.1.17, `ParamRequirement`, the
-    /// rule the checker's templates follow) has no default to give (explicit-unknowns D4: no numeric, `bool` or enum `Default`).
-    pub(super) fn absent_option(&mut self, declared: &crate::pom::ParamData) -> Option<TypeConstant> {
-        let written = self.typed_written(declared.value_type)?;
-        if crate::types::ParamRequirement::new(declared, self.is_omittable(&written)).is_required() {
-            return None;
-        }
-        // `None` of an `Option` whose payload holds a text or a template (`templates.rs`)
-        if self.is_held_type(&written) && written.optional_payload(self.state.design).is_some() {
-            return Some(self.held_constant(ConstTree::Composite { kind: CompositeKind::Option, parts: Vec::new() }));
-        }
-        let stored = self.values().value_type(&written)?;
-        self.digital().default_constant(&written, &stored)
-    }
-
-    /// Whether `ty` implements `Omittable` (§3.2.2): a param of it may be left out.
-    fn is_omittable(&self, ty: &crate::types::CheckedType) -> bool {
-        let Some(omitted) = self.state.design.language_items().declaration(crate::pom::LanguageItem::OmittableOmitted) else { return false };
-        self.state.impls.implementation(omitted, ty, &mut |_, _| true).is_some()
     }
 
     /// Lower the body `key` of the module `module`, whose key params hold `keys`, and remember
@@ -217,6 +179,7 @@ impl StructureLowering<'_, '_, '_> {
         // the params of the instances above that stand for more than one copy (`multipliers.rs`)
         param_specs.extend(self.inherited_params());
         self.values().reserve_let_slots(&mut scope, module);
+        self.state.digital.structure.drive_locals = crate::elaboration::digital::drives::DriveLocals::after(&scope.values.locals);
         self.lower_nodes(module);
         self.lower_nested_demands(module, &[ReachedKind::Node], false);
         let ammeters = self.analog().lower_ammeters(&mut scope, module);
@@ -242,7 +205,7 @@ impl StructureLowering<'_, '_, '_> {
                 analog.get_or_insert_with(Vec::new).splice(0..0, judged);
             }
         }
-        self.join_deferred_conditions(&mut scope, &mut param_specs);
+        self.join_deferred_conditions(&mut scope, module, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
         self.lower_children(&scope, module);
@@ -250,9 +213,11 @@ impl StructureLowering<'_, '_, '_> {
         self.digital().judge_element_coverage(module, &name);
         self.digital().judge_drive_overlaps(&name);
         self.digital().judge_drive_loops(&name);
+        self.digital().compose_field_definitions(&name);
+        self.digital().release_idle_drives();
         let carriers = self.state.digital.structure.carriers.clone();
         let port_carriers = self.state.digital.structure.port_carriers;
-        let resolved = self.resolved_plans();
+        let resolved = self.digital().resolved_plans();
         let (children, child_plans) = self.take_children();
         let reached = std::mem::take(&mut self.state.digital.structure.reaches);
         let operator_ports = self.operator_ports();
@@ -290,11 +255,27 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.plans.insert(key, ModulePlan { body, nodes: node_plans, merges: merged, carriers, port_carriers, resolved, children: child_plans, reaches: Vec::new(), reached, operator_ports });
     }
 
+    /// The `where` of `module` lowered over the body's params, with the indices of those it reads, which hold the check, so
+    /// that a `set` that makes it false is refused (§23.1 rule 6) and the run judges it when it starts; `None` for a
+    /// module with no `where` or one that reads no param, which the check and the elaboration judge whole.
+    fn lower_module_condition(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Option<(Vec<u32>, LoweredExpr, String)> {
+        let data = self.state.design.declaration_data(module);
+        let DeclarationKind::Module(declared) = &data.kind else { return None };
+        let condition = declared.where_?;
+        // the label is owned before the condition is lowered, which borrows the elaborator whole
+        let label = format!("module {}", data.name.as_ref().map_or("", |name| name.text.as_str()));
+        let lowered = self.values().lower_expression(scope, condition)?;
+        let read: Vec<u32> = self.body_params_read(lowered).into_iter().collect();
+        (!read.is_empty()).then_some((read, lowered, label))
+    }
+
     /// The `where` of the params the body's hoisted placements defer (`lower_deferred_conditions`) joined into the check of
     /// each body param it reads, so a check that fails names a param it reads: a deferred value reads the placer's params, so the check
     /// runs when any of them is set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
-    fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, params: &mut [BodyParam]) {
-        for (blamed, condition, label) in self.lower_deferred_conditions(scope) {
+    fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, module: DeclarationId, params: &mut [BodyParam]) {
+        let mut conditions = self.lower_deferred_conditions(scope);
+        conditions.extend(self.lower_module_condition(scope, module));
+        for (blamed, condition, label) in conditions {
             for index in blamed {
                 let Some(param) = params.get_mut(index as usize) else { continue };
                 // the check judges the param's own `where` first, then each placed param's: its name says which

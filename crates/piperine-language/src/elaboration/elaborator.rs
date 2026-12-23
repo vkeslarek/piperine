@@ -156,6 +156,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         if self.analog().refuse_value_inputs(top) {
             return Err(std::mem::take(&mut self.state.diagnostics));
         }
+        self.state.structure.top = Some(top);
         // A module with a result gets no body: its code is lowered in each body that places it (`hoist.rs`). Its natures are still
         // the IR's before any body.
         let reached: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|d| matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();

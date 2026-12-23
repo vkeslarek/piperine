@@ -407,7 +407,8 @@ impl Probe {
     }
 
     /// The probes `entry` names: one, or for the name of an array of nodes (`Top.bl`) one per node, `Top.bl[0]` to
-    /// `Top.bl[K-1]`, each its own column; a generated array of carriers with a gap one per element it has.
+    /// `Top.bl[K-1]`, each its own column; a generated array of carriers with a gap one per element it has. The name of an array of
+    /// resolved carriers, or of a row of one, is one per element too: each is a net of its own (§5.1.8, §5.2.1).
     pub fn resolve_all(ir: &Ir, top: &str, entry: &str) -> Result<Vec<Probe>, Failure> {
         for path in [entry.to_string(), format!("{top}.{entry}")] {
             // the name may hold dots of its own (a hoisted placement's array is `p.none` in the body of `Top`), so every
@@ -427,9 +428,24 @@ impl Probe {
                 if let Some(names) = found.body().element_names(name).filter(|names| names.held.is_some()) {
                     return Probe::subscripts(names).map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
                 }
+                let elements = Probe::separate_elements(found.body().carriers(), name);
+                if !elements.is_empty() {
+                    return elements.iter().map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
+                }
             }
         }
         Probe::resolve(ir, top, entry).map(|probe| vec![probe])
+    }
+
+    /// The subscripts of the carriers that are the elements of the array of resolved carriers `name`, in order: `[0]`, `[1]`, …;
+    /// none when `name` is no such array.
+    fn separate_elements<'carriers>(carriers: &'carriers [piperine_ir::Carrier], name: &str) -> Vec<&'carriers str> {
+        carriers
+            .iter()
+            .filter(|carrier| matches!(carrier.role, piperine_ir::CarrierRole::Resolved { .. }))
+            .filter_map(|carrier| carrier.name.strip_prefix(name))
+            .filter(|after| after.starts_with('[') && !after.contains('.'))
+            .collect()
     }
 
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
@@ -463,7 +479,8 @@ impl Probe {
     }
 
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
-    /// `Top.v[2]` the leaf `[2]` of `Top.v`. The longest net path wins.
+    /// `Top.v[2]` the leaf `[2]` of `Top.v`, `Top.pin[1].level` the leaf `level` of the element `Top.pin[1]` of an array of
+    /// resolved carriers, a net of its own. The longest net path wins.
     fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
         entry.rmatch_indices(['.', '[']).find_map(|(at, mark)| {
             let leaf = if mark == "[" { &entry[at..] } else { &entry[at + 1..] };

@@ -530,6 +530,12 @@ impl<'a> Body<'a> {
         &self.data().drives
     }
 
+    /// The table of locals the value and the delay of a drive index: the drives' own, or the body's when no drive binds
+    /// a local.
+    pub fn drive_locals(&self) -> &'a [Local] {
+        self.data().locals_of_drives()
+    }
+
     /// The events the reactions wait on, by index.
     pub fn events(&self) -> &'a [Event] {
         &self.data().events

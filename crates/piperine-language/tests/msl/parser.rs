@@ -221,7 +221,7 @@ impl GrammarWalk {
         let src = "signal x: Bit<u8> = 0;";
         let it = ParsedSource::module_item(src);
         assert_eq!(SyntaxReading::text(src, &it.span), src);
-        let ModuleItemKind::Signal { name, value_type: ty, initial_value: init } = &it.kind else { panic!("{:?}", it.kind) };
+        let ModuleItemKind::Signal { name, value_type: ty, initial_value: init, .. } = &it.kind else { panic!("{:?}", it.kind) };
         assert_eq!(name.name, "x");
         SyntaxReading::assert_path_type(ty, &["Bit"]);
         assert!(init.is_some());
@@ -1430,4 +1430,24 @@ fn diag01_ac2_doc_comment_attribute_written_analog_digital_accept() {
             assert_eq!(result.file.items.len(), 2, "{src}");
         }
     }
+}
+
+#[test]
+fn a_signal_takes_a_where() {
+    let src = "signal code: Bit<u8> = 0 where code <= 168;";
+    let it = ParsedSource::module_item(src);
+    assert_eq!(SyntaxReading::text(src, &it.span), src);
+    let ModuleItemKind::Signal { name, initial_value: init, where_, .. } = &it.kind else { panic!("{:?}", it.kind) };
+    assert_eq!(name.name, "code");
+    assert!(init.is_some());
+    let condition = where_.as_ref().expect("the `where` is read");
+    assert_eq!(SyntaxReading::text(src, &condition.span), "code <= 168");
+    // no initial value: the `where` stands after the type
+    let it = ParsedSource::module_item("signal n: Bit<u8> where n != 3;");
+    let ModuleItemKind::Signal { initial_value: init, where_, .. } = &it.kind else { panic!("{:?}", it.kind) };
+    assert!(init.is_none() && where_.is_some());
+    // the printer writes it back
+    let parsed = SourceParser::parse("module M() { signal code: Bit<u8> = 0 where code <= 168; }");
+    let printed = SyntaxPrinter::print(&parsed.file);
+    assert!(printed.contains("signal code: Bit<u8> = 0 where code <= 168;"), "{printed}");
 }

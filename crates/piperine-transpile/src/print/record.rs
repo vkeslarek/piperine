@@ -127,7 +127,8 @@ impl RecordPrinter {
                 let count = facts.count.unwrap_or(0);
                 Ok(format!("commits_.commit_element({index}, {}, {count}, {:?}, {value}, {after});", expressions.index_value(element)?, facts.path))
             }
-            None if expressions.facts[carrier as usize].resolved => Ok(format!("commits_.commit_drive({index}, {value}, {after});")),
+            // a field is committed alone: the drive is present since its initial value
+            None if expressions.facts[carrier as usize].resolved && target.is_none_or(|t| t.path.is_empty()) => Ok(format!("commits_.commit_drive({index}, {value}, {after});")),
             None => Ok(format!("commits_.commit({index}, {value}, {after});")),
         }
     }

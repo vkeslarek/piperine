@@ -144,6 +144,8 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) local_index: BTreeMap<DeclarationId, u32>,
     /// The frame whose names the code reads (`StructureTables::frames`): 0, the body's own module.
     pub(in crate::elaboration) frame: usize,
+    /// Inside the `where` of a signal: the signal, and the value being committed that its name reads (§5.1.11).
+    pub(in crate::elaboration) committed_value: Option<(crate::pom::DeclarationId, LoweredExpr)>,
     /// The values of the key params of the body being lowered (`structural.rs`): a condition that
     /// reads only these and constants is folded.
     pub(in crate::elaboration) keys: Bindings,
@@ -242,6 +244,7 @@ impl ValueScope {
             locals: Vec::new(),
             local_index: BTreeMap::new(),
             frame: 0,
+            committed_value: None,
             keys: Bindings::new(),
             unrolled: Bindings::new(),
             loop_ordinals: Vec::new(),

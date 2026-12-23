@@ -583,7 +583,8 @@ impl StructureLowering<'_, '_, '_> {
         let (child, below) = self.place_in_child(frame)?;
         // the child's own types are under its own generic arguments
         let outer = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
-        let held = self.digital().reached_carrier_type(frame, decl);
+        // an array of resolved carriers is no one carrier (`separate_array`)
+        let held = if self.digital().is_resolved_array(decl) { None } else { self.digital().reached_carrier_type(frame, decl) };
         self.state.constants.set_substitution(outer);
         let (value_type, count) = held?;
         if count == Some(0) {
@@ -606,11 +607,18 @@ impl StructureLowering<'_, '_, '_> {
     /// the child's net, bound to it once the child is placed (`place.rs`). `None` after a diagnostic.
     pub(in crate::elaboration) fn drivable_reached_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<u32> {
         let index = self.frame_carrier(frame, decl)?;
+        self.make_drivable(index, decl)?;
+        Some(index)
+    }
+
+    /// Makes the reached carrier `index`, which stands for the child's `pub` resolved signal `decl` or an element of its array, a
+    /// resolved carrier of the body. `None` after a diagnostic.
+    pub(in crate::elaboration) fn make_drivable(&mut self, index: u32, decl: DeclarationId) -> Option<()> {
         if matches!(self.state.digital.structure.carriers[index as usize].role, CarrierRole::Resolved { .. }) {
-            return Some(index);
+            return Some(());
         }
         let data = self.state.design.declaration_data(decl).clone();
-        let Some(CheckedType::Carrier { nature, .. }) = self.state.constants.typed_carrier(decl) else {
+        let Some(CheckedType::Carrier { nature, .. }) = self.state.constants.typed_carrier(decl).map(|ty| ty.innermost().clone()) else {
             self.internal_error("a drive of a child's item that is no carrier");
             return None;
         };
@@ -624,8 +632,8 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         };
         self.state.digital.structure.carriers[index as usize].role = CarrierRole::Resolved { driven: Some(driven), port: false };
-        self.state.digital.structure.resolved_carriers.push((index, decl, nature));
-        Some(index)
+        self.digital().record_resolved_carrier(index, decl, nature);
+        Some(())
     }
 
     /// The place `place` when it is `inst.name`, a resolved carrier of a placed child, lowered as a target of a drive: `None`
@@ -636,10 +644,14 @@ impl StructureLowering<'_, '_, '_> {
         if !matches!(self.state.design.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || self.state.types.carrier(*item).is_none() {
             return None;
         }
+        // an array of resolved carriers of the child is written element by element (`separate_elements.rs`)
+        if self.digital().is_resolved_array(*item) {
+            return None;
+        }
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
             let CarrierRole::Resolved { driven: Some(_), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
-            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() })
+            Some(PlaceTarget::of_carrier(carrier))
         });
         Some(target)
     }

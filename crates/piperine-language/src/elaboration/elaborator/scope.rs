@@ -47,6 +47,7 @@ impl ElaboratorScope {
         sub.values.frame = scope.values.frame;
         sub.values.unrolled = scope.values.unrolled.clone();
         sub.values.loop_ordinals = scope.values.loop_ordinals.clone();
+        sub.values.committed_value = scope.values.committed_value;
         sub.digital.ordinals = scope.digital.ordinals.clone();
         sub
     }

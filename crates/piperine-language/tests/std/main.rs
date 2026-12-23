@@ -2,6 +2,7 @@
 
 
 mod excerpts;
+mod fixed_point;
 mod galleries;
 mod library;
 

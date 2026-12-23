@@ -370,9 +370,9 @@ fn a_carrier_port_left_out_is_e0312_as_the_old_register_listing_was() {
 
 #[test]
 fn a_panic_fails_the_run_with_its_message() {
-    // core-std~dcd47b1a, core-std~a1e1672e: "fails the run with its message"
-    let source = "module Top() {}\ndigital for Top { on at(1u) { panic(\"the level is lost\"); } }\n";
-    let failed = Model::written("m.msl", source).run(Commands::transient(2e-6, None)).err().expect("a panic fails the run");
-    let said = format!("{failed:#}");
-    assert!(said.contains("E0105") && said.contains("the level is lost"), "{said}");
+    // core-std~dcd47b1a "In std::core: fails the run with its message."; core-std~a1e1672e "Fails the run with its
+    // message.": a reaction that runs `panic` fails the transient with the text it was given
+    let source = "module Top() {}\ndigital for Top { on at(1u) { panic(\"the run stops here\"); } }\n";
+    let faulty = Faulty::running("core-std~dcd47b1a", source, Commands::transient(2e-6, None));
+    assert!(faulty.given.iter().any(|reported| reported.message.contains("the run stops here")), "{:?}", faulty.given.iter().map(|reported| &reported.message).collect::<Vec<_>>());
 }

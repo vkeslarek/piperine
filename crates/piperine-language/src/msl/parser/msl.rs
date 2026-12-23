@@ -121,15 +121,16 @@ impl ModuleGrammar {
 
     // ---- module items -----------------------------------------------------------------------------
 
-    /// `signal name: sigtype = init;`
+    /// `signal name: sigtype = init where cond;`
     fn signal_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ModuleItemKind> {
         TokenInput::keyword(Keyword::Signal)
             .ignore_then(TokenInput::identifier())
             .then_ignore(TokenInput::punctuation(Punctuation::Colon))
             .then(TypeGrammar::signal_type(h))
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(h.expression.clone()).or_not())
+            .then(TokenInput::keyword(Keyword::Where).ignore_then(h.expression.clone()).or_not())
             .then_ignore(TokenInput::punctuation(Punctuation::Semi))
-            .map(|((name, ty), init)| ModuleItemKind::Signal { name, value_type: ty, initial_value: init })
+            .map(|(((name, ty), init), where_)| ModuleItemKind::Signal { name, value_type: ty, initial_value: init, where_ })
             .boxed()
     }
 

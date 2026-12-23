@@ -7,7 +7,7 @@
 
 use piperine_ir::{CarrierRole, ValueType};
 use piperine_solver::device_authoring::IntrospectValue;
-use piperine_solver::prelude::ParamValue;
+use piperine_solver::prelude::{ParamValue, ParamWrite};
 
 use piperine_solver::prelude::CircuitInstance;
 
@@ -18,7 +18,7 @@ use crate::params::{Changed, Derive, Params};
 use crate::failure::Failure;
 use piperine_language::types::LogicPattern;
 use crate::request::RequestAnalysis;
-use crate::session::{ParamPath, ParamTarget, Session};
+use crate::session::{HostWrite, ParamPath, ParamTarget, Session};
 
 /// A `set` the host scheduled at `at > 0`, as it gave it.
 #[derive(Debug, Clone)]
@@ -126,7 +126,7 @@ impl Session {
                 return Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s: a leaf of a composite param is set before the run (at = 0)") });
             }
             let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
-            return Session::set_leaf(&mut self.params, &self.compiled, circuit, &param, leaf, &LeafInput::Number(value));
+            return HostWrite::one(&mut self.params, &self.compiled, circuit, |write| Session::give_leaf(write, &param, leaf, &LeafInput::Number(value)));
         }
         if at > 0.0 {
             // the values a timed set derives depend on every other set due before it, whatever the
@@ -144,7 +144,7 @@ impl Session {
         }
         let derive = &self.compiled;
         let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
-        Session::set_param(&mut self.params, derive, circuit, &param, value)
+        HostWrite::one(&mut self.params, derive, circuit, |write| Session::give_number(write, &param, value))
     }
 
     /// Sets the param `path` to `text`, read as its type reads it (D24), before the run: an
@@ -160,28 +160,34 @@ impl Session {
         let ir = self.ir.clone();
         let derive = &self.compiled;
         let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
-        Session::set_text_param(&mut self.params, derive, circuit, &ir, &param, text)
+        HostWrite::one(&mut self.params, derive, circuit, |write| Session::give_text(write, &ir, &param, text))
     }
 
     /// What every timed `set` of `sets` changes, in time order (the order given between equal
     /// times): each is derived against `table` as it is at its time, the sets due before it
-    /// applied, and each changed param is checked against the param's `where` on `circuit`
+    /// applied, and every `where` reached is judged on `circuit` over the values that stand then
     /// (`E0802`). The first set's own param comes first among its changes.
     pub(crate) fn timed_changes(table: &Params, derive: &dyn Derive, circuit: &CircuitInstance, sets: &[TimedSet]) -> Result<Vec<TimedChange>, Failure> {
         let mut ordered: Vec<&TimedSet> = sets.iter().collect();
         ordered.sort_by(|a, b| a.at.total_cmp(&b.at));
         let mut working = table.clone();
         let mut scheduled = Vec::new();
+        // what the circuit will hold at each set's time: every set due up to it, the later value of a param in place
+        let mut standing: Vec<Changed> = Vec::new();
         for set in ordered {
             let changes = working.changes(&set.path.instance, &set.path.param, set.value, derive)?;
-            let absorbed = working.absorbs(&set.path.instance, &set.path.param);
             for change in &changes {
-                let written = !Session::unwritten(circuit, change, absorbed);
+                let written = !Session::unwritten(circuit, change, working.absorbs(&change.instance, &change.param));
                 if written {
-                    let refused = |error| Failure::Host { code: "E0802", message: format!("`{}` refuses the value {}: {error}", change.label(), change.value) };
-                    circuit.check_set(&change.instance, &change.param, &change.param_value()).map_err(refused)?;
+                    standing.retain(|held| held.instance != change.instance || held.param != change.param);
+                    standing.push(change.clone());
                 }
                 scheduled.push(TimedChange { change: change.clone(), at: set.at, written });
+            }
+            let writes: Vec<ParamWrite> = standing.iter().map(HostWrite::param_write).collect();
+            if let Err(refusal) = circuit.check_together(&writes) {
+                let given = [(set.path.label(), set.value.to_string(), changes[0].clone())];
+                return Err(HostWrite::refused(refusal, &standing, &given, &working));
             }
             working.apply(&changes);
         }

@@ -1390,16 +1390,20 @@ the error of the rule that applies (`E0161`, `E0180`, `E0187`).
   the two forms of absence never mix inside one value.
 - **§3.3.4 A carrier, a drive and a param start with a value.** The value is the initial value
   written, or `Default::default()` of the type
-  ([Appendix H.8](appendix_h_library.md#h8-traits)). A type that does not
-  implement `Default` requires the initial value, and its absence is `E0187` naming the
-  carrier and the trait. The value is given once, by the carrier's driver
-  ([§5.2.3](part_ii_carriers.md#52-drives)): `E0187` is for a driver that gives none, never for a
-  carrier an undelayed definition drives (its first evaluation, §8.2.29, is its first value) nor
-  for a signal whose `out` port in a child holds the initial value. An array of carriers is `K`
-  carriers and the rule holds per element: an element no undelayed definition and no `out` port
-  names has neither value nor initial value, and `E0187` names it (`b[1..4]`). A length that is a generic argument or a param is known per instance, so the elements are judged there, and `E0187` names the instance (`b[1..4]` in `M::<4>`); so are elements named through a generation index. `Option<T>`, `Logic<N>`, `()`, and a tuple, an array or a struct whose
-  parts all implement `Default`, implement it; **`bool`, `UInt<N>`, `Int<N>`, `Float<N>` and
-  `str` do not implement `Default`.** In this the language differs from Rust on purpose: a
+  ([Appendix H.8](appendix_h_library.md#h8-traits)). The ownership table of
+  [§8.2.10](part_iii_structure.md#82-the-body) states who drives what and what `= expr` means per
+  declaration; this rule states the default. A type that does not implement `Default` requires
+  the initial value, and its absence is `E0187` naming the carrier and the trait, except for what
+  the table excepts: a carrier an undelayed definition drives (its first evaluation, §8.2.29, is
+  its first value), a signal whose `out` port in a child holds the initial value, and a param
+  whose type implements `Omittable`, which is `Omittable::omitted()` (`None` for `T?`). An array
+  of carriers is `K` carriers and the rule holds per element: an element no undelayed definition
+  and no `out` port names has neither value nor initial value, and `E0187` names it (`b[1..4]`).
+  A length that is a generic argument or a param is known per instance, so the elements are
+  judged there, and `E0187` names the instance (`b[1..4]` in `M::<4>`); so are elements named
+  through a generation index. `Option<T>`, `Logic<N>`, `()`, and a tuple, an array or a struct
+  whose parts all implement `Default`, implement it; **`bool`, `UInt<N>`, `Int<N>`, `Float<N>`
+  and `str` do not implement `Default`.** In this the language differs from Rust on purpose: a
   register with no reset value has no meaning that a number can express, so the source says
   which one it has.
 - **§3.3.5 Control takes a `bool`.** The condition of an `if` or a `while`, a guard, and an
@@ -1849,7 +1853,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8), or of a constant read or an associated function called through a type or a type parameter (§3.7.1, §3.7.9): two `impl`s of one trait for a named type, two bounds (or two supertrait clauses) that give one trait other arguments | elaboration |
-| `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4) | elaboration |
+| `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4); an operand of a module of a type that is no value type (§8.1.4) | elaboration |
 
 **Examples**
 

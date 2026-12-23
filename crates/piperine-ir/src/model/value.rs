@@ -195,7 +195,11 @@ pub enum Expression {
     /// one its position asks for.
     Panic {
         /// The message, a value of type `str`.
-        message: ExpressionId
+        message: ExpressionId,
+        /// A `bool`, an integer or an `f64` whose text follows the message: the value a signal's `where` refused
+        /// (§5.1.11). `None` for a `panic` of the source.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shown: Option<ExpressionId>
     },
     /// `same(a, b)` (§22.1.4): every level has the same value. `a` and `b` have one type; the
     /// result is a `bool`.
@@ -488,7 +492,7 @@ impl Expression {
             Expression::Tuple(parts) | Expression::Array(parts) | Expression::StructOf { fields: parts, .. } | Expression::VariantOf { fields: parts, .. } => parts.clone(),
             Expression::ArrayRepeat { element, .. } => vec![*element],
             Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } | Expression::Unwrap { expression, .. } => vec![*expression],
-            Expression::Panic { message } => vec![*message],
+            Expression::Panic { message, shown } => std::iter::once(*message).chain(*shown).collect(),
             Expression::Default(_) => Vec::new(),
             Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
@@ -519,7 +523,7 @@ impl Expression {
             Expression::LevelCast { to, tags, part, .. } => Expression::LevelCast { expression: at(0), to: to.clone(), tags: tags.clone(), part: *part },
             Expression::Binary { operator, .. } => Expression::Binary { operator: *operator, left: at(0), right: at(1) },
             Expression::Unwrap { variant, field, message, .. } => Expression::Unwrap { expression: at(0), variant: *variant, field: *field, message: message.clone() },
-            Expression::Panic { .. } => Expression::Panic { message: at(0) },
+            Expression::Panic { shown, .. } => Expression::Panic { message: at(0), shown: shown.map(|_| at(1)) },
             Expression::Same { .. } => Expression::Same { first: at(0), second: at(1) },
             Expression::If { .. } => Expression::If { condition: at(0), then: at(1), otherwise: at(2) },
             Expression::Block { statements, .. } => Expression::Block { statements: statements.clone(), value: operands.first().copied() },

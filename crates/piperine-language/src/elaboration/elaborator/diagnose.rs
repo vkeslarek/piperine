@@ -135,6 +135,14 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
+    /// [`internal_error`](Self::internal_error) for something that gave nothing while the run has reported nothing: what an earlier
+    /// diagnostic explains is not reported again, and nothing vanishes silently.
+    pub(in crate::elaboration) fn unexplained(&mut self, what: &str) {
+        if self.state.diagnostics.is_empty() {
+            self.internal_error(what);
+        }
+    }
+
     /// `P0001` at `span`, naming `form`: a construct inside the type-checked subset that elaboration does not lower.
     pub(in crate::elaboration) fn refuse(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>) {
         self.report(file, Refusal::of(form).diagnostic(span));

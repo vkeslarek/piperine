@@ -115,7 +115,8 @@ impl ConstEval<'_, '_> {
         let is_port = matches!(self.design.declaration_data(decl).kind, DeclarationKind::Port(_));
         match bindings.get(decl) {
             Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::without_row(expr, "a composite value input in a const expression")),
-            Some(value) if is_port => Ok(value),
+            // a signal is bound only where its `where` judges a value (§5.1.11)
+            Some(value) => Ok(value),
             // a value input no caller bound is an unknown of a probe (`presence.rs`)
             None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(expr, decl)),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),

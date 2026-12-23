@@ -36,6 +36,11 @@ impl ModuleTyping<'_, '_> {
         let item = self.state.design.declaration_data(child).clone();
         // a bundle is no value, carrier or node: its fields are the items (`pom/bundles.rs`)
         if self.state.design.is_bundle_owner(child) || self.state.design.is_bundle_group(child) {
+            if let (DeclarationKind::Signal(signal), ItemPhase::Declarations) = (&item.kind, phase)
+                && let Some(condition) = signal.where_
+            {
+                self.carriers().where_on_another_signal(condition, "a `where` stands on a signal of one carrier, not on a bundle (§5.1.11)");
+            }
             return;
         }
         match (&item.kind, phase) {

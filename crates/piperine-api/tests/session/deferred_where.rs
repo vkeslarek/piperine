@@ -93,7 +93,7 @@ fn a_param_flag_that_makes_a_deferred_where_false_is_refused_and_one_that_keeps_
     let design = ScaleDesign::with("3.0");
     // the refusal names the check by the param it judges, `k` of `Scale`, not by the placer's `g` or its first param
     let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("u.g", "-5")]), "u.g");
-    assert!(text.contains("check:Scale#[0].k"), "{text}");
+    assert!(text.contains("where condition Top.u.Scale#[0].k is false"), "{text}");
     let table = ScaleDesign::run(&design, &[("u.g", "5")]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 5.0).abs() < 1e-9, "{table:?}");
 }
@@ -107,5 +107,5 @@ fn a_laplace_denominator_that_ends_in_zero_is_refused() {
     let table = ScaleDesign::run(&design, &[]).unwrap_or_else(|f| panic!("{f}"));
     assert!((ScaleDesign::output(&table) - 1.0).abs() < 1e-9, "{table:?}");
     let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("line.c", "0")]), "line.c");
-    assert!(text.contains("check:laplace_nd#[0].den") && !text.contains("check:r"), "{text}");
+    assert!(text.contains("where condition Top.line.laplace_nd#[0].den is false") && !text.contains("where condition Top.line.r "), "{text}");
 }

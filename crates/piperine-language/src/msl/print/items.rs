@@ -12,7 +12,7 @@ impl SyntaxPrinter<'_> {
                     .iter()
                     .map(|a| match a {
                         GenericArgument::Type(t) => self.value_type(t),
-                        GenericArgument::Const(e) => self.expression(e),
+                        GenericArgument::Const(e) => Self::braced_argument(self.expression(e)),
                     })
                     .collect();
                 // `<-` is the commit operator: a leading minus needs a space.
@@ -24,6 +24,15 @@ impl SyntaxPrinter<'_> {
                 let ret = output.as_ref().map_or(String::new(), |o| format!(" -> {}", self.value_type(o)));
                 format!("({}){ret}", items.join(", "))
             }
+        }
+    }
+
+    /// The printed generic argument `argument`: a braced expression that laid out as one line between its braces is
+    /// written `{ e }`; anything longer, a comment inside included, keeps the block's lines.
+    fn braced_argument(argument: String) -> String {
+        match argument.strip_prefix("{\n").and_then(|rest| rest.strip_suffix("\n}")).map(str::trim) {
+            Some(inner) if !inner.contains('\n') && !inner.contains("//") => format!("{{ {inner} }}"),
+            _ => argument,
         }
     }
 

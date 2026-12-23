@@ -59,10 +59,10 @@ impl ValueLowering<'_, '_, '_> {
         lowered
     }
 
-    /// `panic(message)` at the type `ty` the check gave the call: it diverges as an exit does, so a position that asks for
+    /// `panic(message)`, the text followed by the value of `shown` when the fault shows one, at the type `ty` the check gave the call: it diverges as an exit does, so a position that asks for
     /// another type still gets it.
-    pub(in crate::elaboration) fn emit_panic(&mut self, message: LoweredExpr, ty: &ValueType, origin: piperine_ir::IrOrigin) -> LoweredExpr {
-        let exit = Expression::Panic { message };
+    pub(in crate::elaboration) fn emit_panic(&mut self, message: LoweredExpr, shown: Option<LoweredExpr>, ty: &ValueType, origin: piperine_ir::IrOrigin) -> LoweredExpr {
+        let exit = Expression::Panic { message, shown };
         let lowered = self.emit_exit(exit.clone(), origin);
         let fitted = self.fit_to(lowered, ty);
         self.note_exit(fitted, exit);

@@ -219,21 +219,27 @@ fn sm03_ac1_ac_noise_and_pss_give_the_variable_its_operating_point_value() {
 }
 
 #[test]
-fn sm03_ac1_a_let_that_reads_an_array_carrier_is_p0001_by_name() {
-    // GAPS.md H20: the variable's writer is an analog function, and an analog function reads no array pin (ABI §7.3,
-    // condition 3), so the path is refused by name, never an empty column
-    let source = "pub module Reader() { signal mem: [Bit<u8>; 2] = [3; 2]; let first = mem[0]; }\nmodule Top() { let r = Reader(); }\n";
+fn sm03_ac1_a_let_that_reads_an_array_of_carriers_is_read_by_path() {
+    // §21 rule 5, ABI §7.3 condition 3: the variable's writer is an analog function and reads no array pin, so each element is
+    // read through its mirror. `first` reads a constant element, `chosen` the element the carrier `at` names, `word` an element
+    // of one carrier that holds an array, `all` the whole array
+    let source = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+        pub module Reader() { signal mem: [Bit<u8>; 3] = [3, 5, 7]; signal at: Bit<u2> = 2; signal bus: Bit<[u8; 2]> = [9, 4];\n\
+        let first = mem[0]; let chosen = mem[at]; let word = bus[1]; let all = mem; }\n\
+        module Top() { signal a: Electrical; let v1 = Vsource(a, gnd); let r = Reader(); }\n";
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("reader.msl");
     std::fs::write(&file, source).expect("write");
     let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["r.first".into()], ..RequestOverrides::default() };
+    let print = ["r.first", "r.chosen", "r.word", "r.all"].map(String::from).to_vec();
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    match Session::open(&project, &spec, &CompileCache::shared().settings()) {
-        Err(Failure::Host { code, message }) => assert!(code == "P0001" && message.contains("`Top.r.first`") && message.contains("H20"), "{code}: {message}"),
-        Err(other) => panic!("not the P0001 of H20: {other}"),
-        Ok(_) => panic!("`Top.r.first` reads an array carrier"),
-    }
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let value = |k: usize| &table.rows[k][1];
+    assert_eq!((value(0), value(1), value(2)), (&TableCell::Integer(3), &TableCell::Integer(7), &TableCell::Integer(4)), "{table:?}");
+    let all = [("[0]".to_string(), TableCell::Integer(3)), ("[1]".to_string(), TableCell::Integer(5)), ("[2]".to_string(), TableCell::Integer(7))];
+    assert_eq!(TypedLets::leaves(value(3)), all);
 }
 
 #[test]

@@ -82,6 +82,8 @@ fn six_slice_bodies_equal_their_hand_built_fixtures() {
     let ir = BuckElaboration::buck_ir();
     let print = ir.print_structural();
     let pid = vec![FixtureComparison::standard_library_rise_guard("tick")];
+    let integer_pid_source = format!("{}\n{}", BuckSource::spec(), BuckSource::module_with_digital(BuckSource::INTEGER_CONTROL, "Pid"));
+    let integer_pid = SourceElaboration::ir(&integer_pid_source, "Pid").print_structural();
     let cases: [(&str, &str, Vec<(String, String)>); 6] = [
         ("osc", "Osc", vec![]),
         ("gate_driver", "GateDriver", GATE_DRIVER_INITIAL_VALUES.map(FixtureComparison::pair).to_vec()),
@@ -93,10 +95,12 @@ fn six_slice_bodies_equal_their_hand_built_fixtures() {
     for (file, body, differences) in cases {
         let header = format!("body {body}");
         let mut expected = FixtureComparison::item(&BuckSource::golden(file), &header);
+        // the fixture of `Pid` is the integer compensator, which the package writes in fixed point (FIX-01)
+        let elaborated = if body == "Pid" { &integer_pid } else { &print };
         for difference in &differences {
             expected = FixtureComparison::replace_once(&expected, difference);
         }
-        FixtureComparison::assert_same(body, &expected, &FixtureComparison::item(&print, &header));
+        FixtureComparison::assert_same(body, &expected, &FixtureComparison::item(elaborated, &header));
     }
 }
 

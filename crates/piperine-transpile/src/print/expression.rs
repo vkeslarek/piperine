@@ -35,6 +35,7 @@ use piperine_ir::{ValueAnalysisKind,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
 
+use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
 use crate::print::expression::carrier_array::{CarrierFacts, ElementRead};
@@ -244,8 +245,13 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// The printer of the code of a drive or an event of `body`: its locals are the body's, a
-    /// real is a plain `f64`.
+    /// The printer of the code of a drive of `body`: its locals are the drives' (`Body::drive_locals`), a real is a
+    /// plain `f64`.
+    pub fn of_drive(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
+        Self::of_digital(ir, body).with_locals(body, body.drive_locals())
+    }
+
+    /// The printer of the code of an event of `body`: its locals are the body's, a real is a plain `f64`.
     pub fn of_digital(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
         ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
     }
@@ -900,7 +906,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
-            Expression::Panic { message } => self.panic_with(e, *message),
+            Expression::Panic { message, shown } => self.panic_with(e, *message, *shown),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),
@@ -1137,7 +1143,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// `panic(message)`: the fault of the run naming the text `message` holds, spelled in place when it is one text,
     /// else read from the design's text table by the value `message` computes. Its type is written when it has one: an
     /// operand or a method receiver gives Rust nothing to take the type of what never returns from.
-    fn panic_with(&self, e: ExpressionId, message: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+    fn panic_with(&self, e: ExpressionId, message: ExpressionId, shown: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
         let written = match self.ir.expression(message) {
             Expression::Integer(index) => u32::try_from(*index).ok().and_then(|index| self.ir.text(index)),
             _ => None,
@@ -1146,12 +1152,16 @@ impl<'a> ExpressionPrinter<'a> {
             Some(written) => format!("{written:?}.to_string()"),
             None => format!("{}.to_string()", self.held_text(message)?),
         };
+        let text = match shown {
+            Some(shown) => FaultText { printer: self }.followed_by(text, shown)?,
+            None => text,
+        };
         let ty = self.ir.expression_type(e);
         if *ty == ValueType::Unit {
             return Ok(ExpressionPiece::new(format!("runtime::Panic::raise({text})"), Precedence::Atom));
         }
         let ty = self.rust_type(ty, &self.path)?;
-        Ok(ExpressionPiece::new(format!("({{ let never: {ty} = runtime::Panic::raise({text}); never }})"), Precedence::Atom))
+        Ok(ExpressionPiece::new(format!("runtime::Panic::raise_as::<{ty}>({text})"), Precedence::Atom))
     }
 
     /// The text the `str` value `expr` holds, read from the design's table.

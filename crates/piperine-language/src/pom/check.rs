@@ -312,7 +312,7 @@ impl Refs {
             }
             DeclarationKind::Signal(s) => {
                 self.types.push(s.value_type);
-                self.expressions.extend(s.initial_value);
+                self.expressions.extend(s.initial_value.into_iter().chain(s.where_));
             }
             DeclarationKind::Let(l) => {
                 self.patterns.push(l.pattern);
