@@ -360,7 +360,7 @@ fn own01_ac5_initial_value_definition_commit_connection_written_array() {
     assert_eq!((grid.1, ir.aggregate(values).parts.clone()), (Some(4), [1, 2, 3, 4].map(TypeConstant::Integer).to_vec()));
     // a definition is one drive per element, of the element of the value: `s[1]` reads `y` and nothing else
     let printed = ir.print_structural();
-    for drive in ["drive s[0] = x", "drive s[1] = y", "drive t[0] = x after ", "drive t[1] = y after ", "drive g[0] = s[0]", "drive g[1] = s[1]", "drive g[2] = y", "drive g[3] = x"] {
+    for drive in ["drive s[0] = x", "drive s[1] = y", "drive t[0] = x after ", "drive t[1] = y after ", "drive g[0] = s[0u64]", "drive g[1] = s[1u64]", "drive g[2] = y", "drive g[3] = x"] {
         assert_eq!(printed.lines().filter(|line| line.trim_start().starts_with(drive)).count(), 1, "`{drive}`:\n{printed}");
     }
     // a commit is one statement for the elements it names, in a loop over them: of a row at a run-time index, and of the whole

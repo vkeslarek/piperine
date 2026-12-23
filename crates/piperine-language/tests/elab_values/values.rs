@@ -577,7 +577,7 @@ fn the_surveyed_methods_fold_over_constants() {
 fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closure_literal() {
     // §3.8.6, Appendix H: `F: Fn(T) -> U` admits a closure, a function's name and a closure variable, so the rows of
     // `Option`, `bool` and the iterators do. A literal is inlined; anything else is called as a function value, and no
-    // closure literal is needed. `expect` takes any `str` elaboration knows: a literal or a `const`.
+    // closure literal is needed.
     let shared = "fn inc(v: u8) -> u8 { v + 1 }\nfn nine() -> u8 { 9 }\nfn small(v: u8) -> bool { v < 3 }\n";
     for (item, call) in [
         ("fn viamap(c: u8) -> u8 { let o = if c > 1 { Some(c) } else { None }; let m = o.map(inc); m.unwrap_or(0) }", "viamap(2)"),
@@ -587,7 +587,6 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
         ("fn viafilter(a: [u8; 3]) -> usize { a.iter().filter(small).map(inc).count() }", "viafilter([1, 2, 3])"),
         ("fn viafold(a: [u8; 3]) -> u8 { let step = |acc: u8, x: u8| acc + x; a.iter().fold(0, step) }", "viafold([1, 2, 3])"),
         ("fn viaany(a: [u8; 3]) -> bool { a.iter().any(small) && a.iter().all(small) }", "viaany([1, 2, 3])"),
-        ("const WHY: str = \"it is there\";\nfn named(o: Option<u8>) -> u8 { o.expect(WHY) }", "named(Some(3))"),
     ] {
         let source = ElaborationForms::reaching(&format!("{shared}{item}"), &[call]);
         if let Err(refused) = SourceElaboration::run(&source, "Top") {
@@ -603,8 +602,13 @@ fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
     // comparisons. `Option::expect` left the library (CHK-01 AC 6).
     let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(c: bool) -> u8 { if c { 1 } else { panic(why()) } }", &["f(true)"]);
     let ir = SourceElaboration::ir(&read, "Top");
-    let written: Vec<Option<&str>> = ir.expressions().filter_map(|e| match e { Expression::Panic { message, .. } => Some(match ir.expression(*message) { Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")), _ => None }), _ => None }).collect();
-    assert_eq!(written, [Some("it is there")]);
+    let read = Read { ir: &ir };
+    let written: Vec<Option<&str>> = read
+        .reach_through_calls(read.body_of("f"))
+        .into_iter()
+        .filter_map(|e| match ir.expression(e) { Expression::Panic { message, .. } => Some(match ir.expression(*message) { Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")), _ => None }), _ => None })
+        .collect();
+    assert_eq!(written, [Some("it is there")], "{ir}");
     let items = "fn pick(c: bool) -> str { if c { \"b\" } else { \"a\" } }\n\
                  fn failed(c: bool) -> u8 { if c { panic(pick(c)) } else { 1 } }\n\
                  fn ordered(c: bool) -> bool { pick(c) < \"b\" }\n\

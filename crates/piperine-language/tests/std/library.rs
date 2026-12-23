@@ -1332,11 +1332,13 @@ impl OperatorImpls {
 fn every_number_type_implements_its_operators() {
     let design = StdDesign::embedded();
     let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
-    for operator in ["Add", "Sub", "Mul", "Div"] {
-        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex"]), "`{operator}` is implemented for each number family and for `Complex` (§22.14)");
+    // `SFix` and `UFix` add, subtract and multiply, and declare no `Div` (§22.1.9 rule 3)
+    for operator in ["Add", "Sub", "Mul"] {
+        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex", "SFix<N, F>", "UFix<N, F>"]), "`{operator}` is implemented for each number family, `Complex` (§22.14) and the fixed-point types");
     }
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Div"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex"]), "`Div` is implemented for each number family and for `Complex` (§22.14)");
     assert_eq!(OperatorImpls::self_types(&design, "traits::Rem"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`Rem` is implemented for each number family");
-    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>", "Complex"]), "`Neg` has no unsigned impl");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>", "Complex", "SFix<N, F>"]), "`Neg` has no unsigned impl");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialEq"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Logic<N>", "bool", "str"]), "the numbers, `bool` and `str` in `std::numbers`, and `Logic<N>` in `std::logic`");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialOrd"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "str"]), "`bool` has no ordering");
 }

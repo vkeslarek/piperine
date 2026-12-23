@@ -345,15 +345,13 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
 
 #[test]
 fn expect_is_typed_from_its_declared_signature() {
-    // §3 rule 10: `expect(self, msg: str)` is typed as the declaration writes it. A text that is no `str` is the ordinary
-    // `E0180` mismatch on `msg`; a `str` that is not a literal (a `str` param) checks, and the elaborator reads its text
-    // where it knows it.
-    let (src, d) = CheckedSource::body_diagnostics("", "let r = Some(1.0).expect(3);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"], "{src}");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "3");
-    assert!(d[0].diagnostic.message.contains("str"), "{}", d[0].diagnostic.message);
-    let src = CheckedSource::source("fn h(o: Option<u8>, s: str) -> u8 { o.expect(s) }", "let r = h(Some(3), \"msg\");");
-    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&src)), Vec::<String>::new(), "{src}");
+    // CHK-01 AC 6: `Option::expect` left the library, so no `impl` declares it and a call of it is `E0161`, whatever its
+    // message; the name of this test is the one the proofs of earlier features cite.
+    for message in ["3", "\"msg\""] {
+        let (src, d) = CheckedSource::body_diagnostics("", &format!("let r = Some(1.0).expect({message});"));
+        assert_eq!(CheckedSource::codes(&d), ["E0161"], "{src}");
+        assert!(d[0].diagnostic.message.contains("no method `expect`"), "{}", d[0].diagnostic.message);
+    }
 }
 
 #[test]
