@@ -5,6 +5,10 @@ One table of cases; each case writes a `.cir` (ngspice) and a `.msl` (the twin) 
 `matrix.toml`. Run: python3 gen.py (from this directory).
 """
 import copy, os, re, sys, shutil
+
+# ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
+# at the corners of a pulse: every transient deck solves each step to these
+TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from params import read
 from card import card
@@ -42,7 +46,9 @@ class Case:
     """One twin: its circuit, card overrides and cells."""
 
     def __init__(self, name, condition, variant='floating', kind='direct', bias=None, analysis=None, overrides=None,
-                 instance=None, cells=None, temp=None, l=L0, w=W0, ac=None, drop=(), ic=None, off=False, pmos=None):
+                 instance=None, cells=None, temp=None, l=L0, w=W0, ac=None, drop=(), ic=None, off=False, pmos=None,
+                 polarities=('nmos', 'pmos')):
+        self.turned = False
         self.name, self.condition, self.variant, self.kind = name, condition, variant, kind
         self.bias = dict(vd=0.0, vg=0.0, ve=0.0, vp=0.0, vs=0.0) | (bias or {})
         self.analysis = analysis
@@ -50,6 +56,7 @@ class Case:
         self.instance = instance or {}
         self.cells = cells
         self.temp, self.l, self.w, self.ac, self.drop, self.ic, self.off = temp, l, w, ac, set(drop), ic, off
+        self.polarities = polarities
         self.pmos = pmos or {}  # the values that replace the overrides on the pmos twin, where the C reads a signed quantity
 
 
@@ -58,6 +65,16 @@ CASES = []
 
 def add(*args, **kwargs):
     CASES.append(Case(*args, **kwargs))
+
+
+def turn(*names):
+    """The named cases again with the drain and the source of the device exchanged, so the same rig holds the mode the C reaches by
+    swapping them: which side each current, charge, resistance and noise source lands on, and which side's params it reads."""
+    for name in names:
+        case = copy.copy(next(c for c in CASES if c.name == name))
+        case.name, case.turned = f'turned_{name}', True
+        case.condition = f'{case.condition}; the drain and the source of the device exchanged, so the sources of the drain drive its source'
+        CASES.append(case)
 
 
 def dc(source, start, stop, step):
@@ -282,6 +299,20 @@ add('reported_op_reverse', 'the operating point in reverse mode, vgs = 1.0 V, vd
 # ngspice makes after it at vbs = vbsusr (ledger B4SOI-4: the module's evaluation vbsusr_load, read under is_operating_point())
 add('reported_op_vbsusr', 'the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V, m = 1e6: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve', kind='op', bias=dict(vd=1.0, vg=1.0),
     instance={'vbsusr': 0.1, 'm': 1e6}, cells=[(REPORTED_CURRENTS, 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])
+# the reported charges and capacitances are of one device whatever m is (b4soiask.c 85-126): w = 0.1 m and l = 1 um lift them to 1e-9 F
+# and above the floor. Left out: igb, capbd and capbs, which ngspice writes nowhere (b4soiask.c 121-126, 307) and reports as 0,
+# and qg, which it names (b4soi.c 73) and serves by no case; the library gives the three zeros and the gate charge.
+REPORTED_CHARGES = [f'@m1[{n}=device.{n}]' for n in ('cgg', 'cgd', 'cgs', 'cbg', 'cbd', 'cbs', 'cdg', 'cdd', 'cds', 'qb', 'qd', 'qs')]
+for vd, tag, words in ((0.1, 'linear', 'in the linear region'), (-0.5, 'reverse', 'in reverse mode')):
+    add(f'reported_charges_{tag}', f'the reported charges and capacitances {words}, vgs = 1.0 V, vds = {vd} V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value', kind='op', bias=dict(vd=vd, vg=1.0), l=1e-6, w=0.1,
+        cells=[(REPORTED_CHARGES, 'AC_MAGNITUDE')])
+add('reported_gate_currents', 'the reported gate currents (igs, igd, igcs, igcd) with igcmod 1 and the tunnelling values of gate_current_igbmod1_igcmod1 at vgs = 1.5 V, vds = 0.3 V, w = 10 um, m = 1e6: the quantities ngspice reports, by value', kind='op', bias=dict(vd=0.3, vg=1.5), w=W_GATE,
+    overrides={'igbmod': 1, 'igcmod': 1} | IGC, instance={'m': 1e6}, cells=[([f'@m1[{n}=device.{n}]' for n in ('igs', 'igd', 'igcs', 'igcd')], 'DC_CURRENT')])
+for vd, vg, vp, name, words in ((1.2, -0.6, 0.0, 'igidl', 'the drain'), (-1.2, -1.8, -1.2, 'igidl', 'the drain (reverse mode: the source node)'), (0.1, -1.4, -0.4, 'igisl', 'the source')):
+    tag = name + ('_reverse' if vd < 0.0 else '')
+    add(f'reported_{tag}', f'the reported gate-induced leakage of {words}, {name}, with the values of gisl_gidlmod1 at vgs = {vg} V, vds = {vd} V, w = 10 um: the quantity ngspice reports, by value (of one device: b4soiask.c 292-297 do not scale it by m)', kind='op', variant='contact',
+        bias=dict(vd=vd, vg=vg, vp=vp), w=W_GATE,
+        overrides={'gidlmod': 1, 'agidl': 1e-9, 'bgidl': 1e9, 'egidl': 0.6, 'rgidl': 0.8, 'kgidl': 0.1, 'fgidl': 0.2, 'agisl': 2e-9, 'bgisl': 5e8, 'egisl': 0.4, 'rgisl': 0.9, 'kgisl': 0.3, 'fgisl': 0.05}, cells=[([f'@m1[{name}=device.{name}]'], 'DC_CURRENT')])
 for l, w, tag in ((0.04e-6, 5e-6, 'short_wide'), (1e-6, 0.2e-6, 'long_narrow'), (1e-6, 5e-6, 'long_wide'), (0.1e-6, 1e-6, 'middle')):
     add(f'geometry_{tag}', f'geometry {tag.replace("_", " ")} (l = {l*1e6:g} um, w = {w*1e6:g} um): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, l=l, w=w, cells=DC_I('i(vd)'))
 # The length and width reductions: each term ~1 nm at l = 0.1 um, w = 1 um.
@@ -361,6 +392,7 @@ add('ac_body_node_squares', 'nrb = 3 squares of rbsh = 2e5 between the body node
 # paramchk 1 lets b4soicheck.c change values: 534-541 set a2 above 1 to 1 (and a1 to 0, which a2 = 1 hides), 575-589 zero a negative cgdo, cgso or cgeo
 add('ac_paramchk_overlaps', 'paramchk 1 zeroing the negative overlaps cgdo = -2e-10, cgso = -1e-10, cgeo = -1e-10: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'paramchk': 1, 'cgdo': -2e-10, 'cgso': -1e-10, 'cgeo': -1e-10}, cells=AC_I('i(vg)', 'i(vd)'))
 add('paramchk_saturation', 'paramchk 1 clamping a2 = 1.2 to 1: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'paramchk': 1, 'a2': 1.2}, cells=DC_I('i(vd)'))
+add('paramchk_saturation_low', 'paramchk 1 raising a2 = 0.001 to 0.01: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'paramchk': 1, 'a2': 0.001}, cells=DC_I('i(vd)'))
 add('ac_self_heating', 'self-heating: the admittances from the drain at vgs = 1.2 V, vds = 1.0 V (the thermal pole)', variant='heating', bias=dict(vg=1.2, vd=1.0), analysis=('ac', 'dec 5 1e3 1e10'), ac='vd', overrides={'shmod': 1}, cells=AC_I('i(vd)'))
 for soimod in (1, 2):
     # soimod 2 removes the body, and with it the back-gate coupling: i(ve) is 0
@@ -393,18 +425,19 @@ for tag, desc, ov in NOISE_CASES:
 add('noise_body_contact_resistive', 'the output noise with the body behind rbody = 1e5, rhalo = 1e13, rbsh = 3e5 (the rbody source of b4soinoi.c 308-314), vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'rbody': 1e5, 'rbsh': 3e5, 'rhalo': 1e13}, cells=NOISE)
 # the thermal noise of rbdb and rbsb (b4soinoi.c 288-298) reaches the drain through the junction capacitances, above 1e9 Hz on a
 # wide device; that of rbsb needs the inner source off the ground (rsh nrs = 400 ohm)
-add('noise_rbodymod1', 'the output noise of the body network (rbodymod 1, rbdb = rbsb = 1e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=('noise', 'dec 5 1e3 1e11'), w=1e-5, overrides={'rbodymod': 1, 'rbdb': 1e3, 'rbsb': 1e3, 'rsh': 200.0}, instance={'nrs': 2.0}, cells=NOISE)
+add('noise_rbodymod1', 'the output noise of the body network (rbodymod 1, rbdb = 1e3, rbsb = 3e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=('noise', 'dec 5 1e3 1e11'), w=1e-5, overrides={'rbodymod': 1, 'rbdb': 1e3, 'rbsb': 3e3, 'rsh': 200.0}, instance={'nrs': 2.0}, cells=NOISE)
 add('noise_self_heating', 'the output noise under self-heating, vgs = 0.8 V', kind='noise', variant='heating', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'shmod': 1}, cells=NOISE)
 add('noise_vbsusr', 'the output noise with vbsusr = 0.1 V (ngspice evaluates the small-signal load of the noise analysis at it, noisean.c 217, b4soild.c 506-517), vgs = 0.8 V', kind='noise', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, instance={'vbsusr': 0.1}, cells=NOISE)
 add('noise_gate_current', 'the shot noise of the gate currents (igs, igd, igb) at vgs = 1.4 V', kind='noise', bias=dict(vg=1.4, vd=1.0), analysis=NOISE_GRID, cells=NOISE)
 
 # ---------------------------------------------------------------- transient: self-heating step
-add('transient_self_heating', 'self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)', kind='tran_step', variant='heating', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), overrides={'shmod': 1, 'cth0': 2e-6}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
-add('transient_floating_body', 'the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
-add('transient_no_charges', 'debug = -1, which leaves every charge out of the load (b4soild.c 1593, 9451), the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), instance={'debug': -1.0}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+# the p-channel device has no self-heating transient in ngspice (ledger B4SOI-6, the reason cell below)
+add('transient_self_heating', 'self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)', kind='tran_step', variant='heating', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.2n'), overrides={'shmod': 1, 'cth0': 2e-6}, polarities=('nmos',), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_floating_body', 'the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.2n'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_no_charges', 'debug = -1, which leaves every charge out of the load (b4soild.c 1593, 9451), the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.2n'), instance={'debug': -1.0}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 # b4soild.c 545-575 and 9797-9815: with vbsusr given, the first step integrates from the charges of a load at vbs = vbsusr
 # (ledger B4SOI-3: the module's evaluation vbsusr_load, its charges the ddt arguments at the operating point)
-add('transient_floating_body_vbsusr', 'the floating body in a transient with vbsusr = 0.1 V: the first step starts from the charges at vbs = vbsusr; the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), instance={'vbsusr': 0.1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_floating_body_vbsusr', 'the floating body in a transient with vbsusr = 0.1 V: the first step starts from the charges at vbs = vbsusr; the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.2n'), instance={'vbsusr': 0.1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 
 # ---------------------------------------------------------------- the card's values that equal the defaults, moved
 add('gate_current_tunnelling_params', 'the gate tunnelling parameters moved from the card (ebg, vevb, vgb1 = 10), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents', bias=dict(vd=0.05), analysis=GATE_SWEEP, w=W_GATE,
@@ -534,6 +567,10 @@ def binned_twin(case, shifts):
 for case_name, shifts in BINNED_SHIFTS.items():
     CASES.append(binned_twin(next(c for c in CASES if c.name == case_name), shifts))
 
+# ---------------------------------------------------------------- the reverse mode of the mechanisms above
+turn('contact_idvd_vg10_vbs_zero', 'gisl_gidlmod1', 'gate_current_igbmod1_igcmod1', 'gate_body_contact_overlap', 'rdsmod1', 'body_diode_drain_reverse',
+     'self_heating_contact_idvd', 'ac_junction_drain_hot', 'ac_body_contact_overlap', 'noise_body_contact_resistive', 'noise_fnoimod1')
+
 # ---------------------------------------------------------------- ngspice's tests/bsimsoi, translated
 QA_DC = {'dcSweep01': {'soimod': 0, 'mobmod': 1}, 'dcSweep02': {'soimod': 1, 'mobmod': 2}, 'dcSweep03': {'soimod': 3, 'mobmod': 3}}
 for test, ov in QA_DC.items():
@@ -600,8 +637,9 @@ def model_values(case, pol):
 def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, model='mch'):
     """The .cir line and the MSL placement of the transistor of `case`."""
     module, cir_extra, msl_extra, flag, _ = VARIANTS[case.variant]
-    nodes = nodes or f'd g s e{cir_extra}'
-    msl_nodes = msl_nodes or f'd, g, s, e{msl_extra}'
+    drain, source = ('s', 'd') if case.turned else ('d', 's')
+    nodes = nodes or f'{drain} g {source} e{cir_extra}'
+    msl_nodes = msl_nodes or f'{drain}, g, {source}, e{msl_extra}'
     w = width or case.w
     inst = {'l': case.l, 'w': w} | case.instance
     cir_inst = ' '.join(f'{k}={int(v)}' if BY_MSL[NG_TO_MSL[k]][1] == 'i32' else f'{k}={number(v)}' for k, v in inst.items())
@@ -695,7 +733,7 @@ def write_case(case, pol):
     elif kind == 'noise':
         cir.append(f'.noise v(d) vg {rest[0]}')
     elif kind == 'tran':
-        cir.append(f'.tran {rest[0]}')
+        cir += [TRANSIENT_OPTIONS, f'.tran {rest[0]}']
     cir.append('.end')
     decls = [f'    signal {x}: Electrical;' for x in sorted(set(sig))]
     if 't' in signals:
@@ -716,27 +754,33 @@ def write_circuits():
         n_cir, n_msl, _ = device(base, 'nmos', name=f'mn{nm}', nodes=f'{out} {inp} 0 0', msl_nodes=f'{out}, {inp}, gnd, gnd', model='nch')
         p_cir, p_msl, _ = device(base, 'pmos', name=f'mp{nm}', nodes=f'{out} {inp} {vdd} 0', msl_nodes=f'{out}, {inp}, {vdd}, gnd', width=4e-7, model='pch')
         return [n_cir, p_cir], [n_msl, p_msl]
+    def load(value, nodes):
+        """A load capacitor at each node: the edges then last many steps, so a run at a finer step gives the same waveform."""
+        cir.extend(f'C{node} {node} 0 {value}' for node in nodes)
+        msl.extend(f'let c{node} = Capacitor {{ c: {value} }}({node}, gnd);' for node in nodes)
     cards = model_card(base, 'nmos', 'nch') + model_card(base, 'pmos', 'pch')
-    uses = ['use std::spice::mosfet::MosfetPolarity;', 'use std::spice::soi::Bsim4Soi;']
+    uses = ['use std::spice::passive::Capacitor;', 'use std::spice::mosfet::MosfetPolarity;', 'use std::spice::soi::Bsim4Soi;']
     # inverter chain
     name = 'inverter_chain'
-    cond = 'an inverter driving an inverter (nmos and pmos, the bodies floating): a pulse at the input'
-    cir = [f'* {cond}', 'VDD supply 0 DC 1.2', 'VIN input 0 PULSE(0 1.2 20p 10p 10p 100p 240p)']
-    msl = ['let vdd = Source { dc: 1.2 }(supply, gnd);', 'let vin = VoltageSource(input, gnd) { waveform: pulse { v1: 0.0, v2: 1.2, td: 20p, tr: 10p, tf: 10p, pw: Some(100p), per: Some(240p) } };']
+    cond = 'an inverter driving an inverter (nmos and pmos, the bodies floating): a pulse at the input, 1e-14 F at each output'
+    cir = [f'* {cond}', 'VDD supply 0 DC 1.2', 'VIN input 0 PULSE(0 1.2 50p 50p 50p 200p 1)']
+    msl = ['let vdd = Source { dc: 1.2 }(supply, gnd);', 'let vin = VoltageSource(input, gnd) { waveform: pulse { v1: 0.0, v2: 1.2, td: 50p, tr: 50p, tf: 50p, pw: Some(200p), per: Some(1.0) } };']
     for nm, a, o in (('1', 'input', 'a'), ('2', 'a', 'z')):
         c, m = pair(nm, a, o); cir += c; msl += m
-    cir += cards + ['.tran 1p 500p 0 0.2p', '.end']
+    load('1e-14', ('a', 'z'))
+    cir += cards + [TRANSIENT_OPTIONS, '.tran 1p 500p 0 0.1p', '.end']
     text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{VoltageSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('a', 'input', 'supply', 'z')] + [f'    {l}' for l in msl] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
     rows.append((name, cond, 'tran', ['v(a)', 'v(z)'], 'TRAN_VOLTAGE'))
     # ring oscillator
     name = 'ring_oscillator'
-    cond = 'a ring oscillator of three inverters, started by a current pulse into the first node'
-    cir = [f'* {cond}', 'VDD supply 0 DC 1.2', 'I1 0 n1 PULSE(0 50u 0 2p 2p 10p 1)']
-    msl = ['let vdd = Source { dc: 1.2 }(supply, gnd);', 'let i1 = CurrentSource(gnd, n1) { waveform: pulse { v1: 0.0, v2: 50u, td: 0.0, tr: 2p, tf: 2p, pw: Some(10p), per: Some(1.0) } };']
+    cond = 'a ring oscillator of three inverters, started by a current pulse into the first node, 1e-14 F at each node'
+    cir = [f'* {cond}', 'VDD supply 0 DC 1.2', 'I1 0 n1 PULSE(0 50u 0 20p 20p 200p 1)']
+    msl = ['let vdd = Source { dc: 1.2 }(supply, gnd);', 'let i1 = CurrentSource(gnd, n1) { waveform: pulse { v1: 0.0, v2: 50u, td: 0.0, tr: 20p, tf: 20p, pw: Some(200p), per: Some(1.0) } };']
     for nm, a, o in (('1', 'n1', 'n2'), ('2', 'n2', 'n3'), ('3', 'n3', 'n1')):
         c, m = pair(nm, a, o); cir += c; msl += m
-    cir += cards + ['.tran 0.5p 300p 0 0.1p', '.end']
+    load('1e-14', ('n1', 'n2', 'n3'))
+    cir += cards + [TRANSIENT_OPTIONS, '.tran 5p 1n 0 0.5p', '.end']
     text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{CurrentSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('n1', 'n2', 'n3', 'supply')] + [f'    {l}' for l in msl] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
     rows.append((name, cond, 'tran', ['v(n1)', 'v(n2)', 'v(n3)'], 'TRAN_VOLTAGE'))
@@ -773,7 +817,8 @@ REFUSED = [
     ('well-proximity parameters', 'dc', 'BSIMSOI 4.4 has no well-proximity effect: b4soi.c names no `sca`/`scb`/`scc`/`web`/`wec`/`kvth0we`, so the row of design 6.2 has no parameter to set'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'b4soi.c names no `lmin`/`lmax`/`wmin`/`wmax`, so ngspice selects no bin by size for level 10; the binned rows are the l, w, p parameters of one card at two geometries and both binunits'),
     ('rbodymod 1 with the body floating (four terminals)', 'dc', 'ngspice-47 finds no DC solution: gmin and source stepping fail and only the `Transient op` fallback ends (at rbdb = 50 ohm the log also has `Warning: singular matrix:  check node m1#Body`) (b4soild.c 6287-6289, 6310-6311; ledger B4SOI-2), so the rbodymod 1 cells tie the body to the contact at the source'),
-    ('rbodymod 1 with the body tied, DC: the body current i(vp)', 'dc', 'ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.0765e-12 A at vds = 0.6 V and -5.8258e-11 A at 1.2 V in .op, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network and the junction charges; the node of each junction current is held by reading, in both modes'),
+    ('rbodymod 1 with the body tied, DC: the body current i(vp)', 'dc', 'ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.07669e-12 A at vds = 0.6 V and -5.83459e-11 A at 1.2 V in .op with rbdb 1e7, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network and the junction charges; the node of each junction current is held by reading, in both modes'),
+    ('the self-heating of a p-channel device in a transient (nmos_transient_self_heating with every voltage turned)', 'tran', 'a measured ngspice bug (ledger B4SOI-6): b4soild.c takes each charge\'s term gcxT delTemp from the current before it turns that current by the polarity (9885-9895, 10269-10281) and stamps the same gcxT in the matrix (10666), with the polarity in it for the body and the back gate (9552, 9592) and without it for the gate, drain and source (9529-9546, under the comment of Wagner): either way the two do not cancel for a p-channel device, which conducts 2 dQ/dT delTemp / h beside its charges\' currents, more as the step h shrinks. On the mirror of the nmos deck ngspice gives v(d) -0.622357 V where the nmos has 0.414928 V, 333 times the bound, and another waveform at each step. The library integrates the charges with one sign for both polarities'),
     ('the initial conditions `ic` in a transient with uic', 'tran', 'the two runs start from different states: a uic run of ngspice-47 starts the drain, gate, body and back gate at 0 V to the source whatever the five elements of ic say: of an ic of five elements it keeps the fifth alone, the body contact to the source (each case of b4soipar.c 218-239 ends in break; ledger B4SOI-5), and the contact holds no charge, so that element only seeds the first iteration (b4soild.c 583-587; measured on a tied nmos with rbody 1000: ic = 0,0,0,0,0.5 and 0.7,0.6,0.3,0.2,0.5 and 0,0,0,0,0 give the same waveforms to the last digit), while the twin starts from its operating point; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore it'),
 ]
 
@@ -785,7 +830,7 @@ def main():
     open(f'{OUT}/devices.msl', 'w').write(DEVICES)
     rows = []
     for case in CASES:
-        for pol in ('nmos', 'pmos'):
+        for pol in case.polarities:
             rows += write_case(case, pol)
     rows += write_circuits()
     head = ['# The parity matrix of the BSIMSOI 4.4 transistor (ngspice levels 10 and 58, B4SOI; T135, design 6.2): the library\'s Bsim4Soi',

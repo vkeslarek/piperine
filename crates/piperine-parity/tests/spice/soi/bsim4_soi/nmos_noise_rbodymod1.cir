@@ -1,4 +1,4 @@
-* nmos, the output noise of the body network (rbodymod 1, rbdb = rbsb = 1e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V
+* nmos, the output noise of the body network (rbodymod 1, rbdb = 1e3, rbsb = 3e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V
 VDD supply 0 DC 1.0
 VG g 0 DC 0.8 AC 1
 VS s 0 DC 0.0
@@ -185,6 +185,6 @@ M1 d g s e p mch l=4e-08 w=1e-05 nrs=2.0
 + w0flk=0.001
 + rbodymod=1
 + rbdb=1000.0
-+ rbsb=1000.0
++ rbsb=3000.0
 .noise v(d) vg dec 5 1e3 1e11
 .end

@@ -1467,6 +1467,90 @@ quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "nmos, the reported charges and capacitances in the linear region, vgs = 1.0 V, vds = 0.1 V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value"
+analysis = "op"
+case = "nmos_reported_charges_linear"
+quantities = ["@m1[cgg=device.cgg]", "@m1[cgd=device.cgd]", "@m1[cgs=device.cgs]", "@m1[cbg=device.cbg]", "@m1[cbd=device.cbd]", "@m1[cbs=device.cbs]", "@m1[cdg=device.cdg]", "@m1[cdd=device.cdd]", "@m1[cds=device.cds]", "@m1[qb=device.qb]", "@m1[qd=device.qd]", "@m1[qs=device.qs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the reported charges and capacitances in the linear region, vgs = 1.0 V, vds = 0.1 V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value"
+analysis = "op"
+case = "pmos_reported_charges_linear"
+quantities = ["@m1[cgg=device.cgg]", "@m1[cgd=device.cgd]", "@m1[cgs=device.cgs]", "@m1[cbg=device.cbg]", "@m1[cbd=device.cbd]", "@m1[cbs=device.cbs]", "@m1[cdg=device.cdg]", "@m1[cdd=device.cdd]", "@m1[cds=device.cds]", "@m1[qb=device.qb]", "@m1[qd=device.qd]", "@m1[qs=device.qs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the reported charges and capacitances in reverse mode, vgs = 1.0 V, vds = -0.5 V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value"
+analysis = "op"
+case = "nmos_reported_charges_reverse"
+quantities = ["@m1[cgg=device.cgg]", "@m1[cgd=device.cgd]", "@m1[cgs=device.cgs]", "@m1[cbg=device.cbg]", "@m1[cbd=device.cbd]", "@m1[cbs=device.cbs]", "@m1[cdg=device.cdg]", "@m1[cdd=device.cdd]", "@m1[cds=device.cds]", "@m1[qb=device.qb]", "@m1[qd=device.qd]", "@m1[qs=device.qs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the reported charges and capacitances in reverse mode, vgs = 1.0 V, vds = -0.5 V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value"
+analysis = "op"
+case = "pmos_reported_charges_reverse"
+quantities = ["@m1[cgg=device.cgg]", "@m1[cgd=device.cgd]", "@m1[cgs=device.cgs]", "@m1[cbg=device.cbg]", "@m1[cbd=device.cbd]", "@m1[cbs=device.cbs]", "@m1[cdg=device.cdg]", "@m1[cdd=device.cdd]", "@m1[cds=device.cds]", "@m1[qb=device.qb]", "@m1[qd=device.qd]", "@m1[qs=device.qs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the reported gate currents (igs, igd, igcs, igcd) with igcmod 1 and the tunnelling values of gate_current_igbmod1_igcmod1 at vgs = 1.5 V, vds = 0.3 V, w = 10 um, m = 1e6: the quantities ngspice reports, by value"
+analysis = "op"
+case = "nmos_reported_gate_currents"
+quantities = ["@m1[igs=device.igs]", "@m1[igd=device.igd]", "@m1[igcs=device.igcs]", "@m1[igcd=device.igcd]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the reported gate currents (igs, igd, igcs, igcd) with igcmod 1 and the tunnelling values of gate_current_igbmod1_igcmod1 at vgs = 1.5 V, vds = 0.3 V, w = 10 um, m = 1e6: the quantities ngspice reports, by value"
+analysis = "op"
+case = "pmos_reported_gate_currents"
+quantities = ["@m1[igs=device.igs]", "@m1[igd=device.igd]", "@m1[igcs=device.igcs]", "@m1[igcd=device.igcd]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the reported gate-induced leakage of the drain, igidl, with the values of gisl_gidlmod1 at vgs = -0.6 V, vds = 1.2 V, w = 10 um: the quantity ngspice reports, by value (of one device: b4soiask.c 292-297 do not scale it by m)"
+analysis = "op"
+case = "nmos_reported_igidl"
+quantities = ["@m1[igidl=device.igidl]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the reported gate-induced leakage of the drain, igidl, with the values of gisl_gidlmod1 at vgs = -0.6 V, vds = 1.2 V, w = 10 um: the quantity ngspice reports, by value (of one device: b4soiask.c 292-297 do not scale it by m)"
+analysis = "op"
+case = "pmos_reported_igidl"
+quantities = ["@m1[igidl=device.igidl]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the reported gate-induced leakage of the drain (reverse mode: the source node), igidl, with the values of gisl_gidlmod1 at vgs = -1.8 V, vds = -1.2 V, w = 10 um: the quantity ngspice reports, by value (of one device: b4soiask.c 292-297 do not scale it by m)"
+analysis = "op"
+case = "nmos_reported_igidl_reverse"
+quantities = ["@m1[igidl=device.igidl]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the reported gate-induced leakage of the drain (reverse mode: the source node), igidl, with the values of gisl_gidlmod1 at vgs = -1.8 V, vds = -1.2 V, w = 10 um: the quantity ngspice reports, by value (of one device: b4soiask.c 292-297 do not scale it by m)"
+analysis = "op"
+case = "pmos_reported_igidl_reverse"
+quantities = ["@m1[igidl=device.igidl]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the reported gate-induced leakage of the source, igisl, with the values of gisl_gidlmod1 at vgs = -1.4 V, vds = 0.1 V, w = 10 um: the quantity ngspice reports, by value (of one device: b4soiask.c 292-297 do not scale it by m)"
+analysis = "op"
+case = "nmos_reported_igisl"
+quantities = ["@m1[igisl=device.igisl]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the reported gate-induced leakage of the source, igisl, with the values of gisl_gidlmod1 at vgs = -1.4 V, vds = 0.1 V, w = 10 um: the quantity ngspice reports, by value (of one device: b4soiask.c 292-297 do not scale it by m)"
+analysis = "op"
+case = "pmos_reported_igisl"
+quantities = ["@m1[igisl=device.igisl]"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, geometry short wide (l = 0.04 um, w = 5 um): id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "nmos_geometry_short_wide"
@@ -2195,6 +2279,20 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, paramchk 1 raising a2 = 0.001 to 0.01: id-vds at vgs = 1.0 V"
+analysis = "dc"
+case = "nmos_paramchk_saturation_low"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, paramchk 1 raising a2 = 0.001 to 0.01: id-vds at vgs = 1.0 V"
+analysis = "dc"
+case = "pmos_paramchk_saturation_low"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, self-heating: the admittances from the drain at vgs = 1.2 V, vds = 1.0 V (the thermal pole)"
 analysis = "ac"
 case = "nmos_ac_self_heating"
@@ -2405,14 +2503,14 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise of the body network (rbodymod 1, rbdb = rbsb = 1e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V"
+condition = "nmos, the output noise of the body network (rbodymod 1, rbdb = 1e3, rbsb = 3e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V"
 analysis = "noise"
 case = "nmos_noise_rbodymod1"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise of the body network (rbodymod 1, rbdb = rbsb = 1e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V"
+condition = "pmos, the output noise of the body network (rbodymod 1, rbdb = 1e3, rbsb = 3e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V"
 analysis = "noise"
 case = "pmos_noise_rbodymod1"
 quantities = ["onoise", "onoise_total"]
@@ -2464,13 +2562,6 @@ contract = "NOISE"
 condition = "nmos, self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)"
 analysis = "tran"
 case = "nmos_transient_self_heating"
-quantities = ["v(d)"]
-contract = "TRAN_VOLTAGE"
-
-[[cell]]
-condition = "pmos, self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)"
-analysis = "tran"
-case = "pmos_transient_self_heating"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
@@ -3231,6 +3322,160 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, id-vds at vgs = 1.0 V, the body tied to the contact at vbs = 0.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_contact_idvd_vg10_vbs_zero"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, id-vds at vgs = 1.0 V, the body tied to the contact at vbs = 0.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_contact_idvd_vg10_vbs_zero"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, gidlmod 1: GISL by agisl, bgisl, egisl, rgisl, kgisl, fgisl beside GIDL, w = 10 um, vds = 0.1 V, the body contact 0.4 V reverse: drain, source and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_gisl_gidlmod1"
+quantities = ["i(vd)", "i(vs)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, gidlmod 1: GISL by agisl, bgisl, egisl, rgisl, kgisl, fgisl beside GIDL, w = 10 um, vds = 0.1 V, the body contact 0.4 V reverse: drain, source and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_gisl_gidlmod1"
+quantities = ["i(vd)", "i(vs)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the gate current with igbmod 1, igcmod 1 (tunnelling values of the BSIM4 scale, w = 10 um): id-vgs at vds = 0.05 V, the gate and drain currents (dlcig set); the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_gate_current_igbmod1_igcmod1"
+quantities = ["i(vg)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate current with igbmod 1, igcmod 1 (tunnelling values of the BSIM4 scale, w = 10 um): id-vgs at vds = 0.05 V, the gate and drain currents (dlcig set); the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_gate_current_igbmod1_igcmod1"
+quantities = ["i(vg)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the gate-to-body-contact overlap current (agbcp2 = 1e-14 with aigbcp2 = 0.006, bigbcp2, cigbcp2) and the gate-to-body tunnelling area agbcpd: id-vgs from -2 V to 2 V at vds = 0.05 V, the gate and contact currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_gate_body_contact_overlap"
+quantities = ["i(vg)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate-to-body-contact overlap current (agbcp2 = 1e-14 with aigbcp2 = 0.006, bigbcp2, cigbcp2) and the gate-to-body tunnelling area agbcpd: id-vgs from -2 V to 2 V at vds = 0.05 V, the gate and contact currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_gate_body_contact_overlap"
+quantities = ["i(vg)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_rdsmod1"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_rdsmod1"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_body_diode_drain_reverse"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_body_diode_drain_reverse"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, self-heating with the body contact: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_self_heating_contact_idvd"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, self-heating with the body contact: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_self_heating_contact_idvd"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "nmos_turned_ac_junction_drain_hot"
+quantities = ["i(vd)", "i(vp)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "pmos_turned_ac_junction_drain_hot"
+quantities = ["i(vd)", "i(vp)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the gate-to-body-contact overlap capacitances (agbcp = 4e-14, agbcp2 = 2e-14; b4soild.c 6471-6479): the admittances from the gate at vgs = vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "nmos_turned_ac_body_contact_overlap"
+quantities = ["i(vg)", "i(vp)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the gate-to-body-contact overlap capacitances (agbcp = 4e-14, agbcp2 = 2e-14; b4soild.c 6471-6479): the admittances from the gate at vgs = vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "pmos_turned_ac_body_contact_overlap"
+quantities = ["i(vg)", "i(vp)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the output noise with the body behind rbody = 1e5, rhalo = 1e13, rbsh = 3e5 (the rbody source of b4soinoi.c 308-314), vgs = 0.8 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "nmos_turned_noise_body_contact_resistive"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise with the body behind rbody = 1e5, rhalo = 1e13, rbsh = 3e5 (the rbody source of b4soinoi.c 308-314), vgs = 0.8 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "pmos_turned_noise_body_contact_resistive"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the output noise at the drain behind 1 kOhm, fnoimod 1 (noia, noib, noic, noif, em = 1e6), vgs = 0.8 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "nmos_turned_noise_fnoimod1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise at the drain behind 1 kOhm, fnoimod 1 (noia, noib, noic, noif, em = 1e6), vgs = 0.8 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "pmos_turned_noise_fnoimod1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
 condition = "nmos, tests/bsimsoi dcSweep01: id-vd from 0.1 to 1.6 V at V(g) = -1.6 V, 27 C (soimod=0, mobmod=1)"
 analysis = "dc"
 case = "nmos_qa_dcsweep01_vgm16_t27"
@@ -3987,14 +4232,14 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an inverter driving an inverter (nmos and pmos, the bodies floating): a pulse at the input"
+condition = "an inverter driving an inverter (nmos and pmos, the bodies floating): a pulse at the input, 1e-14 F at each output"
 analysis = "tran"
 case = "inverter_chain"
 quantities = ["v(a)", "v(z)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a ring oscillator of three inverters, started by a current pulse into the first node"
+condition = "a ring oscillator of three inverters, started by a current pulse into the first node, 1e-14 F at each node"
 analysis = "tran"
 case = "ring_oscillator"
 quantities = ["v(n1)", "v(n2)", "v(n3)"]
@@ -4023,7 +4268,12 @@ reason = "ngspice-47 finds no DC solution: gmin and source stepping fail and onl
 [[cell]]
 condition = "rbodymod 1 with the body tied, DC: the body current i(vp)"
 analysis = "dc"
-reason = "ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.0765e-12 A at vds = 0.6 V and -5.8258e-11 A at 1.2 V in .op, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network and the junction charges; the node of each junction current is held by reading, in both modes"
+reason = "ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.07669e-12 A at vds = 0.6 V and -5.83459e-11 A at 1.2 V in .op with rbdb 1e7, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network and the junction charges; the node of each junction current is held by reading, in both modes"
+
+[[cell]]
+condition = "the self-heating of a p-channel device in a transient (nmos_transient_self_heating with every voltage turned)"
+analysis = "tran"
+reason = "a measured ngspice bug (ledger B4SOI-6): b4soild.c takes each charge's term gcxT delTemp from the current before it turns that current by the polarity (9885-9895, 10269-10281) and stamps the same gcxT in the matrix (10666), with the polarity in it for the body and the back gate (9552, 9592) and without it for the gate, drain and source (9529-9546, under the comment of Wagner): either way the two do not cancel for a p-channel device, which conducts 2 dQ/dT delTemp / h beside its charges' currents, more as the step h shrinks. On the mirror of the nmos deck ngspice gives v(d) -0.622357 V where the nmos has 0.414928 V, 333 times the bound, and another waveform at each step. The library integrates the charges with one sign for both polarities"
 
 [[cell]]
 condition = "the initial conditions `ic` in a transient with uic"

@@ -1,15 +1,15 @@
-* pmos, self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)
-VDD supply 0 DC -1.2
-VG g 0 PULSE(0 -1.2 100n 1n 1n 500n 2u)
+* nmos, id-vds at vgs = 1.0 V, the body tied to the contact at vbs = 0.0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source
+VD d 0 DC 0.0
+VG g 0 DC 1.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-R1 supply d 10000.0
-M1 d g s e t mch l=4e-08 w=2e-07 tnodeout
-.model mch pmos level=10
+VP p 0 DC 0.0
+M1 s g d e p mch l=4e-08 w=2e-07
+.model mch nmos level=10
 + binunit=1
 + mobmod=1
 + capmod=3
-+ shmod=1
++ shmod=0
 + paramchk=0
 + soimod=0
 + igcmod=1
@@ -166,7 +166,7 @@ M1 d g s e t mch l=4e-08 w=2e-07 tnodeout
 + uc1=-6e-011
 + prt=51.149
 + rth0=0.02
-+ cth0=2e-06
++ cth0=1e-005
 + at=8479
 + tpbswg=5.86e-005
 + tcjswg=0.00092578
@@ -182,5 +182,5 @@ M1 d g s e t mch l=4e-08 w=2e-07 tnodeout
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
-.tran 5n 1u 0 1n
+.dc vd 0.0 1.2 0.05
 .end

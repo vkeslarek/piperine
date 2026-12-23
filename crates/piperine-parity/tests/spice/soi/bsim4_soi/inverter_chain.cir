@@ -1,10 +1,12 @@
-* an inverter driving an inverter (nmos and pmos, the bodies floating): a pulse at the input
+* an inverter driving an inverter (nmos and pmos, the bodies floating): a pulse at the input, 1e-14 F at each output
 VDD supply 0 DC 1.2
-VIN input 0 PULSE(0 1.2 20p 10p 10p 100p 240p)
+VIN input 0 PULSE(0 1.2 50p 50p 50p 200p 1)
 MN1 a input 0 0 nch l=4e-08 w=2e-07
 MP1 a input supply 0 pch l=4e-08 w=4e-07
 MN2 z a 0 0 nch l=4e-08 w=2e-07
 MP2 z a supply 0 pch l=4e-08 w=4e-07
+Ca a 0 1e-14
+Cz z 0 1e-14
 .model nch nmos level=10
 + binunit=1
 + mobmod=1
@@ -359,5 +361,6 @@ MP2 z a supply 0 pch l=4e-08 w=4e-07
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
-.tran 1p 500p 0 0.2p
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 1p 500p 0 0.1p
 .end
