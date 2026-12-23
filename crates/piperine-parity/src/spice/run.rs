@@ -526,7 +526,7 @@ impl SmallSignalComparison<'_> {
             return 1;
         }
         let phase_name = format!("arg {}", quantity.vector());
-        ToleranceContract::AC_PHASE.assert(&self.run.point(golden, &phase_name, Coordinate::Frequency(frequency)), wanted.phase(), arg);
+        ToleranceContract::AC_PHASE.assert(&self.run.point(golden, &phase_name, Coordinate::Frequency(frequency)), wanted.phase(), ToleranceContract::phase_beside(wanted.phase(), arg));
         2
     }
 }
