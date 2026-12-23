@@ -129,7 +129,7 @@ fn cross0(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     // the evaluation at the iterate
     let at_iterate_ = Self::cross0_block(RealDual::<1>::seeded(a, 0), RealDual::<1>::constant(vth), RealDual::<1>::constant(hyst));
     // the watch `cross:0`: its value
-    cx_.write(WritePosition::at(0), &(at_iterate_.value))?;
+    cx_.write(WritePosition::at(0), &at_iterate_.value)?;
     // partial 0: d cross:0 / d a
     if cx_.wanted(0) {
         cx_.partial(0, at_iterate_.derivatives[0])?;
@@ -153,7 +153,7 @@ fn cross1(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     // the evaluation at the iterate
     let at_iterate_ = Self::cross1_block(RealDual::<1>::seeded(a, 0), RealDual::<1>::constant(vth), RealDual::<1>::constant(hyst));
     // the watch `cross:1`: its value
-    cx_.write(WritePosition::at(0), &(at_iterate_.value))?;
+    cx_.write(WritePosition::at(0), &at_iterate_.value)?;
     // partial 0: d cross:1 / d a
     if cx_.wanted(0) {
         cx_.partial(0, at_iterate_.derivatives[0])?;
