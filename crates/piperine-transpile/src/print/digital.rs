@@ -256,7 +256,7 @@ impl<'a> DigitalPrinter<'a> {
         if !drive.path.is_empty() {
             return Err(self.unsupported(&format!("a drive of a part of the value of `{}`", carrier.name)));
         }
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.ir, self.body).with_reads(self.reads());
         let value = values.expression(drive.value)?;
         let mut lines = self.binds(&values, access, &f.reads, &[])?;
         let mut t = Text::new();

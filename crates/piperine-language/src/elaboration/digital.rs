@@ -5,7 +5,7 @@ mod carrier_arrays;
 pub(super) mod carriers;
 mod drive_loops;
 pub(super) mod drive_overlaps;
-mod drives;
+pub(super) mod drives;
 pub(super) mod element_commits;
 mod element_coverage;
 pub(super) mod elements;

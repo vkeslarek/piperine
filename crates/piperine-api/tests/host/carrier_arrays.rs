@@ -119,6 +119,26 @@ fn own01_ac5_a_whole_array_and_a_row_are_written_element_by_element() {
     assert_eq!(Run::elements(&row[4], 4), [1, 2, 3, 4].map(TableCell::Integer));
 }
 
+/// Definitions that loop and call a closure: `n` counts four edges and stops.
+const LOOPED: &str = "pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\n\
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
+module Loops(in clk: Bit) {\n    signal n: Bit<u8> = 0;\n    signal xs: [Bit<u8>; 3] = [1, 2, 3];\n\
+    signal sum: Bit<u8>; sum = { let t: u8 = 0; for x in xs { t = t + x; } t + n };\n\
+    signal late: Bit<u8> = 0; late = { let t = n; while t < 20 { t = t + 3; } t } after 1n;\n\
+    signal applied: Bit<u8>; applied = { let f = |x: u8| x + n; f(1) + f(2) };\n}\n\
+digital for Loops { on clk.rise() { if n < 4 { n <- n + 1; } } }\n\
+module Bench() { signal clk: Bit; let osc = Osc(clk) { f: 1G }; let loops = Loops(clk); }\n";
+
+#[test]
+fn a_definition_runs_a_loop_and_a_closure() {
+    // §8.2.19: at `n = 0` the sum of `xs` is 6, the first of 0, 3, 6, .. that is 20 or more would be 21 and comes 1 ns later (the
+    // start is the 0 written), and `(1 + 0) + (2 + 0)` is 3; at `n = 4` they are 6 + 4, 22 (4, 7, .., 22) and (1 + 4) + (2 + 4)
+    let session = Run::session_over(LOOPED, "Bench", &["Bench.loops.sum", "Bench.loops.late", "Bench.loops.applied"]).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows[0][1..], [6, 0, 3].map(TableCell::Integer), "at the start");
+    assert_eq!(Run::last(&table)[1..], [10, 22, 11].map(TableCell::Integer), "after four edges");
+}
+
 /// An array of three nets that sum their drives, driven whole by `Fixed`, at one element by `One` and by the host's module, at a
 /// run-time element by `Writer` (2 ns); `Reader` reads a run-time element and its own `others`.
 const RESOLVED_ARRAYS: &str = "nature Total; impl Discrete<f64> for Total {}\n\

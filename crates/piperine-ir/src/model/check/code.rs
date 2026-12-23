@@ -112,7 +112,10 @@ impl TypeCheck<'_> {
         let ir = self.reader.ir;
         for drive in &body.drives {
             let name = body.carriers.get(drive.carrier as usize).map_or("<bad carrier>", |c| c.name.as_str());
-            let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, format!("body {} drive {name}", body.name)), 0);
+            let mut owner = Owner::of_body(ir, body, false, format!("body {} drive {name}", body.name));
+            owner.locals = body.locals_of_drives().iter().map(|l| l.value_type.clone()).collect();
+            owner.mutable = body.locals_of_drives().iter().map(|l| l.mutable).collect();
+            let mut walk = CodeWalk::new(owner, 0);
             if let Some(c) = body.carriers.get(drive.carrier as usize) {
                 let held = match &c.role {
                     CarrierRole::Resolved { driven, .. } => driven.as_ref(),

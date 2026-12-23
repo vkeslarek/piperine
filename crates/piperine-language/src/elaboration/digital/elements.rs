@@ -11,7 +11,6 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, V
 use super::array_places::ElementRun;
 use super::carrier_arrays::ArrayShape;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::DigitalForm;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, PomResolution};
 
@@ -151,7 +150,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let Some(carrier) = self.structure().frame_carrier(scope.values.frame, decl) else { return ElementLookup::No };
         let Some(shape) = self.shape_in(&array, scope.values.frame) else {
-            self.refuse(scope.values.file, span, DigitalForm::ElementOfArrayWhoseLengthIsNot);
+            self.not_folded(scope, span, "the length of the array of an element");
             return ElementLookup::Failed;
         };
         self.element_among(scope, (ArrayBase::of_carrier(carrier), &shape), (&generated, &indexes), span)
@@ -456,7 +455,7 @@ impl DigitalLowering<'_, '_, '_> {
             flat = flat * length + ordinal;
         }
         if indexes.len() + implicit.len() > shape.dims.len() {
-            self.refuse(scope.values.file, span, DigitalForm::IndexOfArrayOfNodesPastIts);
+            self.internal_error("an index of an array of nodes past its levels, which the checker types as no array");
             return None;
         }
         for (index, length) in indexes.iter().zip(&shape.dims[implicit.len()..]) {
@@ -495,7 +494,7 @@ impl DigitalLowering<'_, '_, '_> {
         match self.node_run(scope, arg)? {
             Some((terminals, true)) => Some(terminals.first().copied()),
             Some(_) => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, DigitalForm::ArrayOfNodesOrPartOfNested);
+                self.internal_error("an array of nodes where one node is named, which the checker refuses");
                 None
             }
             None => Some(None),
@@ -508,7 +507,9 @@ impl DigitalLowering<'_, '_, '_> {
         match self.node_run(scope, arg)? {
             Some((terminals, false)) => Some(terminals),
             _ => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, DigitalForm::ArgumentAtArrayPortOfNodesThat);
+                let message = "an expression that names no array of nodes is connected to an array port of nodes: a node port takes nodes, by name or in `[a, b]` (§8.1.11)";
+                let span = self.state.design.expression_node(arg).span;
+                self.report(scope.values.file, Diagnostic::new("E0315", message, span, "names no nodes"));
                 None
             }
         }
@@ -551,9 +552,9 @@ impl DigitalLowering<'_, '_, '_> {
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = self.generated_carrier_levels(scope, at);
         let levels = generated.len() + indexes.len();
+        // more indexes than levels: the rest index the value of an element, an expression that is no part of the array
         if levels > shape.dims.len() {
-            self.refuse(scope.values.file, span, DigitalForm::IndexOfArrayOfCarriersPastIts);
-            return Some(None);
+            return None;
         }
         if levels == 0 {
             return Some(Some((carrier, None)));

@@ -10,7 +10,6 @@ use piperine_ir::{CarrierWindow, ExpressionId as LoweredExpr, IrOrigin, Terminal
 use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::DigitalForm;
 use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass};
 
 /// What a placement binds at the ports of the child so far: the terminals of its node ports, the carriers of its carrier ports
@@ -58,7 +57,7 @@ impl StructureLowering<'_, '_, '_> {
             ElementLookup::Part(run) => Some(self.digital().run_read(scope, &run, &origin)),
             ElementLookup::Failed => None,
             ElementLookup::No => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, DigitalForm::FieldOfElementOfArrayOfBundles);
+                self.unexplained("a field of an element of an array of bundles names no carrier");
                 None
             }
         }
@@ -154,7 +153,7 @@ impl StructureLowering<'_, '_, '_> {
         // an array of nodes as a field: its nodes in order, from the carrier of the parent or the nodes a literal names
         if self.state.types.node_array(port).is_some() {
             let nodes = match &source {
-                LeafSource::Expression(expr) => self.digital().node_array_terminals(scope, *expr),
+                LeafSource::Expression(expr) => self.array_port_terminals(scope, *expr),
                 LeafSource::Leaf(from) => self.leaf_node_run(scope, from),
             };
             let Some(nodes) = nodes else { return false };
@@ -172,7 +171,7 @@ impl StructureLowering<'_, '_, '_> {
                 LeafSource::Leaf(from) => self.leaf_node_run(scope, from).and_then(|nodes| nodes.first().copied()),
             };
             let Some(terminal) = terminal else {
-                self.refuse(scope.values.file, span, DigitalForm::FieldOfBundleThatIsNoNode);
+                self.unexplained("a node field of a bundle was given no node");
                 return false;
             };
             bound.terminals.push(terminal);
@@ -197,7 +196,7 @@ impl StructureLowering<'_, '_, '_> {
             },
         };
         let Some((carrier, window)) = found else {
-            self.refuse(scope.values.file, span, DigitalForm::FieldOfBundleThatIsNoCarrier);
+            self.unexplained("a carrier field of a bundle was given no carrier");
             return false;
         };
         if matches!(&self.state.design.declaration_data(port).kind, DeclarationKind::Port(data) if data.direction == Some(Direction::Out)) {

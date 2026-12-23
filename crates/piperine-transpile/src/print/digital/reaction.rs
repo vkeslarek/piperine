@@ -117,7 +117,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(drive) = self.body.drives().get(d as usize) else {
             return Err(self.reaction_unsupported(&format!("drive {d}")));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.ir, self.body).with_reads(self.reads());
         let delay = match drive.after {
             Some(after) => values.expression(after)?,
             None => return Err(self.reaction_unsupported(&format!("drive {d} without an `after`"))),

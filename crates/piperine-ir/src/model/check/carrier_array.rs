@@ -152,8 +152,21 @@ impl TypeCheck<'_> {
 }
 
 impl IdCheck<'_> {
-    /// The arrays of nodes of `body`: each names `count` consecutive nodes, `name[0]` to `name[count - 1]`, and a
-    /// carrier's `count` is never zero.
+    /// The subscripts of `node`, an element of the array `array`: `[1, 0]` for `ps[1][0]`; `None` for any other name.
+    fn element_subscripts(array: &str, node: &str) -> Option<Vec<u32>> {
+        let written = node.strip_prefix(array)?.strip_prefix('[')?.strip_suffix(']')?;
+        written.split("][").map(|subscript| subscript.parse().ok()).collect()
+    }
+
+    /// Whether `next` is the element right after `last` in row-major order: one subscript a step higher, every one after it
+    /// back at 0.
+    fn follows(last: &[u32], next: &[u32]) -> bool {
+        last.len() == next.len()
+            && last.iter().zip(next).position(|(from, to)| from != to).is_some_and(|level| next[level] == last[level] + 1 && next[level + 1..].iter().all(|subscript| *subscript == 0))
+    }
+
+    /// The arrays of nodes of `body`: each names `count` consecutive nodes, `name[0]` to `name[count - 1]` (`name[0][0]` on in
+    /// row-major order for a nested array), and a carrier's `count` is never zero.
     pub(super) fn carrier_arrays(&mut self, item: &str, body: &BodyData) {
         for array in &body.node_arrays {
             let end = array.first as u64 + array.count as u64;
@@ -161,12 +174,18 @@ impl IdCheck<'_> {
                 self.findings.report(item.to_string(), array.origin.clone(), format!("array of nodes {} holds nodes {}..{end}, out of range ({} nodes)", array.name, array.first, body.nodes.len()));
                 continue;
             }
+            let mut last: Option<Vec<u32>> = None;
             for k in 0..array.count {
                 let node = &body.nodes[(array.first + k) as usize];
-                let named = format!("{}[{k}]", array.name);
-                if node.name != named {
-                    self.findings.report(item.to_string(), array.origin.clone(), format!("node {} of the array {} is named {}, not {named}", array.first + k, array.name, node.name));
+                let subscripts = Self::element_subscripts(&array.name, &node.name).filter(|subscripts| match &last {
+                    None => subscripts.iter().all(|subscript| *subscript == 0),
+                    Some(last) => Self::follows(last, subscripts),
+                });
+                if subscripts.is_none() {
+                    self.findings.report(item.to_string(), array.origin.clone(), format!("node {} of the array {} is named {}, not {}[{k}]", array.first + k, array.name, node.name, array.name));
+                    break;
                 }
+                last = subscripts;
             }
         }
         for carrier in &body.carriers {

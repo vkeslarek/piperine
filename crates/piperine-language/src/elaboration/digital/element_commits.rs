@@ -11,8 +11,6 @@ use super::elements::{ArrayBase, ElementRef};
 use piperine_ir::{CommitTarget, ExpressionId as LoweredExpr, Projection, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::RefusedForm;
-use crate::refusal::forms::DigitalForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
 
 /// A place a commit or a definition writes, lowered.
@@ -132,18 +130,18 @@ impl DigitalLowering<'_, '_, '_> {
                     path.push(Projection::Index(self.values().lower_expression(scope, index)?));
                     ty = match ty {
                         ValueType::Array(element, _) => *element,
-                        _ => return self.refuse_place(scope, place, DigitalForm::ElementOfValueThatIsNoArray),
+                        _ => return self.untyped_place("an element of a value that is no array"),
                     };
                 }
                 ElementCommitStep::Field { inner, name } => {
                     let Some(index) = self.typed(inner).and_then(|inner_ty| self.values().field_index(&inner_ty, &name)) else {
-                        return self.refuse_place(scope, place, DigitalForm::FieldOfTypeThatHasNone);
+                        return self.untyped_place("a field of a type that has none");
                     };
                     path.push(Projection::Field(index));
                     ty = match ty {
                         ValueType::Tuple(parts) => parts.get(index as usize)?.clone(),
                         ValueType::Struct(id) => self.state.values.type_arena.field_types(id).get(index as usize)?.clone(),
-                        _ => return self.refuse_place(scope, place, DigitalForm::FieldOfValueThatIsNoTuple),
+                        _ => return self.untyped_place("a field of a value that is no tuple or struct"),
                     };
                 }
             }
@@ -190,9 +188,9 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// The refusal of a place step that does not apply: `P0001` naming it, `None`.
-    fn refuse_place(&mut self, scope: &ElaboratorScope, place: BodyExpressionId, form: impl Into<RefusedForm>) -> Option<PlaceTarget> {
-        self.elaboration.refuse(scope.values.file, self.state.design.expression_node(place).span, form);
+    /// `P0004` for the step `step` of a place, which the checker gives no type, `None`.
+    fn untyped_place(&mut self, step: &str) -> Option<PlaceTarget> {
+        self.internal_error(&format!("the place of a definition or a commit is {step}, which the checker gives no type"));
         None
     }
 }

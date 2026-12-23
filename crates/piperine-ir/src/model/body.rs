@@ -39,6 +39,11 @@ pub struct BodyData {
     /// The definitions `c = value;` and `c = value after d;`, in source order.
     #[serde(default)]
     pub(crate) drives: Vec<Drive>,
+    /// The table of locals the drives read and bind (a loop, or a closure's parameter, in the value of a definition),
+    /// which every drive of the body shares; empty when no drive binds a local of its own, and the drives read `locals`.
+    /// See `Body::drive_locals`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) drive_locals: Vec<Local>,
     /// The events the body's reactions wait on, by index.
     #[serde(default)]
     pub(crate) events: Vec<Event>,
@@ -126,6 +131,11 @@ impl Child {
 }
 
 impl BodyData {
+    /// The table of locals the code of a drive indexes: the drives' own, or the body's when no drive binds a local.
+    pub(crate) fn locals_of_drives(&self) -> &[Local] {
+        if self.drive_locals.is_empty() { &self.locals } else { &self.drive_locals }
+    }
+
     /// Releases the spare capacity of the lists that grow with the size of the body (its params, nodes, children and
     /// each child's own lists, carriers, windows and drives) once the body is built.
     pub(crate) fn release_spare_capacity(&mut self) {

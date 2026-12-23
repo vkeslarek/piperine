@@ -15,7 +15,6 @@ use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildVa
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::analog::core_sites::CoreSite;
-use crate::refusal::forms::DigitalForm;
 use crate::pom::{DeclarationId, DeclarationKind, Direction, BodyExpressionId};
 use crate::types::{Length, Nominal, CheckedType};
 
@@ -44,6 +43,8 @@ pub(in crate::elaboration) struct Structure {
     /// The carriers whose `others()` the body reads.
     pub(in crate::elaboration) others_read: BTreeSet<u32>,
     pub(in crate::elaboration) drives: Vec<Drive>,
+    /// The table of locals the drives share.
+    pub(in crate::elaboration) drive_locals: super::drives::DriveLocals,
     /// The locals reserved for the module-body `let`s of a chain (`bound_lets.rs`).
     pub(in crate::elaboration) let_slots: BTreeMap<DeclarationId, crate::elaboration::value::bound_lets::LetSlot>,
     /// The statements that bind those locals in a root value, by local.
@@ -272,9 +273,15 @@ impl DigitalLowering<'_, '_, '_> {
             _ => None,
         };
         if carried.is_none() {
-            self.refuse(file, span, DigitalForm::CarrierWhoseValueTypeHasNoValue);
+            self.carrier_holds_no_value(file, span);
         }
         carried
+    }
+
+    /// `E0112` for the carrier declared at `span` whose value type has no value in the IR.
+    pub(super) fn carrier_holds_no_value(&mut self, file: crate::pom::FileId, span: crate::msl::Span) {
+        let message = "the type of a carrier has no value to carry: a carrier holds only a type that implements `Repr` (part I §2)";
+        self.report(file, crate::msl::Diagnostic::new("E0112", message, span, "a type with no value"));
     }
 
     /// Lowers a port or signal in its frame to a carrier, including its initial value and shape.
@@ -444,6 +451,10 @@ impl DigitalLowering<'_, '_, '_> {
         }
         for drive in std::mem::take(&mut structure.drives) {
             let built = self.state.builder.drive(body, drive);
+            self.built(built);
+        }
+        if let Some(locals) = std::mem::take(&mut structure.drive_locals).bound() {
+            let built = self.state.builder.drive_locals(body, locals);
             self.built(built);
         }
     }

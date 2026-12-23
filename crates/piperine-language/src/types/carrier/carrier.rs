@@ -5,7 +5,6 @@
 //! the two edges of `Bit` and `prev` as built-ins only when the name
 //! resolved to the stdlib's own item (§3.3.7): a project item of the same name is `P0001`.
 
-use crate::refusal::forms::DigitalForm;
 use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
 
@@ -27,12 +26,13 @@ impl CarrierTyping<'_, '_> {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) => args,
             None => Vec::new(),
             Some(_) => {
-                self.refuse_with(file, span, DigitalForm::WithTheseGenericArguments, [name.to_string()]);
+                let message = format!("`{name}` takes its generic arguments in angle brackets, `{name}<T>` (§3.8.7)");
+                self.coded(file, "E0187", span, message, "no generic argument list");
                 return None;
             }
         };
         if arguments.len() > parameters.len() {
-            self.refuse_with(file, span, DigitalForm::WithGenericArguments, [name.to_string(), arguments.len().to_string()]);
+            self.generics().generic_argument_count(nature, arguments.len(), file, span);
             return None;
         }
         let held = match discrete.parameter {
@@ -41,13 +41,13 @@ impl CarrierTyping<'_, '_> {
                 match arguments.get(position) {
                     Some(GenericArgumentNode::Type(t)) => *t,
                     Some(GenericArgumentNode::Const(_)) => {
-                        self.refuse_with(file, span, DigitalForm::OfConstArgument, [name.to_string()]);
+                        self.coded(file, "E0187", span, format!("`{name}` takes a type here, found a constant (§3.8.5)"), "a type");
                         return None;
                     }
                     None => match &self.state.design.declaration_data(parameter).kind {
                         DeclarationKind::GenericParam(GenericParamData::Type { default: Some(default), .. }) => *default,
                         _ => {
-                            self.refuse_with(file, span, DigitalForm::WithoutItsTypeArgument, [name.to_string()]);
+                            self.generics().generic_argument_count(nature, arguments.len(), file, span);
                             return None;
                         }
                     },
@@ -166,9 +166,15 @@ impl CarrierTyping<'_, '_> {
             // an operand of a composite value type: a struct, a tuple or an array of values (CALL-06 AC 2)
             composite @ (CheckedType::Struct(_) | CheckedType::Tuple(_) | CheckedType::Array(..)) if composite.is_value() => Some(composite),
             other => {
-                if !self.refused_in_device_list(ty, &other) {
-                    self.checker.refuse_with(file, node.span, DigitalForm::ValueInputPortOfType, [other.name(self.checker.state.design).to_string()]);
+                if self.refused_in_device_list(ty, &other) {
+                    return None;
                 }
+                // every other value is an operand too (`()`, a `str`); a module or an event is no value (§1.2)
+                if other.is_value() && matches!(self.state.design.declaration_data(node.owner).kind, DeclarationKind::Port(_)) {
+                    return Some(other);
+                }
+                let message = format!("`{}` does not implement `Nature`, and is no type of an operand: a carrier has a nature, an operand a value type (§8.1.4); a module is given as a param", other.name(self.state.design));
+                self.coded(file, "E0187", node.span, message, "no nature and no operand type");
                 None
             }
         }

@@ -275,7 +275,9 @@ impl Probe {
                     return Ok(vec![Probe::Empty { path }]);
                 }
                 if let Some(array) = found.body().node_arrays().iter().find(|a| a.name == name) {
-                    return (0..array.count).map(|k| Probe::resolve(ir, top, &format!("{path}[{k}]"))).collect();
+                    // `path[k]`, or `path[r][c]` for a nested array: the subscripts the element's own name ends with
+                    let elements = found.body().nodes().iter().skip(array.first as usize).take(array.count as usize);
+                    return elements.filter_map(|node| node.name.strip_prefix(name)).map(|subscripts| Probe::resolve(ir, top, &format!("{path}{subscripts}"))).collect();
                 }
                 let elements = Probe::separate_elements(found.body().carriers(), name);
                 if !elements.is_empty() {

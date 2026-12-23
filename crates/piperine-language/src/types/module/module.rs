@@ -143,6 +143,14 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// The type of the initial value of an array of nodes: an array of its shape with an `f64` for each node.
+    fn potentials_of(nodes: &CheckedType) -> CheckedType {
+        match nodes {
+            CheckedType::Array(element, length) => CheckedType::Array(Box::new(Self::potentials_of(element)), length.clone()),
+            _ => CheckedType::F64,
+        }
+    }
+
     /// `signal name: Nature = init;` — a node whose initial value is an `f64`, or a carrier of
     /// `Bit<T>` whose initial value is a `T`; either is `E0210` when the type differs or the
     /// value reads a carrier or a probe (§5.1.5).
@@ -167,7 +175,7 @@ impl ModuleTyping<'_, '_> {
             CheckedType::Carrier { value, .. } => (**value).clone(),
             // an array of carriers: the array of their values (`[0; 8]`); an array of nodes: an array of `f64`
             array @ CheckedType::Array(..) if matches!(array.innermost(), CheckedType::Carrier { .. }) => array.read_value(),
-            CheckedType::Array(_, length) => CheckedType::Array(Box::new(CheckedType::F64), length.clone()),
+            array @ CheckedType::Array(..) => Self::potentials_of(array),
             _ => CheckedType::F64,
         };
         self.state.positions.note(init, 10, "the initial value of a signal");

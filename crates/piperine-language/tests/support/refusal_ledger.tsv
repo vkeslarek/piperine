@@ -265,29 +265,6 @@ Analog	SiteFunctionUsedAsValue	node and probe arguments	refused by name, GAPS L1
 Analog	AnalogLetBindingLocalReadAlone	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Analog	AnalogLetPlacingModuleOrSource	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Analog	AnalogLetReadingBranchFlow	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
-Digital	ArgumentAtArrayPortOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	ArrayOfNodesOrPartOfNested	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	ArrayOfWhoseLengthIsNotConstant	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	CarrierWhoseValueTypeHasNoValue	CarrierOfSingleVariantEnum, CarrierWhoseValueTypeHasNoValue	implemented (single variant), E0112 (no value)	8
-Digital	DriveValue	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	ElementOfArrayWhoseLengthIsNot	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	ElementOfValueThatIsNoArray	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	FieldOfBundleThatIsNoCarrier	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	FieldOfBundleThatIsNoNode	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	FieldOfElementOfArrayOfBundles	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	FieldOfTypeThatHasNone	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	FieldOfValueThatIsNoTuple	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	IndexOfArrayOfCarriersPastIts	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	IndexOfArrayOfNodesPastIts	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	InitialValueOfArrayOfNodesOther	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	InitialValueOfArrayOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	LetInsideDefinition	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	OfConstArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222 (T343)	8
-Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	corrected in 3b: a type that is no node or carrier in a device's port list is E0324 whatever the placement (T522, T475), and a composite or type-parameter operand of a module with a result is admitted (T517, T475); the form stays for an operand of a module with a result that no value is (a module); implemented; E0187	8
-Digital	WithGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Digital	WithTheseGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Digital	WithoutItsTypeArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
 Structure	AnalogLoopWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7
 Structure	ArrayOfTemplatesInsideArrayOfTemplates	templates	implemented	7
 Structure	ArrayOfTemplatesThatIsNotArray	templates	implemented	7

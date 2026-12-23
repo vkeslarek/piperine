@@ -193,6 +193,7 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         self.values().reserve_let_slots(&mut scope, module);
+        self.state.digital.structure.drive_locals = crate::elaboration::digital::drives::DriveLocals::after(&scope.values.locals);
         self.lower_nodes(module);
         self.lower_nested_demands(&scope, module);
         let ammeters = self.analog().lower_ammeters(&mut scope, module);
