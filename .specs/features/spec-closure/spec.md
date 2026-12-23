@@ -1280,6 +1280,13 @@ statement, and the tracking files rewritten.
 
 ---
 
+**MEM-01. A finished parse holds no memory (added 2026-12-23, a find of the verification of `sc-6-stack`).**
+The parser's recursive grammar referred to itself by strong references, so each file's grammar, mostly those of `std`,
+stayed on the heap for the life of the process: 4 to 5 MB a design, 7 GB for a test process of 184 designs.
+
+**Acceptance Criteria**:
+1. WHEN a text is parsed again and the earlier results are dropped THEN the live heap SHALL be what it was before the parse.
+
 ## Changes to programs accepted today
 
 Every program that checks and runs on `main` c4cb78069 and would be refused, or would behave otherwise, after this
@@ -1734,8 +1741,9 @@ to a task: `tasks.md` is not written before approval.
 | PROOF-04 | P2: Proof and records | 11 | Pending |
 | COMPAT-01 | P1: Changes to programs accepted today | every phase | Pending |
 | COMPAT-02 | P1: Changes to programs accepted today | every phase | Pending |
+| MEM-01 | P1: A finished parse holds no memory | 6i | Pending |
 
-**Coverage:** 122 requirements, 436 acceptance criteria (amendment A4 added 14 requirements and 60 criteria, two and thirteen of them by its decision A4.7); 0 mapped to tasks (spec and design only).
+**Coverage:** 123 requirements, 437 acceptance criteria (amendment A4 added 14 requirements and 60 criteria, two and thirteen of them by its decision A4.7); 0 mapped to tasks (spec and design only).
 
 ---
 ## Dependencies and size
