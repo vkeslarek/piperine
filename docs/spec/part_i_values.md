@@ -127,8 +127,8 @@ pub const inf: f64 = 1.0 / 0.0;
 - **§1 rule 11.** A value-level failure is a **panic**: an out-of-range index, an integer
   division by zero, `unwrap` on `None`, an explicit `panic` path of a standard method. An explicit panic is the call of `panic`, an `extern "intrinsic"`
   function of `std::core` (`fn panic<T>(msg: str) -> T`, Part VII §22.8.1): the one declaration of the panic of this rule, which
-  a `std` method (`unwrap` of H.4) or a model calls. Its result type is any `T`, taken from the expected type (P5.2), because
-  it never returns. During
+  a `std` method (`unwrap` of H.4) or a model calls. Its result type is any `T`, because
+  it never returns: the one `::<..>` writes, else the type expected (P5.2), else `!` (Part VII §22.8 rule 7). During
   elaboration it is an elaboration error. During a run it fails the analysis, naming the
   instance and the instant. One loop that runs more than 2^24 iterations in one evaluation, and a
   call nested more than 1 024 deep, are panics of this kind (Appendix C.2.1 lists both bounds).

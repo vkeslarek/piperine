@@ -1370,3 +1370,27 @@ fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
     BoundDispatchDesign::assert_in_every_position(items, "read(-1.0)", 22.0);
     BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, "panic(which(v(p, n)).name());"), "op", "above");
 }
+
+/// T754, §1 rule 11: `panic` in every position a value stands in, as any generic function: with its turbofish, as an
+/// operand on either side, the value of a typed `let`, an argument and a `match` whose arms all panic.
+#[test]
+fn a_panic_in_a_value_position_takes_its_type_and_fails_the_run() {
+    let items = "fn same(x: f64) -> f64 { x }\n\
+                 fn turbofish(x: f64) -> f64 { if x > -5.0 { panic::<f64>(\"turbofish\") } else { x } }\n\
+                 fn operand(x: f64) -> f64 { if x > -5.0 { 1.0 + panic(\"right operand\") } else { x } }\n\
+                 fn first(x: f64) -> f64 { if x > -5.0 { panic(\"left operand\") + 1.0 } else { x } }\n\
+                 fn bound(x: f64) -> f64 { if x > -5.0 { let y: f64 = panic(\"typed let\"); y } else { x } }\n\
+                 fn given(x: f64) -> f64 { if x > -5.0 { same(panic(\"argument\")) } else { x } }\n\
+                 fn arms(x: f64) -> f64 { let o = if x > -5.0 { Some(x) } else { None }; match o { Some(_) => panic(\"first arm\"), None => panic(\"second arm\") } }";
+    for (call, text) in [("turbofish(1.0)", "turbofish"), ("operand(1.0)", "right operand"), ("first(1.0)", "left operand"), ("bound(1.0)", "typed let"), ("given(1.0)", "argument"), ("arms(1.0)", "first arm"), ("arms(-9.0)", "second arm")] {
+        BoundDispatchDesign::assert_run_fails_naming(&format!("{items}\n{}", BoundDispatchDesign::driving("", ("1.0", call))), "op", text);
+    }
+}
+
+/// T754: an `analog` body whose one statement panics, with no contribution, still runs it.
+#[test]
+fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
+    let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) > -1.0 { panic(\"nothing contributed\"); } }\n\
+                  module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
+    BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
+}

@@ -541,3 +541,15 @@ fn stage_of_an_optional_value_passed_down_a_chain_of_lets_is_read_once() {
     let src = format!("module Top(p: Electrical) {{ c: bool = true; }}\nanalog for Top {{ let a0: f64? = None; {chain}i(p) +> delay(v(p), 1n, a40); }}\n");
     CheckedSource::assert_standard_top_clean(&src, "Top");
 }
+
+#[test]
+fn a_panic_takes_the_type_written_or_expected() {
+    // §1 rule 11: `T` of `panic<T>` is what `::<..>` writes, else what the position expects; a `let` with neither has
+    // nothing to take it from
+    let module = |body: &str| format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {body} i(p) +> v(p); }}");
+    CheckedSource::assert_standard_top_clean(&module("let a = panic::<f64>(\"m\"); let b: f64 = panic(\"m\"); let c = 1.0 + panic(\"m\"); if v(p) > 0.0 { panic(\"m\"); }"), "Top");
+    for (body, code) in [("let x = panic(\"m\");", "E0181"), ("let x: i32 = panic::<f64>(\"m\");", "E0180")] {
+        let found = CheckedSource::standard_outcome(&module(body));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{body}: {found:?}");
+    }
+}

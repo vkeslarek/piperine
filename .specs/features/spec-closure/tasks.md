@@ -1402,6 +1402,9 @@ T756 -> T758
 - [ ] `values::a_panic_fits_the_type_its_position_expects` passes: a branch of an `if` and of a `match` and a whole body ending in `panic` check and elaborate, each to the IR form typed as its position (`lang-elab-values`)
 - [ ] `values::a_panic_on_a_path_that_runs_at_elaboration_is_e0104_with_its_text` passes (`lang-elab-values`)
 - [ ] `bound_dispatch::a_panic_fails_the_run_from_every_body` passes: `E0105` naming the text from a called function, from an `analog` statement nothing reads and from a reaction, and a path not selected does not panic (`api-session`)
+- [ ] `bound_dispatch::a_panic_in_a_value_position_takes_its_type_and_fails_the_run` passes (`api-session`)
+- [ ] `bound_dispatch::a_panic_in_an_analog_body_with_no_contribution_fails_the_run` passes (`api-session`)
+- [ ] `stages::a_panic_takes_the_type_written_or_expected` passes (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`, `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run lang-elab-values; Run api-session; Run lang-std; Run lang-spec
