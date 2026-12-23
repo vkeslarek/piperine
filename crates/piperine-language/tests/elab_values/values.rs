@@ -938,3 +938,22 @@ fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
         assert!(expressions <= 64 * LetChain::LINKS, "{expressions} expressions for {contribution}");
     }
 }
+
+#[test]
+fn a_generic_struct_of_a_module_parameter_is_read_in_its_analog_block() {
+    // T762: `A<N>` under `M<2>` is named by no function of the design; the field of a `let` of that type is read in
+    // `analog<N>`, over a generic function's result and over a literal, by the field and through a second name
+    let design = |value: &str, read: &str| {
+        format!(
+            "struct A<const N: usize> {{ k: [[f64; N]; N] }}\n\
+             fn make<const N: usize>(r: [f64; N]) -> A<N> {{ let k = [[0.0; N]; N]; for i in 0..N {{ k[i][i] = r[i]; }} A {{ k: k }} }}\n\
+             module M<const N: usize>(p: [Electrical; N]) where N >= 1 {{ r: [f64; N]; let approximation = {value}; }}\n\
+             analog<N> for M<N> {{ {read} let total = 0.0; for k in 0..N {{ total += modes[k][k] * v(p[k]); }} i(p[0]) +> 1.0e-3 * total; }}\n\
+             module Top() {{ signal a: Electrical; signal b: Electrical; let m = M::<2> {{ r: [1.0, 2.0] }}([a, b]); }}\n"
+        )
+    };
+    for (value, read) in [("make(r)", "let modes = approximation.k;"), ("A::<N> { k: [[1.0; N]; N] }", "let modes = approximation.k;"), ("make(r)", "let whole = approximation; let modes = whole.k;")] {
+        let ir = SourceElaboration::ir(&design(value, read), "Top");
+        assert_eq!(ir.check(), vec![], "{value}; {read}: {ir}");
+    }
+}
