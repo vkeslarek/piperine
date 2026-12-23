@@ -468,3 +468,33 @@ fn elab08_ac3_record_field_enum_without_repr_enum_r() {
         ]
     );
 }
+
+/// `Trip`, an operator whose reaction emits at 1 us, placed by `Mon` in an expression, by a `let` and inside another operator.
+const OPERATOR_RECORDS: &str = "module Trip(x: f64) -> f64 { signal seen: Bit = false; x }\ndigital for Trip { on at(1u) { seen <- true; emit(\"trip\", x: x); require(\"inside\", true); } }\n\
+    module Outer(x: f64) -> f64 { let inner = Trip(x); 2.0 * inner }\n\
+    module Mon(p: Electrical) { let bound = Trip(1.0); let deep = Outer(3.0); }\n\
+    analog for Mon { i(p, gnd) +> 1m * (bound + deep + Trip(2.0)); }\n\
+    digital for Mon { on at(1u) { emit(\"trip\", x: 4.0); } }\n";
+
+#[test]
+fn an_anonymous_instance_records_under_its_own_path() {
+    // CALL-03 AC 1 (§19 rules 1 and 2): a record carries the path of the instance whose code wrote it, one with a result included
+    let design = RecordSource::design(OPERATOR_RECORDS, "    let mon = Mon(a);\n");
+    let records = RecordRun::records(&design);
+    let field = |record: &Record| match record.fields.as_slice() {
+        [(name, ApiRecordField::Real(value))] if name == "x" => *value,
+        other => panic!("one real field `x`: {other:?}"),
+    };
+    let mut trips: Vec<(String, f64)> = records.iter().filter(|record| record.stream == "trip").map(|record| (record.instance.clone(), field(record))).collect();
+    trips.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let expected = [("Top.mon.bound", 1.0), ("Top.mon.Trip$0", 2.0), ("Top.mon.deep.inner", 3.0), ("Top.mon", 4.0)];
+    assert_eq!(trips, expected.map(|(path, value)| (path.to_string(), value)));
+    // a reserved stream of an operator is the reserved stream
+    let mut checks: Vec<&str> = records.iter().filter(|record| record.stream == "checks").map(|record| record.instance.as_str()).collect();
+    checks.sort_unstable();
+    assert_eq!(checks, ["Top.mon.Trip$0", "Top.mon.bound", "Top.mon.deep.inner"]);
+    // a run keeps a stream by its name, which every instance writes, or by the path of one
+    assert_eq!(RecordRun::kept_records(&design, &["trip"]).unwrap_or_else(|f| panic!("{f}")).len(), 4);
+    let one = RecordRun::kept_records(&design, &["Top.mon.bound.trip"]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(one.iter().map(|record| record.instance.as_str()).collect::<Vec<_>>(), ["Top.mon.bound"]);
+}

@@ -136,11 +136,12 @@ pub trait RecordSink {
 #[derive(Debug, Clone)]
 pub struct Streams {
     ir: Arc<Ir>,
-    /// `<instance path>.<stream>` to the instance path, the stream and its layout.
+    /// `<instance path>.<stream>` to the path of the instance whose code writes the stream (an operator is one, though its code stands in
+    /// the body of its placer), the stream under the name it writes, and its layout.
     pins: HashMap<String, (String, Stream, RecordLayout)>,
     /// The pin paths `decode` gives records for; `None` keeps every stream.
     kept: Option<HashSet<String>>,
-    /// `<instance path>.trace:<k>` to the instance path, the site and the site's stream, for every
+    /// `<instance path>.trace:<k>` to the path of the instance of the body, the site and the site's stream in that body, for every
     /// trace site (`emit` in `analog`).
     traces: HashMap<String, (String, u32, String)>,
     /// Per pin path, the `emit` statement of each site `(reaction, statement)` that writes the pin's stream: what
@@ -163,7 +164,10 @@ impl Streams {
                 // `check()` refuses a stream field no carrier holds, so every checked stream has
                 // a layout
                 if let Some(layout) = RecordLayout::in_ir(&ir, stream) {
-                    pins.insert(format!("{}.{}", instance.path(), stream.name), (instance.path().to_string(), stream.clone(), layout));
+                    let (operator, name) = instance.body().stream_instance(&stream.name);
+                    let writer = operator.map_or_else(|| instance.path().to_string(), |operator| format!("{}.{operator}", instance.path()));
+                    let written = Stream { name: name.to_string(), fields: stream.fields.clone() };
+                    pins.insert(format!("{}.{}", instance.path(), stream.name), (writer, written, layout));
                 }
             }
         }
@@ -276,7 +280,7 @@ impl Streams {
     /// Validates and decodes a trace watch into a record for its stream and site.
     fn trace_record(&self, o: &SideObservation, iteration: u32, instance: &str, site: u32, stream_pin: &str, bytes: &[u8]) -> Result<Record, Failure> {
         let refused = |why: String| Failure::Backend(format!("a trace on `{}` at {}: {why}", o.path, o.time));
-        let (_, stream, layout) = self.pins.get(stream_pin).ok_or_else(|| refused("no stream of the design has that path".into()))?;
+        let (writer, stream, layout) = self.pins.get(stream_pin).ok_or_else(|| refused("no stream of the design has that path".into()))?;
         let start = layout.trace_start() as usize;
         if bytes.len() != layout.trace_size() as usize || bytes.first().is_none_or(|present| *present == 0) {
             return Err(refused(format!("{} bytes where the watch's layout holds {} and a set presence byte", bytes.len(), layout.trace_size())));
@@ -294,7 +298,7 @@ impl Streams {
         let written = (0..stream.fields.len() as u32).filter(|field| stream.fields.get(*field as usize).is_none_or(|f| texts.iter().all(|(name, _)| *name != f.name)));
         let mut fields = written.map(value).collect::<Result<Vec<_>, Failure>>()?;
         fields.extend(texts.into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
-        Ok(Record { time: o.time, instance: instance.to_string(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
+        Ok(Record { time: o.time, instance: writer.clone(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
     }
 
     /// The value of a record field of type `value_type` held in `slice`. A `str` chosen at run time is the text its index

@@ -215,8 +215,12 @@ impl DigitalLowering<'_, '_, '_> {
         distinct
     }
 
-    /// One site of the body's stream named `name`, at `expr`, with `fields` in order.
+    /// One site of the stream `name` of the instance whose code holds `expr`, with `fields` in order. The code of an operator stands in the
+    /// body of its placer, and its stream is named by its place there (`l.trip`), so that a record carries the path of the operator
+    /// (§19 rule 2; `Body::stream_instance`).
     fn lower_site(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId, name: String, fields: Vec<SiteField>) -> bool {
+        let frame = scope.values.frame;
+        let name = if self.structure().is_operator(frame) { format!("{}{name}", self.state.structure.frames[frame].prefix) } else { name };
         let index = match self.state.digital.structure.streams.iter().position(|s| s.name == name) {
             Some(at) => at,
             None => {
