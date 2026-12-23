@@ -1,4 +1,4 @@
-* pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source
+* pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; rswmin = 50 and rdwmin = 60, so each moves the current
 VD d 0 DC 0.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
@@ -184,7 +184,8 @@ M1 s g d e mch l=4e-08 w=2e-07
 + rdsmod=1
 + rsw=200.0
 + rdw=250.0
-+ rswmin=5.0
-+ rdwmin=6.0
++ rswmin=50.0
++ rdwmin=60.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 -1.2 -0.05
 .end

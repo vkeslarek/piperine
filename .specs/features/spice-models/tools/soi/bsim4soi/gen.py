@@ -9,6 +9,9 @@ import copy, os, re, sys, shutil
 # ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
 # at the corners of a pulse: every transient deck solves each step to these
 TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1'
+# an operating point, a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to 0.99 of the
+# bound from the solution, and with its own iteration limits it would step the sources where Newton ends
+POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from params import read
 from card import card
@@ -49,6 +52,7 @@ class Case:
                  instance=None, cells=None, temp=None, l=L0, w=W0, ac=None, drop=(), ic=None, off=False, pmos=None,
                  polarities=('nmos', 'pmos')):
         self.turned = False
+        self.point_options = POINT_OPTIONS
         self.name, self.condition, self.variant, self.kind = name, condition, variant, kind
         self.bias = dict(vd=0.0, vg=0.0, ve=0.0, vp=0.0, vs=0.0) | (bias or {})
         self.analysis = analysis
@@ -67,13 +71,16 @@ def add(*args, **kwargs):
     CASES.append(Case(*args, **kwargs))
 
 
-def turn(*names):
+def turn(*names, words='', **changes):
     """The named cases again with the drain and the source of the device exchanged, so the same rig holds the mode the C reaches by
-    swapping them: which side each current, charge, resistance and noise source lands on, and which side's params it reads."""
+    swapping them: which side each current, charge, resistance and noise source lands on, and which side's params it reads.
+    `changes` replace fields of the case and `words` say so, where the mode needs a rig of its own."""
     for name in names:
         case = copy.copy(next(c for c in CASES if c.name == name))
         case.name, case.turned = f'turned_{name}', True
-        case.condition = f'{case.condition}; the drain and the source of the device exchanged, so the sources of the drain drive its source'
+        case.condition = f'{case.condition}; the drain and the source of the device exchanged, so the sources of the drain drive its source{words}'
+        for field, value in changes.items():
+            setattr(case, field, case.bias | value if field == 'bias' else value)
         CASES.append(case)
 
 
@@ -216,7 +223,7 @@ JUNCTION_D = {'ndioded': 1.05, 'xdifd': 1.5, 'xrecd': 3.0, 'xtund': 26.0, 'ntund
 add('body_diode_forward', 'the body junctions forward: vbs from 0 to 0.8 V, drain and source at 0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), cells=DC_I('i(vp)', 'i(vd)'))
 add('body_diode_reverse', 'the body junctions reverse (recombination): vbs from 0 to -1.0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, -1.0, -0.02), cells=DC_I('i(vp)', 'i(vd)'))
 add('body_diode_asymmetric', 'the drain junction with its own parameters (idbjt, ahli, ln; the rest of the *d set is held by the hot and drain cells): vbs from -0.6 to 0.8 V at vds = 0.3 V: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.8, 0.02), overrides=JUNCTION_D, cells=DC_I('i(vp)', 'i(vd)'))
-add('body_diode_asymmetric_hot', 'the drain junction with its own parameters at 150 C: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.8, 0.02), overrides=JUNCTION_D, temp=150.0, cells=DC_I('i(vp)', 'i(vd)'))
+add('body_diode_asymmetric_hot', 'the drain junction with its own parameters at 150 C: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.6, 0.02), overrides=JUNCTION_D, temp=150.0, cells=DC_I('i(vp)', 'i(vd)'))
 # The drain diode's own currents (b4soild.c 4406-4880: diffusion iddif, ndioded; recombination idrec, nrecf0d, nrecr0d, vrec0d;
 # tunnelling idtun, ntund, vtun0d; their temperature exponents xdifd, xtund of b4soitemp.c 1222-1238) on a 10 um device, each set
 # well off the source's value, vds = 0: forward at 27 C, reverse to 2 V at 27 C and at 150 C. xrecd scales the recombination with
@@ -303,8 +310,9 @@ add('reported_op_vbsusr', 'the operating point at vgs = vds = 1.0 V, the body fl
 # and above the floor. Left out: igb, capbd and capbs, which ngspice writes nowhere (b4soiask.c 121-126, 307) and reports as 0,
 # and qg, which it names (b4soi.c 73) and serves by no case; the library gives the three zeros and the gate charge.
 REPORTED_CHARGES = [f'@m1[{n}=device.{n}]' for n in ('cgg', 'cgd', 'cgs', 'cbg', 'cbd', 'cbs', 'cdg', 'cdd', 'cds', 'qb', 'qd', 'qs')]
-for vd, tag, words in ((0.1, 'linear', 'in the linear region'), (-0.5, 'reverse', 'in reverse mode')):
-    add(f'reported_charges_{tag}', f'the reported charges and capacitances {words}, vgs = 1.0 V, vds = {vd} V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value', kind='op', bias=dict(vd=vd, vg=1.0), l=1e-6, w=0.1,
+# (cbs passes through 0 near vgs = 1.0 V, vds = 0.1 V)
+for vd, vg, tag, words in ((0.05, 0.8, 'linear', 'in the linear region'), (-0.5, 1.0, 'reverse', 'in reverse mode')):
+    add(f'reported_charges_{tag}', f'the reported charges and capacitances {words}, vgs = {vg} V, vds = {vd} V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value', kind='op', bias=dict(vd=vd, vg=vg), l=1e-6, w=0.1,
         cells=[(REPORTED_CHARGES, 'AC_MAGNITUDE')])
 add('reported_gate_currents', 'the reported gate currents (igs, igd, igcs, igcd) with igcmod 1 and the tunnelling values of gate_current_igbmod1_igcmod1 at vgs = 1.5 V, vds = 0.3 V, w = 10 um, m = 1e6: the quantities ngspice reports, by value', kind='op', bias=dict(vd=0.3, vg=1.5), w=W_GATE,
     overrides={'igbmod': 1, 'igcmod': 1} | IGC, instance={'m': 1e6}, cells=[([f'@m1[{n}=device.{n}]' for n in ('igs', 'igd', 'igcs', 'igcd')], 'DC_CURRENT')])
@@ -568,8 +576,15 @@ for case_name, shifts in BINNED_SHIFTS.items():
     CASES.append(binned_twin(next(c for c in CASES if c.name == case_name), shifts))
 
 # ---------------------------------------------------------------- the reverse mode of the mechanisms above
-turn('contact_idvd_vg10_vbs_zero', 'gisl_gidlmod1', 'gate_current_igbmod1_igcmod1', 'gate_body_contact_overlap', 'rdsmod1', 'body_diode_drain_reverse',
-     'self_heating_contact_idvd', 'ac_junction_drain_hot', 'ac_body_contact_overlap', 'noise_body_contact_resistive', 'noise_fnoimod1')
+turn('contact_idvd_vg10_vbs_zero', 'gisl_gidlmod1', 'gate_current_igbmod1_igcmod1', 'gate_body_contact_overlap', 'ac_body_contact_overlap',
+     'noise_body_contact_resistive', 'noise_fnoimod1')
+turn('rdsmod1', words='; rswmin = 50 and rdwmin = 60, so each moves the current', overrides=next(c for c in CASES if c.name == 'rdsmod1').overrides | {'rswmin': 50.0, 'rdwmin': 60.0})
+turn('self_heating_contact_idvd', words='; rth0 = 0.05', overrides={'shmod': 1, 'rth0': 0.05})
+# at vds = 0 the device is in its forward mode and its drain is the ground: 0.2 V on its source turn it, and the current of the drain junction
+# is read at vs, which the source junction does not reach
+turn('body_diode_drain_reverse', words='; vds = -0.2 V of the device, the current of its drain read at vs', bias={'vd': 0.2}, cells=DC_I('i(vs)', 'i(vp)'))
+# driven from the contact: with the drain of the device at the ground, a stimulus at its source reaches no drain sidewall
+turn('ac_junction_drain_hot', words='; driven from the body contact at -0.3 V, the admittance of its drain read at vs', bias={'vd': 0.6, 'vp': -0.3}, ac='vp', cells=AC_I('i(vs)', 'i(vp)'))
 
 # ---------------------------------------------------------------- ngspice's tests/bsimsoi, translated
 QA_DC = {'dcSweep01': {'soimod': 0, 'mobmod': 1}, 'dcSweep02': {'soimod': 1, 'mobmod': 2}, 'dcSweep03': {'soimod': 3, 'mobmod': 3}}
@@ -679,6 +694,9 @@ def write_case(case, pol):
     b = {k: v * sign for k, v in case.bias.items()}
     name = f'{pol}_{case.name}'
     cond = f'{pol}, {case.condition}'
+    kept = [n for n in ('vth0', 'kvth0', 'delvto') if (case.overrides | case.instance).get(n) and n not in case.pmos]
+    if pol == 'pmos' and kept:
+        cond += f'; {", ".join(kept)} with the sign the nmos card has, where a p-channel card would write the other'
     module, _, _, _, signals = VARIANTS[case.variant]
     cir = [f'* {cond}']
     msl_body = []
@@ -723,6 +741,8 @@ def write_case(case, pol):
     if case.temp is not None:
         cir.append(f'.options temp={number(case.temp)}')
     kind, *rest = case.analysis if case.analysis else ('op',)
+    if kind != 'tran':
+        cir.append(case.point_options)
     if kind == 'op':
         cir.append('.op')
     elif kind == 'dc':

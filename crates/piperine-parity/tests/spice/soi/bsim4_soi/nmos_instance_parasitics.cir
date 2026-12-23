@@ -181,5 +181,6 @@ M1 d g s e mch l=4e-08 w=4e-07 m=2.0 nf=2.0 nrd=2.0 nrs=1.5 delvto=0.02
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 1.2 0.05
 .end

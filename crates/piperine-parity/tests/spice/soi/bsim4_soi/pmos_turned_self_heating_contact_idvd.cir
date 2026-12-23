@@ -1,4 +1,4 @@
-* pmos, self-heating with the body contact: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source
+* pmos, self-heating with the body contact: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; rth0 = 0.05
 VD d 0 DC 0.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
@@ -165,7 +165,7 @@ M1 s g d e p t mch l=4e-08 w=2e-07 tnodeout
 + ub1=-8.835e-019
 + uc1=-6e-011
 + prt=51.149
-+ rth0=0.02
++ rth0=0.05
 + cth0=1e-005
 + at=8479
 + tpbswg=5.86e-005
@@ -182,5 +182,6 @@ M1 s g d e p t mch l=4e-08 w=2e-07 tnodeout
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 -1.2 -0.05
 .end

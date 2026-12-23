@@ -1,4 +1,4 @@
-//! Twin of `pmos_stress.cir`: pmos, stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters (the l, w, p scalings of ku0 and kvth0): id-vgs at vds = 1.2 V.
+//! Twin of `pmos_stress.cir`: pmos, stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters (the l, w, p scalings of ku0 and kvth0): id-vgs at vds = 1.2 V; kvth0 with the sign the nmos card has, where a p-channel card would write the other.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

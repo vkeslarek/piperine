@@ -182,5 +182,6 @@ M1 s g d e p mch l=4e-08 w=2e-07 agbcp=4e-14 agbcp2=2e-14
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 5 1e6 1e11
 .end

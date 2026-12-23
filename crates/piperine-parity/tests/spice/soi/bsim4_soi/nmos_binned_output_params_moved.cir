@@ -200,5 +200,6 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + pketa=0.0064
 + pketas=0.00104
 + pdwb=1.12e-10
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 1.2 0.05
 .end

@@ -227,5 +227,6 @@ M1 d g s e mch l=4e-08 w=2e-07
 + plpeb=1.6e-11
 + pa1=1.6e-05
 + ppvag=0.000184
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 1.2 0.05
 .end

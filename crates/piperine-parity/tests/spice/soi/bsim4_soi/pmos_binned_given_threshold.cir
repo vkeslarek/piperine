@@ -1,4 +1,4 @@
-* pmos, the l, w and p terms of vfb, vth0 on this cell: the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V
+* pmos, the l, w and p terms of vfb, vth0 on this cell: the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V; vth0 with the sign the nmos card has, where a p-channel card would write the other
 VD d 0 DC -0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -190,5 +190,6 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + wvfb=-0.032
 + pvth0=6.24e-06
 + pvfb=-0.00128
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 0.0 -1.2 -0.05
 .end

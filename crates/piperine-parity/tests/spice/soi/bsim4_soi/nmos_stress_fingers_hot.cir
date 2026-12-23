@@ -203,5 +203,6 @@ M1 d g s e mch l=4e-08 w=4e-07 sa=3e-07 sb=6e-07 sd=2e-07 nf=2.0
 + wkvth0=6e-08
 + pkvth0=2.4e-15
 .options temp=150.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 1.2 0.05
 .end

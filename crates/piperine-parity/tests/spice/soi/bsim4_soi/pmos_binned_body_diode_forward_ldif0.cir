@@ -185,5 +185,6 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + lndif=0.0004
 + wndif=0.002
 + pndif=8e-05
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 5 1e6 1e11
 .end

@@ -1,4 +1,4 @@
-//! Twin of `pmos_stress_fingers_hot.cir`: pmos, stress with two fingers (nf = 2, sa, sb, sd) at 150 C (tku0 = 1): id-vds at vgs = 1.0 V.
+//! Twin of `pmos_stress_fingers_hot.cir`: pmos, stress with two fingers (nf = 2, sa, sb, sd) at 150 C (tku0 = 1): id-vds at vgs = 1.0 V; kvth0 with the sign the nmos card has, where a p-channel card would write the other.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

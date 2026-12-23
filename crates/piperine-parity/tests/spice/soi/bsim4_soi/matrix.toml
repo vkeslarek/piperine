@@ -746,7 +746,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V"
+condition = "pmos, the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V; vth0 with the sign the nmos card has, where a p-channel card would write the other"
 analysis = "dc"
 case = "pmos_given_threshold"
 quantities = ["i(vd)"]
@@ -1222,7 +1222,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters (the l, w, p scalings of ku0 and kvth0): id-vgs at vds = 1.2 V"
+condition = "pmos, stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters (the l, w, p scalings of ku0 and kvth0): id-vgs at vds = 1.2 V; kvth0 with the sign the nmos card has, where a p-channel card would write the other"
 analysis = "dc"
 case = "pmos_stress"
 quantities = ["i(vd)"]
@@ -1236,7 +1236,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, stress with two fingers (nf = 2, sa, sb, sd) at 150 C (tku0 = 1): id-vds at vgs = 1.0 V"
+condition = "pmos, stress with two fingers (nf = 2, sa, sb, sd) at 150 C (tku0 = 1): id-vds at vgs = 1.0 V; kvth0 with the sign the nmos card has, where a p-channel card would write the other"
 analysis = "dc"
 case = "pmos_stress_fingers_hot"
 quantities = ["i(vd)"]
@@ -1362,7 +1362,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the instance: m = 2, nf = 2, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V"
+condition = "pmos, the instance: m = 2, nf = 2, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V; delvto with the sign the nmos card has, where a p-channel card would write the other"
 analysis = "dc"
 case = "pmos_instance_parasitics"
 quantities = ["i(vd)"]
@@ -1467,14 +1467,14 @@ quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, the reported charges and capacitances in the linear region, vgs = 1.0 V, vds = 0.1 V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value"
+condition = "nmos, the reported charges and capacitances in the linear region, vgs = 0.8 V, vds = 0.05 V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value"
 analysis = "op"
 case = "nmos_reported_charges_linear"
 quantities = ["@m1[cgg=device.cgg]", "@m1[cgd=device.cgd]", "@m1[cgs=device.cgs]", "@m1[cbg=device.cbg]", "@m1[cbd=device.cbd]", "@m1[cbs=device.cbs]", "@m1[cdg=device.cdg]", "@m1[cdd=device.cdd]", "@m1[cds=device.cds]", "@m1[qb=device.qb]", "@m1[qd=device.qd]", "@m1[qs=device.qs]"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the reported charges and capacitances in the linear region, vgs = 1.0 V, vds = 0.1 V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value"
+condition = "pmos, the reported charges and capacitances in the linear region, vgs = 0.8 V, vds = 0.05 V, the body floating, w = 0.1 m, l = 1 um: the quantities ngspice reports, by value"
 analysis = "op"
 case = "pmos_reported_charges_linear"
 quantities = ["@m1[cgg=device.cgg]", "@m1[cgd=device.cgd]", "@m1[cgs=device.cgs]", "@m1[cbg=device.cbg]", "@m1[cbd=device.cbd]", "@m1[cbs=device.cbs]", "@m1[cdg=device.cdg]", "@m1[cdd=device.cdd]", "@m1[cds=device.cds]", "@m1[qb=device.qb]", "@m1[qd=device.qd]", "@m1[qs=device.qs]"]
@@ -2923,7 +2923,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the l, w and p terms of vfb, vth0 on this cell: the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V"
+condition = "pmos, the l, w and p terms of vfb, vth0 on this cell: the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V; vth0 with the sign the nmos card has, where a p-channel card would write the other"
 analysis = "dc"
 case = "pmos_binned_given_threshold"
 quantities = ["i(vd)"]
@@ -3378,62 +3378,6 @@ quantities = ["i(vg)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
-analysis = "dc"
-case = "nmos_turned_rdsmod1"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
-analysis = "dc"
-case = "pmos_turned_rdsmod1"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
-analysis = "dc"
-case = "nmos_turned_body_diode_drain_reverse"
-quantities = ["i(vd)", "i(vp)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
-analysis = "dc"
-case = "pmos_turned_body_diode_drain_reverse"
-quantities = ["i(vd)", "i(vp)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, self-heating with the body contact: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
-analysis = "dc"
-case = "nmos_turned_self_heating_contact_idvd"
-quantities = ["i(vd)", "i(vp)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, self-heating with the body contact: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
-analysis = "dc"
-case = "pmos_turned_self_heating_contact_idvd"
-quantities = ["i(vd)", "i(vp)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
-analysis = "ac"
-case = "nmos_turned_ac_junction_drain_hot"
-quantities = ["i(vd)", "i(vp)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
-analysis = "ac"
-case = "pmos_turned_ac_junction_drain_hot"
-quantities = ["i(vd)", "i(vp)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "nmos, the gate-to-body-contact overlap capacitances (agbcp = 4e-14, agbcp2 = 2e-14; b4soild.c 6471-6479): the admittances from the gate at vgs = vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
 analysis = "ac"
 case = "nmos_turned_ac_body_contact_overlap"
@@ -3474,6 +3418,62 @@ analysis = "noise"
 case = "pmos_turned_noise_fnoimod1"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "nmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; rswmin = 50 and rdwmin = 60, so each moves the current"
+analysis = "dc"
+case = "nmos_turned_rdsmod1"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; rswmin = 50 and rdwmin = 60, so each moves the current"
+analysis = "dc"
+case = "pmos_turned_rdsmod1"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, self-heating with the body contact: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; rth0 = 0.05"
+analysis = "dc"
+case = "nmos_turned_self_heating_contact_idvd"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, self-heating with the body contact: id-vds at vgs = 1.2 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; rth0 = 0.05"
+analysis = "dc"
+case = "pmos_turned_self_heating_contact_idvd"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source; vds = -0.2 V of the device, the current of its drain read at vs"
+analysis = "dc"
+case = "nmos_turned_body_diode_drain_reverse"
+quantities = ["i(vs)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source; vds = -0.2 V of the device, the current of its drain read at vs"
+analysis = "dc"
+case = "pmos_turned_body_diode_drain_reverse"
+quantities = ["i(vs)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; driven from the body contact at -0.3 V, the admittance of its drain read at vs"
+analysis = "ac"
+case = "nmos_turned_ac_junction_drain_hot"
+quantities = ["i(vs)", "i(vp)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; driven from the body contact at -0.3 V, the admittance of its drain read at vs"
+analysis = "ac"
+case = "pmos_turned_ac_junction_drain_hot"
+quantities = ["i(vs)", "i(vp)"]
+contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "nmos, tests/bsimsoi dcSweep01: id-vd from 0.1 to 1.6 V at V(g) = -1.6 V, 27 C (soimod=0, mobmod=1)"

@@ -1,4 +1,4 @@
-//! Twin of `pmos_given_threshold.cir`: pmos, the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V.
+//! Twin of `pmos_given_threshold.cir`: pmos, the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V; vth0 with the sign the nmos card has, where a p-channel card would write the other.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

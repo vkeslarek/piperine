@@ -184,5 +184,6 @@ M1 d g s e mch l=4e-08 w=2e-07
 + lacde=0.008
 + wacde=0.04
 + pacde=0.0016
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 5 1e6 1e11
 .end

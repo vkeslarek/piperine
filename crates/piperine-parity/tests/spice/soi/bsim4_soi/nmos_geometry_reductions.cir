@@ -197,5 +197,6 @@ M1 d g s e mch l=1e-07 w=1e-06
 + wlc=4.988155787422192e-17
 + wwc=9.952679263837426e-15
 + wwlc=1.9858205868107001e-22
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 0.0 1.2 0.05
 .end

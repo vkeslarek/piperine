@@ -188,5 +188,6 @@ M1 d g s e p mch l=4e-08 w=1e-05
 + wbetagb2=0.016
 + palphagb2=0.00092
 + pbetagb2=0.00064
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 2.0 0.0 -0.05
 .end

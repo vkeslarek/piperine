@@ -202,5 +202,6 @@ M1 d g s e mch l=4e-08 w=2e-07
 + pucste=-0.016
 + pucs=0.0136
 .options temp=150.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 0.0 1.2 0.05
 .end
