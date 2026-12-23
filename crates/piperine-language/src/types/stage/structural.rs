@@ -80,8 +80,10 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             return found;
         }
         let mut engine = crate::elaboration::ConstEval::new(self.design, types);
+        // the tag of each value input, settled once however many callers reach it
+        let mut settled = InputTags::new();
         for input in &inputs.expressions {
-            let tags = self.input_tags(&mut engine, *input, &inputs.arguments, 0);
+            let tags = self.input_tags(&mut engine, *input, &inputs.arguments, &mut settled, 0);
             let deciding = crate::evaluation::Presence::over(&mut engine).deciding(*input, &tags);
             found.extend(deciding.params);
             if deciding.refused {
@@ -93,24 +95,29 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
 
     /// The tag each value input `expression` reads has, as its callers' arguments give it: one tag when every caller gives the
     /// same (one left out gives `None`), else the fault that leaves it unknown. `depth` bounds a chain of callers.
-    fn input_tags(&self, engine: &mut crate::elaboration::ConstEval<'d, '_>, expression: BodyExpressionId, arguments: &BTreeMap<DeclarationId, Vec<Option<BodyExpressionId>>>, depth: usize) -> InputTags {
+    fn input_tags(&self, engine: &mut crate::elaboration::ConstEval<'d, '_>, expression: BodyExpressionId, arguments: &BTreeMap<DeclarationId, Vec<Option<BodyExpressionId>>>, settled: &mut InputTags, depth: usize) -> InputTags {
         let mut tags = InputTags::new();
         if depth > Self::CALLER_CHAIN {
             return tags;
         }
         for input in self.design.inputs_read_in(expression) {
+            if let Some(known) = settled.get(&input) {
+                tags.insert(input, known.clone());
+                continue;
+            }
             let mut given: Vec<Result<bool, ConstFault>> = Vec::new();
             for argument in arguments.get(&input).into_iter().flatten() {
                 given.push(match argument {
                     None => Ok(false),
                     Some(argument) => {
-                        let callers = self.input_tags(engine, *argument, arguments, depth + 1);
+                        let callers = self.input_tags(engine, *argument, arguments, settled, depth + 1);
                         crate::evaluation::Presence::over(engine).settled(*argument, &crate::elaboration::Bindings::new(), &callers).tag
                     }
                 });
             }
             let Some(first) = given.first().cloned() else { continue };
             let agreed = if given.iter().all(|tag| *tag == first) { first } else { Err(ConstFault::Dynamic { expression, what: "a value input its callers give different tags".to_string() }) };
+            settled.insert(input, agreed.clone());
             tags.insert(input, agreed);
         }
         tags

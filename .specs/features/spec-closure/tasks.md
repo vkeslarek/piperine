@@ -1465,6 +1465,7 @@ T756 -> T758
 - [ ] `stages::stage_of_locals_that_reassign_each_other_is_linear_work` passes (`lang-types-analog`)
 - [ ] `stages::stage_of_a_cycle_rises_when_it_is_decided_again` passes (`lang-types-analog`)
 - [ ] `positions::a_for_pattern_binds_an_element_of_what_it_iterates` still passes (`lang-types-analog`)
+- [ ] `stages::stage_of_an_optional_value_passed_down_a_chain_of_lets_is_read_once` passes: what an optional value holds, whether a function reads only its arguments and the tag of a value input are each settled once (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/stages.rs`
 **Gate**: Build; Run lang-types-analog
