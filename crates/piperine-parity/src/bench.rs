@@ -183,13 +183,13 @@ impl Bench {
         let path = self.path(name);
         let instance = self.ir.instance_at(&path).unwrap_or_else(|| panic!("{}: no instance `{path}`", self.fixture));
         match instance.body().branches() {
-            [only] if only.kind == BranchKind::Flow => TransferInput::Current { plus: self.bound(&instance, only.plus), minus: self.bound(&instance, only.minus) },
+            [only] if only.kind == BranchKind::Flow => TransferInput::Current { plus: self.terminal_node(&instance, only.plus), minus: self.terminal_node(&instance, only.minus) },
             _ => TransferInput::Voltage(self.source(name)),
         }
     }
 
     /// The solver node the terminal `terminal` of the body of `instance` is bound to.
-    fn bound(&self, instance: &InstanceHandle<'_>, terminal: Terminal) -> NodeIdentifier {
+    fn terminal_node(&self, instance: &InstanceHandle<'_>, terminal: Terminal) -> NodeIdentifier {
         let node = match terminal {
             Terminal::Ground => Some(NodeRef::Ground),
             Terminal::Node(index) => instance.binding(index as usize),
