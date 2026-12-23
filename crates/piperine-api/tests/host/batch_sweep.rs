@@ -217,3 +217,25 @@ fn the_values_of_a_point_are_judged_together_in_either_order_of_the_axes() {
         assert_eq!(ends, [None, Some("E0802")]);
     }
 }
+
+#[test]
+fn a_value_no_point_can_take_is_refused_before_any_point_runs() {
+    let rest = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("batch_ladder.msl", &rest);
+    let listed = |param: &str, values: Vec<HostValue>| SweepAxis::Values { param: param.into(), values };
+    // each bad value is the second of its axis: the first runs neither. `Ladder.last.r` is what `Ladder.r` gives it
+    let faults = [
+        (listed("r", vec![HostValue::Real(1e3), HostValue::Text("lots".into())]), "Ladder.r"),
+        (listed("sections", vec![HostValue::Integer(2), HostValue::Integer(-1)]), "Ladder.sections"),
+        (listed("sections", vec![HostValue::Real(2.0), HostValue::Real(2.5)]), "Ladder.sections"),
+        (listed("last.r", vec![HostValue::Real(1e3)]), "Ladder.last.r"),
+    ];
+    for (axis, named) in faults {
+        let mut seen = SeenPoints::default();
+        match fixture.sweep(vec![axis], &mut seen) {
+            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains(named), "{message}"),
+            other => panic!("{named}: E0802, found {other:?}"),
+        }
+        assert!(seen.0.is_empty(), "{named}: no point ran");
+    }
+}

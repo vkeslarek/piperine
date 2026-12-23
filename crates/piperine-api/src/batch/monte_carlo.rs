@@ -1,10 +1,11 @@
 //! `MonteCarlo::run`: the draws run and judged, the yield, and the report as a table.
 //!
-//! The means are read from a session of the request that never runs; each draw is one point of the batch engine, its values
+//! The means are read from the params of the request, which no `where` judges yet; each draw is one point of the batch engine, its values
 //! those of [`VaryTargets::draw`]. A draw's table goes to the sink and is dropped: the report keeps margins and verdicts.
 
 use std::cell::Cell;
 
+use super::design_cache::DesignCache;
 use super::generator::DrawGenerator;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
@@ -13,7 +14,9 @@ use super::{BatchOptions, BatchSink, CheckVerdict, DrawOutcome, DrawResult, Mont
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
+use crate::outcome::RunOutcome;
 use crate::request::RunSpec;
+use crate::session::ParamTrial;
 use crate::table::{Table, TableCell};
 
 impl MonteCarlo {
@@ -28,10 +31,7 @@ impl MonteCarlo {
         let stopped = Cell::new(false);
         let mut draws = DrawList::of(&self.constraints);
         let mut fault = None;
-        let mut points = (0..self.draws).take_while(|_| !stopped.get()).map(|index| {
-            let values = targets.draw(&generator, index).into_iter().map(|(path, value)| (path, HostValue::Real(value))).collect();
-            BatchPoint { index, values }
-        });
+        let mut points = (0..self.draws).take_while(|_| !stopped.get()).map(|index| MonteCarlo::point(&targets, &generator, index));
         BatchRunner::new(design, spec, options).run(&mut points, &mut |outcome| {
             if stopped.get() {
                 return;
@@ -48,6 +48,33 @@ impl MonteCarlo {
         }
     }
 
+    /// What the first draw that opens gives beside its table before it runs, or the refusal of the first draw when none does:
+    /// a point of a sweep and a candidate whose own values a `where` refuses are not simulated, and only the draws tell, for
+    /// each gives its params values of its own.
+    pub(crate) fn opened(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions) -> Result<RunOutcome, Failure> {
+        self.refuse_empty()?;
+        let targets = self.targets(design, spec)?;
+        let generator = DrawGenerator::new(self.seed);
+        let mut designs = DesignCache::new(design);
+        let mut first = None;
+        for index in 0..self.draws {
+            let point = MonteCarlo::point(&targets, &generator, index);
+            let opened = designs.design(spec, &point).and_then(|design| point.session(&design, spec, options.cancel.as_ref()));
+            match opened {
+                Ok(session) => return Ok(session.outcome().clone()),
+                Err(Failure::Cancelled) => return Err(Failure::Cancelled),
+                Err(failure) => first = first.or(Some(failure)),
+            }
+        }
+        Err(first.unwrap_or_else(|| Failure::Backend("a Monte Carlo run of no draw opens nothing".to_string())))
+    }
+
+    /// Draw `index` of `targets` as a point of the batch.
+    fn point(targets: &VaryTargets, generator: &DrawGenerator, index: u32) -> BatchPoint {
+        let values = targets.draw(generator, index).into_iter().map(|(path, value)| (path, HostValue::Real(value))).collect();
+        BatchPoint { index, values }
+    }
+
     /// `P0010` for a run that draws nothing.
     fn refuse_empty(&self) -> Result<(), Failure> {
         let fault = match (self.draws, self.vary.is_empty()) {
@@ -58,11 +85,13 @@ impl MonteCarlo {
         Err(Failure::Host { code: "P0010", message: fault.to_string() })
     }
 
-    /// What `vary` names in `design`, around the values `spec` gives: those of the param table of a session that never runs.
+    /// What `vary` names in `design`, around the values `spec` gives, each param one a draw may set.
     fn targets(&self, design: &CompiledDesign, spec: &RunSpec) -> Result<VaryTargets, Failure> {
-        let session = design.session(&spec.point())?;
-        let ir = session.ir();
-        VaryTargets::of(&self.vary, ir, ir.top().path(), &session.params)
+        let trial = ParamTrial::of(design, &spec.point())?;
+        let ir = design.ir();
+        let targets = VaryTargets::of(&self.vary, ir, ir.top().path(), trial.params())?;
+        targets.refuse_unwritten(&trial)?;
+        Ok(targets)
     }
 }
 

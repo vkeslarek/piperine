@@ -123,3 +123,15 @@ fn a_sweep_plots_one_curve_for_each_point() {
         assert!(svg.contains(value), "`{value}` in\n{svg}");
     }
 }
+
+#[test]
+fn a_batch_that_simulated_nothing_does_not_pass() {
+    // `r1.r` has `where r > 0.0`, and every value given it is negative
+    for run in ["refused_sweep", "refused_draws", "refused_swept_draws"] {
+        let out = BatchProject::piperine(&["test", run]);
+        let text = PiperineProcess::text(&out.stdout);
+        assert_eq!(out.status.code(), Some(1), "{text}\n{}", PiperineProcess::text(&out.stderr));
+        assert_eq!(text.lines().next(), Some(format!("FAIL {run} (nothing was simulated)").as_str()), "{text}");
+        assert!(text.contains("E0802"), "each value is reported:\n{text}");
+    }
+}

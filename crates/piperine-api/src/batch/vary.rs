@@ -8,8 +8,9 @@ use piperine_ir::{InstanceHandle, Ir, ValueType};
 use super::generator::DrawGenerator;
 use super::{Distribution, DrawScope, Spread, Vary};
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 use crate::params::Params;
-use crate::session::ParamPath;
+use crate::session::{ParamPath, ParamTrial};
 
 /// One param a run draws.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +73,11 @@ impl VaryTargets {
             }
         }
         Ok(VaryTargets { targets })
+    }
+
+    /// The refusal of the first param no draw may set, which no `where` decides (a param a placement gives).
+    pub(crate) fn refuse_unwritten(&self, trial: &ParamTrial<'_>) -> Result<(), Failure> {
+        self.targets.iter().try_for_each(|target| trial.takes(&target.label, &HostValue::Real(target.mean)))
     }
 
     /// The values of draw `draw`, one per param, each by the param's full path.

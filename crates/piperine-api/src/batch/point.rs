@@ -16,7 +16,7 @@ use crate::params::Params;
 use crate::record::Record;
 use crate::request::RunSpec;
 use crate::run_sink::RunSink;
-use crate::session::ParamTarget;
+use crate::session::{ParamTarget, Session};
 use crate::verdict::Verdict;
 
 /// One point of a batch, to be run.
@@ -70,6 +70,14 @@ impl BatchPoint {
 
     /// [`BatchPoint::run`] up to its first failure.
     fn simulate(&self, design: &CompiledDesign, spec: &RunSpec, cancel: Option<&CancelToken>) -> Result<PointResult, Failure> {
+        let mut session = self.session(design, spec, cancel)?;
+        let mut kept = PointRecords::default();
+        let table = session.run(&mut kept).map_err(BatchPoint::of_the_run)?;
+        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records })
+    }
+
+    /// The session of this point, its values written and its run not begun.
+    pub(crate) fn session(&self, design: &CompiledDesign, spec: &RunSpec, cancel: Option<&CancelToken>) -> Result<Session, Failure> {
         let structural = StructuralValues::of(design.ir(), &self.values)?;
         let mut request = structural.request_on(design, spec)?;
         if let Some(token) = cancel {
@@ -79,10 +87,16 @@ impl BatchPoint {
             return Err(Failure::Cancelled);
         }
         let written: Vec<(String, HostValue)> = self.values.iter().filter(|(path, _)| !structural.gives(path)).cloned().collect();
-        let mut session = design.session_at(&request, &written)?;
-        let mut kept = PointRecords::default();
-        let table = session.run(&mut kept)?;
-        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records })
+        design.session_at(&request, &written)
+    }
+
+    /// `failure`, of a run that began: a value the run itself gives (a `dc` sweep's) and a `where` refuses is a failure of the
+    /// point, which was simulated, and not a refusal of the point's own values.
+    fn of_the_run(failure: Failure) -> Failure {
+        if failure.is_refused_by_where() {
+            return Failure::Backend(format!("the run was refused a value: {failure}"));
+        }
+        failure
     }
 }
 

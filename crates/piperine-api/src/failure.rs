@@ -119,6 +119,13 @@ impl Failure {
         }
     }
 
+    /// Whether a `where` of the design refused the values: `E0802`, or `E0317` for a composite param. Of a point of a batch it
+    /// says that the point was skipped and not that it failed: every value a param cannot take is an error of the request,
+    /// given before the first point.
+    pub fn is_refused_by_where(&self) -> bool {
+        matches!(self, Failure::Host { code: "E0802" | "E0317", .. })
+    }
+
     /// This failure again, for a second reader: a batch hands the failure of a point to its sink and keeps it in its report. The
     /// variant and the text are the same; an error of the system or under a solver's error is kept as its text.
     pub(crate) fn duplicate(&self) -> Failure {

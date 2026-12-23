@@ -49,7 +49,11 @@ pub(crate) struct GatheredParams {
 impl<'a> JointParams<'a> {
     /// No entry read: the values `ir` elaborated to, over the pins of `circuit`.
     pub(crate) fn of(ir: &'a Ir, compiled: &'a Compiled, circuit: &'a CircuitInstance) -> JointParams<'a> {
-        let table = Params::with_plan(ir, compiled.derive_plan().clone());
+        JointParams::over(ir, compiled, circuit, Params::with_plan(ir, compiled.derive_plan().clone()))
+    }
+
+    /// No entry read: the values of `table`, over the pins of `circuit`.
+    pub(crate) fn over(ir: &'a Ir, compiled: &'a Compiled, circuit: &'a CircuitInstance, table: Params) -> JointParams<'a> {
         JointParams { ir, compiled, pins: GatheredPins::of(circuit), table, given: Vec::new() }
     }
 

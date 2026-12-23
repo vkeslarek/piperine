@@ -325,6 +325,15 @@ fn smo04_edge_a_draw_is_around_the_value_params_gives() {
 }
 
 #[test]
+fn a_param_no_draw_can_set_is_refused_before_any_draw() {
+    // `Ladder.last.r` is what `Ladder.r` gives it
+    let ladder = Drawing::fixture("batch_ladder.msl", &[]);
+    let (report, seen) = ladder.run(&Ask::run(4, vec![Ask::percent("last.r")]), 1);
+    assert!(matches!(&report, Err(Failure::Host { code: "E0802", message }) if message.contains("Ladder.last.r")), "{report:?}");
+    assert!(seen.0.is_empty(), "no draw ran");
+}
+
+#[test]
 fn smo08_edge_every_draw_failing_where_gives_a_yield_of_zero() {
     let negative = Ask::entry("r1.r", Distribution::Uniform { lo: -2.0, hi: -1.0 });
     let report = Drawing::divider().report(&Ask::run(4, vec![negative]));

@@ -29,6 +29,30 @@ stop = 2e-6
 mc = { draws = 64, seed = 7 }
 vary = [{ param = "Resistor::r", dist = "normal", rel = 0.01, per = "instance" }]
 
+[run.refused_sweep]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "r1.r", values = [-1.0, -2.0] }]
+
+[run.refused_draws]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "r1.r", dist = "uniform", lo = -2.0, hi = -1.0 }]
+
+[run.refused_swept_draws]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "r1.r", values = [-1.0, -2.0] }]
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "r2.r", dist = "normal", rel = 0.01 }]
+
 [run.size_rc]
 bench = "benches/size_rc.msl"
 top = "SizeRc"

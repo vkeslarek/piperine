@@ -93,6 +93,7 @@ Failure	CancelledError	bound	the failure of a run whose token was cancelled (`Re
 Failure	StructureError	bound	the failure of a batch point whose design did not build
 Failure	InfeasibleError	bound	the failure of an optimization with no feasible candidate
 Failure::from_fault	-	exception	solver faults are constructed in the host and arrive as mapped exceptions
+Failure::is_refused_by_where	-	exception	a point a `where` refused is known by its code, `E0802` or `E0317`, on the failure it carries
 Failure::logic_pattern	-	exception	pattern faults are constructed in the host and arrive as mapped exceptions
 Failure::report	Failure.report	bound	the uncoloured report as an attribute
 Failure::stage	Failure.stage	bound	the Rust stage as an attribute

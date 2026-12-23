@@ -15,7 +15,7 @@ use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::RunSpec;
-use crate::session::ParamPath;
+use crate::session::{ParamPath, ParamTrial};
 use crate::verdict::Verdict;
 
 impl Optimize {
@@ -110,12 +110,15 @@ struct SearchSpace {
 }
 
 impl SearchSpace {
-    /// The space of `vary` around the values `spec` gives, read from the param table of a session that never runs.
+    /// The space of `vary` around the values `spec` gives, each param one a candidate may set.
     fn of(vary: &[String], design: &CompiledDesign, spec: &RunSpec) -> Result<SearchSpace, Failure> {
         let paths = SearchSpace::paths(vary, design.ir())?;
-        let session = design.session(&spec.point())?;
-        let coordinate = |path: &ParamPath| match session.params.get(&path.instance, &path.param) {
-            Some(start) => Ok(Coordinate::new(path.label(), start, WhereBox::of(session.ir(), path))),
+        let trial = ParamTrial::of(design, &spec.point())?;
+        let coordinate = |path: &ParamPath| match trial.params().get(&path.instance, &path.param) {
+            Some(start) => {
+                trial.takes(&path.label(), &HostValue::Real(start))?;
+                Ok(Coordinate::new(path.label(), start, WhereBox::of(design.ir(), path)))
+            }
             None => Err(Optimize::refused(&format!("`vary` names `{}`, which has no value to start from", path.label()))),
         };
         Ok(SearchSpace { coordinates: paths.iter().map(coordinate).collect::<Result<_, _>>()? })
@@ -361,7 +364,7 @@ impl<'a> Candidates<'a> {
             let (share, result) = match self.drawn(monte_carlo, &given) {
                 Ok((share, point)) => (Some(share), Ok(point)),
                 // a value the param's `where` refuses: the candidate is not simulated, and the search goes on
-                Err(refusal @ Failure::Host { code: "E0802", .. }) => (None, Err(refusal)),
+                Err(refusal) if refusal.is_refused_by_where() => (None, Err(refusal)),
                 Err(failure) => return Err(failure),
             };
             self.hand_over(&given, result);
@@ -378,7 +381,7 @@ impl<'a> Candidates<'a> {
     fn drawn(&self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<(f64, PointResult), Failure> {
         let spec = self.call.spec.point().with_values(self.call.design, given)?;
         let design = self.call.design.variant(&spec)?;
-        let outcome = design.session(&spec)?.outcome().clone();
+        let outcome = monte_carlo.opened(&design, &spec, self.call.options)?;
         let report = monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)?;
         Ok((report.yield_share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new() }))
     }

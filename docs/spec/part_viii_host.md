@@ -97,7 +97,11 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2).
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before elaboration. A value of a non-structural
-   param is a `set` before the run, which rule 4 makes the same thing.
+   param is a `set` before the run, which rule 4 makes the same thing. A point of a sweep, a draw
+   or a candidate whose values a `where` refuses is **skipped**: it is not simulated, it is
+   reported with the code of the refusal, and the others go on. A value the type of its param
+   does not hold, and a param that is not set (one a placement gives), is an error of the request,
+   given before any point runs. A judged batch that simulated nothing does not pass.
 6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is
    refused (`E0802`) and changes nothing. The params of a run request, and the values of a point of
    a sweep, of a draw or of a candidate, are **one** write: every `where` is judged on the values the
