@@ -47,7 +47,9 @@ impl StagedSource {
             .filter(|declaration| matches!(design.declaration_data(*declaration).kind, piperine_language::pom::DeclarationKind::Fn(_) | piperine_language::pom::DeclarationKind::Module(_)))
             .collect();
         assert!(!found.is_empty(), "std declares no `{name}`");
-        found[0]
+        // a method of the same name (`LogicArray::at`) is not the item a bare name reads
+        let is_method = |declaration: &piperine_language::pom::DeclarationId| design.declaration_data(*declaration).parent.is_some_and(|owner| matches!(design.declaration_data(owner).kind, piperine_language::pom::DeclarationKind::Impl(_)));
+        found.iter().copied().find(|declaration| !is_method(declaration)).unwrap_or(found[0])
     }
 
     /// `text` with `attribute` in front of the line that holds `line`, unless the line before it already writes a stage.
