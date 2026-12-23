@@ -72,6 +72,19 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
     }
 
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
-        self.bound().drain_traces(0.0, out);
+        let time = self.dc.system.time;
+        self.bound().drain_traces(time, out);
+    }
+
+    fn solution(&self) -> &[f64] {
+        self.solution.as_ref().and_then(|solution| solution.as_slice()).unwrap_or_default()
+    }
+
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
+        self.dc.system.circuit.abi.analog.var(instance, name)
+    }
+
+    fn term_value(&self, instance: &str, term: &str) -> Option<f64> {
+        self.dc.system.circuit.abi.analog.accepted_flow(instance, term, true)
     }
 }

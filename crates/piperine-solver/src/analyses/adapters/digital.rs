@@ -173,6 +173,19 @@ impl DigitalSolverAdapter {
         self.settled = Some(settled);
     }
 
+    /// The engine, for an analysis at the instant a paused run is at, which sets its state aside here and puts it back.
+    /// The analog copy is not told: it holds what it held.
+    pub(crate) fn engine_mut(&mut self) -> &mut EngineDigital {
+        &mut self.digital
+    }
+
+    /// Every slot of the analog copy with the bytes the engine's nets hold for it now. They differ from the copy where a
+    /// settle commit was delivered ahead of the time point it lands at (§15 S2).
+    pub(crate) fn current_slots(&self) -> Result<Vec<(AnalogCopySlot, Vec<u8>)>> {
+        let slots = self.slot_nets.iter().enumerate();
+        slots.map(|(slot, net)| Ok((AnalogCopySlot(slot as u32), self.slot_of_bytes(slot, &self.digital.read_analog(*net))?))).collect()
+    }
+
     /// The plan the engine runs.
     pub(crate) fn plan(&self) -> &DigitalPlan {
         self.digital.plan()

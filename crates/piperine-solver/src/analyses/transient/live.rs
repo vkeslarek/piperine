@@ -387,7 +387,7 @@ impl LiveTransient {
     }
 
     /// The refusal of every call after a failure, with the failure.
-    pub(super) fn refuse_failed(&self) -> Result<()> {
+    pub(crate) fn refuse_failed(&self) -> Result<()> {
         match &self.failure {
             Some(failure) => Err(LiveTransient::refused(format!("the run failed and takes no more calls: {failure}"))),
             None => Ok(()),

@@ -60,7 +60,7 @@ pub(crate) struct AssemblyHeld {
 }
 
 /// The last call of one function.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct FnState {
     /// The bytes of every read at the last call, concatenated.
     read: Vec<u8>,
@@ -104,7 +104,7 @@ impl FnState {
 }
 
 /// The mutable side of one instance.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct InstanceState {
     pub functions: Vec<FnState>,
     /// Per limit, by limit index.
@@ -309,24 +309,24 @@ pub struct AssemblySnapshot {
 #[derive(Debug)]
 pub struct Assembly {
     pub(crate) plan: AnalogPlan,
-    slots: Vec<Vec<u8>>,
+    pub(super) slots: Vec<Vec<u8>>,
     /// Whether the discrete side has written each slot since the assembly was made.
-    written: Vec<bool>,
-    previous: Vec<Vec<u8>>,
+    pub(super) written: Vec<bool>,
+    pub(super) previous: Vec<Vec<u8>>,
     pub(crate) state: Vec<InstanceState>,
-    scratch: Vec<u8>,
+    pub(super) scratch: Vec<u8>,
     /// `TRACE` records not yet drained; never part of a snapshot (A5).
-    traces: Vec<TraceRecord>,
+    pub(super) traces: Vec<TraceRecord>,
     /// Newton iterations since the last recorded converged solve.
-    iteration: u64,
+    pub(super) iteration: u64,
     /// The transient stage of the last assembly (`None` after an equilibrium one): the stage the
     /// next converged solve's companion currents belong to.
-    stage: Option<DdtStage>,
+    pub(super) stage: Option<DdtStage>,
     /// The run's compaction tolerances: those of a `CONVOLUTION` term that names none of its own.
-    compaction: CompactionTolerances,
+    pub(super) compaction: CompactionTolerances,
     /// Whether the last assembly was a stage of a step that reads a jump: what a `CONVOLUTION` term's
     /// history records at acceptance.
-    jump_read: bool,
+    pub(super) jump_read: bool,
 }
 
 impl Assembly {

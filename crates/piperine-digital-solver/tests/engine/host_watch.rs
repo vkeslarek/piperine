@@ -64,6 +64,23 @@ impl WatchedEngine {
 }
 
 #[test]
+fn a_watch_pending_before_an_analysis_is_pending_after_it() {
+    // an analysis at the last instant of a paused run works on a copy of the engine's state: `up` fires and `out` rises
+    // there and neither suspends it; put back, the watches and the stop are those the host gave
+    let mut e = WatchedEngine::started(EngineBinding::engine(vec![("pulse", PulseGenerator::handle(), vec![("up", "up"), ("out", "out")])]));
+    e.watch(&[("up", WatchCondition::Change), ("out", WatchCondition::Rise)], Some(9));
+    let aside = e.0.set_aside();
+    assert_eq!(e.0.next_due(), None, "the host's stop is not the analysis's");
+    e.fire("up", 0);
+    assert_eq!(e.instant(0), [], "no watch of the host's suspends the analysis");
+    e.0.put_back(aside);
+    assert_eq!(e.0.next_due(), Some(DigitalTick(9)), "the stop is waited for again");
+    e.fire("up", 5);
+    assert_eq!(e.instant(5), [(0, vec![0]), (1, vec![1])], "each watch fires, with the index of its wait");
+    assert_eq!(e.instant(9), [(0, vec![])], "the stop suspends its instant");
+}
+
+#[test]
 fn a_change_an_edge_and_a_value_fire_at_their_microstep() {
     // `out` goes high at microstep 1 of the instant `up` fires in, and low again at microstep 2
     let mut e = WatchedEngine::started(EngineBinding::engine(vec![("pulse", PulseGenerator::handle(), vec![("up", "up"), ("out", "out")])]));
