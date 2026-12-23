@@ -36,16 +36,7 @@ impl<'a> DependencyWalk<'a> {
         let delay_inputs: Vec<Sources> = data.delays.iter().map(|d| walk.closure_sources(&owner, d.input, d.locals.len())).collect();
         let delay_times: Vec<Sources> = data.delays.iter().map(|d| walk.closure_sources(&owner, d.time, d.locals.len())).collect();
         let delay_maxima: Vec<Sources> = data.delays.iter().map(|d| d.maximum.map_or_else(Sources::default, |m| walk.closure_sources(&owner, m, d.locals.len()))).collect();
-        let convolutions: Vec<[Sources; 6]> = data
-            .convolutions
-            .iter()
-            .map(|c| {
-                let [relative, absolute] = [c.relative_tolerance, c.absolute_tolerance].map(|root| walk.root_sources(data, &owner, root));
-                // the input, the steady gain and the closures read the site's own locals
-                let [input, second_integral, steady, response] = [c.input, c.second_integral, c.steady, c.response].map(|root| walk.closure_sources(&owner, root, c.locals.len()));
-                [input, second_integral, steady, response, relative, absolute]
-            })
-            .collect();
+        let convolutions = walk.convolution_sources(data, &owner);
         let last_accepted_inputs: Vec<Sources> = data.last_accepted.iter().map(|site| walk.root_sources(data, &owner, Some(site.input))).collect();
         let noise_densities: Vec<Sources> = data.noise_sources.iter().map(|n| walk.root_sources(data, &owner, Some(n.density))).collect();
         let reactions = walk.reaction_sources(data, &owner);
@@ -189,6 +180,19 @@ impl<'a> DependencyWalk<'a> {
             events.guards.push(self.root_sources(data, owner, event.guard));
         }
         events
+    }
+
+    /// What each convolution site reads: its input, second integral, steady gain, response and two tolerances.
+    fn convolution_sources(&mut self, data: &BodyData, owner: &str) -> Vec<[Sources; 6]> {
+        data.convolutions
+            .iter()
+            .map(|c| {
+                let [relative, absolute] = [c.relative_tolerance, c.absolute_tolerance].map(|root| self.root_sources(data, owner, root));
+                // the input, the steady gain and the closures read the site's own locals
+                let [input, second_integral, steady, response] = [c.input, c.second_integral, c.steady, c.response].map(|root| self.closure_sources(owner, root, c.locals.len()));
+                [input, second_integral, steady, response, relative, absolute]
+            })
+            .collect()
     }
 
     /// Every source of every expression each reaction's statements evaluate.
