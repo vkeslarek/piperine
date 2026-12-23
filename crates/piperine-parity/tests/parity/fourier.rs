@@ -2,7 +2,6 @@
 //! the same run under `AC_MAGNITUDE` and `AC_PHASE`, and the Fourier tables of the twin `four_diode`, run through a
 //! `Session`, agree with the `.four` table of its netlist under `AC_MAGNITUDE`.
 
-
 use piperine_api::{Fourier, FourierRequest, FourierTable, Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::bench::Bench;
 use piperine_parity::compile_cache::CompileCache;

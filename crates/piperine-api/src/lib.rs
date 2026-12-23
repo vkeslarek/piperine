@@ -10,6 +10,7 @@
 //! - [`plot`]: the geometry of a plot, as numbers.
 //! - [`session`]: a run request from source to a bound circuit of the compiled design, and its run.
 //! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
+//! - [`outcome`]: what a run gives beside its table, in one value.
 //! - [`statistics`]: how a transient's steps were spent.
 //! - [`compile_timing`]: how long each stage of an open took: load, check, elaborate, plan, print, build, library, bind.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
@@ -53,6 +54,7 @@ pub mod prelude;
 pub mod metadata;
 pub mod noise;
 pub mod number_cell;
+pub mod outcome;
 mod parameters;
 pub mod leaf_input;
 mod json_record;
@@ -91,6 +93,7 @@ pub use failure::Failure;
 pub use fourier::{Fourier, FourierTable, Harmonic};
 pub use held::Held;
 pub use host_value::HostValue;
+pub use outcome::RunOutcome;
 pub use piperine_language::types::LogicPattern;
 pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
 pub use plot::Plot;

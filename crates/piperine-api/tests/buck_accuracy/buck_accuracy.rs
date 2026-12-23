@@ -59,9 +59,9 @@ impl Run {
         let spec = project.request(Some("startup"), &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings::new(None, cache.path().to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
         let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-        let steps = session.statistics().expect("a transient leaves its statistics").steps();
+        let steps = session.outcome().statistics.as_ref().expect("a transient leaves its statistics").steps();
         let landings = StepEnd::ALL.iter().filter(|end| matches!(end, StepEnd::Landing(_))).map(|end| steps.ended(*end)).sum();
-        let analog = session.statistics().expect("a transient leaves its statistics").analog().clone();
+        let analog = session.outcome().statistics.as_ref().expect("a transient leaves its statistics").analog().clone();
         let summary = format!(
             "{} rejected by truncation, {} by Newton, {} retaken toward a crossing, {} ended on the controller's proposal, {} at max_step, {} jump steps",
             analog.rejected_truncation, analog.rejected_newton, steps.retaken(), steps.ended(StepEnd::Proposal), steps.ended(StepEnd::MaxStep), analog.jump_steps

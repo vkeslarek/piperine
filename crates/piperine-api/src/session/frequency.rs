@@ -52,7 +52,7 @@ impl<'s> FrequencyRunner<'s> {
         let circuit = solver.circuit();
         let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
         let table = Table::noise(&report).with_operating_point_variables(&session.probes, &variable)?;
-        session.noise_report = Some(report);
+        session.outcome.noise = Some(report);
         Ok(table)
     }
 }

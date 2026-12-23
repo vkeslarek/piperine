@@ -224,9 +224,9 @@ impl SessionThread {
             Command::OpenDesign { design, spec } => Answer::Opened(self.keep(design.session(&spec))),
             Command::Run => self.run(),
             Command::Metadata => Answer::Metadata(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.metadata()))),
-            Command::Statistics => Answer::Statistics(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.statistics().map(StatisticsSnapshot::of)))),
+            Command::Statistics => Answer::Statistics(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.outcome().statistics.as_ref().map(StatisticsSnapshot::of)))),
             Command::NoiseReport => Answer::NoiseReport(
-                self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.noise_report().cloned())),
+                self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.outcome().noise.clone())),
             ),
             Command::Source { port, source } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.source(&port, source).map_err(|failure| MappedFailure::of(&failure)))),
             Command::SourceAt { port, value, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.source_at(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),

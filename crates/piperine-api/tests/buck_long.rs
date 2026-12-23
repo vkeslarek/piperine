@@ -70,7 +70,7 @@ impl Start {
             let table = session.run(&mut checks).unwrap_or_else(|f| panic!("{f}"));
             let wall = began.elapsed();
             let peak = HEAP.peak_since(base);
-            let statistics = session.statistics().cloned().expect("a transient leaves its statistics");
+            let statistics = session.outcome().statistics.clone().expect("a transient leaves its statistics");
             let start = Start { table, checks, peak, wall, statistics, rule };
             eprintln!("{}", start.report());
             eprintln!("{}", Report::statistics(&start.statistics, start.rule));

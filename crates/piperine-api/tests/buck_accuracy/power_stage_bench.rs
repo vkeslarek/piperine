@@ -87,7 +87,7 @@ impl PowerStage {
         let started = Instant::now();
         session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let seconds = started.elapsed().as_secs_f64();
-        Measured { steps: session.statistics().expect("a transient leaves its statistics").steps().accepted(), seconds }
+        Measured { steps: session.outcome().statistics.as_ref().expect("a transient leaves its statistics").steps().accepted(), seconds }
     }
 
     /// The data rows (one per accepted timepoint, no interpolation) and the analysis time of one run

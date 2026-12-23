@@ -179,7 +179,7 @@ mod run {
         for (got, want) in frequencies.iter().zip(want) {
             assert!((got - want).abs() <= 1e-9 * want, "{got} vs {want}");
         }
-        let report = session.noise_report().expect("a report");
+        let report = session.outcome().noise.as_ref().expect("a report");
         assert_eq!(Table::summary(report), [("onoise_total".to_string(), 0.0)]);
     }
 
@@ -189,7 +189,7 @@ mod run {
         // A noiseless circuit refers 0 to the input: 0 / |H|^2 = 0.
         let (session, table) = NoiseRun::run(Some("v1"));
         assert_eq!(table.columns, ["freq", "onoise", "inoise"]);
-        let report = session.noise_report().expect("a report");
+        let report = session.outcome().noise.as_ref().expect("a report");
         let names: Vec<String> = Table::summary(report).into_iter().map(|(name, _)| name).collect();
         assert_eq!(names, ["onoise_total", "inoise_total"]);
     }
@@ -199,7 +199,7 @@ mod run {
         // AO-05 AC 8: the report carries the rows, the totals, the unit and the groups (none: no
         // device of the design has a noise source).
         let (session, _) = NoiseRun::run(Some("v1"));
-        let report = session.noise_report().expect("a report");
+        let report = session.outcome().noise.as_ref().expect("a report");
         assert_eq!(report.frequencies.len(), 4);
         assert_eq!(report.output.len(), 4);
         assert_eq!(report.unit, "V/sqrt(Hz)");

@@ -41,7 +41,7 @@ impl DensityBenches {
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
         session.run(&mut Ignore)?;
-        Ok(session.noise_report().expect("a report").output.clone())
+        Ok(session.outcome().noise.as_ref().expect("a report").output.clone())
     }
 
     /// Asserts the density of `top` is the closed form `1 kohm * sqrt(3e-18 * m)` at every frequency, `m` the multiplicity the run sets (1 when
