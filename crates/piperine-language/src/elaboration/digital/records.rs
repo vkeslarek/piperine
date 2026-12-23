@@ -120,7 +120,7 @@ impl DigitalLowering<'_, '_, '_> {
             return false;
         }
         let takes_source = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str | CheckedType::Range { .. } | CheckedType::Iterator { .. })));
-        if takes_source || self.takes_handle(function) || self.state.design.named_variadic(function).is_some() {
+        if takes_source || self.takes_handle(function) || self.passes_numbered_functions(function) || self.state.design.named_variadic(function).is_some() {
             return true;
         }
         let reach = self.functions().call_reach(function);
@@ -577,7 +577,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The statements of `body`, the body of `function` inlined for the call `call`, lowered in the file the function
     /// is written in; a diagnostic of another file than the call's is labelled with the call. `None` after a diagnostic.
-    fn lower_callee(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, body: &BlockNode, origin: IrOrigin) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+    pub(in crate::elaboration) fn lower_callee(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, body: &BlockNode, origin: IrOrigin) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let file = self.state.design.declaration_data(function).file;
         let span = self.state.design.expression_node(call).span;
         let caller = scope.values.enter_callee(file, span);
@@ -604,7 +604,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The name and the body of `function`, for a call inlined where it stands; `None` after `P0001`, for an `extern` function, whose
     /// call is refused by name, never dropped.
-    pub(super) fn inlined_body(&mut self, scope: &ElaboratorScope, function: DeclarationId) -> Option<(String, BlockNode)> {
+    pub(in crate::elaboration) fn inlined_body(&mut self, scope: &ElaboratorScope, function: DeclarationId) -> Option<(String, BlockNode)> {
         let design = self.state.design;
         let data = design.declaration_data(function);
         let DeclarationKind::Fn(declared) = &data.kind else { return None };
@@ -649,7 +649,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `P0001` for a parameter of `function` that is an optional node: it has no run-time form to hold in a local, so an inlined
     /// call refuses it by name, as a lowered function does (`declarations.rs`). An optional discrete reference is the optional of the
     /// value it reads (§3.2.8). `None` after the diagnostic.
-    pub(super) fn refuse_optional_references(&mut self, function: DeclarationId) -> Option<()> {
+    pub(in crate::elaboration) fn refuse_optional_references(&mut self, function: DeclarationId) -> Option<()> {
         let design = self.state.design;
         for param in &design.declaration_data(function).children {
             if !matches!(design.declaration_data(*param).kind, DeclarationKind::FnParam(_)) {

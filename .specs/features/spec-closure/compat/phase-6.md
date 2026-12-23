@@ -200,7 +200,7 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
   `analog` block, which was `E0441`; it stays `E0441` in an instance that places none. A recursion that emits through a bound or a
   method alone delivers its records.
 - T852, accepted-after: `emit` in a closure of a recursion that emits, which was `E0126`. An emitting closure or function chosen at
-  run time, stored or returned in `analog` or in such a recursion is `P0001` (L113). `E0126` (PARA REVISAO): a recursion given a
+  run time, stored or returned in `analog` or in such a recursion was `P0001` (L113) until T923, which runs it where it is called. `E0126` (PARA REVISAO): a recursion given a
   function value that emits, outside an `analog` block.
 - T853, accepted-after: a param that holds a closure read as a value, and a param of the type `fn(f64) -> f64`, which was `P0001`.
   Re-pinned to `[fn(f64) -> f64; 2]`, still `P0001`: `tests/book/welcome.rs`, `tests/book/compiler.rs`,

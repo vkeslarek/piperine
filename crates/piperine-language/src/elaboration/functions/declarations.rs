@@ -44,7 +44,12 @@ impl FunctionLowering<'_, '_, '_> {
             self.broken_invariant(data.file, data.span, "a function without a body reached lowering");
             return None;
         };
-        let lowered = self.values().lower_function_body(&mut scope, function, data.file, body)?;
+        // a function that holds function values as numbers keeps what they captured at its top (`value/numbered_functions.rs`)
+        let lowered = if self.state.values.numbered_types.is_empty() {
+            self.values().lower_function_body(&mut scope, function, data.file, body)?
+        } else {
+            self.values().lower_from_root(&mut scope, |values, scope| values.lower_function_body(scope, function, data.file, body))?
+        };
         if !(ok && declared_ret) {
             return None;
         }

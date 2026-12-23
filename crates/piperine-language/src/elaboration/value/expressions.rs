@@ -19,7 +19,7 @@ use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::structure::callables::EnvironmentKey;
-use crate::refusal::forms::{AnalogForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::elaboration::constants::OperatorImplementation;
 use crate::msl::Span;
 use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, BodyWalk, SyntaxUnaryOperator};
@@ -28,11 +28,15 @@ use crate::evaluation::Evaluator;
 use super::residual_lowering::ResidualValueLowering;
 
 /// The IR type of a type of the subset.
-pub(in crate::elaboration) struct ValueTypes<'a> {
+pub(in crate::elaboration) struct ValueTypes<'a, 'd> {
     pub(in crate::elaboration) arena: &'a super::types::TypeArena,
+    /// The function types whose values are held as a number.
+    pub(in crate::elaboration) numbered: &'a super::numbered_types::NumberedFunctionTypes,
+    /// The check, which knows the fields of a type.
+    pub(in crate::elaboration) types: &'a crate::types::Types<'d>,
 }
 
-impl ValueTypes<'_> {
+impl ValueTypes<'_, '_> {
     /// `None` for a type no value has in the IR: a node, a module.
     pub(in crate::elaboration) fn of(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
@@ -46,6 +50,8 @@ impl ValueTypes<'_> {
             CheckedType::Unit => Some(ValueType::Unit),
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
+            // a function value the run chooses that belongs to its caller is the number of the function it is (`numbered_functions.rs`)
+            CheckedType::Fn(..) if self.numbered.holds(self.types, ty) => Some(super::numbered_functions::NumberedFunctions::value_type()),
             // a `str` taken or given by a closure is the index of its text, as one held by a composite value
             CheckedType::Fn(params, ret, _) => {
                 let params: Option<Vec<ValueType>> = params.iter().map(|p| self.part(p)).collect();
@@ -652,9 +658,9 @@ impl ValueLowering<'_, '_, '_> {
     /// bound to, a local, a `let` of the body written in generation or not, or a block-local `let` read as its source.
     pub(in crate::elaboration) fn lower_binding_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
-        // a function value that writes records is called, never read (`emitting_callables.rs`)
-        if scope.digital.emitting.contains_key(&decl) {
-            return self.refuse_site_value(scope, span);
+        // a name that stands for a function value whose body its caller writes out is read as its number (`numbered_functions.rs`)
+        if let Some(callable) = scope.digital.emitting.get(&decl).cloned() {
+            return self.number_function(scope, (expr, callable), origin);
         }
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
@@ -678,8 +684,6 @@ impl ValueLowering<'_, '_, '_> {
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
             None if self.body_let_source(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
-            // A function or a closure that reaches a site is called, never read (`intrinsic_reach.rs`)
-            None if scope.values.let_sources.get(&decl).copied().or_else(|| self.body_let_value(decl)).is_some_and(|source| self.analog().holds_site_callable(scope, source)) => self.refuse_site_value(scope, span),
             // A module-body `let`: bound once by the root that reads it (Appendix C.1.1, `bound_lets.rs`, `hoist.rs`).
             None if self.body_let_source(decl).is_some() => self.lower_body_binding(scope, decl, origin),
             // a closure that differentiates stands for its source, read among the names it was bound among
@@ -709,9 +713,10 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.lower_expression(scope, bound))
     }
 
-    /// A function or a closure that holds `ac_stim`, `bound_step` or a function over a carrier, or writes a record no closure can write, used where a value is read.
-    pub(in crate::elaboration) fn refuse_site_value(&mut self, scope: &ElaboratorScope, span: crate::msl::Span) -> Option<LoweredExpr> {
-        self.refuse(scope.values.file, span, AnalogForm::SiteFunctionUsedAsValue);
+    /// The internal error of a function or a closure that holds a site or writes a record of its caller read as a value where no number
+    /// stands for it: every type of one that is a value of the run is held as a number (`numbered_types.rs`).
+    pub(super) fn site_value_without_a_number(&mut self) -> Option<LoweredExpr> {
+        self.internal_error("a function value whose body belongs to the code that calls it is read as a value, and its type is held as no number");
         None
     }
 
@@ -1058,8 +1063,9 @@ impl ValueLowering<'_, '_, '_> {
                 self.bind_source(scope, binding, init);
                 true
             }
-            // A function or a closure that reaches a site or a `ddx` stands for its source, inlined where it is called
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.analog().intrinsic_callable(scope, init).is_some() => {
+            // A function or a closure that reaches a site or a `ddx` stands for its source, inlined where it is called, unless the name is
+            // assigned: it then holds a value of the run
+            BodyPatternKind::Identifier { binding, sub: None, .. } if !self.state.types.is_assigned(binding) && self.analog().intrinsic_callable(scope, init).is_some() => {
                 self.analog().bind_callable(scope, out, binding, init);
                 true
             }

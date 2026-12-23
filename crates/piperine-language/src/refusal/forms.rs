@@ -64,12 +64,8 @@ pub enum AnalogForm {
     AnalogLetPlacingModuleOrSource,
     /// a parent's read of an `analog` `let` whose value reads a branch flow or `inflow()`
     AnalogLetReadingBranchFlow,
-    /// a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value
-    SiteFunctionUsedAsValue,
     /// a trace that reads the flow of a branch that a later trace's statement adds to
     FlowContributionMovesAheadOfEffect,
-    /// a `ddx` in a closure held as a value that reads a local of the code around it
-    DdxInClosureValueThatCapturesLocal,
     /// a `ddx` that reads a signal where the value contributed to the signal is not known
     DdxThroughSignalOutOfReach,
 }
@@ -80,9 +76,7 @@ impl AnalogForm {
         AnalogForm::AnalogLetBindingLocalReadAlone,
         AnalogForm::AnalogLetPlacingModuleOrSource,
         AnalogForm::AnalogLetReadingBranchFlow,
-        AnalogForm::SiteFunctionUsedAsValue,
         AnalogForm::FlowContributionMovesAheadOfEffect,
-        AnalogForm::DdxInClosureValueThatCapturesLocal,
         AnalogForm::DdxThroughSignalOutOfReach,
     ];
 
@@ -91,9 +85,7 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetBindingLocalReadAlone), text: "a parent's read of the `analog` `let` `{}` in code that stands alone, whose computation binds a local that code has nowhere to hold", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetPlacingModuleOrSource), text: "a parent's read of the `analog` `let` `{}`, whose value places a module, a noise source or an `ac_stim`, which the reader would place a second time", owner: RefusalOwner::Gap("L116") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalogLetReadingBranchFlow), text: "a parent's read of the `analog` `let` `{}`, whose value reads a branch flow or `inflow()`, which in the reader is the flow of the reader's own branch", owner: RefusalOwner::Gap("L116") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `emit`, `ac_stim`, `bound_step` or a function over a carrier used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowContributionMovesAheadOfEffect), text: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it", owner: RefusalOwner::Gap("L107") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxInClosureValueThatCapturesLocal), text: "a `ddx` in a closure held as a value that reads a local of the code around it", owner: RefusalOwner::Gap("L117") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxThroughSignalOutOfReach), text: "a `ddx` that reads a signal where the value contributed to the signal is not known", owner: RefusalOwner::Gap("L118") },
     ];
 

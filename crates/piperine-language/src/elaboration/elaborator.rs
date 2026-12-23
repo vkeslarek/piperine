@@ -180,6 +180,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let modules: Vec<DeclarationId> = modules.into_iter().filter(|m| !self.structure().is_generic_module(*m)).collect();
         self.values().read_included_files();
         self.values().resolve_links(&reached);
+        self.values().find_numbered_function_types();
         self.values().build_type_arena();
         self.structure().plan_params(&modules);
         self.structure().classify_module_param_keys(&with_generic);

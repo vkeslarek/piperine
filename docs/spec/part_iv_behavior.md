@@ -217,7 +217,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 | `E0414` | a selector of a potential-capable branch depends on a probe (§11 rule 3) | elaboration |
 | `E0415` | potential and flow contributions to one branch both enabled, the selectors being params only (§11 rule 2) | elaboration |
 | `E0418` | potential and flow contributions to one branch enabled in one solve (§11 rule 2) | run |
-| `E0416` | a contribution, a placement (§8.3.4), a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`; §8.3.6), or a `ddx` that reads its own result through what the loop carries (§14.2.3), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
+| `E0416` | a contribution, a placement (§8.3.4), a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`; §8.3.6), or a `ddx` that reads its own result through what the loop carries (§14.2.3), or a function value whose body belongs to the code that calls it (§14.2.1), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
 | `E0417` | the right side of `+>` is not `f64` | elaboration |
 | §6 | a second potential driver of a signal-flow node (`E0242`) | elaboration |
 | §17.1 | a non-finite value in a solve (`E0507`) | run |
@@ -1001,6 +1001,13 @@ entering the module at its port `p`.
   that reads it differentiates it as any value of the iterate, which gives the second derivative (§14.2.3). Exception 12 is gone
   (SM-23, user-approved 2026-12-22: "ddx no let do corpo analog é ok!", "os métodos intrinsec analog são permitidos em qualquer lugar do
   método").
+  **A function or a closure that holds one of the three, limits, reads the past of a carrier or writes a record is a value like any
+  other** (§1.5.14): stored in a tuple, an array, a struct or an enum, chosen by an `if` or a `match`, assigned, returned or handed
+  to a function. Wherever the value is called, the body of the function it is runs where the call stands: its sites are those of that
+  `analog` block, each reached under the condition that the value is that function, its records are written by the code that calls, and
+  a `ddx` in it reads the tangents of what the closure captured, which holds what it held where the closure was made. One made in a loop
+  whose trip count is not a constant, where it captures a value of the run or is called by an earlier pass, is `E0416`; a function whose
+  body calls it through its value is `E0126` (§3 rule 12). *(PARA REVISÃO)*
 - **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of this module. A probe call
   checked against a `P: Probe` bound is the reference to the branch (P1.4). `p.inflow()` is not accepted. `let x = v(a);` binds an
   `f64`, so `ddx(e, x)` is `E0451`.

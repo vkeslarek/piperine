@@ -152,7 +152,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The enum type of the local `binding` when it holds a value of a group lowered as one, in `scope`.
     pub(super) fn leaf_type_of_binding(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<ValueType> {
-        if !Self::holds_leaf_enums(scope) {
+        // a function value held as a number is of no group (`numbered_types.rs`)
+        if !Self::holds_leaf_enums(scope) || self.typed_local(binding).is_some_and(|ty| self.state.values.numbered_types.mentions(self.state.types, &ty)) {
             return None;
         }
         if let Some((part, group)) = self.leaf_groups().of_tuple_binding(binding) {
@@ -172,6 +173,9 @@ impl ValueLowering<'_, '_, '_> {
     /// The group the expression `expr` holds: that of the carried parameter it reads under the specialisation being lowered,
     /// else the one its own leaves make.
     fn leaf_group_of_expression(&self, expr: BodyExpressionId) -> Option<usize> {
+        if self.is_numbered(expr) {
+            return None;
+        }
         let read = match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 Some(PomResolution::Declaration(declaration)) => self.state.values.leaf_values.substitution.get(&declaration).copied(),
@@ -360,13 +364,12 @@ impl ValueLowering<'_, '_, '_> {
         Some(DispatchArm { environment: Vec::new(), body })
     }
 
-    /// Refuses the leaf `site` when it writes a record: a function value chosen at run time is called by a function, which writes none.
-    /// Whether it did.
+    /// Reports the leaf `site` when it writes a record: a function value chosen at run time is called by a function, which writes none,
+    /// so one that does is held as a number and is of no group. Whether it did.
     fn refuse_emitting_leaf(&mut self, scope: &ElaboratorScope, site: BodyExpressionId) -> bool {
         let emits = self.functions().expression_emits(scope, site);
         if emits {
-            let span = self.state.design.expression_node(site).span;
-            self.refuse_site_value(scope, span);
+            self.site_value_without_a_number();
         }
         emits
     }
