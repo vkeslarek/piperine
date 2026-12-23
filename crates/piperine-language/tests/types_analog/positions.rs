@@ -402,6 +402,17 @@ mod param_rows {
     }
 
     #[test]
+    fn a_template_held_in_a_let_has_its_block_judged() {
+        // POS-02 AC 1, §8.1.19: the block of a template held in a `let` and called is a position of row 8 like the block of a
+        // placement: a probe or a read of the solve is `E0321`, and a value over the params is admitted
+        let items = "module Leaf(a: Electrical) { gain: f64 = 1.0; }\nfn clock() -> f64 { now() }\n";
+        let held = |value: &str| format!("{items}module Top() {{ k: f64 = 2.0; signal n: Electrical; let t = Leaf {{ gain: {value} }}; let l = t(n); }}");
+        PositionSource::assert_refused(&held("v(n)"), "E0321", "v(n)", &["v"]);
+        PositionSource::assert_refused(&held("clock()"), "E0321", "clock()", &["clock", "now"]);
+        CheckedSource::assert_standard_top_clean(&held("k * 3.0"), "Top");
+    }
+
+    #[test]
     fn pos02_ac2_where_param_reads_later_param_carrier_probe() {
         // POS-02 AC 2, row 9: the `where` of a param reads this param and earlier ones: a later param, a carrier, a probe or
         // the solve is `E0318`, and a condition that is no `bool` too; a read through a function names the chain

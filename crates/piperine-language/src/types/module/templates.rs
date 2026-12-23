@@ -1,6 +1,6 @@
 //! Template values (§8.4): `Name { params }` is a value of the type of its module wherever a value goes. Its
 //! params are checked like a placement's block, a required param it leaves out is `E0319` (§8.4.2), and it is a const
-//! expression, so a param value that reads a port, a signal or a probe is `E0362` (§8.4.6).
+//! expression; its block is a position of row 8 of T1, so a param value later than `param` is `E0321` (§8.4.6, §8.1.19).
 
 use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, PomResolution};
@@ -17,9 +17,8 @@ impl ModuleTyping<'_, '_> {
             return self.applied_template(expr, base, fields);
         }
         self.require_head_arguments(expr, module);
-        self.param_block(fields, None, false);
+        self.param_block(fields, None);
         self.require_bound_params(expr, module, fields);
-        self.require_const_params(fields);
         // a template of a generic module names its arguments or lets them be inferred (§8.4.3); they travel with the template
         let arguments = if self.state.design.declaration_data(module).generics_span.is_some() {
             let expected = match expected {
@@ -47,8 +46,7 @@ impl ModuleTyping<'_, '_> {
             Some(CheckedType::Module(nominal)) => Some(self.generics().nominal_substitution(nominal)),
             _ => None,
         };
-        self.param_block(fields, substitution.as_ref(), false);
-        self.require_const_params(fields);
+        self.param_block(fields, substitution.as_ref());
         let ty = held?;
         self.state.result.expressions[expr.index()] = Some(ty.clone());
         Some(ty)
@@ -68,8 +66,7 @@ impl ModuleTyping<'_, '_> {
             self.generics().generic_signature(decl);
         }
         let (substitution, fields) = self.generics().alias_block_arguments(decl, module, alias.bindings.as_deref().unwrap_or_default());
-        self.param_block(&fields, Some(&substitution), true);
-        self.require_const_params(&fields);
+        self.param_block(&fields, Some(&substitution));
         self.state.generics.replace_generic_item(outer);
     }
 
@@ -128,15 +125,5 @@ impl ModuleTyping<'_, '_> {
             None => format!("the template of `{module_name}` leaves the required param `{name}` unbound (§8.4.2)"),
         };
         self.report(file, Diagnostic::new("E0319", message, span, "required param not bound"));
-    }
-
-    /// A template is evaluated at elaboration (§8.4.6): a param value that reads a port, a signal or a probe is `E0362`.
-    fn require_const_params(&mut self, fields: &[BodyFieldInitializer]) {
-        for field in fields {
-            let Some(read) = self.runtime_read(field.value) else { continue };
-            let (file, span) = (self.file_of_expression(field.value), self.state.design.expression_node(field.value).span);
-            let message = format!("a template is a const expression and this param value reads {read} (§8.4.6)");
-            self.report(file, Diagnostic::new("E0362", message, span, "not a const expression"));
-        }
     }
 }

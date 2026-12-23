@@ -338,7 +338,7 @@ impl ModuleTyping<'_, '_> {
         self.connections(expr, module, args, file);
         self.state.generics.replace_placement_substitution(outer);
         self.state.modules.placing.pop();
-        self.param_block(&fields, substitution.as_ref(), true);
+        self.param_block(&fields, substitution.as_ref());
         let placed = self.placement_type(module)?;
         Some(substitution.map_or(placed.clone(), |substitution| substitution.apply(&placed)))
     }
@@ -754,16 +754,16 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `{ name: value }` of a placement or a template (`placement` tells which): each value against the declared type of its param.
-    pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
+    pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>) {
         // a length of the placed module over its const params is judged under the arguments the placement gives them
         let under = substitution.map_or_else(Vec::new, Substitution::const_terms);
         let outer = self.state.generics.replace_length_under(under);
-        self.param_fields(fields, substitution, placement);
+        self.param_fields(fields, substitution);
         self.state.generics.replace_length_under(outer);
     }
 
     /// The fields of [`ModuleTyping::param_block`], each against the declared type of its param.
-    fn param_fields(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
+    fn param_fields(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>) {
         for field in fields {
             let param = match field.resolution {
                 PomResolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
@@ -774,8 +774,9 @@ impl ModuleTyping<'_, '_> {
             };
             // a param of a generic module's type `T` takes the type the placement gave `T`
             let declared = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| substitution.map_or(ty.clone(), |given| self.generics().substitute(given, &ty)));
-            // a value of a placement is a position of row 8; a template is judged as one (§8.4.6, `E0362`)
-            if placement && !matches!(declared, Some(CheckedType::Module(_))) {
+            // a value of a block is a position of row 8, a placement's, an alias's and a template's (§8.1.19); a template bound
+            // there is judged by its own block, and a block in a function body has the stage its caller gives it
+            if self.state.values.context() != TypeCheckContext::Function && !matches!(declared, Some(CheckedType::Module(_))) {
                 self.state.positions.note(field.value, 8, "a bound param value");
             }
             match declared {
