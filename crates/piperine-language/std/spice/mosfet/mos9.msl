@@ -570,9 +570,9 @@ analog for Mos9 {
         -drain_derivative - gate_derivative - bulk_derivative
     };
     /// The bulk-drain conductance [S].
-    let gbd = polarity_sign * ddx(ibd, v(b, source));
+    let gbd = polarity_sign * ddx(bulk_drain_current, v(b, source));
     /// The bulk-source conductance [S].
-    let gbs = polarity_sign * ddx(ibs, v(b, source));
+    let gbs = polarity_sign * ddx(bulk_source_current, v(b, source));
     /// The turn-on voltage [V].
     let von = polarity_sign * channel.von;
     /// The saturation voltage [V].
