@@ -7,7 +7,6 @@ use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
 use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::value::bound_lets::NamedValues;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind, PathId};
 
@@ -24,12 +23,8 @@ impl AnalogLowering<'_, '_, '_> {
         if !sums.is_empty() {
             stmts = Some(sums);
         }
-        // the body `let`s the `analog` blocks read twice or more are bound once, at the top (`bound_lets.rs`)
-        let bodies: Vec<BodyStatementId> = blocks.iter().filter_map(|block| match &self.state.design.declaration_data(*block).kind {
-            DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog => Some(behavior.body.clone()),
-            _ => None,
-        }).flatten().collect();
-        scope.values.named = NamedValues::of_function(self.values().count_named_reads(&bodies));
+        // the body `let`s the `analog` blocks read are bound once for all of them (`bound_lets.rs`)
+        scope.values.named.open_root(scope.values.locals.len());
         for block in blocks {
             let decl = self.state.design.declaration_data(block).clone();
             let DeclarationKind::Behavior(behavior) = &decl.kind else { continue };
@@ -50,7 +45,9 @@ impl AnalogLowering<'_, '_, '_> {
             if let Some(value) = value {
                 lowered.push(self.statement(piperine_ir::Statement::Expression(value)));
             }
-            stmts.get_or_insert_with(Vec::new).extend(lowered);
+            let all = stmts.get_or_insert_with(Vec::new);
+            all.extend(scope.values.named.take_statements());
+            all.extend(lowered);
         }
         // the inputs of the sites go to the top of the block (`site_shadow.rs`)
         stmts = stmts.map(|statements| self.hoist_sites(scope, statements));
@@ -59,8 +56,8 @@ impl AnalogLowering<'_, '_, '_> {
             let span = self.state.design.declaration_data(module).span;
             stmts = self.order_flow_sums(scope, all, opened, span);
         }
-        scope.analog.bound_body_lets = scope.values.named.bound_lets().clone();
-        scope.values.named = NamedValues::default();
+        scope.analog.bound_body_lets.extend(scope.values.named.outermost_lets());
+        scope.values.named.close();
         // the children's `let`s the blocks read are computed ahead of them (`analog_reads.rs`)
         let prelude = std::mem::take(&mut scope.analog.prelude);
         if !prelude.is_empty() {
@@ -120,25 +117,6 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(flow);
         }
         Some(self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: flow }, ValueType::F64, origin))
-    }
-
-    /// The branch between `plus` and `minus`, whether it is named the other way round, for the flow a `ddx` reads as a
-    /// leaf of its derivative though the module gives the branch no potential contribution: the branch a flow
-    /// contribution made, or a flow branch the `ddx` makes. The derivative of the leaf against itself is 1 (§14.2.3): the leaf
-    /// is recorded in `flow_leaves`, and the pass that differentiates reads the sum of the flow as it (`partial.rs`).
-    pub(super) fn flow_leaf_branch(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal) -> (u32, bool) {
-        let existing = scope.analog.branches.iter().position(|b| (b.plus, b.minus) == (plus, minus) || (b.plus, b.minus) == (minus, plus));
-        let (branch, reversed) = match existing {
-            Some(at) => (at as u32, scope.analog.branches[at].plus != plus),
-            None => {
-                scope.analog.branches.push(Branch { plus, minus, kind: BranchKind::Flow });
-                (scope.analog.branches.len() as u32 - 1, false)
-            }
-        };
-        if !scope.analog.flow_leaves.contains(&branch) {
-            scope.analog.flow_leaves.push(branch);
-        }
-        (branch, reversed)
     }
 
     /// The potential branch between `plus` and `minus`, and whether it is named the other way

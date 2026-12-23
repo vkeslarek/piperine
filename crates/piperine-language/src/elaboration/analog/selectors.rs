@@ -21,13 +21,10 @@
 
 use super::AnalogLowering;
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Terminal};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::value::environment::BoundEnvironment;
-use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArm, DeclarationKind, BodyExpressionId, FileId, PatternId};
 
@@ -48,34 +45,6 @@ pub(super) struct SelectorReads {
     /// The first probe, branch flow, derivative or `limit` value it reads, as the diagnostic
     /// names it: what no selector of a potential-capable branch may read.
     pub(in crate::elaboration) probe: Option<String>,
-}
-
-/// A condition of an enclosing arm as written, so a guarded site can lower it again with no local
-/// in reach (§14 rule 9): what its `enabled` or `when` is made of.
-#[derive(Clone)]
-pub(in crate::elaboration) enum ArmCondition {
-    /// The arm of `if condition` taken when `holds`, or the right operand of `&&` (`holds`) or `||`; the condition is read
-    /// again in `environment`, what the `let`s held where it was tested, not what an assignment in the arm left in them.
-    If { condition: BodyExpressionId, holds: bool, environment: Rc<BoundEnvironment> },
-    /// The arm `arm` of a `match` on `scrutinee` (`None`: the last arm), reached
-    /// when none of the arms `earlier` was taken; the scrutinee and the guards are read again in `environment`, where the
-    /// scrutinee was read.
-    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<ArmSelector>, arm: Option<ArmSelector>, environment: Rc<BoundEnvironment> },
-    /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
-    /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
-    Lowered { condition: piperine_ir::ExpressionId, holds: bool, standalone: ExitStandalone, origin: piperine_ir::IrOrigin },
-    /// An arm of `if let`, whose scrutinee is read once.
-    IfLet,
-}
-
-/// What code standing alone reads for the test of an exit of an unrolled loop.
-#[derive(Clone, Copy)]
-pub(in crate::elaboration) enum ExitStandalone {
-    /// The test the body itself reads.
-    AsTaken,
-    /// The body reads a flag the exit sets, a local; code standing alone reads the conditions of the arms the exit stands in,
-    /// lowered where it stands. `None` where they cannot be read there.
-    Flagged(Option<piperine_ir::ExpressionId>),
 }
 
 /// What selects an arm of a `match`: its pattern and its guard.
@@ -216,8 +185,11 @@ impl AnalogLowering<'_, '_, '_> {
                 return reads;
             }
             open.extend(Self::operands_of(kind));
+            open.extend(kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(piperine_ir::Statement::operands));
             if let Expression::Local(local) = kind {
                 open.extend(scope.values.local_initializers.get(local).copied());
+                // the flag of an exit of an unrolled loop is set under the conditions the exit stands in (`control.rs`)
+                open.extend(scope.values.exit_conditions.get(local).into_iter().flatten().copied());
             }
         }
         reads
@@ -231,87 +203,8 @@ impl AnalogLowering<'_, '_, '_> {
             Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
             Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
             Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
+            Expression::Block { value, .. } => value.iter().copied().collect(),
             _ => Vec::new(),
         }
-    }
-}
-
-impl AnalogLowering<'_, '_, '_> {
-    /// The conjunction of the conditions of the arms `scope` sits in, lowered standalone (no local
-    /// in reach, §14 rule 9); `Some(None)` when nothing encloses the code, `None` after a diagnostic
-    /// (`P0001` for an `if let` arm).
-    pub(in crate::elaboration) fn standalone_guard(&mut self, scope: &ElaboratorScope, span: Span, what: &str) -> Option<Option<LoweredExpr>> {
-        self.guard_read(scope, &scope.analog.guards, span, what, false)
-    }
-
-    /// The guard of an assignment, or of the replay of a loop: the value it selects is held by a `let` of the body, so a
-    /// condition that reads a local a loop assigns reads the replay of that loop, where the body holds locals (§11 rule 12,
-    /// §14.2.3).
-    pub(in crate::elaboration) fn assignment_guard(&mut self, scope: &ElaboratorScope, span: Span) -> Option<Option<LoweredExpr>> {
-        self.guard_read(scope, &scope.analog.guards, span, "an assignment", !scope.digital.no_locals)
-    }
-
-    /// The test of an exit of an unrolled loop that stands under `arms`, as code standing alone reads it, taken where the exit
-    /// stands: what the arms assign before it, and what follows it, are not yet what their conditions read. `None`, with no
-    /// diagnostic, where it cannot be read there; a reader of it is refused.
-    pub(in crate::elaboration) fn exit_read_standalone(&mut self, scope: &ElaboratorScope, arms: &[ArmCondition], span: Span) -> Option<LoweredExpr> {
-        let reported = self.state.diagnostics.len();
-        let read = self.guard_read(scope, arms, span, "an assignment", !scope.digital.no_locals);
-        self.state.diagnostics.truncate(reported);
-        read.flatten()
-    }
-
-    /// The conditions of the arms `arms` as one test, read where no local is bound; a replay a `let` holds is read only
-    /// where `reads_replays`.
-    fn guard_read(&mut self, scope: &ElaboratorScope, arms: &[ArmCondition], span: Span, what: &str, reads_replays: bool) -> Option<Option<LoweredExpr>> {
-        if arms.is_empty() {
-            return Some(None);
-        }
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.values.may_bind_locals = reads_replays;
-        let mut tests: Vec<LoweredExpr> = Vec::new();
-        for guard in &arms.to_vec() {
-            match guard {
-                ArmCondition::If { condition, holds, environment } => {
-                    let entered = standalone.enter_environment(environment);
-                    let test = self.values().lower_expression(&mut standalone, *condition);
-                    standalone.restore_environment(Some(entered));
-                    let test = test?;
-                    let origin = self.expression_origin(*condition);
-                    tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
-                }
-                ArmCondition::Lowered { condition, holds, standalone, origin } => {
-                    // the flag of an exit is a local of the body: a test that reads it cannot stand alone, and a device site
-                    // reads no replay a `let` holds
-                    let condition = match standalone {
-                        ExitStandalone::AsTaken => *condition,
-                        ExitStandalone::Flagged(Some(read)) if reads_replays => *read,
-                        ExitStandalone::Flagged(_) => {
-                            self.refuse_with(scope.values.file, span, ValueForm::UnderExitThatSetsFlag, [what.to_string()]);
-                            return None;
-                        }
-                    };
-                    tests.push(if *holds { condition } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: condition }, piperine_ir::ValueType::Bool, origin.clone()) });
-                }
-                ArmCondition::MatchArm { scrutinee, earlier, arm, environment } => {
-                    let entered = standalone.enter_environment(environment);
-                    let arm_tests = self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *arm);
-                    standalone.restore_environment(Some(entered));
-                    tests.extend(arm_tests?);
-                }
-                ArmCondition::IfLet => {
-                    self.refuse_with(scope.values.file, span, ValueForm::UnderIfLet, [what.to_string()]);
-                    return None;
-                }
-            }
-        }
-        if !standalone.values.locals.is_empty() {
-            self.refuse_with(scope.values.file, span, ValueForm::UnderConditionThatBindsLocal, [what.to_string()]);
-            return None;
-        }
-        let mut tests = tests.into_iter();
-        let Some(first) = tests.next() else { return Some(None) };
-        let origin = self.state.values.expression_origins[first.index()].clone();
-        Some(Some(tests.fold(first, |lhs, rhs| self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::And, left: lhs, right: rhs }, piperine_ir::ValueType::Bool, origin.clone()))))
     }
 }

@@ -6,7 +6,6 @@
 //! function type is `Expr::CallValue`. The IR types a call through a value by its function type.
 
 use super::ValueLowering;
-use crate::elaboration::analog::AnalogLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -32,8 +31,7 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         scope.analog.nesting += 1;
-        let read_at = self.expression_origin(body);
-        let lowered = self.lower_rooted(scope, read_at, |values, scope| values.lower_closure_body(scope, closure, body));
+        let lowered = self.analog().lower_closure_root(scope, span, &locals, |values, scope| values.lower_closure_body(scope, closure, body));
         scope.analog.nesting -= 1;
         for (decl, original) in copies {
             scope.values.local_index.insert(decl, original);
@@ -79,7 +77,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name
     /// now stands for the copy while the body is lowered. Gives the (name, original local) pairs to
     /// restore and the statements that make the copies.
-    fn copy_captured(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
+    pub(in crate::elaboration) fn copy_captured(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
         let mut inside = Vec::new();
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(body, &mut inside);
         let (mut copies, mut lets) = (Vec::new(), Vec::new());
@@ -163,11 +161,6 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Closure { .. } => callee,
             BodyExpressionKind::Path(path) => {
                 let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
-                // a `let` assigned since it was bound no longer holds its source: the call reads the value it holds (§14.2.3, the
-                // value last assigned), as any read of it does
-                if scope.values.assigned_values.contains_key(&decl) || scope.values.unreadable.contains_key(&decl) || scope.values.replay_held.contains_key(&decl) {
-                    return None;
-                }
                 bound_as = Some(decl);
                 scope.values.let_sources.get(&decl).copied()?
             }
@@ -176,10 +169,10 @@ impl ValueLowering<'_, '_, '_> {
         self.expand_closure_body(scope, (source, bound_as), args)
     }
 
-    /// The body of the closure `source`, read through the name `bound_as`, lowered where its call with `args` stands, its
+    /// The body of the closure `source`, bound as `bound_as`, lowered where its call with `args` stands, its
     /// parameters standing for the lowered arguments. `None` for an expression that is no closure, one that leaves early or
     /// takes another number of parameters; `Some(None)` after a diagnostic.
-    pub(in crate::elaboration) fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
+    fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
         // a closure that leaves early is called, its `return` and `?` leaving it alone (§1.5.15)
         if self.leaves_early(body) {
@@ -190,41 +183,18 @@ impl ValueLowering<'_, '_, '_> {
             _ => None,
         }).collect();
         let names = names.filter(|names| names.len() == args.len())?;
-        let before = scope.analog.values.clone();
-        // each parameter stands for its lowered argument
+        let mut values = Vec::with_capacity(args.len());
         for (name, arg) in names.into_iter().zip(args) {
-            if self.analog().holds_site_callable(scope, *arg) {
-                let environment = std::rc::Rc::new(scope.current_environment());
-                scope.values.let_sources.insert(name, *arg);
-                scope.values.let_environment.insert(name, environment);
-                continue;
-            }
             let Some(value) = self.lower_expression(scope, *arg) else { return Some(None) };
-            scope.analog.values.insert(name, value);
+            values.push((name, value));
         }
-        // a closure captures by value where it is made (§1.5.14): its body reads what the `let` that bound it read
-        let captured_before_loop = bound_as.is_some_and(|decl| scope.values.loop_tangents.iter().any(|tangents| tangents.outer_lets.contains(&decl)));
-        let lowered = if captured_before_loop && !scope.digital.no_locals {
-            self.expand_captured_before_loop(scope, bound_as, body)
-        } else {
-            let entered = bound_as.and_then(|decl| scope.enter_environment_of(decl));
-            let lowered = self.lower_expression(scope, body);
-            scope.restore_environment(entered);
-            lowered
-        };
+        let before = scope.analog.values.clone();
+        let lowered = self.analog().in_callable_environment(scope, bound_as, |analog, scope| {
+            scope.analog.values.extend(values);
+            analog.values().lower_expression(scope, body)
+        });
         scope.analog.values = before;
         Some(lowered)
-    }
-
-    /// The body of a closure bound before the loop being lowered, read where it is called in the loop: what it captured is what the
-    /// `let`s held where it was bound, so the body is read where no local of the loop is readable, in the environment of its `let`.
-    fn expand_captured_before_loop(&mut self, scope: &mut ElaboratorScope, bound_as: Option<DeclarationId>, body: BodyExpressionId) -> Option<LoweredExpr> {
-        let mut standalone = AnalogLowering::standalone_scope(scope);
-        let entered = bound_as.and_then(|decl| standalone.enter_environment_of(decl));
-        let lowered = self.lower_expression(&mut standalone, body);
-        standalone.restore_environment(entered);
-        scope.adopt_standalone(&mut standalone);
-        if standalone.values.locals.is_empty() { lowered } else { None }
     }
 
     /// Whether the callee `callee` has a function type: typed so, or a name of a local whose type is one (a module-body `let` of a

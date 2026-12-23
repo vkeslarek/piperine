@@ -77,8 +77,8 @@ impl<'d> Elaborator<'d> {
         // (`reach/demands.rs`)
         let mut demands = Elaboration::new(self.design, &types, overrides.clone(), Vec::new()).structure().static_demands();
         loop {
-            let (result, wanted) = Elaboration::new(self.design, &types, overrides.clone(), demands.clone()).run(top_decl);
-            statistics.passes += 1;
+            let (result, wanted, cost) = Elaboration::new(self.design, &types, overrides.clone(), demands.clone()).run(top_decl);
+            statistics = RunStatistics { passes: statistics.passes + 1, ..cost };
             if wanted.is_empty() {
                 return (result, statistics);
             }
@@ -93,6 +93,11 @@ pub struct RunStatistics {
     /// How many times the design was elaborated: one, plus one for each run that met a read through a child of a child its tables
     /// lacked (a hop through a type-parameter template, `reach/demands.rs`); zero when the type check refused the design.
     pub passes: usize,
+    /// How many statements the inputs of the sites of the `analog` blocks added, written again ahead of the arm or the inlined call
+    /// their site stands in (§14 rule 9): at most one for each statement of the source.
+    pub shadow_statements: usize,
+    /// How many statements the passes that differentiate added: at most one for each statement and variable of a `ddx` (§14.2.3).
+    pub tangent_statements: usize,
 }
 
 /// One run: its state and the order of its passes. A concern's lowering is a view of it (`values`, `functions`, `analog`,
@@ -144,10 +149,10 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The run, and the demands it found that its tables did not hold (`reach/demands.rs`): when there are any, the
-    /// result is not the run's and the caller runs again with them.
-    fn run(mut self, top: DeclarationId) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
+    /// result is not the run's and the caller runs again with them. Last, what the run cost.
+    fn run(mut self, top: DeclarationId) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>, RunStatistics) {
         let result = self.elaborate(top);
-        (result, self.state.structure.nested_demands.into_wanted())
+        (result, self.state.structure.nested_demands.into_wanted(), self.state.statistics)
     }
 
     /// The passes of one run.

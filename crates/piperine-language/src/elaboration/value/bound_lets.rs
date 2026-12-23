@@ -18,7 +18,7 @@
 //!
 //! The POM is read, never written: the table is the elaborator's, for the root being lowered.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Statement, StatementId as LoweredStmt, ValueType};
 
@@ -38,6 +38,8 @@ pub(in crate::elaboration) struct NamedValues {
     held: BTreeMap<LetKey, HeldLet>,
     /// The position in `blocks` of the block that binds each local of `held`.
     holders: BTreeMap<u32, usize>,
+    /// The `let`s a block that has closed bound: another read of one lowers its value again.
+    closed: BTreeSet<LetKey>,
 }
 
 /// One block of a root.
@@ -60,9 +62,17 @@ struct HeldLet {
 }
 
 impl NamedValues {
-    /// Opens a block where the table holds `locals` locals.
-    pub(in crate::elaboration) fn open(&mut self, locals: usize) {
+    /// Opens a root where the table holds `locals` locals: its outermost block.
+    pub(in crate::elaboration) fn open_root(&mut self, locals: usize) {
         self.blocks.push(LetBlock { first_local: locals as u32, statements: Vec::new(), bound: Vec::new() });
+    }
+
+    /// Opens a block of the root being lowered. Code of no root (a param, the guard of an event) binds nothing: a body `let` it reads
+    /// is lowered at the read.
+    pub(in crate::elaboration) fn open(&mut self, locals: usize) {
+        if !self.blocks.is_empty() {
+            self.open_root(locals);
+        }
     }
 
     /// Closes the innermost block, which forgets the `let`s it bound: its statements not placed yet.
@@ -72,6 +82,7 @@ impl NamedValues {
             if let Some(held) = self.held.remove(&key) {
                 self.holders.remove(&held.local);
             }
+            self.closed.insert(key);
         }
         block.statements
     }
@@ -110,30 +121,37 @@ impl NamedValues {
 impl ValueLowering<'_, '_, '_> {
     /// The value `lower` lowers as a root of its own: in a block that binds the body `let`s it reads and the temporaries its
     /// inlined calls declare.
-    pub(in crate::elaboration) fn lower_rooted(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_rooted(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut scope.values.named);
-        let lowered = self.lower_in_block(scope, origin, lower);
+        scope.values.named.open_root(scope.values.locals.len());
+        let lowered = self.lower_opened_block(scope, lower);
         scope.values.named = outer;
         lowered
     }
 
     /// The value `lower` lowers where it may not be evaluated each time the code around it is (an arm that is no block, the right
     /// operand of `&&`): in a block of its own, so what it binds is evaluated only with it.
-    pub(in crate::elaboration) fn lower_in_block(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
-        let outer = std::mem::take(&mut scope.values.pending);
+    pub(in crate::elaboration) fn lower_in_block(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         scope.values.named.open(scope.values.locals.len());
+        self.lower_opened_block(scope, lower)
+    }
+
+    /// The value `lower` lowers in the block just opened, which it closes.
+    fn lower_opened_block(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        let outer = std::mem::take(&mut scope.values.pending);
         let lowered = lower(self, scope);
         let mut statements = scope.values.named.close();
         statements.append(&mut scope.values.pending);
         scope.values.pending = outer;
-        Some(self.after_statements(statements, lowered?, origin))
+        Some(self.after_statements(statements, lowered?))
     }
 
     /// `value` once `statements` have run: itself when there are none.
-    fn after_statements(&mut self, statements: Vec<LoweredStmt>, value: LoweredExpr, origin: IrOrigin) -> LoweredExpr {
+    pub(in crate::elaboration) fn after_statements(&mut self, statements: Vec<LoweredStmt>, value: LoweredExpr) -> LoweredExpr {
         if statements.is_empty() {
             return value;
         }
+        let origin = self.state.values.expression_origins[value.index()].clone();
         let value_type = self.type_of(value);
         let block = self.emit(Expression::Block { statements: statements.clone(), value: Some(value) }, value_type, origin);
         self.note_block(block, &statements, Some(value));
@@ -150,6 +168,12 @@ impl ValueLowering<'_, '_, '_> {
         if scope.values.named.blocks.is_empty() || self.names_an_instance(binding, value) {
             return self.lowered_body_let(scope, value);
         }
+        // the inputs of a site made in an arm are read where that arm is reached: a read in another arm makes a site of its own
+        if scope.analog.in_analog_block && scope.values.named.closed.contains(&key) {
+            let mut inside = vec![value];
+            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut inside);
+            self.state.structure.frames[scope.values.frame].forget_sites_of(&inside);
+        }
         let outer = std::mem::take(&mut scope.values.pending);
         let lowered = self.lowered_body_let(scope, value);
         let temporaries = std::mem::replace(&mut scope.values.pending, outer);
@@ -158,8 +182,7 @@ impl ValueLowering<'_, '_, '_> {
             scope.values.pending.extend(temporaries);
             return Some(lowered);
         }
-        let read_at = self.expression_origin(value);
-        let lowered = self.after_statements(temporaries, lowered, read_at);
+        let lowered = self.after_statements(temporaries, lowered);
         let position = self.binding_block(scope, lowered);
         let held = self.hold_body_let(scope, key, position, lowered);
         Some(self.held_read(held, origin))
@@ -252,8 +275,8 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The locals the lowered `expression` reads that no `let`, loop or closure inside it binds.
-    fn free_locals(&self, expression: LoweredExpr) -> Vec<u32> {
-        let (mut read, mut bound) = (Vec::new(), std::collections::BTreeSet::new());
+    pub(in crate::elaboration) fn free_locals(&self, expression: LoweredExpr) -> Vec<u32> {
+        let (mut read, mut bound) = (Vec::new(), BTreeSet::new());
         let mut pending = vec![expression];
         while let Some(at) = pending.pop() {
             let Some(kind) = self.state.builder.expression_kind(at) else { continue };

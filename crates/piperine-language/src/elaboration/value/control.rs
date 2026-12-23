@@ -35,7 +35,7 @@ impl ValueLowering<'_, '_, '_> {
         let slot = &mut scope.values.locals[local as usize];
         slot.value_type = ty;
         slot.mutable = true;
-        self.bind_let(scope, out, local, init, span);
+        self.bind_let(out, local, init);
         true
     }
 

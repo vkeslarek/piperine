@@ -177,7 +177,7 @@ impl FunctionLowering<'_, '_, '_> {
         match &node.kind {
             BodyStatementKind::Empty => Some(SymbolicFlow::Next),
             BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => {
-                self.analog().bind_expanded_let(scope, *pat, *init, node.span, ExpandedBody::EventFunction)?;
+                self.analog().bind_expanded_let(scope, *pat, *init, node.span)?;
                 Some(SymbolicFlow::Next)
             }
             _ => {
@@ -197,7 +197,7 @@ impl FunctionLowering<'_, '_, '_> {
                 Some(SymbolicFlow::Done(self.run_event_steps(scope, event, at)?))
             }
             BodyExpressionKind::Assign { .. } => {
-                self.analog().run_assignment(scope, expr, ExpandedBody::EventFunction)?;
+                self.analog().run_assignment(scope, expr)?;
                 Some(SymbolicFlow::Next)
             }
             BodyExpressionKind::Block(block) => {
@@ -205,7 +205,7 @@ impl FunctionLowering<'_, '_, '_> {
                 Some(SymbolicFlow::Next)
             }
             BodyExpressionKind::For { pattern: pat, iter, body } => {
-                self.analog().unroll_expanded(scope, *pat, *iter, body, steps, node.span, ExpandedBody::EventFunction)?;
+                self.analog().unroll_expanded(scope, *pat, *iter, body, steps, node.span)?;
                 Some(SymbolicFlow::Next)
             }
             BodyExpressionKind::If { condition: cond, then, else_ } => self.run_event_if(scope, *cond, then, *else_, value, steps, at),
@@ -234,7 +234,7 @@ impl FunctionLowering<'_, '_, '_> {
         if let Some(holds) = self.analog().folded_decision(scope, cond) {
             match (holds, else_) {
                 (true, _) => self.analog().push_block(steps, &then.statements, value),
-                (false, Some(otherwise)) => self.analog().push_else(scope, otherwise, value, steps, ExpandedBody::EventFunction)?,
+                (false, Some(otherwise)) => self.analog().push_else(scope, otherwise, value, steps)?,
                 (false, None) => {}
             }
             return Some(SymbolicFlow::Next);
@@ -247,7 +247,7 @@ impl FunctionLowering<'_, '_, '_> {
         before.clone().restore(scope);
         let mut skipped = steps.clone();
         let pushed = match else_ {
-            Some(otherwise) => self.analog().push_else(scope, otherwise, value, &mut skipped, ExpandedBody::EventFunction),
+            Some(otherwise) => self.analog().push_else(scope, otherwise, value, &mut skipped),
             None => Some(()),
         };
         let second = pushed.and_then(|()| self.run_event_steps(scope, skipped, at));

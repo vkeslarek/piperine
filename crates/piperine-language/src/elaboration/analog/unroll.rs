@@ -24,6 +24,7 @@ use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, Local, 
 use crate::elaboration::constants::{Bindings, ConstFault};
 use super::core_sites::CoreSite;
 use crate::elaboration::elaborator::ElaboratorScope;
+use super::expansion::Environment;
 use crate::elaboration::value::state::{RuntimeExit, UnrolledExit, UnrolledLoop};
 use crate::elaboration::value::ValueLowering;
 use crate::refusal::forms::StructureForm;
@@ -405,17 +406,12 @@ impl AnalogLowering<'_, '_, '_> {
     /// in place as a block, each parameter a local holding its argument and, when the argument
     /// folds, bound to that constant too, so the decisions of the body fold. `None` after a
     /// diagnostic.
-    pub(in crate::elaboration) fn lower_expanded_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_expanded_call(&mut self, scope: &mut ElaboratorScope, (expr, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };
-        let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let Some(body) = f.body.clone() else {
+        if f.body.is_none() {
             self.refuse(scope.values.file, span, StructureForm::RecursionThroughFunctionWithoutBody);
-            return None;
-        };
-        if self.expands_forms_it_cannot(&body) {
-            self.refuse(scope.values.file, span, StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns);
             return None;
         }
         if scope.analog.expanding.len() >= DEPTH {
@@ -429,37 +425,24 @@ impl AnalogLowering<'_, '_, '_> {
         let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect();
         // The arguments are read where the call stands, before any parameter is rebound.
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        let slots = self.state.types.binding(expr).map(<[_]>::to_vec).unwrap_or_default();
         let folded: Vec<Option<TypeConstant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.constants.value(arg, &bindings).ok())).collect();
-        let arguments = self.values().lower_arguments(scope, expr)?;
-        let (saved_locals, saved_unrolled) = (scope.values.local_index.clone(), scope.values.unrolled.clone());
-        let mut stmts = Vec::new();
-        for (k, param) in params.iter().enumerate() {
-            let parameter = self.state.design.declaration_data(*param).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            let init = *arguments.get(k)?;
-            let local = scope.values.locals.len() as u32;
-            let ty = self.type_of(init);
-            scope.values.locals.push(Local { name: format!("{name}.{parameter}"), value_type: ty, mutable: false });
-            scope.values.local_index.insert(*param, local);
+        let outer = Environment::of(scope);
+        let (mut stmts, body) = self.digital().bind_inlined_arguments(scope, (expr, slots), function)?;
+        for (param, value) in params.iter().zip(&folded) {
             scope.values.unrolled.unbind(*param);
-            if let Some(Some(value)) = folded.get(k) {
+            if let Some(value) = value {
                 scope.values.unrolled.bind(*param, *value);
             }
-            stmts.push(self.statement(Statement::Let { local, initial_value: init }));
         }
         scope.analog.expanding.push(Expansion { function, decisions: scope.values.decisions });
-        let lowered = crate::stack::Stack::deep(|| self.values().lower_statements(scope, &body.statements));
+        let lowered = crate::stack::Stack::deep(|| self.values().lower_inlined_body_value(scope, &body, function, origin.clone()));
         scope.analog.expanding.pop();
-        scope.values.local_index = saved_locals;
-        scope.values.unrolled = saved_unrolled;
+        outer.restore(scope);
         let (inner, value) = lowered?;
         stmts.extend(inner);
         let ty = value.map_or(piperine_ir::ValueType::Unit, |v| self.type_of(v));
         Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
     }
 
-    /// Whether `body` holds an exit an expansion cannot place: `return` or `?`.
-    fn expands_forms_it_cannot(&self, body: &BlockNode) -> bool {
-        self.body_expressions(body).iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
-    }
+}
 }

@@ -62,13 +62,23 @@ impl AnalogLowering<'_, '_, '_> {
         let summed = role == QuantityRole::Flow && self.sums_flow(scope, (plus, minus));
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty() && !summed, lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
-        let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
+        let Some(mut addends) = self.addends(scope, &leaves, reversed) else { return false };
         if summed {
+            self.hold_addends(scope, out, &mut addends);
             self.accumulate_flow(scope, out, branch, &addends, span);
-            self.record_flow_term(scope, rhs, plus, minus, span);
         }
         out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true
+    }
+
+    /// Binds the value of each of `addends` to a local, by a `let` of `out`, for the contribution and the sum of the flow of its
+    /// branch to read: each value is computed once.
+    fn hold_addends(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, addends: &mut [Addend]) {
+        for addend in addends {
+            let local = self.digital().store_local(scope, out, "term".to_string(), addend.value);
+            let (value_type, origin) = (self.type_of(addend.value), self.state.values.expression_origins[addend.value.index()].clone());
+            addend.value = self.emit(Expression::Local(local), value_type, origin);
+        }
     }
 
     /// The quantity and the terminals the left side names: `i(a, b)`, `v(a)`, `flow(a, b)`.

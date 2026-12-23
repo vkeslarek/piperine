@@ -845,10 +845,9 @@ impl<'a> TypeCheck<'a> {
         // stimulus. A `limit` under a condition says when it runs, through `enabled`; one at the
         // top has none (analog-structure, "Guarded core sites").
         if kind == "limit" && walk.owner.analog && position.closure.is_none() {
-            match (position.conditional, walk.owner.limit_guards[site as usize]) {
-                (true, false) => self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`")),
-                (false, true) => self.wrong(walk, origin.clone(), format!("limit site {site} has an `enabled` but is read outside every condition")),
-                (true, true) | (false, false) => {}
+            // a site under a condition is written at the top of the block with an `enabled` that says when it is on
+            if position.conditional && !walk.owner.limit_guards[site as usize] {
+                self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`"));
             }
         }
         let users = if kind == "limit" { &mut walk.limit_users } else { &mut walk.stimulus_users };

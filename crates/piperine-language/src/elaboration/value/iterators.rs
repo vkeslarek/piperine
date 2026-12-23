@@ -257,7 +257,7 @@ impl ValueLowering<'_, '_, '_> {
     fn hold(&mut self, scope: &mut ElaboratorScope, stmts: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr, span: Span) -> u32 {
         let local = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name: format!("_it${what}{local}"), value_type: self.type_of(value), mutable: false });
-        self.bind_let(scope, stmts, local, value, span);
+        self.bind_let(stmts, local, value);
         local
     }
 
@@ -412,7 +412,7 @@ impl ValueLowering<'_, '_, '_> {
             // a name is a local of the value's type (`bind_names`)
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let names = self.bind_names(scope, &[(binding, value)])?;
-                let lets = self.binding_lets(scope, &names, node.span);
+                let lets = self.binding_lets(&names);
                 stmts.extend(lets);
                 Some(())
             }

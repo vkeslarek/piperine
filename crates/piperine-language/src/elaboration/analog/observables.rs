@@ -8,7 +8,7 @@ use super::AnalogLowering;
 use piperine_ir::{BodyId, Expression, Observable, ObservableScope, UnlistedPlacement, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::types::{Callee, CheckedType, ImplTarget};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, LanguageItem};
@@ -59,8 +59,6 @@ impl AnalogLowering<'_, '_, '_> {
         let bindings: Vec<DeclarationId> = lets.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
         let mut listed = Vec::new();
         let mut unlisted = Vec::new();
-        // the body `let`s one variable reads are lowered once for all of them (`shared_lets`)
-        let mut shared = BTreeMap::new();
         for child in bindings {
             // §21 rule 5 lists a top-level, named `let` of a type with `Repr`, and no other: a generated `let`, a type with no `Repr`
             // (a placement of a module with no result among them: its path names the instance) and a binding with no name are no
@@ -79,7 +77,7 @@ impl AnalogLowering<'_, '_, '_> {
                 listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
                 continue;
             }
-            if let Some(expression) = self.observable_value(scope, &name, value, &checked, &mut shared) {
+            if let Some(expression) = self.observable_value(scope, &name, value, &checked) {
                 listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
             }
         }
@@ -103,26 +101,18 @@ impl AnalogLowering<'_, '_, '_> {
     /// The value of the body `let` `name`, written `value` and checked as `checked` (a type with `Repr`), lowered where it stands at
     /// the accepted solution, its locals those of the body of `scope`; `None` after a diagnostic, never silently. A type with `Repr` has a stored value type and lowers to an
     /// IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken invariant, `P0004`; a lowering
-    /// that gives no value has reported why, and one that has not is `P0004` too. `shared` holds the body `let`s the variables
-    /// lowered so far, which this one reads as they are (`shared_lets`).
-    fn observable_value(&mut self, scope: &mut ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType, shared: &mut BTreeMap<DeclarationId, piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
+    /// that gives no value has reported why, and one that has not is `P0004` too.
+    fn observable_value(&mut self, scope: &mut ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
         if self.value_type(checked).is_none() {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
         }
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.at_solution = true;
-        standalone.analog.value_input = true;
-        standalone.analog.observed = true;
-        // an inlined call the value makes binds locals of the body, which the variable reads as the body's own code does
-        standalone.values.shared_lets = Some(std::mem::take(shared));
-        // a variable stands in the body: a local its value binds (the parameter of a closure literal) is one of the body's
-        standalone.values.locals = std::mem::take(&mut scope.values.locals);
+        let mut solution = Self::solution_scope(scope);
+        // a variable stands in the body: a local its value binds is one of the body's
+        solution.values.locals = std::mem::take(&mut scope.values.locals);
         let reported = self.state.diagnostics.len();
-        let read_at = self.expression_origin(value);
-        let lowered = self.values().lower_rooted(&mut standalone, read_at, |values, standalone| values.lower_expression(standalone, value));
-        scope.values.locals = std::mem::take(&mut standalone.values.locals);
-        *shared = standalone.values.shared_lets.take().unwrap_or_default();
+        let lowered = self.lower_differentiated_root(&mut solution, |values, solution| values.lower_expression(solution, value));
+        scope.values.locals = std::mem::take(&mut solution.values.locals);
         let Some(expression) = lowered else {
             if self.state.diagnostics.len() == reported {
                 self.internal_error(&format!("the body `let` `{name}` lowered to no value and reported nothing"));

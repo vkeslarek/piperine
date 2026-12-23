@@ -39,8 +39,7 @@ impl AnalogLowering<'_, '_, '_> {
         if scope.analog.in_analog_block {
             return self.values().lower_expression(scope, value);
         }
-        let read_at = self.expression_origin(value);
-        self.values().lower_rooted(scope, read_at, |values, scope| values.lower_expression(scope, value))
+        self.lower_differentiated_root(scope, |values, scope| values.lower_expression(scope, value))
     }
 
     /// The call of `site`, whose table holds `inputs` already: `read`, and in an `analog` block the mark that says where its
@@ -57,7 +56,6 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn solution_scope(scope: &ElaboratorScope) -> ElaboratorScope {
         let mut solution = ElaboratorScope::sub_scope(scope);
         solution.analog.in_analog_code = true;
-        solution.analog.observed = true;
         solution.analog.values = scope.analog.values.clone();
         solution.analog.branches = scope.analog.branches.clone();
         solution.analog.flow_sums = scope.analog.flow_sums.clone();

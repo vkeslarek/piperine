@@ -231,7 +231,6 @@ impl StructureLowering<'_, '_, '_> {
                 param_specs.push(spec);
             }
         }
-        self.values().reserve_let_slots(&mut scope, module);
         self.lower_nodes(module);
         self.lower_nested_demands(&scope, module);
         let ammeters = self.analog().lower_ammeters(&mut scope, module);
@@ -247,6 +246,10 @@ impl StructureLowering<'_, '_, '_> {
         }
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
+        }
+        // every `ddx` of the block is differentiated by one pass over the whole of it (`partial.rs`)
+        if let Some(statements) = analog.take() {
+            analog = Some(self.analog().differentiate_statements(&mut scope, statements).unwrap_or_default());
         }
         self.join_deferred_conditions(&mut scope, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
@@ -264,7 +267,6 @@ impl StructureLowering<'_, '_, '_> {
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
         let (mut observables, unlisted) = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
-        self.values().type_let_slots(&mut scope);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
             origin: self.state.locator.declaration(module),

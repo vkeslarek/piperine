@@ -4,7 +4,6 @@
 //! (`flow_order.rs`), so the read sees the sum of every contribution wherever it stands.
 
 use super::AnalogLowering;
-use super::site_uses::SiteUses;
 use super::state::FlowSum;
 use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
@@ -55,35 +54,39 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The branch a `ddx` reads the flow of the sum `sum` as, a number past every branch of the body: the sum is a quantity of the
     /// solve to a derivative (§14.2.3), 1 against itself and constant against any other probe, though no unknown holds it.
-    pub(super) fn leaf_branch(sum: usize) -> u32 {
+    fn leaf_branch(sum: usize) -> u32 {
         u32::MAX - sum as u32
     }
 
-    /// Makes every read of a flow sum under `statements` the leaf a `ddx` reads it as (`leaf_branch`), before the pass that
+    /// The leaf a `ddx` against the flow between `plus` and `minus` names, a branch with no potential contribution, and whether the
+    /// probe names it the other way round than its sum. A flow nothing sums is a leaf no value reads.
+    pub(super) fn leaf_flow(scope: &ElaboratorScope, plus: Terminal, minus: Terminal) -> (u32, bool) {
+        match scope.analog.flow_sums.iter().position(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) {
+            Some(sum) => (Self::leaf_branch(sum), scope.analog.flow_sums[sum].plus != plus),
+            None => (Self::leaf_branch(scope.analog.flow_sums.len()), false),
+        }
+    }
+
+    /// Makes every read of a flow sum among `expressions` the leaf a `ddx` reads it as (`leaf_branch`), before the pass that
     /// differentiates (`partial.rs`). `read_leaves_as_flow_sums` gives what is left of them the sum again.
-    pub(super) fn read_flow_sums_as_leaves(&mut self, scope: &ElaboratorScope, statements: &[LoweredStmt]) {
-        for at in self.reached_expressions(statements) {
-            let Some(Expression::Local(local)) = self.state.builder.expression_kind(at) else { continue };
+    pub(super) fn read_flow_sums_as_leaves(&mut self, scope: &ElaboratorScope, expressions: &[LoweredExpr]) {
+        for at in expressions {
+            let Some(Expression::Local(local)) = self.state.builder.expression_kind(*at) else { continue };
             if let Some(sum) = scope.analog.flow_sums.iter().position(|sum| sum.local == *local) {
-                self.state.builder.replace_expression(at, Expression::Flow { branch: Self::leaf_branch(sum) });
+                self.state.builder.replace_expression(*at, Expression::Flow { branch: Self::leaf_branch(sum) });
             }
         }
     }
 
-    /// Makes every leaf of `read_flow_sums_as_leaves` left under `statements`, or made there by the pass that differentiates, a
+    /// Makes every leaf of `read_flow_sums_as_leaves` among `expressions`, those the pass that differentiates wrote included, a
     /// read of its sum.
-    pub(super) fn read_leaves_as_flow_sums(&mut self, scope: &ElaboratorScope, statements: &[LoweredStmt]) {
-        for at in self.reached_expressions(statements) {
-            let Some(Expression::Flow { branch }) = self.state.builder.expression_kind(at) else { continue };
+    pub(super) fn read_leaves_as_flow_sums(&mut self, scope: &ElaboratorScope, expressions: &[LoweredExpr]) {
+        for at in expressions {
+            let Some(Expression::Flow { branch }) = self.state.builder.expression_kind(*at) else { continue };
             if let Some(sum) = (0..scope.analog.flow_sums.len()).find(|sum| Self::leaf_branch(*sum) == *branch) {
-                self.state.builder.replace_expression(at, Expression::Local(scope.analog.flow_sums[sum].local));
+                self.state.builder.replace_expression(*at, Expression::Local(scope.analog.flow_sums[sum].local));
             }
         }
-    }
-
-    /// Every expression under `statements`.
-    fn reached_expressions(&self, statements: &[LoweredStmt]) -> Vec<LoweredExpr> {
-        statements.iter().flat_map(|statement| SiteUses::expressions_under(&self.state.builder, *statement)).collect()
     }
 
     /// The branches whose flow an expression of `module` reads: a call of a flow quantity that is no left side of a

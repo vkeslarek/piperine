@@ -11,7 +11,6 @@ use std::rc::Rc;
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
-use crate::elaboration::value::bound_lets::NamedValues;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::StructureLowering;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, LanguageItem, PomResolution, ProbeRole};
@@ -41,14 +40,14 @@ impl StructureLowering<'_, '_, '_> {
             self.refuse_analog_let(scope, site, form);
             return None;
         }
-        if !scope.analog.in_analog_block || scope.reads_lets_as_values() {
+        if !scope.analog.in_analog_block {
             return self.read_analog_let_in_place(scope, frame, site, slice, ty, origin);
         }
-        if let Some(value) = scope.analog.reached_lets.get(&(frame, site.binding)) {
-            return Some(*value);
+        if !scope.analog.reached_lets.contains_key(&(frame, site.binding)) {
+            self.hold_analog_lets(scope, frame, site)?;
         }
-        self.hold_analog_lets(scope, frame, site)?;
         let held = scope.analog.reached_lets.get(&(frame, site.binding)).copied();
+        let held = held.map(|local| self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin));
         if held.is_none() {
             let span = self.state.design.expression_node(site.expression).span;
             self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
@@ -73,9 +72,10 @@ impl StructureLowering<'_, '_, '_> {
         std::mem::swap(&mut child.analog.reached_lets, &mut scope.analog.reached_lets);
         child.analog.slice = Some(slice);
         child.analog.in_analog_block = true;
-        child.values.named = NamedValues::of_function(self.values().count_named_reads(&statements));
+        child.values.named.open_root(child.values.locals.len());
         let sources = self.state.digital.structure.noise_sources.len();
         let lowered = self.values().lower_statements(&mut child, &statements);
+        scope.analog.prelude.append(&mut child.values.named.close());
         let added_source = self.state.digital.structure.noise_sources.len() != sources;
         scope.values.locals = std::mem::take(&mut child.values.locals);
         std::mem::swap(&mut child.analog.limits, &mut scope.analog.limits);
@@ -95,39 +95,38 @@ impl StructureLowering<'_, '_, '_> {
         scope.analog.prelude.append(&mut child.analog.prelude);
         scope.analog.prelude.append(&mut lowered);
         for binding in wanted {
-            if let Some(value) = self.held_value(&scope.values.locals, &child, binding) {
-                scope.analog.reached_lets.insert((frame, binding), value);
+            if let Some(local) = child.values.local_index.get(&binding) {
+                scope.analog.reached_lets.insert((frame, binding), *local);
             }
         }
         Some(())
     }
 
-    /// The read of `binding` from the local `child` bound it to.
-    fn held_value(&mut self, locals: &[piperine_ir::Local], child: &ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
-        let origin = self.state.locator.declaration(binding);
-        let local = *child.values.local_index.get(&binding)?;
-        let value_type = locals.get(local as usize)?.value_type.clone();
-        Some(self.emit(Expression::Local(local), value_type, origin))
-    }
-
-    /// The read of the `let` in code with no local of its own: the statements it needs are lowered there, each `let` standing for
-    /// its source.
+    /// The read of the `let` outside every `analog` block: the statements it needs are lowered there, over the locals of the code
+    /// that reads it, and give the local that holds it. In the argument of an event, which binds no local, each `let` stands for its
+    /// source.
     fn read_analog_let_in_place(&mut self, scope: &mut ElaboratorScope, frame: usize, site: AnalogLetSite, slice: Rc<AnalogSlice>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(site.block).kind else { return None };
         let statements = behavior.body.clone();
         let entry = self.enter_frame(scope, frame);
         let mut child = self.child_block_scope(scope, frame, site.block);
-        child.digital.no_locals = true;
-        child.values.inline_lets = true;
         child.analog.slice = Some(slice);
+        (child.digital.no_locals, child.values.inline_lets) = (scope.values.inline_lets, scope.values.inline_lets);
+        child.values.locals = std::mem::take(&mut scope.values.locals);
+        let before = child.values.locals.len();
         let lowered = self.values().lower_statements(&mut child, &statements);
-        // the statements lowered bind no local, so they hold nothing: the value of the `let` is read from its source
+        let bound = child.values.locals.len() > before;
+        scope.values.locals = std::mem::take(&mut child.values.locals);
         let read = match lowered {
-            Some(_) if child.values.locals.is_empty() => self.values().lower_binding_path(&mut child, site.binding, site.expression, ty, origin),
-            Some(_) => {
+            Some(_) if scope.values.inline_lets && !bound => self.values().lower_binding_path(&mut child, site.binding, site.expression, ty, origin),
+            Some(_) if scope.values.inline_lets => {
                 self.refuse_analog_let(scope, site, AnalogForm::AnalogLetBindingLocalReadAlone);
                 None
             }
+            Some((statements, _)) => child.values.local_index.get(&site.binding).copied().map(|local| {
+                let held = self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin);
+                self.values().after_statements(statements, held)
+            }),
             None => None,
         };
         self.leave_frame(scope, entry);
@@ -135,7 +134,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// A scope for the statements of the child's `analog` block `block`, in its frame `frame`: the child's params and keys, no name
-    /// of the reader but its params (for a placement value read back in its frame), and how the reader's code is read (at a solution, differentiated).
+    /// of the reader but its params (for a placement value read back in its frame).
     fn child_block_scope(&mut self, scope: &ElaboratorScope, frame: usize, block: DeclarationId) -> ElaboratorScope {
         let mut child = ElaboratorScope::new(self.state.design.declaration_data(block).file);
         child.values.frame = frame;
@@ -146,11 +145,6 @@ impl StructureLowering<'_, '_, '_> {
         child.digital.ordinals = self.state.structure.frames[frame].ordinals.clone();
         child.values.position = crate::types::PositionRow::numbered(23);
         child.analog.in_analog_code = true;
-        child.analog.at_solution = scope.analog.at_solution;
-        child.analog.value_input = scope.analog.value_input;
-        child.analog.differentiated = scope.analog.differentiated;
-        child.analog.symbolic_calls = scope.analog.symbolic_calls;
-        child.analog.observed = scope.analog.observed;
         child
     }
 
