@@ -2250,14 +2250,14 @@ contract = "DC_CURRENT"
 condition = "nmos, the reported quantities (ids, gm, gds, gmbs, von, vdsat, the charges and capacitances, the junction currents, conductances and capacitances) at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -0.5 V"
 analysis = "op"
 case = "nmos_reported_operating_point"
-quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=cgdo]", "@m1[cgso=cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
+quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=analog.cgdo]", "@m1[cgso=analog.cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "pmos, the reported quantities (ids, gm, gds, gmbs, von, vdsat, the charges and capacitances, the junction currents, conductances and capacitances) at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -0.5 V"
 analysis = "op"
 case = "pmos_reported_operating_point"
-quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=cgdo]", "@m1[cgso=cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
+quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=analog.cgdo]", "@m1[cgso=analog.cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -2292,28 +2292,28 @@ contract = "DC_CURRENT"
 condition = "nmos, the reported capacitances of the drain and the bulk in the linear region (cbd, cbs, cdd, cgd, cgg) and the gate-bulk overlap capacitance cgbo with cgbo = 1e-7 F/m at m = 1e6, vgs = 1.2 V, vds = 0.05 V, vbs = -0.5 V"
 analysis = "op"
 case = "nmos_reported_linear"
-quantities = ["@m1[cbd=cbd]", "@m1[cbs=cbs]", "@m1[cdd=cdd]", "@m1[cgd=cgd]", "@m1[cgg=cgg]", "@m1[cgbo=cgbo]"]
+quantities = ["@m1[cbd=cbd]", "@m1[cbs=cbs]", "@m1[cdd=cdd]", "@m1[cgd=cgd]", "@m1[cgg=cgg]", "@m1[cgbo=analog.cgbo]"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "pmos, the reported capacitances of the drain and the bulk in the linear region (cbd, cbs, cdd, cgd, cgg) and the gate-bulk overlap capacitance cgbo with cgbo = 1e-7 F/m at m = 1e6, vgs = 1.2 V, vds = 0.05 V, vbs = -0.5 V"
 analysis = "op"
 case = "pmos_reported_linear"
-quantities = ["@m1[cbd=cbd]", "@m1[cbs=cbs]", "@m1[cdd=cdd]", "@m1[cgd=cgd]", "@m1[cgg=cgg]", "@m1[cgbo=cgbo]"]
+quantities = ["@m1[cbd=cbd]", "@m1[cbs=cbs]", "@m1[cdd=cdd]", "@m1[cgd=cgd]", "@m1[cgg=cgg]", "@m1[cgbo=analog.cgbo]"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "nmos, the reported quantities of reported_operating_point in reverse mode (the drain and source exchanged) at m = 1e6, vgs = 1.2 V, vds = -1 V, vbs = -1.5 V"
 analysis = "op"
 case = "nmos_reported_reverse"
-quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=cgdo]", "@m1[cgso=cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
+quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=analog.cgdo]", "@m1[cgso=analog.cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "pmos, the reported quantities of reported_operating_point in reverse mode (the drain and source exchanged) at m = 1e6, vgs = 1.2 V, vds = -1 V, vbs = -1.5 V"
 analysis = "op"
 case = "pmos_reported_reverse"
-quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=cgdo]", "@m1[cgso=cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
+quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=analog.cgdo]", "@m1[cgso=analog.cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
 contract = "DC_CURRENT"
 
 [[cell]]

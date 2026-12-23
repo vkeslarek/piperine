@@ -13,6 +13,7 @@ use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_cache::CompileCache;
 use crate::corpus::Corpus;
+use crate::observed_variable::ObservedVariable;
 
 /// A twin as a bound circuit that answers to the `.cir` names.
 ///
@@ -57,19 +58,21 @@ impl Bench {
     }
 
     /// The design of the virtual files `sources` (each a name and its text, the first the root) as the compiled design,
-    /// reported under the name `fixture` and built into the cache [`load_file`](Self::load_file) builds into.
-    pub fn load_sources(fixture: &str, sources: Vec<(String, String)>) -> Bench {
+    /// reported under the name `fixture` and built into the cache [`load_file`](Self::load_file) builds into. The device
+    /// library writes the operating-point variables `observed` names below the top (`m1.gm`), and no other.
+    pub fn load_sources(fixture: &str, sources: Vec<(String, String)>, observed: &[String]) -> Bench {
         let design = sources.into_iter().fold(Design::builder(), |builder, (name, text)| builder.source(name, text)).build();
-        Self::bound(fixture, &design, &StructuralOverrides::none(), &Self::settings(fixture))
+        Self::bound(fixture, &design, &StructuralOverrides::none(), &Self::settings(fixture), observed)
     }
 
     /// The twin text at `path` elaborated under `overrides`, compiled with `settings` and bound.
     fn built(fixture: &str, path: impl Into<PathBuf>, overrides: &StructuralOverrides, settings: &Settings) -> Bench {
-        Self::bound(fixture, &Design::builder().root_file(path).build(), overrides, settings)
+        Self::bound(fixture, &Design::builder().root_file(path).build(), overrides, settings, &[])
     }
 
-    /// `design` elaborated under `overrides`, compiled with `settings` and bound.
-    fn bound(fixture: &str, design: &Design, overrides: &StructuralOverrides, settings: &Settings) -> Bench {
+    /// `design` elaborated under `overrides`, its variables `observed` (paths below the top) marked, compiled with `settings`
+    /// and bound.
+    fn bound(fixture: &str, design: &Design, overrides: &StructuralOverrides, settings: &Settings, observed: &[String]) -> Bench {
         if !design.diagnostics().is_empty() {
             Self::fail(fixture, "parse", design.diagnostics());
         }
@@ -81,6 +84,8 @@ impl Bench {
             Self::fail(fixture, "typeck", &found);
         }
         let ir = Elaborator::new(design).run_with(top, overrides).unwrap_or_else(|found| Self::fail(fixture, "elaborate", &found));
+        let observed: Result<Vec<ObservedVariable>, String> = observed.iter().map(|path| ObservedVariable::find(&ir, &format!("{top}.{path}"))).collect();
+        let ir = ObservedVariable::mark(ir, &observed.unwrap_or_else(|refusal| panic!("{fixture}: stage `observe`: {refusal}")));
         let transpiler = Transpiler::new(Arc::new(ir.clone())).unwrap_or_else(|error| panic!("{fixture}: stage `transpile`: {error}"));
         let compiled = transpiler.compile(settings).unwrap_or_else(|error| panic!("{fixture}: stage `compile`: {error}"));
         let circuit = compiled.circuit().unwrap_or_else(|error| panic!("{fixture}: stage `bind`: {error}"));
@@ -129,6 +134,11 @@ impl Bench {
     /// The path of an instance or node of the top module: `Top.<name>`.
     pub fn path(&self, name: &str) -> String {
         format!("{}.{name}", self.top)
+    }
+
+    /// The operating-point variable `path` names below the top: `m1.gm`; a refusal names the path.
+    pub fn variable(&self, path: &str) -> Result<ObservedVariable, String> {
+        ObservedVariable::find(&self.ir, &self.path(path))
     }
 
     /// The solver node of the top module's signal `name`.

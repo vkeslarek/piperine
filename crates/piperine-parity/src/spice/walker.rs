@@ -8,7 +8,7 @@ use crate::ngspice::{Ngspice, NgspiceReference};
 use crate::spice::deck::{AnalysisKind, Deck};
 use crate::spice::matrix::{Cell, CellBody, Matrix};
 use crate::spice::oracle::SpiceOracle;
-use crate::spice::run::{CellRun, DistortionComparison, NoiseComparison, OperatingPointComparison, RootsComparison, SensitivityComparison, SmallSignalComparison, SweepComparison, TransferComparison, TransientComparison};
+use crate::spice::run::{CellRun, DistortionComparison, NoiseComparison, OperatingPointComparison, Quantity, RootsComparison, SensitivityComparison, SmallSignalComparison, SweepComparison, TransferComparison, TransientComparison};
 use crate::spice::shared_twin::SharedTwin;
 
 /// What a walk compared in one cell.
@@ -81,7 +81,7 @@ impl MatrixWalker {
             return Err(format!("{} names the analysis `{}` and `{case}.cir` states `.{}`", cell.label(), cell.analysis, deck.card().kind().command()));
         }
         let reference = self.reference(kind, &label, &deck, quantities)?;
-        let bench = SharedTwin::read(&self.directory, case)?.load(&label);
+        let bench = SharedTwin::read(&self.directory, case)?.load(&label, &Quantity::observed(quantities));
         let mut run = CellRun { label, bench, reference, card: deck.card().clone(), quantities: quantities.clone(), contract: contract.contract(), input: input.clone(), temperature: deck.temperature()?, tolerances: deck.tolerances()? };
         let comparisons = MatrixWalker::compare(kind, &deck, &mut run)?;
         Ok(WalkedCell { condition: cell.condition.clone(), analysis: cell.analysis.clone(), comparisons })
