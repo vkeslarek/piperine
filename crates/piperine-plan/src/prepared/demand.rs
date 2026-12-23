@@ -259,7 +259,12 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
                     self.demand.left.push(*statement);
                 }
             }
-            for operand in self.ir.statement(*statement).operands() {
+            let kind = self.ir.statement(*statement);
+            if matches!(kind, Statement::BoundStep { .. }) {
+                self.beside(&kind.operands());
+                continue;
+            }
+            for operand in kind.operands() {
                 self.expression(operand);
             }
             self.unsure |= self.ir.write_can_fault(*statement);
@@ -302,6 +307,18 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
         }
         self.expression(e);
         self.standing = around;
+    }
+
+    /// Walks `operands`, what the site of a `limit`, an `ac_stim` or a `bound_step` is given. A function of the site evaluates them
+    /// and not the block: an `ac_stim` in a small-signal sweep alone, a step at an accepted solution, a limiter and its seed where
+    /// the `limit` stands enabled and has no past. So no constant decides that they run, and a fault of theirs ends no run of the
+    /// block.
+    fn beside(&mut self, operands: &[ExpressionId]) {
+        let (varying, unsure) = (std::mem::replace(&mut self.standing.varying, true), self.unsure);
+        for operand in operands {
+            self.expression(*operand);
+        }
+        (self.standing.varying, self.unsure) = (varying, unsure);
     }
 
     /// Walks `e`, evaluated where the block ends or before a statement of it. One that reads a local some statement writes is left as
@@ -349,6 +366,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
                 self.expression(*value);
                 self.read.extend(arms.iter().flat_map(|arm| &constancy.expression(arm.body).free));
             }
+            Expression::Limit { .. } | Expression::Stimulus { .. } => self.beside(&kind.operands()),
             // the statements of a block run before its value, those of a loop after its bounds
             Expression::Block { statements, value } => {
                 self.list(statements);

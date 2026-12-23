@@ -112,9 +112,24 @@ operations counts as long too. For the code that stands
   does it run on params that fail a `where`: a write is judged after the parameter cone ran on it, so the long step asks
   the `where`s first;
 - **where something else decides** (a test of a potential, the body of a loop the function runs, a `return`, or a fault of
-  code the function runs before it; an input of a site and an observable, which are evaluated outside the block): code
-  that may run long stays in the function, and nothing it gives is constant. Straight-line code there is computed ahead
+  code the function runs before it; what another function than the block's evaluates, below): code that may run long stays
+  in the function, and nothing it gives is constant. Straight-line code there is computed ahead
   as anywhere.
+
+What a site is given is evaluated so, a `let` it reads being code of the block wherever it is read:
+
+| Given to | Evaluated by | When |
+| --- | --- | --- |
+| `ac_stim`: magnitude, phase | `stim:<k>` | a small-signal sweep |
+| `bound_step`: the step | `cap:<k>` | an accepted solution |
+| `limit`: input, limiter, seed | `limit:<site>` | an iteration, where the `limit` stands enabled; the seed where it has no past |
+| a noise source: density, exponent | `noise:<k>` | a noise sweep |
+| `convolve`: kernel, steady gain, response | `convolution<k>.*` | a transient, an operating point, a small-signal sweep |
+| `ddt`, `delay`, `last_accepted`: input, time | `terms` | where the block ends |
+| an observable | the operating-point function | an accepted solution |
+| `cross`, `at`, a tolerance, a `max`, a `where` | functions that read no prepared value | they compute it in place |
+
+A fault of one of these ends no run of the block, so no long step of the block waits for it.
 
 Straight-line code can thus run out of the tests that are not constant. So a step counts as one that can fault
 when the code *moved* can: a read a test kept from faulting (an index under its bounds test, a division under its zero

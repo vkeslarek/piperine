@@ -218,6 +218,21 @@ fn long_code_whose_place_is_not_reached_does_not_run() {
 }
 
 #[test]
+fn what_an_ac_stim_is_given_takes_no_part_in_an_operating_point() {
+    // a small-signal sweep alone evaluates the arguments of `ac_stim`: under `op` the division by zero of the first is no fault,
+    // though `paths(4)`, which is 5, runs after it, and the recursion of the second, which would never end, does not run
+    let row = DeviceRow {
+        items: LONG_FUNCTIONS,
+        params: "k: i32 = 0; n: u32 = 200; few: u32 = 4; r: f64 = 4.0;",
+        devices: &[
+            ("i(a, gnd) +> ac_stim((12 / k) as f64 * 2.0); i(a, gnd) +> v(a) * (1.0e-3 * paths(few));", 5.0),
+            ("i(a, gnd) +> v(a) * (0.5e-3 * r.sqrt()) + ac_stim(paths(n));", 1.0),
+        ],
+    };
+    row.assert(&mut row.running());
+}
+
+#[test]
 fn long_code_after_a_fault_or_a_refused_param_does_not_run() {
     // the panic comes before the double sum of 10^12 terms, so its message comes at once; at n = 2 the sum is
     // `1 + 1/2 + 1/2 + 1/3 = 7/3`, in mS

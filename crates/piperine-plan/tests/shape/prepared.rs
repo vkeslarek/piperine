@@ -266,6 +266,20 @@ fn long_code_stays_in_the_function_where_no_constant_decides_that_it_runs() {
 }
 
 #[test]
+fn what_a_function_of_a_site_evaluates_is_no_code_of_the_block() {
+    // an `ac_stim` is evaluated in a small-signal sweep, a step at an accepted solution, a limiter and its seed where the `limit`
+    // has no past: long code in one stays there, and the fault of one does not stop the long step the block runs after it
+    for site in ["i(p) +> ac_stim(GIVEN);", "bound_step(GIVEN);", "i(p) +> limit(p, |new, old| new, GIVEN);"] {
+        PreparedSource::assert_none(&site.replace("GIVEN", "paths(r as u32)"));
+        let block = format!("{} i(p) +> v(p) * paths(l as u32);", site.replace("GIVEN", "(12 / (r as i32)) as f64 * 2.0"));
+        let source = PreparedSource::new(&block);
+        let plan = source.plan();
+        let steps = plan.prepared().steps();
+        assert_eq!(steps.iter().map(|step| (step.slot.is_some(), step.stops, step.waits)).collect::<Vec<_>>(), [(true, false, false), (true, false, true)], "{block}");
+    }
+}
+
+#[test]
 fn a_statement_that_faults_stops_the_long_step_after_it() {
     let source = PreparedSource::new("if r > 64.0 { panic(\"r is too large\"); } let g = paths(r as u32); i(p) +> g * v(p);");
     let plan = source.plan();
