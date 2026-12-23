@@ -33,6 +33,15 @@ digital for Mon {
 module Top() { let m = Mon(); }
 """
 
+PIECES_SOURCE = """
+module Mon() {}
+digital for Mon {
+    on at(0.5u) { require("low", false); }
+    on at(1.5u) { require("high", true); }
+}
+module Top() { let m = Mon(); }
+"""
+
 NEGATIVE_TARGET_RUN = """
 [run.main]
 analysis = "transient"
@@ -142,3 +151,17 @@ def test_a_failed_run_has_no_verdict(repository: Path) -> None:
     with pytest.raises(piperine.HostError) as raised:
         session.verdict()
     assert raised.value.code is None
+
+
+def test_a_verdict_is_of_every_piece_of_the_run(tmp_path: Path) -> None:
+    package = write_project(tmp_path, "pieces", NEGATIVE_TARGET_RUN, {"src/lib.msl": PIECES_SOURCE})
+    session = piperine.Project.open(package).session("main")
+    session.run_until(stop=1e-6)
+    with pytest.raises(piperine.HostError) as raised:
+        session.verdict()
+    assert "not completed a run" in raised.value.message
+    session.run_until()
+    verdict = session.verdict()
+    assert verdict.checks == 2
+    assert verdict.passed is False, "the check that failed in the first piece counts"
+    assert [record.field("name") for record in verdict.failed] == ["low"]

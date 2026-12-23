@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use piperine_api::fusion::FusionOff;
 use piperine_api::{
     At, CancelToken, CsvTable, Failure, HostValue, NodeSource, Progress, Project, Record, RecordField, RequestAnalysis, RequestOverrides, RunSink, RunSpec, Session, SessionState, Stop, StopReason, Table, TableCell,
-    Wait,
+    Verdict, Wait,
 };
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
@@ -86,6 +86,9 @@ const RESTLESS: &str = "module Top(in level: Bit<u8> = 0) { signal x: Bit = fals
 
 /// A model that ends the run at 2 us.
 const FINISHING: &str = "module Top() { signal x: Bit = false; }\ndigital for Top { on at(2u) { finish(); } }\n";
+
+/// A check that fails at 1 us and one that passes at 3 us.
+const CHECKED: &str = "module Top() {}\ndigital for Top { on at(1u) { require(\"low\", false); } on at(3u) { require(\"high\", true); } }\n";
 
 /// A model that ends the run at its operating point, by a flag it raises there, beside a port the host drives.
 const FINISHING_AT_ONCE: &str = "module Top(in level: Bit<u8> = 0) { signal ready: Bit = false; }\ndigital for Top { on init() { ready <- true; } on ready.rise() { finish(); } }\n";
@@ -266,6 +269,15 @@ impl RunSink for CancelAtFirst {
     }
 }
 
+/// A sink that panics at the first record.
+struct PanicAtFirst;
+
+impl RunSink for PanicAtFirst {
+    fn record(&mut self, _: &Record) {
+        panic!("the sink's own");
+    }
+}
+
 /// A sink that watches the file at `path` grow while the run is under way.
 struct FileWatch {
     /// The file.
@@ -384,6 +396,29 @@ fn a_finish_record_ends_the_wait() {
     assert!(record.fields.contains(&("finish".to_string(), RecordField::Bool(true))), "{record:?}");
     assert!(Pieces::is_at(record.time, 2e-6) && Pieces::is_at(stop.at.time, 2e-6), "{stop:?}");
     assert_eq!(session.state(), SessionState::Finished(stop.at));
+}
+
+#[test]
+fn a_verdict_lent_to_every_piece_judges_the_whole_run() {
+    let mut session = Pieces::open(CHECKED, RequestOverrides { analysis: Some("transient".into()), stop: Some(4e-6), ..RequestOverrides::default() }, |_| {});
+    let mut verdict = Verdict::new();
+    Pieces::until(&mut session, &[], Some(2e-6), &mut verdict);
+    assert_eq!((verdict.checks(), verdict.passed()), (1, false));
+    Pieces::until(&mut session, &[], None, &mut verdict);
+    assert_eq!((verdict.checks(), verdict.passed()), (2, false), "the check that passes later forgives nothing");
+    assert_eq!(verdict.requires(), [("low".to_string(), false), ("high".to_string(), true)]);
+    let [failed] = verdict.failed() else { panic!("one failed check, found {:?}", verdict.failed()) };
+    assert!(Pieces::is_at(failed.time, 1e-6), "{failed:?}");
+}
+
+#[test]
+fn a_panic_in_a_sink_ends_the_session() {
+    // the run was inside the call and did not come back: the panic is the host's to catch, and the session says so from then on
+    let mut session = Pieces::mixed(1e-6);
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.run(&mut PanicAtFirst).map(|_| ())));
+    assert_eq!(panicked.expect_err("the sink's panic").downcast_ref::<&str>(), Some(&"the sink's own"));
+    assert_eq!(session.state(), SessionState::Failed);
+    Pieces::assert_not_taken(Pieces::running_calls(&mut session), "did not come back");
 }
 
 #[test]
