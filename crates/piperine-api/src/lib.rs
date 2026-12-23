@@ -16,6 +16,7 @@
 //! - [`table`]: the result of an analysis as columns of typed cells.
 //! - [`record`]: an `emit` record and its decoding.
 //! - [`run_sink`]: what a host lends a run to observe it.
+//! - [`batch`]: sweeps, Monte Carlo runs and optimizations over one compiled design.
 //! - [`compiled_design`]: a design built once that opens many sessions.
 //! - [`cancel`]: how another thread asks a run or a batch to stop.
 //! - [`host_value`]: a value a host gives a param or a port, of any kind.
@@ -36,6 +37,7 @@
 
 #![deny(missing_docs)]
 
+pub mod batch;
 pub mod cancel;
 pub mod compiled_design;
 pub mod composite;
@@ -73,6 +75,10 @@ pub mod table;
 mod table_file;
 pub mod verdict;
 
+pub use batch::{
+    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Combine, Distribution, DrawOutcome, DrawResult, DrawScope, Method, MonteCarlo, MonteCarloReport, Objective,
+    Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweptReport, Unwatched, Vary,
+};
 pub use cancel::CancelToken;
 pub use compiled_design::CompiledDesign;
 pub use composite::{CellShape, CompositeCell, VariantShape};
