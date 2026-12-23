@@ -93,20 +93,20 @@ fn a_chain_of_derivatives_is_refused_before_the_transient_starts() {
     // §17.2 Resolution "a derivative of a derivative": a differentiating `ddt` that reads the derivative another forms
     // stops the transient with `E0512` before its operating point, at every cap, naming both.
     Bench { top: "InlineBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:17:32 in `InlineBench.m`",
-        "the `ddt` at nested_derivative.msl:17:36 in `InlineBench.m`",
+        "the `ddt` at nested_derivative.msl:17:85 in `InlineBench.m`",
+        "the `ddt` at nested_derivative.msl:17:64 in `InlineBench.m`",
     ));
     Bench { top: "NodeBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:39:42 in `NodeBench.d2`",
-        "the `ddt` at nested_derivative.msl:39:42 in `NodeBench.d1`",
+        "the `ddt` at nested_derivative.msl:41:71 in `NodeBench.d2`",
+        "the `ddt` at nested_derivative.msl:41:71 in `NodeBench.d1`",
     ));
     Bench { top: "CurrentBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:39:42 in `CurrentBench.d2`",
-        "the `ddt` at nested_derivative.msl:43:49 in `CurrentBench.d1`",
+        "the `ddt` at nested_derivative.msl:41:71 in `CurrentBench.d2`",
+        "the `ddt` at nested_derivative.msl:45:78 in `CurrentBench.d1`",
     ));
     Bench { top: "ThriceBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:21:32 in `ThriceBench.m`",
-        "the `ddt` at nested_derivative.msl:21:40 in `ThriceBench.m`",
+        "the `ddt` at nested_derivative.msl:21:120 in `ThriceBench.m`",
+        "the `ddt` at nested_derivative.msl:21:64 in `ThriceBench.m`",
     ));
 }
 
@@ -115,8 +115,8 @@ fn a_chain_through_an_rc_node_is_refused() {
     // the second differentiator reads the node of an RC that the first differentiator drives, so it differentiates a
     // derivative through the solve, although the capacitor between them integrates: refused as a chain written inline.
     Bench { top: "RcChainBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:39:42 in `RcChainBench.d2`",
-        "the `ddt` at nested_derivative.msl:39:42 in `RcChainBench.d1`",
+        "the `ddt` at nested_derivative.msl:41:71 in `RcChainBench.d2`",
+        "the `ddt` at nested_derivative.msl:41:71 in `RcChainBench.d1`",
     ));
 }
 
@@ -125,12 +125,12 @@ fn a_chain_in_an_unrolled_loop_or_under_ddx_is_refused() {
     // §11 rule 12 unrolls the `for` into a pair of nested `ddt`s per iteration, and `ddx` reads a nested `ddt` as a
     // constant leaf (§14.2.3): both hold a chain, refused as written inline.
     Bench { top: "SummedBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:28:17 in `SummedBench.m`",
-        "the `ddt` at nested_derivative.msl:28:21 in `SummedBench.m`",
+        "the `ddt` at nested_derivative.msl:30:17 in `SummedBench.m`",
+        "the `ddt` at nested_derivative.msl:29:28 in `SummedBench.m`",
     ));
     Bench { top: "PartialBench" }.refused_with(&Refusal::between(
-        "the `ddt` at nested_derivative.msl:35:39 in `PartialBench.m`",
-        "the `ddt` at nested_derivative.msl:35:43 in `PartialBench.m`",
+        "the `ddt` at nested_derivative.msl:37:92 in `PartialBench.m`",
+        "the `ddt` at nested_derivative.msl:37:67 in `PartialBench.m`",
     ));
 }
 
