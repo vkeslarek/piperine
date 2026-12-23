@@ -197,7 +197,8 @@ impl PatternTyping<'_, '_> {
                 let found = self.expressions().infer(expr)?;
                 // a `str` literal over a `str` is no type error: matching a `str` is a form not written yet, refused by name
                 if *other == CheckedType::Str && found == CheckedType::Str {
-                    self.refuse_with(file, span, ValueForm::MatchExpressionOver, [other.name(self.checker.state.design)]);
+                    let written = other.name(self.checker.state.design);
+                    self.refuse_with(file, span, ValueForm::MatchExpressionOver, [written]);
                 } else {
                     self.mismatch(file, span, other, &found);
                 }
