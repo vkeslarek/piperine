@@ -854,7 +854,7 @@ impl ExpressionGrammar {
         ])
     }
 
-    /// `signal name: T [= init];`: a module and `digital` form, parsed here so a context check can
+    /// `signal name: T [= init] [where cond];`: a module and `digital` form, parsed here so a context check can
     /// name it where it is not allowed.
     fn signal_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
         TokenInput::keyword(Keyword::Signal)
@@ -862,8 +862,9 @@ impl ExpressionGrammar {
             .then_ignore(TokenInput::punctuation(Punctuation::Colon))
             .then(TypeGrammar::signal_type(handles))
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(handles.expression.clone()).or_not())
+            .then(TokenInput::keyword(Keyword::Where).ignore_then(handles.expression.clone()).or_not())
             .then_ignore(TokenInput::punctuation(Punctuation::Semi))
-            .map_with(|((name, ty), init), e| Self::statement_node(SyntaxStatementKind::Signal { name, value_type: ty, initial_value: init }, e.span()))
+            .map_with(|(((name, ty), init), where_), e| Self::statement_node(SyntaxStatementKind::Signal { name, value_type: ty, initial_value: init, where_ }, e.span()))
     }
 
     /// `on event { .. }`: a module and `digital` form, parsed here so a context check can name it

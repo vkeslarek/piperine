@@ -822,6 +822,8 @@ pub enum SyntaxStatementKind {
         value_type: SyntaxType,
         /// Initial value, if written.
         initial_value: Option<SyntaxExpression>,
+        /// `where` expression, if written (§5.1.11).
+        where_: Option<SyntaxExpression>,
     },
     /// `on event { .. }`, a `digital` form, parsed for the same reason.
     Reaction(SyntaxReaction),
@@ -1196,7 +1198,7 @@ pub enum ModuleItemKind {
         /// `where` expression, if written.
         where_: Option<SyntaxExpression>,
     },
-    /// `signal name: sigtype = init;`
+    /// `signal name: sigtype = init where cond;`
     Signal {
         /// Signal name.
         name: Identifier,
@@ -1204,6 +1206,8 @@ pub enum ModuleItemKind {
         value_type: SyntaxType,
         /// Initial value, if written.
         initial_value: Option<SyntaxExpression>,
+        /// `where` expression, if written (§5.1.11).
+        where_: Option<SyntaxExpression>,
     },
     /// A module-body `let` binding.
     Let {

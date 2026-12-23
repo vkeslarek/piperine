@@ -231,7 +231,7 @@ module_item    ::= attrs 'pub'? ( param | signal_decl | 'let' pat1 '=' expr ';' 
                  | attrs place '=' expr ( 'after' expr )? ';'                    // a definition
                  | gen<module_item>
 param          ::= IDENT ':' type ( '=' expr )? ( 'where' expr )? ';'
-signal_decl    ::= 'signal' IDENT ':' sigtype ( '=' expr )? ';'
+signal_decl    ::= 'signal' IDENT ':' sigtype ( '=' expr )? ( 'where' expr )? ';'
 alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? ( '{' ( IDENT ( ':' expr )? ',' )* '}' )? ';'   // §8.6
 
 // ---- behavior -------------------------------------------------------------------------------

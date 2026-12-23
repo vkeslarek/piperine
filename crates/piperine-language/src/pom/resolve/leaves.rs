@@ -179,7 +179,8 @@ impl<'design> LeafResolution<'design> {
             let initial = written.initial_value.filter(|_| nested.is_none() && drives);
             let kind = match (&owner_data.kind, nested) {
                 (DeclarationKind::Port(_), nested) => DeclarationKind::Port(PortData { direction: direction, value_type: ty, default: initial, kind: if nested.is_some() { PortKind::Bundle } else { PortKind::Carrier } }),
-                _ => DeclarationKind::Signal(SignalData { value_type: ty, initial_value: initial }),
+                // a `where` stands on a signal of one carrier: the check refuses it on the bundle (§5.1.11)
+                _ => DeclarationKind::Signal(SignalData { value_type: ty, initial_value: initial, where_: None }),
             };
             let data = DeclarationData {
                 kind,

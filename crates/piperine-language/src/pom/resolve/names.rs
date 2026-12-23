@@ -180,6 +180,7 @@ impl Names<'_, '_> {
             DeclarationKind::Signal(s) => {
                 self.value_type(s.value_type);
                 self.optional_expression(s.initial_value);
+                self.optional_expression(s.where_);
             }
             DeclarationKind::Let(l) => {
                 self.pattern(l.pattern);

@@ -168,7 +168,7 @@ impl ParseCheck {
                 ModuleItemKind::Param { default, where_, .. } => {
                     default.iter().chain(where_.iter()).for_each(&mut e);
                 }
-                ModuleItemKind::Signal { initial_value: init, .. } => init.iter().for_each(&mut e),
+                ModuleItemKind::Signal { initial_value: init, where_, .. } => init.iter().chain(where_.iter()).for_each(&mut e),
                 ModuleItemKind::Let { value, .. } => e(value),
                 ModuleItemKind::Definition { place, value, after } => {
                     e(place);
@@ -341,7 +341,7 @@ impl ParseCheck {
                     ParseCheck::expression(a, ctx, out);
                 }
             }
-            SyntaxStatementKind::Signal { initial_value: init, .. } => {
+            SyntaxStatementKind::Signal { initial_value: init, where_, .. } => {
                 out.push(ParseCheck::misplaced(
                     ctx,
                     "`signal`",
@@ -349,7 +349,7 @@ impl ParseCheck {
                     "declare the carrier in the body of a `module`",
                     "declare the carrier in the body of a `module`: `signal name: Type;`",
                 ));
-                if let Some(e) = init {
+                for e in init.iter().chain(where_.iter()) {
                     ParseCheck::expression(e, ctx, out);
                 }
             }
