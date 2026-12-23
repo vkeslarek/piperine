@@ -8,8 +8,13 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 /// An ideal capacitor.
 pub module Capacitor(p: Electrical, n: Electrical) {
     c: f64 where c >= 0.0;
+    /// The stored charge.
+    signal q: Charge;
 }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+analog for Capacitor {
+    charge(q) +> c * v(p, n);
+    i(p, n) +> ddt(q);
+}
 
 /// An independent voltage source: a DC value scaled by source stepping, plus a small-signal stimulus.
 pub module Source(p: Electrical, n: Electrical) {
