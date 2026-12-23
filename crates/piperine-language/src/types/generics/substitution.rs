@@ -550,7 +550,10 @@ impl GenericsSolver<'_, '_> {
                     return Some(ConstTerm::Param(parameter));
                 }
             }
-            _ if self.mentions_generic_parameter(expr) => return Some(ConstTerm::Expression(self.canonical_length(expr))),
+            _ if self.mentions_generic_parameter(expr) => {
+                self.expressions().type_deferred(expr);
+                return Some(ConstTerm::Expression(self.canonical_length(expr)));
+            }
             _ => {}
         }
         if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {

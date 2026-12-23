@@ -268,3 +268,15 @@ fn a_return_of_a_function_value_stays_in_its_fn() {
     let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
     assert!(found.iter().any(|(code, _)| code == "E0104"), "{found:?}");
 }
+
+#[test]
+fn a_call_in_a_const_argument_over_a_generic_parameter_is_typed() {
+    // §3.8.5 (T264): a const argument kept for the elaborator is typed where it is written, so its literals have the types
+    // the evaluator reads them at (`{two() * N + 1}` was `P0004` "an integer literal the check gave no type")
+    let source = "fn two() -> usize { 2 }\nmodule R<const N: usize>(a: Electrical) { n: usize = N; }\n\
+                  module T<const N: usize>(a: Electrical) { let x = R::<{two() * N + 1}>(a); }\n\
+                  module Top() { signal a: Electrical; let t = T::<2>(a); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let held = ir.instance_at("Top.t.x").expect("the instance of R");
+    assert_eq!(held.params().first().expect("the param n").to_string(), "5", "{source}");
+}
