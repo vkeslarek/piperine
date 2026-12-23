@@ -8,6 +8,7 @@ mod digital;
 mod closure_params;
 mod commits;
 mod definitions;
+mod event_functions;
 mod at_arguments;
 mod event_values;
 mod initial_values;

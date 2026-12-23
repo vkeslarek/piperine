@@ -1575,10 +1575,6 @@ pub enum EventFunctionForm {
     FunctionThatReturnsEventWithEmptyBody,
     /// an `if let` in a function that returns an `Event`
     IfLetInFunctionThatReturnsEvent,
-    /// a `match` arm whose pattern binds a name, in a function that returns an `Event`
-    MatchArmWhosePatternBindsNameIn,
-    /// a `match` arm with a guard in a function that returns an `Event`
-    MatchArmWithGuardInFunctionThat,
     /// a method that returns an `Event` that no impl gives for this type
     MethodThatReturnsEventThatNoImpl,
     /// a statement that is no `let`, assignment, `if`, `match` or `for` before the event of a function that returns an `Event`
@@ -1597,8 +1593,6 @@ impl EventFunctionForm {
         EventFunctionForm::FunctionThatReturnsEventThatDoesNot,
         EventFunctionForm::FunctionThatReturnsEventWithEmptyBody,
         EventFunctionForm::IfLetInFunctionThatReturnsEvent,
-        EventFunctionForm::MatchArmWhosePatternBindsNameIn,
-        EventFunctionForm::MatchArmWithGuardInFunctionThat,
         EventFunctionForm::MethodThatReturnsEventThatNoImpl,
         EventFunctionForm::StatementThatIsNoLetAssignmentIf,
         EventFunctionForm::StatementThatIsNoLetOfNameBefore,
@@ -1612,8 +1606,6 @@ impl EventFunctionForm {
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::FunctionThatReturnsEventThatDoesNot), text: "a function that returns an `Event` that does not end in its event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::FunctionThatReturnsEventWithEmptyBody), text: "a function that returns an `Event` with an empty body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::IfLetInFunctionThatReturnsEvent), text: "an `if let` in a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::MatchArmWhosePatternBindsNameIn), text: "a `match` arm whose pattern binds a name, in a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
-        RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::MatchArmWithGuardInFunctionThat), text: "a `match` arm with a guard in a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::MethodThatReturnsEventThatNoImpl), text: "a method that returns an `Event` that no impl gives for this type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::StatementThatIsNoLetAssignmentIf), text: "a statement that is no `let`, assignment, `if`, `match` or `for` before the event of a function that returns an `Event`", owner: RefusalOwner::Gap("L75") },
         RefusalRow { form: RefusedForm::EventFunction(EventFunctionForm::StatementThatIsNoLetOfNameBefore), text: "a statement that is no `let` of a name before the event of a function that returns an `Event`", owner: RefusalOwner::Unswept },

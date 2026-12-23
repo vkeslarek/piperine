@@ -355,8 +355,6 @@ EventFunction	FunctionThatReturnsEventAndHasNo	all (L75)	implemented; an on head
 EventFunction	FunctionThatReturnsEventThatDoesNot	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	FunctionThatReturnsEventWithEmptyBody	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	IfLetInFunctionThatReturnsEvent	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
-EventFunction	MatchArmWhosePatternBindsNameIn	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
-EventFunction	MatchArmWithGuardInFunctionThat	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	MethodThatReturnsEventThatNoImpl	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	StatementThatIsNoLetAssignmentIf	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	StatementThatIsNoLetOfNameBefore	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
