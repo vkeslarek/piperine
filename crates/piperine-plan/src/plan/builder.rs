@@ -3,7 +3,7 @@
 //! the digital pins), then the terms, the inputs and the functions, in the order the shape lists them.
 
 use piperine_abi::layout::{BIT, F64};
-use piperine_abi::raw::GROUND;
+use piperine_abi::raw::{GROUND, List, ShapeField, ShapeLayout, Str, leaf};
 use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, Linkage, LimitSpecification, SmallSignalSourceKind,
     SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, ToleranceSource,
@@ -97,6 +97,8 @@ impl<'a> BodyPlanBuilder<'a> {
         let element_drives = PlanDigital::element_drive_pins(s, body);
         let resolved = PlanDigital::resolved_pins(s, body)?;
         let session_parameters = BodyPlan::session_parameter_pins(s, body);
+        let prepared = self.prepared_pin();
+        let s = &mut self.shape;
         let watches = PlanDigital::watches(s, body, &events, &crossed, &tolerances);
         let caps = PlanDigital::step_bound_watches(s, body);
         let traces = PlanDigital::trace_watches(s, body)?;
@@ -132,6 +134,7 @@ impl<'a> BodyPlanBuilder<'a> {
             resolved,
             traces,
             session_parameters,
+            prepared,
         })
     }
 
@@ -297,6 +300,18 @@ impl<'a> BodyPlanBuilder<'a> {
         checks
     }
 
+    /// The private pin `prepared:values`: the bytes of the prepared values one after another, then the byte that says whether a
+    /// fault is held when computing them can fault.
+    fn prepared_pin(&mut self) -> Option<u32> {
+        if self.prepared.is_empty() {
+            return None;
+        }
+        let at = BodyPlan::origin_text(self.body.origin());
+        let fields = [ShapeField { name: Str::from_static("values"), leaf: leaf::U8, offset: 0, count: self.prepared.size() }];
+        let layout = ShapeLayout { size: self.prepared.size(), align: 1, fields: List::from_slice(&fields) };
+        Some(self.shape.discrete_pin(DiscretePinSpecification::new("prepared:values", &layout, Linkage::private()).origin(&at)))
+    }
+
     // ---- terms and inputs ---------------------------------------------------------------------
 
     /// Every term, in the order the shape lists them: the branch terms, the derivative sites'
@@ -383,21 +398,22 @@ impl<'a> BodyPlanBuilder<'a> {
     // ---- functions ----------------------------------------------------------------------------
 
     /// Functions: one per site, then the terms and the operating-point variables, then one per check, bound step and derivative
-    /// tolerance, then the digital ones and the delay bounds.
+    /// tolerance, then the digital ones and the delay bounds, last the one that computes the prepared values.
     fn functions(&mut self, pins: &PlanPins, terms: &[PlanTerm]) -> Vec<FunctionPlan> {
         let body = self.body;
         let mut functions = Vec::new();
         self.limit_functions(pins, terms, &mut functions);
         self.stimulus_functions(pins, terms, &mut functions);
-        BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &mut functions);
-        BodyPlan::terms_function(&mut self.shape, pins, terms, body, &mut functions);
-        BodyPlan::operating_point_function(&mut self.shape, pins, terms, body, &mut functions);
+        BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        BodyPlan::operating_point_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);
         functions.extend(PlanDigital::functions(&mut self.shape, pins, body));
         self.derivative_abstol_functions(pins, terms, &mut functions);
         BodyPlan::delay_functions(&mut self.shape, pins, terms, body, &mut functions);
-        BodyPlan::convolution_functions(&mut self.shape, pins, terms, body, &mut functions);
+        BodyPlan::convolution_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        self.prepared_function(pins, terms, &mut functions);
         functions
     }
 
@@ -408,7 +424,7 @@ impl<'a> BodyPlanBuilder<'a> {
             let k = k as u32;
             // the proposal takes partials against what flows into it, and the function reads all it runs
             let (set, flowing) = (ReadSet::target(body, Query::Limit(k)), ReadSet::partials(body, Query::Limit(k)));
-            let mut plan = BodyPlan::function(PlanMode::Limit(k), &set, vec![(PlanTarget::Proposed(k), Some(&flowing)), (PlanTarget::Limited(k), None)]);
+            let mut plan = BodyPlan::function(PlanMode::Limit(k), &self.prepared.read_by(PlanMode::Limit(k), set), vec![(PlanTarget::Proposed(k), Some(&flowing)), (PlanTarget::Limited(k), None)]);
             plan.reads.extend([PlanSource::LimitLast(k), PlanSource::LimitAge(k)]);
             // a site that reads `static()` itself already has the ambient among its reads
             if !plan.reads.contains(&PlanSource::Static) {
@@ -426,10 +442,22 @@ impl<'a> BodyPlanBuilder<'a> {
         for (k, site) in body.stimuli().iter().enumerate() {
             let k = k as u32;
             let set = ReadSet::target(body, Query::Stimulus(k));
-            let plan = BodyPlan::function(PlanMode::Stimulus(k), &set, vec![(PlanTarget::StimulusReal(k), None), (PlanTarget::StimulusImaginary(k), None)]);
+            let plan = BodyPlan::function(PlanMode::Stimulus(k), &self.prepared.read_by(PlanMode::Stimulus(k), set), vec![(PlanTarget::StimulusReal(k), None), (PlanTarget::StimulusImaginary(k), None)]);
             BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("stim:{k}"), &BodyPlan::origin_text(&site.origin), &plan);
             functions.push(plan);
         }
+    }
+
+    /// `prepared:values`, which computes the prepared values: it reads params and `GLOBAL` pins alone, so it is a function of the
+    /// parameter cone (ABI §9.3) and runs when one of them changes.
+    fn prepared_function(&mut self, pins: &PlanPins, terms: &[PlanTerm], functions: &mut Vec<FunctionPlan>) {
+        if self.prepared.is_empty() {
+            return;
+        }
+        let body = self.body;
+        let plan = BodyPlan::function(PlanMode::Prepared, &ReadSet(self.prepared.reads().clone()), vec![(PlanTarget::Prepared, None)]);
+        BodyPlan::declare(&mut self.shape, pins, terms, body, "prepared:values", &BodyPlan::origin_text(body.origin()), &plan);
+        functions.push(plan);
     }
 
     /// `check:<p>` per param with a `where`: it reads what the condition reads and writes the check pin.
@@ -452,7 +480,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let body = self.body;
         for (site, _) in &pins.caps {
             let set = ReadSet::target(body, Query::BoundStep(*site));
-            let plan = BodyPlan::function(PlanMode::Cap(*site), &set, vec![(PlanTarget::Cap(*site), None)]);
+            let plan = BodyPlan::function(PlanMode::Cap(*site), &self.prepared.read_by(PlanMode::Cap(*site), set), vec![(PlanTarget::Cap(*site), None)]);
             let at = BodyPlan::origin_text(body.origin());
             BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("cap:{site}"), &at, &plan);
             functions.push(plan);

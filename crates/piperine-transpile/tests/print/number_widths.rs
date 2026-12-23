@@ -40,11 +40,11 @@ fn every_design_gets_the_whole_runtime() {
     let files = Runtime::files();
     let paths = EmbeddedPaths::paths(files.clone());
     assert_eq!(
-        paths[..8],
-        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs"],
+        paths[..9],
+        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs", "runtime/prepared.rs"],
         "the root, then the files of `runtime`"
     );
-    assert_eq!(paths.len(), 8 + 1 + NUMBER_FILES.len() + 2, "{paths:?}");
+    assert_eq!(paths.len(), 9 + 1 + NUMBER_FILES.len() + 2, "{paths:?}");
     assert!(paths.contains(&"runtime/numbers.rs") && paths.contains(&"runtime/widths.rs") && paths.contains(&"runtime/fused.rs"), "{paths:?}");
     for (path, text) in NUMBER_FILES {
         assert!(files.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");

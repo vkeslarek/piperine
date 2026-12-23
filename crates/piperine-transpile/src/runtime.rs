@@ -8,6 +8,7 @@ pub mod commits;
 pub mod control;
 pub mod fused;
 pub mod pin;
+pub mod prepared;
 pub mod integer;
 pub mod real;
 pub mod numbers;
@@ -31,6 +32,8 @@ pub const FUSED: &str = include_str!("runtime/fused.rs");
 pub const CONTROL: &str = include_str!("runtime/control.rs");
 /// The text of `runtime/pin.rs`, as generated code compiles it.
 pub const PIN: &str = include_str!("runtime/pin.rs");
+/// The text of `runtime/prepared.rs`, as generated code compiles it.
+pub const PREPARED: &str = include_str!("runtime/prepared.rs");
 /// The text of `runtime/table.rs`, as generated code compiles it.
 pub const TABLE: &str = include_str!("runtime/table.rs");
 /// The text of `runtime/tables.rs`, the readers of the library's table file, as every design compiles it: inline, as
@@ -65,13 +68,14 @@ pub const WIDTHS: &str = include_str!("runtime/widths.rs");
 const ROOT: &str = "\
 //! The runtime of every design: reals and their derivatives (real.rs), integers
 //! that wrap at their width (integer.rs), the types a pin carries (pin.rs), raising a panic and the
-//! bounds of a model's own values (control.rs), the commits of a reaction (commits.rs), the
+//! bounds of a model's own values (control.rs), the values the params alone give (prepared.rs), the commits of a reaction (commits.rs), the
 //! interpolant of a `table_model` (table.rs) and, inline below, the readers of the library's table file.
 
 pub mod array;
 pub mod commits;
 pub mod control;
 pub mod pin;
+pub mod prepared;
 pub mod integer;
 pub mod real;
 pub mod table;
@@ -80,6 +84,7 @@ pub use array::{CarrierArray, ElementIndex};
 pub use commits::{Commits, SharedCommits};
 pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 pub use pin::{Carried, LevelWords};
+pub use prepared::{Attempt, PreparedFaults, PreparedPin};
 pub use integer::{Integer, UnsignedInteger};
 pub use real::{RealDual, RuntimeReal};
 pub use table::TableModel;
@@ -134,7 +139,7 @@ impl Runtime {
     /// `runtime::Panic`). The same files for every design, so they cost one cache key.
     pub fn files() -> Vec<(&'static str, &'static str)> {
         let mut files = vec![("runtime.rs", Self::root())];
-        files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE)]);
+        files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE), ("runtime/prepared.rs", PREPARED)]);
         files.push(("runtime/numbers.rs", NUMBERS_ROOT));
         files.extend(NUMBER_FILES);
         files.push(("runtime/widths.rs", WIDTHS));

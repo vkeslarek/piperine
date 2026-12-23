@@ -2,9 +2,10 @@
 //! expressions are stored, which statements are left out, the steps that compute them and the faults they hold, by what the
 //! code reads and not by how it is written.
 
+use piperine_abi::raw::aspect;
 use piperine_ir::{Body, Expression, Ir, Statement, ValueType};
 use piperine_language_fixtures::elaboration::SourceElaboration;
-use piperine_plan::{BodyPlan, PreparedCode, PreparedValues};
+use piperine_plan::{BodyPlan, PlanMode, PlanTarget, PreparedCode, PreparedValues};
 
 /// The device `D` the tests plan, whose block is the text of the test.
 struct PreparedSource {
@@ -178,4 +179,54 @@ fn a_statement_that_faults_keeps_its_place_and_marks_what_reads_it() {
     assert_eq!(values.omitted(block[1]), Some(None), "a product raises nothing of its own");
     assert_eq!(values.omitted(block[2]), None);
     assert_eq!(values.size(), 9);
+}
+
+/// The names a plan's shape gives its functions and what they read.
+struct PreparedShape;
+
+impl PreparedShape {
+    /// The names of the discrete pins whose value function `name` of `plan` reads, in read order.
+    fn pins(plan: &BodyPlan, name: &str) -> Vec<String> {
+        let shape = plan.shape();
+        let function = shape.functions.iter().find(|function| function.name.as_str() == name).unwrap_or_else(|| panic!("no function `{name}`"));
+        function.reads.iter().filter(|read| read.aspect == aspect::DISCRETE_PIN_VALUE).map(|read| shape.discrete_pins.get(read.index as usize).expect("the pin").name.as_str().to_string()).collect()
+    }
+
+    /// The names of the functions of `plan`.
+    fn functions(plan: &BodyPlan) -> Vec<String> {
+        plan.shape().functions.iter().map(|function| function.name.as_str().to_string()).collect()
+    }
+}
+
+#[test]
+fn a_function_of_the_params_writes_the_values_to_a_private_pin_the_terms_read() {
+    let source = PreparedSource::new("let g = (-r).exp(); i(p) +> g * v(p) * l;");
+    let plan = source.plan();
+    assert_eq!(PreparedShape::functions(&plan), ["terms", "prepared:values"]);
+    let pin = plan.shape().discrete_pins.iter().last().expect("the pin");
+    assert_eq!((pin.name.as_str(), pin.layout.size, pin.layout.align), ("prepared:values", 8, 1));
+    assert_eq!(PreparedShape::pins(&plan, "prepared:values"), ["r"]);
+    assert_eq!(PreparedShape::pins(&plan, "terms"), ["r", "l", "prepared:values"], "the block keeps the reads it depends on");
+    let last = plan.functions().last().expect("a function");
+    assert_eq!((last.mode, last.writes.as_slice()), (PlanMode::Prepared, &[PlanTarget::Prepared][..]));
+    assert!(last.partials.is_empty(), "no partial: Newton never evaluates it");
+}
+
+#[test]
+fn a_function_that_may_find_a_fault_reads_what_the_values_are_computed_from() {
+    // the terms read `v` alone where `g` is not reached; the fault of `g` is computed again from `r`, so `r` is read
+    let source = PreparedSource::new("let g = if r < 0.0 { panic(\"r is negative\") } else { r.sqrt() }; i(p) +> v(p) * l; i(p) +> g;");
+    let plan = source.plan();
+    assert!(plan.prepared().can_fault());
+    assert_eq!(PreparedShape::pins(&plan, "terms"), ["r", "l", "prepared:values"]);
+    assert_eq!(PreparedShape::pins(&plan, "prepared:values"), ["r"]);
+    assert_eq!(plan.shape().discrete_pins.iter().last().expect("the pin").layout.size, 9, "the value and the byte of the faults");
+}
+
+#[test]
+fn a_body_with_nothing_to_store_has_no_function_and_no_pin() {
+    let source = PreparedSource::new("i(p) +> v(p) / r;");
+    let plan = source.plan();
+    assert_eq!(PreparedShape::functions(&plan), ["terms"]);
+    assert!(plan.shape().discrete_pins.iter().all(|pin| pin.name.as_str() != "prepared:values"));
 }

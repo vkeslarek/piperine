@@ -23,7 +23,7 @@ use crate::TranspileError;
 use crate::print::analog::chunks::BlockChunks;
 use crate::runtime::tables::TableSection;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
-use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
+use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, PreparedPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, TypeItems, ExpressionPrinter};
 
 /// Prints a design.
 #[derive(Debug)]
@@ -239,6 +239,7 @@ impl LibraryPrinter {
         for (k, f) in plan.functions().iter().enumerate() {
             let (text, call) = match f.mode {
                 PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
+                PlanMode::Prepared => (PreparedPrinter::new(&analog).function(k)?, digital.function_name(f)),
                 PlanMode::OperatingPoint => (OperatingPointPrinter::new(&analog).function(k)?, "operating_point".to_string()),
                 PlanMode::Limit(s) => (analog.limit(k)?, format!("{}_limit", Self::site(body.limits(), s))),
                 PlanMode::Stimulus(s) => (analog.stimulus(k)?, format!("{}_stim", Self::site(body.stimuli(), s))),
@@ -262,7 +263,7 @@ impl LibraryPrinter {
             if matches!(f.mode, PlanMode::Terms | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
                 uses.insert("runtime::RealDual");
             }
-            if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) | PlanMode::Cross { .. }) || matches!(f.mode, PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) | PlanMode::ConvolutionTolerances(_)) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Prepared | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise(_) | PlanMode::Cross { .. }) || matches!(f.mode, PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) | PlanMode::ConvolutionTolerances(_)) {
                 uses.insert("runtime::RuntimeReal");
             }
             functions.push(text);

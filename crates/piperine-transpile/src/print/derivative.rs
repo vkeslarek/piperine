@@ -62,7 +62,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
         let mut t = Text::new();
         t.comment(&format!("{}.derivative {site}: its abstol", printer.body.name()), &derivative.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&reads)?));
-        printer.input_block(&mut t, f.mode, &[value], printer.values.expression(value)?)?;
+        printer.input_block(&mut t, f.mode, &[value], printer.values_in(f.mode).expression(value)?)?;
         t.line("}");
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
@@ -74,7 +74,7 @@ impl<'p, 'a> DerivativePrinter<'p, 'a> {
             printer.function_origin(k)
         ));
         t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = printer.bind_reads(&reads)?;
+        let mut body = printer.bind_reads(f, &reads)?;
         body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {

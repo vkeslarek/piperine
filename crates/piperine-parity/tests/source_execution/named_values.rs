@@ -1,6 +1,6 @@
 //! Scope: module-body `let`s an `analog` block reads twice (§8.2, Appendix C.1.1), compiled and run against their
 //! inlined twins: a `let` that cannot fault is computed once and the design runs bit for bit as the twin that writes its
-//! expression at each read; a `let` over params alone, computed once in `f64` by `terms`, runs as the twin too; a `let`
+//! expression at each read; a `let` over params alone, computed once per change of them by a function of its own, runs as the twin too; a `let`
 //! that can fault, read under conditions, faults where and as the twin does.
 
 use std::path::PathBuf;
@@ -249,8 +249,8 @@ fn a_faulting_body_let_under_a_condition_faults_as_its_inlined_twin() {
 #[test]
 fn a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin() {
     // FS-26: a chain of `let`s over params alone, through `sqrt`, `exp`, `ln`, `powf` and a division, is computed once
-    // per load in `f64` by `terms`; the design runs an operating point, a DC sweep, an AC sweep and a transient to the
-    // bit of its twin that computes each read as a dual number in the block
+    // per change of them in `f64` (`prepared:values`), and so is the expression the twin writes at each read; the design runs an operating point, a DC sweep, an AC sweep and a transient to the
+    // bit of its twin
     let bound = TwinDesign::new(&ParamOnlyChain::text(true));
     let inlined = TwinDesign::new(&ParamOnlyChain::text(false));
     let (bound, inlined) = (TwinRun::bits(bound.running()), TwinRun::bits(inlined.running()));

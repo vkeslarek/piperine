@@ -235,13 +235,25 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
             self.demand.kept.extend(&definers);
             match definers.as_slice() {
                 [binding] if constancy.statement(*binding).written.is_empty() => {
+                    let named = PlaceValue { local, writes: 0, path: Vec::new() };
                     self.here = self.demand.position(*binding).inside();
                     for operand in self.ir.statement(*binding).operands() {
-                        self.expression(operand);
+                        self.initial(operand, &named);
                     }
                 }
                 _ => self.read.extend(definers.iter().flat_map(|definer| constancy.statement(*definer).touched())),
             }
+        }
+    }
+
+    /// Walks `e`, the value a `let` kept as it is binds to the local of `named`: the item that local is read from is the value of
+    /// `e` too.
+    fn initial(&mut self, e: ExpressionId, named: &PlaceValue) {
+        match self.places.get(named) {
+            Some(index) => {
+                self.demand.expressions.insert(e, *index);
+            }
+            None => self.expression(e),
         }
     }
 

@@ -133,6 +133,8 @@ pub enum PlanMode {
     Ttol(u32),
     /// The `etol` of `cross` event `k`: its tolerance pin.
     Etol(u32),
+    /// The values that params alone give, computed once per change of them (`PreparedValues`): the pin `prepared:values`.
+    Prepared,
     /// The `changed` event of drive `k`'s undelayed pin.
     DelayedEvent(u32),
     /// The `changed` event of `carrier`, which the time of `at` event `event` reads: it fires
@@ -156,6 +158,16 @@ impl PlanMode {
     /// is its input (§14.7.4, §18), so the function reads no `limit` site and evaluates the input in its place.
     pub fn is_at_solution(self) -> bool {
         matches!(self, PlanMode::Noise(_) | PlanMode::OperatingPoint)
+    }
+
+    /// Whether a function of this mode reads the prepared values of its body: the analog functions an analysis evaluates at a
+    /// solution or in an iteration. The functions of the parameter cone (a check, a tolerance, a bound) run as seldom as the
+    /// values change and compute what they need.
+    pub fn reads_prepared(self) -> bool {
+        matches!(
+            self,
+            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Cap(_) | PlanMode::Noise(_) | PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_)
+        )
     }
 }
 
@@ -251,6 +263,9 @@ pub enum PlanSource {
     /// One constant element of an array carrier: `(carrier, element, aspect)`, the aspect one of
     /// `aspect::DISCRETE_PIN_VALUE`, `DISCRETE_PIN_PREVIOUS` or `DISCRETE_PIN_CHANGED`: a read naming the element.
     Element(u32, u64, u32),
+    /// The private pin of the prepared values (`PreparedValues`). It comes after every read a dependency gives, so after what a
+    /// function that finds a fault held computes the values from; what a `limit` site adds of its own (`LAST`, `AGE`) follows it.
+    Prepared,
 }
 
 impl PlanSource {
@@ -343,6 +358,8 @@ pub enum PlanTarget {
     Record(u32),
     /// The operating-point variable of observable `k` of the body (`Body::observables`; a write of `operating_point`).
     OperatingPointVariable(u32),
+    /// The private pin of the prepared values.
+    Prepared,
 }
 
 /// What one function of the shape computes, entry by entry parallel to the shape.
@@ -534,8 +551,11 @@ pub struct PlanPins {
     /// The `TRACE` watch of each trace site, after the `CAP` watches.
     pub traces: Vec<u32>,
     /// The `GLOBAL NAMED` pin of each session parameter the body reads, named the parameter,
-    /// after every other pin.
+    /// after every pin but the prepared one.
     pub session_parameters: Vec<u32>,
+    /// The private pin `prepared:values` of the values params alone give, after every other pin; `None` for a body that
+    /// prepares none.
+    pub prepared: Option<u32>,
 }
 
 /// The pins a carrier of a resolved nature has besides its value pin (`PlanPins::carrier`).
@@ -765,14 +785,14 @@ impl BodyPlan {
     }
 
     /// One density function per noise source.
-    fn noise_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn noise_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
         for (k, source) in body.noise_sources().iter().enumerate() {
             let k = k as u32;
             // the density is read at a frequency of the sweep: the function always reads `FREQ`, so
             // a fault names it
             let mut set = ReadSet::target(body, Query::NoiseDensity(k));
             set.0.insert(PlanSource::Frequency);
-            let plan = Self::function(PlanMode::Noise(k), &set, vec![(PlanTarget::NoiseDensity(k), None)]);
+            let plan = Self::function(PlanMode::Noise(k), &prepared.read_by(PlanMode::Noise(k), set), vec![(PlanTarget::NoiseDensity(k), None)]);
             Self::declare(s, pins, terms, body, &format!("noise:{k}"), &Self::origin_text(&source.origin), &plan);
             functions.push(plan);
         }
@@ -792,7 +812,7 @@ impl BodyPlan {
 
     /// The one function that writes every term, the delay times and the trace records, when the body has any, and that
     /// runs the statements that can fault.
-    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
         if terms.is_empty() && body.traces().is_empty() && !body.can_fault() {
             return;
         }
@@ -828,7 +848,7 @@ impl BodyPlan {
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
         writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
-        let mut plan = Self::function(PlanMode::Terms, &all, writes);
+        let mut plan = Self::function(PlanMode::Terms, &prepared.read_by(PlanMode::Terms, all), writes);
         plan.affine = terms
             .iter()
             .map(|t| match t {
@@ -966,6 +986,7 @@ impl BodyPlan {
             PlanTarget::DerivativeAbstol(k) => s.pin_write(pins.derivative_abstol(k), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Trace(k) => s.watch_write(pins.trace(k)),
             PlanTarget::OperatingPointVariable(k) => s.variable_write(k),
+            PlanTarget::Prepared => s.pin_write(pins.prepared.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
             PlanTarget::DelayTime(k) => s.term_write(terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, aspect::TERM_DELAY),
             PlanTarget::DelayMaximum(k) => s.pin_write(pins.delay_maximum(k), aspect::DISCRETE_PIN_VALUE),
@@ -1022,6 +1043,7 @@ impl BodyPlan {
             PlanSource::SessionParameter(k) => s.pin_read(pins.session_parameter(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Whole(c) => s.pin_read(pins.carrier(c), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Element(c, _, part) => s.pin_read(pins.carrier(c), part),
+            PlanSource::Prepared => s.pin_read(pins.prepared.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
         }
     }
 

@@ -145,7 +145,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
         t.line(&format!("// function {k} `convolution{index}.{}`: reads {}; writes {} @ {}", part.suffix(), names.join(", "), writes.join(", "), printer.function_origin(k)));
         t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = printer.bind_reads(&reads)?;
+        let mut body = printer.bind_reads(f, &block_reads)?;
         let arguments = printer.block_arguments(&block_reads);
         match f.writes.as_slice() {
             [PlanTarget::KernelValue(_) | PlanTarget::SteadyGain(_)] => {
@@ -187,7 +187,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
             let Some(given) = given else {
                 return Err(printer.unsupported(&format!("the write {w:?} of the tolerances of convolution site {index}")));
             };
-            values.push(printer.values.expression(given)?);
+            values.push(printer.values_in(f.mode).expression(given)?);
             roots.push(given);
         }
         let mut t = Text::new();
@@ -200,7 +200,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
         t.line(&format!("// function {k} `convolution{index}.tolerances`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
         t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = printer.bind_reads(&reads)?;
+        let mut body = printer.bind_reads(f, &reads)?;
         body.push(format!("let values_ = Self::{name}_block::<f64>({});", printer.block_arguments(&reads)));
         for j in 0..values.len() {
             body.push(FrameAccess::write(j, &format!("values_[{j}]")));

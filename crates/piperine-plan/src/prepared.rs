@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{Body, ExpressionId, Ir, ModelTypeKind, StatementId, ValueType};
 
 use crate::pin::PinLayout;
-use crate::plan::PlanSource;
+use crate::plan::{PlanMode, PlanSource, ReadSet};
 
 mod constancy;
 mod demand;
@@ -84,10 +84,10 @@ impl PreparedValues {
         PreparedLayout::new(body.ir(), &constancy, demand).values()
     }
 
-    /// Whether a value of type `ty` can be stored: numbers and `bool`, and arrays, tuples and structs of them. A value of another
-    /// type stays in the functions, which read what of it can be stored.
-    pub fn stores(ir: &Ir, ty: &ValueType) -> bool {
-        StorableType::width(ir, ty).is_some()
+    /// The bytes a value of type `ty` takes when it is stored; `None` for a type that is not: numbers and `bool`, and arrays,
+    /// tuples and structs of them, are. A value of another type stays in the functions, which read what of it can be stored.
+    pub fn width(ir: &Ir, ty: &ValueType) -> Option<u32> {
+        StorableType::width(ir, ty)
     }
 
     /// Whether the body prepares nothing: no value to store and no fault to raise in the place of a statement left out.
@@ -129,6 +129,19 @@ impl PreparedValues {
     pub fn reads(&self) -> &BTreeSet<PlanSource> {
         &self.reads
     }
+
+    /// `set`, the reads of a function of `mode`, with the pin when the function may read a prepared value, and with what the
+    /// computation reads when it can fault: a function that finds a fault held computes the values again, for its message.
+    pub(crate) fn read_by(&self, mode: PlanMode, mut set: ReadSet) -> ReadSet {
+        if self.is_empty() || !mode.reads_prepared() {
+            return set;
+        }
+        set.0.insert(PlanSource::Prepared);
+        if self.can_fault() {
+            set.0.extend(self.reads.iter().copied());
+        }
+        set
+    }
 }
 
 /// The types a prepared value may have.
@@ -144,15 +157,15 @@ impl StorableType {
         Self::holds(ir, ty).then(|| PinLayout::in_ir(ir, ty)).flatten().map(|layout| layout.size()).filter(|width| *width > 0)
     }
 
-    /// Whether `ty` is made of numbers and `bool`s alone.
+    /// Whether `ty` is made of numbers and `bool`s alone, with no part of no bytes.
     fn holds(ir: &Ir, ty: &ValueType) -> bool {
         match ty {
             ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Bool | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => true,
-            ValueType::Array(element, _) => Self::holds(ir, element),
-            ValueType::Tuple(parts) => parts.len() <= Self::PARTS && parts.iter().all(|part| Self::holds(ir, part)),
+            ValueType::Array(element, count) => *count > 0 && Self::holds(ir, element),
+            ValueType::Tuple(parts) => (1..=Self::PARTS).contains(&parts.len()) && parts.iter().all(|part| Self::holds(ir, part)),
             ValueType::Struct(id) => {
                 let data = ir.type_data(*id);
-                data.repr.is_derived() && matches!(&data.kind, ModelTypeKind::Struct { fields, .. } if fields.iter().all(|(_, field)| Self::holds(ir, field)))
+                data.repr.is_derived() && matches!(&data.kind, ModelTypeKind::Struct { fields, .. } if !fields.is_empty() && fields.iter().all(|(_, field)| Self::holds(ir, field)))
             }
             ValueType::Enum(_) | ValueType::Text | ValueType::Unit | ValueType::Fn(..) => false,
         }
