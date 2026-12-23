@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use piperine_api::{
-    BatchOptions, BatchSink, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, RunSpec, Sweep, SweepAxis, Table, TableCell, Unwatched,
+    BatchOptions, BatchSink, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, Objective, Optimize, PointResult, Project, RequestOverrides, RunSpec, Sweep, SweepAxis,
+    Table, TableCell, Unwatched, Vary,
 };
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -238,4 +239,60 @@ fn a_value_no_point_can_take_is_refused_before_any_point_runs() {
         }
         assert!(seen.0.is_empty(), "{named}: no point ran");
     }
+}
+
+/// A `dc` run of the divider that sweeps its source, printing `out`.
+struct SteppedSource;
+
+impl SteppedSource {
+    /// The fixture under that run.
+    fn fixture() -> SweptFixture {
+        let stepped = RequestOverrides { analysis: Some("dc".into()), sweep: Some("v1.dc".into()), from: Some(0.0), to: Some(1.0), step: Some(0.5), print: vec!["out".into()], ..RequestOverrides::default() };
+        SweptFixture::of("batch_divider.msl", &stepped)
+    }
+
+    /// Asserts that `refused`, a batch over the source, is a `P0010` that names it.
+    fn assert_refused<R: std::fmt::Debug>(refused: Result<R, Failure>) {
+        match refused {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`Divider.v1.dc`") && message.contains("`dc`"), "{message}"),
+            other => panic!("P0010, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_param_a_dc_run_sweeps_is_no_axis_no_draw_and_no_searched_param() {
+    let fixture = SteppedSource::fixture();
+    let mut seen = SeenPoints::default();
+    SteppedSource::assert_refused(fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3]), SweptFixture::values("v1.dc", &[2.0])], &mut seen));
+    let vary = vec![Vary { param: "v1.dc".into(), distribution: Distribution::Uniform { lo: 0.0, hi: 1.0 }, per: DrawScope::Instance }];
+    let drawn = MonteCarlo { draws: 2, seed: 7, vary, constraints: Vec::new() };
+    SteppedSource::assert_refused(drawn.run(&fixture.design, &fixture.spec, &BatchOptions::default(), &mut seen));
+    let searched = Optimize {
+        vary: vec!["v1.dc".into()],
+        objectives: vec!["vout_margin".into()],
+        constraints: Vec::new(),
+        combine: Combine::default(),
+        method: Method::default(),
+        objective: Objective::default(),
+        max_iterations: 1,
+    };
+    SteppedSource::assert_refused(searched.run(&fixture.design, &fixture.spec, &BatchOptions::default(), &mut seen));
+    assert!(seen.0.is_empty(), "no point ran");
+    // any other param goes with it: three rows for each of the two points
+    let table = fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3, 3e3])], &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 6);
+}
+
+#[test]
+fn smo01_ac7_two_axes_that_name_one_param_are_p0010() {
+    let rest = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("batch_divider.msl", &rest);
+    let mut seen = SeenPoints::default();
+    // by the path from the top and in full, it is one param
+    match fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3]), SweptFixture::values("Divider.r1.r", &[2e3])], &mut seen) {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`Divider.r1.r`") && message.contains("another axis"), "{message}"),
+        other => panic!("P0010, found {other:?}"),
+    }
+    assert!(seen.0.is_empty(), "no point ran");
 }

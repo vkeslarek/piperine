@@ -102,7 +102,8 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    reported with the code of the refusal, and the others go on; a structural value is skipped as
    any other, though the `where` is judged at elaboration. A value the type of its param
    does not hold, and a param that is not set (one a placement gives), is an error of the request,
-   given before any point runs. A judged batch that simulated nothing does not pass.
+   given before any point runs; so is the param a `Dc` sweep of the same run steps, given again as
+   an axis, a draw or a searched param. A judged batch that simulated nothing does not pass.
 6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is
    refused (`E0802`) and changes nothing. The params of a run request, and the values of a point of
    a sweep, of a draw or of a candidate, are **one** write: every `where` is judged on the values the

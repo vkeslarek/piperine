@@ -5,7 +5,7 @@
 
 use piperine_solver::prelude::CircuitInstance;
 
-use super::{JointParams, ParamTarget, Session};
+use super::{JointParams, ParamPath, ParamTarget, Session};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::fusion::FusionDecision;
@@ -23,6 +23,8 @@ pub(crate) struct ParamTrial<'d> {
     circuit: CircuitInstance,
     /// The value of every param, the request's taken in.
     params: Params,
+    /// The param the `dc` analysis of the request sweeps.
+    swept: Option<ParamPath>,
 }
 
 impl<'d> ParamTrial<'d> {
@@ -37,7 +39,7 @@ impl<'d> ParamTrial<'d> {
         let mut joint = JointParams::of(design.ir(), design.compiled(), &circuit);
         joint.request(&request)?;
         let params = joint.gathered().into_table();
-        Ok(ParamTrial { design, circuit, params })
+        Ok(ParamTrial { design, circuit, params, swept: request.swept })
     }
 
     /// The value of every param of the design with those of the request.
@@ -46,13 +48,18 @@ impl<'d> ParamTrial<'d> {
     }
 
     /// Whether a point may give `value` to the param at `path`: `E0801` for a path of no param, `E0802` for a value its type does
-    /// not hold and for a param that is not written.
+    /// not hold and for a param that is not written, `P0010` for the param the `dc` analysis sweeps, whose points would write
+    /// over it.
     pub(crate) fn takes(&self, path: &str, value: &HostValue) -> Result<(), Failure> {
         let ir = self.design.ir();
         let target = match value {
             HostValue::Real(_) => ParamTarget::resolve(ir, ir.top().path(), path)?,
             _ => ParamTarget::resolve_text(ir, ir.top().path(), path)?,
         };
+        if self.swept.as_ref() == Some(&target.param) {
+            let message = format!("`{path}` names `{}`, the param the `dc` analysis itself sweeps: the analysis would write over the value of the point", target.param.label());
+            return Err(Failure::Host { code: "P0010", message });
+        }
         if target.param.selects_body(ir) {
             return self.reads_structural(&target, value);
         }
