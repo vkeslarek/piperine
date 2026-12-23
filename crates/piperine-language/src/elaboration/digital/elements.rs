@@ -95,13 +95,13 @@ impl DigitalLowering<'_, '_, '_> {
     /// The name `expr` indexes, and its indexes, the outermost level first: `g` and `r`, `c` of `g[r][c]`. A name bound to an array
     /// of carriers or of nodes is the array it stands for, whose own indexes come first (`references.rs`).
     fn indexed_name(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
-        let mut at = self.peel_parentheses(expr);
+        let mut at = self.named_place(scope, expr);
         let mut indexes = Vec::new();
         loop {
             match &self.state.design.expression_node(at).kind {
                 BodyExpressionKind::Index { expression: inner, index } => {
                     indexes.push(*index);
-                    at = self.peel_parentheses(*inner);
+                    at = self.named_place(scope, *inner);
                 }
                 _ => match self.referenced_array(scope, at).filter(|_| !indexes.is_empty()) {
                     Some(array) => at = self.peel_parentheses(array),
@@ -415,7 +415,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `recv`, or the expression the caller wrote for it when it is a handle bound by an inlined call (`self` of a method of
     /// `std`): the one whose source text a diagnostic can quote.
     fn receiver_as_written(&self, scope: &ElaboratorScope, recv: BodyExpressionId) -> BodyExpressionId {
-        let peeled = self.peel_parentheses(recv);
+        let peeled = self.named_place(scope, recv);
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(peeled).kind else { return recv };
         let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return recv };
         match scope.digital.handles.get(&decl) {

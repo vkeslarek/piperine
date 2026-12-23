@@ -127,7 +127,7 @@ impl ExplicitNodes {
     }
 
     /// The first node of the key `key`.
-    pub(super) fn keyed(&self, key: DeclarationId) -> Option<&ExplicitNode> {
+    pub(in crate::elaboration) fn keyed(&self, key: DeclarationId) -> Option<&ExplicitNode> {
         self.keys.get(&key).map(|index| &self.nodes[*index])
     }
 
@@ -224,6 +224,8 @@ pub(super) struct ExplicitSearch<'s, 'd, 't> {
     uses: NodeUses,
     /// The candidates left, each with its contribution.
     definitions: BTreeMap<DeclarationId, Definition>,
+    /// The value of each signal of a search that looks for no explicit node (`contributed_signals.rs`).
+    values: BTreeMap<DeclarationId, BodyExpressionId>,
 }
 
 impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
@@ -235,18 +237,36 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             DeclarationKind::Module(data) => data.behaviors.iter().copied().filter(is_analog).collect(),
             _ => Vec::new(),
         };
-        ExplicitSearch { elaboration, module, blocks, tables: BTreeMap::new(), uses, definitions: BTreeMap::new() }
+        ExplicitSearch { elaboration, module, blocks, tables: BTreeMap::new(), uses, definitions: BTreeMap::new(), values: BTreeMap::new() }
+    }
+
+    /// The search in `module` over the signals `values` gives a value, each with the expression contributed to it.
+    pub(super) fn of_values(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, values: &BTreeMap<DeclarationId, BodyExpressionId>) -> Self {
+        let mut search = ExplicitSearch::over(elaboration, module, NodeUses::none());
+        search.read_blocks();
+        search.values = values.clone();
+        search
+    }
+
+    /// Makes the def-use table of each `analog` block.
+    fn read_blocks(&mut self) {
+        let design = self.elaboration.state.design;
+        for block in &self.blocks {
+            if let DeclarationKind::Behavior(behavior) = &design.declaration_data(*block).kind {
+                self.tables.insert(*block, Rc::new(BlockDependencies::of(design, &behavior.body)));
+            }
+        }
+    }
+
+    /// Whether `value`, contributed to `signal`, depends on the potential of `signal` within the solve.
+    pub(super) fn reads_itself(&self, signal: DeclarationId, value: BodyExpressionId) -> bool {
+        self.reach(&[value]).nodes.contains(&signal)
     }
 
     /// The explicit nodes of `module` among its signals `candidates`, in declaration order.
     fn run(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, candidates: &[DeclarationId], reached: &ReachedItems) -> Vec<ExplicitSignal> {
         let mut search = ExplicitSearch::over(elaboration, module, NodeUses::of(elaboration, module));
-        let design = elaboration.state.design;
-        for block in &search.blocks {
-            if let DeclarationKind::Behavior(behavior) = &design.declaration_data(*block).kind {
-                search.tables.insert(*block, Rc::new(BlockDependencies::of(design, &behavior.body)));
-            }
-        }
+        search.read_blocks();
         for candidate in candidates {
             if let Some(definition) = search.definition_of(*candidate) {
                 search.definitions.insert(*candidate, definition);
@@ -332,11 +352,9 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         let is_reached = |declaration: DeclarationId| reached.names_item(design, declaration);
         let is_read = |signal: &DeclarationId| is_reached(*signal) || self.is_given_to_a_reached_port(&self.uses, *signal, reached, &mut BTreeSet::new());
         let mut read: BTreeSet<DeclarationId> = self.definitions.keys().copied().filter(is_read).collect();
-        for child in &design.declaration_data(self.module).children {
-            for binding in design.declaration_data(*child).children.iter().filter(|binding| is_reached(**binding)) {
-                if let Some(value) = self.elaboration.body_let_value(*binding) {
-                    read.extend(self.reach(&[value]).named());
-                }
+        for binding in self.body_lets().into_iter().filter(|binding| is_reached(*binding)) {
+            if let Some(value) = self.elaboration.body_let_source(binding) {
+                read.extend(self.reach(&[value]).named());
             }
         }
         for block in &self.blocks {
@@ -348,10 +366,25 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         read
     }
 
+    /// The names the `let`s of the module body bind, those written in a generation included, whatever its depth.
+    fn body_lets(&self) -> Vec<DeclarationId> {
+        let design = self.elaboration.state.design;
+        let (mut found, mut open) = (Vec::new(), design.declaration_data(self.module).children.clone());
+        while let Some(item) = open.pop() {
+            let data = design.declaration_data(item);
+            match &data.kind {
+                DeclarationKind::Generation(_) => open.extend(&data.children),
+                DeclarationKind::Let(_) => found.extend(&data.children),
+                _ => {}
+            }
+        }
+        found
+    }
+
     /// The expressions of the `analog` block `block` that compute its `let`s `bound`.
     fn sliced(&self, block: DeclarationId, bound: &BTreeSet<DeclarationId>) -> Vec<BodyExpressionId> {
         let Some(table) = self.tables.get(&block) else { return Vec::new() };
-        AnalogSlice::of(Rc::clone(table), bound).kept_expressions().to_vec()
+        AnalogSlice::of(Rc::clone(table), bound, &BTreeSet::new()).kept_expressions().to_vec()
     }
 
     /// Everything the solve reads to evaluate `values`: through the `let`s they name, and through the value of each candidate.
@@ -379,7 +412,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
             match &design.declaration_data(declaration).kind {
                 DeclarationKind::Port(_) | DeclarationKind::Signal(_) => {
                     reached.nodes.insert(declaration);
-                    open.extend(self.definitions.get(&declaration).map(|definition| definition.value));
+                    open.extend(self.definitions.get(&declaration).map(|definition| definition.value).or_else(|| self.values.get(&declaration).copied()));
                 }
                 DeclarationKind::Binding(_) => match (self.elaboration.body_let_value(declaration), design.analog_let_block(declaration)) {
                     (Some(value), _) => open.push(value),
@@ -761,11 +794,13 @@ impl AnalogLowering<'_, '_, '_> {
         Some(true)
     }
 
-    /// The potential between `plus` and `minus` when one of them is an explicit node: the difference of the two values. `None` when
+    /// The potential between `plus` and `minus` when one of them is an explicit node, or a signal of a child whose value the slice being
+    /// lowered holds: the difference of the two values. `None` when
     /// neither is, `Some(None)` after a diagnostic.
     pub(super) fn lower_explicit_potential(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
         let nodes = &self.state.digital.structure.explicit_nodes;
-        if nodes.at(plus).is_none() && nodes.at(minus).is_none() {
+        let has_a_value = |end: Terminal| nodes.at(end).is_some() || Self::followed_local(scope, end).is_some();
+        if !has_a_value(plus) && !has_a_value(minus) {
             return None;
         }
         let above = self.lower_side(scope, plus, origin);
@@ -780,8 +815,19 @@ impl AnalogLowering<'_, '_, '_> {
         })
     }
 
+    /// The local that holds the potential of `terminal` in the slice being lowered (`signal_values.rs`).
+    fn followed_local(scope: &ElaboratorScope, terminal: Terminal) -> Option<u32> {
+        match terminal {
+            Terminal::Node(node) => scope.analog.followed.get(&node).copied(),
+            _ => None,
+        }
+    }
+
     /// The potential of `terminal` against the reference; `None` for the reference itself and after a diagnostic.
     fn lower_side(&mut self, scope: &mut ElaboratorScope, terminal: Terminal, origin: &IrOrigin) -> Option<LoweredExpr> {
+        if let Some(local) = Self::followed_local(scope, terminal) {
+            return Some(self.emit(Expression::Local(local), ValueType::F64, origin.clone()));
+        }
         match self.state.digital.structure.explicit_nodes.at(terminal).cloned() {
             Some(node) => self.lower_explicit_value(scope, node, origin.clone()),
             None if terminal == Terminal::Ground => None,

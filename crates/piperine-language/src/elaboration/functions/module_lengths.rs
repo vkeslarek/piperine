@@ -9,9 +9,10 @@ use piperine_ir::TypeConstant;
 
 use super::instances::FunctionInstance;
 use super::FunctionLowering;
-use crate::elaboration::constants::Bindings;
-use crate::pom::{BodyExpressionId, DeclarationId};
-use crate::types::{ConstTerm, Length, Obligation};
+use crate::elaboration::constants::{Bindings, GivenLength, PlacedLength, PlacedLengths};
+use crate::msl::Diagnostic;
+use crate::pom::DeclarationId;
+use crate::types::{ConstTerm, Length, Obligation, Substitution};
 
 /// What the const parameters and the module params of one body stand for.
 struct LengthReading {
@@ -32,9 +33,11 @@ impl LengthReading {
 
 impl FunctionLowering<'_, '_, '_> {
     /// Discharges what `module` owes in the body being lowered, whose params are its key values: `E0180` for two lengths that
-    /// differ, `E0104` for a length over a generic parameter and a param that does not fold.
+    /// differ and for one read through the instances of a generation that have different ones, `E0104` for a length over a generic
+    /// parameter and a param that does not fold.
     pub(in crate::elaboration) fn discharge_body(&mut self, module: DeclarationId) {
-        let obligations = self.state.types.body_obligations(module).to_vec();
+        let mut obligations = self.state.types.body_obligations(module).to_vec();
+        obligations.retain(|obligation| !self.is_in_an_untaken_arm(obligation));
         if obligations.is_empty() {
             return;
         }
@@ -43,6 +46,11 @@ impl FunctionLowering<'_, '_, '_> {
         for obligation in obligations {
             let fault = match &obligation {
                 Obligation::SameLength { file, span, expected, found, under } => {
+                    if self.is_read_through_different_instances(expected) || self.is_read_through_different_instances(found) {
+                        let message = format!("mismatched types in `{name}`: a length read here is not the same in every instance of the generation it names");
+                        self.report(*file, Diagnostic::new("E0180", message, *span, "array lengths that differ"));
+                        continue;
+                    }
                     let wanted = LengthReading { params: reading.params.clone(), values: self.values_under(under, &reading.values) };
                     let lengths = self.length_read(expected, &wanted).zip(self.length_read(found, &reading));
                     lengths.filter(|(wanted, given)| wanted != given).map(|(wanted, given)| (*file, Self::lengths_differ(&name, wanted, given, *span)))
@@ -55,36 +63,62 @@ impl FunctionLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether each of `given`, the values a placement of `module` gives its params and ports, has the lengths the module declares,
-    /// its `params` and its generic arguments known: `E0180` at the value that has not. The values read the params `caller` of the
-    /// frame that places it.
-    pub(in crate::elaboration) fn given_lengths_agree(&mut self, (module, instance): (DeclarationId, Option<&FunctionInstance>), (caller, params): (&Bindings, &Bindings), given: &[BodyExpressionId]) -> bool {
-        let owed: Vec<Obligation> = given.iter().flat_map(|value| self.state.types.given_obligations(*value)).cloned().collect();
-        if owed.is_empty() {
+    /// Whether each of `given`, the lengths of the values a placement of `module` gives its params and ports, is the one the module
+    /// declares, its `params` and its generic arguments known: `E0180` at the value that has another.
+    pub(in crate::elaboration) fn given_lengths_agree(&mut self, (module, instance): (DeclarationId, Option<&FunctionInstance>), params: &Bindings, given: &[GivenLength]) -> bool {
+        if given.is_empty() {
             return true;
         }
         let name = match instance {
             Some(instance) => instance.name(self),
             None => self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |name| name.text.clone()),
         };
-        let caller = LengthReading::new(caller.clone(), self.reading_of_the_body().values);
-        let placed = LengthReading::new(params.clone(), instance.map(|instance| self.instance_values(instance)).unwrap_or_default());
+        let substitution = instance.map_or_else(|| self.state.constants.substitution().clone(), |instance| self.instance_substitution(instance.item, &instance.arguments));
         let mut agree = true;
-        for obligation in owed {
-            let Obligation::SameLength { file, span, expected, found, .. } = &obligation else { continue };
-            let given = self.length_read(found, &caller);
-            // the length the module writes is read under its own generic arguments
-            let outer = instance.map(|instance| self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments)));
-            let wanted = self.length_read(expected, &placed);
-            if let Some(outer) = outer {
-                self.state.constants.set_substitution(outer);
+        for length in given {
+            let mut placed = PlacedLengths::new();
+            for term in length.wanted.placed_terms().into_iter().filter(|term| term.placement() == length.value) {
+                if let Some(number) = self.term_under(term.term(), params, &substitution) {
+                    placed.insert(term, PlacedLength::One(number));
+                }
             }
-            if let Some((wanted, given)) = wanted.zip(given).filter(|(wanted, given)| wanted != given) {
-                self.report(*file, Self::lengths_differ(&name, wanted, given, *span));
+            let mut reading = self.state.constants.frame_params().clone();
+            reading.hold_placed(placed);
+            let outer = self.state.constants.set_frame_params(reading);
+            let wanted = self.state.constants.number_of(&length.wanted);
+            self.state.constants.set_frame_params(outer);
+            if let Some(wanted) = wanted.filter(|wanted| *wanted != length.found) {
+                self.report(length.file, Self::lengths_differ(&name, wanted, length.found, length.span));
                 agree = false;
             }
         }
         agree
+    }
+
+    /// The number `term` is in an instance whose params are `params` and whose generic arguments are `substitution`.
+    pub(in crate::elaboration) fn term_under(&mut self, term: &ConstTerm, params: &Bindings, substitution: &Substitution) -> Option<i128> {
+        let outer = (self.state.constants.set_frame_params(params.clone()), self.elaboration.state.constants.set_substitution(substitution.clone()));
+        let number = self.state.constants.term_value(term, params);
+        self.state.constants.set_frame_params(outer.0);
+        self.state.constants.set_substitution(outer.1);
+        number
+    }
+
+    /// Whether `obligation` is written in an arm of a generation that this body does not elaborate: its lengths never meet.
+    fn is_in_an_untaken_arm(&self, obligation: &Obligation) -> bool {
+        let (file, span) = match obligation {
+            Obligation::SameLength { file, span, .. } | Obligation::Constant { file, span, .. } => (*file, *span),
+            Obligation::Where { .. } => return false,
+        };
+        self.state.structure.generated.untaken().any(|item| {
+            let data = self.state.design.declaration_data(item);
+            data.file == file && data.span.start <= span.start && span.end <= data.span.end
+        })
+    }
+
+    /// Whether `length` is read through instances of a generation that have different ones there.
+    fn is_read_through_different_instances(&self, length: &Length) -> bool {
+        length.term().is_some_and(|term| term.placed_terms().iter().any(|placed| self.state.constants.frame_params().placed(placed) == Some(PlacedLength::Several)))
     }
 
     /// What the parameters of the body being lowered stand for: its generic arguments and its key values.

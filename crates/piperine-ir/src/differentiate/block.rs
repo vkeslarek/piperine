@@ -11,6 +11,7 @@
 //! An expression keeps its id and its value through the pass, and a statement its id: a table that names either stays right.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
@@ -20,7 +21,7 @@ use super::need::{Demands, TangentNeed};
 use super::orders::Orders;
 use super::statements::{TangentFrame, TangentStatement};
 use super::widening::PairLocal;
-use super::{Differentiation, NotDifferentiable, Variable};
+use super::{Differentiation, NotDifferentiable, SignalValues, Variable};
 
 /// The code of a body after the tangent pass.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,6 +60,8 @@ struct BlockTangents<'b> {
     last: Option<ExpressionId>,
     /// The locals of the code.
     locals: Vec<Local>,
+    /// The explicit signals the code reads the unknown of.
+    signals: Rc<SignalValues>,
     /// What was written against each variable.
     written: Vec<(Variable, Written)>,
     /// The locals that hold a value and its tangents (`widening`).
@@ -78,7 +81,7 @@ impl BlockTangents<'_> {
             return Err(NotDifferentiable { form: Differentiation::UNBOUNDED_ORDER, origin, pass: None });
         }
         if asked.highest > Differentiation::HIGHEST_ORDER
-            && let Some(above) = Orders::above(self.builder, &self.statements, self.last, Differentiation::HIGHEST_ORDER)
+            && let Some(above) = Orders::above(self.builder, &self.signals, &self.statements, self.last, Differentiation::HIGHEST_ORDER)
         {
             return Err(NotDifferentiable { form: Differentiation::ORDER_ABOVE_HIGHEST, origin: above.origin, pass: above.pass });
         }
@@ -98,7 +101,7 @@ impl BlockTangents<'_> {
     /// What the `ddx` against `variable`, or every `ddx`, read in the code as it stands.
     fn need(&self, variable: Option<Variable>) -> TangentNeed {
         let held = TangentFrame::held_in(self.builder, &self.locals, &self.statements, self.last);
-        Demands::of(self.builder, &self.locals, (&held, &self.pairs), &self.statements, self.last, variable)
+        Demands::of(self.builder, (self.locals.as_slice(), self.signals.as_ref()), (&held, &self.pairs), &self.statements, self.last, variable)
     }
 
     /// One walk of the code against `variable`.
@@ -106,7 +109,7 @@ impl BlockTangents<'_> {
         let need = self.need(Some(variable));
         let written = self.written.iter().position(|(of, _)| *of == variable).map(|at| self.written.swap_remove(at).1).unwrap_or_default();
         let frame = TangentFrame::of_body(self.builder, std::mem::take(&mut self.locals), &self.statements, self.last, need, written, self.pairs.clone());
-        let mut differentiation = Differentiation { builder: &mut *self.builder, variable, frame: Some(frame), unwritable: None };
+        let mut differentiation = Differentiation { builder: &mut *self.builder, variable, frame: Some(frame), unwritable: None, signals: Rc::clone(&self.signals) };
         let walked = differentiation.walk_block(&self.statements, self.last);
         differentiation.written(walked)?;
         if let Some(frame) = differentiation.frame.take() {
@@ -147,15 +150,15 @@ impl Differentiation<'_> {
 
     /// The statements of an `analog` block, over the locals `locals`, with every `ddx` resolved: the tangent statements the
     /// `ddx` read stand beside the statements they are the tangent of, and each `ddx` is the tangent of its value. Every
-    /// expression given is read by one parent.
-    pub fn of_block(builder: &mut IrBuilder, locals: Vec<Local>, statements: &[StatementId]) -> Result<TangentCode, NotDifferentiable> {
-        BlockTangents { builder, statements: statements.to_vec(), last: None, locals, written: Vec::new(), pairs: BTreeMap::new(), tangent_statements: 0 }.run()
+    /// expression given is read by one parent. `signals` says what the potential of an explicit signal the block reads moves as.
+    pub fn of_block(builder: &mut IrBuilder, locals: Vec<Local>, statements: &[StatementId], signals: SignalValues) -> Result<TangentCode, NotDifferentiable> {
+        BlockTangents { builder, statements: statements.to_vec(), last: None, locals, signals: Rc::new(signals), written: Vec::new(), pairs: BTreeMap::new(), tangent_statements: 0 }.run()
     }
 
     /// Resolves every `ddx` of `value`, an expression evaluated on its own over the locals `locals`. The tangent statements it
-    /// needs run before it: the form at `value` is then the block of them.
-    pub fn of_value(builder: &mut IrBuilder, locals: Vec<Local>, value: ExpressionId) -> Result<TangentCode, NotDifferentiable> {
-        let mut code = BlockTangents { builder: &mut *builder, statements: Vec::new(), last: Some(value), locals, written: Vec::new(), pairs: BTreeMap::new(), tangent_statements: 0 }.run()?;
+    /// needs run before it: the form at `value` is then the block of them. `signals` is as for [`Differentiation::of_block`].
+    pub fn of_value(builder: &mut IrBuilder, locals: Vec<Local>, value: ExpressionId, signals: SignalValues) -> Result<TangentCode, NotDifferentiable> {
+        let mut code = BlockTangents { builder: &mut *builder, statements: Vec::new(), last: Some(value), locals, signals: Rc::new(signals), written: Vec::new(), pairs: BTreeMap::new(), tangent_statements: 0 }.run()?;
         let statements = std::mem::take(&mut code.statements);
         if !statements.is_empty()
             && let Some(data) = builder.expression_data(value).cloned()

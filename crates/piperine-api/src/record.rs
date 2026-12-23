@@ -20,16 +20,29 @@ use piperine_plan::RecordLayout;
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink, SinkInterest};
 
 use crate::composite::{CellShape, CompositeCell};
+use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
 use crate::recorder::Recorder;
+use crate::render_number::RenderNumber;
 use crate::table::TableCell;
+
+/// The point of a `dc` sweep a record was written at (§19 rule 1): the swept param and its value there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SweptPoint {
+    /// The full path of the swept param: the first column of the run's table.
+    pub name: Arc<str>,
+    /// The value the param has at the point.
+    pub value: f64,
+}
 
 /// One `emit` record: when (the time of its point and the microstep), which instance's site, which stream, and its
 /// fields in source order (§19 rule 1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
-    /// Simulation time of the observation.
-    pub time: f64,
+    /// Simulation time of the observation; `None` at a point of a `dc` sweep, which has no time.
+    pub time: Option<f64>,
+    /// The point of the `dc` sweep that wrote the record; `None` for a record of any other analysis.
+    pub point: Option<SweptPoint>,
     /// The microstep of the instant at `time` in which the record was written; 0 for a record the analog side writes.
     pub microstep: u32,
     /// Path of the emitting instance.
@@ -46,9 +59,25 @@ pub struct Record {
 }
 
 impl Record {
+    /// Where the run was when the record was written, as a record line prints it: the time, or `<swept param>=<value>` at a point
+    /// of a `dc` sweep.
+    pub fn stamp(&self) -> String {
+        Record::stamp_of(self.time, self.point.as_ref())
+    }
+
+    /// The stamp of an observation at `time`, or at `point` of a sweep, which has no time.
+    fn stamp_of(time: Option<f64>, point: Option<&SweptPoint>) -> String {
+        let number = |value: f64| RenderNumber::text(&TableCell::Real(value));
+        match (point, time) {
+            (Some(point), _) => format!("{}={}", point.name, number(point.value)),
+            (None, Some(time)) => number(time),
+            (None, None) => String::new(),
+        }
+    }
+
     /// A record with no field, at time 0: what `Streams::decode_into` fills.
     pub(crate) fn empty() -> Record {
-        Record { time: 0.0, microstep: 0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
+        Record { time: Some(0.0), point: None, microstep: 0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
     }
 
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
@@ -149,6 +178,8 @@ pub struct Streams {
     /// Per pin path, the `emit` statement of each site `(reaction, statement)` that writes the pin's stream: what
     /// `Ir::record_at` finds, found once.
     sites: HashMap<String, HashMap<(u32, u32), StatementId>>,
+    /// The record streams of the extern devices, read from their descriptors once the design is compiled.
+    external: ExternalRecords,
 }
 
 impl Streams {
@@ -174,7 +205,7 @@ impl Streams {
             }
         }
         let sites = Streams::sites_of(&ir);
-        Streams { ir, pins, kept: None, traces, sites }
+        Streams { ir, pins, kept: None, traces, sites, external: ExternalRecords::default() }
     }
 
     /// Per pin path, the `emit` of each site that writes the pin's stream, for every instance with a stream.
@@ -196,9 +227,20 @@ impl Streams {
         sites
     }
 
-    /// The pin path `<instance path>.<stream>` of every stream of the design, sorted.
+    /// Takes the record streams of the design's extern devices, known once it is compiled.
+    pub(crate) fn add_external(&mut self, external: ExternalRecords) {
+        self.external = external;
+    }
+
+    /// The record streams of the extern devices the run reads: every one when no stream is kept, else the kept ones.
+    pub(crate) fn external_read(&self) -> ExternalRecords {
+        self.external.kept(|path| self.kept.as_ref().is_none_or(|kept| kept.contains(path)))
+    }
+
+    /// The pin path `<instance path>.<stream>` of every stream of the design, sorted: an extern device's among them once
+    /// the design is compiled.
     pub fn paths(&self) -> Vec<&str> {
-        let mut paths: Vec<&str> = self.pins.keys().map(String::as_str).collect();
+        let mut paths: Vec<&str> = self.pins.keys().chain(self.external.paths()).map(String::as_str).collect();
         paths.sort_unstable();
         paths
     }
@@ -215,7 +257,8 @@ impl Streams {
         let table = self.ir.stream_table();
         for entry in entries {
             let named = table.writers(entry).iter().map(|instance| format!("{instance}.{entry}"));
-            let matched: Vec<String> = named.chain([entry.clone()]).filter(|pin| self.pins.contains_key(pin)).collect();
+            let external = self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry.as_str())).cloned();
+            let matched: Vec<String> = named.chain([entry.clone()]).filter(|pin| self.pins.contains_key(pin)).chain(external).collect();
             if matched.is_empty() {
                 let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
                 return Err(Failure::Host { code: "E0801", message });
@@ -235,6 +278,7 @@ impl Streams {
             .filter(|(pin, (_, stream, _))| ReservedStream::Simulation.is(&stream.name) || self.kept.as_ref().is_none_or(|kept| kept.contains(*pin)))
             .map(|(pin, _)| pin.clone())
             .collect();
+        paths.extend(self.external_read().paths().cloned());
         paths.sort_unstable();
         paths
     }
@@ -275,7 +319,7 @@ impl Streams {
     fn warning_record(o: &SideObservation, code: &str, message: &str) -> Record {
         let text = |value: &str| ApiRecordField::Text(value.to_string());
         let fields = vec![("kind".to_string(), text("warning")), ("code".to_string(), text(code)), ("msg".to_string(), text(message))];
-        Record { time: o.time, microstep: o.microstep, instance: o.path.clone(), stream: ReservedStream::Simulation.name().to_string(), fields, iteration: None, analysis: Some(o.analysis) }
+        Record { time: Some(o.time), point: None, microstep: o.microstep, instance: o.path.clone(), stream: ReservedStream::Simulation.name().to_string(), fields, iteration: None, analysis: Some(o.analysis) }
     }
 
     /// The record of a `TRACE` write `o` (Newton iteration `iteration`): the site's stream and
@@ -313,7 +357,7 @@ impl Streams {
         let written = (0..stream.fields.len() as u32).filter(|field| stream.fields.get(*field as usize).is_none_or(|f| texts.iter().all(|(name, _)| *name != f.name)));
         let mut fields = written.map(value).collect::<Result<Vec<_>, Failure>>()?;
         fields.extend(texts.into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
-        Ok(Record { time: o.time, microstep: o.microstep, instance: writer.clone(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
+        Ok(Record { time: Some(o.time), point: None, microstep: o.microstep, instance: writer.clone(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
     }
 
     /// The value of a record field of type `value_type` held in `slice`. A `str` chosen at run time is the text its index
@@ -340,7 +384,7 @@ impl Streams {
         }
         let mut record = Record::empty();
         self.record_into(o, *site, bytes, &mut record).ok()?;
-        record.holds(ReservedField::Finish.name()).then_some(record.time)
+        record.holds(ReservedField::Finish.name()).then_some(o.time)
     }
 
     /// Validates and decodes record bytes into `record`, including the site's literal fields when available.
@@ -381,7 +425,8 @@ impl Streams {
             }
         }
         fill.finish();
-        record.time = o.time;
+        record.time = Some(o.time);
+        record.point = None;
         record.microstep = o.microstep;
         record.instance.clear();
         record.instance.push_str(instance);
@@ -429,10 +474,25 @@ pub(crate) struct RecordDelivery {
     /// The instant of the last `sim` record whose `finish` is known true: where the run ended
     /// by its own model's decision.
     pub(crate) finished: Rc<RefCell<Option<f64>>>,
+    /// The point a `dc` sweep is at, which stamps its records in place of a time; `None` in any other analysis.
+    pub(crate) point: Rc<RefCell<Option<SweptPoint>>>,
     /// The record each delivered one is decoded into, reused from record to record.
     pub(crate) decoded: Record,
     /// Whether a warning of the run fails it (`--deny-warnings`): the record is delivered and the run reports it.
     pub(crate) deny_warnings: bool,
+    /// The records of the extern devices, each stamped at the instant its commit comes due.
+    pub(crate) external: ExternalDelivery,
+}
+
+impl RecordDelivery {
+    /// Hands the decoded record to the host's sink, stamped with the point of the `dc` sweep that wrote it in place of a time.
+    fn deliver(&mut self) {
+        if let Some(point) = &*self.point.borrow() {
+            self.decoded.time = None;
+            self.decoded.point = Some(point.clone());
+        }
+        self.sink.borrow_mut().record(&self.decoded);
+    }
 }
 
 impl Sink for RecordDelivery {
@@ -440,7 +500,7 @@ impl Sink for RecordDelivery {
     /// the traces: nothing else reaches `observe`'s decoding or the recorder.
     fn interest(&self) -> SinkInterest {
         let nets = self.recorder.as_ref().map(|recorder| recorder.borrow().printed_paths()).unwrap_or_default();
-        SinkInterest::Selected { nets, streams: self.streams.read_paths(), traces: self.streams.reads_traces() }
+        SinkInterest::Selected { nets, streams: self.streams.read_paths(), traces: self.streams.reads_traces(), commits: self.external.reads_commits() }
     }
 
     fn observe(&mut self, o: &SideObservation) {
@@ -450,15 +510,25 @@ impl Sink for RecordDelivery {
                 recorder.borrow_mut().change(&o.path, o.time, bytes);
             }
         }
+        match self.external.take(o, &mut self.decoded) {
+            Some(Ok(true)) => return self.deliver(),
+            Some(Ok(false)) => return,
+            Some(Err(failure)) => {
+                self.failure.borrow_mut().get_or_insert(failure);
+                return;
+            }
+            None => {}
+        }
         if let Some(at) = self.streams.finish_of(o) {
             *self.finished.borrow_mut() = Some(at);
         }
         if let (true, ObservationKind::Warning { code, message }) = (self.deny_warnings, &o.kind) {
-            let message = format!("`{}` at {}: {message} (denied by --deny-warnings)", o.path, o.time);
+            let at = self.point.borrow().as_ref().map_or_else(|| o.time.to_string(), |point| Record::stamp_of(None, Some(point)));
+            let message = format!("`{}` at {at}: {message} (denied by --deny-warnings)", o.path);
             self.failure.borrow_mut().get_or_insert(Failure::Host { code: *code, message });
         }
         match self.streams.decode_into(o, &mut self.decoded) {
-            Some(Ok(())) => self.sink.borrow_mut().record(&self.decoded),
+            Some(Ok(())) => self.deliver(),
             Some(Err(failure)) => {
                 self.failure.borrow_mut().get_or_insert(failure);
             }

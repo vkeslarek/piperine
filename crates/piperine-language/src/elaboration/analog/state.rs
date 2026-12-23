@@ -66,6 +66,11 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) slice: Option<std::rc::Rc<AnalogSlice>>,
     /// The statements that compute the children's `analog` `let`s the block reads, which run ahead of its own (`analog_reads.rs`).
     pub(in crate::elaboration) prelude: Vec<LoweredStmt>,
+    /// The local that holds the value of each signal the slice being lowered contributes to, by its node: a read of the potential after
+    /// the contribution reads it (`signal_values.rs`).
+    pub(in crate::elaboration) followed: BTreeMap<u32, u32>,
+    /// The nodes of the children's signals a slice reads: a derivative that meets a probe of one has no name for its value.
+    pub(in crate::elaboration) out_of_reach: BTreeSet<u32>,
     /// The local that holds each child's `analog` `let` the block read, by the child's frame and the binding.
     pub(in crate::elaboration) reached_lets: BTreeMap<(usize, DeclarationId), u32>,
     /// The initializers of the `let`s written directly in the `analog` block being lowered: the ones listed as observables.

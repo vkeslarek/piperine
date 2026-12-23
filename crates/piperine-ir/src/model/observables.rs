@@ -142,7 +142,7 @@ impl ObservableIndex {
             ObservableScope::Analog => {
                 self.analog.entry(observable.name.clone()).or_default().insert(place);
             }
-            ObservableScope::Body => {
+            ObservableScope::Body | ObservableScope::Signal => {
                 self.body.insert(observable.name.clone());
             }
         }

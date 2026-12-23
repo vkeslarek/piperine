@@ -97,7 +97,8 @@ impl AnalogTyping<'_, '_> {
             return false;
         }
         if natures.windows(2).any(|pair| pair[0] != pair[1]) {
-            self.coded(file, "E0240", span, format!("the nodes of the branch `{}` reads have different natures", self.function_name(function)), "nodes of two natures");
+            let message = format!("the nodes of the branch `{}` reads have different natures", self.function_name(function));
+            self.coded(file, "E0240", span, message, "nodes of two natures");
             return false;
         }
         true

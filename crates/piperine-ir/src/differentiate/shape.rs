@@ -266,7 +266,7 @@ impl Differentiation<'_> {
         let function = self.builder.begin_zero_tangent(id, spec);
         // the function has a frame of its own, so a function value it holds binds its arguments there
         let frame = TangentFrame::of_function(self.builder, vec![param], placeholder);
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None };
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None, signals: Default::default() };
         let (locals, body) = inner.zero_body(id, &value_type, origin, leaf);
         let unwritable = inner.unwritable.take();
         self.unwritable = unwritable.or_else(|| self.unwritable.take());

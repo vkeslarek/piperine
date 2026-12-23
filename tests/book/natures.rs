@@ -108,7 +108,7 @@ impl AlarmLine {
         let records = ran.stream("line");
         assert_eq!(records.len(), expected.len(), "{:?}", ran.records);
         for (record, (time, level, strength)) in records.iter().zip(expected) {
-            Printed::holds(time, record.time, "the instant of a record");
+            Printed::holds(time, record.time.expect("a time"), "the instant of a record");
             assert_eq!((Self::variant(record, "level").as_str(), Self::variant(record, "strength").as_str()), (*level, *strength), "the record at {time}");
         }
     }
@@ -170,7 +170,7 @@ fn the_stream_bundle_and_its_slice_run() {
     let harness = "module Producer(in clk: Bit, tx: Stream<Logic<4>>) {\n    signal go: Bit = true;\n    signal word: Bit<Logic<4>> = Logic::<4> { binary: 15, value: 5 };\n    tx.valid = go;\n    tx.data = word;\n}\nmodule Consumer(in clk: Bit, rx: flip Stream<Logic<4>>) {\n    signal ok: Bit = true;\n    rx.ready = ok;\n}\ndigital for Consumer { on rx.beat(clk) { emit(\"beat\", level: rx.data.value); } }\nmodule Top() {\n    signal clk: Bit = false;\n    signal b: Stream<Logic<4>>;\n    signal d: Stream<Logic<4>>;\n    let p = Producer(clk, b);\n    let s = Slice::<Logic<4>>(clk, b, d);\n    let c = Consumer(clk, d);\n}\ndigital for Top { on at(1u) { clk <- true; } on at(2u) { clk <- false; } on at(3u) { clk <- true; } on at(4u) { clk <- false; } on at(5u) { clk <- true; } }\n";
     let ran = chapter.wrapped("bundle.msl", "", "natures#8", harness).run(Faulty::transient_of_top(6e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     // the first edge (1u) loads the slice; the edges at 3u and 5u are the two transfers the consumer sees, the word `0101` each
-    let beats: Vec<(f64, Vec<(String, ApiRecordField)>)> = ran.stream("beat").iter().map(|record| (record.time, record.fields.clone())).collect();
+    let beats: Vec<(f64, Vec<(String, ApiRecordField)>)> = ran.stream("beat").iter().map(|record| (record.time.expect("a time"), record.fields.clone())).collect();
     assert_eq!(beats, [(3e-6, vec![("level".to_string(), ApiRecordField::Integer(5))]), (5e-6, vec![("level".to_string(), ApiRecordField::Integer(5))])], "two transfers cross the slice");
 }
 

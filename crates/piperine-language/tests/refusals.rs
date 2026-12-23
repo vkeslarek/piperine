@@ -1,4 +1,4 @@
-//! Scope: the refusal owner of the front end. `P0001` is worded in one
+//! Scope: the refusal owner of the front end, and the refusal of `extern "osdi"` by name. `P0001` is worded in one
 //! place, `Refusal::diagnostic`; the helpers are structs with methods.
 
 use std::path::{Path, PathBuf};
@@ -302,7 +302,8 @@ impl RefusalLedger {
     /// structure chosen by a value, guarded arms), counted on the joined tree.
     /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
     /// Plus the one of a function that holds a site used as a value (GAPS L113) and the four a parent's read of a child's
-    /// `analog` `let` is refused by (GAPS L116), which their owners empty.
+    /// `analog` `let` is refused by (GAPS L116), which their owners empty. Plus the `ddx` that reads a signal where the value
+    /// contributed to it is not known (GAPS L118).
     /// with a result, or inside an `analog` block, is an instance (§8.3). Less two more: the feedback of a `let` whose value
     /// holds the placement, which is legal (§8.3.5), and an expression at an `out` port, which the checker refuses first (`E0314`).
     /// Less 49: the array with gaps, the reaches by name and the forms of structure.
@@ -315,7 +316,7 @@ impl RefusalLedger {
     /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
     /// expression like any other.
     fn family_sums() -> [(&'static str, usize); 4] {
-        [("Value", 148), ("Analog", 40), ("Structure", 1), ("Item", 23)]
+        [("Value", 148), ("Analog", 41), ("Structure", 1), ("Item", 23)]
     }
 }
 
@@ -332,7 +333,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 212, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 213, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -344,7 +345,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 212, "the four sums add up to 212 = 148 + 40 + 1 + 23; the table had 510 rows");
+    assert_eq!(total, 213, "the four sums add up to 213 = 148 + 41 + 1 + 23; the table had 510 rows");
 }
 
 /// The sixteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow`, `ThatIsNotConstantOrParam`,
@@ -397,4 +398,23 @@ fn diag02_ac1_define_the_codes_0_3_p0001_means() {
     assert!(row("P0001").contains("valid by this specification and not implemented"), "{}", row("P0001"));
     assert!(row("P0004").contains("invariant of the implementation failed"), "{}", row("P0004"));
     assert_eq!(Refusal::of(ValueForm::Assignment).diagnostic(Span::default()).code, "P0001");
+}
+
+/// An `extern "osdi"` module is refused by name, `P0001` naming `extern "osdi" module`, while an
+/// `extern "cosim"` module is not refused at all; the row's owner is `foreign-models`, as its ledger row records (GAPS L33).
+#[test]
+fn extern_osdi_module_is_refused_by_name() {
+    let refused = Refusal::of(ValueForm::ExternModule).with_detail("\"osdi\"").diagnostic(Span::new(0, 1));
+    assert_eq!(refused.message, "`extern \"osdi\" module` is not supported yet", "the row words the form with its ABI string");
+    let ledger = RefusalLedger::read();
+    let row = ledger.rows.iter().find(|row| row.family == "Value" && row.variant == "ExternModule").expect("the ledger has the row");
+    assert_eq!(row.outcome, "re-owned (foreign-models)", "the owner of the row is `foreign-models`");
+    let source = "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\n#[link(\"lib/libc.so\")]\nextern \"cosim\" module C(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Electrical; signal b: Bit<u8>; let x = X(s); let c = C(b); }\n";
+    let design = piperine_language::pom::Design::builder().source("top.msl", source).build();
+    let found = piperine_language::types::Types::check(&design, "Top").expect_err("the `\"osdi\"` module is refused");
+    let refusals: Vec<(&str, &str)> = found.iter().filter(|d| Refusal::is_refusal(&d.diagnostic)).map(|d| (&source[d.diagnostic.span().range()], d.diagnostic.message.as_str())).collect();
+    assert_eq!(refusals.len(), 1, "one refusal, of the `\"osdi\"` module alone: {refusals:?}");
+    assert_eq!(refusals[0].1, "`extern \"osdi\" module` is not supported yet");
+    assert!(refusals[0].0.contains("extern \"osdi\" module X"), "at the `\"osdi\"` module: {}", refusals[0].0);
+    assert_eq!(found.len(), 1, "nothing else is reported: {found:?}");
 }

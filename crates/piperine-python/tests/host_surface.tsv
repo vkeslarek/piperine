@@ -194,9 +194,11 @@ Record	Record.fields	bound	a field of the delivered record
 Record	Record.instance	bound	a field of the delivered record
 Record	Record.iteration	bound	a field of the delivered record
 Record	Record.microstep	bound	a field of the delivered record
+Record	Record.point	bound	a field of the delivered record
 Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
+Record::stamp	-	exception	the text a record line starts with is the command line's; Python reads `time` and `point`
 Record::is_passing_check	-	exception	verdict judging is internal to ApiVerdict
 RecordSink	-	exception	the sink is internal; Python sees the delivered record order
 RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
@@ -312,4 +314,5 @@ WideCell::parse	-	exception	wide integers are converted to exact Python ints
 WideCell::text	-	exception	wide integers are converted to exact Python ints
 WideCell::to_bytes	-	exception	wide integers are converted to exact Python ints
 SideAnalysisKind	-	exception	the record's analysis arrives as the name `op` or `transient`; the enum is matched in the binding
+SweptPoint	-	exception	the point of a sweep arrives as the pair `Record.point`
 TypeFieldsForm	-	exception	a struct or variant's field form is matched in the binding: tuple or mapping

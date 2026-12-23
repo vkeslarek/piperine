@@ -10,8 +10,8 @@ use piperine_abi::shape::specification::{
 };
 use piperine_ir::{ValueAnalysisKind, Body, BranchKind, TypeConstant, DependencyTarget as Query, ValueType};
 
-use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
-use crate::digital::{CarrierLayout, PlanDigital};
+use super::{BodyPlan, FunctionPlan, InterfacePort, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
+use crate::digital::{CarrierLayout, PlanDigital, ReactionPlan};
 use crate::error::PlanError;
 use crate::pin::PinLayout;
 use crate::prepared::PreparedValues;
@@ -44,12 +44,25 @@ impl<'a> BodyPlanBuilder<'a> {
         self.inputs();
         let functions = self.functions(&pins, &terms);
         let reactions = PlanDigital::reactions(&mut self.shape, &pins, self.body);
+        self.finish(functions, reactions, Vec::new())
+    }
+
+    /// Plans the interface of an external body: its params, then one `PORT` pin per carrier, with the direction of each
+    /// port beside the shape; no terms, inputs, functions or reactions.
+    pub(super) fn interface(mut self, ports: Vec<InterfacePort>) -> Result<BodyPlan, PlanError> {
+        self.param_pins();
+        PlanDigital::carrier_pins(&mut self.shape, self.body)?;
+        self.finish(Vec::new(), Vec::new(), ports)
+    }
+
+    /// Freezes the shape into the plan, or names what the shape refused.
+    fn finish(self, functions: Vec<FunctionPlan>, reactions: Vec<ReactionPlan>, ports: Vec<InterfacePort>) -> Result<BodyPlan, PlanError> {
         if let Some(refused) = self.shape.refusal() {
             return Err(PlanError::new(self.body.name(), refused.to_string()));
         }
         let builder = self.shape.into_builder();
         let shape = builder.freeze().map_err(|refused| PlanError::new(self.body.name(), format!("the shape is refused: {refused}")))?;
-        Ok(BodyPlan { shape, builder, functions, reactions, prepared: self.prepared })
+        Ok(BodyPlan { shape, builder, functions, reactions, prepared: self.prepared, ports })
     }
 
     /// The `file:line:col` text of the origin of branch `b`: where it was first written, else the body.
@@ -173,7 +186,7 @@ impl<'a> BodyPlanBuilder<'a> {
             let composite_layout = composite.as_ref().map(|c| c.layout(&composite_fields));
             let scalar = match &p.value_type {
                 ValueType::Bool => &BIT,
-                // a `str` param is the `TEXT` leaf that indexes its text
+                // a `str` param is the `TEXT_INDEX` leaf that indexes its text
                 ty @ (ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128) => CarrierLayout::of(ty).unwrap_or(&F64),
                 // a unit enum is its tag (PI-02)
                 ty @ ValueType::Enum(_) => CarrierLayout::in_ir(ir, ty).unwrap_or(&F64),

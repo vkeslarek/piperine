@@ -56,7 +56,7 @@ impl Buck {
     /// The `loop` records of a run of `model` to 12 ms, as `(time, vout, err, duty)`.
     fn loop_records(model: &Model) -> Vec<(f64, f64, f64, f64)> {
         let ran = model.run(Commands::buck()).unwrap_or_else(|failure| panic!("{failure}"));
-        ran.stream("loop").iter().map(|record| (record.time, Fields::real(record, "vout"), Fields::real(record, "err"), Fields::real(record, "duty"))).collect()
+        ran.stream("loop").iter().map(|record| (record.time.expect("a time"), Fields::real(record, "vout"), Fields::real(record, "err"), Fields::real(record, "duty"))).collect()
     }
 
     /// The converter with the integral gain `ki` (the Book's text has `1m`).
@@ -86,11 +86,11 @@ fn the_cycle_counter_counts_the_located_crossings_of_the_sine() {
     for ((record, count), instant) in pulses.iter().zip(1..).zip(["1.594214e-5", "1.015942e-3", "2.015942e-3"]) {
         assert_eq!(record.instance, "CycleCounter.ctr");
         assert_eq!(Fields::of(record, "n"), &piperine::ApiRecordField::Integer(count), "n counts the pulses");
-        Printed::holds(instant, record.time, "the located crossing");
+        Printed::holds(instant, record.time.expect("a time"), "the located crossing");
         Printed::holds(instant, Fields::real(record, "t"), "the record's own `t`");
     }
     let rising_through_a_tenth = (0.1f64).asin() / (2.0 * std::f64::consts::PI * 1e3);
-    assert!((pulses[0].time - rising_through_a_tenth).abs() < 5e-9, "the sine reaches +0.1 V at {rising_through_a_tenth:e} s, about 15.9 us");
+    assert!((pulses[0].time.expect("a time") - rising_through_a_tenth).abs() < 5e-9, "the sine reaches +0.1 V at {rising_through_a_tenth:e} s, about 15.9 us");
     assert_eq!(ran.table.columns, ["time", "CycleCounter.count"], "--print count keeps the one signal");
     assert_eq!(ran.table.rows.len(), 4, "one row per millisecond, from 0 to 3 ms");
     assert_eq!(ran.table.rows[3][1], TableCell::Integer(3), "the last row shows the count at 3");
@@ -168,8 +168,8 @@ fn the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28() {
     let regulated: Vec<&_> = checked.stream("checks").into_iter().filter(|record| matches!(Fields::of(record, "name"), ApiRecordField::Text(name) if name == "regulated")).collect();
     assert!(!regulated.is_empty(), "the check runs at the time points after 10 ms");
     for record in &regulated {
-        assert!(record.time > 10e-3, "the check is guarded by now() > 10m: {}", record.time);
-        assert_eq!(Fields::of(record, "pass"), &ApiRecordField::Bool(true), "regulated at {:e} s: {:?}", record.time, record.fields);
+        assert!(record.time.expect("a time") > 10e-3, "the check is guarded by now() > 10m: {}", record.time.expect("a time"));
+        assert_eq!(Fields::of(record, "pass"), &ApiRecordField::Bool(true), "regulated at {:e} s: {:?}", record.time.expect("a time"), record.fields);
     }
     let records = Buck::loop_records(&chapter.marked("buck.msl", "mixed#12"));
     assert_eq!(records.len(), 1201, "one record per switching period of 10 us over 12 ms, the first at 0");

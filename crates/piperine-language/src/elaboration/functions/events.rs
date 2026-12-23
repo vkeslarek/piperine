@@ -137,6 +137,9 @@ impl FunctionLowering<'_, '_, '_> {
             return None;
         }
         let before = Environment::of(scope);
+        // the operands held around the call are the caller's: a recursion runs the same expressions again
+        scope.values.held.clear();
+        scope.values.unrolled.forget_held(|_| true);
         for argument in arguments {
             argument.bind(scope);
         }

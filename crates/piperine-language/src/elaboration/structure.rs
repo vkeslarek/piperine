@@ -11,6 +11,7 @@ mod children;
 pub(super) mod choices;
 mod frame_params;
 pub(super) mod generated_arrays;
+mod external;
 pub(super) mod generation;
 mod generic_bodies;
 pub(super) mod hoist;

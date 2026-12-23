@@ -1,7 +1,7 @@
 //! Scope: the lowering of the functions over a carrier (Part IV §14 rule 3a): the site each gives is of the carrier's branch, one
 //! for every read of it, wherever the call is written; the tolerance of a state is that of the carrier's nature.
 
-use piperine_ir::Ir;
+use piperine_ir::{Expression, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The designs of the tests: a module `M` over the nodes `a` and `o`, placed once by `Top`.
@@ -21,6 +21,12 @@ impl Histories {
     fn derivative_states(ir: &Ir) -> Vec<String> {
         let text = ir.print_structural();
         text.lines().filter(|line| line.trim_start().starts_with("derivative D")).map(|line| line.split(" state ").nth(1).expect("a state").to_string()).collect()
+    }
+
+    /// Whether each derivative site of `M` rests at 0 in the analyses that read it nowhere, in the order of the sites.
+    fn resting(ir: &Ir) -> Vec<bool> {
+        let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
+        body.derivatives().iter().map(|site| matches!(ir.expression(site.state), Expression::If { otherwise, .. } if matches!(ir.expression(*otherwise), Expression::Real(value) if value.get() == 0.0))).collect()
     }
 
     /// What the events of the `cross`es of `M` watch, as printed, in order.
@@ -149,4 +155,19 @@ fn a_reaction_reads_the_derivative_site_of_the_carrier() {
     let twice = "digital for M { on cross(over) { r <- ddt(q); } on cross(a) && ddt(q) > 0.0 { r <- 0.0; } }";
     let ir = Histories::design(twice, items, &format!("{held} i(a, o) +> 2.0 * ddt(q);"));
     assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"]);
+}
+
+#[test]
+fn a_rate_no_arm_of_the_analysis_reads_has_no_error() {
+    // §17.2 rule 1: `ddt(a)` is read outside a transient and `ddt(o)` in one, so each state rests at 0 where the other is read
+    let resting = |items: &str, block: &str| Histories::resting(&Histories::design("", items, block));
+    let quiet = "let quiet = !analysis(Analysis::Transient);";
+    assert_eq!(resting("", &format!("{quiet} i(a, o) +> if quiet {{ 2.0 * ddt(a) }} else {{ 3.0 * ddt(o) }};")), [true, true]);
+    assert_eq!(resting("", &format!("{quiet} if quiet && !analysis(Analysis::Noise) {{ let rate = 2.0 * ddt(a); i(a, o) +> rate; }}")), [true]);
+    // read in every analysis as well, under a condition that may change while it runs, or by a reaction: the state is held
+    assert_eq!(resting("", &format!("{quiet} i(a, o) +> 5.0 * ddt(a) + if quiet {{ 2.0 * ddt(a) }} else {{ 0.0 }};")), [false]);
+    assert_eq!(resting("", "i(a, o) +> if v(a) > 0.5 { 2.0 * ddt(a) } else { 0.0 };"), [false]);
+    assert_eq!(resting("", &format!("{quiet} if v(a) > 0.0 {{ quiet = false; }} i(a, o) +> if quiet {{ 2.0 * ddt(a) }} else {{ 0.0 }};")), [false]);
+    let ir = Histories::design("digital for M { on cross(over) { r <- ddt(a); } }", "signal over: Tracked; signal r: Bit<f64> = 0.0;", &format!("{quiet} potential(over) +> v(a) - 0.5; i(a, o) +> if quiet {{ 2.0 * ddt(a) }} else {{ 0.0 }};"));
+    assert_eq!(Histories::resting(&ir), [false]);
 }

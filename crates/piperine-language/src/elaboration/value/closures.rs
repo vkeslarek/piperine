@@ -60,7 +60,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The right operand `rhs` of `||` or `&&` as the closure `|| rhs` it is (H.10), called where it stands: a `return` and a `?` in
     /// it leave that closure (§1.5.15). `None` after a diagnostic.
-    pub(super) fn lower_operand_call(&mut self, scope: &mut ElaboratorScope, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_operand_call(&mut self, scope: &mut ElaboratorScope, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let writes = !DigitalLowering::closures_write_records(scope) && self.functions().expression_emits(scope, rhs);
         // one that differentiates or holds a site belongs to the code around it (`analog/intrinsic_reach.rs`)
         if writes || self.expression_reach(rhs).any() {
@@ -230,7 +230,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The body of the closure `source`, bound as `bound_as`, lowered where its call with `args` stands, its
     /// parameters standing for the lowered arguments. `None` for an expression that is no closure, one that leaves early or
     /// takes another number of parameters; `Some(None)` after a diagnostic.
-    fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
+    pub(super) fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
         // a closure that leaves early is called, its `return` and `?` leaving it alone (§1.5.15)
         if self.leaves_early(body) {
@@ -277,7 +277,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The elements of the array `arg` names, when it is written as a list of them, itself or through a handle.
     pub(in crate::elaboration) fn written_elements(&self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Vec<BodyExpressionId>> {
-        let arg = self.peel_parentheses(arg);
+        let arg = self.named_place(scope, arg);
         match &self.state.design.expression_node(arg).kind {
             BodyExpressionKind::Array(elements) => Some(elements.clone()),
             BodyExpressionKind::Path(path) => {

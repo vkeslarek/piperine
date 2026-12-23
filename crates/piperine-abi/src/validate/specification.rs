@@ -255,11 +255,11 @@ impl<'s> Validator<'s> {
         }
     }
 
-    /// A field of `layout` whose bytes run past the layout's size, or a text leaf that is not one value (§1.7).
+    /// A field of `layout` whose bytes run past the layout's size, or a text index that is not one value (§1.7).
     fn field_out_of_range(layout: &ShapeLayout<'_>) -> Option<String> {
         layout.fields.iter().find_map(|field| {
-            if field.leaf == leaf::TEXT && field.count != 1 {
-                return Some(format!("field {} is a text leaf of count {}, not 1", field.name.as_str(), field.count));
+            if field.leaf == leaf::TEXT_INDEX && field.count != 1 {
+                return Some(format!("field {} is a text index of count {}, not 1", field.name.as_str(), field.count));
             }
             let end = u64::from(field.offset) + ShapeField::leaf_size(field.leaf)? as u64 * u64::from(field.count);
             (end > u64::from(layout.size)).then(|| format!("field {} ends at byte {end} of {}", field.name.as_str(), layout.size))
@@ -339,7 +339,7 @@ impl<'s> Validator<'s> {
     /// A use that gives an element to an aspect that takes none, or an index to an aspect with no table.
     fn use_where_zero_is_required(entry: &Entry<'s>) -> Option<String> {
         entry.uses().iter().find_map(|used| {
-            if used.element == WHOLE_ARRAY && used.aspect == aspect::DISCRETE_PIN_CHANGED {
+            if used.element == WHOLE_ARRAY && used.aspect == crate::raw::aspect::DISCRETE_PIN_CHANGED {
                 return Some(format!("{} asks for `WHOLE_ARRAY` of a discrete pin's change, which the view of its value answers", used.what));
             }
             if used.element != 0 && !AspectFacts::takes_element(used.aspect) {

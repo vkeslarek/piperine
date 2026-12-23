@@ -172,6 +172,7 @@ impl Substitution {
             },
             ConstTerm::Inferred(variable) => self.widths.get(variable).cloned().unwrap_or_else(|| term.clone()),
             ConstTerm::Given(given) => ConstTerm::Given(Box::new(given.with_arguments(&|argument| self.apply_value(argument)))),
+            ConstTerm::Placed(placed) => ConstTerm::Placed(Box::new(placed.with_term(self.apply_term(placed.term())))),
             ConstTerm::Value(_) | ConstTerm::Bool(_) | ConstTerm::Expression(_) => term.clone(),
         }
     }
@@ -196,7 +197,8 @@ impl Substitution {
             ConstTerm::Param(parameter) => self.const_values().get(parameter).and_then(|number| i128::try_from(*number).ok()),
             ConstTerm::Expression(expression) => fold(*expression, self.const_values()),
             ConstTerm::Given(given) => fold(given.expression(), given.values(&|argument| self.number_of(design, argument), &|_| None)),
-            ConstTerm::Bool(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => None,
+            // the body that places the module knows it
+            ConstTerm::Placed(_) | ConstTerm::Bool(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => None,
         }
     }
 
@@ -207,6 +209,7 @@ impl Substitution {
         match term {
             ConstTerm::Expression(expression) => GivenExpression::standing(design, *expression).filter(|given| given.is_changed_by(self)).map(|given| ConstTerm::Given(Box::new(given))),
             ConstTerm::Given(given) => Some(ConstTerm::Given(Box::new(given.with_arguments(&|argument| argument.replacing_terms(&|held| self.opened_term(design, held)))))),
+            ConstTerm::Placed(placed) => self.opened_term(design, placed.term()).map(|opened| ConstTerm::Placed(Box::new(placed.with_term(opened)))),
             _ => None,
         }
     }

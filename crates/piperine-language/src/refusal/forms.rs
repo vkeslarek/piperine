@@ -99,7 +99,8 @@ pub enum ValueForm {
     SumThroughWrittenAdd,
     /// `extern` function
     ExternFunction,
-    /// `extern` module
+    /// an `extern` module whose ABI string does not run: `extern "osdi" module` (owner `foreign-models`, GAPS L33), and an
+    /// `extern "intrinsic"` module of `std` that is no core module
     ExternModule,
     /// field access
     FieldAccess,
@@ -508,7 +509,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CastToWidthWrittenAsExpression), text: "a cast to an integer width written as a const expression", owner: RefusalOwner::Gap("L115") },
         RefusalRow { form: RefusedForm::Value(ValueForm::SumThroughWrittenAdd), text: "`sum` at run time of a type whose `+` is a written `impl`", owner: RefusalOwner::Gap("L114") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern` module", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldAccess), text: "field access", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfTypeInValueType), text: "a field of type `{}` in a value type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FlipType), text: "`flip` type", owner: RefusalOwner::Unswept },
@@ -671,6 +672,8 @@ pub enum AnalogForm {
     InsideOptionMethod,
     /// a `ddx` in a closure held as a value that reads a local of the code around it
     DdxInClosureValueThatCapturesLocal,
+    /// a `ddx` that reads a signal where the value contributed to the signal is not known
+    DdxThroughSignalOutOfReach,
     /// a `let` in the argument of an event
     LetInArgumentOfEvent,
     /// a level cast to a type that has no value type in the IR
@@ -734,6 +737,7 @@ impl AnalogForm {
         AnalogForm::IndexOfValueThatIsNoArray,
         AnalogForm::InsideOptionMethod,
         AnalogForm::DdxInClosureValueThatCapturesLocal,
+        AnalogForm::DdxThroughSignalOutOfReach,
         AnalogForm::LetInArgumentOfEvent,
         AnalogForm::LevelCastToTypeThatHasNo,
         AnalogForm::LogicCallWhoseTypeIsNotLogic,
@@ -778,6 +782,7 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::IndexOfValueThatIsNoArray), text: "an index of a value that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::InsideOptionMethod), text: "a `{}` inside an `Option` method", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxInClosureValueThatCapturesLocal), text: "a `ddx` in a closure held as a value that reads a local of the code around it", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxThroughSignalOutOfReach), text: "a `ddx` that reads a signal where the value contributed to the signal is not known", owner: RefusalOwner::Gap("L118") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInArgumentOfEvent), text: "a `let` in the argument of an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LevelCastToTypeThatHasNo), text: "a level cast to a type that has no value type in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LogicCallWhoseTypeIsNotLogic), text: "a `logic` call whose type is not a `Logic<N>` of known width", owner: RefusalOwner::Unswept },

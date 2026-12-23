@@ -2,6 +2,7 @@
 
 use super::generated::GeneratedRead;
 use super::{Bindings, ConstEval, ConstFault};
+use crate::elaboration::constants::HeldConstant;
 use piperine_ir::TypeConstant;
 use crate::refusal::forms::{ValueForm};
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
@@ -100,6 +101,15 @@ impl ConstEval<'_, '_> {
             None if self.probing() => Ok(self.unknown_from(ConstFault::UnboundParam { expression: expr, param: decl })),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
         }
+    }
+
+    /// What the operand `expr` is when it ran before this evaluation (`Bindings::held`); `None` for one that did not.
+    pub(super) fn held_operand(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        Some(match bindings.held(expr)?.clone() {
+            HeldConstant::Known(constant) => Ok(constant),
+            HeldConstant::Composite(tree) => Ok(self.adopt(&tree)),
+            HeldConstant::AtRun => Err(ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() }),
+        })
     }
 
     /// A function parameter or a binding read at `expr`.

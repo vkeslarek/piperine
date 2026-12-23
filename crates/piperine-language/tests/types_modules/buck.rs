@@ -37,7 +37,8 @@ const ROWS: &[Row] = &[
     // `bound_step`, `freq()` and `analysis(Dc | Transient | Ac | Noise)` left this table when
     // FIX-09 to FIX-11 typed them (`types_analog::frequency_analysis_kinds_and_bound_step_type`).
     // a template left this table when generics T84 typed it as a value (`types_templates::a_template_is_a_value_of_its_modules_type`).
-    Row { construct: "an extern module", source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top(a: Electrical) { let x = X(a); }", names: "`extern` module" },
+    // re-pinned by mcu-cosim T3: the refusal names the ABI string, since `"cosim"` runs and `"osdi"` alone is refused (EXT-10)
+    Row { construct: "an extern module", source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top(a: Electrical) { let x = X(a); }", names: "`extern \"osdi\" module`" },
 ];
 
 impl Row {

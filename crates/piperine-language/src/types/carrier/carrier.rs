@@ -151,8 +151,11 @@ impl CarrierTyping<'_, '_> {
             nature @ CheckedType::Param(_) if self.modules().is_nature_parameter(&nature) => Some(nature),
             // an array of carriers, or of conservative nodes (CV-23)
             array @ CheckedType::Array(..) if array.is_carrier_element() => Some(array),
-            // an array of a nature parameter, at any depth: a carrier port, typed in the definition by the bounds of the parameter
-            array @ CheckedType::Array(..) if self.modules().is_nature_parameter(array.innermost()) => Some(array),
+            // an array of a nature parameter, at any depth: its elements are what one carrier of the parameter is, by its bounds
+            array @ CheckedType::Array(..) if self.modules().is_nature_parameter(array.innermost()) => {
+                let element = self.port_type_of(ty, array.innermost().clone())?;
+                Some(array.with_element(array.array_levels(), &element))
+            }
             // a type parameter that is no nature: an operand of a module with a result, and in the port list of one with none a value
             // type (`E0324`), as every other
             parameter @ CheckedType::Param(_) => {

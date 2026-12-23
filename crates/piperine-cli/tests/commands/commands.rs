@@ -349,7 +349,10 @@ fn a_dc_run_of_a_design_with_records_is_refused_never_passed() {
     let out = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("dc_require"), &["run", "sweep"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     let text = PiperineProcess::text(&out.stdout);
-    assert_eq!(text.lines().filter(|line| line.contains("at_zero")).count(), 2, "the two points that fail print their records: {text}");
+    let failing: Vec<&str> = text.lines().filter(|line| line.contains("at_zero")).collect();
+    assert_eq!(failing.len(), 2, "the two points that fail print their records: {text}");
+    let stamped = |line: &str| line.split_once('+').and_then(|(stamp, _)| stamp.strip_prefix('@')).and_then(|stamp| stamp.split_once('=')).is_some_and(|(name, _)| name.ends_with(".dc"));
+    assert!(failing.iter().all(|line| stamped(line)), "a record of a sweep is stamped `@<swept param>=<value>`: {failing:?}");
 }
 
 #[test]

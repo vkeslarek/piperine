@@ -2,7 +2,6 @@ crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a con
 crates/piperine-abi/src/caller.rs::DeviceHandle::locks_taken	kept: the diagnostic count of an instance's locks that proves an unshared handle takes none and a hold one per instant (digital-performance T24)
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
-crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::made_by	kept: the safe constructor of a device type over a `&'static` factory; the fused-unit and digital test devices of piperine-plan and piperine-digital-solver are made with it
 crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification
 crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
@@ -68,6 +67,13 @@ crates/piperine-language/src/types/stage/positions.rs::PositionRow::admits_cell	
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::emits_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::places_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::position_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_input	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_open_drain	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_output	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::flex	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::micros	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::millis	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::now_seconds	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
 crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-
 crates/piperine-numbers/src/decimal.rs::DecimalText::shortest_scientific	-

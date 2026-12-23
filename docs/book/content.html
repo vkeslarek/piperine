@@ -1699,7 +1699,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for record in &kept.borrow().0 {
         if let Some((_, ApiRecordField::Integer(count))) = record.fields.iter().find(|(name, _)| name == "count") {
-            println!("{} {} at {:.1} us: count {count}", record.instance, record.stream, record.time * 1e6);
+            println!("{} {} at {:.1} us: count {count}", record.instance, record.stream, record.time.expect("a time") * 1e6);
         }
     }
     Ok(())
@@ -7781,7 +7781,7 @@ time         Step.vin    Step.vout
 <thead><tr><th>Analysis</th><th>Rows</th><th>Columns</th></tr></thead>
 <tbody>
 <tr><td><code>op</code></td><td>one per printed signal</td><td><code>signal</code>, <code>value</code></td></tr>
-<tr><td><code>dc</code></td><td>one per point of the sweep; each point sets the param and solves an operating point. A design that writes records gives them point by point, in the order of the sweep, each stamped at time 0</td><td>the swept param's full path, then one per signal</td></tr>
+<tr><td><code>dc</code></td><td>one per point of the sweep; each point sets the param and solves an operating point. A design that writes records gives them point by point, in the order of the sweep, each stamped with its point, as in <code>@Step.v1.dc=5.000000e-1+0</code>, since a point of a sweep has no time</td><td>the swept param's full path, then one per signal</td></tr>
 <tr><td><code>ac</code></td><td>one per frequency</td><td><code>freq</code>, then <code>mag(&lt;path&gt;)</code> and <code>phase(&lt;path&gt;)</code> per signal, the phase in degrees</td></tr>
 <tr><td><code>transient</code></td><td>one per accepted solver step, or one per <code>print_step</code></td><td><code>time</code>, then one per signal</td></tr>
 <tr><td><code>tf</code></td><td>three: <code>gain</code>, <code>input_impedance</code>, <code>output_impedance</code></td><td><code>quantity</code>, <code>value</code></td></tr>
@@ -10191,7 +10191,7 @@ flowchart TB
 
 <h4>What a pin holds</h4>
 
-<p>A discrete pin holds the bytes of its type and nothing else: no byte beside a value says whether the value is established. This contract is still <strong>major 1</strong> and is <strong>unreleased</strong>: until the first release it changes in place, symbol <code>piperine_abi_1</code> and minor 0 included, and a compiled model is always rebuilt against the contract it is loaded by, never loaded against another. A layout is a size, an alignment and a list of fields, and each field is a <em>leaf</em>: a boolean, an unsigned or signed integer of 8, 16, 32 or 64 bits, a real of 32 or 64 bits, or a text chosen at run time, held as a 32-bit index into the texts of the model. The layouts of the types you write in MSL follow from that:</p>
+<p>A discrete pin holds the bytes of its type and nothing else: no byte beside a value says whether the value is established. This contract is still <strong>major 1</strong> and is <strong>unreleased</strong>: until the first release it changes in place, symbol <code>piperine_abi_1</code> and minor 0 included, and a compiled model is always rebuilt against the contract it is loaded by, never loaded against another. A layout is a size, an alignment and a list of fields, and each field is a <em>leaf</em>: a boolean, an unsigned or signed integer of 8, 16, 32 or 64 bits, a real of 32 or 64 bits, text held as UTF-8 bytes padded with zeros, or a text chosen at run time, held as a 32-bit index into the texts of the model. The layouts of the types you write in MSL follow from that:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>A pin of type</th><th>Layout</th></tr></thead>

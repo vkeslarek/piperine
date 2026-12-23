@@ -15,7 +15,7 @@ use crate::abi_source::AbiSource;
 use crate::cache::{Cache, CacheEntry, Key};
 use crate::compiled::{Compiled, CompiledReport};
 use crate::error::TranspileError;
-use crate::load::Loaded;
+use crate::load::{ExternalLibraries, Loaded};
 use crate::print::fused::FusedUnits;
 use crate::print::analog::chunks::BlockChunks;
 use crate::print::{LibraryPrinter, PrintedDesign};
@@ -48,30 +48,34 @@ impl Transpiler {
     /// `Error::Rejected` with the entries. A body runs when it has an `analog` block, a node
     /// with an initial potential, a digital form, an operating-point variable (§21 rule 5: a body `let` of a body
     /// with none of the others is written by its own `operating_point` function) or a param with a `where`, which
-    /// its device judges at every value the param takes, read by no other function or not (§23.1 rule 6).
+    /// its device judges at every value the param takes, read by no other function or not (§23.1 rule 6); an external body is
+    /// planned as its interface.
     pub fn new(ir: Arc<Ir>) -> Result<Transpiler, TranspileError> {
         let entries = ir.check();
         if !entries.is_empty() {
             return Err(TranspileError::Rejected(entries));
         }
         let planning = Instant::now();
-        let mut plans = Vec::new();
-        for body in ir.bodies() {
-            let observed = !BodyPlan::carried_observables(body).is_empty();
-            let checked = body.params().iter().any(|param| param.check.is_some());
-            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed || checked;
-            if !runs {
-                plans.push(None);
-                continue;
-            }
-            let plan = BodyPlan::build(body).map_err(|refused| {
-                TranspileError::Rejected(vec![Broken { item: format!("body {}", body.name()), origin: body.origin().clone(), what: refused.to_string() }])
-            })?;
-            plans.push(Some(plan));
-        }
+        let plans = ir.bodies().map(Transpiler::plan_of).collect::<Result<Vec<Option<BodyPlan>>, TranspileError>>()?;
         let units = FusedUnits::of(&ir, &plans);
         let derived = DerivePlan::of(&ir);
         Ok(Transpiler { ir, plans, units, derived, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0), block_bound: BlockChunks::BOUND })
+    }
+
+    /// The plan of `body`: the interface of an external body (its code is the library it links), the full plan of a
+    /// body that runs, none for any other.
+    fn plan_of(body: Body<'_>) -> Result<Option<BodyPlan>, TranspileError> {
+        let observed = !BodyPlan::carried_observables(body).is_empty();
+        let checked = body.params().iter().any(|param| param.check.is_some());
+        let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed || checked;
+        let planned = match body.external() {
+            Some(_) => BodyPlan::interface(body),
+            None if runs => BodyPlan::build(body),
+            None => return Ok(None),
+        };
+        planned.map(Some).map_err(|refused| {
+            TranspileError::Rejected(vec![Broken { item: format!("body {}", body.name()), origin: body.origin().clone(), what: refused.to_string() }])
+        })
     }
 
     /// The design's fusion plan: the domains whose units the library holds, after the bodies' own modules, and where
@@ -141,7 +145,8 @@ impl Transpiler {
     }
 
     /// Compiles the design with the compiler `settings` names, through the cache at
-    /// `settings.cache`, and loads it.
+    /// `settings.cache`, and loads it. The library each external module links is opened once per path, through a copy
+    /// under the cache, and each external body binds its device type after its descriptor is held to its interface.
     ///
     /// The cache key is the SHA-256 of the generated source, the runtime source, the embedded
     /// ABI sources, the output of `rustc -vV` and the flags. A hit invokes the compiler
@@ -159,9 +164,14 @@ impl Transpiler {
         let started = Instant::now();
         let printed = self.printed()?;
         let mut report = CompiledReport { plan: self.planned, transpile: started.elapsed(), ..CompiledReport::default() };
+        // the libraries external modules link are opened first: a missing or unopenable one stops the compile before
+        // the compiler runs
+        let at = Instant::now();
+        let cache = Cache::bounded(&settings.cache, settings.limit)?;
+        let external_libraries = ExternalLibraries::open(&self.ir, &cache)?;
+        report.load += at.elapsed();
 
         let rustc = Rustc::locate(settings)?;
-        let cache = Cache::bounded(&settings.cache, settings.limit)?;
         let runtime = Runtime::files();
         let (key, abi_key) = Self::cache_keys(&printed.source, &printed.tables, &runtime, rustc.version_text(), AbiSource::FILES);
 
@@ -192,7 +202,7 @@ impl Transpiler {
         };
         report.rustc_invocations = rustc.invocations();
         report.build = started.elapsed().saturating_sub(report.transpile + report.load);
-        Compiled::bind(self.ir.clone(), (&self.plans, &self.units, &self.derived), entry, loaded, report)
+        Compiled::bind(self.ir.clone(), (&self.plans, &self.units, &self.derived, external_libraries), entry, loaded, report)
     }
 
     /// The cache keys of a design: its own, then the ABI library's. A design's key is the SHA-256 of

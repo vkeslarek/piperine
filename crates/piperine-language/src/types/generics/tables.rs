@@ -17,9 +17,9 @@ pub(in crate::types) struct GenericsTables {
     pub(super) generic_item: Option<DeclarationId>,
     /// The module whose definition is being checked: a length over its params is recorded under it (`Types::body_obligations`).
     module: Option<DeclarationId>,
-    /// The value a placement or a template gives to a param or a port, while it is checked: a length over the params of the module
-    /// that takes it is recorded under the value (`Types::given_obligations`).
-    given: Option<GivenValue>,
+    /// The value a placement or a template gives to a param or a port, while it is checked: a length the module that takes it
+    /// declares is recorded under the value (`Types::given_obligations`).
+    given: Option<BodyExpressionId>,
     /// The arguments of the generic module whose placement is being connected: the ports are typed under it.
     pub(super) placement_substitution: Option<Substitution>,
     /// The arguments a bound writes for its trait, set for the call through it being typed (`bounds.rs`).
@@ -32,18 +32,9 @@ pub(in crate::types) struct GenericsTables {
     pub(in crate::types) length_under: Vec<(DeclarationId, ConstTerm)>,
 }
 
-/// A value given to a param or a port of a module.
-#[derive(Debug, Clone, Copy)]
-pub(in crate::types) struct GivenValue {
-    /// The value, as the placement or the template writes it.
-    pub(in crate::types) value: BodyExpressionId,
-    /// The module that declares the param or the port.
-    pub(in crate::types) module: DeclarationId,
-}
-
 impl GenericsTables {
     /// The module whose definition is being checked.
-    pub(super) fn module(&self) -> Option<DeclarationId> {
+    pub(in crate::types) fn module(&self) -> Option<DeclarationId> {
         self.module
     }
 
@@ -53,12 +44,12 @@ impl GenericsTables {
     }
 
     /// The value given to a param or a port that is being checked.
-    pub(super) fn given(&self) -> Option<GivenValue> {
+    pub(super) fn given(&self) -> Option<BodyExpressionId> {
         self.given
     }
 
     /// Set the value given to a param or a port that is being checked, and give the one it replaces.
-    pub(in crate::types) fn replace_given(&mut self, given: Option<GivenValue>) -> Option<GivenValue> {
+    pub(in crate::types) fn replace_given(&mut self, given: Option<BodyExpressionId>) -> Option<BodyExpressionId> {
         std::mem::replace(&mut self.given, given)
     }
 

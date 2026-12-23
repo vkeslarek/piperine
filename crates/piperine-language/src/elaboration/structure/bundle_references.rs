@@ -62,7 +62,7 @@ impl StructureLowering<'_, '_, '_> {
     /// What `expr` stands for in `scope`: a name through what it is bound to, a field or an element from what its chain starts at,
     /// a choice or a call through the fold of it. A name of no bundle gives its own declaration, which no chain of a bundle starts at.
     pub(in crate::elaboration) fn bundle_start(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> BundleStart {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.named_place(scope, expr);
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 Some(PomResolution::Declaration(named)) => self.named_start(scope, expr, named),
@@ -144,7 +144,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         match self.bundle_start(scope, init) {
             BundleStart::Place(place) => Some(BoundBundle::Place(place)),
-            BundleStart::Chosen(name) if matches!(self.state.design.expression_node(self.peel_parentheses(init)).kind, BodyExpressionKind::Path(_)) => scope.digital.bundles.get(&name).cloned(),
+            BundleStart::Chosen(name) if matches!(self.state.design.expression_node(self.named_place(scope, init)).kind, BodyExpressionKind::Path(_)) => scope.digital.bundles.get(&name).cloned(),
             BundleStart::Chosen(_) | BundleStart::NoBundle => None,
         }
     }

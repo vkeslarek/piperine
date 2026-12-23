@@ -111,7 +111,7 @@ impl Samples {
     fn field(record: &Record, name: &str) -> i64 {
         match record.fields.iter().find(|(label, _)| label == name).map(|(_, value)| value) {
             Some(ApiRecordField::Integer(value)) => *value as i64,
-            other => panic!("the `{}` record at {:e} s has no integer `{name}`: {other:?}", record.stream, record.time),
+            other => panic!("the `{}` record at {:e} s has no integer `{name}`: {other:?}", record.stream, record.time.expect("a time")),
         }
     }
 
@@ -160,7 +160,7 @@ fn every_regulated_check_passes_after_50_microseconds() {
     let failed = regulated.iter().filter(|record| !record.is_passing_check()).count();
     println!("pi_loop: {} `regulated` records, {failed} failed", regulated.len());
     assert!(!regulated.is_empty(), "the `regulated` check delivered no record");
-    assert!(regulated.iter().all(|record| record.time > Samples::SETTLED), "a `regulated` record before 50 us");
+    assert!(regulated.iter().all(|record| record.time.expect("a time") > Samples::SETTLED), "a `regulated` record before 50 us");
     assert_eq!(failed, 0, "a `regulated` check failed");
     assert_eq!(ran.checks.failed, 0, "a check of the run failed");
 }
@@ -175,7 +175,7 @@ fn one_loop_record_per_sample() {
     assert_eq!(records.len(), Samples::COUNT);
     for (m, record) in records.iter().enumerate() {
         let at = m as f64 * 1e-6 + 205e-9;
-        assert!((record.time - at).abs() < 1e-12, "the record of sample {m} at {:e} s, expected {at:e} s", record.time);
+        assert!((record.time.expect("a time") - at).abs() < 1e-12, "the record of sample {m} at {:e} s, expected {at:e} s", record.time.expect("a time"));
         for name in ["code", "err", "duty"] {
             assert!(record.fields.iter().any(|(label, _)| label == name), "sample {m} has `{name}`");
         }

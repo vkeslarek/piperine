@@ -123,6 +123,42 @@ fn return_and_question_mark_type_check() {
 }
 
 #[test]
+fn an_exit_is_an_operand_of_any_form() {
+    // §1.5.16: a `return`, a `break` and a `continue` fit any type their position asks for, so a form one of whose operands is one
+    // never gives a value and fits any type itself
+    let shapes = "struct Pair { a: f64, b: f64 }\nfn sum(a: f64, b: f64) -> f64 { a + b }\n";
+    for written in [
+        "1.0 + (return x)",
+        "-(return x)",
+        "x * (if x > 1.0 { return 2.0 } else { x })",
+        "sum(return x, 1.0)",
+        "sum(1.0, { return x; })",
+        "Pair { a: return x, b: 1.0 }.a",
+        "[x, return x][0]",
+        "[return x; 2][1]",
+        "(x, return x).0",
+        "[1.0, 2.0][return x]",
+        "(return x) as f64",
+        "(return x).abs()",
+        "if (return x) { 1.0 } else { 2.0 }",
+        "match (return x) { _ => 1.0 }",
+        "return (return x)",
+        "{ let y = return x; }",
+        "{ let y: f64 = return x; y }",
+        "{ let w = 0.0; w = return x; w }",
+        "{ let w = 0.0; w += return x; w }",
+        "{ let o: Option<f64> = Some(return x); 1.0 }",
+        "loop { let y = 1.0 + (break x); }",
+        "{ let w = x; for i in 0..3 { w = w + (if w > 2.0 { continue } else { 1.0 }); } w }",
+        "{ let w = x; for i in 0..3 { while (if w > 2.0 { break } else { true }) { w += 1.0; } } w }",
+    ] {
+        CheckedSource::assert_clean(&CheckedSource::source(&format!("{shapes}fn f(x: f64) -> f64 {{ {written} }}"), "let y = f(1.0);"));
+    }
+    // the operands are still checked, the value of the exit among them
+    CheckedSource::assert_refused(&CheckedSource::source("fn f(x: f64) -> f64 { 1.0 + (return true) }", "let y = f(1.0);"), "E0180", "expected `f64`");
+}
+
+#[test]
 fn return_outside_a_function_is_e0185() {
     // §1.8.11, §1.5.15: `return` and `?` belong to a function or a closure.
     CheckedSource::assert_refused(&CheckedSource::source("", "return;"), "E0185", "`return` outside a function or a closure");

@@ -172,6 +172,15 @@ fn the_waves_of_a_coupled_line_add_no_unknown() {
 }
 
 #[test]
+fn the_rate_of_a_signal_over_a_noise_reads_the_one_source() {
+    // the correlated noise of a transistor: one source read along two paths, one through the `ddt` of a signal, both in an arm
+    let block = "let shared = if c > 0.0 { white_noise(1e-18, \"corl\") } else { 0.0 }; v(q) +> shared; if v(a) > 0.5 { i(a, o) +> 2.0 * shared; i(o, gnd) +> 1e-9 * ddt(q); }";
+    let ir = Signals::design("signal q: VSignal;", block);
+    let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
+    assert_eq!((body.noise_sources().len(), body.derivatives().len()), (1, 1), "{}", Signals::solved(&ir));
+}
+
+#[test]
 fn a_field_of_a_value_named_as_a_signal_adds_no_unknown() {
     // `at.seen` is the field of the struct `at` holds: no module reads the signal `seen` of another by it
     let source = "struct Point { seen: f64 }\nfn point(x: f64) -> Point { Point { seen: x } }\n\
@@ -204,4 +213,32 @@ fn a_signal_whose_past_another_module_reads_keeps_its_unknown() {
     let top = ir.instance_at("Top").expect("the top");
     let reached = top.body().nodes().iter().position(|node| node.name == "m.r").expect("`Top` reaches `m.r`");
     assert_eq!(top.node(reached).expect("a bound node").path(), "Top.m.r");
+}
+
+#[test]
+fn a_signal_a_let_of_a_generation_reads_keeps_its_unknown_for_a_parent() {
+    // §8.2.23, §8.2.25: `m.s[1]` is evaluated in the reader's context, which reaches the node `q` of the placement; so is a name a
+    // pattern takes out of a whole value, at any depth of generation
+    let nodes = |item: &str, read: &str| {
+        let source = format!(
+            "fn pair(x: f64) -> (f64, f64) {{ (x, 2.0 * x) }}\nmodule M(a: Electrical) {{ signal q: VSignal; signal r: VSignal; {item} }}\n\
+             analog for M {{ v(q) +> 2.0 * v(a, gnd); v(r) +> 3.0 * v(a, gnd); i(a, gnd) +> 1m * (v(q) + v(r)); }}\n\
+             module Top() {{ signal a: Electrical; signal o: Electrical; let m = M(a); }}\nanalog for Top {{ v(a, gnd) +> 1.0; v(o, gnd) +> {read}; }}"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        let top = ir.instance_at("Top").expect("the top");
+        assert!(top.body().nodes().iter().any(|node| node.name == "m.q"), "`Top` reaches `m.q`: {item}");
+        Signals::nodes(&ir)
+    };
+    assert_eq!(nodes("for k in 0..2 { pub let s = v(q) * (k as f64 + 1.0); }", "m.s[1]"), ["a", "q"], "`r` is read by its module alone");
+    assert_eq!(nodes("for k in 0..2 { if k == 1 { for j in 0..2 { pub let s = v(q) * (j as f64 + 1.0); } } }", "m.s[1][0]"), ["a", "q"]);
+    assert_eq!(nodes("if true { pub let (x, y) = pair(v(q)); }", "m.y"), ["a", "q"]);
+}
+
+#[test]
+fn a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression() {
+    // §6 rule 19: `v(q)` is the expression of its one contribution, so the body gives the row the written expression gives
+    let through = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> v(q);");
+    let written = Signals::design("", "i(a, o) +> c * v(a, o);");
+    assert_eq!(Signals::solved(&through), Signals::solved(&written));
 }

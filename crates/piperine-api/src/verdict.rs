@@ -137,7 +137,8 @@ mod tests {
     impl VerdictRecord {
         fn check(name: &str, pass: ApiRecordField) -> Record {
             Record {
-                time: 1e-6,
+                time: Some(1e-6),
+                point: None,
                 microstep: 0,
                 instance: "Top.mon".into(),
                 stream: "checks".into(),
@@ -148,16 +149,17 @@ mod tests {
         }
 
         fn other(stream: &str) -> Record {
-            Record { time: 0.0, microstep: 0, instance: "Top.mon".into(), stream: stream.into(), fields: vec![("pass".into(), ApiRecordField::Bool(false))], iteration: None, analysis: None }
+            Record { time: Some(0.0), point: None, microstep: 0, instance: "Top.mon".into(), stream: stream.into(), fields: vec![("pass".into(), ApiRecordField::Bool(false))], iteration: None, analysis: None }
         }
 
         fn sim(fields: Vec<(String, ApiRecordField)>) -> Record {
-            Record { time: 2e-9, microstep: 0, instance: "Top.m".into(), stream: "sim".into(), fields, iteration: None, analysis: None }
+            Record { time: Some(2e-9), point: None, microstep: 0, instance: "Top.m".into(), stream: "sim".into(), fields, iteration: None, analysis: None }
         }
 
         fn target(name: &str, margin: ApiRecordField) -> Record {
             Record {
-                time: 1e-6,
+                time: Some(1e-6),
+                point: None,
                 microstep: 0,
                 instance: "Top.mon".into(),
                 stream: "checks".into(),

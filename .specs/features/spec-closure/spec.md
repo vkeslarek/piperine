@@ -1045,7 +1045,7 @@ generated items to be what the tool does.
 2. IF two sites anywhere in the design write one stream with a field of the same name and different types THEN the system SHALL report `E0605`, and sites with disjoint field names SHALL be legal.
 3. WHEN a stream name is identifiers joined by `.` (`mylib.trace`) THEN the system SHALL accept it as one flat name, and IF it is anything else THEN the system SHALL report `E0607`.
 4. WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream.
-5. WHEN the simulator writes a record of its own (a `force` record, a run-time warning) THEN it SHALL write it on `sim`.
+*AC 5 (the record of a host `force` or `release` on `sim`, §19 rule 2 and §23.1.3) moved to the `host-iii` feature with H19, because `force` and `release` are that feature's calls (the orchestrator's ruling of 2026-12-23, PARA REVISAO by the user); a run-time warning on `sim` is DIAG-03 AC 3. AC 6 keeps its number.*
 6. WHEN a model writes `emit("log", ..)` THEN the system SHALL accept it; `log` SHALL NOT be reserved.
 
 **STRM-02. What a record carries (F4; CD-68).**
@@ -1260,6 +1260,7 @@ that runs give the results the spec states.
 1. WHEN `cross(a, b)` has no `etol` THEN its default SHALL be the `ABSTOL` of the potential of the nature of `a` (amendment A4: the operand is a carrier, so the quantity is one by construction and the case "else the session default" of CD-104 has no program).
 2. IF a `switch` branch joins two floating nodes with an undriven control THEN the solve SHALL fail with `E0503` and SHALL NOT panic.
 3. WHEN a `dc` sweep runs a design with a record stream THEN the system SHALL deliver the records, one group per point.
+4. WHEN a `dc` sweep writes a record THEN the record SHALL carry the point (the swept param's path and value) and no time, a printed record SHALL start with `@<swept param>=<value>`, and a `finish` SHALL end the sweep at its point.
 
 **Independent Test**: one test from source per AC through `Session`; the ABI cases through `piperine-device-fixtures`.
 

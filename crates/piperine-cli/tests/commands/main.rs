@@ -2,6 +2,7 @@
 
 mod analyses;
 mod commands;
+mod cosim;
 mod info;
 mod integrated;
 mod options;

@@ -99,7 +99,7 @@ impl ExplicitRecords {
 
     /// The instants of `records`, in nanoseconds rounded to a tenth.
     fn nanoseconds(records: &[Record]) -> Vec<f64> {
-        records.iter().map(|record| (record.time * 1e10).round() / 10.0).collect()
+        records.iter().map(|record| (record.time.expect("a time") * 1e10).round() / 10.0).collect()
     }
 
     /// Every record of the 4 ns transient of `top` of `plain_values.msl`, decoded as the host decodes it.
@@ -188,11 +188,11 @@ fn the_first_commit_is_a_change() {
     // value (`= 7`) and for the default of a type (`None`): `changed()` fires once, at time 0
     let written = ExplicitRecords::stream("WrittenBench", "changed");
     assert_eq!(written.len(), 1, "one change, at the start: {written:?}");
-    assert_eq!(written[0].time, 0.0, "at (0, 0)");
+    assert_eq!(written[0].time.expect("a time"), 0.0, "at (0, 0)");
     assert_eq!(written[0].fields[1].1, ApiRecordField::Integer(7), "the value committed");
     let defaulted = ExplicitRecords::stream("DefaultBench", "optional_changed");
     assert_eq!(defaulted.len(), 1, "one change, at the start: {defaulted:?}");
-    assert_eq!(defaulted[0].time, 0.0, "at (0, 0)");
+    assert_eq!(defaulted[0].time.expect("a time"), 0.0, "at (0, 0)");
 }
 
 #[test]

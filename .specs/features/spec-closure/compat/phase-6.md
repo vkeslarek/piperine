@@ -266,8 +266,25 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
   one over an array runs.
 - Any other loop is folded, or is lowered as the loop it is and runs in the guard, once per disjunct. One that never ends is `E0106`
   when it folds.
-- Still `P0001` (`FormOfEvent`): an exit inside an operand (`f(if s { return e } else { 1 })`), and an aggregate with an assigned event
-  part read whole as a value (`NameAsEvent`).
+- T905, accepted-after: an exit inside an operand (`a + (if c { break } else { b })`, `f(return x)`, `-(return x)`) anywhere, which was
+  `P0001`, `P0004`, or `E0180`, `E0182` and `E0161` naming `!`. The operands before it run first. A form one of whose operands is an
+  exit is of type `!` and fits any type.
+- T905, changed: a `break` or a `continue` under an `if let` or a `let .. else` in an unrolled `analog` loop was taken as decided at
+  elaboration, whatever the run chose, silently; the run decides it.
+- T907, refused-after: a length read through an instance (`let x: [f64; 2] = c.t` where `c` has `n: 3`), and a length over `n` nested in
+  the block of a module that places itself, passed in silence; both are `E0180`. A template placed by another module was `P0004`, and
+  is `E0180` at the value written.
+- T907, accepted-after: `[1.0; m]` in a template or a block (`P0001`, or `E0180` in a module that places itself), and an item of an
+  instance whose length is over a param, held by a `let` (`P0001`).
+- T908, accepted-after: a const argument inferred from the length a param or a port of a placed module declares (`C { n: 3, t: make() }`),
+  which was `P0001`.
+- T907, PARA REVISAO: a length read through the instances of a generation is one length: where they have different ones it is `E0180`.
+  A length written in an arm of a generation `if` that a body does not elaborate is not compared.
+- T905, PARA REVISAO: §1.5.16 says that a form one of whose operands never produces a value never produces one, and §1.8.10 that the
+  condition of a `while` and the sequence of a `for` stand outside their loop, as the check already had it: an exit there is of the
+  loop around it.
+- T906, accepted-after: an aggregate with an assigned event part, or one a pattern took out of another, read whole as a value, which
+  was `P0001` (`NameAsEvent`): each part is what it holds now.
 - Re-pinned: `elab_digital::digital::an_event_function_that_emits_or_loops_without_end_is_refused_by_name` (its `while false { }`,
   `if let` and pattern `let` elaborate now, asserted in `event_functions.rs`; a `loop` the run ends is `E0416`), and
   `elab_analog::analog::a_device_site_after_an_exit_held_by_a_flag_is_refused_by_name`, renamed `.._is_enabled_where_no_exit_was_taken`.

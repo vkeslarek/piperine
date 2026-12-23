@@ -9,7 +9,7 @@
 use super::DigitalLowering;
 use piperine_ir::{AggregateData, IrOrigin, TypeConstant, NodeArray, ValueType};
 
-use crate::elaboration::constants::Bindings;
+use crate::elaboration::constants::{Bindings, PlacedLength};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::generated_arrays::{AbsentElement, GeneratedPlaces};
 use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
@@ -248,6 +248,11 @@ impl DigitalLowering<'_, '_, '_> {
                     Ok(piperine_ir::TypeConstant::Integer(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
                     // the array of a generation `for` over an array, a range held by a name or an iterator: its elements
                     _ => self.state.constants.element_count(*expr, bindings).map_err(|_| LengthFault::NotConstant)?,
+                },
+                // the length of an item of an instance, read through it
+                Length::Generic(crate::types::ConstTerm::Placed(placed)) => match bindings.placed(placed) {
+                    Some(PlacedLength::One(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
+                    Some(PlacedLength::Several) | None => return Err(LengthFault::NotConstant),
                 },
                 Length::Generic(_) => return Err(LengthFault::NotConstant),
             };

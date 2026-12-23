@@ -202,7 +202,7 @@ fn resolution_rounds_an_at_to_its_tick() {
         let max_step = overrides.resolution.unwrap_or(1e-7);
         let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(max_step), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(records.len(), 1, "{records:?}");
-        records[0].time
+        records[0].time.expect("a time")
     };
     let stop = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), ..RequestOverrides::default() };
     let rounded = time_of(RequestOverrides { resolution: Some(1e-6), ..stop.clone() });
@@ -345,7 +345,7 @@ impl LongRun {
     fn instants(&self, stream: &str) -> Vec<f64> {
         let overrides = RequestOverrides { top: Some("Top".into()), max_step: Some(0.25), analysis: Some("transient".into()), stop: Some(self.seconds as f64 + self.past), ..RequestOverrides::default() };
         let (_, records) = OptionsSession::run(SLOW_DESIGN, overrides).unwrap_or_else(|f| panic!("{f}"));
-        records.iter().filter(|r| r.stream == stream).map(|r| r.time).collect()
+        records.iter().filter(|r| r.stream == stream).map(|r| r.time.expect("a time")).collect()
     }
 
     /// Asserts that every instant of `stream` lies within `tolerance` seconds of `want`'s.

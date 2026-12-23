@@ -27,8 +27,8 @@ pub(in crate::elaboration) enum SymbolicTarget {
     Result,
     /// The names of the pattern of a `let`.
     Pattern(PatternId),
-    /// The name of an assignment.
-    Name(DeclarationId),
+    /// The expression that reads it, of which it is the operand `.0`: held until that expression runs.
+    Operand(BodyExpressionId),
 }
 
 /// What an expanded body still has to run; the next step is the last of the list.
@@ -40,6 +40,8 @@ pub(in crate::elaboration) enum SymbolicStep {
     Expression { expression: BodyExpressionId, target: SymbolicTarget },
     /// The next pass of a loop, where a `continue` lands.
     Pass(SymbolicPass),
+    /// The end of the operand `.0`, which gave `()` when nothing holds a value of it.
+    OperandEnd(BodyExpressionId),
     /// The end of a loop, where a `break` lands, and what takes the value it carries.
     LoopEnd(SymbolicTarget),
 }
@@ -55,6 +57,8 @@ pub(in crate::elaboration) struct SymbolicPass {
     pub(in crate::elaboration) end: Option<i128>,
     /// The array a `for` goes over, as it was where the loop began.
     pub(in crate::elaboration) sequence: Option<EventSourceBinding>,
+    /// Whether what the condition of a `while` tests ran for this pass and is held. An exit in it leaves the loop around this one.
+    pub(in crate::elaboration) tested: bool,
 }
 
 /// Where a step leaves the run: the body is done with a value, or the next step runs.

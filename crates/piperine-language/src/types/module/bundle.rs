@@ -77,7 +77,8 @@ impl ModuleTyping<'_, '_> {
         };
         for source in sources {
             if self.bundle_struct_of(source.declaration) != wanted || self.state.design.element_levels(source.declaration) != source.elements.len() {
-                self.coded(file, "E0251", span, format!("a bundle of another type or shape is connected to the input {} of `{}` (§7 rule 14)", position + 1, self.struct_name(wanted)), "bundle of another type");
+                let message = format!("a bundle of another type or shape is connected to the input {} of `{}` (§7 rule 14)", position + 1, self.struct_name(wanted));
+                self.coded(file, "E0251", span, message, "bundle of another type");
                 return;
             }
             self.element_indexes(&source);

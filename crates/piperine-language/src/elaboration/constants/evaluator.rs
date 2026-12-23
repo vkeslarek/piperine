@@ -11,6 +11,7 @@ mod flow_reads;
 mod function_constants;
 mod function_results;
 mod generated;
+mod given_lengths;
 mod methods;
 mod names;
 mod numbers;
@@ -33,6 +34,7 @@ mod templates;
 pub use composite::{CompositeKind, ConstTree};
 pub(in crate::elaboration) use control::ArmValue;
 pub use presence::{GivenInput, ProbedTag};
+pub(in crate::elaboration) use given_lengths::{GivenLength, GivenParams};
 
 use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
@@ -42,7 +44,7 @@ use crate::pom::{DeclarationId, Design};
 use crate::types::Types;
 use composite::Composite;
 use control::FnValue;
-use super::{Bindings, ConstFault, FaultExit};
+use super::{Bindings, ConstFault, FaultExit, PlacedLength};
 
 /// The evaluator: one per elaboration run, so a `const` item is folded once per run.
 pub struct ConstEval<'d, 't> {
@@ -197,7 +199,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The integer the const term `term` is in the instance being lowered, `None` for a parameter nothing gives and for an
     /// expression that does not fold. One read from another generic item folds over the arguments it is given.
-    pub(super) fn number_of(&self, term: &ConstTerm) -> Option<i128> {
+    pub(in crate::elaboration) fn number_of(&self, term: &ConstTerm) -> Option<i128> {
         match term {
             ConstTerm::Value(number) => Some(*number),
             ConstTerm::Param(parameter) => match self.substitution.get(*parameter) {
@@ -212,8 +214,26 @@ impl<'d, 't> ConstEval<'d, 't> {
                 };
                 self.types.fold_with(given.expression(), given.values(&|argument| self.number_of(argument), &levels)).and_then(|count| i128::try_from(count).ok())
             }
+            ConstTerm::Placed(placed) => match self.frame_params.placed(placed)? {
+                PlacedLength::One(number) => Some(number),
+                PlacedLength::Several => None,
+            },
             ConstTerm::Width(parameter) => self.parameter_width(*parameter).map(i128::from),
             ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
+        }
+    }
+
+    /// The number the const term `term` is over `params`, a `bool` as 0 or 1: an expression has the value the evaluator gives it, which
+    /// wraps at the type it is written with (§1 rule 6), else the one it folds to.
+    pub(in crate::elaboration) fn term_value(&mut self, term: &ConstTerm, params: &Bindings) -> Option<i128> {
+        match term {
+            ConstTerm::Bool(flag) => Some(i128::from(*flag)),
+            ConstTerm::Expression(expression) => match self.value(*expression, params) {
+                Ok(TypeConstant::Integer(number)) => Some(number),
+                Ok(TypeConstant::Bool(flag)) => Some(i128::from(flag)),
+                _ => self.number_of(term),
+            },
+            _ => self.number_of(term),
         }
     }
 
@@ -416,6 +436,9 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What `expr` folds to as it is written, before any lift.
     fn fold_written(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if let Some(held) = self.held_operand(expr, bindings) {
+            return held;
+        }
         let kind = self.design.expression_node(expr).kind.clone();
         match &kind {
             BodyExpressionKind::Literal(lit) => self.literal(expr, &lit.kind),

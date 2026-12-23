@@ -55,7 +55,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**708 tasks in fifteen phase numbers** (the design `params-once.md` added T910 to T913 (6g), 2026-12-23; the growth, fault and function-value lanes of phase 6 added T772 to T779, T782, T850 to T853, T880 to T897, 2026-12-23; the lane `sc-parser-leak` added sub-phase 6j, T771, the lane of 7c T790 and T791, and the lanes `sc-8a` and `sc-8b` T810 and T811 (8a, the gap `mcu-cosim` opened for phase 8 and two silent values found under T338) and T820 and T821 (8b), 2026-12-23; the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the hand back of lane sc-7d added T800 and T801 (7d), 2026-12-23, and its join T898 and T899 (7d), 2026-12-23; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**715 tasks in fifteen phase numbers** (the design `params-once.md` added T910 to T913 (6g), 2026-12-23; the growth, fault and function-value lanes of phase 6 added T772 to T779, T782, T850 to T853, T880 to T897, 2026-12-23; the lane `sc-parser-leak` added sub-phase 6j, T771, the lane of 7c T790 and T791, and the lanes `sc-8a` and `sc-8b` T810 and T811 (8a, the gap `mcu-cosim` opened for phase 8 and two silent values found under T338) and T820 and T821 (8b), 2026-12-23; the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the hand back of lane sc-7d added T800 and T801 (7d), 2026-12-23, and its join T898 and T899 (7d), 2026-12-23, and the review of the rewritten SPICE models T901 and T902 (7d), 2026-12-23; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -153,14 +153,14 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657, T853, T880, T881, T882, T883, T884, T885 | 27 |
-| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782, T851, T852, T886–T892, T897, T910–T913 | 35 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782, T851, T852, T886–T892, T897, T905, T906, T907, T908, T910–T913 | 39 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
 | 6j | The parser frees its grammar | T771 | 1 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
 | 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608, T790, T791 | 13 |
-| 7d | A4: a past belongs to a carrier | T488–T501, T800, T801, T898, T899 | 18 |
+| 7d | A4: a past belongs to a carrier | T488–T501, T800, T801, T898, T899, T901, T902, T920 | 21 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343, T810, T811 | 18 |
 | 8b | `where` is the one check form (F2) | T344–T352, T820, T821 | 11 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
@@ -176,7 +176,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**704 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 184, 7: 47, 8: 35, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**706 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 184, 7: 49, 8: 35, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1874,6 +1874,11 @@ T280 -> T851
 T659 -> T851
 T851 -> T852
 T660 -> T897
+T907 -> T908
+T897 -> T907
+T278 -> T905
+T906 -> T905
+T278 -> T906
 T897 -> T910
 T897 -> T911
 T910 -> T912
@@ -1883,11 +1888,11 @@ T912 -> T913
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T851, T852, T778, T886, T887, T888, T889, T890, T891, T892, T897 | T773 (IR: tangents) |
+| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T851, T852, T778, T886, T887, T888, T889, T890, T891, T892, T897, T905, T906, T907, T908 | T773 (IR: tangents) |
 | IR: tangents | T772, T773, T774, T782 | — |
 | params once | T910, T911, T912, T913 | T897 (front end: elaboration) |
 
-**Merge point 6g**: after T296, T852, T897 and T913, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6g**: after T296, T852, T908 and T913, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6h: The `Value` and `Analog` families; one evaluator
 
@@ -2089,11 +2094,14 @@ T501 -> T800
 T800 -> T801
 T801 -> T898
 T898 -> T899
+T899 -> T901
+T901 -> T902
+T902 -> T920
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T488, T499, T800, T801, T898, T899 | T496, T498, T501 |
+| front end: elaboration | T488, T499, T800, T801, T898, T899, T901, T902, T920 | T496, T498, T501 |
 | piperine-api | T489 | T488 |
 | std | T490 | T488 |
 | std::spice | T491, T500 | T490, T498 |
@@ -2104,7 +2112,28 @@ T898 -> T899
 | piperine-abi and the analog solver | T496 | T488 |
 | front end: checker | T497, T498 | T491, T492, T493, T494, T495 |
 
-**Merge point 7d**: after T899, every lane of 7d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 7d**: after T920, every lane of 7d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+
+#### T920: A `let` of a generation keeps the signal a parent reads through it
+
+**What**: Found by the review of phase 7. The search for the signals another module reads looked only at the `let`s written straight in the module body, so a `pub let` inside a generation `for` or `if`, or one a pattern takes out of a whole value, lost its signal and the parent's read ended in an internal error. It walks them at any depth. A generated `let` read whole now has one part for each iteration of the outer `for`, those whose inner `for` runs no time included. The test T488 names is written.
+**Where**: `crates/piperine-language/src/elaboration/analog/explicit_nodes.rs`
+**Depends on**: T902
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `explicit_nodes::a_signal_a_let_of_a_generation_reads_keeps_its_unknown_for_a_parent` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression` (T488) passes (`lang-elab-analog`)
+- [ ] `generation::a_let_under_an_inner_for_of_no_iteration_is_an_array_of_empty_arrays` passes (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/explicit_nodes.rs`
+**Gate**: Build; Run lang-elab-analog; Run lang-elab-structure
+**Commit**: `fix(lang): a generated let keeps the signal a parent reads`
+
+---
 
 ### Phase 8a: Phase 8 opens; who drives (T2)
 
@@ -2405,6 +2434,7 @@ T409 -> T412
 T394 -> T413
 T394 -> T414
 T400 -> T415
+T415 -> T792
 T398 -> T416
 T402 -> T416
 T403 -> T416
@@ -2419,17 +2449,18 @@ T412 -> T416
 T413 -> T416
 T414 -> T416
 T415 -> T416
+T792 -> T416
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| piperine-api | T404, T406, T407, T415 | — |
+| piperine-api | T404, T406, T407, T415 | T792 |
 | piperine-transpile | T405 | — |
 | piperine-project | T408 | — |
 | piperine-abi | T409, T410, T411 | — |
 | piperine-solver | T412, T413 | T409 |
 | piperine-analog-solver | T414 | — |
-| front-end tests and ledgers | T416 | T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415 |
+| front-end tests and ledgers | T416 | T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415, T792 |
 
 **Merge point 10b**: after T416, every lane of 10b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -11643,6 +11674,94 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T906: An aggregate with an assigned event part is read whole
+
+**What**: `let p = (c.rise(), e); p.0 = s.rise(); on(p)` was `P0001` (`NameAsEvent`), as was a name a pattern took out of an aggregate, read whole. The value of a name that stands for a source that holds an event is that source read where it was bound, taken apart by the path the name holds, with each part assigned since as what it holds now: one of a tuple, a struct or an array, at any depth, an assignment of the whole in the place of those before it. The field of a variant is a part of its own (`Payload`), so a name bound by the pattern of an enum is read by the variant it was taken from.
+**Where**: `crates/piperine-language/src/elaboration/digital/event_part_values.rs`
+**Depends on**: T278
+**Requirement**: REF-03
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `event_values::an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now` passes for a part of a tuple, of a tuple in a struct, of an array, of the payload of an `Option`, and an assignment of the whole (`lang-elab-digital`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/event_values.rs`
+**Gate**: Build; Run lang-elab-digital
+**Commit**: `feat(lang): read an aggregate with an assigned event part whole`
+
+---
+
+#### T905: An exit inside an operand is lowered as one in statement position
+
+**What**: `a + (if c { return x } else { y })`, `f(break)`, `let z = 1.0 + (match w { .. => break, .. })` and the like were `P0001`, `P0004` or, `!` meeting a type, `E0180`. One table gives the operands of every form in the order they run (`BodyWalk::operands`, §1.5.18). A form one of whose operands is an exit is the operands before it and the exit, of type `!` (§1.5.16). In a compiled loop, a function and a reaction the exit leaves where it stands; in an unrolled loop, where it sets a flag, and in a function that returns an `Event`, each operand up to the last that may leave is held first, in order, and what reads them runs where none left. A `return` of an inlined function inside a loop leaves each loop before the value of that loop is read. An exit in the condition of a `while` or in the sequence of a `for` leaves the loop around it (§1.8.10): the printer writes it with the label of that loop, and the dependency walk of the IR counts it for that loop. A `break` under an `if let` or a `let .. else` of an unrolled loop, which was taken as decided at elaboration, is one the run decides.
+**Where**: `crates/piperine-language/src/elaboration/value/operand_exits.rs`
+**Depends on**: T278, T906
+**Requirement**: REF-03
+**Touches**: front end, IR, transpiler
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `control::an_exit_is_an_operand_of_any_form` passes: each form of an operand takes an exit, and the value of the exit is still checked (`lang-types-patterns`)
+- [ ] `control::an_exit_in_an_operand_runs_after_the_operands_before_it` passes: 23 007 201.5 in a param value, and in an analog body and a reaction the function returns with no call written after the exit (`lang-elab-values`)
+- [ ] `control::a_return_in_a_loop_leaves_the_inlined_function_around_it` passes (`lang-elab-values`)
+- [ ] `event_functions::an_event_function_runs_an_operand_up_to_its_exit` passes (`lang-elab-digital`)
+- [ ] `control::an_exit_in_the_condition_of_a_while_decides_the_loop_around_it` passes (`ir-model`)
+- [ ] `control::an_exit_in_the_condition_of_a_while_leaves_the_loop_around_it` passes: 0, 15, 25 and 35, and one label (`transpile-print`)
+- [ ] `loop_exits::an_exit_in_an_operand_leaves_after_the_operands_before_it` passes: the fourteen outputs of `operand_exits.msl`, unrolled and compiled, are the values by hand (`parity-behavior`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_behavior/loop_exits.rs`
+**Gate**: Build; Run lang-types-patterns; Run lang-elab-values; Run lang-elab-digital; Run ir-model; Run transpile-print; Run parity-behavior
+**Commit**: `feat(lang): lower an exit inside an operand`
+
+---
+
+#### T907: A length over a param of a module is read where the param belongs
+
+**What**: A length of an item read through an instance (`c.t` of `t: [f64; n]`) and the length a param of a placed module declares were the bare `n` of that module, read with the params of whichever body compared them. A template written in one module and placed by another was skipped (`P0004` later); `let x: [f64; 2] = c.t` with `c` of `n: 3` passed; in a module that places itself a length nested in the block (`g::<{ n }>([1.0, 2.0])`) was read with the `n` given, not its own, and passed, and the correct `t: [1.0; n - 1]` was refused. A const term of a placed module now keeps the placement it is read through (`ConstTerm::Placed`): what a placement gives is compared under the params it gives, a template keeps the type and the lengths of its values where it is folded, and the lengths a body reads through its instances are folded before it is lowered. Two that differ are `E0180` at the place written; an arm of a generation the body does not elaborate compares nothing.
+**Where**: `crates/piperine-language/src/types/generics/placed_term.rs`
+**Depends on**: T897
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `generic_modules::a_length_in_a_template_is_read_where_the_template_is_written` passes: through a param of another module, a default and a function, three elements elaborate and two are `E0180` (`lang-elab-structure`)
+- [ ] `generic_modules::a_length_read_through_an_instance_is_the_one_of_that_instance` passes: held by a `let`, handed to a function, chosen beside another instance's, and through the child of a child (`lang-elab-structure`)
+- [ ] `generic_modules::a_module_that_places_itself_keeps_its_params_apart_from_those_it_gives` passes (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
+**Gate**: Build; Run lang-elab-structure
+**Commit**: `fix(lang): read a length of a placed module through its placement`
+
+---
+
+#### T908: A const argument is inferred from the length a param of a placed module declares
+
+**What**: In `C { n: 3, t: make() }` with `t: [f64; n]` and `fn make<const N: usize>() -> [f64; N]`, the expected type gives `N` the `n` of the placement (§1.5, P5.2), which the check held and the elaborator had no value for: it was refused. The lengths wanted of what a placement or a template gives are folded before those values are, each over the params it reads: what the block gives them wherever it is written, a default, or the template placed.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator/given_lengths.rs`
+**Depends on**: T907
+**Requirement**: EVAL-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `generic_modules::a_const_argument_is_inferred_from_the_length_a_param_declares` passes: six placements elaborate with `make()` and are `E0180` with `make::<2>()`, and the array given has three elements (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/generic_modules.rs`
+**Gate**: Build; Run lang-elab-structure
+**Commit**: `feat(lang): infer a const argument from the length of a param`
+
+---
+
 #### T910: The values of a body that read params alone
 
 **What**: `PreparedValues` (design `params-once.md` §1, §2): the side table that names, for an `analog` body, the expressions whose reads are constant between two changes of the parameter cone, the statements the function no longer runs, and the steps that compute them. The `Ir` answers which expression can fault.
@@ -13717,6 +13836,48 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Commit**: `fix(lang): a past read by a parent keeps its node`
 
 ---
+
+#### T901: A `ddx` through a signal that keeps its unknown
+
+**What**: A derivative that met a probe of an explicit signal the solver holds an unknown for took it as constant, so a parent that read `m1.analog.gm` changed `gm`, and the models that name their own `analog` values reported 0 for the terms through those signals. Appendix C.1.2 note 7 says the unknown changes no meaning: the probe moves as the value contributed to the signal, through signals of signals and at every order. The value is held by a local ahead of the reads; a reader of a child's `analog` `let` computes it too; where it has no name the `ddx` is refused by name (GAPS L118). Found by the review of the rewritten SPICE models, 2026-12-23. **PARA REVISAO**: §14.2.3 now lists the explicit node among the leaves.
+**Where**: `crates/piperine-ir/src/differentiate/signals.rs`, `crates/piperine-language/src/elaboration/analog/signal_values.rs`, `crates/piperine-language/src/elaboration/analog/contributed_signals.rs`, `crates/piperine-language/src/elaboration/structure/reach/analog_reads.rs`
+**Depends on**: T899
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end; IR
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `tangent_pass::a_probe_of_a_signal_moves_as_the_local_that_holds_its_value` passes (`ir-model`)
+- [ ] `tangent_pass::a_signal_whose_value_has_no_name_is_refused` passes (`ir-model`)
+- [ ] `analog_reach::a_parent_that_reads_a_derivative_through_signals_changes_nothing` passes (`api-session`)
+- [ ] `analog_reach::a_derivative_of_a_read_follows_the_signals_of_the_child` passes (`api-session`)
+
+**Tests**: unit: `crates/piperine-ir/tests/model/tangent_pass.rs`; integration: `crates/piperine-api/tests/session/analog_reach.rs`
+**Gate**: Build; Run ir-model; Run api-session; Run lang-refusals; Run lang-elab-analog
+**Commit**: `fix(lang): ddx follows a signal that keeps its unknown`
+
+---
+
+#### T902: A rate no arm of the analysis reads does not limit its steps
+
+**What**: Since 7d a past is the carrier's and its state is held whatever arm reads it, so the rates the SPICE models read in their small-signal arm (`!analysis(Analysis::Transient)`) entered the truncation test of a transient, where nothing reads them. Where every read of a derivative site stands under conditions on `analysis(kind)` alone, which hold or not for the whole of an analysis (§14.4.1), the state is 0 in an analysis none of them admits. **PARA REVISAO**: §17.2 rule 1 says so.
+**Where**: `crates/piperine-language/src/elaboration/analog/idle_rates.rs`
+**Depends on**: T901
+**Requirement**: HIST-02, COMPAT-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `history::a_rate_no_arm_of_the_analysis_reads_has_no_error` passes (`lang-elab-analog`)
+- [ ] `explicit_nodes::the_rate_of_a_signal_over_a_noise_reads_the_one_source` passes (`lang-elab-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_analog/history.rs`
+**Gate**: Build; Run lang-elab-analog
+**Commit**: `fix(lang): an idle rate does not limit the step`
+
+---
 ### Phase 8a: Phase 8 opens; who drives (T2)
 
 #### T328: Phase 8 census of programs that change
@@ -14975,22 +15136,22 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
-#### T383: The simulator's own records on `sim`
+#### T383: The simulator's own records on `sim` (withdrawn)
 
-**What**: A `force` record is written on `sim`; the run-time warning is T366's. Lands the text of Part VI §19 rules 2, 4 and 14 (the simulator's own records, `force`/`release`, go to `sim`; draft `amendment/part_vi_io.md`), held back from phase 0.
-**Where**: `crates/piperine-api/src/records/sim.rs`
+**What**: Withdrawn (the orchestrator's ruling of 2026-12-23, PARA REVISAO by the user). The run-time warning is T366's, the text of Part VI §19 rules 2, 4 and 14 has landed with sub-phase 9a and 9c, and what was left, the record of a host `force` or `release` on `sim`, needs calls that only `host-iii` makes (H19): STRM-01 AC 5 and its check moved there, and this task builds nothing.
+**Where**: nothing
 **Depends on**: T379, T366
 **Requirement**: STRM-01
-**Touches**: host (api)
-**Executor**: Sonnet
+**Touches**: none
+**Executor**: none
 
 **Done when**:
 
-- [ ] C270 (STRM-01 AC 5): `streams::strm01_ac5_simulator_writes_record_own_force_record_run` passes (`api-records`)
+- [x] withdrawn: no check; C270 left with STRM-01 AC 5
 
-**Tests**: integration: `crates/piperine-api/tests/records/streams.rs`
-**Gate**: Build; Run api-records
-**Commit**: `feat(api): the simulator's records on sim`
+**Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); withdrawn, it changes only the records under `.specs/`
+**Gate**: Build
+**Commit**: none: withdrawn (the withdrawal is the commit `docs(specs): move strm-01 ac 5 to host-iii`)
 
 ---
 
@@ -15664,11 +15825,30 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
+#### T792: The stamp of a record of a `dc` sweep
+
+**What**: A record of a `dc` sweep is stamped with its point, not with time 0 (Part VI §19 rule 1, amended, PARA REVISAO): the host reads `time` absent and `point` the swept param and its value, the terminal line starts with `@<swept param>=<value>`, the JSON line with `"point"`, and a `finish` ends the sweep at its point (§19 rule 5).
+**Where**: `crates/piperine-api/src/record.rs`
+**Depends on**: T415
+**Requirement**: CORE-05
+**Touches**: host (api, cli, python), spec, Book
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C771 (CORE-05 AC 4): `grid::a_record_of_a_dc_sweep_is_stamped_with_its_point` passes (`api-records`)
+
+**Tests**: integration: `crates/piperine-api/tests/records/grid.rs`, `crates/piperine-cli/tests/commands/commands.rs`
+**Gate**: Build; Run api-records
+**Commit**: `fix(api): stamp a sweep's records with the point`
+
+---
+
 #### T416: Close phase 10: what changed is what was listed
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-10.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T398, T402, T403, T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415
+**Depends on**: T398, T402, T403, T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415, T792
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -17480,9 +17660,6 @@ Proof: run lang-types-values | test streams::strm01_ac3_stream_name_identifiers_
 **C269** - WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream. (STRM-01, AC 4)
 Proof: run cli-commands | test run::strm01_ac4_stream_name_names_stream_also_name_signal ... ok
 
-**C270** - WHEN the simulator writes a record of its own (a `force` record, a run-time warning) THEN it SHALL write it on `sim`. (STRM-01, AC 5)
-Proof: run api-records | test streams::strm01_ac5_simulator_writes_record_own_force_record_run ... ok
-
 **C271** - WHEN a model writes `emit("log", ..)` THEN the system SHALL accept it; `log` SHALL NOT be reserved. (STRM-01, AC 6)
 Proof: run api-records | test streams::strm01_ac6_model_writes_emit_log_accept_log_not ... ok
 
@@ -17716,6 +17893,9 @@ Proof: run analog-boundary | test boundary::core05_ac2_switch_branch_joins_two_f
 
 **C348** - WHEN a `dc` sweep runs a design with a record stream THEN the system SHALL deliver the records, one group per point. (CORE-05, AC 3)
 Proof: run api-records | test grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver ... ok
+
+**C771** - WHEN a `dc` sweep writes a record THEN the record SHALL carry the point (the swept param's path and value) and no time, a printed record SHALL start with `@<swept param>=<value>`, and a `finish` SHALL end the sweep at its point. (CORE-05, AC 4)
+Proof: run api-records | test grid::a_record_of_a_dc_sweep_is_stamped_with_its_point ... ok
 
 **C349** - The system SHALL declare `SFix<const N: usize, const F: usize>` and `UFix<N, F>` in `std::values` as structs over `Int<N>` and `UInt<N>` with `#[derive(Repr)]`, written in MSL with no intrinsic. (FIX-01, AC 1)
 Proof: run lang-std | test fixed_point::fix01_ac1_declare_sfix_const_n_usize_const_f ... ok
@@ -18202,7 +18382,7 @@ Proof: run parity-execution | test params_once::a_fault_of_the_params_is_raised_
 | NAME-15 | 4 | C408–C411 | T472, T475 | 4c, 4e |
 | NAME-16 | 4 | C412–C415 | T164, T468, T469, T470, T471, T474 | 4c, 4e |
 | HIST-01 | 6 | C438–C443 | T497, T498 | 7d |
-| HIST-02 | 6 | C444–C449 | T488, T489, T490, T491, T496, T497, T499, T800, T801, T898, T899 | 7d |
+| HIST-02 | 6 | C444–C449 | T488, T489, T490, T491, T496, T497, T499, T800, T801, T898, T899, T901, T902, T920 | 7d |
 | ELAB-01 | 4 | C104–C107 | T240, T247, T249, T252, T611 | 6a, 6b |
 | ELAB-02 | 6 | C108–C113 | T248, T275, T276, T690, T691 | 6b, 6e |
 | ELAB-03 | 3 | C114–C116 | T277 | 6e |
@@ -18216,7 +18396,7 @@ Proof: run parity-execution | test params_once::a_fault_of_the_params_is_raised_
 | ELAB-11 | 2 | C141–C142 | T289 | 6f |
 | ELAB-12 | 5 | C416–C420 | T476, T477, T478, T853 | 6f |
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
-| EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753, T851, T852, T897, T910, T911, T912, T913 | 6a, 6b, 6c, 6g, 6h |
+| EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753, T851, T852, T897, T907, T908, T910, T911, T912, T913 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
 | EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778, T779, T850, T886, T887, T888, T889, T890, T891, T892 | 6a, 6b, 6c, 6d, 6g |
 | EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715, T750, T751, T755, T894, T895, T896 | 6c, 6h |
@@ -18246,7 +18426,7 @@ Proof: run parity-execution | test params_once::a_fault_of_the_params_is_raised_
 | OWN-01 | 6 | C245–C249, C636 | T336, T337, T338, T810, T811, T821 | 8a, 8b |
 | OWN-02 | 10 | C250–C259 | T337, T339, T340, T341, T342, T369 | 8a, 9a |
 | CHK-01 | 7 | C260–C265, C635 | T344, T346, T347, T348, T349, T350, T352, T820 | 8b |
-| STRM-01 | 6 | C266–C271 | T379, T380, T381, T382, T383 | 9c |
+| STRM-01 | 6 (AC 5 moved to `host-iii`) | C266–C269, C271 | T379, T380, T381, T382, T383 | 9c |
 | STRM-02 | 1 | C272–C272 | T384, T385 | 9c |
 | DIAG-01 | 4 | C273–C276 | T370, T371, T372, T509 | 4e, 9b |
 | DIAG-02 | 5 | C277–C281 | T373, T374, T375, T376, T600 | 9b |
@@ -18262,7 +18442,7 @@ Proof: run parity-execution | test params_once::a_fault_of_the_params_is_raised_
 | EXC-01 | 3 | C311–C313 | T164, T392, T457, T458, T538, T560 | 4e, 9d, 12 |
 | REF-01 | 1 | C314–C314 | T264 | 6c |
 | REF-02 | 1 | C315–C315 | T271 | 6e |
-| REF-03 | 1 | C316–C316 | T278 | 6e |
+| REF-03 | 1 | C316–C316 | T278, T905, T906 | 6e, 6g |
 | REF-04 | 2 | C317–C318 | T66, T172, T192, T273, T297, T298, T299, T300, T301, T302, T304, T376 | 1b, 4f, 4g, 6e, 6h, 9b |
 | REF-05 | 1 | C319–C319 | T90, T229, T303 | 2b, 5c, 6h |
 | REF-06 | 1 | C320–C320 | T161, T343, T810 | 4e, 8a |
@@ -18274,7 +18454,7 @@ Proof: run parity-execution | test params_once::a_fault_of_the_params_is_raised_
 | CORE-02 | 3 | C335–C337 | T404, T405 | 10b |
 | CORE-03 | 4 | C338–C341 | T406, T407, T408 | 10b |
 | CORE-04 | 4 | C342–C345 | T409, T410, T411, T412 | 10b |
-| CORE-05 | 3 | C346–C348 | T413, T414, T415 | 10b |
+| CORE-05 | 4 | C346–C348, C771 | T413, T414, T415, T792 | 10b |
 | FIX-01 | 6 | C349–C354 | T353, T354, T355, T356, T357 | 8c |
 | TEXT-01 | 2 | C355–C356 | T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T43, T44, T119, T120, T121, T122, T123, T124, T125, T126, T203, T204, T205, T206, T207, T232, T233, T234, T235, T236, T237, T238, T239, T308, T309, T329, T330, T331, T332, T333, T334, T335, T360, T361, T362, T363, T395, T396, T441, T442, T443, T445, T463, T486, T494 | 0c, 0d, 0e, 4a, 5a, 6a, 7a, 7d, 8a, 9a, 10a, 11b |
 | TEXT-02 | 1 | C357–C357 | T40, T41, T45, T397 | 0c, 0d, 10a |
@@ -18283,11 +18463,11 @@ Proof: run parity-execution | test params_once::a_fault_of_the_params_is_raised_
 | PROOF-02 | 4 | C361–C364 | T422, T423, T424, T425, T426, T427, T428, T429, T430, T431, T432, T433, T434, T435, T436, T437 | 11a |
 | PROOF-03 | 4 | C365–C368 | T438, T439, T440, T444 | 11a, 11b |
 | PROOF-04 | 3 | C369–C371 | T452, T453, T459, T460, T461, T462 | 11b, 13, 14 |
-| COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T510, T520, T521, T523, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501, T800, T801, T898, T899 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 3b, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
+| COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T510, T520, T521, T523, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501, T800, T801, T898, T899, T901, T902, T920 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 3b, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
 | COMPAT-02 | 2 | C375–C376 | T46, T252, T454 | 0d, 6b, 11b |
 | MEM-01 | 1 | C770–C770 | T771 | 6j |
 
-**Coverage:** 130 requirements, 472 criteria and 14 edge cases, 486 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6j (2026-12-23) added MEM-01, one criterion and C770. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 35 criteria and the checks C600 to C634; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
+**Coverage:** 130 requirements, 472 criteria and 14 edge cases, 487 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6j (2026-12-23) added MEM-01, one criterion and C770. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 35 criteria and the checks C600 to C634; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
 
 ---
 

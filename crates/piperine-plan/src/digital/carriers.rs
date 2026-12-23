@@ -16,7 +16,7 @@ use crate::resolved::DriveLayout;
 /// The layout of a discrete value of a given IR type, and its bytes.
 pub struct CarrierLayout;
 
-static TEXT_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::TEXT)];
+static TEXT_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::TEXT_INDEX)];
 static U16_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U16)];
 static U32_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U32)];
 static U64_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U64)];
@@ -25,7 +25,7 @@ static I16_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I16)];
 static I32_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I32)];
 static I64_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I64)];
 
-/// `{ v: TEXT @0 }`, size 4, align 4: the index of a `str` chosen at run time (ABI §1.7).
+/// `{ v: TEXT_INDEX @0 }`, size 4, align 4: the index of a `str` chosen at run time (ABI §1.7).
 static TEXT: ShapeLayout<'static> = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&TEXT_FIELDS) };
 /// `{ v: U16 @0 }`, size 2, align 2.
 static U16: ShapeLayout<'static> = ShapeLayout { size: 2, align: 2, fields: List::from_slice(&U16_FIELDS) };

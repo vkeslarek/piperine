@@ -89,7 +89,8 @@ fn multiplicity_or_dtemp_at_a_placement_is_e0320() {
         Row {
             form: "extern module",
             source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal s: Electrical; let x = X(s); }",
-            names: "`extern` module",
+            // re-pinned by mcu-cosim T3: the refusal names the ABI string, since `"cosim"` runs and `"osdi"` alone is refused (EXT-10)
+            names: "`extern \"osdi\" module`",
             // The type checker (`types/`) reports it, at the declaration of the module, not at the
             // placement; ELAB-06 AC 3 asks for the placement (reported as a spec gap).
             at: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }",

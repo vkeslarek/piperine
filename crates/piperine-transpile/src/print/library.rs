@@ -73,7 +73,7 @@ impl LibraryPrinter {
     fn tables(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> TableWriter {
         let mut tables = TableWriter::new();
         for body in ir.bodies() {
-            if let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) {
+            if let Some(plan) = LibraryPrinter::printed_plan(body, plans) {
                 tables.shape_pins(body.id().index() as u32, plan.builder());
             }
         }
@@ -86,13 +86,19 @@ impl LibraryPrinter {
         tables
     }
 
+    /// The plan of `body` the library prints: none for a body with nothing to run, and none for an external body,
+    /// whose code is the library it links.
+    fn printed_plan<'p>(body: piperine_ir::Body<'_>, plans: &'p [Option<BodyPlan>]) -> Option<&'p BodyPlan> {
+        plans.get(body.id().index()).and_then(Option::as_ref).filter(|_| body.external().is_none())
+    }
+
     /// The Rust source of the design.
     fn source(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, bound: usize) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
         let running: Vec<(piperine_ir::Body<'_>, &BodyPlan)> =
-            ir.bodies().filter_map(|b| plans.get(b.id().index()).and_then(Option::as_ref).map(|p| (b, p))).collect();
+            ir.bodies().filter_map(|b| LibraryPrinter::printed_plan(b, plans).map(|p| (b, p))).collect();
 
         let mut uses: BTreeSet<&'static str> = BTreeSet::new();
         let mut shapes = ShapePrinter::new();

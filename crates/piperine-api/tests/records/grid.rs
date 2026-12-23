@@ -189,7 +189,7 @@ const SWEPT_MONITOR: &str = "pub module Resistor(p: Electrical, n: Electrical) {
 
 #[test]
 fn core05_ac3_dc_sweep_runs_design_record_stream_deliver() {
-    // CORE-05 AC 3: the records of each point of a `dc` sweep, in the order of the points, stamped 0. The divider
+    // CORE-05 AC 3: the records of each point of a `dc` sweep, in the order of the points, each with its point. The divider
     // halves `v1.dc`, so the three points at 0, 0.5 and 1 V put 0, 0.25 and 0.5 V on `a`
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
@@ -205,13 +205,48 @@ fn core05_ac3_dc_sweep_runs_design_record_stream_deliver() {
     let found: Vec<(f64, f64)> = records
         .iter()
         .map(|record| match record.fields.as_slice() {
-            [(name, ApiRecordField::Real(v))] if name == "v" => (record.time, *v),
+            [(name, ApiRecordField::Real(v))] if name == "v" => (record.point.as_ref().expect("the point").value, *v),
             other => panic!("one real `v`, found {other:?}"),
         })
         .collect();
     assert_eq!(found.len(), 3, "one record per point: {found:?}");
-    for ((time, v), wanted) in found.into_iter().zip([0.0, 0.25, 0.5]) {
-        assert_eq!(time, 0.0);
+    for ((point, v), wanted) in found.into_iter().zip([0.0, 0.25, 0.5]) {
+        assert_eq!(point, 2.0 * wanted);
         assert!((v - wanted).abs() < 1e-9, "{v} at the point of {wanted}");
+    }
+}
+
+/// A source, a load whose stream records a voltage over its limit, as the devices of `std::spice` do, and a guard that ends the
+/// run once the voltage passes 2 V.
+const SWEPT_LIMIT: &str = "module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; bv_max: f64 = 0.9; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
+digital for Resistor { on settle() { if v(p, n).abs() > bv_max { emit(\"resistor_over_voltage\", voltage: v(p, n), limit: bv_max); } } }\n\
+module Guard(a: Electrical) {}\ndigital for Guard { on settle() { if v(a) > 2.2 { finish(); } } }\n\
+module Top() { signal a: Electrical; let v1 = Vsource(a, gnd); let r1 = Resistor(a, gnd) { r: 1k }; let guard = Guard(a); }\n";
+
+#[test]
+fn a_record_of_a_dc_sweep_is_stamped_with_its_point() {
+    // §19 rules 1 and 5: the sweep asks for 0, 0.5, .. 4 V. The load records at 1, 1.5, 2 and 2.5 V, each record with the point and
+    // no time, and the guard's `finish` at 2.5 V ends the sweep there: six rows
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, SWEPT_LIMIT).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(4.0), step: Some(0.5), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let kept = Rc::new(RefCell::new(SweptRecords(Vec::new())));
+    let table = session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 6, "the sweep ends at the point of the `finish`");
+    let records = kept.borrow().0.clone();
+    let over: Vec<&Record> = records.iter().filter(|record| record.stream == "resistor_over_voltage").collect();
+    let stamps: Vec<String> = over.iter().map(|record| record.stamp()).collect();
+    assert_eq!(stamps, ["Top.v1.dc=1.000000e0", "Top.v1.dc=1.500000e0", "Top.v1.dc=2.000000e0", "Top.v1.dc=2.500000e0"]);
+    for (record, value) in over.into_iter().zip([1.0, 1.5, 2.0, 2.5]) {
+        assert_eq!((record.time, record.point.as_ref().map(|point| (&*point.name, point.value))), (None, Some(("Top.v1.dc", value))));
+        let mut line = Vec::new();
+        piperine_api::JsonRecord::write(record, &mut line).expect("a line");
+        let line = String::from_utf8(line).expect("text");
+        assert!(line.starts_with(&format!("{{\"point\":{{\"Top.v1.dc\":{value:?}}},\"microstep\":0,\"instance\":\"Top.r1\"")), "{line}");
     }
 }

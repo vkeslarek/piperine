@@ -1006,7 +1006,8 @@ entering the module at its port `p`.
   checked against a `P: Probe` bound is the reference to the branch (P1.4). `p.inflow()` is not accepted. `let x = v(a);` binds an
   `f64`, so `ddx(e, x)` is `E0451`.
 - **§14.2.3** **`ddx` is the forward tangent of the residual.** One rule replaces the list of forms.
-  - *The leaves.* A probe of the same branch contributes 1, the reversed branch −1; any other probe, a value of the environment
+  - *The leaves.* A probe of the same branch contributes 1, the reversed branch −1; a probe of an explicit node (§6 rule 19) moves as
+    the value contributed to it, whether or not the solver holds an unknown for it; any other probe, a value of the environment
     (`now()`, a param, a carrier read) and the result of any other instance are constant; `limit` is transparent (§18 rule 3);
     the flow of a branch that has no potential contribution is a probe like any other, contributing 1 against itself; a value fixed
     during the solve (stage `solve` or earlier, `last_accepted(x)` included) has the tangent 0.

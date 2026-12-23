@@ -9,10 +9,10 @@ use piperine_api::{TableCell, ApiRecordField, Record, RenderNumber};
 pub struct RecordLine;
 
 impl RecordLine {
-    /// `@<time>+<microstep> <instance> <stream> <field>=<value> ...`, one space between fields; a text in
+    /// `@<time>+<microstep> <instance> <stream> <field>=<value> ...` (`@<swept param>=<value>+<microstep> ..` at a point of a `dc` sweep), one space between fields; a text in
     /// double quotes, an absent `Option` value as `None`.
     pub fn write(record: &Record, out: &mut dyn Write) -> io::Result<()> {
-        write!(out, "@{}+{} {} {}", RenderNumber::text(&TableCell::Real(record.time)), record.microstep, record.instance, record.stream)?;
+        write!(out, "@{}+{} {} {}", record.stamp(), record.microstep, record.instance, record.stream)?;
         for (name, field) in &record.fields {
             let value = match field {
                 ApiRecordField::Real(v) => RenderNumber::text(&TableCell::Real(*v)),
@@ -40,7 +40,7 @@ mod tests {
 
     impl SampleRecord {
         fn record(time: f64, instance: &str, stream: &str, fields: Vec<(&str, ApiRecordField)>) -> Record {
-            Record { time, microstep: 0, instance: instance.into(), stream: stream.into(), fields: fields.into_iter().map(|(n, f)| (n.to_string(), f)).collect(), iteration: None, analysis: None }
+            Record { time: Some(time), point: None, microstep: 0, instance: instance.into(), stream: stream.into(), fields: fields.into_iter().map(|(n, f)| (n.to_string(), f)).collect(), iteration: None, analysis: None }
         }
 
         fn line(record: &Record) -> String {

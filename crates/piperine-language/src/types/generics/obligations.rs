@@ -6,8 +6,8 @@
 //! error. A call substitutes the arguments it infers and folds the lengths they decide.
 //!
 //! A length over a param of a module (`[f64; n]`, `Tail<{ n }>`) has its value in each body the module is lowered to (§8.1.2),
-//! so it is owed there, generic module or not: under the module, or under the value a placement gives when the length is one
-//! of the module placed.
+//! so it is owed there, generic module or not: under the module, or under the value a placement gives when the length is the one
+//! the module placed declares ([`PlacedTerm`](super::placed_term::PlacedTerm)).
 
 use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, Design, FileId};
@@ -65,22 +65,27 @@ impl Obligation {
         }
     }
 
-    /// Whether the length wanted reads a param of `module`.
-    fn expects_a_param_of(&self, design: &Design, module: DeclarationId) -> bool {
-        let Obligation::SameLength { expected, .. } = self else { return false };
-        expected.term().is_some_and(|term| term.module_params(design).into_iter().any(|param| design.declaration_data(param).parent == Some(module)))
+    /// Whether a length reads what the placement gives where it gives `value`.
+    fn reads_the_placement_of(&self, value: BodyExpressionId) -> bool {
+        self.terms().iter().flat_map(ConstTerm::placed_terms).any(|placed| placed.placement() == value)
+    }
+
+    /// Whether a term of it is known only in a body of the module being checked.
+    fn is_known_in_a_body(&self, design: &Design) -> bool {
+        self.terms().iter().any(|term| term.is_known_in_a_body(design))
     }
 }
 
 impl GenericsSolver<'_, '_> {
-    /// Records `obligation` where it is discharged: under the value given to a placed module or the module being checked when it
-    /// reads a param of a module, else under the generic item being checked, when there is one.
+    /// Records `obligation` where it is discharged: under the value given to a placed module when it reads what that placement
+    /// gives, under the module being checked when it reads a param of a module, else under the generic item being checked, when
+    /// there is one.
     pub(in crate::types) fn defer(&mut self, obligation: Obligation) {
         let design = self.state.design;
-        if obligation.terms().into_iter().any(|term| !term.module_params(design).is_empty()) {
-            let given = self.state.generics.given().filter(|given| obligation.expects_a_param_of(design, given.module));
+        if obligation.is_known_in_a_body(design) {
+            let given = self.state.generics.given().filter(|given| obligation.reads_the_placement_of(*given));
             let list = match (given, self.state.generics.module()) {
-                (Some(given), _) => self.state.result.given_obligations.entry(given.value).or_default(),
+                (Some(given), _) => self.state.result.given_obligations.entry(given).or_default(),
                 (None, Some(module)) => self.state.result.body_obligations.entry(module).or_default(),
                 (None, None) => return,
             };

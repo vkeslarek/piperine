@@ -35,12 +35,14 @@ use piperine_ir::{ValueAnalysisKind, Body, EventSource, Branch, BranchKind, Depe
 mod authored;
 mod builder;
 mod convolutions;
+mod interface;
 mod last_accepted;
 mod observables;
 
 pub(crate) use authored::PlanShape;
 
 use builder::BodyPlanBuilder;
+pub use interface::{InterfaceDirection, InterfacePort};
 
 const SESSION_VALUE: Str = Str::from_static("v");
 const SESSION_KNOWN: Str = Str::from_static("known");
@@ -717,6 +719,8 @@ pub struct BodyPlan {
     reactions: Vec<ReactionPlan>,
     /// The values params alone give, which the analog functions read from one pin.
     prepared: PreparedValues,
+    /// The position and direction of each port of an external body's interface, in port order; empty for every other body.
+    ports: Vec<InterfacePort>,
 }
 
 impl BodyPlan {

@@ -322,12 +322,16 @@ impl StructureLowering<'_, '_, '_> {
         if !self.state.structure.frames[scope.values.frame].is_reached() && self.placed_module(key.call, &self.frame_bindings(scope.values.frame)).is_some_and(|module| self.is_hoisted(module)) {
             return self.operator_read_early(scope, key.call);
         }
-        // a placement of a reach frame is folded under that frame's generic arguments, not the body's (`GBlock<C>` placing `GBank<C>`)
-        let outer = (scope.values.frame != 0).then(|| self.elaboration.state.constants.set_substitution(self.state.structure.frames[scope.values.frame].substitution.clone()));
-        let made = self.make_placement_frame(scope, binding, key);
-        if let Some(outer) = outer {
-            self.state.constants.set_substitution(outer);
+        if scope.values.frame == 0 {
+            return self.make_placement_frame(scope, binding, key);
         }
+        // a placement of a reach frame is folded under that frame's params and generic arguments, not the body's (`GBlock<C>` placing
+        // `GBank<C>`)
+        let (params, substitution) = (self.frame_bindings(scope.values.frame), self.state.structure.frames[scope.values.frame].substitution.clone());
+        let outer = (self.state.constants.set_frame_params(params), self.state.constants.set_substitution(substitution));
+        let made = self.make_placement_frame(scope, binding, key);
+        self.state.constants.set_frame_params(outer.0);
+        self.state.constants.set_substitution(outer.1);
         made
     }
 
@@ -394,6 +398,8 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
         self.state.structure.reach_frames.insert((scope.values.frame, key), index);
+        // what the `let`s of the child read through its own instances
+        self.hold_reached_lengths(index, module);
         Some(index)
     }
 
@@ -438,11 +444,12 @@ impl StructureLowering<'_, '_, '_> {
     /// given value folds over the caller's constants (every param of the reading frame that folds, its loop variables) and generic
     /// arguments, a default over the params before it under the instance's own (`substitution`). `None` when the placement is
     /// written through a template that does not fold.
-    fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution, host: Option<&str>) -> Option<PlacementParams> {
+    pub(super) fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution, host: Option<&str>) -> Option<PlacementParams> {
         let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
         let fields = self.placement_fields(call, module);
         let caller = scope.values.keys.overlaid(&scope.values.unrolled);
+        self.hold_wanted_lengths((&fields, &[]), through.as_ref(), substitution, &caller);
         let outer = self.state.constants.set_substitution(substitution.clone());
         let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller, caller_substitution: &outer, host };
         let folded = self.fold_placement_params(module, &site);
@@ -608,16 +615,24 @@ impl StructureLowering<'_, '_, '_> {
     /// the child's net, bound to it once the child is placed (`place.rs`). `None` after a diagnostic.
     pub(in crate::elaboration) fn drivable_reached_carrier(&mut self, frame: usize, decl: DeclarationId) -> Option<u32> {
         let index = self.frame_carrier(frame, decl)?;
-        self.make_drivable(index, decl)?;
+        self.make_drivable(frame, index, decl)?;
         Some(index)
     }
 
     /// Makes the reached carrier `index`, which stands for the child's `pub` resolved signal `decl` or an element of its array, a
-    /// resolved carrier of the body. `None` after a diagnostic.
-    pub(in crate::elaboration) fn make_drivable(&mut self, index: u32, decl: DeclarationId) -> Option<()> {
+    /// resolved carrier of the body, of the nature it has in the instance of the reach frame `frame`. `None` after a diagnostic.
+    pub(in crate::elaboration) fn make_drivable(&mut self, frame: usize, index: u32, decl: DeclarationId) -> Option<()> {
         if matches!(self.state.digital.structure.carriers[index as usize].role, CarrierRole::Resolved { .. }) {
             return Some(());
         }
+        let outer = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let made = self.make_drivable_of_instance(index, decl);
+        self.state.constants.set_substitution(outer);
+        made
+    }
+
+    /// [`make_drivable`](Self::make_drivable) under the generic arguments of the instance that declares `decl`.
+    fn make_drivable_of_instance(&mut self, index: u32, decl: DeclarationId) -> Option<()> {
         let data = self.state.design.declaration_data(decl).clone();
         let Some(CheckedType::Carrier { nature, .. }) = self.state.constants.typed_carrier(decl).map(|ty| ty.innermost().clone()) else {
             self.internal_error("a drive of a child's item that is no carrier");
@@ -646,7 +661,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         // an array of resolved carriers of the child is written element by element (`separate_elements.rs`)
-        if self.digital().is_resolved_array(*item) {
+        if self.state.types.carrier_array(*item).is_some() {
             return None;
         }
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {

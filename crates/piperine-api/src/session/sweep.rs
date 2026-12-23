@@ -1,10 +1,13 @@
 //! The DC sweep: one operating point per value of a param.
 
+use std::sync::Arc;
+
 use piperine_solver::prelude::Solver;
 
 use super::{HostWrite, Session};
 use super::run::AnalysisRun;
 use crate::failure::Failure;
+use crate::record::SweptPoint;
 use crate::table::Table;
 
 /// Runs a `dc` request.
@@ -20,7 +23,7 @@ impl<'s> DcSweepRunner<'s> {
 
     /// Sets the swept param to `from + k*step` (`Some` of it for an `Option` param) for every k while the point is not past
     /// `to`, and solves the operating point at each. The records of a point are delivered before the next point is
-    /// solved, stamped with the time of an operating point, 0.
+    /// solved, stamped with the point (§19 rule 1). A `finish` ends the sweep at its point (§19 rule 5).
     pub(super) fn solve(self, from: f64, to: f64, step: f64) -> Result<Table, Failure> {
         let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let swept = session.swept.as_ref().ok_or_else(|| Failure::Backend("a dc run resolved no param to sweep".into()))?;
@@ -28,10 +31,12 @@ impl<'s> DcSweepRunner<'s> {
         // that lands a hair under)
         let count = ((to - from) / step + 1e-9).floor() as usize + 1;
         let mut points = Vec::with_capacity(count);
+        let (label, at, finished) = (Arc::<str>::from(swept.label()), delivery.point.clone(), delivery.finished.clone());
         // one solver for the sweep, so that every point's records go to the run's one sink
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         for k in 0..count {
             let value = from + k as f64 * step;
+            *at.borrow_mut() = Some(SweptPoint { name: label.clone(), value });
             HostWrite::one(&mut session.params, &session.compiled, solver.circuit_mut(), |write| Session::give_swept(write, &design, swept, value))?;
             let result = solver
                 .dc()
@@ -44,7 +49,10 @@ impl<'s> DcSweepRunner<'s> {
             let term = |instance: &str, name: &str| circuit.bound().analog.term_value(instance, name);
             let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
             points.push((value, Table::point(&session.probes, &result, &net, &term, &variable)?));
+            if finished.borrow().is_some() {
+                break;
+            }
         }
-        Ok(Table::sweep(&swept.label(), &session.probes, points))
+        Ok(Table::sweep(&label, &session.probes, points))
     }
 }

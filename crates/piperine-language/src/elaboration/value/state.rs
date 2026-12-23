@@ -10,6 +10,7 @@ use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as L
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::structure::callables::ClosureEnvironment;
 use super::control::ValueLoopFrame;
+use super::operand_exits::HeldOperand;
 use super::exits::Divergences;
 use super::returns::{FunctionResult, InlineExit};
 use super::types::TypeArena;
@@ -45,6 +46,8 @@ pub(in crate::elaboration) struct ExpressionTables {
 /// one, so a `break` or a `continue` is decided at elaboration, by a condition that folds.
 #[derive(Clone)]
 pub(in crate::elaboration) struct UnrolledLoop {
+    /// Whether its body writes a `break` or a `continue`.
+    pub(in crate::elaboration) may_leave: bool,
     /// `ValueScope::decisions` where the loop began: an exit under more decisions than that is under a condition that did not fold.
     pub(in crate::elaboration) decisions: u32,
     /// How many compiled loops (`ValueScope::loops`) the code sat in where the loop began: the exit is this loop's when no
@@ -65,9 +68,10 @@ pub(in crate::elaboration) struct UnrolledLoop {
 }
 
 impl UnrolledLoop {
-    /// The loop that begins where `scope` stands.
-    pub(in crate::elaboration) fn opened_in(scope: &crate::elaboration::elaborator::ElaboratorScope) -> UnrolledLoop {
+    /// The loop that begins where `scope` stands, whose body writes a `break` or a `continue` when `may_leave`.
+    pub(in crate::elaboration) fn opened_in(scope: &crate::elaboration::elaborator::ElaboratorScope, may_leave: bool) -> UnrolledLoop {
         UnrolledLoop {
+            may_leave,
             decisions: scope.values.decisions,
             loops: scope.values.loops.len(),
             conditions: scope.analog.conditions.len(),
@@ -210,6 +214,8 @@ pub(in crate::elaboration) struct ValueScope {
     /// What the function values the params hold captured and the run reads (`structure/callables.rs`); in the body of one of them,
     /// what that one captured.
     pub(in crate::elaboration) environment: ClosureEnvironment,
+    /// What each operand that ran before the expression that reads it holds (`operand_exits.rs`).
+    pub(in crate::elaboration) held: BTreeMap<BodyExpressionId, HeldOperand>,
     /// The number of the function value each name holds that the closure being lowered captured (`callable_params.rs`).
     pub(in crate::elaboration) callables: BTreeMap<DeclarationId, TypeConstant>,
     /// The instance each parameter of a module type stands for in the `count` of an `InstanceMultiplicity` being lowered
@@ -251,6 +257,7 @@ impl ValueScope {
             named: NamedValues::default(),
             payload: None,
             environment: ClosureEnvironment::default(),
+            held: BTreeMap::new(),
             callables: BTreeMap::new(),
             receivers: BTreeMap::new(),
         }

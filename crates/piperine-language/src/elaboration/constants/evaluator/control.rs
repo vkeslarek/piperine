@@ -95,6 +95,9 @@ enum ArmPresence {
 impl<'d, 't> ConstEval<'d, 't> {
     /// `expr` evaluated as a statement or a value: `Some` value, or `None` for `()`.
     pub(super) fn exec(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+        if let Some(held) = self.held_operand(expr, bindings) {
+            return held.map(Some);
+        }
         let kind = self.design.expression_node(expr).kind.clone();
         match &kind {
             BodyExpressionKind::Block(block) => self.exec_block(expr, &block.statements, bindings),
@@ -1002,7 +1005,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let arguments: Vec<GenericValue> = arguments
             .iter()
             .map(|argument| match self.substitution.apply_value(argument) {
-                GenericValue::Const(term @ (ConstTerm::Expression(_) | ConstTerm::Given(_))) => GenericValue::Const(self.number_of(&term).map_or(term, ConstTerm::Value)),
+                GenericValue::Const(term @ (ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_))) => GenericValue::Const(self.number_of(&term).map_or(term, ConstTerm::Value)),
                 other => other,
             })
             .collect();

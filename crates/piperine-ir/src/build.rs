@@ -12,7 +12,7 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray, 
+use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
@@ -292,6 +292,7 @@ impl IrBuilder {
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
+            external: None,
             dependencies: DependenciesMemo::default(),
         });
         BodyId(self.bodies.len() as u32 - 1)
@@ -577,6 +578,13 @@ impl IrBuilder {
         Ok(())
     }
 
+    /// Records that `body` stands for the foreign device `external` (`extern "cosim" module`): set after `body`, so a body
+    /// lowered from MSL needs no extra field in its `BodySpec`. `Ir::check` holds the body to ports and listed params.
+    pub fn external(&mut self, body: BodyId, external: ExternalBody) -> Result<(), BuildError> {
+        self.body_data(body)?.external = Some(external);
+        Ok(())
+    }
+
     /// Records that `function` is `instance` of a generic item; the function's name must
     /// be the instance's (`Ir::check`). Set after `function` so that a function as written needs
     /// no extra field in its `BuildFunctionSpec`.
@@ -657,6 +665,11 @@ impl IrBuilder {
     /// expressions outside the elaborator's own `emit` reads this to find what it adds.
     pub fn expression_count(&self) -> usize {
         self.expressions.len()
+    }
+
+    /// How many statements were added so far.
+    pub fn statement_count(&self) -> usize {
+        self.statements.len()
     }
 
     /// The type of expression `id` added before; `None` for an id this builder never handed out.

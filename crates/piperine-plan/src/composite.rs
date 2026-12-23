@@ -190,7 +190,7 @@ impl LeafWalk<'_> {
                 }
             }
             ValueType::Enum(id) => self.enumeration(*id, name)?,
-            ValueType::Text => self.scalar(leaf::TEXT, 4, name),
+            ValueType::Text => self.scalar(leaf::TEXT_INDEX, 4, name),
             ValueType::Unit => {}
             ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => return None,
         }

@@ -164,9 +164,12 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
         self.state.structure.body_keys = keys.clone();
         self.state.constants.set_frame_params(keys.clone());
-        self.functions().discharge_body(module);
         self.expand_generation(module);
         self.index_children(module);
+        self.hold_placed_lengths(0, module);
+        let keys_with_lengths = self.state.structure.body_keys.clone();
+        self.state.constants.set_frame_params(keys_with_lengths);
+        self.functions().discharge_body(module);
         let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         for (index, param) in params.iter().enumerate() {
             scope.values.params.insert(*param, index as u32);
@@ -218,6 +221,7 @@ impl StructureLowering<'_, '_, '_> {
         // a reaction or a guard reads the flow of a branch from its unknown (`branch_flows.rs`)
         self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));
         self.digital().lower_digital(&mut scope, module);
+        self.analog().rest_idle_rates(&scope, analog.as_deref().unwrap_or_default());
         scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
         self.digital().judge_drive_overlaps(&name);
@@ -256,6 +260,7 @@ impl StructureLowering<'_, '_, '_> {
         let built = self.state.builder.observation(body, observation);
         self.built(built);
         self.digital().finish_structure(body);
+        self.mark_external(module, body);
         for (plus, minus) in &merged {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
             self.built(built);

@@ -69,10 +69,17 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(statements);
         }
         self.functions().flush_functions();
+        // a reaction holds none of the code that contributes to a signal
+        let (statements, signals) = if scope.digital.in_reaction {
+            let reached = self.expressions_of_statements(&statements);
+            (statements, self.signals_out_of_reach(scope, &reached))
+        } else {
+            self.bind_signal_values(scope, statements)
+        };
         let reached = self.expressions_of_statements(&statements);
         self.read_flow_sums_as_leaves(scope, &reached);
         let locals = std::mem::take(&mut scope.values.locals);
-        let code = Differentiation::of_block(&mut self.state.builder, locals.clone(), &statements);
+        let code = Differentiation::of_block(&mut self.state.builder, locals.clone(), &statements, signals);
         self.learn_what_the_pass_built();
         let code = match code {
             Ok(code) => code,
@@ -143,8 +150,9 @@ impl AnalogLowering<'_, '_, '_> {
         self.functions().flush_functions();
         let reached = SiteUses::expressions_in(&self.state.builder, value);
         self.read_flow_sums_as_leaves(scope, &reached);
+        let signals = self.signals_out_of_reach(scope, &reached);
         let locals = std::mem::take(&mut scope.values.locals);
-        let code = Differentiation::of_value(&mut self.state.builder, locals.clone(), value);
+        let code = Differentiation::of_value(&mut self.state.builder, locals.clone(), value, signals);
         self.learn_what_the_pass_built();
         let (code, value) = match code {
             Ok(mut code) => {
@@ -185,6 +193,7 @@ impl AnalogLowering<'_, '_, '_> {
         let (code, message, label) = match refused.form {
             Differentiation::FN_POINTER_CALL => ("E0459", "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)", "a call through a `fn` pointer"),
             Differentiation::UNBOUNDED_ORDER => ("E0416", "a `ddx` in a loop reads, through a local the loop assigns, a value made from its own result: its order grows with the iterations (§14.2.3, \"The loop rule\")", "a derivative of its own result"),
+            Differentiation::SIGNAL_OUT_OF_REACH => return self.refuse(call.file, call.span, AnalogForm::DdxThroughSignalOutOfReach),
             Differentiation::ORDER_ABOVE_HIGHEST => return self.refuse_order(&call, refused.pass),
             form => return self.internal_error(&format!("the differentiator has no rule for {form} in the first argument of `ddx`")),
         };
@@ -236,7 +245,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Catches the metadata of the expressions a pass built straight in the IR (`Differentiation`)
     /// up with the builder: the type, the continuity and the origin of each, in id order, which
-    /// `emit` keeps parallel to the builder's arena.
+    /// `emit` keeps parallel to the builder's arena; then the continuity of each statement, which `statement` keeps so.
     fn adopt_built_expressions(&mut self) {
         for index in self.state.values.expression_types.len()..self.state.builder.expression_count() {
             let id = piperine_ir::ExpressionId(index as u32);
@@ -246,6 +255,11 @@ impl AnalogLowering<'_, '_, '_> {
             self.state.values.placed.push(true);
             self.state.values.expression_continuous.push(continuous);
             self.state.values.expression_origins.push(origin);
+        }
+        for index in self.state.values.statement_continuous.len()..self.state.builder.statement_count() {
+            let operands = self.state.builder.statement_kind(piperine_ir::StatementId(index as u32)).map(piperine_ir::Statement::operands).unwrap_or_default();
+            let continuous = operands.iter().any(|operand| self.continuous(*operand));
+            self.state.values.statement_continuous.push(continuous);
         }
     }
 }

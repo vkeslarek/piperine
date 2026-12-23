@@ -241,7 +241,7 @@ impl Differentiation<'_> {
                 return self.flat_form(expression, true);
             }
             Expression::Ddx { variable, .. } if variable == self.variable => Flat { moves: true, acts: false },
-            Expression::Probe { plus, minus } => Flat { moves: matches!(self.variable, Variable::Potential { plus: p, minus: m } if (plus, minus) == (p, m) || (plus, minus) == (m, p)), acts: false },
+            Expression::Probe { plus, minus } => Flat { moves: self.variable.is_between(plus, minus) || self.signal_tangent(plus, minus, &origin)? != Tangent::Zero, acts: false },
             Expression::Flow { branch } => Flat { moves: self.variable == Variable::Flow { branch }, acts: false },
             Expression::Local(local) => Flat { moves: self.local(local, &origin)? != Tangent::Zero, acts: false },
             // the parts of a pair have their tangents one by one (`widening`): the local has none

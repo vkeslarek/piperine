@@ -92,6 +92,20 @@ def records_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[piperine.Sess
     return session, table
 
 
+def test_a_dc_record_carries_its_point(tmp_path: Path) -> None:
+    source = (
+        "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Vsource { v(p, n) +> dc; }\n"
+        "pub module Load(p: Electrical, n: Electrical) { r: f64 = 1.0; }\nanalog for Load { i(p, n) +> v(p, n) / r; }\n"
+        "digital for Load { on settle() { emit(\"seen\", v: v(p, n)); } }\n"
+        "pub module Top() { signal a: Electrical; let v1 = Vsource(a, gnd); let load = Load(a, gnd); }\n"
+    )
+    run = '[run.main]\nanalysis = "dc"\nsweep = "v1.dc"\nfrom = 0.0\nto = 1.0\nstep = 0.5\ntop = "Top"\nprint = ["a"]\n'
+    session = piperine.Project.open(write_project(tmp_path, "swept", run, {"src/lib.msl": source})).session("main")
+    session.run()
+    assert [record.time for record in session.records] == [None, None, None]
+    assert [record.point for record in session.records] == [("Top.v1.dc", 0.0), ("Top.v1.dc", 0.5), ("Top.v1.dc", 1.0)]
+
+
 def test_records_keep_delivery_order_and_source_fields(records_run: tuple[piperine.Session, piperine.Table]) -> None:
     session, table = records_run
     assert table.columns == ("time",)

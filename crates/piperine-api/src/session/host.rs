@@ -114,7 +114,7 @@ impl Session {
         Session::not_before(at, &action)?;
         let target = ParamTarget::resolve(self.ir(), self.ir().top().path(), path)?;
         let param = target.param.clone();
-        param.refuse_structural(self.ir())?;
+        param.refuse_structural(self.ir(), self.compiled.external_structure())?;
         self.ready_for(at, &action)?;
         if target.leaf.is_none() {
             self.params.refuse_unfit(&param.instance, &param.param, value)?;
@@ -155,7 +155,7 @@ impl Session {
     pub fn set_text(&mut self, path: &str, text: &str) -> Result<(), Failure> {
         let action = format!("the set of `{path}`");
         let param = ParamPath::resolve(self.ir(), self.ir().top().path(), path)?;
-        param.refuse_structural(self.ir())?;
+        param.refuse_structural(self.ir(), self.compiled.external_structure())?;
         self.ready_for(0.0, &action)?;
         let ir = self.ir.clone();
         let derive = &self.compiled;

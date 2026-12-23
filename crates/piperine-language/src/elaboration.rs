@@ -29,7 +29,7 @@ mod elaborator;
 
 
 pub use constants::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree, FaultExit, GivenInput, ProbedTag};
-pub use {value::files::{FileFault, IncludedFiles}, value::tables::{HexText, TableFault, TableText}};
+pub use {value::files::{FileFault, IncludedFiles}, value::link::{ExternalLinkFault, LinkTarget}, value::tables::{HexText, TableFault, TableText}};
 pub use elaborator::{Elaborator, RunStatistics};
 pub use families::{FamilyLowering, FamilyRow, FamilyTable, PositionFamily};
 pub use analog::host_sources::HostSourceParam;
