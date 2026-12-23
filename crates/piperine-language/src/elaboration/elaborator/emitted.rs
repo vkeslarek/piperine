@@ -52,7 +52,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// `expression` for one place that reads it: itself the first time, and then a copy, whatever it computes. For the code of an
-    /// event's guard, which runs apart from every other and has no local to hold a value in.
+    /// event, which runs apart from every other and has no local to hold a value in: its guard, and the names of a function that gives it.
     pub(in crate::elaboration) fn own_copy(&mut self, expression: LoweredExpr) -> LoweredExpr {
         let own = if self.state.values.placed[expression.index()] { self.read_again(expression) } else { expression };
         self.state.values.placed[own.index()] = true;

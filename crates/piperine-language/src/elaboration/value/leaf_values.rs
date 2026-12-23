@@ -254,7 +254,7 @@ impl ValueLowering<'_, '_, '_> {
         for captured in self.leaf_captures(closure) {
             // the parameter of an expanded `fn` stands for its argument, as a read of its name does (`expressions.rs`)
             if let Some(value) = scope.analog.values.get(&captured).copied() {
-                fields.push(value);
+                fields.push(self.own_copy(value));
                 continue;
             }
             let Some(local) = scope.values.local_index.get(&captured).copied() else {

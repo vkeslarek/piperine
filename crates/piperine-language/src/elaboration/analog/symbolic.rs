@@ -108,7 +108,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse_with(scope.values.file, node.span, AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn, [Self::EVENT_FUNCTION.to_string()]);
             return None;
         }
-        let old = scope.analog.values[&decl];
+        let old = self.own_copy(scope.analog.values[&decl]);
         let operand = self.values().lower_expression(scope, rhs)?;
         let (ty, origin) = (self.type_of(old), self.expression_origin(assignment));
         let value = self.emit(Expression::Binary { operator: ValueLowering::binary_op(op), left: old, right: operand }, ty, origin);

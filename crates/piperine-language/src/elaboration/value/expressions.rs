@@ -507,7 +507,7 @@ impl ValueLowering<'_, '_, '_> {
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
         if let Some(value) = scope.analog.values.get(&decl).copied() {
-            return Some(value);
+            return Some(self.own_copy(value));
         }
         // a reference read: the carrier a parameter or a `let` of a reference type stands for (`references.rs`)
         if self.state.types.handle(decl) {

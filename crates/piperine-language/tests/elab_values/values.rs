@@ -1036,6 +1036,12 @@ impl SiteGrowth {
         format!("let x0 = {first};{rest}")
     }
 
+    /// The printed Rust of `source` holds under `bound` bytes.
+    fn holds_under(source: &str, bound: i64) {
+        let bytes = Self::of(source).bytes;
+        assert!(bytes < bound, "{bytes} bytes, {bound} allowed for {source}");
+    }
+
     /// The bytes of the design `source` gives for each number of passes; `name{digits}` differs in width between passes of one and two
     /// digits, so the lengths are read with every decimal number as one byte.
     fn printed(source: impl Fn(usize) -> String, passes: usize) -> i64 {
@@ -1117,7 +1123,7 @@ fn a_loop_exit_read_by_a_ddt_is_linear_in_its_passes() {
     let source = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> ddt(w * 1.0e-15); }} i(a, gnd) +> ddt(w * 1.0e-12);"));
     let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));
     assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes");
-    assert!(SiteGrowth::of(&source(8)).bytes < 32 * 1024);
+    SiteGrowth::holds_under(&source(8), 32 * 1024);
 }
 
 #[test]
@@ -1167,7 +1173,7 @@ fn a_loop_exit_under_ddx_is_linear_in_its_passes() {
     for source in sources {
         let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));
         assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes for {}", source(4));
-        assert!(SiteGrowth::of(&source(8)).bytes < 32 * 1024);
-        assert!(SiteGrowth::of(&source(10)).bytes < 40 * 1024);
+        SiteGrowth::holds_under(&source(8), 32 * 1024);
+        SiteGrowth::holds_under(&source(10), 40 * 1024);
     }
 }
