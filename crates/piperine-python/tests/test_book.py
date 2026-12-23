@@ -183,14 +183,16 @@ def test_the_host_sequence(tmp_path: Path) -> None:
         assert late.value.code == "P0012"
 
 
-def test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii() -> None:
-    """PYH-15.1: a sketch that needs waits, reads at an instant or `until` is marked deferred, not claimed runnable."""
+def test_the_buck_readme_shows_the_rust_host_and_no_python_listing() -> None:
+    """PYH-15.1: the README's host listing is the Rust one of S1, over waits; it holds no Python example to run."""
     readme = (REPOSITORY / "examples" / "buck" / "README.md").read_text()
-    before, fence, _ = readme.partition("```python")
-    assert fence, "the README keeps its sketch"
-    preamble = before[-600:]
-    assert "deferred to `host-iii`" in preamble and "not runnable" in preamble
-    assert "No such host exists yet for Python" not in readme
+    section = readme.partition("## Driving it from a host")[2].partition("\n## ")[0]
+    _, fence, rest = section.partition("```rust\n")
+    assert fence, "the section keeps its listing"
+    listing = rest.partition("```")[0]
+    assert listing.count("session.run_until(") == 2 and "session.run(" in listing
+    assert "tests/buck_scenarios.rs" in section, "the section names the program that runs it"
+    assert "```python" not in readme and "deferred to `host-iii`" not in readme
 
 
 def test_the_outcome_of_the_chapter_is_a_mapping_of_fourier_tables(tmp_path: Path) -> None:

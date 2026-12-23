@@ -1236,11 +1236,11 @@ Proof: run py | test_plot.py::test_an_unplottable_table_is_value_error PASSED
 Proof: run py | test_extras.py::test_the_extras_the_error_messages_name_are_declared PASSED
 Proof: run py | test_plot.py::test_a_plot_is_the_axes_of_every_numeric_column_against_the_first PASSED
 
-**C34** - Every Python listing of the Book runs on the installed package and prints what the Book shows; the Book's host listings are held by its tests. The root README holds no Python example and the buck README's Python sketch is marked deferred to `host-iii`. (PYH-15.1)
+**C34** - Every Python listing of the Book runs on the installed package and prints what the Book shows; the Book's host listings are held by its tests. The root README holds no Python example and the buck README's sketch, deferred until `host-iii`, is the Rust listing of S1. (PYH-15.1)
 Proof: run py | test_book.py::test_every_python_listing_of_the_book_has_its_output PASSED
 Proof: run py | test_book.py::test_the_listing_prints_what_the_book_shows[ PASSED
 Proof: run book | the_python_listings_are_the_ones_the_installed_package_tests_run ... ok
-Proof: run py | test_book.py::test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii PASSED
+Proof: run py | test_book.py::test_the_buck_readme_shows_the_rust_host_and_no_python_listing PASSED
 
 **C35** - The Book shows each runnable thing in bash, Python and Rust, each listing held by its harness (the CLI listing test, installed-package pytest, the Rust build and run), and the host chapter holds the refusals it claims. (PYH-15.2)
 Proof: run clibook | every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
